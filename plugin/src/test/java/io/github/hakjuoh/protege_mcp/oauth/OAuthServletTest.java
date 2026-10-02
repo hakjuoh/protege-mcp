@@ -343,6 +343,34 @@ class OAuthServletTest {
         return post;
     }
 
+    @Test
+    void consentPageFormActionAllowsTheRedirectOrigin() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = register(store, "http://localhost:61170/callback");
+        FakeRequest get = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://localhost:61170/callback")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v"))
+                .param("code_challenge_method", "S256");
+        FakeResponse consent = new FakeResponse();
+        servlet(store).doGet(get, consent);
+        assertEquals(HttpServletResponse.SC_OK, consent.status, "consent page rendered");
+        String csp = consent.headers.get("Content-Security-Policy");
+        assertTrue(csp.contains("form-action 'self' http://localhost:61170"),
+                "form-action must permit the post-submit redirect to the callback origin: " + csp);
+        assertFalse(csp.contains("/callback") || csp.contains(";;"), "origin only: " + csp);
+    }
+
+    @Test
+    void redirectSourceIsOriginOnlyAndRejectsInjection() {
+        assertEquals("http://127.0.0.1:8080", OAuthServlet.redirectSource("http://127.0.0.1:8080/cb?x=1"));
+        assertEquals("cursor://anysphere", OAuthServlet.redirectSource("cursor://anysphere/callback"));
+        assertEquals("app:", OAuthServlet.redirectSource("app:/callback"));
+        assertEquals("", OAuthServlet.redirectSource("http://a.com; script-src *"));
+        assertEquals("", OAuthServlet.redirectSource(null));
+    }
+
     // =============================================================================================
     // constructor
     // =============================================================================================
@@ -750,7 +778,7 @@ class OAuthServletTest {
     void authorizeGetUnknownClientRendersErrorPageNoRedirect() throws IOException {
         FakeRequest req = new FakeRequest().path("/authorize")
                 .param("client_id", "mcpc_unknown")
-                .param("redirect_uri", "http://evil/cb")
+                .param("redirect_uri", "http://evil/cb") // not loopback
                 .param("response_type", "code")
                 .param("code_challenge", "c")
                 .param("code_challenge_method", "S256");
@@ -760,6 +788,54 @@ class OAuthServletTest {
         assertEquals(HttpServletResponse.SC_BAD_REQUEST, resp.status, "unknown client -> 400");
         assertTrue(resp.body().contains("Authorization error"), "error page rendered");
         assertNull(resp.redirect, "no redirect to unverified URI");
+    }
+
+    @Test
+    void authorizeGetUnknownClientWithNonLoopbackRedirectIsNeverReregistered() throws IOException {
+        OAuthStore store = emptyStore();
+        FakeRequest req = new FakeRequest().path("/authorize")
+                .param("client_id", "mcpc_stale")
+                .param("redirect_uri", "https://evil.example/cb")
+                .param("response_type", "code")
+                .param("code_challenge", "c")
+                .param("code_challenge_method", "S256");
+        FakeResponse resp = new FakeResponse();
+        servlet(store).doGet(req, resp);
+
+        assertEquals(HttpServletResponse.SC_BAD_REQUEST, resp.status, "non-loopback redirect rejected");
+        assertTrue(store.listClients().isEmpty(), "nothing was registered");
+    }
+
+    @Test
+    void revokedClientReconnectsSilentlyWithoutRevivingTheStaleId() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthServlet oauth = servlet(store);
+        OAuthStore.Client stale = register(store, "http://127.0.0.1/cb");
+        assertTrue(store.revokeClient(stale.clientId), "client revoked");
+
+        // The client still presents its cached id: consent page, not an error page.
+        String verifier = "verifier-abcdefghijklmnop";
+        FakeRequest post = authorizationPost(oauth, stale, "allow", s256(verifier), null, null, "st");
+        FakeResponse decision = new FakeResponse();
+        oauth.doPost(post, decision);
+
+        assertNotNull(decision.redirect, "approval redirects back to the client");
+        assertNull(store.client(stale.clientId), "the revoked id itself is never revived");
+        assertEquals(1, store.listClients().size(), "exactly one fresh registration");
+        String code = decision.redirect.replaceAll(".*[?&]code=([^&]+).*", "$1");
+
+        // The code exchange echoes the stale id and must still succeed.
+        FakeRequest tokenReq = new FakeRequest().path("/token")
+                .param("grant_type", "authorization_code")
+                .param("code", code)
+                .param("client_id", stale.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("code_verifier", verifier);
+        FakeResponse tokenResp = new FakeResponse();
+        oauth.doPost(tokenReq, tokenResp);
+        assertEquals(HttpServletResponse.SC_OK, tokenResp.status, "token exchange with the stale id works");
+        assertTrue(MAPPER.readTree(tokenResp.body()).path("access_token").asText().length() > 0,
+                "access token issued");
     }
 
     @Test
@@ -777,6 +853,7 @@ class OAuthServletTest {
 
         assertEquals(HttpServletResponse.SC_BAD_REQUEST, resp.status,
                 "redirect uri not registered -> 400 error page");
+        assertTrue(resp.body().contains("redirect URI is not registered"), "redirect-specific message");
         assertNull(resp.redirect, "no redirect to unverified URI");
     }
 

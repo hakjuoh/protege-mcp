@@ -188,15 +188,19 @@ public class OAuthServlet extends HttpServlet {
             errorPage(resp, "Authorization request parameters are oversized.");
             return;
         }
-        OAuthStore.Client client = clientId == null ? null : store.client(clientId);
-        if (client == null || !client.allowsRedirect(redirectUri)) {
-            // Never redirect to an unverified URI - show an error page instead.
-            errorPage(resp, "Unknown client or unregistered redirect URI.");
+        OAuthStore.Client client = clientId == null ? null : store.resolveClient(clientId);
+        if (client == null && validLoopbackRedirect(redirectUri)) {
+            // A client holding a registration we no longer have re-registers silently here instead
+            // of dead-ending on an error page it cannot act on; consent is still required below.
+            client = store.reregisterStaleClient(clientId, redirectUri);
+        }
+        // Never redirect to an unverified URI - show an error page instead.
+        if (rejectClient(resp, client, redirectUri)) {
             return;
         }
         // The consent phase carries no token and no code yet; without this touch the inactivity
         // sweep cannot tell a user reading the consent page from an abandoned registration.
-        store.noteClientActivity(clientId);
+        store.noteClientActivity(client.clientId);
         if (!"code".equals(responseType)) {
             redirectError(resp, redirectUri, "unsupported_response_type", safeState(req));
             return;
@@ -249,11 +253,11 @@ public class OAuthServlet extends HttpServlet {
         String redirectUri = transaction.redirectUri;
         String state = transaction.state;
 
-        OAuthStore.Client client = clientId == null ? null : store.client(clientId);
-        if (client == null || !client.allowsRedirect(redirectUri)) {
-            errorPage(resp, "Unknown client or unregistered redirect URI.");
+        OAuthStore.Client client = clientId == null ? null : store.resolveClient(clientId);
+        if (rejectClient(resp, client, redirectUri)) {
             return;
         }
+        clientId = client.clientId; // the live registration, when the request carried a stale alias
         store.noteClientActivity(clientId);
         if (!"allow".equals(req.getParameter("decision"))) {
             redirectError(resp, redirectUri, "access_denied", state);
@@ -415,8 +419,57 @@ public class OAuthServlet extends HttpServlet {
         resp.setStatus(HttpServletResponse.SC_OK);
         resp.setContentType("text/html;charset=utf-8");
         resp.setHeader("Cache-Control", "no-store");
-        resp.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
+        resp.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "
+                + redirectSource(req.getParameter("redirect_uri")));
         resp.getWriter().write(html);
+    }
+
+    /**
+     * CSP source for the client's redirect target. Chromium applies {@code form-action} to the
+     * redirect that answers the form POST, so without this the 302 to the callback is blocked
+     * after the authorization code has already been issued. The redirect URI was validated against
+     * the client registration before the consent page is rendered.
+     */
+    static String redirectSource(String redirectUri) {
+        try {
+            URI uri = new URI(redirectUri);
+            String scheme = uri.getScheme();
+            if (scheme == null || !scheme.matches("[a-zA-Z][a-zA-Z0-9+.-]*")) {
+                return "";
+            }
+            String host = uri.getHost();
+            if (host == null) {
+                return scheme.toLowerCase(java.util.Locale.ROOT) + ":";
+            }
+            if (!host.matches("[a-zA-Z0-9.\\-]+")) {
+                return "";
+            }
+            return scheme.toLowerCase(java.util.Locale.ROOT) + "://" + host
+                    + (uri.getPort() >= 0 ? ":" + uri.getPort() : "");
+        } catch (URISyntaxException | NullPointerException e) {
+            return "";
+        }
+    }
+
+    /**
+     * Render the error page when the client is unknown or the redirect URI is not registered.
+     * An unknown id is a revoked, removed or expired registration (or a server reset): it is never
+     * revived, because its redirect URIs are gone - the client must register again.
+     *
+     * @return true when the request was rejected
+     */
+    private boolean rejectClient(HttpServletResponse resp, OAuthStore.Client client, String redirectUri)
+            throws IOException {
+        if (client == null) {
+            errorPage(resp, "This client registration was revoked, removed or expired. "
+                    + "Reconnect from your MCP client to register it again.");
+            return true;
+        }
+        if (!client.allowsRedirect(redirectUri)) {
+            errorPage(resp, "The redirect URI is not registered for this client.");
+            return true;
+        }
+        return false;
     }
 
     private String randomToken() {
