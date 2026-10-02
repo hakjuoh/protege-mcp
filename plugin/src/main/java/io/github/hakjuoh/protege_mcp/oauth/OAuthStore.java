@@ -72,6 +72,15 @@ public final class OAuthStore {
     private static final int MAX_PERSISTED_TOKEN_LENGTH = 512;
     private static final int MAX_PERSISTED_REDIRECT_URIS = 16;
 
+    private static final int MAX_REREGISTRATION_ALIASES = 256;
+
+    /** stale client id -> the client that replaced it; bounded, oldest evicted first. */
+    private final Map<String, String> reregistrationAliases = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            return size() > MAX_REREGISTRATION_ALIASES;
+        }
+    };
     private final SecureRandom random = new SecureRandom();
     private final ObjectMapper mapper = new ObjectMapper();
     private final LongSupplier clock;
@@ -198,6 +207,53 @@ public final class OAuthStore {
         return clients.get(clientId);
     }
 
+    /** The live client for {@code clientId}, following a re-registration alias if there is one. */
+    public Client resolveClient(String clientId) {
+        Client c = client(clientId);
+        if (c != null) {
+            return c;
+        }
+        String target = clientId == null ? null : reregisteredAs(clientId);
+        return target == null ? null : clients.get(target);
+    }
+
+    /**
+     * Silent re-registration for a client that still presents a {@code client_id} this server no
+     * longer holds (revoked, cleaned up, or lost in a reset) - typically an MCP client that cached
+     * its dynamic registration and never re-registers on its own. The stale id is NOT revived (the
+     * broker fences revoked ids): a fresh client is registered for the same loopback redirect and
+     * the stale id is remembered as an alias so the authorization-code exchange, which echoes the
+     * stale id, still matches. The user still has to approve on the consent page, exactly as after
+     * a normal registration. Alias state is in-memory only; refresh grants are keyed by token, not
+     * by client id, so nothing durable depends on it.
+     *
+     * @return the (existing or new) client, or null when {@code staleId} is not an id we could have issued
+     */
+    public Client reregisterStaleClient(String staleId, String redirectUri) {
+        if (staleId == null || !staleId.startsWith("mcpc_") || redirectUri == null) {
+            return null;
+        }
+        synchronized (persistLock) {
+            Client live = resolveClient(staleId);
+            if (live != null) {
+                return live.allowsRedirect(redirectUri) ? live : null;
+            }
+            Client fresh = registerClient(List.of(redirectUri), "MCP client");
+            synchronized (reregistrationAliases) {
+                reregistrationAliases.put(staleId, fresh.clientId);
+            }
+            log.info("protege-mcp oauth: client id {} is no longer registered; re-registered as {}",
+                    staleId, fresh.clientId);
+            return fresh;
+        }
+    }
+
+    private String reregisteredAs(String staleId) {
+        synchronized (reregistrationAliases) {
+            return reregistrationAliases.get(staleId);
+        }
+    }
+
     // -------------------------------------------------------------- authorization codes
 
     public String newAuthCode(String clientId, String redirectUri, String codeChallenge,
@@ -240,7 +296,8 @@ public final class OAuthStore {
             if (candidate.expiresAt <= clock.getAsLong()) {
                 return null;
             }
-            if (!java.util.Objects.equals(candidate.clientId, clientId)
+            if (!(java.util.Objects.equals(candidate.clientId, clientId)
+                    || candidate.clientId.equals(reregisteredAs(clientId)))
                     || !java.util.Objects.equals(candidate.redirectUri, redirectUri)
                     || !PkceUtil.verifyS256(codeVerifier, candidate.codeChallenge)) {
                 return candidate;
