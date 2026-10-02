@@ -85,6 +85,8 @@ public final class ToolCapabilityCatalog {
                 Capability.FILESYSTEM_PROJECT_WRITE);
         Set<String> adminProjectReadWrite = access(Capability.ONTOLOGY_ADMIN,
                 Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE);
+        Set<String> curateProjectRead = access(Capability.ONTOLOGY_CURATE,
+                Capability.FILESYSTEM_PROJECT_READ);
         Set<String> curateProjectReadWrite = access(Capability.ONTOLOGY_CURATE,
                 Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE);
         Set<String> materializationCommit = access(Capability.ONTOLOGY_ADMIN,
@@ -112,7 +114,8 @@ public final class ToolCapabilityCatalog {
                 "shacl_validate", "run_qc_suite", "get_job", "cancel_job", "list_jobs");
         declare(map, readProject, "get_model_revision", "verify_import_lock", "validate_catalog",
                 "get_project_policy", "validate_project_policy", "run_project_qc",
-                "list_mappings", "validate_mappings", "materialize_inferences", "start_job");
+                "list_mappings", "validate_mappings", "materialize_inferences", "start_job",
+                "inspect_ontology_template");
         declare(map, providerRead, "search_external_terms", "inspect_external_term",
                 "propose_term_reuse");
         declare(map, curate,
@@ -122,6 +125,7 @@ public final class ToolCapabilityCatalog {
                 "create_term", "create_terms", "create_property", "create_properties",
                 "deprecate_entity", "move_class", "rename_entity", "delete_entity", "add_rule",
                 "remove_rule", "add_competency_question", "remove_competency_question");
+        declare(map, curateProjectRead, "preview_ontology_template");
         declare(map, admin,
                 "set_ontology_id", "add_import", "set_prefix", "remove_prefix", "remove_import",
                 "add_ontology_annotation", "remove_ontology_annotation", "set_active_ontology",
@@ -133,7 +137,7 @@ public final class ToolCapabilityCatalog {
         declare(map, curateProjectReadWrite, "add_mapping", "remove_mapping", "import_sssom",
                 "accept_reuse_proposal");
         declare(map, materializationCommit, "commit_materialization");
-        declare(map, readProjectWrite, "export_sssom", "export_job_artifact");
+        declare(map, readProjectWrite, "export_sssom", "export_job_artifact", "compile_ontology_template");
         declare(map, releaseRead, "run_release_gate");
         declare(map, releaseWrite, "prepare_release");
         declare(map, auditExport, "export_audit_log");

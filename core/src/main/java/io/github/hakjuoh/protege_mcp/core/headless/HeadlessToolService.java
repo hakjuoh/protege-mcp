@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.core.headless;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -9,6 +10,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +23,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
 import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
+import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
+import io.github.hakjuoh.protege_mcp.template.OttrTemplateParser;
+import io.github.hakjuoh.protege_mcp.template.RobotTemplateParser;
+import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
+import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
+import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
+import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
+import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
+import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditEvent;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditExportService;
@@ -142,6 +153,8 @@ public final class HeadlessToolService {
                 case "commit_materialization" -> materializations.commit(args);
                 case "list_mappings", "add_mapping", "remove_mapping", "import_sssom",
                         "export_sssom", "validate_mappings" -> mapping(tool, args);
+                case "inspect_ontology_template" -> inspectTemplate(args);
+                case "compile_ontology_template" -> compileTemplate(args);
                 case "run_project_qc" -> runProjectQc(args);
                 case "verify_import_lock" -> verifyImportLock();
                 case "write_import_lock" -> writeImportLock(args);
@@ -458,7 +471,7 @@ public final class HeadlessToolService {
         Path raw = Path.of(configured);
         Path candidate = raw.isAbsolute() ? raw.normalize() : root.resolve(raw).normalize();
         Path parent = candidate.getParent();
-        if (parent == null || Files.isSymbolicLink(parent)) {
+        if (parent == null || Files.isSymbolicLink(parent) || Files.isSymbolicLink(candidate)) {
             throw new IOException("mapping destination has no safe parent");
         }
         Path realParent = parent.toRealPath();
@@ -625,6 +638,152 @@ public final class HeadlessToolService {
         result.put("event_count", exported.eventCount());
         result.put("source_count", exported.sourceCount());
         return result;
+    }
+
+    private Map<String, Object> inspectTemplate(Map<String, Object> args) throws IOException {
+        ProjectPolicy policy = loadPolicy();
+        requireValidTemplatePolicy(policy);
+        Path root = policy.projectRoot() != null ? policy.projectRoot().toRealPath() : policyPath.getParent().toRealPath();
+        Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
+        SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
+                root, sourcePath, 64L * 1024 * 1024);
+        String content = new String(captured.bytes(), StandardCharsets.UTF_8);
+        String formatArg = string(args, "format");
+        TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
+        TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
+                ? OttrTemplateParser.parse(content, sourcePath.toString())
+                : RobotTemplateParser.parse(content, sourcePath.toString());
+
+        Map<String, String> prefixMap = new LinkedHashMap<>();
+        if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
+            for (Map.Entry<?, ?> e : pMap.entrySet()) {
+                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                    prefixMap.put(k, v);
+                }
+            }
+        }
+        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap);
+
+        List<Map<String, Object>> columns = new ArrayList<>();
+        for (TemplateColumn col : doc.columns()) {
+            columns.add(Map.of(
+                    "index", col.index(),
+                    "header", col.header(),
+                    "directive", col.rawDirective(),
+                    "type", col.directive().type().name()
+            ));
+        }
+
+        List<Map<String, Object>> diagnostics = new ArrayList<>();
+        for (TemplateDiagnostic diag : compiled.diagnostics()) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("code", diag.code());
+            d.put("message", diag.message());
+            d.put("severity", diag.severity().name().toLowerCase(Locale.ROOT));
+            if (diag.rowNumber() > 0) d.put("row", diag.rowNumber());
+            if (diag.columnNumber() > 0) d.put("column", diag.columnNumber());
+            if (diag.header() != null) d.put("header", diag.header());
+            if (diag.directive() != null) d.put("directive", diag.directive());
+            if (diag.rawValue() != null) d.put("raw_value", diag.rawValue());
+            diagnostics.add(d);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("source", string(args, "source"));
+        result.put("format", doc.profile().id());
+        result.put("template_digest", doc.templateDigest());
+        result.put("valid", !doc.hasErrors() && compiled.success());
+        result.put("row_count", doc.rows().size());
+        result.put("column_count", doc.columns().size());
+        result.put("columns", columns);
+        result.put("entity_count", compiled.generatedEntityCount());
+        result.put("prefix_map", compiled.effectivePrefixes());
+        result.put("diagnostics", diagnostics);
+        return result;
+    }
+
+    private Map<String, Object> compileTemplate(Map<String, Object> args) throws IOException {
+        ProjectPolicy policy = loadPolicy();
+        requireValidTemplatePolicy(policy);
+        Path root = policy.projectRoot() != null ? policy.projectRoot().toRealPath() : policyPath.getParent().toRealPath();
+        Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
+        SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
+                root, sourcePath, 64L * 1024 * 1024);
+        String content = new String(captured.bytes(), StandardCharsets.UTF_8);
+        String formatArg = string(args, "format");
+        TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
+        TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
+                ? OttrTemplateParser.parse(content, sourcePath.toString())
+                : RobotTemplateParser.parse(content, sourcePath.toString());
+
+        Map<String, String> prefixMap = new LinkedHashMap<>();
+        if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
+            for (Map.Entry<?, ?> e : pMap.entrySet()) {
+                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                    prefixMap.put(k, v);
+                }
+            }
+        }
+        int limit = integer(args, "limit", 10_000, 1, 10_000);
+        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
+
+        String outputArg = string(args, "output");
+        boolean dryRun = bool(args, "dry_run", true);
+        String writtenArtifactPath = null;
+
+        if (!dryRun && outputArg != null && compiled.success()) {
+            Path outputResolved = confinedDestination(outputArg, root);
+            Map<String, Object> artifact = new LinkedHashMap<>();
+            artifact.put("source", string(args, "source"));
+            artifact.put("format", doc.profile().id());
+            artifact.put("template_digest", doc.templateDigest());
+            artifact.put("compiler_version", compiled.compilerVersion());
+            artifact.put("operations", compiled.operations());
+            byte[] artifactBytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(artifact);
+            if (outputResolved.getParent() != null) {
+                Files.createDirectories(outputResolved.getParent());
+            }
+            TemplateArtifactWriter.write(outputResolved, artifactBytes);
+            writtenArtifactPath = outputArg;
+        }
+
+        List<Map<String, Object>> diagnostics = new ArrayList<>();
+        for (TemplateDiagnostic diag : compiled.diagnostics()) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("code", diag.code());
+            d.put("message", diag.message());
+            d.put("severity", diag.severity().name().toLowerCase(Locale.ROOT));
+            if (diag.rowNumber() > 0) d.put("row", diag.rowNumber());
+            if (diag.columnNumber() > 0) d.put("column", diag.columnNumber());
+            if (diag.header() != null) d.put("header", diag.header());
+            if (diag.directive() != null) d.put("directive", diag.directive());
+            if (diag.rawValue() != null) d.put("raw_value", diag.rawValue());
+            diagnostics.add(d);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("source", string(args, "source"));
+        result.put("format", doc.profile().id());
+        result.put("template_digest", doc.templateDigest());
+        result.put("compiled", compiled.success());
+        result.put("compiler_version", compiled.compilerVersion());
+        result.put("row_count", compiled.rowCount());
+        result.put("entity_count", compiled.generatedEntityCount());
+        result.put("axiom_count", compiled.generatedAxiomCount());
+        result.put("operations", compiled.operations());
+        result.put("axiom_type_counts", compiled.axiomTypeCounts());
+        if (writtenArtifactPath != null) {
+            result.put("artifact_path", writtenArtifactPath);
+        }
+        result.put("diagnostics", diagnostics);
+        return result;
+    }
+
+    private static void requireValidTemplatePolicy(ProjectPolicy policy) {
+        if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            throw new IllegalArgumentException(
+                    "a valid project policy with a canonical project root is required for template operations");
+        }
     }
 
     private AuditState auditState(boolean requireValidPolicy) {

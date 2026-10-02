@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Map;
@@ -155,6 +156,46 @@ class HeadlessToolServiceTest {
                 () -> execute("export_audit_log",
                         Map.of("output", ".protege-mcp/project.yaml")));
         assertUnknownMutation(auditClobber, "audit-export");
+    }
+
+    @Test
+    void headlessTemplateInspectAndCompileExecuteDirectly() throws Exception {
+        Files.copy(Path.of("src/smoke/policy.yaml"), temp.resolve("policy.yaml"));
+        Files.copy(Path.of("src/smoke/ro-crate-metadata.json"), temp.resolve("ro-crate-metadata.json"));
+        Files.writeString(temp.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/cli-smoke> a owl:Ontology .\n");
+        HeadlessToolService local = new HeadlessToolService(temp.resolve("policy.yaml"),
+                new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
+
+        Path tsv = temp.resolve("terms.tsv");
+        Files.writeString(tsv, """
+                # prefix ex: <http://example.org/>
+                # prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+                ID\tLabel\tParent
+                ID\tA rdfs:label\tSC %
+                ex:T1\tTerm One\towl:Thing
+                ex:T2\tTerm Two\tex:T1
+                """);
+
+        Map<String, Object> inspect = local.execute("inspect_ontology_template",
+                Map.of("source", "terms.tsv"),
+                HeadlessToolService.DEFAULT_CAPABILITIES,
+                HeadlessStdioServer.MAX_INBOUND_MESSAGE_BYTES,
+                HeadlessStdioServer.MAX_OUTBOUND_MESSAGE_BYTES);
+        assertEquals(true, inspect.get("valid"));
+        assertEquals(2, inspect.get("row_count"));
+        assertEquals(3, inspect.get("column_count"));
+
+        Path opsOutput = temp.resolve("compiled-ops.json");
+        Map<String, Object> compile = local.execute("compile_ontology_template",
+                Map.of("source", "terms.tsv", "output", "compiled-ops.json", "dry_run", false),
+                HeadlessToolService.DEFAULT_CAPABILITIES,
+                HeadlessStdioServer.MAX_INBOUND_MESSAGE_BYTES,
+                HeadlessStdioServer.MAX_OUTBOUND_MESSAGE_BYTES);
+        assertEquals(true, compile.get("compiled"));
+        assertEquals(4, compile.get("axiom_count"));
+        assertTrue(Files.exists(opsOutput));
     }
 
     private Map<String, Object> execute(String tool, Map<String, Object> arguments) throws Exception {

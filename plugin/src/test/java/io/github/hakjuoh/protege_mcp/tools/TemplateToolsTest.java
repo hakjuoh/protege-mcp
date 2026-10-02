@@ -1,0 +1,182 @@
+package io.github.hakjuoh.protege_mcp.tools;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyManager;
+
+import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
+import io.github.hakjuoh.protege_mcp.server.McpServerController;
+import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
+import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+
+class TemplateToolsTest {
+
+    private static final String ONTOLOGY = "https://example.org/ontology";
+
+    @Test
+    void inspectTemplateRobotTsv(@TempDir Path temporary) throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("project"));
+        writePolicy(project);
+        Path tsv = project.resolve("terms.tsv");
+        Files.writeString(tsv, """
+                # prefix ex: <http://example.org/>
+                # prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+                ID\tLabel\tParent
+                ID\tA rdfs:label\tSC %
+                ex:T1\tTerm One\towl:Thing
+                ex:T2\tTerm Two\tex:T1
+                """);
+
+        ToolContext context = context(project);
+        CallToolResult result = call(context, "inspect_ontology_template", Map.of("source", "terms.tsv"));
+
+        assertFalse(Boolean.TRUE.equals(result.isError()), () -> String.valueOf(result.structuredContent()));
+        Map<String, Object> body = structured(result);
+        assertEquals(true, body.get("valid"));
+        assertEquals(2, body.get("row_count"));
+        assertEquals("robot-1.9", body.get("format"));
+    }
+
+    @Test
+    void compileTemplateRobotTsv(@TempDir Path temporary) throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("project"));
+        writePolicy(project);
+        Path tsv = project.resolve("terms.tsv");
+        Files.writeString(tsv, """
+                # prefix ex: <http://example.org/>
+                # prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+                ID\tLabel\tParent
+                ID\tA rdfs:label\tSC %
+                ex:T1\tTerm One\towl:Thing
+                ex:T2\tTerm Two\tex:T1
+                """);
+
+        ToolContext context = context(project);
+        CallToolResult result = call(context, "compile_ontology_template", Map.of(
+                "source", "terms.tsv",
+                "output", "compiled.json",
+                "dry_run", false
+        ));
+
+        assertFalse(Boolean.TRUE.equals(result.isError()), () -> String.valueOf(result.structuredContent()));
+        Map<String, Object> body = structured(result);
+        assertEquals(true, body.get("compiled"));
+        assertEquals(4, body.get("axiom_count"));
+        assertTrue(Files.exists(project.resolve("compiled.json")));
+    }
+
+    @Test
+    void previewAndCommitTemplateChangeSet(@TempDir Path temporary) throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("project"));
+        writePolicy(project);
+        Path tsv = project.resolve("terms.tsv");
+        Files.writeString(tsv, """
+                # prefix ex: <http://example.org/>
+                # prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+                ID\tLabel\tParent
+                ID\tA rdfs:label\tSC %
+                ex:T1\tTerm One\towl:Thing
+                """);
+
+        ToolContext context = context(project);
+        CallToolResult previewResult = call(context, "preview_ontology_template", Map.of(
+                "source", "terms.tsv"
+        ));
+
+        assertFalse(Boolean.TRUE.equals(previewResult.isError()), () -> String.valueOf(previewResult.structuredContent()));
+        Map<String, Object> previewBody = structured(previewResult);
+        String changeSetId = (String) previewBody.get("change_set_id");
+        assertNotNull(changeSetId);
+        Object baseRevision = previewBody.get("base_revision");
+        assertNotNull(baseRevision);
+
+        CallToolResult commitResult = call(context, "commit_change_set", Map.of(
+                "change_set_id", changeSetId,
+                "expected_revision", baseRevision
+        ));
+        assertFalse(Boolean.TRUE.equals(commitResult.isError()), () -> String.valueOf(commitResult.structuredContent()));
+        Map<String, Object> commitBody = structured(commitResult);
+        assertEquals(true, commitBody.get("committed"), () -> String.valueOf(commitBody));
+    }
+
+    @Test
+    void commitRefusesTemplateEditedAfterPreview(@TempDir Path temporary) throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("project"));
+        writePolicy(project);
+        Path tsv = project.resolve("terms.tsv");
+        Files.writeString(tsv, """
+                # prefix ex: <http://example.org/>
+                ID\tLabel
+                ID\tLABEL
+                ex:T1\tTerm One
+                """);
+
+        ToolContext context = context(project);
+        Map<String, Object> preview = structured(call(context, "preview_ontology_template",
+                Map.of("source", "terms.tsv")));
+        Files.writeString(tsv, Files.readString(tsv) + "ex:T2\tTerm Two\n");
+
+        Map<String, Object> commit = structured(call(context, "commit_change_set", Map.of(
+                "change_set_id", preview.get("change_set_id"),
+                "expected_revision", preview.get("base_revision"))));
+        assertEquals(false, commit.get("committed"));
+        assertEquals("template_source_conflict", commit.get("error_code"));
+    }
+
+    private static ToolContext context(Path project) throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        OWLDataFactory data = manager.getOWLDataFactory();
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(
+                data.getOWLClass(IRI.create(ONTOLOGY + "#Root"))));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.withNoReasonerSelected(ontology));
+        return new ToolContext(access, new McpServerController(access));
+    }
+
+    private static void writePolicy(Path project) throws Exception {
+        String policy = ProjectPolicyFixtures.minimalPolicy("template-live", ONTOLOGY)
+                + "prefixes:\n  ex: http://example.org/\n"
+                + "validation:\n"
+                + "  required_stages: [structural]\n"
+                + "  fail_on: error\n";
+        ProjectPolicyFixtures.writePolicy(project.resolve(".protege-mcp/project.yaml"), policy);
+    }
+
+    private static CallToolResult call(ToolContext context, String name,
+            Map<String, Object> arguments) {
+        ToolRegistry registry = new ToolRegistry();
+        TemplateTools.register(registry, context);
+        ChangeSetTools.register(registry, context);
+        for (SyncToolSpecification specification : registry.build()) {
+            if (name.equals(specification.tool().name())) {
+                return specification.callHandler().apply(ToolTestExchange.localAdmin(),
+                        new CallToolRequest(name, arguments));
+            }
+        }
+        throw new AssertionError("No tool named " + name);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> structured(CallToolResult result) {
+        return (Map<String, Object>) result.structuredContent();
+    }
+}

@@ -25,6 +25,7 @@ import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.JobToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
 import io.modelcontextprotocol.spec.McpSchema.PromptArgument;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 
@@ -140,6 +141,8 @@ public final class McpCatalog {
                 description = ReasonerToolSchemas.description(name);
             } else if (JobToolSchemas.NAMES.contains(name)) {
                 description = JobToolSchemas.description(name);
+            } else if (TemplateToolSchemas.NAMES.contains(name)) {
+                description = TemplateToolSchemas.description(name);
             }
             JsonNode schemaNode = required(node, "input_schema", path);
             requireObject(schemaNode, path + ".input_schema");
@@ -156,6 +159,8 @@ public final class McpCatalog {
                 schema = ReasonerToolSchemas.input(name);
             } else if (JobToolSchemas.NAMES.contains(name)) {
                 schema = JobToolSchemas.input(name);
+            } else if (TemplateToolSchemas.NAMES.contains(name)) {
+                schema = TemplateToolSchemas.input(name, true);
             }
             Map<String, Object> outputSchema = ToolContractSchemas.legacySuccessSchema();
             JsonNode outputNode = node.get("output_schema");
@@ -182,6 +187,10 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (JobToolSchemas.NAMES.contains(name)) {
                 outputSchema = JobToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (TemplateToolSchemas.NAMES.contains(name)) {
+                outputSchema = TemplateToolSchemas.output(name);
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (!Legacy072ToolContracts.liveToolNames().contains(name)) {

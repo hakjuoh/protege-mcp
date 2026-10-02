@@ -16,7 +16,9 @@ class HeadlessToolCatalogTest {
 
     @Test
     void supportedAndUnavailableNamesPartitionTheLiveCatalogExactly() {
-        assertEquals(18, HeadlessToolCatalog.definitions().size());
+        assertEquals(20, HeadlessToolCatalog.definitions().size());
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("inspect_ontology_template"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("compile_ontology_template"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("materialize_inferences"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("commit_materialization"));
         Set<String> headlessReasonerRead = Set.of(Capability.ONTOLOGY_READ.value(),

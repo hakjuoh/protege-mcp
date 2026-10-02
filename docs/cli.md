@@ -22,6 +22,8 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege
 java -jar protege-mcp-cli-{{ site.version }}-all.jar imports lock --project .protege-mcp/project.yaml [--dry-run] [--output FILE] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--check] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...]
 ```
 
@@ -91,6 +93,14 @@ makes the deliberately omitted imports closure visible in its output.
 (`identical: false`) and `0` otherwise. Without `--check`, `diff` always exits `0` regardless of the
 outcome, preserving the released behavior.
 
+`template inspect` parses a tabular ROBOT (1.9) TSV/CSV or OTTR (1.0) template file, resolves prefixes
+against the project policy or declared template directives, and reports source columns, row/entity counts,
+and source-located diagnostic findings.
+
+`template compile` deterministically compiles a ROBOT or OTTR template into normalized ontology change
+operations (`add`, `declaration`, `subclass_of`, `annotation_assertion`, etc.). When `--output` is provided
+and `--dry-run` is not set, writes the operations artifact to disk with atomic safety.
+
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
@@ -108,6 +118,8 @@ only the project-confined headless operations that share completed core services
 - `import_sssom`
 - `export_sssom`
 - `validate_mappings`
+- `inspect_ontology_template`
+- `compile_ontology_template`
 - `run_project_qc`
 - `verify_import_lock`
 - `write_import_lock`

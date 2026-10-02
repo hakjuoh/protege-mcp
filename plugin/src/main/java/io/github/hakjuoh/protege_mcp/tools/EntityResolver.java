@@ -51,10 +51,14 @@ public final class EntityResolver {
         if (ref == null) {
             return null;
         }
+        String clean = ref.trim();
+        if (clean.startsWith("<") && clean.endsWith(">") && clean.length() > 2) {
+            clean = clean.substring(1, clean.length() - 1).trim();
+        }
         try {
-            URI u = new URI(ref);
+            URI u = new URI(clean);
             if (u.isAbsolute()) {
-                return IRI.create(ref);
+                return IRI.create(clean);
             }
         } catch (URISyntaxException ignored) {
             // not a syntactically valid absolute IRI (e.g. a display name)
@@ -162,7 +166,7 @@ public final class EntityResolver {
         }
         try {
             return mm.getOWLExpressionCheckerFactory().getOWLClassExpressionChecker().createObject(ref);
-        } catch (OWLExpressionParserException parseError) {
+        } catch (OWLExpressionParserException | RuntimeException parseError) {
             // Fallback: the OWL API Manchester parser natively accepts full <IRI> tokens that Protégé's
             // class-expression checker rejects, while still resolving short names via a Protégé entity
             // checker — so a compound expression can reference terms by full IRI, e.g.

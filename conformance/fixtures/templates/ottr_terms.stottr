@@ -1,0 +1,11 @@
+@prefix ex: <http://example.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ottr: <http://ns.ottr.xyz/0.4/> .
+
+ex:NamedClass [ ?iri, ?label, ?parent ] :: {
+  ottr:Triple(?iri, rdfs:label, ?label),
+  ottr:Triple(?iri, rdfs:subClassOf, ?parent)
+} .
+
+ex:NamedClass(ex:T1, "Term One", owl:Thing) .
+ex:NamedClass(ex:T2, "Term Two", ex:T1) .

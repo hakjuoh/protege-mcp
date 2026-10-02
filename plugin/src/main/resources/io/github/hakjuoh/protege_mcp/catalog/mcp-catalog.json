@@ -5000,6 +5000,75 @@
       },
       "additionalProperties" : false
     }
+  }, {
+    "name" : "inspect_ontology_template",
+    "description" : "Inspect and parse a tabular ROBOT or OTTR template file against project prefixes and policy rules.",
+    "annotations" : {
+      "title" : "Inspect Ontology Template",
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "source" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "format" : { "type" : "string" },
+        "policy_path" : { "type" : "string" }
+      },
+      "required" : [ "source" ],
+      "additionalProperties" : false
+    }
+  }, {
+    "name" : "compile_ontology_template",
+    "description" : "Deterministically compile a ROBOT or OTTR template file into normalized change operations.",
+    "annotations" : {
+      "title" : "Compile Ontology Template",
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "source" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "format" : { "type" : "string" },
+        "policy_path" : { "type" : "string" },
+        "output" : { "type" : "string" },
+        "dry_run" : { "type" : "boolean" },
+        "limit" : { "type" : "integer", "minimum" : 1, "maximum" : 10000 }
+      },
+      "required" : [ "source" ],
+      "additionalProperties" : false
+    }
+  }, {
+    "name" : "preview_ontology_template",
+    "description" : "Compile and preflight a tabular template through isolated reasoner and validation gates.",
+    "annotations" : {
+      "title" : "Preview Ontology Template",
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "source" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "format" : { "type" : "string" },
+        "policy_path" : { "type" : "string" },
+        "strict" : { "type" : "boolean" },
+        "include_impact" : { "type" : "string" },
+        "lock_mode" : { "type" : "string", "enum" : [ "ignore", "verify", "required" ] },
+        "gates" : { "type" : "array", "items" : { "type" : "string" } },
+        "timeout_ms" : { "type" : "integer", "minimum" : 1, "maximum" : 3600000 },
+        "ttl_seconds" : { "type" : "integer", "minimum" : 1, "maximum" : 3600 }
+      },
+      "required" : [ "source" ],
+      "additionalProperties" : false
+    }
   } ],
   "prompts" : [ {
     "name" : "audit_ontology",

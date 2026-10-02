@@ -1,6 +1,6 @@
-# Protégé MCP Post-0.8.1 Roadmap
+# Protégé MCP Post-0.8.2 Roadmap
 
-> Status: roadmap for work after 0.8.1. Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md),
+> Status: roadmap for work after 0.8.2 (M8C shipped in 0.8.2). Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md),
 > the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
@@ -21,13 +21,16 @@ All future work must preserve these boundaries:
 - Large results are bounded, pageable, or artifact-backed. Cancellation never permits a stale result to
   mutate the workspace or become current evidence.
 
-## 2. M8C — Deterministic ontology-template compilation
+## 2. M8C — Deterministic ontology-template compilation (Shipped in 0.8.2)
 
-This is the first implementation priority after 0.8.1. Add reproducible, first-class template ingestion
-following external terminology expansion. Treat ROBOT Template and OTTR as distinct formats with separate
-conformance profiles: ROBOT Template is a tabular ontology-authoring format, while OTTR defines templates
-and instances with its own expansion semantics. Do not describe arbitrary LLM-produced TSV-to-JSON conversion
-as standards-compatible template execution.
+> **Status**: Completed in version 0.8.2. Delivered `inspect_ontology_template`, `compile_ontology_template`,
+> and `preview_ontology_template`, ROBOT 1.9 & OTTR 1.0 parsers and compiler in `core`, change-set integration,
+> CLI subcommands (`template inspect`, `template compile`), contract snapshots, ADR 0008, and test suite.
+
+Add reproducible, first-class template ingestion following external terminology expansion. Treat ROBOT
+Template and OTTR as distinct formats with separate conformance profiles: ROBOT Template is a tabular
+ontology-authoring format, while OTTR defines templates and instances with its own expansion semantics.
+Do not describe arbitrary LLM-produced TSV-to-JSON conversion as standards-compatible template execution.
 
 ### 2.1 Compilation architecture
 
