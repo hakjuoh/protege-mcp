@@ -1,0 +1,1152 @@
+package io.github.hakjuoh.protege_mcp.template;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import io.github.hakjuoh.protege_mcp.core.owl.EntityGrounding;
+
+/**
+ * Deterministic compiler from {@link TemplateDocument} into normalized ontology change operations.
+ *
+ * <p>Produces operations compatible with {@code ChangePlanner} and {@code preview_change_set}.
+ */
+public final class TemplateCompiler {
+
+    public static final int DEFAULT_MAX_OPERATIONS = 10_000;
+    public static final String COMPILER_VERSION = "0.8.2";
+    private static final int MAX_VALUE_CHARS = 65_536;
+    private static final int MAX_SPLIT_VALUES = 1_000;
+
+    private static final Map<String, String> STANDARD_PREFIXES = Map.ofEntries(
+            Map.entry("owl", "http://www.w3.org/2002/07/owl#"),
+            Map.entry("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#"),
+            Map.entry("rdfs", "http://www.w3.org/2000/01/rdf-schema#"),
+            Map.entry("xsd", "http://www.w3.org/2001/XMLSchema#"),
+            Map.entry("obo", "http://purl.obolibrary.org/obo/"),
+            Map.entry("dc", "http://purl.org/dc/elements/1.1/"),
+            Map.entry("dcterms", "http://purl.org/dc/terms/"),
+            Map.entry("skos", "http://www.w3.org/2004/02/skos/core#"),
+            Map.entry("oboInOwl", "http://www.geneontology.org/formats/oboInOwl#")
+    );
+
+    public record Result(
+            boolean success,
+            String templateDigest,
+            TemplateProfile profile,
+            String compilerVersion,
+            int rowCount,
+            int generatedEntityCount,
+            int generatedAxiomCount,
+            List<Map<String, Object>> operations,
+            Map<String, Integer> axiomTypeCounts,
+            Set<String> generatedEntities,
+            List<TemplateDiagnostic> diagnostics,
+            Map<String, String> effectivePrefixes
+    ) {
+        public Result {
+            operations = operations == null ? List.of() : List.copyOf(operations);
+            axiomTypeCounts = axiomTypeCounts == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(axiomTypeCounts));
+            generatedEntities = generatedEntities == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(generatedEntities));
+            diagnostics = diagnostics == null ? List.of() : List.copyOf(diagnostics);
+            effectivePrefixes = effectivePrefixes == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(effectivePrefixes));
+        }
+    }
+
+    public static Result compile(TemplateDocument document, Map<String, String> contextualPrefixes) {
+        return compile(document, contextualPrefixes, DEFAULT_MAX_OPERATIONS);
+    }
+
+    public static Result compile(TemplateDocument document, Map<String, String> contextualPrefixes, int maxOperations) {
+        Objects.requireNonNull(document, "document must not be null");
+        if (maxOperations < 1) {
+            throw new IllegalArgumentException("maxOperations must be at least 1");
+        }
+        List<TemplateDiagnostic> diagnostics = new ArrayList<>(document.diagnostics());
+
+        if (document.hasErrors()) {
+            return new Result(false, document.templateDigest(), document.profile(), COMPILER_VERSION,
+                    document.rows().size(), 0, 0, List.of(), Map.of(), Set.of(), diagnostics, contextualPrefixes);
+        }
+
+        Map<String, String> mergedPrefixes = new LinkedHashMap<>(STANDARD_PREFIXES);
+        if (contextualPrefixes != null) {
+            mergedPrefixes.putAll(contextualPrefixes);
+        }
+        mergedPrefixes.putAll(document.inlinePrefixes());
+
+        if (document.profile() == TemplateProfile.OTTR_1_0) {
+            return compileOttr(document, mergedPrefixes, maxOperations, diagnostics);
+        }
+
+        return compileRobot(document, mergedPrefixes, maxOperations, diagnostics);
+    }
+
+    private static Result compileRobot(TemplateDocument document, Map<String, String> prefixes,
+            int maxOperations, List<TemplateDiagnostic> diagnostics) {
+        int idColIdx = document.idColumnIndex();
+        if (idColIdx < 0) {
+            diagnostics.add(TemplateDiagnostic.error("missing_id_column",
+                    "ROBOT template compilation requires an ID column.", 1, 1, null, null, null));
+            return new Result(false, document.templateDigest(), document.profile(), COMPILER_VERSION,
+                    document.rows().size(), 0, 0, List.of(), Map.of(), Set.of(), diagnostics, prefixes);
+        }
+
+        int entityTypeColIdx = -1;
+        int classTypeColIdx = -1;
+        for (int i = 0; i < document.columns().size(); i++) {
+            if (document.columns().get(i).directive().type() == DirectiveType.ENTITY_TYPE) {
+                entityTypeColIdx = i;
+            } else if (document.columns().get(i).directive().type() == DirectiveType.CLASS_TYPE) {
+                classTypeColIdx = i;
+            }
+        }
+
+        List<Map<String, Object>> rawOperations = new ArrayList<>();
+        Set<String> mintedEntities = new LinkedHashSet<>();
+        Map<String, Integer> typeCounts = new LinkedHashMap<>();
+
+        for (TemplateRow row : document.rows()) {
+            TemplateCell idCell = row.cellAt(idColIdx);
+            if (idCell == null || idCell.isBlank()) {
+                continue;
+            }
+
+            String rawId = idCell.rawValue().trim();
+            String entityIri = resolveIri(rawId, idCell.column().directive().expressionTemplate(), prefixes);
+            if (entityIri == null || entityIri.isBlank() || !isAbsoluteIri(entityIri)) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_entity_id",
+                        "Cannot resolve entity identifier '" + rawId + "' to a valid IRI.",
+                        row.rowNumber(), idColIdx + 1, idCell.column().header(), "ID", rawId));
+                continue;
+            }
+
+            // Determine entity type
+            String entityType = "class";
+            String typeAssertion = null;
+            if (entityTypeColIdx >= 0) {
+                TemplateCell typeCell = row.cellAt(entityTypeColIdx);
+                if (typeCell != null && !typeCell.isBlank()) {
+                    String rawType = typeCell.rawValue().trim();
+                    entityType = normalizeEntityType(rawType);
+                    if (entityType == null) {
+                        typeAssertion = resolveIri(rawType, "%", prefixes);
+                        if (typeAssertion == null || !isAbsoluteIri(typeAssertion)) {
+                            diagnostics.add(TemplateDiagnostic.error("invalid_entity_type",
+                                    "TYPE must be a supported entity type or a resolvable class IRI.",
+                                    row.rowNumber(), entityTypeColIdx + 1, typeCell.column().header(),
+                                    "TYPE", rawType));
+                            entityType = "class";
+                        } else {
+                            entityType = "individual";
+                        }
+                    }
+                }
+            }
+
+            // Mint declaration
+            Map<String, Object> decl = new LinkedHashMap<>();
+            decl.put("op", "add");
+            decl.put("axiom_type", "declaration");
+            decl.put("entity_type", entityType);
+            decl.put("entity", entityIri);
+            rawOperations.add(decl);
+            mintedEntities.add(entityIri);
+            incrementCount(typeCounts, "declaration");
+            if (typeAssertion != null) {
+                Map<String, Object> assertion = new LinkedHashMap<>();
+                assertion.put("op", "add");
+                assertion.put("axiom_type", "class_assertion");
+                assertion.put("individual", entityIri);
+                assertion.put("class", typeAssertion);
+                rawOperations.add(assertion);
+                incrementCount(typeCounts, "class_assertion");
+            }
+
+            String classType = "subclass";
+            if (classTypeColIdx >= 0) {
+                TemplateCell classTypeCell = row.cellAt(classTypeColIdx);
+                if (classTypeCell != null && !classTypeCell.isBlank()) {
+                    classType = normalizeClassType(classTypeCell.rawValue().trim());
+                    if (classType == null) {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_class_type",
+                                "CLASS_TYPE must be subclass, equivalent, or disjoint.",
+                                row.rowNumber(), classTypeColIdx + 1,
+                                classTypeCell.column().header(), "CLASS_TYPE", classTypeCell.rawValue()));
+                        classType = "subclass";
+                    }
+                }
+            }
+            List<String> classExpressions = new ArrayList<>();
+            List<String> equivalentExpressions = new ArrayList<>();
+
+            // Process all other columns
+            for (int c = 0; c < document.columns().size(); c++) {
+                if (c == idColIdx || c == entityTypeColIdx || c == classTypeColIdx) {
+                    continue;
+                }
+                TemplateColumn col = document.columns().get(c);
+                TemplateDirective dir = col.directive();
+                if (dir.type() == DirectiveType.IGNORE) {
+                    continue;
+                }
+
+                TemplateCell cell = row.cellAt(c);
+                if (cell == null || cell.isBlank()) {
+                    continue;
+                }
+
+                List<String> values = cell.splitValues().isEmpty()
+                        ? List.of(cell.rawValue().trim())
+                        : cell.splitValues();
+
+                if (cell.rawValue().length() > MAX_VALUE_CHARS) {
+                    diagnostics.add(TemplateDiagnostic.error("cell_limit_exceeded",
+                            "Template cell exceeds the maximum of " + MAX_VALUE_CHARS + " characters.",
+                            row.rowNumber(), c + 1, col.header(), dir.rawDirective(), null));
+                    continue;
+                }
+                if (values.size() > MAX_SPLIT_VALUES) {
+                    diagnostics.add(TemplateDiagnostic.error("split_limit_exceeded",
+                            "Template cell expands to more than " + MAX_SPLIT_VALUES + " values.",
+                            row.rowNumber(), c + 1, col.header(), dir.rawDirective(), null));
+                    continue;
+                }
+
+                for (String val : values) {
+                    if (val.isEmpty()) continue;
+                    compileCellDirective(entityIri, entityType, dir, val, prefixes, rawOperations,
+                            typeCounts, diagnostics, row.rowNumber(), c + 1, col.header(),
+                            classType, classExpressions, equivalentExpressions);
+                }
+            }
+
+            compileClassExpressions(entityIri, classType, classExpressions, rawOperations, typeCounts);
+            compileEquivalentExpressions(entityIri, equivalentExpressions, rawOperations, typeCounts);
+
+            if (rawOperations.size() > maxOperations) {
+                diagnostics.add(TemplateDiagnostic.error("operation_limit_exceeded",
+                        "Compiled operations exceeded maximum limit of " + maxOperations,
+                        row.rowNumber(), 1, null, null, null));
+                break;
+            }
+        }
+
+        // Deduplicate & deterministically sort operations
+        List<Map<String, Object>> sortedOps = deduplicateAndSort(rawOperations);
+
+        boolean hasErrors = diagnostics.stream().anyMatch(d -> d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.ERROR);
+        if (hasErrors) {
+            sortedOps = List.of();
+            mintedEntities.clear();
+        }
+        Map<String, Integer> normalizedCounts = operationCounts(sortedOps);
+        int axiomCount = normalizedCounts.entrySet().stream()
+                .filter(e -> !"declaration".equals(e.getKey()))
+                .mapToInt(Map.Entry::getValue).sum();
+
+        return new Result(!hasErrors, document.templateDigest(), document.profile(), COMPILER_VERSION,
+                document.rows().size(), mintedEntities.size(), axiomCount,
+                sortedOps, normalizedCounts, mintedEntities, diagnostics, prefixes);
+    }
+
+    private static void compileCellDirective(String entityIri, String entityType, TemplateDirective dir,
+            String value, Map<String, String> prefixes, List<Map<String, Object>> ops,
+            Map<String, Integer> counts, List<TemplateDiagnostic> diagnostics, int rowNum, int colNum,
+            String header, String classType, List<String> classExpressions,
+            List<String> equivalentExpressions) {
+        switch (dir.type()) {
+            case LABEL -> {
+                if (dir.languageTag() != null && !isValidLanguageTag(dir.languageTag())) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_language_tag",
+                            "Invalid language tag '" + dir.languageTag() + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                String labelVal = dir.expressionTemplate() != null && !dir.expressionTemplate().equals("%")
+                        ? dir.expressionTemplate().replace("%", value) : value;
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", "annotation_assertion");
+                op.put("subject", entityIri);
+                op.put("property", "http://www.w3.org/2000/01/rdf-schema#label");
+                op.put("value", labelVal);
+                if (dir.languageTag() != null) op.put("lang", dir.languageTag());
+                ops.add(op);
+                incrementCount(counts, "annotation_assertion");
+            }
+            case ANNOTATION_ASSERTION -> {
+                String propIri = resolveIri(dir.propertyRef(), "%", prefixes);
+                if (!isAbsoluteIri(propIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved annotation property '" + dir.propertyRef() + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                String annotVal = dir.expressionTemplate() != null && !dir.expressionTemplate().equals("%")
+                        ? dir.expressionTemplate().replace("%", value) : value;
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", "annotation_assertion");
+                op.put("subject", entityIri);
+                op.put("property", propIri);
+                op.put("value", annotVal);
+                if (dir.datatype() != null) {
+                    String datatype = resolveIri(dir.datatype(), "%", prefixes);
+                    if (datatype == null) {
+                        diagnostics.add(TemplateDiagnostic.error("unresolved_datatype",
+                                "Unresolved datatype '" + dir.datatype() + "'.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
+                    op.put("datatype", datatype);
+                }
+                if (dir.languageTag() != null && !isValidLanguageTag(dir.languageTag())) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_language_tag",
+                            "Invalid language tag '" + dir.languageTag() + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                if (dir.languageTag() != null) op.put("lang", dir.languageTag());
+                ops.add(op);
+                incrementCount(counts, "annotation_assertion");
+            }
+            case ANNOTATION_IRI -> {
+                String propIri = resolveIri(dir.propertyRef(), "%", prefixes);
+                String valIri = resolveIri(value, "%", prefixes);
+                if (!isAbsoluteIri(propIri) || !isAbsoluteIri(valIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved annotation property or IRI value in '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", "annotation_assertion");
+                op.put("subject", entityIri);
+                op.put("property", propIri);
+                op.put("value_iri", valIri);
+                ops.add(op);
+                incrementCount(counts, "annotation_assertion");
+            }
+            case SUBCLASS_OF -> {
+                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved class expression reference '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                String expr = substituteExpression(dir.expressionTemplate(), value, prefixes);
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", "subclass_of");
+                op.put("sub", entityIri);
+                op.put("super", expr);
+                ops.add(op);
+                incrementCount(counts, "subclass_of");
+            }
+            case CLASS_EXPRESSION -> {
+                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved class expression reference '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                classExpressions.add(substituteExpression(dir.expressionTemplate(), value, prefixes));
+            }
+            case EQUIVALENT_CLASSES -> {
+                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved class expression reference '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                equivalentExpressions.add(substituteExpression(dir.expressionTemplate(), value, prefixes));
+            }
+            case DISJOINT_CLASSES -> {
+                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved class expression reference '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                String expr = substituteExpression(dir.expressionTemplate(), value, prefixes);
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", "disjoint_classes");
+                op.put("classes", List.of(entityIri, expr));
+                ops.add(op);
+                incrementCount(counts, "disjoint_classes");
+            }
+            case OBJECT_PROPERTY_ASSERTION -> {
+                String propIri = resolveIri(dir.propertyRef(), "%", prefixes);
+                if (!isAbsoluteIri(propIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved object property '" + dir.propertyRef() + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                if ("individual".equalsIgnoreCase(entityType) || "named_individual".equalsIgnoreCase(entityType)) {
+                    if (isLiteralValue(value)) {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_object_property_value",
+                                "Object property assertions require an IRI object, not a literal.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
+                    String objIri = resolveIri(value, "%", prefixes);
+                    if (!isAbsoluteIri(objIri)) {
+                        diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                                "Unresolved individual IRI '" + value + "'.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
+                    Map<String, Object> op = new LinkedHashMap<>();
+                    op.put("op", "add");
+                    op.put("axiom_type", "object_property_assertion");
+                    op.put("subject", entityIri);
+                    op.put("property", propIri);
+                    op.put("object", objIri);
+                    ops.add(op);
+                    incrementCount(counts, "object_property_assertion");
+                } else {
+                    String objRef = resolveIri(value, "%", prefixes);
+                    if (!isAbsoluteIri(objRef)) {
+                        diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                                "Unresolved object-property restriction target '" + value + "'.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
+                    String expr = "<" + propIri + "> some <" + objRef + ">";
+                    Map<String, Object> op = new LinkedHashMap<>();
+                    op.put("op", "add");
+                    op.put("axiom_type", "subclass_of");
+                    op.put("sub", entityIri);
+                    op.put("super", expr);
+                    ops.add(op);
+                    incrementCount(counts, "subclass_of");
+                }
+            }
+            case DATA_PROPERTY_ASSERTION -> {
+                String propIri = resolveIri(dir.propertyRef(), "%", prefixes);
+                if (!isAbsoluteIri(propIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved data property '" + dir.propertyRef() + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                if ("individual".equalsIgnoreCase(entityType) || "named_individual".equalsIgnoreCase(entityType)) {
+                    Map<String, Object> op = new LinkedHashMap<>();
+                    op.put("op", "add");
+                    op.put("axiom_type", "data_property_assertion");
+                    op.put("subject", entityIri);
+                    op.put("property", propIri);
+                    op.put("value", value);
+                    if (dir.datatype() != null) {
+                        String datatype = resolveIri(dir.datatype(), "%", prefixes);
+                        if (!isAbsoluteIri(datatype)) {
+                            diagnostics.add(TemplateDiagnostic.error("unresolved_datatype",
+                                    "Unresolved datatype '" + dir.datatype() + "'.",
+                                    rowNum, colNum, header, dir.rawDirective(), value));
+                            return;
+                        }
+                        op.put("datatype", datatype);
+                    }
+                    ops.add(op);
+                    incrementCount(counts, "data_property_assertion");
+                } else {
+                String expr = "<" + propIri + "> value \"" + escapeLiteral(value) + "\"";
+                if (dir.datatype() != null) {
+                    String datatype = resolveIri(dir.datatype(), "%", prefixes);
+                    if (datatype == null) {
+                        diagnostics.add(TemplateDiagnostic.error("unresolved_datatype",
+                                "Unresolved datatype '" + dir.datatype() + "'.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
+                    expr += "^^<" + datatype + ">";
+                } else if (dir.languageTag() != null) {
+                    if (!isValidLanguageTag(dir.languageTag())) {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_language_tag",
+                                "Invalid language tag '" + dir.languageTag() + "'.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
+                    expr += "@" + dir.languageTag();
+                }
+                    Map<String, Object> op = new LinkedHashMap<>();
+                    op.put("op", "add");
+                    op.put("axiom_type", "subclass_of");
+                    op.put("sub", entityIri);
+                    op.put("super", expr);
+                    ops.add(op);
+                    incrementCount(counts, "subclass_of");
+                }
+            }
+            case SUB_PROPERTY_OF -> {
+                String parentIri = resolveIri(value, dir.expressionTemplate(), prefixes);
+                if (!isAbsoluteIri(parentIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved sub-property IRI '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                String target = parentIri;
+                String axiomType = switch (entityType) {
+                    case "data_property" -> "sub_data_property_of";
+                    case "annotation_property" -> "sub_annotation_property_of";
+                    default -> "sub_object_property_of";
+                };
+                op.put("axiom_type", axiomType);
+                op.put("property", entityIri);
+                op.put("super_property", target);
+                ops.add(op);
+                incrementCount(counts, axiomType);
+            }
+            case EQUIVALENT_PROPERTIES -> {
+                String targetIri = resolveIri(value, dir.expressionTemplate(), prefixes);
+                if (!isAbsoluteIri(targetIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved equivalent-property IRI '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                String axiomType = switch (entityType) {
+                    case "data_property" -> "equivalent_data_properties";
+                    case "annotation_property" -> null;
+                    default -> "equivalent_object_properties";
+                };
+                if (axiomType == null) {
+                    diagnostics.add(TemplateDiagnostic.error("unsupported_property_axiom",
+                            "Annotation properties cannot use EP.", rowNum, colNum, header,
+                            dir.rawDirective(), value));
+                    return;
+                }
+                op.put("axiom_type", axiomType);
+                op.put("properties", List.of(entityIri, targetIri));
+                ops.add(op);
+                incrementCount(counts, axiomType);
+            }
+            case DISJOINT_PROPERTIES -> {
+                String targetIri = resolveIri(value, dir.expressionTemplate(), prefixes);
+                if (!isAbsoluteIri(targetIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved disjoint-property IRI '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                String axiomType = switch (entityType) {
+                    case "data_property" -> "disjoint_data_properties";
+                    case "annotation_property" -> null;
+                    default -> "disjoint_object_properties";
+                };
+                if (axiomType == null) {
+                    diagnostics.add(TemplateDiagnostic.error("unsupported_property_axiom",
+                            "Annotation properties cannot use DP.", rowNum, colNum, header,
+                            dir.rawDirective(), value));
+                    return;
+                }
+                op.put("axiom_type", axiomType);
+                op.put("properties", List.of(entityIri, targetIri));
+                ops.add(op);
+                incrementCount(counts, axiomType);
+            }
+            case TYPE_ASSERTION -> {
+                String clsIri = resolveIri(value, dir.expressionTemplate(), prefixes);
+                if (!isAbsoluteIri(clsIri) && !looksLikeManchesterExpression(value)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved class assertion reference '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", "class_assertion");
+                op.put("individual", entityIri);
+                op.put("class", isAbsoluteIri(clsIri) ? clsIri : value);
+                ops.add(op);
+                incrementCount(counts, "class_assertion");
+            }
+            case INDIVIDUAL -> {
+                String propIri = resolveIri(dir.propertyRef(), "%", prefixes);
+                if (!isAbsoluteIri(propIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved individual property '" + dir.propertyRef() + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                if (isLiteralValue(value)) {
+                    Map<String, Object> dataOp = new LinkedHashMap<>();
+                    dataOp.put("op", "add");
+                    dataOp.put("axiom_type", "data_property_assertion");
+                    dataOp.put("subject", entityIri);
+                    dataOp.put("property", propIri);
+                    dataOp.put("value", stripLiteralSyntax(value));
+                    if (!opsWithLiteralMetadata(dataOp, value, prefixes, diagnostics,
+                            rowNum, colNum, header, dir.rawDirective())) {
+                        return;
+                    }
+                    ops.add(dataOp);
+                    incrementCount(counts, "data_property_assertion");
+                    return;
+                }
+                String objectIri = resolveIri(value, "%", prefixes);
+                if (!isAbsoluteIri(objectIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved individual IRI '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", "object_property_assertion");
+                op.put("subject", entityIri);
+                op.put("property", propIri);
+                op.put("object", objectIri);
+                ops.add(op);
+                incrementCount(counts, "object_property_assertion");
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static void compileClassExpressions(String entityIri, String classType,
+            List<String> expressions, List<Map<String, Object>> ops, Map<String, Integer> counts) {
+        if (expressions.isEmpty()) {
+            return;
+        }
+        Map<String, Object> op = new LinkedHashMap<>();
+        op.put("op", "add");
+        switch (classType) {
+            case "equivalent" -> {
+                op.put("axiom_type", "equivalent_classes");
+                List<String> classes = new ArrayList<>(expressions.size() + 1);
+                classes.add(entityIri);
+                classes.addAll(expressions);
+                op.put("classes", classes);
+                incrementCount(counts, "equivalent_classes");
+            }
+            case "disjoint" -> {
+                op.put("axiom_type", "disjoint_classes");
+                List<String> classes = new ArrayList<>(expressions.size() + 1);
+                classes.add(entityIri);
+                classes.addAll(expressions);
+                op.put("classes", classes);
+                incrementCount(counts, "disjoint_classes");
+            }
+            default -> {
+                for (String expression : expressions) {
+                    Map<String, Object> subclass = new LinkedHashMap<>();
+                    subclass.put("op", "add");
+                    subclass.put("axiom_type", "subclass_of");
+                    subclass.put("sub", entityIri);
+                    subclass.put("super", expression);
+                    ops.add(subclass);
+                    incrementCount(counts, "subclass_of");
+                }
+                return;
+            }
+        }
+        ops.add(op);
+    }
+
+    private static void compileEquivalentExpressions(String entityIri, List<String> expressions,
+            List<Map<String, Object>> ops, Map<String, Integer> counts) {
+        if (expressions.isEmpty()) {
+            return;
+        }
+        List<String> classes = new ArrayList<>(expressions.size() + 1);
+        classes.add(entityIri);
+        classes.addAll(expressions);
+        Map<String, Object> op = new LinkedHashMap<>();
+        op.put("op", "add");
+        op.put("axiom_type", "equivalent_classes");
+        op.put("classes", classes);
+        ops.add(op);
+        incrementCount(counts, "equivalent_classes");
+    }
+
+    private static Result compileOttr(TemplateDocument document, Map<String, String> prefixes,
+            int maxOperations, List<TemplateDiagnostic> diagnostics) {
+        List<Map<String, Object>> rawOperations = new ArrayList<>();
+        Set<String> mintedEntities = new LinkedHashSet<>();
+        Map<String, Integer> typeCounts = new LinkedHashMap<>();
+
+        for (TemplateRow row : document.rows()) {
+            if (row.cells().isEmpty()) continue;
+
+            String templateName;
+            List<String> args;
+            if (document.ottrTemplateName() != null) {
+                templateName = document.ottrTemplateName();
+                args = new ArrayList<>();
+                for (TemplateCell cell : row.cells()) {
+                    args.add(cell.rawValue().trim());
+                }
+            } else {
+                TemplateCell firstCell = row.cells().get(0);
+                templateName = firstCell.rawValue().trim();
+                args = row.cells().size() > 1 ? row.cells().get(1).splitValues() : List.of();
+            }
+
+            if (args.isEmpty()) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_ottr_instance",
+                        "OTTR instance has no arguments or could not be parsed.",
+                        row.rowNumber(), 1, null, templateName, null));
+                continue;
+            }
+
+            {
+
+                if ("ottr:SubClassOf".equalsIgnoreCase(templateName) || "SubClassOf".equalsIgnoreCase(templateName)) {
+                    if (args.size() == 2) {
+                        String subIri = resolveIri(args.get(0), "%", prefixes);
+                        String superIri = resolveIri(args.get(1), "%", prefixes);
+                        if (isAbsoluteIri(subIri) && isAbsoluteIri(superIri)) {
+                            rawOperations.add(declaration("class", subIri));
+                            mintedEntities.add(subIri);
+                            incrementCount(typeCounts, "declaration");
+
+                            Map<String, Object> op = new LinkedHashMap<>();
+                            op.put("op", "add");
+                            op.put("axiom_type", "subclass_of");
+                            op.put("sub", subIri);
+                            op.put("super", superIri);
+                            rawOperations.add(op);
+                            incrementCount(typeCounts, "subclass_of");
+                        } else {
+                            diagnostics.add(TemplateDiagnostic.error("unresolved_ottr_reference",
+                                    "ottr:SubClassOf arguments must resolve to absolute IRIs.",
+                                    row.rowNumber(), 1, null, templateName, String.join(",", args)));
+                        }
+                    } else {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_ottr_arity",
+                                "ottr:SubClassOf requires exactly two arguments.",
+                                row.rowNumber(), 1, null, templateName, String.join(",", args)));
+                    }
+                } else if ("ottr:Type".equalsIgnoreCase(templateName) || "Type".equalsIgnoreCase(templateName)) {
+                    if (args.size() == 2) {
+                        String indIri = resolveIri(args.get(0), "%", prefixes);
+                        String typeIri = resolveIri(args.get(1), "%", prefixes);
+                        if (isAbsoluteIri(indIri) && isAbsoluteIri(typeIri)) {
+                            rawOperations.add(declaration("individual", indIri));
+                            mintedEntities.add(indIri);
+                            incrementCount(typeCounts, "declaration");
+
+                            Map<String, Object> op = new LinkedHashMap<>();
+                            op.put("op", "add");
+                            op.put("axiom_type", "class_assertion");
+                            op.put("individual", indIri);
+                            op.put("class", typeIri);
+                            rawOperations.add(op);
+                            incrementCount(typeCounts, "class_assertion");
+                        } else {
+                            diagnostics.add(TemplateDiagnostic.error("unresolved_ottr_reference",
+                                    "ottr:Type arguments must resolve to absolute IRIs.",
+                                    row.rowNumber(), 1, null, templateName, String.join(",", args)));
+                        }
+                    } else {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_ottr_arity",
+                                "ottr:Type requires exactly two arguments.",
+                                row.rowNumber(), 1, null, templateName, String.join(",", args)));
+                    }
+                } else if ("ottr:Triple".equalsIgnoreCase(templateName) || "Triple".equalsIgnoreCase(templateName)) {
+                    if (args.size() == 3) {
+                        String s = resolveIri(args.get(0), "%", prefixes);
+                        String p = resolveIri(args.get(1), "%", prefixes);
+                        String o = args.get(2);
+                        if (isAbsoluteIri(s) && isAbsoluteIri(p)) {
+                            if ("http://www.w3.org/1999/02/22-rdf-syntax-ns#type".equals(p)) {
+                                String oIri = resolveIri(o, "%", prefixes);
+                                if (!isAbsoluteIri(oIri)) {
+                                    diagnostics.add(TemplateDiagnostic.error("unresolved_ottr_reference",
+                                            "rdf:type object must resolve to an absolute IRI.",
+                                            row.rowNumber(), 1, null, templateName, o));
+                                } else if ("http://www.w3.org/2002/07/owl#Class".equals(oIri)) {
+                                    rawOperations.add(declaration("class", s));
+                                    mintedEntities.add(s);
+                                    incrementCount(typeCounts, "declaration");
+                                } else if ("http://www.w3.org/2002/07/owl#ObjectProperty".equals(oIri)) {
+                                    rawOperations.add(declaration("object_property", s));
+                                    mintedEntities.add(s);
+                                    incrementCount(typeCounts, "declaration");
+                                } else if ("http://www.w3.org/2002/07/owl#DataProperty".equals(oIri)) {
+                                    rawOperations.add(declaration("data_property", s));
+                                    mintedEntities.add(s);
+                                    incrementCount(typeCounts, "declaration");
+                                } else if ("http://www.w3.org/2002/07/owl#AnnotationProperty".equals(oIri)) {
+                                    rawOperations.add(declaration("annotation_property", s));
+                                    mintedEntities.add(s);
+                                    incrementCount(typeCounts, "declaration");
+                                } else if ("http://www.w3.org/2000/01/rdf-schema#Datatype".equals(oIri)
+                                        || "http://www.w3.org/2002/07/owl#Datatype".equals(oIri)) {
+                                    rawOperations.add(declaration("datatype", s));
+                                    mintedEntities.add(s);
+                                    incrementCount(typeCounts, "declaration");
+                                } else {
+                                    rawOperations.add(declaration("individual", s));
+                                    mintedEntities.add(s);
+                                    incrementCount(typeCounts, "declaration");
+                                    Map<String, Object> op = new LinkedHashMap<>();
+                                    op.put("op", "add");
+                                    op.put("axiom_type", "class_assertion");
+                                    op.put("individual", s);
+                                    op.put("class", oIri != null ? oIri : o);
+                                    rawOperations.add(op);
+                                    incrementCount(typeCounts, "class_assertion");
+                                }
+                            } else if ("http://www.w3.org/2000/01/rdf-schema#subClassOf".equals(p)) {
+                                String oIri = resolveIri(o, "%", prefixes);
+                                if (!isAbsoluteIri(oIri)) {
+                                    diagnostics.add(TemplateDiagnostic.error("unresolved_ottr_reference",
+                                            "rdfs:subClassOf object must resolve to an absolute IRI.",
+                                            row.rowNumber(), 1, null, templateName, o));
+                                    continue;
+                                }
+                                rawOperations.add(declaration("class", s));
+                                mintedEntities.add(s);
+                                incrementCount(typeCounts, "declaration");
+                                Map<String, Object> op = new LinkedHashMap<>();
+                                op.put("op", "add");
+                                op.put("axiom_type", "subclass_of");
+                                op.put("sub", s);
+                                op.put("super", oIri != null ? oIri : o);
+                                rawOperations.add(op);
+                                incrementCount(typeCounts, "subclass_of");
+                            } else if ("http://www.w3.org/2000/01/rdf-schema#label".equals(p)) {
+                                Map<String, Object> op = new LinkedHashMap<>();
+                                op.put("op", "add");
+                                op.put("axiom_type", "annotation_assertion");
+                                op.put("subject", s);
+                                op.put("property", p);
+                                op.put("value", stripQuotes(o));
+                                if (!opsWithLiteralMetadata(op, o, prefixes, diagnostics,
+                                        row.rowNumber(), 1, null, templateName)) {
+                                    continue;
+                                }
+                                rawOperations.add(op);
+                                incrementCount(typeCounts, "annotation_assertion");
+                            } else {
+                                diagnostics.add(TemplateDiagnostic.error("unsupported_ottr_triple",
+                                        "The supported OTTR primitive profile does not map predicate '" + p + "'.",
+                                        row.rowNumber(), 1, null, templateName, String.join(",", args)));
+                            }
+                        } else {
+                            diagnostics.add(TemplateDiagnostic.error("unsupported_ottr_triple",
+                                    "The OTTR triple subject or predicate could not be resolved.",
+                                    row.rowNumber(), 1, null, templateName, String.join(",", args)));
+                        }
+                    } else {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_ottr_arity",
+                                "ottr:Triple requires exactly three arguments.",
+                                row.rowNumber(), 1, null, templateName, String.join(",", args)));
+                    }
+                } else {
+                    diagnostics.add(TemplateDiagnostic.error("unsupported_ottr_template",
+                            "OTTR template '" + templateName + "' is not part of the supported primitive profile.",
+                            row.rowNumber(), 1, null, templateName, String.join(",", args)));
+                }
+            }
+            if (rawOperations.size() > maxOperations) {
+                diagnostics.add(TemplateDiagnostic.error("operation_limit_exceeded",
+                        "Compiled operations exceeded maximum limit of " + maxOperations,
+                        row.rowNumber(), 1, null, templateName, null));
+                break;
+            }
+        }
+
+        List<Map<String, Object>> sortedOps = deduplicateAndSort(rawOperations);
+        Map<String, Integer> normalizedCounts = operationCounts(sortedOps);
+        int axiomCount = normalizedCounts.entrySet().stream()
+                .filter(e -> !"declaration".equals(e.getKey()))
+                .mapToInt(Map.Entry::getValue).sum();
+
+        boolean hasErrors = diagnostics.stream().anyMatch(d -> d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.ERROR);
+        if (hasErrors) {
+            sortedOps = List.of();
+            normalizedCounts = Map.of();
+            mintedEntities.clear();
+            axiomCount = 0;
+        }
+
+        return new Result(!hasErrors, document.templateDigest(), document.profile(), COMPILER_VERSION,
+                document.rows().size(), mintedEntities.size(), axiomCount,
+                sortedOps, normalizedCounts, mintedEntities, diagnostics, prefixes);
+    }
+
+    private static Map<String, Object> declaration(String entityType, String iri) {
+        Map<String, Object> decl = new LinkedHashMap<>();
+        decl.put("op", "add");
+        decl.put("axiom_type", "declaration");
+        decl.put("entity_type", entityType);
+        decl.put("entity", iri);
+        return decl;
+    }
+
+    private static String resolveIri(String raw, String template, Map<String, String> prefixes) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String val = raw.trim();
+        if (template != null && !template.equals("%")) {
+            val = template.replace("%", val);
+        }
+
+        if (val.startsWith("<") && val.endsWith(">")) {
+            String iri = val.substring(1, val.length() - 1);
+            return isAbsoluteIri(iri) ? iri : null;
+        }
+        if (val.startsWith("http://") || val.startsWith("https://") || val.startsWith("urn:")
+                || val.startsWith("doi:")) {
+            return isAbsoluteIri(val) ? val : null;
+        }
+
+        int colonIdx = val.indexOf(':');
+        if (colonIdx > 0) {
+            String prefix = val.substring(0, colonIdx);
+            String local = val.substring(colonIdx + 1);
+            String base = prefixes.get(prefix);
+            if (base == null) {
+                base = prefixes.get(prefix + ":");
+            }
+            if (base != null) {
+                String iri = base + local;
+                return isAbsoluteIri(iri) ? iri : null;
+            }
+            return null;
+        }
+
+        // Bare names are not IRIs. Label lookup belongs to an ontology-aware resolver, which this
+        // provider-independent compiler deliberately does not invoke; accepting the bare value
+        // here would let a later planner silently mint or reinterpret it.
+        String defaultBase = prefixes.get("");
+        if (defaultBase == null) {
+            defaultBase = prefixes.get(":");
+        }
+        if (defaultBase == null) {
+            return null;
+        }
+        String iri = defaultBase + val;
+        return isAbsoluteIri(iri) ? iri : null;
+    }
+
+    private static String substituteExpression(String template, String value, Map<String, String> prefixes) {
+        if (template == null || template.equals("%")) {
+            String resolved = resolveIri(value, "%", prefixes);
+            return resolved != null && isAbsoluteIri(resolved) ? "<" + resolved + ">" : value;
+        }
+        String resolvedVal = resolveIri(value, "%", prefixes);
+        String targetVal = (resolvedVal != null && isAbsoluteIri(resolvedVal)) ? "<" + resolvedVal + ">" : value;
+        return template.replace("%", targetVal);
+    }
+
+    private static boolean validExpressionReference(String template, String value,
+            Map<String, String> prefixes) {
+        String resolved = resolveIri(value, "%", prefixes);
+        return isAbsoluteIri(resolved) || (template != null && !template.equals("%")
+                && looksLikeManchesterExpression(value));
+    }
+
+    private static boolean isAbsoluteIri(String value) {
+        if (value == null || value.isBlank() || value.chars().anyMatch(Character::isWhitespace)) {
+            return false;
+        }
+        try {
+            return new java.net.URI(value).isAbsolute();
+        } catch (java.net.URISyntaxException e) {
+            return false;
+        }
+    }
+
+    private static String normalizeEntityType(String typeStr) {
+        String lower = typeStr.toLowerCase(Locale.ROOT).replace('-', '_').trim();
+        return switch (lower) {
+            case "individual", "named_individual", "instance", "owl:individual", "owl:namedindividual" -> "individual";
+            case "class", "owl:class" -> "class";
+            case "object_property", "objectproperty", "owl:objectproperty" -> "object_property";
+            case "data_property", "dataproperty", "owl:dataproperty" -> "data_property";
+            case "annotation_property", "annotationproperty", "owl:annotationproperty" -> "annotation_property";
+            case "datatype", "owl:datatype" -> "datatype";
+            default -> null;
+        };
+    }
+
+    private static String normalizeClassType(String type) {
+        return switch (type.toLowerCase(Locale.ROOT).trim()) {
+            case "subclass" -> "subclass";
+            case "equivalent" -> "equivalent";
+            case "disjoint" -> "disjoint";
+            default -> null;
+        };
+    }
+
+    private static Map<String, Integer> operationCounts(List<Map<String, Object>> operations) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Map<String, Object> operation : operations) {
+            incrementCount(counts, String.valueOf(operation.get("axiom_type")));
+        }
+        return counts;
+    }
+
+    private static boolean isValidLanguageTag(String tag) {
+        return tag != null && tag.matches("[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*");
+    }
+
+    private static String escapeLiteral(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\r", "\\r").replace("\n", "\\n");
+    }
+
+    private static boolean opsWithLiteralMetadata(Map<String, Object> op, String raw,
+            Map<String, String> prefixes, List<TemplateDiagnostic> diagnostics, int rowNum,
+            int colNum, String header, String directive) {
+        int datatypeIndex = raw.indexOf("^^");
+        if (datatypeIndex >= 0) {
+            String datatype = resolveIri(raw.substring(datatypeIndex + 2).trim(), "%", prefixes);
+            if (!isAbsoluteIri(datatype)) {
+                diagnostics.add(TemplateDiagnostic.error("unresolved_datatype",
+                        "Unresolved literal datatype.", rowNum, colNum, header, directive, raw));
+                return false;
+            }
+            op.put("datatype", datatype);
+        }
+        int atIndex = raw.lastIndexOf('@');
+        if (atIndex > 0 && atIndex > datatypeIndex) {
+            String lang = raw.substring(atIndex + 1).trim();
+            if (!isValidLanguageTag(lang)) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_language_tag",
+                        "Invalid literal language tag '" + lang + "'.",
+                        rowNum, colNum, header, directive, raw));
+                return false;
+            }
+            op.put("lang", lang);
+        }
+        return true;
+    }
+
+    private static boolean isLiteralValue(String value) {
+        String trimmed = value == null ? "" : value.trim();
+        return trimmed.startsWith("\"") || trimmed.startsWith("'")
+                || trimmed.contains("^^") || trimmed.matches(".*@[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$")
+                || trimmed.matches("[-+]?\\d+(?:\\.\\d+)?")
+                || trimmed.equalsIgnoreCase("true") || trimmed.equalsIgnoreCase("false");
+    }
+
+    private static String stripLiteralSyntax(String value) {
+        String trimmed = value == null ? "" : value.trim();
+        if (trimmed.startsWith("\"") || trimmed.startsWith("'")) {
+            char quote = trimmed.charAt(0);
+            int end = trimmed.lastIndexOf(quote);
+            if (end > 0) return trimmed.substring(1, end);
+        }
+        int datatype = trimmed.indexOf("^^");
+        if (datatype >= 0) return trimmed.substring(0, datatype).trim();
+        int lang = trimmed.lastIndexOf('@');
+        return lang > 0 ? trimmed.substring(0, lang).trim() : trimmed;
+    }
+
+    private static boolean looksLikeManchesterExpression(String value) {
+        return value != null && (value.contains(" ") || value.contains("(")
+                || value.contains(")") || value.contains("'") || value.contains("\""));
+    }
+
+    private static String stripQuotes(String s) {
+        if (s == null) return "";
+        String trimmed = s.trim();
+        if (trimmed.startsWith("\"") && trimmed.contains("\"")) {
+            int end = trimmed.lastIndexOf('"');
+            if (end > 0) {
+                return trimmed.substring(1, end);
+            }
+        }
+        return trimmed;
+    }
+
+    private static void incrementCount(Map<String, Integer> counts, String type) {
+        counts.put(type, counts.getOrDefault(type, 0) + 1);
+    }
+
+    private static List<Map<String, Object>> deduplicateAndSort(List<Map<String, Object>> ops) {
+        // Group declarations first, then other axioms
+        List<Map<String, Object>> declarations = new ArrayList<>();
+        List<Map<String, Object>> others = new ArrayList<>();
+        Set<String> seenSignatures = new LinkedHashSet<>();
+
+        for (Map<String, Object> op : ops) {
+            String sig = opSignature(op);
+            if (seenSignatures.add(sig)) {
+                if ("declaration".equals(op.get("axiom_type"))) {
+                    declarations.add(op);
+                } else {
+                    others.add(op);
+                }
+            }
+        }
+
+        declarations.sort(Comparator.comparing(m -> String.valueOf(m.get("entity"))));
+        others.sort((a, b) -> {
+            String subA = String.valueOf(a.getOrDefault("subject", a.getOrDefault("sub", a.getOrDefault("individual", ""))));
+            String subB = String.valueOf(b.getOrDefault("subject", b.getOrDefault("sub", b.getOrDefault("individual", ""))));
+            int cmp = subA.compareTo(subB);
+            if (cmp != 0) return cmp;
+            String typeA = String.valueOf(a.get("axiom_type"));
+            String typeB = String.valueOf(b.get("axiom_type"));
+            cmp = typeA.compareTo(typeB);
+            if (cmp != 0) return cmp;
+            return opSignature(a).compareTo(opSignature(b));
+        });
+
+        List<Map<String, Object>> result = new ArrayList<>(declarations.size() + others.size());
+        result.addAll(declarations);
+        result.addAll(others);
+        return result;
+    }
+
+    private static String opSignature(Map<String, Object> op) {
+        List<String> keys = new ArrayList<>(op.keySet());
+        Collections.sort(keys);
+        StringBuilder sb = new StringBuilder("{");
+        for (int i = 0; i < keys.size(); i++) {
+            if (i > 0) sb.append(", ");
+            String k = keys.get(i);
+            sb.append(k).append("=").append(canonicalValue(op.get(k)));
+        }
+        sb.append("}");
+        return sb.toString();
+    }
+
+    private static String canonicalValue(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            List<String> keys = map.keySet().stream().map(String::valueOf).sorted().toList();
+            StringBuilder result = new StringBuilder("{");
+            for (int i = 0; i < keys.size(); i++) {
+                if (i > 0) result.append(", ");
+                String key = keys.get(i);
+                result.append(key).append("=").append(canonicalValue(map.get(key)));
+            }
+            return result.append('}').toString();
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(TemplateCompiler::canonicalValue)
+                    .collect(java.util.stream.Collectors.joining(", ", "[", "]"));
+        }
+        if (value instanceof Set<?> set) {
+            return set.stream().map(TemplateCompiler::canonicalValue).sorted()
+                    .collect(java.util.stream.Collectors.joining(", ", "[", "]"));
+        }
+        return String.valueOf(value);
+    }
+}

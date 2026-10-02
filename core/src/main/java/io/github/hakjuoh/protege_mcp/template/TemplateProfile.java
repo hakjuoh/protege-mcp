@@ -1,0 +1,51 @@
+package io.github.hakjuoh.protege_mcp.template;
+
+import java.util.Locale;
+
+/** Supported ontology template profiles. */
+public enum TemplateProfile {
+    ROBOT_1_9("robot-1.9", "ROBOT Template 1.9 tabular profile"),
+    OTTR_1_0("ottr-1.0", "Reasonable Ontology Templates (OTTR) 1.0 profile"),
+    AUTO("auto", "Auto-detect from file format and header structure");
+
+    private final String id;
+    private final String description;
+
+    TemplateProfile(String id, String description) {
+        this.id = id;
+        this.description = description;
+    }
+
+    public String id() {
+        return id;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    public static TemplateProfile parse(String value) {
+        if (value == null || value.isBlank() || "auto".equalsIgnoreCase(value)) {
+            return AUTO;
+        }
+        String normalized = value.trim().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("robot")) {
+            return ROBOT_1_9;
+        }
+        if (normalized.startsWith("ottr")) {
+            return OTTR_1_0;
+        }
+        throw new IllegalArgumentException("Unknown template profile '" + value
+                + "'. Supported profiles are 'robot' (or 'robot-1.9'), 'ottr' (or 'ottr-1.0'), and 'auto'.");
+    }
+
+    /** Resolve an explicit profile or detect the profile from a source filename. */
+    public static TemplateProfile resolve(String value, String sourcePath) {
+        TemplateProfile requested = parse(value);
+        if (requested != AUTO) {
+            return requested;
+        }
+        String lower = sourcePath == null ? "" : sourcePath.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".stottr") ? OTTR_1_0 : ROBOT_1_9;
+    }
+}

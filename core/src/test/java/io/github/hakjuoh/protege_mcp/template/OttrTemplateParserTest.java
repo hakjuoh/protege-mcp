@@ -1,0 +1,106 @@
+package io.github.hakjuoh.protege_mcp.template;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+class OttrTemplateParserTest {
+
+    @Test
+    void parseTextualStOttr() {
+        String stottr = """
+                @prefix ex: <http://example.org/test#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+                ottr:SubClassOf(ex:Car, ex:Vehicle) .
+                ottr:Triple(ex:Car, rdfs:label, "Car"@en) .
+                """;
+
+        TemplateDocument doc = OttrTemplateParser.parse(stottr, "templates/cars.stottr");
+        assertNotNull(doc);
+        assertFalse(doc.hasErrors());
+        assertEquals(TemplateProfile.OTTR_1_0, doc.profile());
+        assertEquals("http://example.org/test#", doc.inlinePrefixes().get("ex"));
+        assertEquals(2, doc.rows().size());
+
+        TemplateRow row1 = doc.rows().get(0);
+        assertEquals("ottr:SubClassOf", row1.cellAt(0).rawValue());
+        assertEquals(2, row1.cellAt(1).splitValues().size());
+        assertEquals("ex:Car", row1.cellAt(1).splitValues().get(0));
+        assertEquals("ex:Vehicle", row1.cellAt(1).splitValues().get(1));
+    }
+
+    @Test
+    void parseTabularOttr() {
+        String csv = """
+                "ottr:SubClassOf",""
+                "?sub","?super"
+                "ex:Bicycle","ex:Vehicle"
+                "ex:Motorcycle","ex:Vehicle"
+                """;
+
+        TemplateDocument doc = OttrTemplateParser.parse(csv, "templates/vehicles.csv");
+        assertNotNull(doc);
+        assertFalse(doc.hasErrors());
+        assertEquals(TemplateProfile.OTTR_1_0, doc.profile());
+        assertEquals(2, doc.columns().size());
+        assertEquals(2, doc.rows().size());
+    }
+
+    @Test
+    void csvValueContainingOttrCallIsNotMisdetectedAsTextualStOttr() {
+        String csv = """
+                ID,Label
+                ID,LABEL
+                ex:Thing,"ottr:Thing(foo)"
+                """;
+
+        TemplateDocument doc = OttrTemplateParser.parse(csv, "templates/values.csv");
+
+        assertFalse(doc.hasErrors());
+        assertEquals("ID", doc.ottrTemplateName());
+        assertEquals(2, doc.columns().size());
+        assertEquals(1, doc.rows().size());
+    }
+
+    @Test
+    void parseStOttrWithTypedParametersAndNestedParens() {
+        String stottr = """
+                @prefix ex: <http://example.org/test#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
+
+                ex:ComplexClass [ ?iri: owl:Class, ?label: xsd:string, ?parent: owl:Class ] :: {
+                  ottr:Triple(?iri, rdfs:label, ?label),
+                  ottr:SubClassOf(?iri, ?parent)
+                } .
+
+                ex:ComplexClass(ex:Heart, "Heart"@en, (ex:partOf some ex:CirculatorySystem)) .
+                """;
+
+        TemplateDocument doc = OttrTemplateParser.parse(stottr, "templates/complex.stottr");
+        assertNotNull(doc);
+        assertFalse(doc.hasErrors());
+        assertEquals(2, doc.rows().size());
+        TemplateRow row2 = doc.rows().get(1);
+        assertEquals("ottr:SubClassOf", row2.cellAt(0).rawValue());
+        assertEquals(List.of("ex:Heart", "(ex:partOf some ex:CirculatorySystem)"), row2.cellAt(1).splitValues());
+    }
+
+    @Test
+    void rejectsStOttrInstanceWithoutTerminatingDot() {
+        TemplateDocument doc = OttrTemplateParser.parse(
+                "ottr:SubClassOf(<http://example.org/A>, <http://example.org/B>)\n",
+                "templates/invalid.stottr");
+
+        assertTrue(doc.hasErrors());
+        assertTrue(doc.diagnostics().stream()
+                .anyMatch(diagnostic -> "invalid_stottr_statement".equals(diagnostic.code())));
+        assertTrue(doc.rows().isEmpty(), "invalid syntax must not become a compilable row");
+    }
+}

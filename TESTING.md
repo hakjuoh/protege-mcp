@@ -1,6 +1,6 @@
 # Testing & method-level coverage
 
-Tested source version: **`0.8.1`**.
+Tested source version: **`0.8.2`**.
 
 This document describes the headless unit-test suite added to make the codebase safe to refactor
 aggressively. Every pure/decision-making seam that can run without a live Protégé/OSGi/GUI runtime is

@@ -21,6 +21,15 @@ each section is also published as the body of its
 
 ---
 
+## [0.8.2] - 2026-08-21
+
+### Added
+- Added deterministic template compilation and change-set preview for tabular ROBOT Templates (1.9 TSV/CSV) and a documented, fail-closed OTTR 1.0 subset (stOTTR plus the service's two-header tabular instance form; not full tabOTTR grammar).
+- Added three new public MCP tools (`inspect_ontology_template`, `compile_ontology_template`, `preview_ontology_template`), expanding the live server surface to 108 tools.
+- Integrated template preview into `ChangeSetStore` under `KIND_TEMPLATE`, providing isolated reasoner classification, policy validation, one-broadcast commits through Protégé's live Undo stack, and revision-bound rebasing.
+- Added headless CLI subcommands `template inspect` and `template compile` in `protege-mcp-cli` with offline validation and deterministic artifact compilation.
+- Added `inspect_ontology_template` and `compile_ontology_template` to the headless stdio MCP server.
+
 ## [0.8.1] - 2026-07-28
 
 ### Changed

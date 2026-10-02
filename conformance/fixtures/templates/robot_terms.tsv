@@ -1,0 +1,7 @@
+# prefix ex: <http://example.org/>
+# prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+# prefix skos: <http://www.w3.org/2004/02/skos/core#>
+ID	Label	Parent	Definition	Synonyms
+ID	A rdfs:label	SC %	A skos:definition	A skos:altLabel SPLIT=|
+ex:T1	Term One	owl:Thing	First term definition	T 1|Term 1
+ex:T2	Term Two	ex:T1	Second term definition	T 2

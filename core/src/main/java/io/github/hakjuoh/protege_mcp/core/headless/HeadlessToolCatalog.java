@@ -16,6 +16,7 @@ import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
 
 /** Public MCP metadata for the deliberately small, project-confined headless subset. */
 public final class HeadlessToolCatalog {
@@ -122,6 +123,8 @@ public final class HeadlessToolCatalog {
                 "Atomically export the canonical mapping store with no-clobber and target-digest checks."));
         definitions.add(mappingDefinition("validate_mappings",
                 "Validate the canonical mapping store and page through deterministic findings."));
+        definitions.add(templateDefinition("inspect_ontology_template"));
+        definitions.add(templateDefinition("compile_ontology_template"));
         definitions.add(definition("run_project_qc",
                 "Run the complete offline project QC gate against one captured, checksum-verified "
                         + "workspace snapshot using the bundled headless reasoner.",
@@ -173,6 +176,13 @@ public final class HeadlessToolCatalog {
     private static Definition mappingDefinition(String name, String description) {
         return new Definition(name, description, SssomToolSchemas.input(name, false),
                 SssomToolSchemas.output(name), ToolContractSchemas.errorSchema(),
+                ToolCapabilityCatalog.required(name));
+    }
+
+    private static Definition templateDefinition(String name) {
+        return new Definition(name, TemplateToolSchemas.description(name),
+                TemplateToolSchemas.input(name, false),
+                TemplateToolSchemas.output(name), ToolContractSchemas.errorSchema(),
                 ToolCapabilityCatalog.required(name));
     }
 

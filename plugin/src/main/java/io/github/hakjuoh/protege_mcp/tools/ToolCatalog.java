@@ -46,6 +46,7 @@ public final class ToolCatalog {
             ShaclTools::register,
             ProjectPolicyTools::register,
             MappingTools::register,
+            TemplateTools::register,
             ExternalTermTools::register,
             QcSuiteTools::register,
             JobTools::register,

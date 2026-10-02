@@ -1,0 +1,7 @@
+# prefix ex: <http://example.org/>
+# prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+# prefix skos: <http://www.w3.org/2004/02/skos/core#>
+ID,Label,Parent,Definition
+ID,A rdfs:label,SP %,A skos:definition
+ex:prop1,Property One,owl:topObjectProperty,First property
+ex:prop2,Property Two,ex:prop1,Second property

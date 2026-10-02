@@ -74,6 +74,7 @@ public final class ChangeSetTools {
     static final String KIND_OPERATIONS = "operations";
     static final String KIND_CREATE_TERMS = "create_terms";
     static final String KIND_CREATE_PROPERTIES = "create_properties";
+    public static final String KIND_TEMPLATE = "template";
     static final int MAX_PREFLIGHT_TIMEOUT_MS = 3_600_000;
 
     /** Shared preview/QC/cache pipeline for low-level and high-level curation planners. */
@@ -247,20 +248,20 @@ public final class ChangeSetTools {
                 || !java.util.Objects.equals(preflightDigest, finalPreflightDigest)
                 || !java.util.Objects.equals(importLockDigest, finalImportLockDigest)
                 || !java.util.Objects.equals(policy.digest(), finalPolicyDigest)) {
-            Map<String, Object> invalidated = basePreview(captured, preflight, reasons, assertedImpact);
-            invalidated.put("committable", false);
-            invalidated.put("preview_invalidated", true);
-            invalidated.put("error_code", "revision_changed_during_preview");
-            invalidated.put("current_revision", RevisionTools.revisionJson(finalRevision));
-            putSatisfiability(invalidated, preflight);
-            if (rebaseSource != null) {
-                // The rebase verified resolution but cached nothing; say both, explicitly.
-                invalidated.put("rebased", false);
-            }
-            if (extraResultFields != null) {
-                invalidated.putAll(extraResultFields);
-            }
-            return Tools.ok(invalidated);
+            // Do not return a partial success payload here.  The preview output contract requires
+            // a cached change_set_id, expiry, and the final committability fields, none of which
+            // exist because this preview was invalidated before publication.  Returning the
+            // partial map used to make the registry report a misleading result_contract_violation
+            // instead of the actionable revision conflict.
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("preview_invalidated", true);
+            details.put("error_code", "revision_changed_during_preview");
+            details.put("current_revision", RevisionTools.revisionJson(finalRevision));
+            details.put("effects_prevented", true);
+            putSatisfiability(details, preflight);
+            throw new ToolArgException("revision_conflict",
+                    "The template preview changed while it was being evaluated; preview it again.",
+                    details, true);
         }
 
         boolean committable = reasons.isEmpty() && captured.plan.committable();
@@ -325,6 +326,16 @@ public final class ChangeSetTools {
         try {
             DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
                     source.configuredPolicyPath);
+            Map<String, Object> templateSourceConflict = ctx.access().compute(mm ->
+                    TemplateTools.verifySourceDigest(mm, source, rules.policy()));
+            if (templateSourceConflict != null) {
+                Map<String, Object> refused = new LinkedHashMap<>();
+                refused.put("change_set_id", id);
+                refused.put("rebased", false);
+                refused.put("error_code", "template_source_conflict");
+                refused.putAll(templateSourceConflict);
+                return Tools.ok(refused);
+            }
             Map<String, Object> replay = new LinkedHashMap<>(source.plannerArguments);
             Map<String, Object> preview = new LinkedHashMap<>(source.plannerArguments);
             if (source.configuredPolicyPath != null) {
@@ -393,6 +404,11 @@ public final class ChangeSetTools {
                 String propertyType = Tools.optString(replay, "property_type");
                 return mm -> CurationTools.planProperties(mm, properties, strict, namespace,
                         definitionProperty, propertyType);
+            }
+            case KIND_TEMPLATE: {
+                List<Map<String, Object>> operations = Tools.objList(replay, "operations");
+                boolean strict = Tools.optBool(replay, "strict", false);
+                return mm -> ChangePlanner.plan(mm, operations, strict);
             }
             default:
                 return null;
@@ -720,6 +736,10 @@ public final class ChangeSetTools {
                 || !java.util.Objects.equals(entry.importLockDigest,
                         RevisionTools.digestImportLock(currentPolicy))) {
             return CommitResult.error("policy_digest_conflict", null);
+        }
+        Map<String, Object> templateConflict = TemplateTools.verifySourceDigest(mm, entry, currentPolicy);
+        if (templateConflict != null) {
+            return CommitResult.error("template_source_conflict", templateConflict);
         }
         int before = historyDepth(mm);
         if (!bound.isEmpty()) {

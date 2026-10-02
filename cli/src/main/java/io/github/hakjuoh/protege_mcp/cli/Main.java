@@ -6,6 +6,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -41,6 +42,7 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
+import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
 import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseService;
 import io.github.hakjuoh.protege_mcp.core.release.ReleaseReports;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
@@ -48,6 +50,14 @@ import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
+import io.github.hakjuoh.protege_mcp.template.OttrTemplateParser;
+import io.github.hakjuoh.protege_mcp.template.RobotTemplateParser;
+import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
+import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
+import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
+import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
+import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
+import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 
 /**
  * Java 17 headless surface proving the core has no Protege runtime dependency.
@@ -59,7 +69,7 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
  */
 public final class Main {
 
-    public static final String VERSION = "0.8.1";
+    public static final String VERSION = "0.8.2";
 
     /** Windows drive-letter absolute path (e.g. {@code C:\a}); Path.of on POSIX does not flag it. */
     private static final Pattern WINDOWS_ABSOLUTE = Pattern.compile("^[A-Za-z]:[\\\\/].*");
@@ -122,6 +132,8 @@ public final class Main {
                     return imports(args, out);
                 case "release":
                     return release(args, out);
+                case "template":
+                    return template(args, out);
                 case "serve":
                     return serve(args, in, out);
                 default:
@@ -768,6 +780,248 @@ public final class Main {
         return Set.copyOf(parsed);
     }
 
+    // ===================================================================== template
+
+    private static final long MAX_TEMPLATE_BYTES = 64L * 1024 * 1024;
+
+    private static Path templateSourcePath(String configured, String projectArg) throws IOException {
+        if (projectArg == null || projectArg.isBlank()) {
+            throw new IOException("template commands require --project so source access remains project-confined");
+        }
+        Path raw = Path.of(configured);
+        if (Files.isSymbolicLink(raw)) {
+            throw new IOException("template source cannot be a symbolic link: " + configured);
+        }
+        Path candidate = raw.toAbsolutePath().normalize();
+        Path root = templateProjectRoot(projectArg);
+        candidate = raw.isAbsolute() ? raw.normalize() : root.resolve(raw).normalize();
+        if (Files.isSymbolicLink(candidate)) {
+            throw new IOException("template source cannot be a symbolic link: " + configured);
+        }
+        Path real = candidate.toRealPath();
+        if (!real.startsWith(root) || !Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("template source is outside the project root: " + configured);
+        }
+        candidate = real;
+        if (!Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("template source file not found: " + configured);
+        }
+        return candidate;
+    }
+
+    private static String readTemplateContent(Path root, Path source) throws IOException {
+        return new String(SecureProjectFileReader.capture(root, source, MAX_TEMPLATE_BYTES).bytes(),
+                StandardCharsets.UTF_8);
+    }
+
+    private static Path templateOutputPath(String configured, String projectArg) throws IOException {
+        if (projectArg == null || projectArg.isBlank()) {
+            throw new IOException("template commands require --project so artifact access remains project-confined");
+        }
+        Path raw = Path.of(configured);
+        if (Files.isSymbolicLink(raw)) {
+            throw new IOException("template output cannot be a symbolic link: " + configured);
+        }
+        Path root = templateProjectRoot(projectArg);
+        Path candidate = raw.isAbsolute() ? raw.normalize() : root.resolve(raw).normalize();
+        Path parent = candidate.getParent();
+        if (parent == null || Files.isSymbolicLink(parent) || Files.isSymbolicLink(candidate)) {
+            throw new IOException("template output has an unsafe parent: " + configured);
+        }
+        Path realParent = parent.toRealPath();
+        if (!realParent.startsWith(root)) {
+            throw new IOException("template output is outside the project root: " + configured);
+        }
+        return realParent.resolve(candidate.getFileName());
+    }
+
+    private static Path templateProjectRoot(String projectArg) throws IOException {
+        if (projectArg == null || projectArg.isBlank()) {
+            throw new IOException("template commands require --project so access remains project-confined");
+        }
+        ProjectPolicy policy = ProjectPolicyLoader.load(Path.of(projectArg), null, null, null, true);
+        if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            throw new IOException("template commands require a valid project policy with a canonical root");
+        }
+        return policy.projectRoot().toRealPath();
+    }
+
+    private static int template(String[] args, PrintStream out) throws Exception {
+        if (args.length < 2) {
+            throw new IllegalArgumentException("template requires a subcommand: inspect or compile");
+        }
+        String subcommand = args[1];
+        String[] subArgs = new String[args.length - 1];
+        subArgs[0] = subcommand;
+        System.arraycopy(args, 2, subArgs, 1, args.length - 2);
+
+        return switch (subcommand) {
+            case "inspect" -> templateInspect(subArgs, out);
+            case "compile" -> templateCompile(subArgs, out);
+            default -> throw new IllegalArgumentException("unknown template subcommand: " + subcommand);
+        };
+    }
+
+    private static int templateInspect(String[] args, PrintStream out) throws Exception {
+        Options opts = parse(args, Set.of("--source", "--format", "--project"),
+                Set.of("--no-network"));
+        String source = required(opts, "--source");
+        Path projectRoot = templateProjectRoot(opts.values.get("--project"));
+        Path sourcePath = templateSourcePath(source, opts.values.get("--project"));
+        String content = readTemplateContent(projectRoot, sourcePath);
+        String formatArg = opts.values.getOrDefault("--format", "auto");
+        TemplateProfile profile = TemplateProfile.resolve(formatArg, source);
+        TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
+                ? OttrTemplateParser.parse(content, source)
+                : RobotTemplateParser.parse(content, source);
+
+        Map<String, String> prefixMap = new LinkedHashMap<>();
+        if (opts.values.containsKey("--project")) {
+            ProjectPolicy policy = ProjectPolicyLoader.load(Path.of(opts.values.get("--project")), null, null, null, true);
+            if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
+                for (Map.Entry<?, ?> e : pMap.entrySet()) {
+                    if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                        prefixMap.put(k, v);
+                    }
+                }
+            }
+        }
+        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap);
+
+        List<Map<String, Object>> columns = new ArrayList<>();
+        for (TemplateColumn col : doc.columns()) {
+            columns.add(Map.of(
+                    "index", col.index(),
+                    "header", col.header(),
+                    "directive", col.rawDirective(),
+                    "type", col.directive().type().name()
+            ));
+        }
+
+        List<Map<String, Object>> diagnostics = new ArrayList<>();
+        for (TemplateDiagnostic diag : compiled.diagnostics()) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("code", diag.code());
+            d.put("message", diag.message());
+            d.put("severity", diag.severity().name().toLowerCase(Locale.ROOT));
+            if (diag.rowNumber() > 0) d.put("row", diag.rowNumber());
+            if (diag.columnNumber() > 0) d.put("column", diag.columnNumber());
+            if (diag.header() != null) d.put("header", diag.header());
+            if (diag.directive() != null) d.put("directive", diag.directive());
+            if (diag.rawValue() != null) d.put("raw_value", diag.rawValue());
+            diagnostics.add(d);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("source", source);
+        result.put("format", doc.profile().id());
+        result.put("template_digest", doc.templateDigest());
+        result.put("valid", !doc.hasErrors() && compiled.success());
+        result.put("row_count", doc.rows().size());
+        result.put("column_count", doc.columns().size());
+        result.put("columns", columns);
+        result.put("entity_count", compiled.generatedEntityCount());
+        result.put("prefix_map", compiled.effectivePrefixes());
+        result.put("diagnostics", diagnostics);
+
+        recordNoNetwork(opts, result);
+        JSON.writeValue(out, result);
+        out.println();
+        return (!doc.hasErrors() && compiled.success()) ? 0 : 1;
+    }
+
+    private static int templateCompile(String[] args, PrintStream out) throws Exception {
+        Options opts = parse(args, Set.of("--source", "--format", "--project", "--output", "--limit"),
+                Set.of("--no-network", "--dry-run"));
+        String source = required(opts, "--source");
+        Path projectRoot = templateProjectRoot(opts.values.get("--project"));
+        Path sourcePath = templateSourcePath(source, opts.values.get("--project"));
+        String content = readTemplateContent(projectRoot, sourcePath);
+        String formatArg = opts.values.getOrDefault("--format", "auto");
+        TemplateProfile profile = TemplateProfile.resolve(formatArg, source);
+        TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
+                ? OttrTemplateParser.parse(content, source)
+                : RobotTemplateParser.parse(content, source);
+
+        Map<String, String> prefixMap = new LinkedHashMap<>();
+        if (opts.values.containsKey("--project")) {
+            ProjectPolicy policy = ProjectPolicyLoader.load(Path.of(opts.values.get("--project")), null, null, null, true);
+            if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
+                for (Map.Entry<?, ?> e : pMap.entrySet()) {
+                    if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                        prefixMap.put(k, v);
+                    }
+                }
+            }
+        }
+        int limit = 10_000;
+        if (opts.values.containsKey("--limit")) {
+            try {
+                limit = Integer.parseInt(opts.values.get("--limit"));
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("--limit must be an integer between 1 and 10000");
+            }
+            if (limit < 1 || limit > 10_000) {
+                throw new IllegalArgumentException("--limit must be between 1 and 10000");
+            }
+        }
+        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
+
+        String outputArg = opts.values.get("--output");
+        boolean dryRun = opts.flags.contains("--dry-run") || outputArg == null;
+        String writtenArtifactPath = null;
+        if (!dryRun && outputArg != null && compiled.success()) {
+            Path outputPath = templateOutputPath(outputArg, opts.values.get("--project"));
+            if (outputPath.getParent() != null) {
+                Files.createDirectories(outputPath.getParent());
+            }
+            Map<String, Object> artifact = new LinkedHashMap<>();
+            artifact.put("source", source);
+            artifact.put("format", doc.profile().id());
+            artifact.put("template_digest", doc.templateDigest());
+            artifact.put("compiler_version", compiled.compilerVersion());
+            artifact.put("operations", compiled.operations());
+            byte[] artifactBytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(artifact);
+            TemplateArtifactWriter.write(outputPath, artifactBytes);
+            writtenArtifactPath = outputArg;
+        }
+
+        List<Map<String, Object>> diagnostics = new ArrayList<>();
+        for (TemplateDiagnostic diag : compiled.diagnostics()) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("code", diag.code());
+            d.put("message", diag.message());
+            d.put("severity", diag.severity().name().toLowerCase(Locale.ROOT));
+            if (diag.rowNumber() > 0) d.put("row", diag.rowNumber());
+            if (diag.columnNumber() > 0) d.put("column", diag.columnNumber());
+            if (diag.header() != null) d.put("header", diag.header());
+            if (diag.directive() != null) d.put("directive", diag.directive());
+            if (diag.rawValue() != null) d.put("raw_value", diag.rawValue());
+            diagnostics.add(d);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("source", source);
+        result.put("format", doc.profile().id());
+        result.put("template_digest", doc.templateDigest());
+        result.put("compiled", compiled.success());
+        result.put("compiler_version", compiled.compilerVersion());
+        result.put("row_count", compiled.rowCount());
+        result.put("entity_count", compiled.generatedEntityCount());
+        result.put("axiom_count", compiled.generatedAxiomCount());
+        result.put("operations", compiled.operations());
+        result.put("axiom_type_counts", compiled.axiomTypeCounts());
+        if (writtenArtifactPath != null) {
+            result.put("artifact_path", writtenArtifactPath);
+        }
+        result.put("diagnostics", diagnostics);
+
+        recordNoNetwork(opts, result);
+        JSON.writeValue(out, result);
+        out.println();
+        return compiled.success() ? 0 : 1;
+    }
+
     // ===================================================================== shared helpers
 
     private static void recordNoNetwork(Options opts, Map<String, Object> result) {
@@ -786,6 +1040,8 @@ public final class Main {
                 "  protege-mcp-cli imports lock --project FILE [--dry-run] [--output FILE] [--no-network]",
                 "  protege-mcp-cli release --project FILE [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]",
                 "  protege-mcp-cli diff --left LEFT --right RIGHT [--check] [--no-network]",
+                "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]",
+                "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]",
                 "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...]",
                 "      LEFT/RIGHT is an ontology document or a release manifest.json (resolved to its",
                 "      primary ontology artifact after sha256 + containment verification).",
@@ -793,7 +1049,7 @@ public final class Main {
                 "      capabilities. The default enables the complete supported headless subset.",
                 "",
                 "Exit codes: 0 passed; 1 validation/gate failed; 2 configuration/usage error; "
-                        + "3 execution/infrastructure error.");
+                + "3 execution/infrastructure error.");
     }
 
     /** Parse {@code --key value} options and boolean flags after the command word (args[0]). */

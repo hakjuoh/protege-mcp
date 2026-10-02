@@ -184,7 +184,8 @@ class ChangeSetToolsTest {
         op.put("super", ONTOLOGY_IRI + "#Animal");
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("operations", List.of(op));
-        Map<String, Object> preview = structured(ChangeSetTools.previewPrepared(ctx, args, mm -> {
+        ToolArgException failure = assertThrows(ToolArgException.class,
+                () -> ChangeSetTools.previewPrepared(ctx, args, mm -> {
             // Runs inside the captured hop — AFTER the initial policy resolution, BEFORE the final
             // re-resolution — so the new policy digest mismatches and invalidates the preview.
             try {
@@ -195,11 +196,13 @@ class ChangeSetToolsTest {
             return ChangePlanner.plan(mm, List.of(op), false);
         }, ChangeSetTools.KIND_OPERATIONS, Map.of("operations", List.of(op), "strict", false)));
 
-        assertEquals(Boolean.TRUE, preview.get("preview_invalidated"), preview::toString);
-        assertEquals("revision_changed_during_preview", preview.get("error_code"));
-        assertEquals(Boolean.FALSE, preview.get("satisfiability_checked"),
-                "the invalidated shape must keep the satisfiability honesty: " + preview);
-        assertNotNull(preview.get("satisfiability_note"), preview::toString);
+        assertEquals("revision_conflict", failure.code());
+        assertEquals(Boolean.TRUE, failure.details().get("preview_invalidated"),
+                failure::toString);
+        assertEquals("revision_changed_during_preview", failure.details().get("error_code"));
+        assertEquals(Boolean.FALSE, failure.details().get("satisfiability_checked"),
+                "the invalidated error must keep satisfiability honesty: " + failure);
+        assertNotNull(failure.details().get("satisfiability_note"), failure::toString);
     }
 
     @Test

@@ -1,0 +1,234 @@
+package io.github.hakjuoh.protege_mcp.template;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.hakjuoh.protege_mcp.contracts.FindingSeverity;
+
+class RobotTemplateParserTest {
+
+    @Test
+    void parseBasicTsvTemplate() {
+        String tsv = """
+                ID\tLabel\tSubClass Of\tDefinition
+                ID\tLABEL\tSC %\tA obo:IAO_0000115
+                ex:Organ\tOrgan\tex:AnatomicalStructure\tA distinct part of an organism.
+                ex:Heart\tHeart\tex:Organ\tA hollow muscular organ that pumps blood.
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/organs.tsv");
+        assertNotNull(doc);
+        assertFalse(doc.hasErrors());
+        assertEquals(TemplateProfile.ROBOT_1_9, doc.profile());
+        assertEquals(4, doc.columns().size());
+        assertEquals(2, doc.rows().size());
+
+        TemplateColumn col0 = doc.columns().get(0);
+        assertEquals("ID", col0.header());
+        assertEquals(DirectiveType.ID, col0.directive().type());
+
+        TemplateColumn col1 = doc.columns().get(1);
+        assertEquals("Label", col1.header());
+        assertEquals(DirectiveType.LABEL, col1.directive().type());
+
+        TemplateColumn col2 = doc.columns().get(2);
+        assertEquals("SubClass Of", col2.header());
+        assertEquals(DirectiveType.SUBCLASS_OF, col2.directive().type());
+
+        TemplateColumn col3 = doc.columns().get(3);
+        assertEquals("Definition", col3.header());
+        assertEquals(DirectiveType.ANNOTATION_ASSERTION, col3.directive().type());
+        assertEquals("obo:IAO_0000115", col3.directive().propertyRef());
+
+        TemplateRow row1 = doc.rows().get(0);
+        assertEquals(3, row1.rowNumber());
+        assertEquals("ex:Organ", row1.cellAt(0).rawValue());
+        assertEquals("Organ", row1.cellAt(1).rawValue());
+        assertEquals("ex:AnatomicalStructure", row1.cellAt(2).rawValue());
+        assertEquals("A distinct part of an organism.", row1.cellAt(3).rawValue());
+    }
+
+    @Test
+    void parseCsvWithSplitsAndDatatypes() {
+        String csv = """
+                "ID","Label","Synonyms","Score","Parent"
+                "ID","LABEL@en","A oboInOwl:hasExactSynonym SPLIT=|","A ex:score^^xsd:integer","SC 'part of' some % SPLIT=,"
+                "ex:101","Test Entity","alias 1|alias 2","42","ex:A,ex:B"
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(csv, "templates/test.csv");
+        assertNotNull(doc);
+        assertFalse(doc.hasErrors());
+        assertEquals(5, doc.columns().size());
+        assertEquals(1, doc.rows().size());
+
+        TemplateColumn synCol = doc.columns().get(2);
+        assertEquals(DirectiveType.ANNOTATION_ASSERTION, synCol.directive().type());
+        assertEquals("oboInOwl:hasExactSynonym", synCol.directive().propertyRef());
+        assertEquals("|", synCol.directive().splitDelimiter());
+
+        TemplateColumn scoreCol = doc.columns().get(3);
+        assertEquals(DirectiveType.ANNOTATION_ASSERTION, scoreCol.directive().type());
+        assertEquals("ex:score", scoreCol.directive().propertyRef());
+        assertEquals("xsd:integer", scoreCol.directive().datatype());
+
+        TemplateColumn parentCol = doc.columns().get(4);
+        assertEquals(DirectiveType.SUBCLASS_OF, parentCol.directive().type());
+        assertEquals("'part of' some %", parentCol.directive().expressionTemplate());
+        assertEquals(",", parentCol.directive().splitDelimiter());
+
+        TemplateRow row = doc.rows().get(0);
+        assertEquals(List.of("alias 1", "alias 2"), row.cellAt(2).splitValues());
+        assertEquals(List.of("ex:A", "ex:B"), row.cellAt(4).splitValues());
+    }
+
+    @Test
+    void parseCommentsAndPrefixes() {
+        String tsv = """
+                # prefix ex: <http://example.org/test/>
+                # prefix obo: <http://purl.obolibrary.org/obo/>
+                ID\tLabel
+                ID\tLABEL
+                ex:001\tSample
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/prefixed.tsv");
+        assertNotNull(doc);
+        assertFalse(doc.hasErrors());
+        assertEquals("http://example.org/test/", doc.inlinePrefixes().get("ex"));
+        assertEquals("http://purl.obolibrary.org/obo/", doc.inlinePrefixes().get("obo"));
+        assertEquals(1, doc.rows().size());
+    }
+
+    @Test
+    void preservesPhysicalRowNumbersAfterComments() {
+        String tsv = """
+                # a comment before the headers
+                # another comment
+                ID\tLabel
+                ID\tLABEL
+                # a comment before the data
+                ex:001\tSample
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/line-numbers.tsv");
+        assertFalse(doc.hasErrors());
+        assertEquals(6, doc.rows().get(0).rowNumber());
+    }
+
+    @Test
+    void missingIdColumnReportsError() {
+        String tsv = """
+                Label\tSubClass Of
+                LABEL\tSC %
+                Organ\tex:AnatomicalStructure
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/bad.tsv");
+        assertNotNull(doc);
+        assertTrue(doc.hasErrors());
+        assertTrue(doc.diagnostics().stream().anyMatch(d -> "missing_id_column".equals(d.code())));
+    }
+
+    @Test
+    void missingDirectiveRowReportsError() {
+        String tsv = """
+                ID\tLabel
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/single_row.tsv");
+        assertNotNull(doc);
+        assertTrue(doc.hasErrors());
+        assertTrue(doc.diagnostics().stream().anyMatch(d -> "missing_directive_row".equals(d.code())));
+    }
+
+    @Test
+    void parsePropertyDirectiveAndEscapedSplit() {
+        String tsv = """
+                # prefix : <http://example.org/default/>
+                ID\tLabel\tPart Of\tParent
+                ID\tLABEL\tP obo:BFO_0000050 SPLIT=\\|\tSC %
+                ex:Heart\tHeart\tex:Body|ex:CirculatorySystem\tex:Organ
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/organs.tsv");
+        assertFalse(doc.hasErrors());
+        assertEquals("http://example.org/default/", doc.inlinePrefixes().get(""));
+
+        TemplateColumn pCol = doc.columns().get(2);
+        assertEquals(DirectiveType.OBJECT_PROPERTY_ASSERTION, pCol.directive().type());
+        assertEquals("obo:BFO_0000050", pCol.directive().propertyRef());
+        assertEquals("|", pCol.directive().splitDelimiter());
+
+        TemplateRow row = doc.rows().get(0);
+        assertEquals(List.of("ex:Body", "ex:CirculatorySystem"), row.cellAt(2).splitValues());
+    }
+
+    @Test
+    void duplicateIdColumnReportsError() {
+        String tsv = """
+                ID\tLabel\tSecondary ID
+                ID\tLABEL\tID
+                ex:1\tFirst\tex:2
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/dup_id.tsv");
+        assertTrue(doc.hasErrors());
+        assertTrue(doc.diagnostics().stream().anyMatch(d -> "duplicate_id_column".equals(d.code())));
+    }
+
+    @Test
+    void invalidDirectiveSyntaxReportsError() {
+        String tsv = """
+                ID\tBadAnnotation
+                ID\tA
+                ex:1\tSample
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/bad_ann.tsv");
+        assertNotNull(doc);
+        assertTrue(doc.hasErrors());
+        assertTrue(doc.diagnostics().stream().anyMatch(d -> "invalid_directive_syntax".equals(d.code())));
+    }
+
+    @Test
+    void unresolvedObjectRestrictionFailsClosed() {
+        String tsv = """
+                ID\tPart Of
+                ID\tP obo:BFO_0000050
+                ex:Heart\tunknown:Body
+                """;
+
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/unresolved.tsv"),
+                Map.of("ex", "http://example.org/"));
+
+        assertFalse(result.success());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> "unresolved_prefix".equals(d.code())));
+        assertTrue(result.operations().stream()
+                .noneMatch(op -> "subclass_of".equals(op.get("axiom_type"))));
+    }
+
+    @Test
+    void dataWithoutADeclaredColumnFailsClosed() {
+        String tsv = """
+                ID\t
+                ID\t
+                ex:Heart\tDropped value
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/missing-column.tsv");
+
+        assertTrue(doc.hasErrors());
+        assertTrue(doc.diagnostics().stream()
+                .anyMatch(d -> "missing_column_header".equals(d.code())));
+    }
+}

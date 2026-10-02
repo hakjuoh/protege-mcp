@@ -8,11 +8,11 @@ permalink: /tools/
 # Tools
 {: .no_toc }
 
-All **105 tools** the MCP server exposes, grouped by task. Each category page documents every tool with
+All **108 tools** the MCP server exposes, grouped by task. Each category page documents every tool with
 its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version 0.8.1 adds the general `write_project_policy` updater to the 104-tool v0.8.0 surface. The server
+Version 0.8.2 adds deterministic ROBOT (1.9) and OTTR (1.0) template compilation and change-set preview tools. The server
 uses the latest Java MCP SDK and MCP 2025-11-25 tool contract: standard boolean annotations classify
 read-only, destructive, idempotent, and open-world behavior, while each tool and input-property
 description carries its exact workflow, argument mapping, and recovery guidance.
@@ -22,6 +22,14 @@ description carries its exact workflow, argument mapping, and recovery guidance.
 
 1. TOC
 {:toc}
+
+---
+
+## New tools in 0.8.2
+
+| Task | New tools | What they add |
+| --- | --- | --- |
+| Ontology templates | [`inspect_ontology_template`](templates.html#inspect_ontology_template), [`compile_ontology_template`](templates.html#compile_ontology_template), [`preview_ontology_template`](templates.html#preview_ontology_template) | Deterministic ROBOT and OTTR template inspection, offline compilation to normalized change operations, and change-set preview with isolated preflight gating. |
 
 ---
 

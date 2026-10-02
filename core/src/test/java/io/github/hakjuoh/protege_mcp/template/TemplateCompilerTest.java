@@ -1,0 +1,298 @@
+package io.github.hakjuoh.protege_mcp.template;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+class TemplateCompilerTest {
+
+    @Test
+    void compileRobotTemplateBasic() {
+        String tsv = """
+                ID\tLabel\tSubClass Of\tDefinition
+                ID\tLABEL@en\tSC %\tA obo:IAO_0000115
+                ex:Heart\tHeart\tex:Organ\tMuscular organ.
+                ex:Organ\tOrgan\tex:AnatomicalStructure\tOrgan structure.
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/anatomy.tsv");
+        TemplateCompiler.Result result = TemplateCompiler.compile(doc, Map.of("ex", "http://example.org/anatomy#"));
+
+        assertNotNull(result);
+        assertTrue(result.success());
+        assertEquals("0.8.2", result.compilerVersion());
+        assertEquals(2, result.rowCount());
+        assertEquals(2, result.generatedEntityCount());
+        assertTrue(result.generatedEntities().contains("http://example.org/anatomy#Heart"));
+        assertTrue(result.generatedEntities().contains("http://example.org/anatomy#Organ"));
+
+        // 2 declarations + 2 labels + 2 subclasses + 2 definitions = 8 operations
+        assertEquals(8, result.operations().size());
+
+        // Check declarations exist
+        long declCount = result.operations().stream()
+                .filter(op -> "declaration".equals(op.get("axiom_type")))
+                .count();
+        assertEquals(2, declCount);
+
+        // Check subclass of
+        long scCount = result.operations().stream()
+                .filter(op -> "subclass_of".equals(op.get("axiom_type")))
+                .count();
+        assertEquals(2, scCount);
+
+        // Check annotations
+        long annCount = result.operations().stream()
+                .filter(op -> "annotation_assertion".equals(op.get("axiom_type")))
+                .count();
+        assertEquals(4, annCount);
+    }
+
+    @Test
+    void compileRobotTemplateWithSplitsAndExpressions() {
+        String csv = """
+                "ID","Label","Synonyms","Parents"
+                "ID","LABEL","A oboInOwl:hasExactSynonym SPLIT=|","SC 'part of' some % SPLIT=|"
+                "ex:Neuron","Neuron","nerve cell|neural cell","ex:Brain|ex:NervousSystem"
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(csv, "templates/cells.csv");
+        TemplateCompiler.Result result = TemplateCompiler.compile(doc, Map.of("ex", "http://example.org/cells#"));
+
+        assertTrue(result.success());
+        assertEquals(1, result.generatedEntityCount());
+
+        // 1 declaration + 1 label + 2 synonyms + 2 parents = 6 operations
+        assertEquals(6, result.operations().size());
+    }
+
+    @Test
+    void compileOttrStOttr() {
+        String stottr = """
+                @prefix ex: <http://example.org/ottr#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+                ottr:SubClassOf(ex:SportsCar, ex:Car) .
+                ottr:Triple(ex:SportsCar, rdfs:label, "Sports Car"@en) .
+                """;
+
+        TemplateDocument doc = OttrTemplateParser.parse(stottr, "templates/ottr.stottr");
+        TemplateCompiler.Result result = TemplateCompiler.compile(doc, Map.of());
+
+        assertTrue(result.success());
+        assertEquals(1, result.generatedEntityCount());
+        assertTrue(result.operations().stream().anyMatch(op -> "subclass_of".equals(op.get("axiom_type"))));
+        assertTrue(result.operations().stream().anyMatch(op -> "annotation_assertion".equals(op.get("axiom_type"))));
+    }
+
+    @Test
+    void compileReportsUnresolvedPrefixes() {
+        String tsv = """
+                ID\tBadProp
+                ID\tA unknown_prefix:customProp
+                ex:1\tValue
+                """;
+
+        TemplateDocument doc = RobotTemplateParser.parse(tsv, "templates/unresolved.tsv");
+        TemplateCompiler.Result result = TemplateCompiler.compile(doc, Map.of("ex", "http://example.org/"));
+
+        assertFalse(result.success());
+        assertTrue(result.diagnostics().stream().anyMatch(d -> "unresolved_prefix".equals(d.code())));
+    }
+
+    @Test
+    void compilerUsesChangePlannerOperandNamesForSubPropertyAxioms() {
+        String tsv = """
+                ID\tType\tParent
+                ID\tTYPE\tSP %
+                ex:p\towl:ObjectProperty\tex:q
+                """;
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/properties.tsv"),
+                Map.of("ex", "http://example.org/"));
+
+        assertTrue(result.success());
+        Map<String, Object> operation = result.operations().stream()
+                .filter(op -> "sub_object_property_of".equals(op.get("axiom_type")))
+                .findFirst().orElseThrow();
+        assertEquals("http://example.org/p", operation.get("property"));
+        assertEquals("http://example.org/q", operation.get("super_property"));
+    }
+
+    @Test
+    void typeClassIriCreatesIndividualAndClassAssertion() {
+        String tsv = """
+                ID\tType
+                ID\tTYPE
+                ex:individual\tex:Person
+                """;
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/individuals.tsv"),
+                Map.of("ex", "http://example.org/"));
+
+        assertTrue(result.success());
+        assertTrue(result.operations().stream().anyMatch(op ->
+                "individual".equals(op.get("entity_type"))));
+        assertTrue(result.operations().stream().anyMatch(op ->
+                "class_assertion".equals(op.get("axiom_type"))
+                        && "http://example.org/Person".equals(op.get("class"))));
+    }
+
+    @Test
+    void unknownDirectivesAndUnsupportedOttrTriplesFailClosed() {
+        TemplateCompiler.Result robot = TemplateCompiler.compile(RobotTemplateParser.parse("""
+                ID\tFuture
+                ID\tNOT_A_ROBOT_DIRECTIVE
+                ex:x\tvalue
+                """, "templates/future.tsv"), Map.of("ex", "http://example.org/"));
+        assertFalse(robot.success());
+
+        TemplateCompiler.Result ottr = TemplateCompiler.compile(OttrTemplateParser.parse("""
+                @prefix ex: <http://example.org/> .
+                ottr:Triple(ex:s, ex:p, ex:o) .
+                """, "templates/future.stottr"), Map.of());
+        assertFalse(ottr.success());
+        assertTrue(ottr.diagnostics().stream()
+                .anyMatch(d -> "unsupported_ottr_triple".equals(d.code())));
+    }
+
+    @Test
+    void operationLimitAppliesToOttr() {
+        TemplateDocument doc = OttrTemplateParser.parse("""
+                @prefix ex: <http://example.org/> .
+                ottr:SubClassOf(ex:A, ex:B) .
+                ottr:SubClassOf(ex:C, ex:D) .
+                """, "templates/limited.stottr");
+        TemplateCompiler.Result result = TemplateCompiler.compile(doc, Map.of(), 2);
+        assertFalse(result.success());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> "operation_limit_exceeded".equals(d.code())));
+    }
+
+    @Test
+    void ottrRdfTypeDeclaresTheCorrectEntityKind() {
+        TemplateCompiler.Result result = TemplateCompiler.compile(OttrTemplateParser.parse("""
+                @prefix ex: <http://example.org/> .
+                ottr:Triple(ex:p, rdf:type, owl:ObjectProperty) .
+                """, "templates/property.stottr"), Map.of());
+
+        assertTrue(result.success());
+        assertTrue(result.operations().stream().anyMatch(op ->
+                "declaration".equals(op.get("axiom_type"))
+                        && "object_property".equals(op.get("entity_type"))));
+        assertFalse(result.operations().stream().anyMatch(op ->
+                "class_assertion".equals(op.get("axiom_type"))));
+    }
+
+    @Test
+    void classTypeAggregatesCExpressions() {
+        String tsv = """
+                ID\tClass type\tDefinition one\tDefinition two
+                ID\tCLASS_TYPE\tC %\tC %
+                ex:A\tequivalent\tex:B\tex:C
+                """;
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/class-type.tsv"),
+                Map.of("ex", "http://example.org/"));
+
+        assertTrue(result.success());
+        Map<String, Object> operation = result.operations().stream()
+                .filter(op -> "equivalent_classes".equals(op.get("axiom_type")))
+                .findFirst().orElseThrow();
+        assertEquals(java.util.List.of("http://example.org/A", "<http://example.org/B>",
+                "<http://example.org/C>"), operation.get("classes"));
+    }
+
+    @Test
+    void propertyDirectiveGeneratesObjectPropertyRestriction() {
+        String tsv = """
+                ID\tLabel\tPart Of
+                ID\tLABEL\tP obo:BFO_0000050
+                ex:Heart\tHeart\tex:Body
+                """;
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/p_test.tsv"),
+                Map.of("ex", "http://example.org/", "obo", "http://purl.obolibrary.org/obo/"));
+
+        assertTrue(result.success());
+        Map<String, Object> scOp = result.operations().stream()
+                .filter(op -> "subclass_of".equals(op.get("axiom_type")))
+                .findFirst().orElseThrow();
+        assertEquals("http://example.org/Heart", scOp.get("sub"));
+        assertEquals("<http://purl.obolibrary.org/obo/BFO_0000050> some <http://example.org/Body>", scOp.get("super"));
+    }
+
+    @Test
+    void prefixesWithTrailingColonsAndDefaultPrefixResolved() {
+        String tsv = """
+                ID\tLabel\tParent
+                ID\tLABEL\tSC %
+                T1\tTerm One\tParentTerm
+                """;
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/default_prefix.tsv"),
+                Map.of(":", "http://example.org/default/"));
+
+        assertTrue(result.success());
+        assertEquals("http://example.org/default/T1", result.generatedEntities().iterator().next());
+    }
+
+    @Test
+    void annotationExpressionTemplateSubstitutions() {
+        String tsv = """
+                ID\tLabel\tPrefixed Label\tDefinition
+                ID\tLABEL\tLABEL Prefix: %\tA obo:IAO_0000115 Definition: %
+                ex:T1\tOriginal\tOriginal\tA sample term.
+                """;
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/annot_expr.tsv"),
+                Map.of("ex", "http://example.org/", "obo", "http://purl.obolibrary.org/obo/"));
+
+        assertTrue(result.success());
+        assertTrue(result.operations().stream().anyMatch(op ->
+                "annotation_assertion".equals(op.get("axiom_type"))
+                        && "Prefix: Original".equals(op.get("value"))));
+        assertTrue(result.operations().stream().anyMatch(op ->
+                "annotation_assertion".equals(op.get("axiom_type"))
+                        && "Definition: A sample term.".equals(op.get("value"))));
+    }
+
+    @Test
+    void resolvesDoiIriAsAbsoluteIri() {
+        String tsv = """
+                ID\tParent
+                ID\tSC %
+                doi:10.1000/example\tdoi:10.1000/parent
+                """;
+
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/doi.tsv"), Map.of());
+
+        assertTrue(result.success());
+        assertTrue(result.operations().stream().anyMatch(op ->
+                "doi:10.1000/example".equals(op.get("entity"))));
+    }
+
+    @Test
+    void failedCompilationDoesNotExposePartialOperations() {
+        String tsv = """
+                ID\tParent
+                ID\tSC %
+                ex:A\tex:B
+                ex:C\tunknown:Missing
+                """;
+
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/partial.tsv"),
+                Map.of("ex", "http://example.org/"));
+
+        assertFalse(result.success());
+        assertTrue(result.operations().isEmpty());
+        assertTrue(result.axiomTypeCounts().isEmpty());
+    }
+}
