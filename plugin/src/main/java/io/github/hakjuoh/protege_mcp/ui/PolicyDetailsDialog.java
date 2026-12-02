@@ -87,10 +87,7 @@ final class PolicyDetailsDialog {
 
         out.append("Policy File: ").append(policy.path()).append("\n");
         out.append("Project Root: ").append(policy.projectRoot()).append("\n");
-        out.append("Status: ").append(policy.valid() ? issues.isEmpty() ? "Valid" : "Warning" : "Invalid")
-                .append(issues.isEmpty() ? "" : " (" + issues.size()
-                        + (issues.size() == 1 ? " issue" : " issues") + ")")
-                .append("\n");
+        out.append("Status: ").append(PolicyStatusTexts.statusLine(policy, issues)).append("\n");
         if (!issues.isEmpty()) {
             out.append("\nValidation Issues:\n");
             for (PolicyIssue issue : issues) {

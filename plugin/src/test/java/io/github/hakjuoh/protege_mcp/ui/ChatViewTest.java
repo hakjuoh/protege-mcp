@@ -233,6 +233,11 @@ class ChatViewTest {
                 List.of(new io.github.hakjuoh.protege_mcp.policy.PolicyIssue("warning",
                         "provider_origin_unbound", "external_terms.providers[0]",
                         "Registry binding is missing"))));
+        // Non-warning owner issues must not flip a valid policy to Warning (issue #73).
+        assertEquals("Policy: v1 (Valid)", ChatView.formatPolicyBadgeWithIssues(valid,
+                List.of(new io.github.hakjuoh.protege_mcp.policy.PolicyIssue("error",
+                        "owner_side_error", "external_terms.providers",
+                        "Owner configuration error"))));
 
         onEdt(() -> {
             ChatView view = bareInstance();
