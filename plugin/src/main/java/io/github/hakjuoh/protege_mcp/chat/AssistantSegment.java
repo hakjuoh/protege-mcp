@@ -3,8 +3,9 @@ package io.github.hakjuoh.protege_mcp.chat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
-import javax.swing.text.AttributeSet;
+import javax.swing.JComponent;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
@@ -43,6 +44,11 @@ public final class AssistantSegment {
     private int frozenDocEnd = 0;
     private int lastBaseFontSize = -1;
     private ChatMarkdown.Palette lastPalette = ChatMarkdown.Palette.light();
+    private Function<ChatMarkdown.TableModel, JComponent> tableComponentFactory;
+
+    public void setTableComponentFactory(Function<ChatMarkdown.TableModel, JComponent> factory) {
+        this.tableComponentFactory = factory;
+    }
 
     public boolean isOpen() {
         return start >= 0;
@@ -76,11 +82,11 @@ public final class AssistantSegment {
         String source = markdown.toString();
         int nextFreeze = findSafeFreezeEnd(source, frozenSourceEnd);
         if (nextFreeze > frozenSourceEnd) {
-            List<ChatMarkdown.Run> newlyFrozen =
+            List<ChatMarkdown.Run> newlyFrozen = materializeRuns(
                     ChatMarkdown.render(source.substring(frozenSourceEnd, nextFreeze),
-                            baseFontSize, resolvedPalette);
-            List<ChatMarkdown.Run> nextTail =
-                    ChatMarkdown.render(source.substring(nextFreeze), baseFontSize, resolvedPalette);
+                            baseFontSize, resolvedPalette));
+            List<ChatMarkdown.Run> nextTail = materializeRuns(
+                    ChatMarkdown.render(source.substring(nextFreeze), baseFontSize, resolvedPalette));
 
             List<ChatMarkdown.Run> replacement = new ArrayList<>(
                     newlyFrozen.size() + 1 + nextTail.size());
@@ -110,8 +116,8 @@ public final class AssistantSegment {
             tailRuns = nextTail;
         } else {
             String tailSource = frozenSourceEnd == 0 ? source : source.substring(frozenSourceEnd);
-            List<ChatMarkdown.Run> nextTail =
-                    ChatMarkdown.render(tailSource, baseFontSize, resolvedPalette);
+            List<ChatMarkdown.Run> nextTail = materializeRuns(
+                    ChatMarkdown.render(tailSource, baseFontSize, resolvedPalette));
             if (!applyRuns(doc, start + frozenDocEnd, tailRuns, nextTail)) {
                 return null;
             }
@@ -158,8 +164,8 @@ public final class AssistantSegment {
             List<ChatMarkdown.Run> currentRuns = new ArrayList<>(frozenRuns.size() + tailRuns.size());
             currentRuns.addAll(frozenRuns);
             currentRuns.addAll(tailRuns);
-            List<ChatMarkdown.Run> finalRuns =
-                    ChatMarkdown.render(source, lastBaseFontSize, lastPalette);
+            List<ChatMarkdown.Run> finalRuns = materializeRuns(
+                    ChatMarkdown.render(source, lastBaseFontSize, lastPalette));
             applyRuns(doc, from, currentRuns, finalRuns);
         }
         int end = doc.getLength();   // suffix invariant: the open segment always ends the document
@@ -216,8 +222,38 @@ public final class AssistantSegment {
         }
     }
 
+    private List<ChatMarkdown.Run> materializeRuns(List<ChatMarkdown.Run> runs) {
+        if (tableComponentFactory == null || runs.isEmpty()) {
+            return runs;
+        }
+        List<ChatMarkdown.Run> out = new ArrayList<>(runs.size());
+        for (ChatMarkdown.Run run : runs) {
+            Object raw = run.attributes().getAttribute(ChatMarkdown.TABLE_MODEL);
+            if (raw instanceof ChatMarkdown.TableModel model) {
+                JComponent component = tableComponentFactory.apply(model);
+                if (component != null) {
+                    SimpleAttributeSet attrs = new SimpleAttributeSet();
+                    attrs.addAttribute(ChatMarkdown.TABLE_MODEL, model);
+                    StyleConstants.setComponent(attrs, component);
+                    out.add(new ChatMarkdown.Run(" ", attrs));
+                    continue;
+                }
+            }
+            out.add(run);
+        }
+        return out;
+    }
+
     private static boolean runsEqual(ChatMarkdown.Run a, ChatMarkdown.Run b) {
-        return a.text().equals(b.text()) && a.attributes().equals(b.attributes());
+        if (!a.text().equals(b.text())) {
+            return false;
+        }
+        Object ta = a.attributes().getAttribute(ChatMarkdown.TABLE_MODEL);
+        Object tb = b.attributes().getAttribute(ChatMarkdown.TABLE_MODEL);
+        if (ta != null || tb != null) {
+            return Objects.equals(ta, tb);
+        }
+        return a.attributes().equals(b.attributes());
     }
 
     private static int sumChars(List<ChatMarkdown.Run> runs) {

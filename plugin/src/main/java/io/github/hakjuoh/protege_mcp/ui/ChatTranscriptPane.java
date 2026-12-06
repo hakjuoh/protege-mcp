@@ -4,6 +4,8 @@ import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
@@ -12,13 +14,17 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
 import java.awt.datatransfer.StringSelection;
 import java.net.URI;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
+import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
@@ -70,6 +76,7 @@ final class ChatTranscriptPane extends JTextPane {
             caret.setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         }
         getAccessibleContext().setAccessibleName("Conversation transcript");
+        assistantSegment.setTableComponentFactory(this::buildTableComponent);
         installLinkHandlers();
         installContextMenu();
     }
@@ -451,11 +458,14 @@ final class ChatTranscriptPane extends JTextPane {
     }
 
     private void maybeShowContextMenu(MouseEvent event) {
+        maybeShowContextMenu(event, getSelectedText(), event.getPoint());
+    }
+
+    private void maybeShowContextMenu(MouseEvent event, String selected, Point transcriptPoint) {
         if (!event.isPopupTrigger()) {
             return;
         }
         JPopupMenu menu = new JPopupMenu();
-        String selected = getSelectedText();
         JMenuItem copySelection = new JMenuItem("Copy");
         copySelection.setEnabled(selected != null && !selected.isEmpty());
         copySelection.addActionListener(ignored -> {
@@ -465,7 +475,7 @@ final class ChatTranscriptPane extends JTextPane {
         });
         menu.add(copySelection);
 
-        int position = viewToModel2D(event.getPoint());
+        int position = viewToModel2D(transcriptPoint);
         String atPosition = AssistantSegment.sourceAt(getStyledDocument(), position);
         String source = atPosition != null ? atPosition
                 : AssistantSegment.sourceAt(getStyledDocument(), position - 1);
@@ -477,7 +487,162 @@ final class ChatTranscriptPane extends JTextPane {
             }
         });
         menu.add(copyMessage);
-        menu.show(this, event.getX(), event.getY());
+        menu.show(this, transcriptPoint.x, transcriptPoint.y);
+    }
+
+    JComponent buildTableComponent(ChatMarkdown.TableModel model) {
+        ChatPalette palette = ChatPalette.forComponent(this);
+        int cols = model.alignments().size();
+        JPanel table = new JPanel(new GridBagLayout());
+        table.setOpaque(true);
+        table.setBackground(palette.surface);
+        table.setBorder(BorderFactory.createMatteBorder(1, 1, 0, 0, palette.border));
+        table.setAlignmentY(0.85f);
+
+        Color headerBg = model.palette() != null
+                ? model.palette().codeBackground()
+                : palette.markdown.codeBackground();
+
+        int rowIndex = 0;
+        for (List<List<ChatMarkdown.Run>> row : model.headerRows()) {
+            addTableRow(table, row, cols, model.alignments(), rowIndex++, true, headerBg, palette);
+        }
+        for (List<List<ChatMarkdown.Run>> row : model.bodyRows()) {
+            addTableRow(table, row, cols, model.alignments(), rowIndex++, false, palette.surface, palette);
+        }
+        return table;
+    }
+
+    private void addTableRow(
+            JPanel table,
+            List<List<ChatMarkdown.Run>> row,
+            int cols,
+            List<ChatMarkdown.TableAlignment> alignments,
+            int rowIndex,
+            boolean header,
+            Color cellBackground,
+            ChatPalette palette) {
+        for (int col = 0; col < cols; col++) {
+            List<ChatMarkdown.Run> cellRuns = col < row.size() ? row.get(col) : List.of();
+            ChatMarkdown.TableAlignment alignment = col < alignments.size()
+                    ? alignments.get(col) : ChatMarkdown.TableAlignment.LEFT;
+
+            JTextPane cell = new JTextPane();
+            cell.setEditable(false);
+            cell.setOpaque(true);
+            cell.setBackground(cellBackground);
+            cell.setForeground(palette.text);
+            cell.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, header ? 2 : 1, 1, palette.border),
+                    BorderFactory.createEmptyBorder(4, 7, 4, 7)));
+
+            StyledDocument cellDoc = cell.getStyledDocument();
+            try {
+                for (ChatMarkdown.Run run : cellRuns) {
+                    cellDoc.insertString(cellDoc.getLength(), run.text(), run.attributes());
+                }
+            } catch (BadLocationException ignored) {
+                // Best-effort cell population.
+            }
+            SimpleAttributeSet paraAttrs = new SimpleAttributeSet();
+            int swingAlign = switch (alignment) {
+                case CENTER -> StyleConstants.ALIGN_CENTER;
+                case RIGHT -> StyleConstants.ALIGN_RIGHT;
+                case LEFT -> StyleConstants.ALIGN_LEFT;
+            };
+            StyleConstants.setAlignment(paraAttrs, swingAlign);
+            cellDoc.setParagraphAttributes(0, cellDoc.getLength(), paraAttrs, false);
+
+            installTableCellHandlers(cell);
+
+            GridBagConstraints gbc = new GridBagConstraints();
+            gbc.gridx = col;
+            gbc.gridy = rowIndex;
+            gbc.weightx = 1.0 / Math.max(1, cols);
+            gbc.fill = GridBagConstraints.BOTH;
+            table.add(cell, gbc);
+        }
+    }
+
+    private void installTableCellHandlers(JTextPane cell) {
+        MouseAdapter handler = new MouseAdapter() {
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                String url = linkAtInPane(cell, event.getPoint());
+                cell.setCursor(url != null
+                        ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                        : Cursor.getDefaultCursor());
+            }
+
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event)) {
+                    String url = linkAtInPane(cell, event.getPoint());
+                    if (url != null) {
+                        openLink(url);
+                    }
+                }
+            }
+
+            @Override
+            public void mousePressed(MouseEvent event) {
+                forwardPopup(event);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                forwardPopup(event);
+            }
+
+            private void forwardPopup(MouseEvent event) {
+                if (!event.isPopupTrigger()) {
+                    return;
+                }
+                Point converted = SwingUtilities.convertPoint(cell, event.getPoint(), ChatTranscriptPane.this);
+                String selected = cell.getSelectedText();
+                if (selected == null || selected.isEmpty()) {
+                    selected = getSelectedText();
+                }
+                maybeShowContextMenu(event, selected, converted);
+            }
+        };
+        cell.addMouseListener(handler);
+        cell.addMouseMotionListener(handler);
+    }
+
+    private static String linkAtInPane(JTextPane pane, Point point) {
+        int position = pane.viewToModel2D(point);
+        if (position < 0 || position >= pane.getDocument().getLength()) {
+            return null;
+        }
+        Element element = pane.getStyledDocument().getCharacterElement(position);
+        Object raw = element.getAttributes().getAttribute(ChatMarkdown.LINK_URL);
+        if (!(raw instanceof String value) || value.isEmpty()) {
+            return null;
+        }
+        try {
+            Rectangle2D bounds = pane.modelToView2D(position);
+            if (bounds == null) {
+                return null;
+            }
+            double y = point.getY();
+            if (y < bounds.getY() || y > bounds.getY() + bounds.getHeight()) {
+                return null;
+            }
+            Rectangle2D startBox = pane.modelToView2D(element.getStartOffset());
+            Rectangle2D endBox = pane.modelToView2D(Math.max(element.getStartOffset(), element.getEndOffset() - 1));
+            if (startBox == null || endBox == null) {
+                return null;
+            }
+            double x1 = Math.min(startBox.getX(), endBox.getX());
+            double x2 = Math.max(startBox.getX() + startBox.getWidth(), endBox.getX() + endBox.getWidth());
+            if (Math.abs(startBox.getY() - endBox.getY()) > 1.0 || point.getX() < x1 || point.getX() > x2) {
+                return null;
+            }
+        } catch (BadLocationException ex) {
+            return null;
+        }
+        return value;
     }
 
     private void openLink(String url) {
