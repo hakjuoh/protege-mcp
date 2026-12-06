@@ -756,6 +756,45 @@ final class DirectAccessPolicy {
             return validateNetworkDestination(uri, addressResolver) == null;
         }
 
+        /**
+         * Validate {@code uri} against policy/address rules and return the exact pinned
+         * {@link InetAddress}es that passed validation so HTTP connectors never perform a second,
+         * unpinned DNS lookup.
+         */
+        InetAddress[] resolveValidatedAddresses(URI uri) {
+            if (!allowed || uri == null || "jar".equalsIgnoreCase(uri.getScheme())
+                    || !isNetworkScheme(uri.getScheme())) {
+                throw new ToolArgException("Remote network access to '" + uri + "' is not permitted.");
+            }
+            String host = normalizedHost(uri);
+            if (!allowedHosts.isEmpty() && (host == null || !allowedHosts.contains(host))) {
+                throw new ToolArgException("Network host '" + host + "' is outside network.allowed_hosts.");
+            }
+            String denial = validateNetworkDestination(uri, addressResolver);
+            if (denial != null) {
+                throw new ToolArgException(denial);
+            }
+            try {
+                AddressResolver effectiveResolver = addressResolver == null
+                        ? InetAddress::getAllByName : addressResolver;
+                InetAddress[] addresses = effectiveResolver.resolve(host);
+                if (addresses == null || addresses.length == 0) {
+                    throw new ToolArgException("Network host '" + host
+                            + "' could not be resolved to a public IP address.");
+                }
+                for (InetAddress address : addresses) {
+                    if (!NetworkAddressPolicy.allowed(address, false)) {
+                        throw new ToolArgException("Network host '" + host
+                                + "' resolves to a non-public or special-use IP address.");
+                    }
+                }
+                return addresses;
+            } catch (UnknownHostException e) {
+                throw new ToolArgException("Network host '" + host
+                        + "' could not be resolved to a public IP address.");
+            }
+        }
+
         /** Null unless the URI is blocked specifically by userinfo or non-public address policy. */
         String destinationDenial(URI uri) {
             if (!allowed || uri == null || "jar".equalsIgnoreCase(uri.getScheme())

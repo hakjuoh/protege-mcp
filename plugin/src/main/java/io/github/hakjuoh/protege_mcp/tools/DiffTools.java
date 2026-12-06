@@ -389,8 +389,9 @@ public final class DiffTools {
     static OWLOntology loadDocument(String source, List<OntologyImportMapping> mappings,
             Collection<String> unresolvedOut, DirectAccessPolicy.NetworkRule networkRule) {
         String normalized = OntologyImportResolver.normalizeSource(source);
-        return loadDocument(OntologyImportResolver.documentSource(normalized), normalized, mappings,
-                unresolvedOut, networkRule);
+        return loadDocument(
+                OntologyImportResolver.documentSource(normalized, 30_000, networkRule),
+                normalized, mappings, unresolvedOut, networkRule);
     }
 
     /**
