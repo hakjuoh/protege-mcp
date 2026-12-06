@@ -12,6 +12,7 @@ import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -24,6 +25,9 @@ final class RecursiveProjectWatcher implements AutoCloseable {
 
     private static final long DEBOUNCE_MILLIS = 200;
     private static final int MAX_WATCHED_DIRECTORIES = 10_000;
+    static final Set<String> IGNORED_DIRECTORY_NAMES = Set.of(
+            ".git", ".hg", ".svn", "target", "build", "node_modules",
+            ".gradle", ".idea", ".venv", "__pycache__");
 
     private final Path root;
     private final Runnable callback;
@@ -72,6 +76,9 @@ final class RecursiveProjectWatcher implements AutoCloseable {
             @Override
             public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attrs)
                     throws IOException {
+                if (!directory.equals(root) && isIgnoredDirectoryName(directory)) {
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
                 if (Files.isSymbolicLink(directory)) return FileVisitResult.SKIP_SUBTREE;
                 if (directories.size() >= maxWatchedDirectories) {
                     registrationTruncated.set(true);
@@ -108,10 +115,14 @@ final class RecursiveProjectWatcher implements AutoCloseable {
                         continue;
                     }
                     Object context = event.context();
+                    if (context instanceof Path relative && isIgnoredEventPath(directory, relative)) {
+                        continue;
+                    }
                     if (event.kind() == StandardWatchEventKinds.ENTRY_CREATE
                             && context instanceof Path relative) {
                         Path created = directory.resolve(relative);
-                        if (Files.isDirectory(created) && !Files.isSymbolicLink(created)) {
+                        if (Files.isDirectory(created) && !Files.isSymbolicLink(created)
+                                && !isIgnoredDirectoryName(created)) {
                             registerCreatedDirectory(created);
                         }
                     }
@@ -138,6 +149,25 @@ final class RecursiveProjectWatcher implements AutoCloseable {
             // A rename is harmless; a persistent directory means live coverage is incomplete.
             if (!closed && Files.isDirectory(created)) registrationTruncated.set(true);
         }
+    }
+
+    static boolean isIgnoredDirectoryName(Path directory) {
+        Path name = directory == null ? null : directory.getFileName();
+        return name != null && IGNORED_DIRECTORY_NAMES.contains(name.toString());
+    }
+
+    static boolean isIgnoredEventPath(Path directory, Path relative) {
+        if (relative == null) return false;
+        String fileName = relative.getFileName() == null ? "" : relative.getFileName().toString();
+        if (IGNORED_DIRECTORY_NAMES.contains(fileName)) {
+            return true;
+        }
+        Path parentName = directory == null ? null : directory.getFileName();
+        if (parentName != null && ".protege-mcp".equals(parentName.toString())) {
+            return fileName.startsWith(".project-candidate.")
+                    || (fileName.startsWith(".project.") && fileName.endsWith(".tmp"));
+        }
+        return false;
     }
 
     private synchronized void scheduleCallback() {
