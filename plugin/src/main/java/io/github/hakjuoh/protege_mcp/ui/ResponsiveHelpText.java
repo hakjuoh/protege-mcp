@@ -28,7 +28,7 @@ final class ResponsiveHelpText extends JTextArea {
         if (labelFont != null) {
             setFont(labelFont.deriveFont(Font.PLAIN, 10f));
         }
-        setForeground(Color.GRAY);
+        setForeground(ChatPalette.forComponent(this).muted);
         setBorder(BorderFactory.createEmptyBorder(3, 20, 7, 0));
         addComponentListener(new ComponentAdapter() {
             @Override
@@ -40,6 +40,12 @@ final class ResponsiveHelpText extends JTextArea {
                 }
             }
         });
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        setForeground(ChatPalette.forComponent(this).muted);
     }
 
     @Override

@@ -12,6 +12,7 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
+import java.util.function.Function;
 
 import javax.swing.Icon;
 import javax.swing.JButton;
@@ -38,6 +39,15 @@ final class ChatIcons {
 
     /** Draws a small plus, send arrow, stop square, copy sheets, or confirmation check. */
     static Icon icon(Glyph glyph, int size, Color foreground, Color background) {
+        return icon(glyph, size, c -> foreground, background != null ? c -> background : null);
+    }
+
+    /** Draws an icon whose colors are resolved dynamically against the target component. */
+    static Icon icon(
+            Glyph glyph,
+            int size,
+            Function<Component, Color> foreground,
+            Function<Component, Color> background) {
         return new Icon() {
             @Override
             public int getIconWidth() {
@@ -57,11 +67,15 @@ final class ChatIcons {
                             RenderingHints.VALUE_ANTIALIAS_ON);
                     g.translate(x, y);
                     float s = size;
-                    if (background != null) {
-                        g.setColor(background);
+                    Color bg = background != null ? background.apply(component) : null;
+                    if (bg != null) {
+                        g.setColor(bg);
                         g.fill(new Ellipse2D.Float(0, 0, s, s));
                     }
-                    g.setColor(foreground);
+                    Color fg = foreground != null ? foreground.apply(component) : null;
+                    if (fg != null) {
+                        g.setColor(fg);
+                    }
                     switch (glyph) {
                         case PLUS -> drawPlus(g, s);
                         case SEND -> drawSend(g, s);
