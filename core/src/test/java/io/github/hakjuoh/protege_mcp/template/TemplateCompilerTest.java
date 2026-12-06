@@ -369,4 +369,44 @@ class TemplateCompilerTest {
         assertTrue(errDt.diagnostics().stream()
                 .anyMatch(d -> "unresolved_datatype".equals(d.code())));
     }
+
+    @Test
+    void honorsObjectPropertyRestrictionExpressionsAndRejectsUnsupportedOrIndividualRestrictions() {
+        String valid = """
+                ID\tOnly\tMin\tMax\tExact\tVal\tSome\tSelfCol
+                ID\tP ex:r only %\tP ex:r min 1 %\tP ex:r max 2 %\tP ex:r exactly 1 %\tP ex:r value %\tP ex:r some %\tP ex:r Self
+                ex:A\tex:B\tex:C\tex:D\tex:E\tex:Ind\tex:F\ttrue
+                """;
+        TemplateCompiler.Result ok = TemplateCompiler.compile(
+                RobotTemplateParser.parse(valid, "templates/p-restrictions.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertTrue(ok.success(), () -> ok.diagnostics().toString());
+        var supers = ok.operations().stream()
+                .filter(op -> "subclass_of".equals(op.get("axiom_type")))
+                .map(op -> String.valueOf(op.get("super")))
+                .toList();
+        assertTrue(supers.contains("<http://example.org/r> only <http://example.org/B>"));
+        assertTrue(supers.contains("<http://example.org/r> min 1 <http://example.org/C>"));
+        assertTrue(supers.contains("<http://example.org/r> max 2 <http://example.org/D>"));
+        assertTrue(supers.contains("<http://example.org/r> exactly 1 <http://example.org/E>"));
+        assertTrue(supers.contains("<http://example.org/r> value <http://example.org/Ind>"));
+        assertTrue(supers.contains("<http://example.org/r> some <http://example.org/F>"));
+        assertTrue(supers.contains("<http://example.org/r> Self"));
+
+        String unsupported = "ID\tBad\nID\tP ex:r inverse %\nex:A\tex:B\n";
+        TemplateCompiler.Result errExpr = TemplateCompiler.compile(
+                RobotTemplateParser.parse(unsupported, "templates/bad-p.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errExpr.success());
+        assertTrue(errExpr.diagnostics().stream()
+                .anyMatch(d -> "unsupported_property_expression".equals(d.code())));
+
+        String indRestriction = "ID\tType\tOnly\nID\tTYPE\tP ex:r only %\nex:Ind1\tindividual\tex:B\n";
+        TemplateCompiler.Result errInd = TemplateCompiler.compile(
+                RobotTemplateParser.parse(indRestriction, "templates/ind-p.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errInd.success());
+        assertTrue(errInd.diagnostics().stream()
+                .anyMatch(d -> "unsupported_individual_restriction".equals(d.code())));
+    }
 }
