@@ -141,6 +141,33 @@ class TemplateToolsTest {
         assertEquals("template_source_conflict", commit.get("error_code"));
     }
 
+    @Test
+    void nonUtf8TemplateFailsClosedAcrossInspectCompileAndPreview(@TempDir Path project) throws Exception {
+        writePolicy(project);
+        Path tsv = project.resolve("latin1.tsv");
+        byte[] latin1 = "ID\tLabel\nID\tA rdfs:label\nex:Cafe\tCaf\u00e9\n"
+                .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        Files.write(tsv, latin1);
+        ToolContext ctx = context(project);
+
+        Map<String, Object> inspected = structured(call(ctx, "inspect_ontology_template",
+                Map.of("source", "latin1.tsv")));
+        assertEquals(false, inspected.get("valid"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> diags = (List<Map<String, Object>>) inspected.get("diagnostics");
+        assertTrue(diags.stream().anyMatch(d -> "invalid_encoding".equals(d.get("code"))));
+
+        Map<String, Object> compiled = structured(call(ctx, "compile_ontology_template",
+                Map.of("source", "latin1.tsv", "dry_run", true)));
+        assertEquals(false, compiled.get("compiled"));
+
+        CallToolResult previewResult = call(ctx, "preview_ontology_template",
+                Map.of("source", "latin1.tsv"));
+        assertTrue(Boolean.TRUE.equals(previewResult.isError()));
+        assertTrue(String.valueOf(previewResult.content()).contains("template_compilation_failed")
+                || String.valueOf(previewResult.structuredContent()).contains("template_compilation_failed"));
+    }
+
     private static ToolContext context(Path project) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));

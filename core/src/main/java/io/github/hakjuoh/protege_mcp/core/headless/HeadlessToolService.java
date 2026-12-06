@@ -647,12 +647,11 @@ public final class HeadlessToolService {
         Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
         SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                 root, sourcePath, 64L * 1024 * 1024);
-        String content = new String(captured.bytes(), StandardCharsets.UTF_8);
         String formatArg = string(args, "format");
         TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
         TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                ? OttrTemplateParser.parse(content, sourcePath.toString())
-                : RobotTemplateParser.parse(content, sourcePath.toString());
+                ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
+                : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
 
         Map<String, String> prefixMap = new LinkedHashMap<>();
         if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
@@ -709,12 +708,11 @@ public final class HeadlessToolService {
         Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
         SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                 root, sourcePath, 64L * 1024 * 1024);
-        String content = new String(captured.bytes(), StandardCharsets.UTF_8);
         String formatArg = string(args, "format");
         TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
         TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                ? OttrTemplateParser.parse(content, sourcePath.toString())
-                : RobotTemplateParser.parse(content, sourcePath.toString());
+                ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
+                : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
 
         Map<String, String> prefixMap = new LinkedHashMap<>();
         if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {

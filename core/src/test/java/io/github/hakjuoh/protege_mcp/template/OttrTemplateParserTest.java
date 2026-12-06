@@ -103,4 +103,16 @@ class OttrTemplateParserTest {
                 .anyMatch(diagnostic -> "invalid_stottr_statement".equals(diagnostic.code())));
         assertTrue(doc.rows().isEmpty(), "invalid syntax must not become a compilable row");
     }
+
+    @Test
+    void nonUtf8BytesFailClosedWithInvalidEncodingAndRawDigest() {
+        byte[] latin1 = "@prefix ex: <http://example.org/> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\nottr:Triple(ex:Cafe, rdfs:label, \"Caf\u00e9\") .\n"
+                .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        TemplateDocument doc = OttrTemplateParser.parse(latin1, "templates/latin1.stottr");
+
+        assertTrue(doc.hasErrors());
+        assertEquals(TemplateSource.sha256Hex(latin1), doc.templateDigest());
+        assertTrue(doc.diagnostics().stream()
+                .anyMatch(d -> "invalid_encoding".equals(d.code())));
+    }
 }
