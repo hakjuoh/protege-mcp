@@ -1860,4 +1860,78 @@ class OAuthServletTest {
         oauth.doGet(switchUri, switchResp);
         assertEquals(200, switchResp.status);
     }
+
+    @Test
+    void consentPageDisclosesCapabilitiesAndAllowsReadOnlyDowngrade() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = register(store, "http://127.0.0.1/cb");
+        OAuthServlet oauth = servlet(store);
+        String verifier = "verifier-readonly-downgrade";
+
+        // Omitted scope discloses default full local-admin capabilities, warning, and read-only button.
+        FakeRequest getReq = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256(verifier))
+                .param("code_challenge_method", "S256");
+        FakeResponse getResp = new FakeResponse();
+        oauth.doGet(getReq, getResp);
+        assertEquals(200, getResp.status);
+        String html = getResp.body();
+        assertTrue(html.contains("default when omitted"), html);
+        assertTrue(html.contains("filesystem:external"), html);
+        assertTrue(html.contains("network:access"), html);
+        assertTrue(html.contains("local:admin"), html);
+        assertTrue(html.contains("High-privilege access"), html);
+        assertTrue(html.contains("allow_readonly"), html);
+
+        String marker = "name=\"csrf_token\" value=\"";
+        int start = html.indexOf(marker) + marker.length();
+        String csrf = html.substring(start, html.indexOf('"', start));
+        FakeRequest postReq = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256(verifier))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", csrf)
+                .param("decision", "allow_readonly");
+        FakeResponse postResp = new FakeResponse();
+        oauth.doPost(postReq, postResp);
+        assertNotNull(postResp.redirect);
+        String codePrefix = "code=";
+        int codeStart = postResp.redirect.indexOf(codePrefix) + codePrefix.length();
+        int codeEnd = postResp.redirect.indexOf('&', codeStart);
+        String code = codeEnd < 0 ? postResp.redirect.substring(codeStart)
+                : postResp.redirect.substring(codeStart, codeEnd);
+
+        FakeRequest tokenReq = new FakeRequest().path("/token")
+                .param("grant_type", "authorization_code")
+                .param("code", code)
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("code_verifier", verifier);
+        FakeResponse tokenResp = new FakeResponse();
+        oauth.doPost(tokenReq, tokenResp);
+        assertEquals(200, tokenResp.status);
+        JsonNode out = MAPPER.readTree(tokenResp.body());
+        assertEquals("read", out.path("scope").asText(),
+                "allow_readonly must downgrade the granted scope to read");
+        assertEquals(java.util.Set.of("ontology:read"),
+                store.authenticate(out.path("access_token").asText()).principal().capabilities());
+
+        // Read-only request omits high-privilege warning.
+        FakeRequest readOnlyGet = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("scope", "read")
+                .param("code_challenge", s256("v2"))
+                .param("code_challenge_method", "S256");
+        FakeResponse readOnlyResp = new FakeResponse();
+        oauth.doGet(readOnlyGet, readOnlyResp);
+        assertFalse(readOnlyResp.body().contains("High-privilege access"));
+        assertTrue(readOnlyResp.body().contains("ontology:read"));
+    }
 }
