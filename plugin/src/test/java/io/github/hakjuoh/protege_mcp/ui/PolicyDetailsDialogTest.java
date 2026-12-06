@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.ui;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.hakjuoh.protege_mcp.policy.PolicyIssue;
@@ -38,5 +40,37 @@ class PolicyDetailsDialogTest {
         assertTrue(area.getWrapStyleWord());
         assertTrue(!area.isEditable());
         assertTrue(area.getText().contains(longMessage.substring(0, 1_000)));
+    }
+
+    @Test
+    void statusUsesWarningSeverityOnlyWhenPolicyIsValid(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        java.nio.file.Path root = temp.resolve("project");
+        java.nio.file.Path policyPath = root.resolve(".protege-mcp/project.yaml");
+        java.nio.file.Path document = root.resolve("nested/ontology.ttl");
+        java.nio.file.Files.createDirectories(document.getParent());
+        io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.writePolicy(policyPath,
+                io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.minimalPolicy(
+                        "dialog", "https://example.org/ontology")
+                        + "reasoning:\n  reasoner: HermiT\n");
+        ProjectPolicy valid = ProjectPolicyLoader.load(null, document);
+        assertTrue(valid.loaded());
+        assertTrue(valid.valid(), () -> valid.issues().toString());
+
+        PolicyIssue errorOnly = new PolicyIssue("error", "owner_error", "field",
+                "Owner-side error while policy remains valid");
+        String errorText = PolicyDetailsDialog.text(valid, document, List.of(errorOnly));
+        assertTrue(errorText.contains("Status: Valid\n"), errorText);
+        assertFalse(errorText.contains("Status: Warning"), errorText);
+        assertEquals("Policy: v1 (Valid)",
+                ChatView.formatPolicyBadgeWithIssues(valid, List.of(errorOnly)));
+
+        PolicyIssue warning = new PolicyIssue("warning", "owner_warning", "field",
+                "Registry binding is missing");
+        String warningText = PolicyDetailsDialog.text(valid, document,
+                List.of(errorOnly, warning));
+        assertTrue(warningText.contains("Status: Warning (1 issue)\n"), warningText);
+        assertEquals("Policy: v1 (Warning: 1)",
+                ChatView.formatPolicyBadgeWithIssues(valid, List.of(errorOnly, warning)));
     }
 }
