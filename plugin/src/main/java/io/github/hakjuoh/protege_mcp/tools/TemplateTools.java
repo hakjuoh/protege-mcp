@@ -34,6 +34,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics;
 import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
+import io.github.hakjuoh.protege_mcp.template.TemplatePlanExport;
 import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
 import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -147,25 +148,22 @@ public final class TemplateTools {
 
             TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
             List<Map<String, Object>> diagnostics = rendered.diagnostics();
+            boolean writeArtifact = !dryRun && outputArg != null && compiled.success();
+            TemplatePlanExport.Prepared exported = TemplatePlanExport.prepare(
+                    sourceArg, doc.profile(), doc.templateDigest(), compiled, writeArtifact);
 
             String writtenArtifactPath = null;
-            if (!dryRun && outputArg != null && compiled.success()) {
+            if (writeArtifact) {
                 Path outputResolved = resolveConfinedDestination(outputArg, root);
-                Map<String, Object> artifact = new LinkedHashMap<>();
-                artifact.put("source", sourceArg);
-                artifact.put("format", doc.profile().id());
-                artifact.put("template_digest", doc.templateDigest());
-                artifact.put("compiler_version", compiled.compilerVersion());
-                artifact.put("operations", compiled.operations());
-                byte[] artifactBytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(artifact);
                 try {
-                    TemplateArtifactWriter.write(root, outputResolved, artifactBytes);
+                    TemplateArtifactWriter.write(root, outputResolved, exported.artifactBytes());
                 } catch (FileAlreadyExistsException exists) {
                     Map<String, Object> details = new LinkedHashMap<>();
                     details.put("source", sourceArg);
                     details.put("format", doc.profile().id());
                     details.put("template_digest", doc.templateDigest());
                     details.put("compiler_version", compiled.compilerVersion());
+                    details.put("plan_fingerprint", exported.planFingerprint());
                     details.put("row_count", compiled.rowCount());
                     details.put("entity_count", compiled.generatedEntityCount());
                     details.put("axiom_count", compiled.generatedAxiomCount());
@@ -185,10 +183,12 @@ public final class TemplateTools {
             result.put("template_digest", doc.templateDigest());
             result.put("compiled", compiled.success());
             result.put("compiler_version", compiled.compilerVersion());
+            result.put("plan_fingerprint", exported.planFingerprint());
             result.put("row_count", compiled.rowCount());
             result.put("entity_count", compiled.generatedEntityCount());
             result.put("axiom_count", compiled.generatedAxiomCount());
-            result.put("operations", compiled.operations());
+            result.put("operations", exported.inlineOperations());
+            result.put("operations_truncated", exported.operationsTruncated());
             result.put("axiom_type_counts", compiled.axiomTypeCounts());
             if (writtenArtifactPath != null) {
                 result.put("artifact_path", writtenArtifactPath);

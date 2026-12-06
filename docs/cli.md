@@ -148,7 +148,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the eighteen supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the twenty supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of
 exact public scopes, for example:
@@ -188,7 +188,7 @@ plain ontology-file operand is unchanged.
 
 The headless CLI performs no network access — project imports resolve only through project-confined local
 module, catalog, and lock mappings, while asserted `diff` never dereferences imports. `--no-network` is
-accepted on `validate`, `imports lock`, `release`, and `diff` as a redundant affirmation of `network=deny` and is
+accepted on `validate`, `imports lock`, `release`, `diff`, `template inspect`, and `template compile` as a redundant affirmation of `network=deny` and is
 recorded in the output.
 
 ### `--no-external`
