@@ -94,6 +94,18 @@ public final class TemplateCompiler {
         return compileRobot(document, mergedPrefixes, maxOperations, diagnostics);
     }
 
+    private static boolean hasNonIgnoreData(TemplateRow row, TemplateCell idCell) {
+        for (TemplateCell cell : row.cells()) {
+            if (cell == idCell || cell.column().directive().type() == DirectiveType.IGNORE) {
+                continue;
+            }
+            if (!cell.isBlank()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Result compileRobot(TemplateDocument document, Map<String, String> prefixes,
             int maxOperations, List<TemplateDiagnostic> diagnostics) {
         int idColIdx = document.idColumnIndex();
@@ -121,6 +133,12 @@ public final class TemplateCompiler {
         for (TemplateRow row : document.rows()) {
             TemplateCell idCell = row.cellAt(idColIdx);
             if (idCell == null || idCell.isBlank()) {
+                if (hasNonIgnoreData(row, idCell)) {
+                    TemplateColumn idCol = document.columns().get(idColIdx);
+                    diagnostics.add(TemplateDiagnostic.error("missing_id_value",
+                            "Row has non-blank data without an entity identifier in the ID column.",
+                            row.rowNumber(), idColIdx + 1, idCol.header(), idCol.rawDirective(), null));
+                }
                 continue;
             }
 
