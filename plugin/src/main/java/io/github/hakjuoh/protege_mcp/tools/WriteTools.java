@@ -645,6 +645,17 @@ public final class WriteTools {
 
     private static CallToolResult verifiedSave(
             ToolContext ctx,
+            String summary,
+            String path,
+            boolean atomic,
+            boolean backup,
+            String onLossy,
+            Map<String, Object> bootstrapInfo) {
+        return verifiedSave(ctx, null, summary, path, atomic, backup, onLossy, bootstrapInfo);
+    }
+
+    private static CallToolResult verifiedSave(
+            ToolContext ctx,
             io.modelcontextprotocol.server.McpSyncServerExchange exchange,
             String summary,
             String path,
