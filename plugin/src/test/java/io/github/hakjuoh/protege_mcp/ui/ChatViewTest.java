@@ -480,6 +480,32 @@ class ChatViewTest {
                 omittedBindings, List.of(), "Policy", "tooltip", 0L);
     }
 
+    @Test
+    void openProjectFileOpensPolicyInEditor(@TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path policyFile = dir.resolve(".protege-mcp/project.yaml");
+        java.nio.file.Files.createDirectories(policyFile.getParent());
+        java.nio.file.Files.writeString(policyFile, "version: 3\n");
+
+        ChatView view = bareInstance();
+        AtomicReference<java.nio.file.Path> opened = new AtomicReference<>();
+        setField(view, "policyEditorOpener",
+                (java.util.function.Consumer<java.nio.file.Path>) opened::set);
+
+        ProjectWorkspaceSnapshot.ProjectFile file = new ProjectWorkspaceSnapshot.ProjectFile(
+                policyFile,
+                dir.relativize(policyFile),
+                ProjectWorkspaceSnapshot.FileKind.POLICY,
+                false,
+                false,
+                null,
+                List.of());
+        onEdt(() -> {
+            view.openProjectFile(file);
+            return null;
+        });
+        assertEquals(policyFile, opened.get());
+    }
+
     private static void setField(ChatView view, String name, Object value) throws Exception {
         Field field = ChatView.class.getDeclaredField(name);
         field.setAccessible(true);

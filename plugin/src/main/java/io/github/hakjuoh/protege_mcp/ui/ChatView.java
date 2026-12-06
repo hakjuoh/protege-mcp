@@ -119,6 +119,7 @@ public class ChatView extends AbstractOWLViewComponent {
     OWLModelManager testModelManager;
     java.util.function.BiPredicate<Path, String> duplicateOntologySwitchPrompter;
     java.util.function.BiConsumer<Path, String> openOntologyErrorReporter;
+    java.util.function.Consumer<Path> policyEditorOpener;
 
     private OWLModelManager modelManager() {
         return testModelManager != null ? testModelManager : getOWLModelManager();
@@ -807,6 +808,14 @@ public class ChatView extends AbstractOWLViewComponent {
             });
             return;
         }
+        if (file.kind() == ProjectWorkspaceSnapshot.FileKind.POLICY) {
+            if (policyEditorOpener != null) {
+                policyEditorOpener.accept(file.path());
+            } else {
+                openPolicyEditor(file.path());
+            }
+            return;
+        }
         try {
             if (canOpenProjectFile(file)) {
                 Desktop.getDesktop().open(file.path().toFile());
@@ -1014,11 +1023,34 @@ public class ChatView extends AbstractOWLViewComponent {
                     JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        ProjectPolicy policy = snapshot.policy();
-        Path docPath = snapshot.activeDocument();
-        List<PolicyIssue> allIssues = combinedIssues(policy, snapshot.ownerIssues());
+        Path targetPath = snapshot.policy().loaded() && snapshot.policy().path() != null
+                ? snapshot.policy().path()
+                : io.github.hakjuoh.protege_mcp.tools.ProjectPolicyEditorService
+                        .defaultPolicyPath(snapshot.policyAnchorDocument());
+        if (policyEditorOpener != null && targetPath != null) {
+            policyEditorOpener.accept(targetPath);
+            return;
+        }
+        openPolicyEditor(targetPath);
+    }
 
-        PolicyDetailsDialog.show(this, policy, docPath, allIssues);
+    private void openPolicyEditor(Path policyPath) {
+        PolicyBadgeSnapshot snapshot = policySnapshot;
+        Path anchorDoc = snapshot != null ? snapshot.policyAnchorDocument() : null;
+        String ontologyIri = snapshot != null ? snapshot.ontologyIri() : null;
+        OWLModelManager mm = modelManager();
+        List<String> reasoners = mm != null ? List.copyOf(getInstalledReasoners(mm)) : List.of();
+        String selectedReasoner = mm != null && mm.getOWLReasonerManager() != null
+                ? mm.getOWLReasonerManager().getCurrentReasonerName() : null;
+        PolicyDetailsDialog.showEditor(
+                this,
+                policyPath,
+                anchorDoc,
+                ontologyIri,
+                reasoners,
+                selectedReasoner,
+                this::requestPolicyRefresh,
+                this::onSyncPolicyClicked);
     }
 
     private void onSyncPolicyClicked() {
@@ -1186,7 +1218,9 @@ public class ChatView extends AbstractOWLViewComponent {
         if (policySyncButton == null) return;
         PolicyBadgeSnapshot snapshot = policySnapshot;
         boolean policyExists = snapshot != null && snapshot.policy().loaded();
-        if (policyStatusBadge != null) policyStatusBadge.setVisible(policyExists);
+        if (policyStatusBadge != null) {
+            policyStatusBadge.setVisible(true);
+        }
         policySyncButton.setEnabled(!disposed && !policySyncBusy && snapshot != null
                 && snapshot.synchronizationRequired());
         policySyncButton.setIcon(icon(policyExists ? Glyph.SYNC : Glyph.CREATE, 18,

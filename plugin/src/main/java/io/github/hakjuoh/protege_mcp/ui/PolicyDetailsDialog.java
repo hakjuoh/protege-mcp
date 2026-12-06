@@ -51,6 +51,48 @@ final class PolicyDetailsDialog {
         dialog.setVisible(true);
     }
 
+    static void showEditor(
+            Component owner,
+            Path policyPath,
+            Path activeDocument,
+            String activeOntologyIri,
+            List<String> installedReasoners,
+            String selectedReasoner,
+            Runnable onSaved,
+            Runnable onSyncPreferences) {
+        Window window = owner == null ? null : SwingUtilities.getWindowAncestor(owner);
+        JDialog dialog = new JDialog(window, "Project Policy Editor",
+                java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setLayout(new BorderLayout());
+
+        ProjectPolicyEditorPanel panel = new ProjectPolicyEditorPanel(
+                policyPath,
+                activeDocument,
+                activeOntologyIri,
+                installedReasoners,
+                selectedReasoner,
+                onSaved,
+                onSyncPreferences,
+                dialog::dispose);
+        dialog.add(panel, BorderLayout.CENTER);
+
+        Dimension size = editorSize(owner);
+        dialog.setSize(size);
+        dialog.setMinimumSize(new Dimension(Math.min(540, size.width), Math.min(380, size.height)));
+        dialog.setLocationRelativeTo(owner);
+        dialog.setVisible(true);
+    }
+
+    static Dimension editorSize(Component owner) {
+        GraphicsConfiguration configuration = owner == null ? null : owner.getGraphicsConfiguration();
+        Rectangle bounds = configuration == null
+                ? new Rectangle(0, 0, 1200, 860) : configuration.getBounds();
+        int width = Math.max(1, Math.min(860, bounds.width - Math.min(80, bounds.width - 1)));
+        int height = Math.max(1, Math.min(640, bounds.height - Math.min(100, bounds.height - 1)));
+        return new Dimension(width, height);
+    }
+
     static JScrollPane detailsPane(String text) {
         JTextArea details = new JTextArea(text);
         details.setEditable(false);
