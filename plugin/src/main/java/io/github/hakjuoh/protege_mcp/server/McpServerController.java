@@ -11,6 +11,8 @@ import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.oauth.OAuthMetadataServlet;
 import io.github.hakjuoh.protege_mcp.oauth.OAuthServlet;
 import io.github.hakjuoh.protege_mcp.oauth.OAuthStore;
+import io.github.hakjuoh.protege_mcp.tools.AssistantGrantStore;
+import io.github.hakjuoh.protege_mcp.tools.InteractivePromptGateway;
 import io.github.hakjuoh.protege_mcp.tools.ToolCatalog;
 import io.github.hakjuoh.protege_mcp.tools.ToolContext;
 import io.github.hakjuoh.protege_mcp.tools.WriteConfirmer;
@@ -143,6 +145,7 @@ public final class McpServerController implements ManagedServer {
             this.advertisedHost = EmbeddedHttpServer.connectHost(bindAddress);
 
             ToolContext context = new ToolContext(access, this, confirmer);
+            context.setInteractivePromptGateway(interactivePromptGateway);
             this.toolContext = context;
             List<SyncToolSpecification> tools = ToolCatalog.buildAll(context);
 
@@ -501,5 +504,20 @@ public final class McpServerController implements ManagedServer {
 
     public String getLastError() {
         return lastError;
+    }
+
+    private volatile InteractivePromptGateway interactivePromptGateway;
+
+    public void setInteractivePromptGateway(InteractivePromptGateway gateway) {
+        this.interactivePromptGateway = gateway;
+        ToolContext context = this.toolContext;
+        if (context != null) {
+            context.setInteractivePromptGateway(gateway);
+        }
+    }
+
+    public AssistantGrantStore assistantGrants() {
+        ToolContext context = this.toolContext;
+        return context != null ? context.assistantGrants() : null;
     }
 }

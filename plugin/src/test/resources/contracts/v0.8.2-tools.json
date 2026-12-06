@@ -119803,5 +119803,177 @@
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "server:admin" ],
     "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Ask User Choice"
+    },
+    "description" : "Present a structured multi-option question to the user in the Ontology Assistant and return the selected option or cancellation.",
+    "documented_result_fields" : [ "answered", "selected_id", "selected_label", "custom_text", "reason" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "allow_custom" : {
+          "description" : "Whether the user may enter a custom free-text response.",
+          "type" : "boolean"
+        },
+        "default_option" : {
+          "description" : "Optional option id to highlight as default.",
+          "type" : "string"
+        },
+        "options" : {
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "description" : {
+                "maxLength" : 1000,
+                "type" : "string"
+              },
+              "id" : {
+                "maxLength" : 120,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "label" : {
+                "maxLength" : 240,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "id", "label" ],
+            "type" : "object"
+          },
+          "maxItems" : 10,
+          "minItems" : 2,
+          "type" : "array"
+        },
+        "question" : {
+          "description" : "Clear question to present to the user.",
+          "maxLength" : 2000,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "required" : [ "question", "options" ],
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "answered" : {
+            "type" : "boolean"
+          },
+          "custom_text" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "selected_id" : {
+            "type" : "string"
+          },
+          "selected_label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "answered" ],
+        "type" : "object"
+      }
+    },
+    "name" : "ask_user_choice",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "answered" : {
+            "type" : "boolean"
+          },
+          "custom_text" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "selected_id" : {
+            "type" : "string"
+          },
+          "selected_label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "answered" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ],
+    "title" : null
   } ]
 }

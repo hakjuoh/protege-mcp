@@ -5069,6 +5069,64 @@
       "required" : [ "source" ],
       "additionalProperties" : false
     }
+  }, {
+    "name" : "ask_user_choice",
+    "description" : "Present a structured multi-option question to the user in the Ontology Assistant and return the selected option or cancellation.",
+    "annotations" : {
+      "title" : "Ask User Choice",
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "question" : {
+          "type" : "string",
+          "minLength" : 1,
+          "maxLength" : 2000,
+          "description" : "Clear question to present to the user."
+        },
+        "options" : {
+          "type" : "array",
+          "minItems" : 2,
+          "maxItems" : 10,
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "id" : { "type" : "string", "minLength" : 1, "maxLength" : 120 },
+              "label" : { "type" : "string", "minLength" : 1, "maxLength" : 240 },
+              "description" : { "type" : "string", "maxLength" : 1000 }
+            },
+            "required" : [ "id", "label" ],
+            "additionalProperties" : false
+          }
+        },
+        "allow_custom" : {
+          "type" : "boolean",
+          "description" : "Whether the user may enter a custom free-text response."
+        },
+        "default_option" : {
+          "type" : "string",
+          "description" : "Optional option id to highlight as default."
+        }
+      },
+      "required" : [ "question", "options" ],
+      "additionalProperties" : false
+    },
+    "output_schema" : {
+      "type" : "object",
+      "properties" : {
+        "answered" : { "type" : "boolean" },
+        "selected_id" : { "type" : "string" },
+        "selected_label" : { "type" : "string" },
+        "custom_text" : { "type" : "string" },
+        "reason" : { "type" : "string" }
+      },
+      "required" : [ "answered" ],
+      "additionalProperties" : false
+    }
   } ],
   "prompts" : [ {
     "name" : "audit_ontology",

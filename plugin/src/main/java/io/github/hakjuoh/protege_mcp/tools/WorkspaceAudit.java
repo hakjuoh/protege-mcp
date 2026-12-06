@@ -108,6 +108,36 @@ final class WorkspaceAudit {
                         "outcome_unknown", unknown), null));
     }
 
+    void recordAssistantGrant(
+            String operation,
+            AuthenticatedPrincipal principal,
+            String capability,
+            String target,
+            String scope,
+            String grantRef,
+            boolean allowed) {
+        Resolved resolved = resolve(false);
+        Map<String, Object> summary = new java.util.LinkedHashMap<>();
+        summary.put("capability", capability);
+        summary.put("target", target);
+        summary.put("scope", scope);
+        if (grantRef != null) {
+            summary.put("grant_ref", grantRef);
+        }
+        List<String> references = grantRef == null ? List.of() : List.of("grant:" + grantRef);
+        resolved.log().append(new AuditEvent(
+                operation,
+                allowed ? AuditEvent.Outcome.SUCCEEDED : AuditEvent.Outcome.DENIED,
+                actor(principal),
+                resolved.ontologyIri(),
+                null,
+                allowed ? "pass" : "fail",
+                null,
+                summary,
+                references,
+                null));
+    }
+
     /** Persist one already-redacted job lifecycle fact without ontology or request content. */
     void jobEvent(JobEvent job) {
         Resolved resolved = resolve(false);
