@@ -73,4 +73,59 @@ class PolicyDetailsDialogTest {
         assertEquals("Policy: v1 (Warning: 1)",
                 ChatView.formatPolicyBadgeWithIssues(valid, List.of(errorOnly, warning)));
     }
+
+    @Test
+    void editorPanelScaffoldsValidatesSavesAndDetectsCasConflict(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        java.nio.file.Path document = java.nio.file.Files.writeString(
+                temp.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont> a owl:Ontology .\n");
+        java.nio.file.Path policyPath = temp.resolve(".protege-mcp/project.yaml");
+        java.util.concurrent.atomic.AtomicInteger savedCount = new java.util.concurrent.atomic.AtomicInteger();
+
+        ProjectPolicyEditorPanel panel = new ProjectPolicyEditorPanel(
+                policyPath,
+                document,
+                "https://example.org/ont",
+                List.of("HermiT"),
+                "HermiT",
+                savedCount::incrementAndGet,
+                null,
+                null,
+                Runnable::run,
+                Runnable::run);
+
+        assertFalse(panel.saveButton().isEnabled());
+        assertTrue(panel.statusLabel().getText().contains("No project policy"));
+
+        panel.generateStarter("general");
+        assertTrue(panel.saveButton().isEnabled());
+        assertFalse(panel.yamlArea().getText().isBlank());
+
+        String validYaml = panel.yamlArea().getText();
+        panel.yamlArea().setText("version: [broken");
+        assertFalse(panel.saveButton().isEnabled());
+        panel.validateCurrentDraft();
+        assertFalse(panel.saveButton().isEnabled());
+        assertFalse(panel.issuesArea().getText().isBlank());
+
+        panel.yamlArea().setText(validYaml);
+        panel.validateCurrentDraft();
+        assertTrue(panel.saveButton().isEnabled());
+
+        panel.saveToDisk();
+        assertEquals(1, savedCount.get());
+        assertTrue(java.nio.file.Files.exists(policyPath));
+        assertFalse(panel.saveButton().isEnabled());
+
+        // External edit on disk triggers CAS conflict on next save.
+        java.nio.file.Files.writeString(policyPath, validYaml + "\n# external edit\n");
+        panel.allowExternalCheck().setSelected(true);
+        panel.applyStructuredControlsToYaml();
+        assertTrue(panel.saveButton().isEnabled(), () -> panel.statusLabel().getText());
+        panel.saveToDisk();
+        assertTrue(panel.statusLabel().getText().contains("Conflict:"));
+        assertEquals(1, savedCount.get());
+    }
 }

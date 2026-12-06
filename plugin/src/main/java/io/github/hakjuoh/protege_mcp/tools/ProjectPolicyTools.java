@@ -618,7 +618,7 @@ public final class ProjectPolicyTools {
         }
     }
 
-    private static String sha256(byte[] bytes) {
+    static String sha256(byte[] bytes) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(bytes);
             StringBuilder out = new StringBuilder(64);
