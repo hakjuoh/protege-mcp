@@ -51,8 +51,11 @@ public final class McpProxyServlet extends HttpServlet {
      */
     private static final long KEEPALIVE_MS = 10_000;
     private static final byte[] KEEPALIVE_COMMENT = ": keep-alive\n\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-    private final ScheduledExecutorService keepalive = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "protege-mcp-broker-sse-keepalive");
+    private final java.util.concurrent.atomic.AtomicInteger keepaliveThreadSeq =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private final ScheduledExecutorService keepalive = Executors.newScheduledThreadPool(4, r -> {
+        Thread t = new Thread(r,
+                "protege-mcp-broker-sse-keepalive-" + keepaliveThreadSeq.incrementAndGet());
         t.setDaemon(true);
         return t;
     });
@@ -194,6 +197,9 @@ public final class McpProxyServlet extends HttpServlet {
 
         OutputStream out = resp.getOutputStream();
         Object writeLock = new Object();
+        SseKeepaliveState sseState = sse
+                ? new SseKeepaliveState(TimeUnit.MILLISECONDS.toNanos(KEEPALIVE_MS), System.nanoTime())
+                : null;
         ScheduledFuture<?> watchdog = null;
         if (sse) {
             // Commit 200 OK + SSE headers immediately so Streamable HTTP clients opening an idle
@@ -201,6 +207,9 @@ public final class McpProxyServlet extends HttpServlet {
             resp.flushBuffer();
             watchdog = keepalive.scheduleWithFixedDelay(() -> {
                 synchronized (writeLock) {
+                    if (!sseState.shouldEmitKeepalive(System.nanoTime())) {
+                        return;
+                    }
                     try {
                         out.write(KEEPALIVE_COMMENT);
                         out.flush();
@@ -231,12 +240,20 @@ public final class McpProxyServlet extends HttpServlet {
                     synchronized (writeLock) {
                         out.write(buf, 0, n);
                         out.flush(); // per-chunk flush keeps SSE events flowing live through the proxy
+                        if (sseState != null) {
+                            sseState.recordChunk(buf, n, System.nanoTime());
+                        }
                     }
                 } catch (IOException clientGone) {
                     break; // closing the upstream (finally) cancels the backend side
                 }
             }
         } finally {
+            if (sseState != null) {
+                synchronized (writeLock) {
+                    sseState.markClosed();
+                }
+            }
             if (watchdog != null) {
                 watchdog.cancel(false);
             }
@@ -462,6 +479,45 @@ public final class McpProxyServlet extends HttpServlet {
 
         static Target error(int status, String error, String detail) {
             return new Target(null, null, status, error, detail);
+        }
+    }
+
+    /** Tracks SSE event-boundary, idle timing, and close state across chunked upstream writes. */
+    static final class SseKeepaliveState {
+        private final long keepaliveIntervalNanos;
+        private boolean streamClosed;
+        private long lastWriteNanos;
+        private int trailingNewlines = 2;
+
+        SseKeepaliveState(long keepaliveIntervalNanos, long nowNanos) {
+            this.keepaliveIntervalNanos = keepaliveIntervalNanos;
+            this.lastWriteNanos = nowNanos;
+        }
+
+        synchronized void recordChunk(byte[] buf, int len, long nowNanos) {
+            for (int i = 0; i < len; i++) {
+                byte b = buf[i];
+                if (b == '\n') {
+                    trailingNewlines = Math.min(2, trailingNewlines + 1);
+                } else if (b != '\r') {
+                    trailingNewlines = 0;
+                }
+            }
+            lastWriteNanos = nowNanos;
+        }
+
+        synchronized boolean shouldEmitKeepalive(long nowNanos) {
+            return !streamClosed
+                    && trailingNewlines >= 2
+                    && (nowNanos - lastWriteNanos) >= keepaliveIntervalNanos;
+        }
+
+        synchronized void markClosed() {
+            streamClosed = true;
+        }
+
+        synchronized boolean isClosed() {
+            return streamClosed;
         }
     }
 }
