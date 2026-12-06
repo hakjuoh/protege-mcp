@@ -47,6 +47,13 @@ public final class TemplateSource {
                 null);
     }
 
+    public static String stripLeadingBom(String content) {
+        if (content == null) {
+            return "";
+        }
+        return content.startsWith("\uFEFF") ? content.substring(1) : content;
+    }
+
     public static String sha256Hex(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));

@@ -63,8 +63,9 @@ public final class RobotTemplateParser {
         return parseDecoded(safeContent, sourcePath, profile, digest);
     }
 
-    private static TemplateDocument parseDecoded(String safeContent, String sourcePath,
+    private static TemplateDocument parseDecoded(String rawContent, String sourcePath,
             TemplateProfile profile, String digest) {
+        String safeContent = TemplateSource.stripLeadingBom(rawContent);
         List<TemplateDiagnostic> diagnostics = new ArrayList<>();
         Map<String, String> inlinePrefixes = new LinkedHashMap<>();
 

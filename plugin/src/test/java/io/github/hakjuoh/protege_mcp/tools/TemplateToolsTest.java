@@ -168,6 +168,22 @@ class TemplateToolsTest {
                 || String.valueOf(previewResult.structuredContent()).contains("template_compilation_failed"));
     }
 
+    @Test
+    void bomPrefixedTemplatePreviewsAndCommitsWithoutSourceConflict(@TempDir Path project) throws Exception {
+        writePolicy(project);
+        Path tsv = project.resolve("bom.tsv");
+        String content = "\uFEFF# prefix ex: <http://example.org/>\nID\tLabel\nID\tLABEL\nex:BomTerm\tBOM Term\n";
+        Files.writeString(tsv, content);
+        ToolContext ctx = context(project);
+
+        Map<String, Object> preview = structured(call(ctx, "preview_ontology_template",
+                Map.of("source", "bom.tsv")));
+        Map<String, Object> commit = structured(call(ctx, "commit_change_set", Map.of(
+                "change_set_id", preview.get("change_set_id"),
+                "expected_revision", preview.get("base_revision"))));
+        assertEquals(true, commit.get("committed"), () -> String.valueOf(commit));
+    }
+
     private static ToolContext context(Path project) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
