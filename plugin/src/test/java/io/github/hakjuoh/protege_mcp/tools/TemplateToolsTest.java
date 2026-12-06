@@ -22,6 +22,7 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
+import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
 import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
@@ -182,6 +183,42 @@ class TemplateToolsTest {
                 "change_set_id", preview.get("change_set_id"),
                 "expected_revision", preview.get("base_revision"))));
         assertEquals(true, commit.get("committed"), () -> String.valueOf(commit));
+    }
+
+    @Test
+    void compileRejectsOutOfRangeLimitAndOversizedSource(@TempDir Path project) throws Exception {
+        writePolicy(project);
+        ToolContext ctx = context(project);
+        Files.writeString(project.resolve("small.tsv"), "ID\tLabel\nID\tLABEL\nex:T1\tTerm\n");
+
+        CallToolResult zeroLimit = call(ctx, "compile_ontology_template", Map.of(
+                "source", "small.tsv",
+                "limit", 0));
+        assertTrue(Boolean.TRUE.equals(zeroLimit.isError()));
+        assertTrue(String.valueOf(zeroLimit.structuredContent()).contains("invalid_request")
+                || String.valueOf(zeroLimit.structuredContent()).contains("invalid_limit"));
+
+        CallToolResult tooLargeLimit = call(ctx, "compile_ontology_template", Map.of(
+                "source", "small.tsv",
+                "limit", TemplateLimits.MAX_OPERATIONS + 1));
+        assertTrue(Boolean.TRUE.equals(tooLargeLimit.isError()));
+        assertTrue(String.valueOf(tooLargeLimit.structuredContent()).contains("invalid_request")
+                || String.valueOf(tooLargeLimit.structuredContent()).contains("invalid_limit"));
+
+        Path huge = project.resolve("huge.tsv");
+        try (var out = Files.newOutputStream(huge)) {
+            out.write("ID\tLabel\nID\tLABEL\nex:T1\t".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] pad = new byte[1024 * 1024];
+            java.util.Arrays.fill(pad, (byte) 'a');
+            for (int i = 0; i < 9; i++) {
+                out.write(pad);
+            }
+        }
+        CallToolResult oversized = call(ctx, "compile_ontology_template", Map.of(
+                "source", "huge.tsv"));
+        assertTrue(Boolean.TRUE.equals(oversized.isError()));
+        assertTrue(String.valueOf(oversized.content()).contains("template_io_error")
+                || String.valueOf(oversized.structuredContent()).contains("template_io_error"));
     }
 
     private static ToolContext context(Path project) throws Exception {

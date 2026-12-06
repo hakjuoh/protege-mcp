@@ -30,6 +30,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
 import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
+import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
 import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
 import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
@@ -646,7 +647,7 @@ public final class HeadlessToolService {
         Path root = policy.projectRoot() != null ? policy.projectRoot().toRealPath() : policyPath.getParent().toRealPath();
         Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
         SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                root, sourcePath, 64L * 1024 * 1024);
+                root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
         String formatArg = string(args, "format");
         TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
         TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
@@ -707,7 +708,7 @@ public final class HeadlessToolService {
         Path root = policy.projectRoot() != null ? policy.projectRoot().toRealPath() : policyPath.getParent().toRealPath();
         Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
         SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                root, sourcePath, 64L * 1024 * 1024);
+                root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
         String formatArg = string(args, "format");
         TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
         TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
@@ -722,7 +723,7 @@ public final class HeadlessToolService {
                 }
             }
         }
-        int limit = integer(args, "limit", 10_000, 1, 10_000);
+        int limit = integer(args, "limit", TemplateLimits.MAX_OPERATIONS, 1, TemplateLimits.MAX_OPERATIONS);
         TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
 
         String outputArg = string(args, "output");

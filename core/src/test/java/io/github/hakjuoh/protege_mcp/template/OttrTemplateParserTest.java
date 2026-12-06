@@ -231,4 +231,34 @@ class OttrTemplateParserTest {
                 .anyMatch(d -> "ottr_expansion_limit_exceeded".equals(d.code())));
         assertTrue(doc.rows().size() <= 10_000);
     }
+
+    @Test
+    void doesNotRetainRawContentAndCapsTabularCells() {
+        TemplateDocument simpleDoc = OttrTemplateParser.parse(
+                "@prefix ex: <http://example.org/> .\nottr:SubClassOf(ex:A, ex:B) .\n",
+                "templates/simple.stottr");
+        assertEquals("", simpleDoc.rawContent());
+
+        StringBuilder cellBomb = new StringBuilder();
+        for (int c = 0; c < 500; c++) {
+            if (c > 0) cellBomb.append('\t');
+            cellBomb.append(c == 0 ? "ex:T" : "");
+        }
+        cellBomb.append('\n');
+        for (int c = 0; c < 500; c++) {
+            if (c > 0) cellBomb.append('\t');
+            cellBomb.append("?p").append(c);
+        }
+        cellBomb.append('\n');
+        for (int r = 0; r < 505; r++) {
+            for (int c = 0; c < 500; c++) {
+                if (c > 0) cellBomb.append('\t');
+                cellBomb.append("ex:V").append(r);
+            }
+            cellBomb.append('\n');
+        }
+        TemplateDocument cellDoc = OttrTemplateParser.parse(cellBomb.toString(), "templates/tabular-cells.tsv");
+        assertTrue(cellDoc.hasErrors());
+        assertTrue(cellDoc.diagnostics().stream().anyMatch(d -> "cell_limit_exceeded".equals(d.code())));
+    }
 }
