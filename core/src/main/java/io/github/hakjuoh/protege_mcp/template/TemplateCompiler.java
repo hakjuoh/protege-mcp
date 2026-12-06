@@ -323,7 +323,7 @@ public final class TemplateCompiler {
                 op.put("value", annotVal);
                 if (dir.datatype() != null) {
                     String datatype = resolveIri(dir.datatype(), "%", prefixes);
-                    if (datatype == null) {
+                    if (!isAbsoluteIri(datatype)) {
                         diagnostics.add(TemplateDiagnostic.error("unresolved_datatype",
                                 "Unresolved datatype '" + dir.datatype() + "'.",
                                 rowNum, colNum, header, dir.rawDirective(), value));
@@ -417,7 +417,9 @@ public final class TemplateCompiler {
                     return;
                 }
                 if ("individual".equalsIgnoreCase(entityType) || "named_individual".equalsIgnoreCase(entityType)) {
-                    if (isLiteralValue(value)) {
+                    String trimmedVal = value.trim();
+                    if (trimmedVal.startsWith("\"") || trimmedVal.startsWith("'")
+                            || parseLiteralStrict(trimmedVal) != null) {
                         diagnostics.add(TemplateDiagnostic.error("invalid_object_property_value",
                                 "Object property assertions require an IRI object, not a literal.",
                                 rowNum, colNum, header, dir.rawDirective(), value));
@@ -487,7 +489,7 @@ public final class TemplateCompiler {
                 String expr = "<" + propIri + "> value \"" + escapeLiteral(value) + "\"";
                 if (dir.datatype() != null) {
                     String datatype = resolveIri(dir.datatype(), "%", prefixes);
-                    if (datatype == null) {
+                    if (!isAbsoluteIri(datatype)) {
                         diagnostics.add(TemplateDiagnostic.error("unresolved_datatype",
                                 "Unresolved datatype '" + dir.datatype() + "'.",
                                 rowNum, colNum, header, dir.rawDirective(), value));
@@ -610,14 +612,24 @@ public final class TemplateCompiler {
                             rowNum, colNum, header, dir.rawDirective(), value));
                     return;
                 }
-                if (isLiteralValue(value)) {
+                String trimmedVal = value.trim();
+                ParsedLiteral lit = parseLiteralStrict(trimmedVal);
+                if (trimmedVal.startsWith("\"") || trimmedVal.startsWith("'")) {
+                    if (lit == null) {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_literal_syntax",
+                                "Malformed quoted literal '" + value + "'.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
+                }
+                if (lit != null) {
                     Map<String, Object> dataOp = new LinkedHashMap<>();
                     dataOp.put("op", "add");
                     dataOp.put("axiom_type", "data_property_assertion");
                     dataOp.put("subject", entityIri);
                     dataOp.put("property", propIri);
-                    dataOp.put("value", stripLiteralSyntax(value));
-                    if (!opsWithLiteralMetadata(dataOp, value, prefixes, diagnostics,
+                    dataOp.put("value", lit.lexicalForm());
+                    if (!applyLiteralMetadata(dataOp, lit, value, prefixes, diagnostics,
                             rowNum, colNum, header, dir.rawDirective())) {
                         return;
                     }
@@ -850,13 +862,21 @@ public final class TemplateCompiler {
                                 rawOperations.add(op);
                                 incrementCount(typeCounts, "subclass_of");
                             } else if ("http://www.w3.org/2000/01/rdf-schema#label".equals(p)) {
+                                ParsedLiteral lit = parseLiteralStrict(o);
+                                String trimmedO = o == null ? "" : o.trim();
+                                if ((trimmedO.startsWith("\"") || trimmedO.startsWith("'")) && lit == null) {
+                                    diagnostics.add(TemplateDiagnostic.error("invalid_literal_syntax",
+                                            "Malformed quoted literal '" + o + "'.",
+                                            row.rowNumber(), 1, null, templateName, o));
+                                    continue;
+                                }
                                 Map<String, Object> op = new LinkedHashMap<>();
                                 op.put("op", "add");
                                 op.put("axiom_type", "annotation_assertion");
                                 op.put("subject", s);
                                 op.put("property", p);
-                                op.put("value", stripQuotes(o));
-                                if (!opsWithLiteralMetadata(op, o, prefixes, diagnostics,
+                                op.put("value", lit != null ? lit.lexicalForm() : trimmedO);
+                                if (lit != null && !applyLiteralMetadata(op, lit, o, prefixes, diagnostics,
                                         row.rowNumber(), 1, null, templateName)) {
                                     continue;
                                 }
@@ -1031,69 +1051,112 @@ public final class TemplateCompiler {
                 .replace("\r", "\\r").replace("\n", "\\n");
     }
 
-    private static boolean opsWithLiteralMetadata(Map<String, Object> op, String raw,
-            Map<String, String> prefixes, List<TemplateDiagnostic> diagnostics, int rowNum,
-            int colNum, String header, String directive) {
-        int datatypeIndex = raw.indexOf("^^");
-        if (datatypeIndex >= 0) {
-            String datatype = resolveIri(raw.substring(datatypeIndex + 2).trim(), "%", prefixes);
+    private record ParsedLiteral(String lexicalForm, String datatype, String languageTag) {}
+
+    private static boolean applyLiteralMetadata(Map<String, Object> op, ParsedLiteral lit,
+            String raw, Map<String, String> prefixes, List<TemplateDiagnostic> diagnostics,
+            int rowNum, int colNum, String header, String directive) {
+        if (lit.datatype() != null) {
+            String datatype = resolveIri(lit.datatype(), "%", prefixes);
             if (!isAbsoluteIri(datatype)) {
                 diagnostics.add(TemplateDiagnostic.error("unresolved_datatype",
-                        "Unresolved literal datatype.", rowNum, colNum, header, directive, raw));
+                        "Unresolved literal datatype '" + lit.datatype() + "'.",
+                        rowNum, colNum, header, directive, raw));
                 return false;
             }
             op.put("datatype", datatype);
         }
-        int atIndex = raw.lastIndexOf('@');
-        if (atIndex > 0 && atIndex > datatypeIndex) {
-            String lang = raw.substring(atIndex + 1).trim();
-            if (!isValidLanguageTag(lang)) {
+        if (lit.languageTag() != null) {
+            if (!isValidLanguageTag(lit.languageTag())) {
                 diagnostics.add(TemplateDiagnostic.error("invalid_language_tag",
-                        "Invalid literal language tag '" + lang + "'.",
+                        "Invalid literal language tag '" + lit.languageTag() + "'.",
                         rowNum, colNum, header, directive, raw));
                 return false;
             }
-            op.put("lang", lang);
+            op.put("lang", lit.languageTag());
         }
         return true;
     }
 
-    private static boolean isLiteralValue(String value) {
-        String trimmed = value == null ? "" : value.trim();
-        return trimmed.startsWith("\"") || trimmed.startsWith("'")
-                || trimmed.contains("^^") || trimmed.matches(".*@[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$")
-                || trimmed.matches("[-+]?\\d+(?:\\.\\d+)?")
-                || trimmed.equalsIgnoreCase("true") || trimmed.equalsIgnoreCase("false");
-    }
-
-    private static String stripLiteralSyntax(String value) {
-        String trimmed = value == null ? "" : value.trim();
+    private static ParsedLiteral parseLiteralStrict(String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || trimmed.startsWith("<")) {
+            return null;
+        }
         if (trimmed.startsWith("\"") || trimmed.startsWith("'")) {
             char quote = trimmed.charAt(0);
-            int end = trimmed.lastIndexOf(quote);
-            if (end > 0) return trimmed.substring(1, end);
+            StringBuilder lexical = new StringBuilder();
+            int closeIdx = -1;
+            for (int i = 1; i < trimmed.length(); i++) {
+                char c = trimmed.charAt(i);
+                if (c == '\\' && i + 1 < trimmed.length()) {
+                    char next = trimmed.charAt(++i);
+                    switch (next) {
+                        case 'n' -> lexical.append('\n');
+                        case 'r' -> lexical.append('\r');
+                        case 't' -> lexical.append('\t');
+                        default -> lexical.append(next);
+                    }
+                    continue;
+                }
+                if (c == quote) {
+                    closeIdx = i;
+                    break;
+                }
+                lexical.append(c);
+            }
+            if (closeIdx < 0) {
+                return null;
+            }
+            String suffix = trimmed.substring(closeIdx + 1).trim();
+            if (suffix.isEmpty()) {
+                return new ParsedLiteral(lexical.toString(), null, null);
+            }
+            if (suffix.startsWith("^^")) {
+                String dt = suffix.substring(2).trim();
+                if (dt.isEmpty() || dt.contains("@") || dt.contains("^^")) {
+                    return null;
+                }
+                return new ParsedLiteral(lexical.toString(), dt, null);
+            }
+            if (suffix.startsWith("@")) {
+                String lang = suffix.substring(1).trim();
+                if (lang.isEmpty() || lang.contains("^^")) {
+                    return null;
+                }
+                return new ParsedLiteral(lexical.toString(), null, lang);
+            }
+            return null;
         }
-        int datatype = trimmed.indexOf("^^");
-        if (datatype >= 0) return trimmed.substring(0, datatype).trim();
-        int lang = trimmed.lastIndexOf('@');
-        return lang > 0 ? trimmed.substring(0, lang).trim() : trimmed;
+        if (trimmed.matches("[-+]?\\d+(?:\\.\\d+)?")
+                || trimmed.equalsIgnoreCase("true") || trimmed.equalsIgnoreCase("false")) {
+            return new ParsedLiteral(trimmed, null, null);
+        }
+        int dtIndex = trimmed.indexOf("^^");
+        if (dtIndex > 0) {
+            String lexical = trimmed.substring(0, dtIndex).trim();
+            String dt = trimmed.substring(dtIndex + 2).trim();
+            if (!lexical.isEmpty() && !dt.isEmpty() && !dt.contains("@") && !dt.contains("^^")) {
+                return new ParsedLiteral(lexical, dt, null);
+            }
+            return null;
+        }
+        int atIndex = trimmed.lastIndexOf('@');
+        if (atIndex > 0 && !trimmed.contains("://") && !trimmed.substring(0, atIndex).contains(":")) {
+            String lexical = trimmed.substring(0, atIndex).trim();
+            String lang = trimmed.substring(atIndex + 1).trim();
+            if (!lexical.isEmpty() && !lang.contains("@")
+                    && trimmed.substring(atIndex).matches("@[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$")) {
+                return new ParsedLiteral(lexical, null, lang);
+            }
+        }
+        return null;
     }
 
     private static boolean looksLikeManchesterExpression(String value) {
         return value != null && (value.contains(" ") || value.contains("(")
                 || value.contains(")") || value.contains("'") || value.contains("\""));
-    }
-
-    private static String stripQuotes(String s) {
-        if (s == null) return "";
-        String trimmed = s.trim();
-        if (trimmed.startsWith("\"") && trimmed.contains("\"")) {
-            int end = trimmed.lastIndexOf('"');
-            if (end > 0) {
-                return trimmed.substring(1, end);
-            }
-        }
-        return trimmed;
     }
 
     private static void incrementCount(Map<String, Integer> counts, String type) {
