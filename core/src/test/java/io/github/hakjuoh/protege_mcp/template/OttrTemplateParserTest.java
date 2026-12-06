@@ -186,4 +186,49 @@ class OttrTemplateParserTest {
         assertEquals(2, doc.rows().size());
         assertEquals(java.util.List.of("ex:Child", "ex:Parent"), doc.rows().get(0).cellAt(1).splitValues());
     }
+
+    @Test
+    void adversarialLongIdentifierRunDoesNotBacktrack() {
+        String hostile = "@prefix ex: <http://example.org/> .\n" + "a".repeat(100_000) + "\n";
+        long startNs = System.nanoTime();
+        TemplateDocument doc = OttrTemplateParser.parse(hostile, "templates/hostile.stottr");
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        assertTrue(doc.hasErrors());
+        assertTrue(elapsedMs < 1_000L, "Expected linear-time parse, took " + elapsedMs + " ms");
+    }
+
+    @Test
+    void twentyThousandLinesParsesInLinearTimeWithExactLineNumbers() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("@prefix ex: <http://example.org/> .\n");
+        for (int i = 1; i <= 5_000; i++) {
+            sb.append("ottr:SubClassOf(ex:C").append(i).append(", ex:Root) .\n");
+        }
+        long startNs = System.nanoTime();
+        TemplateDocument doc = OttrTemplateParser.parse(sb.toString(), "templates/large.stottr");
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        assertFalse(doc.hasErrors(), () -> doc.diagnostics().toString());
+        assertEquals(5_000, doc.rows().size());
+        assertEquals(5_001, doc.rows().get(4_999).rowNumber());
+        assertTrue(elapsedMs < 2_000L, "Expected linear-time parse, took " + elapsedMs + " ms");
+    }
+
+    @Test
+    void multiplicativeExpansionBombIsBounded() {
+        StringBuilder sb = new StringBuilder("@prefix ex: <http://example.org/> .\n");
+        sb.append("ex:Big [ ?x ] :: {\n");
+        for (int i = 0; i < 200; i++) {
+            if (i > 0) sb.append(",\n");
+            sb.append("  ottr:SubClassOf(?x, ex:P").append(i).append(")");
+        }
+        sb.append("\n} .\n");
+        for (int i = 0; i < 100; i++) {
+            sb.append("ex:Big(ex:C").append(i).append(") .\n");
+        }
+        TemplateDocument doc = OttrTemplateParser.parse(sb.toString(), "templates/bomb.stottr");
+        assertTrue(doc.hasErrors());
+        assertTrue(doc.diagnostics().stream()
+                .anyMatch(d -> "ottr_expansion_limit_exceeded".equals(d.code())));
+        assertTrue(doc.rows().size() <= 10_000);
+    }
 }
