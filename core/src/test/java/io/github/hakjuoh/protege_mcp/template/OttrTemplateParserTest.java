@@ -137,4 +137,27 @@ class OttrTemplateParserTest {
         assertTrue(emptyBom.hasErrors());
         assertTrue(emptyBom.diagnostics().stream().anyMatch(d -> "empty_template".equals(d.code())));
     }
+
+    @Test
+    void tabularOttrSkipsBlankAndWhitespaceLinesWithAccurateRowNumbers() {
+        String csv = "# prefix ex: <http://example.org/>\n"
+                + "\n"
+                + "ottr:SubClassOf,\n"
+                + "   \n"
+                + "?a,?b\n"
+                + ",\n"
+                + "ex:A,ex:B\n"
+                + "\r\n"
+                + "ex:C,ex:D\n\n";
+
+        TemplateDocument doc = OttrTemplateParser.parse(csv, "templates/blanks.csv");
+        assertFalse(doc.hasErrors(), () -> doc.diagnostics().toString());
+        assertEquals(2, doc.rows().size());
+        assertEquals(7, doc.rows().get(0).rowNumber());
+        assertEquals(9, doc.rows().get(1).rowNumber());
+
+        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, java.util.Map.of("ex", "http://example.org/"));
+        assertTrue(compiled.success(), () -> compiled.diagnostics().toString());
+        assertEquals(2, compiled.generatedAxiomCount());
+    }
 }

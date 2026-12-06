@@ -352,6 +352,9 @@ public final class OttrTemplateParser {
                             lineNumberAt(content, record.getCharacterPosition()), 1, null, null, null));
                     break;
                 }
+                if (isBlankRecord(record)) {
+                    continue;
+                }
                 records.add(record);
             }
         } catch (IOException e) {
@@ -374,7 +377,6 @@ public final class OttrTemplateParser {
         } catch (IOException ignored) {
         }
         nonComment.addAll(records);
-        List<Integer> recordStartLines = recordStartLines(content);
 
         if (nonComment.size() < 2) {
             diagnostics.add(TemplateDiagnostic.error("missing_tabular_ottr_headers",
@@ -402,10 +404,12 @@ public final class OttrTemplateParser {
         List<TemplateRow> rows = new ArrayList<>();
         for (int r = 2; r < nonComment.size(); r++) {
             CSVRecord record = nonComment.get(r);
-            int recordIndex = (int) record.getRecordNumber() - 1;
-            int lineNumber = recordIndex >= 0 && recordIndex < recordStartLines.size()
-                    ? recordStartLines.get(recordIndex)
-                    : lineNumberAt(content, record.getCharacterPosition());
+            int offset = (int) Math.max(0, Math.min(content.length(), record.getCharacterPosition()));
+            while (offset < content.length()
+                    && (content.charAt(offset) == '\r' || content.charAt(offset) == '\n')) {
+                offset++;
+            }
+            int lineNumber = lineNumberAt(content, offset);
             if (record.size() > columns.size()) {
                 diagnostics.add(TemplateDiagnostic.error("data_column_mismatch",
                         "Tabular OTTR data row has more arguments than the parameter row.",
@@ -513,12 +517,22 @@ public final class OttrTemplateParser {
         }
     }
 
+    private static boolean isBlankRecord(CSVRecord record) {
+        for (int i = 0; i < record.size(); i++) {
+            String v = record.get(i);
+            if (v != null && !v.trim().isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static CSVFormat detectFormat(String content, String path) {
         String lower = path == null ? "" : path.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".tsv") || lower.endsWith(".tab")) {
-            return CSVFormat.TDF.builder().setCommentMarker('#').setIgnoreEmptyLines(false).build();
+            return CSVFormat.TDF.builder().setCommentMarker('#').setIgnoreEmptyLines(true).build();
         }
-        return CSVFormat.DEFAULT.builder().setCommentMarker('#').setIgnoreEmptyLines(false).build();
+        return CSVFormat.DEFAULT.builder().setCommentMarker('#').setIgnoreEmptyLines(true).build();
     }
 
     private static String computeSha256(String content) {
@@ -540,44 +554,6 @@ public final class OttrTemplateParser {
             }
         }
         return line;
-    }
-
-    private static List<Integer> recordStartLines(String content) {
-        List<Integer> lines = new ArrayList<>();
-        int line = 1;
-        int recordStart = 1;
-        boolean recordHasData = false;
-        boolean inQuotes = false;
-        boolean lineStart = true;
-        boolean comment = false;
-        for (int i = 0; i < content.length(); i++) {
-            char c = content.charAt(i);
-            if (lineStart && !inQuotes && !comment && Character.isWhitespace(c)
-                    && c != '\n' && c != '\r') continue;
-            if (lineStart && !inQuotes && !comment && c == '#') comment = true;
-            if (!comment && !recordHasData && c != '\n' && c != '\r'
-                    && !Character.isWhitespace(c)) {
-                recordHasData = true;
-                recordStart = line;
-            }
-            if (!comment && c == '"') {
-                if (inQuotes && i + 1 < content.length() && content.charAt(i + 1) == '"') i++;
-                else inQuotes = !inQuotes;
-            }
-            if (c == '\n') {
-                if (!inQuotes && !comment && recordHasData) {
-                    lines.add(recordStart);
-                    recordHasData = false;
-                }
-                line++;
-                lineStart = true;
-                comment = false;
-            } else if (c != '\r') {
-                lineStart = false;
-            }
-        }
-        if (!inQuotes && !comment && recordHasData) lines.add(recordStart);
-        return lines;
     }
 
     /** The intentionally small OTTR definition subset supported by this compiler. */
