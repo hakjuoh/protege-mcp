@@ -759,4 +759,69 @@ class McpServerControllerTest {
             prefs.putString(McpConfig.KEY_OAUTH_STATE, savedOauth);
         }
     }
+
+    @Test
+    void brokerManagedBackendDoesNotMountOAuthOrMetadataServlets() throws Exception {
+        McpServerController c = newController();
+        try {
+            c.startBrokerManaged();
+            int port = c.getBoundPort();
+            assertTrue(port > 0);
+            java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+            java.net.http.HttpResponse<String> regResp = client.send(
+                    java.net.http.HttpRequest.newBuilder(
+                                    java.net.URI.create("http://127.0.0.1:" + port + "/oauth/register"))
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}"))
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertTrue(regResp.statusCode() == 404 || regResp.statusCode() == 405,
+                    "broker-managed backend must not mount /oauth/*, got " + regResp.statusCode());
+            assertFalse(regResp.body().contains("client_id"));
+            java.net.http.HttpResponse<String> authGetResp = client.send(
+                    java.net.http.HttpRequest.newBuilder(
+                                    java.net.URI.create("http://127.0.0.1:" + port + "/oauth/authorize"))
+                            .GET()
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertEquals(404, authGetResp.statusCode(),
+                    "broker-managed backend must not mount GET /oauth/authorize");
+            java.net.http.HttpResponse<String> metaResp = client.send(
+                    java.net.http.HttpRequest.newBuilder(
+                                    java.net.URI.create("http://127.0.0.1:" + port
+                                            + "/.well-known/oauth-authorization-server"))
+                            .GET()
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertEquals(404, metaResp.statusCode(),
+                    "broker-managed backend must not mount /.well-known/*");
+        } finally {
+            c.stop();
+        }
+    }
+
+    @Test
+    void standaloneServerDoesNotMountBrokerControlServlet() throws Exception {
+        int previousPort = prefs.getInt(McpConfig.KEY_PORT, McpConfig.DEFAULT_PORT);
+        prefs.putInt(McpConfig.KEY_PORT, 0);
+        McpServerController c = newController();
+        try {
+            c.start();
+            int port = c.getBoundPort();
+            assertTrue(port > 0);
+            java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+            java.net.http.HttpResponse<String> resp = client.send(
+                    java.net.http.HttpRequest.newBuilder(
+                                    java.net.URI.create("http://127.0.0.1:" + port
+                                            + "/broker-control/revoke-client"))
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}"))
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertTrue(resp.statusCode() == 404 || resp.statusCode() == 405,
+                    "standalone server must not mount /broker-control/*, got " + resp.statusCode());
+            assertFalse(resp.body().contains("revoked"));
+        } finally {
+            c.stop();
+            prefs.putInt(McpConfig.KEY_PORT, previousPort);
+        }
+    }
 }

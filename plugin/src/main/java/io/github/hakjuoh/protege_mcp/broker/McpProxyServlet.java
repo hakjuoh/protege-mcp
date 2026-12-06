@@ -101,8 +101,20 @@ public final class McpProxyServlet extends HttpServlet {
         }
         InstanceRegistry.Window window = target.window;
 
-        URI upstream = URI.create("http://127.0.0.1:" + window.port + target.path
-                + (req.getQueryString() != null ? "?" + req.getQueryString() : ""));
+        if (!"/mcp".equals(target.path) && !target.path.startsWith("/mcp/")) {
+            writeError(resp, HttpServletResponse.SC_NOT_FOUND, "unknown_instance_path",
+                    "use /instances/{windowId}/mcp — list windows at /instances");
+            return;
+        }
+        final URI upstream;
+        try {
+            upstream = URI.create("http://127.0.0.1:" + window.port + target.path
+                    + (req.getQueryString() != null ? "?" + req.getQueryString() : ""));
+        } catch (IllegalArgumentException invalidUri) {
+            writeError(resp, HttpServletResponse.SC_BAD_REQUEST, "invalid_request_uri",
+                    "malformed MCP proxy request URI");
+            return;
+        }
         HttpRequest.Builder builder = HttpRequest.newBuilder(upstream);
         copyRequestHeaders(req, builder);
         builder.header(BROKER_SECRET_HEADER, window.secret);
@@ -274,6 +286,10 @@ public final class McpProxyServlet extends HttpServlet {
     }
 
     private Target resolveTarget(HttpServletRequest req) {
+        if (hasUnsafeUriSyntax(req.getRequestURI())) {
+            return Target.error(HttpServletResponse.SC_BAD_REQUEST, "invalid_proxy_path",
+                    "invalid MCP proxy path");
+        }
         String servletPath = req.getServletPath();
         String pathInfo = req.getPathInfo() == null ? "" : req.getPathInfo();
         // Session ownership guards EVERY route: an explicit /instances/{windowId}/mcp request that
@@ -287,9 +303,15 @@ public final class McpProxyServlet extends HttpServlet {
         if ("/instances".equals(servletPath)) {
             // /instances/{windowId}/mcp[...] — explicit targeting of one window.
             String[] parts = pathInfo.split("/", 3); // ["", windowId, rest]
-            if (parts.length < 3 || parts[1].isEmpty()) {
+            if (parts.length < 3 || parts[1].isEmpty()
+                    || (!"mcp".equals(parts[2]) && !parts[2].startsWith("mcp/"))) {
                 return Target.error(404, "unknown_instance_path",
                         "use /instances/{windowId}/mcp — list windows at /instances");
+            }
+            String candidatePath = "/" + parts[2];
+            if (!isAllowedProxyPath(candidatePath)) {
+                return Target.error(HttpServletResponse.SC_BAD_REQUEST, "invalid_proxy_path",
+                        "invalid MCP proxy path");
             }
             Optional<InstanceRegistry.Window> window = registry.windowById(parts[1]);
             if (window.isEmpty()) {
@@ -313,12 +335,17 @@ public final class McpProxyServlet extends HttpServlet {
                                     + "id to start a new one on this window");
                 }
             }
-            return Target.of(window.get(), "/" + parts[2]);
+            return Target.of(window.get(), candidatePath);
         }
 
+        String candidatePath = servletPath + pathInfo;
+        if (!isAllowedProxyPath(candidatePath)) {
+            return Target.error(HttpServletResponse.SC_BAD_REQUEST, "invalid_proxy_path",
+                    "invalid MCP proxy path");
+        }
         // /mcp[...] — session-pinned, else the default (most recently focused/registered) window.
         if (pinnedWindow.isPresent()) {
-            return Target.of(pinnedWindow.get(), servletPath + pathInfo);
+            return Target.of(pinnedWindow.get(), candidatePath);
         }
         if (sessionId != null && !sessionId.isEmpty()) {
             return Target.error(404, "session_window_closed",
@@ -329,14 +356,45 @@ public final class McpProxyServlet extends HttpServlet {
             return Target.error(503, "no_instances",
                     "no Protégé instance is registered with the broker — open an ontology in Protégé");
         }
-        return Target.of(fallback.get(), servletPath + pathInfo);
+        return Target.of(fallback.get(), candidatePath);
+    }
+
+    private static boolean hasUnsafeUriSyntax(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c <= 0x20 || c == 0x7f || c == '\\' || c == ';' || c == '#') {
+                return true;
+            }
+        }
+        String lower = raw.toLowerCase(Locale.ROOT);
+        if (lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c")) {
+            return true;
+        }
+        for (String segment : raw.split("/", -1)) {
+            if (".".equals(segment) || "..".equals(segment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAllowedProxyPath(String targetPath) {
+        if (hasUnsafeUriSyntax(targetPath)) {
+            return false;
+        }
+        return "/mcp".equals(targetPath) || targetPath.startsWith("/mcp/");
     }
 
     private static void copyRequestHeaders(HttpServletRequest req, HttpRequest.Builder builder) {
         Enumeration<String> names = req.getHeaderNames();
         while (names.hasMoreElements()) {
             String name = names.nextElement();
-            if (SKIP_HEADERS.contains(name.toLowerCase(Locale.ROOT))
+            String lowerName = name.toLowerCase(Locale.ROOT);
+            if (SKIP_HEADERS.contains(lowerName)
+                    || lowerName.startsWith("x-protege-mcp-")
                     || BROKER_SECRET_HEADER.equalsIgnoreCase(name)
                     || AuthenticatedPrincipal.BROKER_HEADER.equalsIgnoreCase(name)
                     || InternalApiServlet.SECRET_HEADER.equalsIgnoreCase(name)) {
