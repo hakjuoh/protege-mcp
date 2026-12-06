@@ -35,16 +35,21 @@ class ProjectExplorerPanelTest {
     @Test
     void preservesCollapseStateAndExposesAccessibleKeyboardActions(@TempDir Path root)
             throws Exception {
-        Files.createDirectory(root.resolve("directory"));
+        Path dirPath = Files.createDirectory(root.resolve("directory"));
+        Path nestedPath = Files.writeString(dirPath.resolve("nested.ttl"), "");
         Path filePath = Files.writeString(root.resolve("ontology.ttl"), "");
         Path inactivePath = Files.writeString(root.resolve("inactive.owl"), "");
         OWLOntology activeOntology = OWLManager.createOWLOntologyManager()
                 .createOntology(IRI.create("https://example.org/active"));
         OWLOntology inactiveOntology = OWLManager.createOWLOntologyManager()
                 .createOntology(IRI.create("https://example.org/inactive"));
+        ProjectWorkspaceSnapshot.ProjectFile nestedFile = new ProjectWorkspaceSnapshot.ProjectFile(
+                nestedPath, Path.of("directory/nested.ttl"),
+                ProjectWorkspaceSnapshot.FileKind.ONTOLOGY, false, false, null, List.of());
         ProjectWorkspaceSnapshot.ProjectFile directory = new ProjectWorkspaceSnapshot.ProjectFile(
-                root.resolve("directory"), Path.of("directory"),
-                ProjectWorkspaceSnapshot.FileKind.DIRECTORY, false, false, null, List.of());
+                dirPath, Path.of("directory"),
+                ProjectWorkspaceSnapshot.FileKind.DIRECTORY, false, false, null,
+                List.of(nestedFile));
         ProjectWorkspaceSnapshot.ProjectFile file = new ProjectWorkspaceSnapshot.ProjectFile(
                 filePath, Path.of("ontology.ttl"), ProjectWorkspaceSnapshot.FileKind.ONTOLOGY,
                 true, false, activeOntology, List.of());
@@ -126,6 +131,29 @@ class ProjectExplorerPanelTest {
                         System.currentTimeMillis(), 0, rowBounds.x + 2,
                         rowBounds.y + rowBounds.height / 2, 2, false, MouseEvent.BUTTON1));
                 assertEquals(1, opened.get());
+
+                // Double-clicking blank space below rows must not activate the selected file.
+                tree.dispatchEvent(new MouseEvent(tree, MouseEvent.MOUSE_CLICKED,
+                        System.currentTimeMillis(), 0, 10, 390, 2, false, MouseEvent.BUTTON1));
+                assertEquals(1, opened.get());
+
+                // Double-clicking a directory row must not toggle a second time after JTree's own toggle,
+                // while pressing Enter on a directory toggles it.
+                int dirRow = row(tree, "directory");
+                tree.setSelectionRow(dirRow);
+                Rectangle dirBounds = tree.getRowBounds(dirRow);
+                boolean expandedBefore = tree.isExpanded(dirRow);
+                tree.dispatchEvent(new MouseEvent(tree, MouseEvent.MOUSE_CLICKED,
+                        System.currentTimeMillis(), 0, dirBounds.x + 2,
+                        dirBounds.y + dirBounds.height / 2, 2, false, MouseEvent.BUTTON1));
+                assertEquals(expandedBefore, tree.isExpanded(dirRow),
+                        "mouseClicked must not toggle container nodes a second time");
+                tree.getActionMap().get("activate-node").actionPerformed(
+                        new java.awt.event.ActionEvent(tree,
+                                java.awt.event.ActionEvent.ACTION_PERFORMED, "activate-node"));
+                assertEquals(!expandedBefore, tree.isExpanded(dirRow));
+                tree.collapseRow(dirRow);
+                tree.setSelectionRow(fileRow);
 
                 Component rendered = tree.getCellRenderer().getTreeCellRendererComponent(tree,
                         tree.getPathForRow(fileRow).getLastPathComponent(), false, false,
