@@ -409,7 +409,14 @@ public class OAuthServlet extends HttpServlet {
                 OAuthSupport.writeError(resp, 400, "invalid_grant", "Refresh token is oversized.", mapper);
                 return;
             }
-            tokens = store.refresh(req.getParameter("refresh_token"), clientId);
+            try {
+                tokens = store.refresh(req.getParameter("refresh_token"), clientId);
+            } catch (RuntimeException e) {
+                OAuthSupport.writeError(resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                        "temporarily_unavailable",
+                        "Refresh token revocation could not be persisted; retry shortly.", mapper);
+                return;
+            }
             if (tokens == null) {
                 OAuthSupport.writeError(resp, 400, "invalid_grant", "Unknown refresh token.", mapper);
                 return;

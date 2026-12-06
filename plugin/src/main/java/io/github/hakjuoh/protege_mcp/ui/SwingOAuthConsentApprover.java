@@ -51,11 +51,16 @@ public final class SwingOAuthConsentApprover implements OAuthServlet.ConsentAppr
         }
         String summary = formatSummary(request);
         CompletableFuture<Boolean> outcome = new CompletableFuture<>();
+        AtomicReference<Runnable> disposeDialog = new AtomicReference<>();
         if (SwingUtilities.isEventDispatchThread()) {
-            showModalDialog(safeOwner(), summary, timeoutMillis, outcome);
+            showModalDialog(safeOwner(), summary, timeoutMillis, outcome, disposeDialog);
             return Boolean.TRUE.equals(outcome.getNow(false));
         }
-        SwingUtilities.invokeLater(() -> showModalDialog(safeOwner(), summary, timeoutMillis, outcome));
+        SwingUtilities.invokeLater(() -> {
+            if (!outcome.isDone()) {
+                showModalDialog(safeOwner(), summary, timeoutMillis, outcome, disposeDialog);
+            }
+        });
         try {
             if (timeoutMillis > 0) {
                 return Boolean.TRUE.equals(
@@ -65,9 +70,17 @@ public final class SwingOAuthConsentApprover implements OAuthServlet.ConsentAppr
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             outcome.cancel(true);
+            Runnable dispose = disposeDialog.get();
+            if (dispose != null) {
+                SwingUtilities.invokeLater(dispose);
+            }
             return false;
         } catch (Exception e) {
             outcome.cancel(true);
+            Runnable dispose = disposeDialog.get();
+            if (dispose != null) {
+                SwingUtilities.invokeLater(dispose);
+            }
             return false;
         }
     }
@@ -93,7 +106,7 @@ public final class SwingOAuthConsentApprover implements OAuthServlet.ConsentAppr
     }
 
     private static void showModalDialog(Component owner, String summary, long timeoutMillis,
-            CompletableFuture<Boolean> outcome) {
+            CompletableFuture<Boolean> outcome, AtomicReference<Runnable> disposeDialog) {
         JTextArea area = new JTextArea(summary);
         area.setEditable(false);
         area.setLineWrap(true);
@@ -129,6 +142,9 @@ public final class SwingOAuthConsentApprover implements OAuthServlet.ConsentAppr
             outcome.complete(ALLOW_OPTION.equals(value));
             dialog.dispose();
         };
+        if (disposeDialog != null) {
+            disposeDialog.set(finish);
+        }
 
         if (timeoutMillis > 0) {
             Timer timer = new Timer((int) Math.min(Integer.MAX_VALUE, timeoutMillis), e -> {

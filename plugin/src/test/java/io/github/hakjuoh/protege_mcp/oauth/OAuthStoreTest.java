@@ -1539,6 +1539,71 @@ class OAuthStoreTest {
                 () -> s.reregisterStaleClient("mcpc_stale_overflow", "http://127.0.0.1/cb"));
     }
 
+    @Test
+    void rotatedRefreshTokensPersistAcrossReloadAndReuseFiresCallbackOnce() {
+        java.util.concurrent.atomic.AtomicReference<String> persisted =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        List<String> reuseEvents = new ArrayList<>();
+        OAuthStore.LifecycleListener listener = new OAuthStore.LifecycleListener() {
+            @Override
+            public void onRefreshReuseDetected(String clientId, String grantId) {
+                reuseEvents.add(clientId + ":" + grantId);
+            }
+        };
+
+        OAuthStore s1 = new OAuthStore(() -> "tok", persisted::get, persisted::set, true, 0);
+        s1.setLifecycleListener(listener);
+        OAuthStore.Client c = s1.registerClient(List.of("http://127.0.0.1/cb"), "app");
+        OAuthStore.Tokens t1 = s1.issueTokens(c.clientId, "read", null);
+        OAuthStore.Tokens t2 = s1.refresh(t1.refreshToken, c.clientId);
+        assertNotNull(t2);
+
+        // Rehydrate a fresh OAuthStore from persisted state (simulating broker/Protégé restart).
+        OAuthStore s2 = new OAuthStore(() -> "tok", persisted::get, persisted::set, true, 0);
+        s2.setLifecycleListener(listener);
+        assertTrue(s2.isValidAccessToken(t2.accessToken));
+
+        // First replay after restart detects reuse and revokes t2.
+        assertNull(s2.refresh(t1.refreshToken, c.clientId));
+        assertFalse(s2.isValidAccessToken(t2.accessToken));
+        assertEquals(1, reuseEvents.size());
+
+        // Second replay returns null without re-firing onRefreshReuseDetected.
+        assertNull(s2.refresh(t1.refreshToken, c.clientId));
+        assertEquals(1, reuseEvents.size());
+    }
+
+    @Test
+    void refreshRejectsUnknownUnregisteredClientId() {
+        OAuthStore s = store("tok");
+        OAuthStore.Client c = s.registerClient(List.of("http://127.0.0.1/cb"), "app");
+        OAuthStore.Tokens t1 = s.issueTokens(c.clientId, "read", null);
+        assertNull(s.refresh(t1.refreshToken, "mcpc_unknown_client_id"),
+                "explicit unknown client_id on refresh must be rejected");
+        assertNotNull(s.refresh(t1.refreshToken, c.clientId));
+    }
+
+    @Test
+    void concurrentNewAuthCodeAndRefreshDoNotThrowConcurrentModification() throws Exception {
+        OAuthStore s = store("tok");
+        OAuthStore.Client c = s.registerClient(List.of("http://127.0.0.1/cb"), "app");
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            futures.add(pool.submit(() -> {
+                for (int j = 0; j < 40; j++) {
+                    s.newAuthCode(c.clientId, "http://127.0.0.1/cb", "chal", "read", null);
+                    OAuthStore.Tokens t = s.issueTokens(c.clientId, "read", null);
+                    s.refresh(t.refreshToken, c.clientId);
+                }
+            }));
+        }
+        pool.shutdown();
+        for (java.util.concurrent.Future<?> f : futures) {
+            f.get();
+        }
+    }
+
     // ------------------------------------------------------------- helpers
 
     private static void sleepAtLeastAMilli() {
