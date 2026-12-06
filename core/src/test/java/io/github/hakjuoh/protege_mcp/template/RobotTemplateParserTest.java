@@ -243,4 +243,22 @@ class RobotTemplateParserTest {
         assertTrue(doc.diagnostics().stream()
                 .anyMatch(d -> "invalid_encoding".equals(d.code())));
     }
+
+    @Test
+    void stripsLeadingUtf8BomInAllPositionsAndRejectsBomOnly() {
+        String withPrefixComment = "\uFEFF# prefix ex: <http://example.org/>\nID\tLabel\nID\tLABEL\nex:T1\tTerm\n";
+        TemplateDocument d1 = RobotTemplateParser.parse(withPrefixComment, "templates/bom-prefix.tsv");
+        assertFalse(d1.hasErrors(), () -> d1.diagnostics().toString());
+        assertEquals("http://example.org/", d1.inlinePrefixes().get("ex"));
+        assertEquals(1, d1.rows().size());
+
+        String withQuotedId = "\uFEFF\"ID\",\"Label\"\n\"ID\",\"LABEL\"\n\"ex:T1\",\"Term\"\n";
+        TemplateDocument d2 = RobotTemplateParser.parse(withQuotedId, "templates/bom-quoted.csv");
+        assertFalse(d2.hasErrors(), () -> d2.diagnostics().toString());
+        assertEquals(1, d2.rows().size());
+
+        TemplateDocument emptyBom = RobotTemplateParser.parse("\uFEFF", "templates/bom-empty.tsv");
+        assertTrue(emptyBom.hasErrors());
+        assertTrue(emptyBom.diagnostics().stream().anyMatch(d -> "empty_template".equals(d.code())));
+    }
 }

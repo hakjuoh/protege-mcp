@@ -115,4 +115,26 @@ class OttrTemplateParserTest {
         assertTrue(doc.diagnostics().stream()
                 .anyMatch(d -> "invalid_encoding".equals(d.code())));
     }
+
+    @Test
+    void stripsLeadingUtf8BomAcrossTabularAndStOttr() {
+        String tabular = "\uFEFFottr:SubClassOf,\n?a,?b\nex:A,ex:B\n";
+        TemplateDocument dTab = OttrTemplateParser.parse(tabular, "templates/bom-tab.csv");
+        assertFalse(dTab.hasErrors(), () -> dTab.diagnostics().toString());
+        assertEquals(1, dTab.rows().size());
+
+        String stottrPrefix = "\uFEFF@prefix ex: <http://example.org/> .\nottr:SubClassOf(ex:A, ex:B) .\n";
+        TemplateDocument dSt = OttrTemplateParser.parse(stottrPrefix, "templates/bom.stottr");
+        assertFalse(dSt.hasErrors(), () -> dSt.diagnostics().toString());
+        assertEquals(1, dSt.rows().size());
+
+        String stottrComment = "\uFEFF# comment\nottr:SubClassOf(ex:A, ex:B) .\n";
+        TemplateDocument dComment = OttrTemplateParser.parse(stottrComment, "templates/bom-comment.stottr");
+        assertFalse(dComment.hasErrors(), () -> dComment.diagnostics().toString());
+        assertEquals(1, dComment.rows().size());
+
+        TemplateDocument emptyBom = OttrTemplateParser.parse("\uFEFF", "templates/bom-empty.stottr");
+        assertTrue(emptyBom.hasErrors());
+        assertTrue(emptyBom.diagnostics().stream().anyMatch(d -> "empty_template".equals(d.code())));
+    }
 }
