@@ -257,10 +257,11 @@ public final class TemplateTools {
             extraResultFields.put("source", sourceArg);
             extraResultFields.put("format", doc.profile().id());
             extraResultFields.put("template_digest", doc.templateDigest());
+            extraResultFields.put("compiler_version", compiled.compilerVersion());
             extraResultFields.put("diagnostics", rendered.diagnostics());
             extraResultFields.put("diagnostics_truncated", rendered.truncated());
 
-            return ChangeSetTools.previewPrepared(
+            CallToolResult previewResult = ChangeSetTools.previewPrepared(
                     context,
                     previewArguments,
                     mm -> ChangePlanner.plan(mm, compiled.operations(), strict),
@@ -270,6 +271,21 @@ public final class TemplateTools {
                     extraResultFields,
                     rules
             );
+            String postQcDigest = SecureProjectFileReader.digest(
+                    root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES).replaceFirst("^sha256:", "");
+            if (!doc.templateDigest().equals(postQcDigest)) {
+                if (previewResult.structuredContent() instanceof Map<?, ?> sc
+                        && sc.get("change_set_id") instanceof String csId) {
+                    context.changeSets().discard(csId);
+                }
+                throw new ToolArgException("template_source_conflict",
+                        "Template source changed while preview preflight was running.",
+                        Map.of("source", sourceArg,
+                                "expected_template_digest", doc.templateDigest(),
+                                "current_template_digest", postQcDigest),
+                        false);
+            }
+            return previewResult;
         } catch (IOException e) {
             throw new ToolArgException("template_io_error", "Failed to preview template: " + e.getMessage(), false);
         }
@@ -393,8 +409,16 @@ public final class TemplateTools {
         String source = Tools.optString(entry.plannerArguments, "source");
         String expected = Tools.optString(entry.plannerArguments, "template_digest");
         String compilerVersion = Tools.optString(entry.plannerArguments, "compiler_version");
+        String format = Tools.optString(entry.plannerArguments, "format");
         if (source == null || expected == null) {
             return Map.of("reason", "template preview does not contain a source digest");
+        }
+        try {
+            if (format == null || TemplateProfile.parse(format) == TemplateProfile.AUTO) {
+                return Map.of("source", source, "reason", "template preview contains invalid format profile");
+            }
+        } catch (IllegalArgumentException invalidFormat) {
+            return Map.of("source", source, "reason", "template preview contains invalid format profile");
         }
         if (!java.util.Objects.equals(TemplateCompiler.COMPILER_VERSION, compilerVersion)) {
             return Map.of("source", source, "expected_compiler_version", compilerVersion,
