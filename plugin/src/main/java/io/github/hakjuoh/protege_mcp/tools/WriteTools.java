@@ -487,6 +487,13 @@ public final class WriteTools {
         return WriteAccessPolicy.check(ctx, summary);
     }
 
+    static CallToolResult checkWriteAllowed(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String summary) {
+        return WriteAccessPolicy.check(ctx, exchange, summary);
+    }
+
     /** The uniform read-only refusal every write gate returns. */
     static CallToolResult readOnlyDenied() {
         return WriteAccessPolicy.readOnlyDenied();

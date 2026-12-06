@@ -51,7 +51,8 @@ public final class ToolCatalog {
             QcSuiteTools::register,
             JobTools::register,
             ReleaseTools::register,
-            AuditTools::register);
+            AuditTools::register,
+            AskUserChoiceTools::register);
 
     public static List<SyncToolSpecification> buildAll(ToolContext ctx) {
         ToolRegistry registry = new ToolRegistry(ctx == null ? null : ctx.audit(),
