@@ -253,13 +253,14 @@ public class ChatView extends AbstractOWLViewComponent {
                                         McpConfig.KEY_CHAT_SHOW_THINKING,
                                         showThinking.isSelected()));
 
+        ChatPalette palette = ChatPalette.forComponent(this);
         JPanel optionsBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         optionsBar.setOpaque(false);
         if (available.isEmpty()) {
             JLabel none =
                     new JLabel(
                             "No coding-agent CLI found — install a configured client, then reopen");
-            none.setForeground(new Color(0xB00020));
+            none.setForeground(palette.error);
             optionsBar.add(none);
         }
         optionsBar.add(newChatButton);
@@ -268,20 +269,20 @@ public class ChatView extends AbstractOWLViewComponent {
 
         Font small = new JLabel().getFont().deriveFont(Font.PLAIN, 11f);
         Font smallBold = new JLabel().getFont().deriveFont(Font.BOLD, 11f);
-        Color muted = new Color(0x666666);
+        Color muted = palette.muted;
 
         // The project filesystem and loaded ontology namespaces live in the left explorer.  The
         // top bar only needs a compact affordance for reopening it after the user closes it.
         JPanel projectBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         projectBar.setOpaque(false);
         projectExplorerButton = new JButton("Project Explorer",
-                ChatIcons.icon(Glyph.FOLDER, 18, new Color(0x555555), null));
+                ChatIcons.icon(Glyph.FOLDER, 18, c -> ChatPalette.forComponent(c).icon, null));
         projectExplorerButton.setFont(smallBold);
         projectExplorerButton.setToolTipText("Open Project Explorer");
         projectExplorerButton.addActionListener(event -> setProjectExplorerVisible(true));
 
         policyStatusBadge = iconButton(
-                icon(Glyph.WARNING, 17, new Color(0x795548), null),
+                icon(Glyph.WARNING, 17, c -> ChatPalette.forComponent(c).warning, null),
                 "Click for project policy details");
         policyStatusBadge.setMargin(new Insets(0, 0, 0, 0));
         policyStatusBadge.setFocusPainted(true);
@@ -289,7 +290,7 @@ public class ChatView extends AbstractOWLViewComponent {
         policyStatusBadge.addActionListener(e -> onPolicyBadgeClicked());
 
         policySyncButton = iconButton(
-                icon(Glyph.CREATE, 18, new Color(0x1A4F8B), null),
+                icon(Glyph.CREATE, 18, c -> ChatPalette.forComponent(c).accent, null),
                 "Create or synchronize project policy from saved Preferences");
         policySyncButton.setMargin(new Insets(0, 0, 0, 0));
         policySyncButton.getAccessibleContext().setAccessibleName("Create project policy");
@@ -302,7 +303,7 @@ public class ChatView extends AbstractOWLViewComponent {
         explorerActions.add(policyStatusBadge);
         explorerActions.add(policySyncButton);
         JButton closeExplorer = iconButton(
-                icon(Glyph.CLOSE, 15, new Color(0x444444), null),
+                icon(Glyph.CLOSE, 15, c -> ChatPalette.forComponent(c).icon, null),
                 "Close Project Explorer");
         closeExplorer.setMargin(new Insets(0, 0, 0, 0));
         closeExplorer.setBorder(BorderFactory.createEmptyBorder());
@@ -331,7 +332,7 @@ public class ChatView extends AbstractOWLViewComponent {
         usageLabel.setForeground(muted);
         workingLabel = new JLabel(" ");
         workingLabel.setFont(small);
-        workingLabel.setForeground(new Color(0x1A4F8B));
+        workingLabel.setForeground(palette.accent);
         workingLabel.setHorizontalAlignment(JLabel.CENTER);
 
         return new ResponsiveTopBar(projectBar, optionsBar);
@@ -388,14 +389,20 @@ public class ChatView extends AbstractOWLViewComponent {
         // Composer layout: a "+" attaches at the bottom-left; the send button sits at the
         // bottom-right and is swapped in place for a stop button while a turn streams, so the two
         // share one slot.
-        Color accent = new Color(0x1A4F8B);
         attachButton =
                 iconButton(
-                        icon(Glyph.PLUS, 22, new Color(0x555555), null), "Attach files or images");
+                        icon(Glyph.PLUS, 22, c -> ChatPalette.forComponent(c).icon, null),
+                        "Attach files or images");
         attachButton.addActionListener(e -> attachmentController.chooseFiles());
-        sendButton = iconButton(icon(Glyph.SEND, 26, Color.WHITE, accent), "Send (Enter)");
+        sendButton = iconButton(
+                icon(Glyph.SEND, 26, c -> ChatPalette.forComponent(c).sendIcon,
+                        c -> ChatPalette.forComponent(c).sendFill),
+                "Send (Enter)");
         sendButton.addActionListener(e -> send());
-        stopButton = iconButton(icon(Glyph.STOP, 26, Color.WHITE, new Color(0xD93025)), "Stop");
+        stopButton = iconButton(
+                icon(Glyph.STOP, 26, c -> ChatPalette.forComponent(c).stopIcon,
+                        c -> ChatPalette.forComponent(c).stopFill),
+                "Stop");
         stopButton.addActionListener(e -> stop());
         stopButton.setVisible(false); // only shown (in the send slot) while a turn is running
 
@@ -445,7 +452,7 @@ public class ChatView extends AbstractOWLViewComponent {
         JPanel inputPanel = new JPanel(new BorderLayout(0, 2));
         inputPanel.setBorder(
                 BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(new Color(0xC8C8C8)),
+                        BorderFactory.createLineBorder(ChatPalette.forComponent(this).border),
                         BorderFactory.createEmptyBorder(4, 4, 4, 4)));
         inputPanel.add(inputScroll, BorderLayout.CENTER);
         inputPanel.add(controlRow, BorderLayout.SOUTH);
@@ -1183,7 +1190,10 @@ public class ChatView extends AbstractOWLViewComponent {
         policySyncButton.setEnabled(!disposed && !policySyncBusy && snapshot != null
                 && snapshot.synchronizationRequired());
         policySyncButton.setIcon(icon(policyExists ? Glyph.SYNC : Glyph.CREATE, 18,
-                policySyncButton.isEnabled() ? new Color(0x1A4F8B) : new Color(0x888888), null));
+                c -> policySyncButton.isEnabled()
+                        ? ChatPalette.forComponent(c).accent
+                        : ChatPalette.forComponent(c).iconMuted,
+                null));
         policySyncButton.getAccessibleContext().setAccessibleName(policyExists
                 ? "Synchronize project policy" : "Create project policy");
         if (!policySyncBusy) {
@@ -1386,12 +1396,15 @@ public class ChatView extends AbstractOWLViewComponent {
 
     private void applyPolicyBadge(String badge, String tooltip) {
         if (badge.contains("Valid")) {
-            policyStatusBadge.setIcon(icon(Glyph.CHECK, 17, new Color(0x1B5E20), null));
+            policyStatusBadge.setIcon(
+                    icon(Glyph.CHECK, 17, c -> ChatPalette.forComponent(c).success, null));
         } else if (badge.contains("Warning") || badge.contains("None")
                 || badge.contains("checking")) {
-            policyStatusBadge.setIcon(icon(Glyph.WARNING, 17, new Color(0xB26A00), null));
+            policyStatusBadge.setIcon(
+                    icon(Glyph.WARNING, 17, c -> ChatPalette.forComponent(c).warning, null));
         } else {
-            policyStatusBadge.setIcon(icon(Glyph.WARNING, 17, new Color(0xB71C1C), null));
+            policyStatusBadge.setIcon(
+                    icon(Glyph.WARNING, 17, c -> ChatPalette.forComponent(c).error, null));
         }
         policyStatusBadge.getAccessibleContext().setAccessibleName(badge);
         policyStatusBadge.setToolTipText(tooltip != null

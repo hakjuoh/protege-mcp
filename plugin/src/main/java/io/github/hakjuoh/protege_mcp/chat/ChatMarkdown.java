@@ -68,11 +68,57 @@ public final class ChatMarkdown {
     public record Run(String text, AttributeSet attributes) {
     }
 
-    private static final Color TEXT_COLOR = Color.BLACK;
-    private static final Color QUOTE_COLOR = new Color(0x555555);
-    private static final Color LINK_COLOR = new Color(0x0B57D0);
-    private static final Color RULE_COLOR = new Color(0xAAAAAA);
-    private static final Color CODE_BG = new Color(0xF2F2F2);
+    /** Theme-aware color palette for rendered Markdown. */
+    public record Palette(Color text, Color quote, Color link, Color rule, Color codeBackground) {
+        public static Palette light() {
+            return new Palette(
+                    Color.BLACK,
+                    new Color(0x555555),
+                    new Color(0x0B57D0),
+                    new Color(0xAAAAAA),
+                    new Color(0xF2F2F2));
+        }
+
+        public static Palette dark() {
+            return new Palette(
+                    new Color(0xE6E9EF),
+                    new Color(0xA8B3C2),
+                    new Color(0x7AB7FF),
+                    new Color(0x5F6975),
+                    new Color(0x2B3038));
+        }
+
+        public static boolean isDark(Color background) {
+            return background != null && relativeLuminance(background) < 0.25;
+        }
+
+        public static Palette forBackground(Color background, Color foreground) {
+            Palette base = isDark(background) ? dark() : light();
+            if (foreground != null && (background == null || contrastRatio(foreground, background) >= 4.5)) {
+                return new Palette(foreground, base.quote(), base.link(), base.rule(), base.codeBackground());
+            }
+            return base;
+        }
+
+        public static double relativeLuminance(Color c) {
+            double r = linearize(c.getRed() / 255.0);
+            double g = linearize(c.getGreen() / 255.0);
+            double b = linearize(c.getBlue() / 255.0);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+
+        public static double contrastRatio(Color a, Color b) {
+            double l1 = relativeLuminance(a);
+            double l2 = relativeLuminance(b);
+            double lighter = Math.max(l1, l2);
+            double darker = Math.min(l1, l2);
+            return (lighter + 0.05) / (darker + 0.05);
+        }
+
+        private static double linearize(double channel) {
+            return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+        }
+    }
 
     private static final String QUOTE_PREFIX = "│ ";      // │
     private static final String BULLET = "• ";            // •
@@ -97,17 +143,26 @@ public final class ChatMarkdown {
      * falls back to the raw text as a single plain run.
      */
     public static List<Run> render(String markdown, int baseFontSize) {
+        return render(markdown, baseFontSize, Palette.light());
+    }
+
+    /**
+     * Renders {@code markdown} into styled runs using {@code palette} and font sizes derived from
+     * {@code baseFontSize}. Never throws; a parser/renderer failure falls back to raw text.
+     */
+    public static List<Run> render(String markdown, int baseFontSize, Palette palette) {
         if (markdown == null || markdown.isEmpty()) {
             return List.of();
         }
+        Palette resolved = palette == null ? Palette.light() : palette;
         try {
-            Emitter out = new Emitter();
+            Emitter out = new Emitter(resolved);
             blocks(out, PARSER.parse(markdown), "", Style.base(baseFontSize), true, 0);
             return out.finish();
         } catch (RuntimeException | StackOverflowError ex) {
             // StackOverflowError too: MAX_DEPTH bounds our own walk, but the parser itself is not
             // ours to bound, and "never lose the reply" must hold for whatever the model sends.
-            return List.of(new Run(markdown, attrs(Style.base(baseFontSize))));
+            return List.of(new Run(markdown, attrs(Style.base(baseFontSize), resolved)));
         }
     }
 
@@ -121,7 +176,7 @@ public final class ChatMarkdown {
     private static void blocks(Emitter out, Node parent, String indent, Style st, boolean blank,
             int depth) {
         if (depth > MAX_DEPTH) {
-            out.emit(plainText(parent), attrs(st));
+            out.emit(plainText(parent), out.attrs(st));
             return;
         }
         boolean first = true;
@@ -130,7 +185,7 @@ public final class ChatMarkdown {
                 continue;   // definitions are invisible; the links that use them render inline
             }
             if (!first) {
-                out.emit(blank ? "\n" + indent + "\n" + indent : "\n" + indent, attrs(st));
+                out.emit(blank ? "\n" + indent + "\n" + indent : "\n" + indent, out.attrs(st));
             }
             block(out, n, indent, st, depth);
             first = false;
@@ -149,17 +204,17 @@ public final class ChatMarkdown {
         } else if (n instanceof BulletList || n instanceof OrderedList) {
             list(out, n, indent, st, depth);
         } else if (n instanceof BlockQuote) {
-            out.emit(QUOTE_PREFIX, attrs(st.quoted()));
+            out.emit(QUOTE_PREFIX, out.attrs(st.quoted()));
             blocks(out, n, indent + QUOTE_PREFIX, st.quoted(), true, depth + 1);
         } else if (n instanceof ThematicBreak) {
-            SimpleAttributeSet a = attrs(st);
-            StyleConstants.setForeground(a, RULE_COLOR);
+            SimpleAttributeSet a = out.attrs(st);
+            StyleConstants.setForeground(a, out.palette.rule());
             out.emit("─".repeat(RULE_WIDTH), a);
         } else if (n instanceof TableBlock t) {
             table(out, t, indent, st);
         } else if (n instanceof HtmlBlock hb) {
             String literal = stripTrailingNewline(hb.getLiteral() == null ? "" : hb.getLiteral());
-            out.emit(literal.replace("\n", "\n" + indent), attrs(st));
+            out.emit(literal.replace("\n", "\n" + indent), out.attrs(st));
         } else {
             blocks(out, n, indent, st, true, depth + 1);   // unknown block: render children as best effort
         }
@@ -179,7 +234,7 @@ public final class ChatMarkdown {
         if (body.isEmpty()) {
             return;                             // e.g. a just-opened streaming fence: nothing to show yet
         }
-        out.emit(body.replace("\n", "\n" + indent), attrs(st.coded()));
+        out.emit(body.replace("\n", "\n" + indent), out.attrs(st.coded()));
     }
 
     private static void list(Emitter out, Node listNode, String indent, Style st, int depth) {
@@ -190,10 +245,10 @@ public final class ChatMarkdown {
         boolean first = true;
         for (Node item = listNode.getFirstChild(); item != null; item = item.getNext()) {
             if (!first) {
-                out.emit("\n" + indent, attrs(st));
+                out.emit("\n" + indent, out.attrs(st));
             }
             String marker = number >= 0 ? (number++) + ". " : BULLET;
-            out.emit(marker, attrs(st));
+            out.emit(marker, out.attrs(st));
             // The item body hangs under its marker; loose and tight lists both render compactly
             // (single line breaks) — blank lines between items read as noise in a transcript.
             blocks(out, item, indent + " ".repeat(marker.length()), st, false, depth + 1);
@@ -270,7 +325,7 @@ public final class ChatMarkdown {
         for (List<String> row : body) {
             lines.add(tableLine(row, width, aligns));
         }
-        out.emit(String.join("\n" + indent, lines), attrs(st.monoed()));
+        out.emit(String.join("\n" + indent, lines), out.attrs(st.monoed()));
     }
 
     private static String tableLine(List<String> row, int[] width, List<TableCell.Alignment> aligns) {
@@ -309,7 +364,7 @@ public final class ChatMarkdown {
 
     private static void inlines(Emitter out, Node parent, String indent, Style st, int depth) {
         if (depth > MAX_DEPTH) {
-            out.emit(plainText(parent), attrs(st));
+            out.emit(plainText(parent), out.attrs(st));
             return;
         }
         for (Node n = parent.getFirstChild(); n != null; n = n.getNext()) {
@@ -319,29 +374,29 @@ public final class ChatMarkdown {
 
     private static void inline(Emitter out, Node n, String indent, Style st, int depth) {
         if (n instanceof Text t) {
-            out.emit(t.getLiteral(), attrs(st));
+            out.emit(t.getLiteral(), out.attrs(st));
         } else if (n instanceof StrongEmphasis) {
             inlines(out, n, indent, st.bolded(), depth + 1);
         } else if (n instanceof Emphasis) {
             inlines(out, n, indent, st.italicized(), depth + 1);
         } else if (n instanceof Code c) {
-            out.emit(c.getLiteral(), attrs(st.coded()));
+            out.emit(c.getLiteral(), out.attrs(st.coded()));
         } else if (n instanceof SoftLineBreak || n instanceof HardLineBreak) {
-            out.emit("\n" + indent, attrs(st));
+            out.emit("\n" + indent, out.attrs(st));
         } else if (n instanceof Link l) {
             String url = clickableUrl(l.getDestination());
             if (url == null) {
                 inlines(out, l, indent, st, depth + 1);   // non-http(s): text only, never clickable
             } else if (l.getFirstChild() == null) {
-                out.emit(url, attrs(st.linked(url)));
+                out.emit(url, out.attrs(st.linked(url)));
             } else {
                 inlines(out, l, indent, st.linked(url), depth + 1);
             }
         } else if (n instanceof Image img) {
             String alt = plainText(img);
-            out.emit(alt.isEmpty() ? "[image]" : alt, attrs(st.italicized()));
+            out.emit(alt.isEmpty() ? "[image]" : alt, out.attrs(st.italicized()));
         } else if (n instanceof HtmlInline h) {
-            out.emit(h.getLiteral(), attrs(st));
+            out.emit(h.getLiteral(), out.attrs(st));
         } else {
             inlines(out, n, indent, st, depth + 1);   // unknown inline: render children as best effort
         }
@@ -432,11 +487,11 @@ public final class ChatMarkdown {
         }
     }
 
-    private static SimpleAttributeSet attrs(Style st) {
+    private static SimpleAttributeSet attrs(Style st, Palette palette) {
         SimpleAttributeSet a = new SimpleAttributeSet();
         StyleConstants.setFontSize(a, st.size());
         StyleConstants.setForeground(a,
-                st.link() != null ? LINK_COLOR : st.quote() ? QUOTE_COLOR : TEXT_COLOR);
+                st.link() != null ? palette.link() : st.quote() ? palette.quote() : palette.text());
         if (st.bold()) {
             StyleConstants.setBold(a, true);
         }
@@ -447,7 +502,7 @@ public final class ChatMarkdown {
             StyleConstants.setFontFamily(a, Font.MONOSPACED);
         }
         if (st.code()) {
-            StyleConstants.setBackground(a, CODE_BG);
+            StyleConstants.setBackground(a, palette.codeBackground());
         }
         if (st.link() != null) {
             StyleConstants.setUnderline(a, true);
@@ -461,9 +516,18 @@ public final class ChatMarkdown {
     /** Collects emitted text, coalescing adjacent slices whose attributes are equal. */
     private static final class Emitter {
 
+        final Palette palette;
         private final List<Run> runs = new ArrayList<>();
         private StringBuilder pending;
         private AttributeSet pendingAttrs;
+
+        Emitter(Palette palette) {
+            this.palette = palette;
+        }
+
+        SimpleAttributeSet attrs(Style st) {
+            return ChatMarkdown.attrs(st, palette);
+        }
 
         void emit(String text, AttributeSet attributes) {
             if (text == null || text.isEmpty()) {

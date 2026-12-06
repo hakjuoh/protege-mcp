@@ -119,7 +119,7 @@ final class ChatTranscriptPane extends JTextPane {
         boolean followBottom = kind == Kind.USER || isNearBottom();
         StyledDocument doc = getStyledDocument();
         int insertionStart = doc.getLength();
-        SimpleAttributeSet attributes = styleFor(kind);
+        SimpleAttributeSet attributes = styleFor(kind, ChatPalette.forComponent(this));
         MessageMargins margins = plainMessageMargins();
         if (kind == Kind.THINKING) {
             if (!continuingThinking) {
@@ -231,7 +231,8 @@ final class ChatTranscriptPane extends JTextPane {
             }
         }
         resetThinkingBlock();
-        Boolean endsWithBreak = assistantSegment.appendAndRender(doc, text, transcriptFontSize());
+        Boolean endsWithBreak = assistantSegment.appendAndRender(
+                doc, text, transcriptFontSize(), ChatPalette.forComponent(this).markdown);
         if (endsWithBreak != null) {
             atLineStart = endsWithBreak;
         }
@@ -325,8 +326,10 @@ final class ChatTranscriptPane extends JTextPane {
     }
 
     JButton copyMessageButton(String markdown) {
-        Icon copyIcon = ChatIcons.icon(ChatIcons.Glyph.COPY, 16, new Color(0x777777), null);
-        Icon copiedIcon = ChatIcons.icon(ChatIcons.Glyph.CHECK, 16, new Color(0x1E8E3E), null);
+        Icon copyIcon = ChatIcons.icon(
+                ChatIcons.Glyph.COPY, 16, c -> ChatPalette.forComponent(c).iconMuted, null);
+        Icon copiedIcon = ChatIcons.icon(
+                ChatIcons.Glyph.CHECK, 16, c -> ChatPalette.forComponent(c).success, null);
         String tooltip = "Copy message (original Markdown)";
         JButton button = ChatIcons.iconButton(copyIcon, tooltip);
         button.setFocusable(false);
@@ -499,22 +502,27 @@ final class ChatTranscriptPane extends JTextPane {
     }
 
     static SimpleAttributeSet styleFor(Kind kind) {
+        return styleFor(kind, ChatPalette.light());
+    }
+
+    static SimpleAttributeSet styleFor(Kind kind, ChatPalette palette) {
+        ChatPalette resolved = palette != null ? palette : ChatPalette.light();
         SimpleAttributeSet attributes = new SimpleAttributeSet();
         switch (kind) {
             case USER -> {
                 StyleConstants.setBold(attributes, true);
-                StyleConstants.setForeground(attributes, new Color(0x1A4F8B));
+                StyleConstants.setForeground(attributes, resolved.userLabel);
             }
             case TOOL -> {
                 StyleConstants.setItalic(attributes, true);
-                StyleConstants.setForeground(attributes, new Color(0x507030));
+                StyleConstants.setForeground(attributes, resolved.toolLabel);
             }
             case THINKING -> {
                 StyleConstants.setItalic(attributes, true);
-                StyleConstants.setForeground(attributes, new Color(0x888888));
+                StyleConstants.setForeground(attributes, resolved.thinkingLabel);
             }
-            case ERROR -> StyleConstants.setForeground(attributes, new Color(0xB00020));
-            case SYSTEM -> StyleConstants.setForeground(attributes, new Color(0x666666));
+            case ERROR -> StyleConstants.setForeground(attributes, resolved.error);
+            case SYSTEM -> StyleConstants.setForeground(attributes, resolved.systemLabel);
             default -> {
             }
         }
