@@ -17645,7 +17645,7 @@
       "title" : "Inspect Ontology Template"
     },
     "description" : "Inspect a project-confined ontology template source (ROBOT Template TSV/CSV or OTTR) without modifying the ontology. Returns parsed columns, directives, row counts, detected entities, prefix mappings, and source-located diagnostics.",
-    "documented_result_fields" : [ "source", "format", "template_digest", "valid", "row_count", "column_count", "columns", "entity_count", "prefix_map", "diagnostics" ],
+    "documented_result_fields" : [ "source", "format", "template_digest", "valid", "row_count", "column_count", "columns", "entity_count", "prefix_map", "diagnostics", "diagnostics_truncated" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -17794,6 +17794,9 @@
             "maxItems" : 1000,
             "type" : "array"
           },
+          "diagnostics_truncated" : {
+            "type" : "boolean"
+          },
           "entity_count" : {
             "maximum" : 1000000,
             "minimum" : 0,
@@ -17927,6 +17930,9 @@
             "maxItems" : 1000,
             "type" : "array"
           },
+          "diagnostics_truncated" : {
+            "type" : "boolean"
+          },
           "entity_count" : {
             "maximum" : 1000000,
             "minimum" : 0,
@@ -18010,7 +18016,7 @@
       "title" : "Compile Ontology Template"
     },
     "description" : "Compile a project-confined ontology template into a normalized deterministic change plan offline. Reports generated entities, axioms, normalized operations, and bounded source-located diagnostics; optionally writes a deterministic plan artifact.",
-    "documented_result_fields" : [ "source", "format", "template_digest", "compiled", "compiler_version", "row_count", "entity_count", "axiom_count", "operations", "axiom_type_counts", "artifact_path", "diagnostics" ],
+    "documented_result_fields" : [ "source", "format", "template_digest", "compiled", "compiler_version", "row_count", "entity_count", "axiom_count", "operations", "axiom_type_counts", "artifact_path", "diagnostics", "diagnostics_truncated" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -18165,6 +18171,9 @@
             },
             "maxItems" : 1000,
             "type" : "array"
+          },
+          "diagnostics_truncated" : {
+            "type" : "boolean"
           },
           "entity_count" : {
             "maximum" : 1000000,
@@ -18477,6 +18486,9 @@
             },
             "maxItems" : 1000,
             "type" : "array"
+          },
+          "diagnostics_truncated" : {
+            "type" : "boolean"
           },
           "entity_count" : {
             "maximum" : 1000000,
@@ -18996,6 +19008,9 @@
             },
             "maxItems" : 1000,
             "type" : "array"
+          },
+          "diagnostics_truncated" : {
+            "type" : "boolean"
           },
           "expires_at" : {
             "maxLength" : 128,
@@ -21090,6 +21105,9 @@
             },
             "maxItems" : 1000,
             "type" : "array"
+          },
+          "diagnostics_truncated" : {
+            "type" : "boolean"
           },
           "expires_at" : {
             "maxLength" : 128,

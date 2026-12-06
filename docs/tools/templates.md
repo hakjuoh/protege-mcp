@@ -45,7 +45,8 @@ Inspect and parse a tabular ROBOT or OTTR template file against project prefixes
 - `columns`: List of columns with header names and parsed directives.
 - `entity_count`: Number of distinct entities referenced or declared.
 - `prefix_map`: Effective prefixes used for CURIE resolution.
-- `diagnostics`: List of source-located warnings and error findings.
+- `diagnostics`: List of source-located warnings and error findings (bounded at 1,000 entries and 4,096 chars per text field).
+- `diagnostics_truncated`: Boolean indicating whether diagnostics were capped or text fields were truncated.
 
 ---
 
@@ -71,7 +72,8 @@ Deterministically compile a ROBOT or OTTR template file into normalized change o
 - `operations`: List of normalized change operations.
 - `axiom_type_counts`: Breakdown of generated axiom types.
 - `artifact_path`: Path of written artifact when `output` is specified and `dry_run` is false.
-- `diagnostics`: List of compilation diagnostics.
+- `diagnostics`: List of compilation diagnostics (bounded at 1,000 entries and 4,096 chars per text field).
+- `diagnostics_truncated`: Boolean indicating whether diagnostics were capped or text fields were truncated.
 
 ---
 
