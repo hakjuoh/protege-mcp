@@ -5,11 +5,14 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -178,19 +181,21 @@ public class McpServerView extends AbstractOWLViewComponent {
     private void refresh() {
         McpServerController c = controller();
         if (c == null) {
-            statusLabel.setText("MCP server: not available in this window.");
-            statusLabel.setToolTipText(null);
-            connectionLabel.setText(" ");
-            connectionLabel.setToolTipText(null);
-            urlField.setText("");
-            tokenField.setText("");
-            readOnlyLabel.setText("");
+            setTextIfChanged(statusLabel, "MCP server: not available in this window.");
+            setToolTipIfChanged(statusLabel, null);
+            setTextIfChanged(connectionLabel, " ");
+            setToolTipIfChanged(connectionLabel, null);
+            setTextIfChanged(urlField, "");
+            setTextIfChanged(tokenField, "");
+            setTextIfChanged(readOnlyLabel, "");
             startButton.setEnabled(false);
             stopButton.setEnabled(false);
-            clientsModel.setRowCount(0);
+            if (clientsModel.getRowCount() > 0) {
+                clientsModel.setRowCount(0);
+            }
             clientsFromBroker = false;
-            clientsLabel.setText("Connected clients:");
-            staticUseLabel.setText("");
+            setTextIfChanged(clientsLabel, "Connected clients:");
+            setTextIfChanged(staticUseLabel, "");
             updateRevokeEnabled();
             return;
         }
@@ -201,30 +206,30 @@ public class McpServerView extends AbstractOWLViewComponent {
         // first, connection mode second — each with a tooltip carrying its full text, so nothing is
         // lost when the view is narrow.
         String status = ServerViewText.statusLine(running, c.getLastError());
-        statusLabel.setText(status);
-        statusLabel.setToolTipText(status);
+        setTextIfChanged(statusLabel, status);
+        setToolTipIfChanged(statusLabel, status);
         String connection = ServerViewText.connectionLine(running, c.isBrokerManaged(), brokerUrl,
                 io.github.hakjuoh.protege_mcp.config.McpConfig.load().isSharedBroker(),
                 c.getEndpointUrl(), c.isPortFallback(), c.getConfiguredPort());
-        connectionLabel.setText(connection.isEmpty() ? " " : connection);
-        connectionLabel.setToolTipText(connection.isEmpty() ? null : connection);
+        setTextIfChanged(connectionLabel, connection.isEmpty() ? " " : connection);
+        setToolTipIfChanged(connectionLabel, connection.isEmpty() ? null : connection);
         // Reuse the frame's brokerUrl snapshot: a second read could see the heartbeat flip the
         // broker state mid-refresh and render a URL contradicting the status line above it.
-        urlField.setText(running ? clientFacingUrl(c, brokerUrl) : "");
+        setTextIfChanged(urlField, running ? clientFacingUrl(c, brokerUrl) : "");
         String token = c.getToken();
-        tokenField.setText(showToken.isSelected() ? token : mask(token));
-        readOnlyLabel.setText("Mode: " + (c.isReadOnly() ? "READ-ONLY" : "writable")
+        setTextIfChanged(tokenField, showToken.isSelected() ? token : mask(token));
+        setTextIfChanged(readOnlyLabel, "Mode: " + (c.isReadOnly() ? "READ-ONLY" : "writable")
                 + (c.isConfirmWrites() ? ", writes require confirmation" : ""));
         // While the shared broker is down, this window's server keeps serving directly, but the
         // client-facing endpoint is gone — so the actionable button is Start (relaunch the broker),
         // not Stop.
         startButton.setEnabled(!running || brokerDown);
-        startButton.setToolTipText(brokerDown ? "Relaunch the shared broker" : null);
+        setToolTipIfChanged(startButton, brokerDown ? "Relaunch the shared broker" : null);
         stopButton.setEnabled(running && !brokerDown);
 
         if (running && c.isBrokerManaged() && !brokerDown) {
             updateBrokerClientsTable();
-            staticUseLabel.setText("");
+            setTextIfChanged(staticUseLabel, "");
         } else {
             // Includes the broker-down shape: the view advertises this window's direct URL then,
             // so a client that connects (and OAuth-registers) during the outage lands in THIS
@@ -237,33 +242,18 @@ public class McpServerView extends AbstractOWLViewComponent {
     private void updateClientsTable(McpServerController c) {
         clientsFromBroker = false;
         List<OAuthStore.ClientInfo> clients = c.listClients();
-        clientsLabel.setText("Connected clients (" + clients.size() + "):");
-        clientsLabel.setToolTipText(null);
+        setTextIfChanged(clientsLabel, "Connected clients (" + clients.size() + "):");
+        setToolTipIfChanged(clientsLabel, null);
 
-        String selectedId = selectedClientId();
-        clientsModel.setRowCount(0);
+        List<Object[]> rows = new ArrayList<>(clients.size());
         for (OAuthStore.ClientInfo ci : clients) {
-            clientsModel.addRow(new Object[] {
-                    ci.clientName,
-                    ci.clientId,
-                    String.join(", ", ci.capabilities.stream().sorted().toList()),
-                    fmtDateTime(ci.registeredAt),
-                    ci.lastSeenAt == 0 ? "—" : fmtDateTime(ci.lastSeenAt),
-                    String.valueOf(ci.activeAccessTokens),
-                    ci.latestAccessExpiry == 0 ? "—" : fmtDateTime(ci.latestAccessExpiry),
-            });
+            rows.add(clientRow(ci.clientName, ci.clientId, ci.capabilities,
+                    ci.registeredAt, ci.lastSeenAt, ci.activeAccessTokens, ci.latestAccessExpiry));
         }
-        if (selectedId != null) {
-            for (int row = 0; row < clientsModel.getRowCount(); row++) {
-                if (selectedId.equals(clientsModel.getValueAt(row, COL_CLIENT_ID))) {
-                    clientsTable.setRowSelectionInterval(row, row);
-                    break;
-                }
-            }
-        }
+        syncClientRows(clientsModel, clientsTable, COL_CLIENT_ID, rows);
 
         long staticSeen = c.getStaticTokenLastSeen();
-        staticUseLabel.setText("Static fallback token last used: "
+        setTextIfChanged(staticUseLabel, "Static fallback token last used: "
                 + (staticSeen == 0 ? "never" : fmtDateTime(staticSeen)));
         updateRevokeEnabled();
     }
@@ -275,37 +265,97 @@ public class McpServerView extends AbstractOWLViewComponent {
         List<io.github.hakjuoh.protege_mcp.broker.BrokerClient.ClientInfo> clients =
                 link.brokerClients();
         int pending = link.pendingBrokerRevocations();
-        clientsLabel.setText(link.isBrokerClientManagementAvailable()
+        setTextIfChanged(clientsLabel, link.isBrokerClientManagementAvailable()
                 ? "Connected clients via shared broker (" + clients.size() + ")"
                         + (pending == 0 ? ":" : "; " + pending + " revocation(s) need retry:")
                 : "Connected clients: shared-broker management is temporarily unavailable");
-        clientsLabel.setToolTipText("OAuth client state is managed by the shared broker.");
+        setToolTipIfChanged(clientsLabel, "OAuth client state is managed by the shared broker.");
 
-        String selectedId = selectedClientId();
-        clientsModel.setRowCount(0);
+        List<Object[]> rows = new ArrayList<>(clients.size());
         for (io.github.hakjuoh.protege_mcp.broker.BrokerClient.ClientInfo ci : clients) {
-            clientsModel.addRow(new Object[] {
-                    ci.clientName,
-                    ci.clientId,
-                    String.join(", ", ci.capabilities.stream().sorted().toList()),
-                    fmtDateTime(ci.registeredAt),
-                    ci.lastSeenAt == 0 ? "—" : fmtDateTime(ci.lastSeenAt),
-                    String.valueOf(ci.activeAccessTokens),
-                    ci.latestAccessExpiry == 0 ? "—" : fmtDateTime(ci.latestAccessExpiry),
-            });
+            rows.add(clientRow(ci.clientName, ci.clientId, ci.capabilities,
+                    ci.registeredAt, ci.lastSeenAt, ci.activeAccessTokens, ci.latestAccessExpiry));
         }
-        restoreSelection(selectedId);
+        syncClientRows(clientsModel, clientsTable, COL_CLIENT_ID, rows);
         updateRevokeEnabled();
     }
 
-    private void restoreSelection(String selectedId) {
-        if (selectedId == null) {
-            return;
+    private static Object[] clientRow(String clientName, String clientId,
+            java.util.Collection<String> capabilities, long registeredAt, long lastSeenAt,
+            int activeAccessTokens, long latestAccessExpiry) {
+        return new Object[] {
+                clientName,
+                clientId,
+                String.join(", ", capabilities.stream().sorted().toList()),
+                fmtDateTime(registeredAt),
+                lastSeenAt == 0 ? "—" : fmtDateTime(lastSeenAt),
+                String.valueOf(activeAccessTokens),
+                latestAccessExpiry == 0 ? "—" : fmtDateTime(latestAccessExpiry),
+        };
+    }
+
+    static boolean setTextIfChanged(javax.swing.text.JTextComponent field, String value) {
+        String next = value == null ? "" : value;
+        if (Objects.equals(field.getText(), next)) {
+            return false;
         }
-        for (int row = 0; row < clientsModel.getRowCount(); row++) {
-            if (selectedId.equals(clientsModel.getValueAt(row, COL_CLIENT_ID))) {
-                clientsTable.setRowSelectionInterval(row, row);
+        field.setText(next);
+        return true;
+    }
+
+    static boolean setTextIfChanged(JLabel label, String value) {
+        String next = value == null ? "" : value;
+        if (Objects.equals(label.getText(), next)) {
+            return false;
+        }
+        label.setText(next);
+        return true;
+    }
+
+    static void setToolTipIfChanged(JComponent component, String tooltip) {
+        if (!Objects.equals(component.getToolTipText(), tooltip)) {
+            component.setToolTipText(tooltip);
+        }
+    }
+
+    static void syncClientRows(DefaultTableModel model, JTable table, int idColumn,
+            List<Object[]> rows) {
+        if (model.getRowCount() == rows.size()) {
+            boolean sameOrder = true;
+            for (int r = 0; r < rows.size(); r++) {
+                if (!Objects.equals(model.getValueAt(r, idColumn), rows.get(r)[idColumn])) {
+                    sameOrder = false;
+                    break;
+                }
+            }
+            if (sameOrder) {
+                for (int r = 0; r < rows.size(); r++) {
+                    Object[] next = rows.get(r);
+                    for (int c = 0; c < next.length && c < model.getColumnCount(); c++) {
+                        if (!Objects.equals(model.getValueAt(r, c), next[c])) {
+                            model.setValueAt(next[c], r, c);
+                        }
+                    }
+                }
                 return;
+            }
+        }
+        String selectedId = null;
+        int selectedRow = table.getSelectedRow();
+        if (selectedRow >= 0 && selectedRow < model.getRowCount()) {
+            Object value = model.getValueAt(selectedRow, idColumn);
+            selectedId = value == null ? null : value.toString();
+        }
+        model.setRowCount(0);
+        for (Object[] row : rows) {
+            model.addRow(row);
+        }
+        if (selectedId != null) {
+            for (int row = 0; row < model.getRowCount(); row++) {
+                if (selectedId.equals(model.getValueAt(row, idColumn))) {
+                    table.setRowSelectionInterval(row, row);
+                    return;
+                }
             }
         }
     }
