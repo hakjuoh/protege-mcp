@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -142,6 +143,8 @@ public final class TemplateTools {
             }
             TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
 
+            List<Map<String, Object>> diagnostics = renderDiagnostics(compiled.diagnostics());
+
             String writtenArtifactPath = null;
             if (!dryRun && outputArg != null && compiled.success()) {
                 Path outputResolved = resolveConfinedDestination(outputArg, root);
@@ -152,14 +155,25 @@ public final class TemplateTools {
                 artifact.put("compiler_version", compiled.compilerVersion());
                 artifact.put("operations", compiled.operations());
                 byte[] artifactBytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(artifact);
-                if (outputResolved.getParent() != null) {
-                    Files.createDirectories(outputResolved.getParent());
+                try {
+                    TemplateArtifactWriter.write(root, outputResolved, artifactBytes);
+                } catch (FileAlreadyExistsException exists) {
+                    Map<String, Object> details = new LinkedHashMap<>();
+                    details.put("source", sourceArg);
+                    details.put("format", doc.profile().id());
+                    details.put("template_digest", doc.templateDigest());
+                    details.put("compiler_version", compiled.compilerVersion());
+                    details.put("row_count", compiled.rowCount());
+                    details.put("entity_count", compiled.generatedEntityCount());
+                    details.put("axiom_count", compiled.generatedAxiomCount());
+                    details.put("diagnostics", diagnostics);
+                    details.put("artifact_path", outputArg);
+                    throw new ToolArgException("output_exists",
+                            "Compiled artifact destination already exists: " + outputArg,
+                            details, false);
                 }
-                TemplateArtifactWriter.write(outputResolved, artifactBytes);
                 writtenArtifactPath = outputArg;
             }
-
-            List<Map<String, Object>> diagnostics = renderDiagnostics(compiled.diagnostics());
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("source", sourceArg);
