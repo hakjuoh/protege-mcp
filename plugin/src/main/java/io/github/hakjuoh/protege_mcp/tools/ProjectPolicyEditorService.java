@@ -2,7 +2,9 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -82,14 +84,16 @@ public final class ProjectPolicyEditorService {
             String activeOntologyIri,
             List<String> installedReasoners) throws IOException {
         Objects.requireNonNull(policyPath, "policyPath");
-        Path canonicalTarget = DirectAccessPolicy.canonicalCandidate(
-                policyPath.toAbsolutePath().normalize());
+        Path canonicalTarget = validateAndCanonicalizeTarget(policyPath);
         Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
         List<String> reasoners = installedReasoners == null ? List.of() : List.copyOf(installedReasoners);
 
-        if (!Files.exists(canonicalTarget)) {
+        if (!Files.exists(canonicalTarget, LinkOption.NOFOLLOW_LINKS)) {
             ProjectPolicy missing = ProjectPolicy.notFound();
             return new LoadedPolicy(canonicalTarget, projectRoot, false, "", "", missing, List.of());
+        }
+        if (!Files.isRegularFile(canonicalTarget, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Project policy path is not a regular file: " + canonicalTarget);
         }
 
         PolicySourcePin pin = ProjectPolicyLoader.pinCanonicalPolicy(canonicalTarget, projectRoot);
@@ -136,7 +140,19 @@ public final class ProjectPolicyEditorService {
             Path activeDocument,
             String activeOntologyIri,
             List<String> installedReasoners) throws IOException {
+        return validateDraftInternal(
+                targetPath, draftYaml, activeDocument, activeOntologyIri, installedReasoners, true);
+    }
+
+    private static ValidationReport validateDraftInternal(
+            Path targetPath,
+            String draftYaml,
+            Path activeDocument,
+            String activeOntologyIri,
+            List<String> installedReasoners,
+            boolean ignorePendingMetadata) throws IOException {
         Objects.requireNonNull(targetPath, "targetPath");
+        Path canonicalTarget = validateAndCanonicalizeTarget(targetPath);
         byte[] bytes = (draftYaml == null ? "" : draftYaml).getBytes(StandardCharsets.UTF_8);
         if (bytes.length > ProjectPolicyLoader.MAX_POLICY_BYTES) {
             PolicyIssue sizeIssue = new PolicyIssue("error", "policy_too_large", null,
@@ -147,13 +163,11 @@ public final class ProjectPolicyEditorService {
         List<String> reasoners = installedReasoners == null ? List.of() : List.copyOf(installedReasoners);
         ProjectPolicyTools.PolicyContext live = new ProjectPolicyTools.PolicyContext(
                 activeDocument, activeOntologyIri, reasoners, null);
-        ProjectPolicy candidate = ProjectPolicyTools.validateCandidate(targetPath, bytes, live);
+        ProjectPolicy candidate = ProjectPolicyTools.validateCandidate(canonicalTarget, bytes, live);
         List<PolicyIssue> issues = combineWithOwnerWarnings(candidate);
-        Path canonicalTarget = DirectAccessPolicy.canonicalCandidate(
-                targetPath.toAbsolutePath().normalize());
         Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
-        boolean valid = candidate.valid() || isValidIgnoringPendingMetadata(
-                canonicalTarget, projectRoot, candidate);
+        boolean valid = candidate.valid() || (ignorePendingMetadata
+                && isValidIgnoringPendingMetadata(canonicalTarget, projectRoot, candidate));
         return new ValidationReport(valid, candidate, issues);
     }
 
@@ -192,17 +206,28 @@ public final class ProjectPolicyEditorService {
             String activeOntologyIri,
             List<String> installedReasoners) throws IOException {
         Objects.requireNonNull(targetPath, "targetPath");
-        Path canonicalTarget = DirectAccessPolicy.canonicalCandidate(
-                targetPath.toAbsolutePath().normalize());
+        Path initialCanonical = validateAndCanonicalizeTarget(targetPath);
         List<String> reasoners = installedReasoners == null ? List.of() : List.copyOf(installedReasoners);
         byte[] bytes = (draftYaml == null ? "" : draftYaml).getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > ProjectPolicyLoader.MAX_POLICY_BYTES) {
+            return new SaveResult(false, false,
+                    "Policy draft exceeds maximum size of "
+                            + ProjectPolicyLoader.MAX_POLICY_BYTES + " bytes.",
+                    null);
+        }
 
-        synchronized (ProjectPolicyTools.policyWriteLock(canonicalTarget)) {
-            boolean existsNow = Files.exists(canonicalTarget);
+        synchronized (ProjectPolicyTools.policyWriteLock(initialCanonical)) {
+            Path canonicalTarget = validateAndCanonicalizeTarget(targetPath);
+            Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
+            boolean existsNow = Files.exists(canonicalTarget, LinkOption.NOFOLLOW_LINKS);
             String expected = expectedSourceHash == null ? "" : expectedSourceHash;
             if (existsNow) {
-                byte[] currentBytes = Files.readAllBytes(canonicalTarget);
-                String currentHash = ProjectPolicyTools.sha256(currentBytes);
+                if (!Files.isRegularFile(canonicalTarget, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Project policy path is not a regular file: " + canonicalTarget);
+                }
+                PolicySourcePin pin = ProjectPolicyLoader.pinCanonicalPolicy(canonicalTarget, projectRoot);
+                CapturedPolicy current = ProjectPolicyLoader.captureStablePolicy(pin);
+                String currentHash = ProjectPolicyTools.sha256(current.bytes());
                 if (!currentHash.equals(expected)) {
                     LoadedPolicy reloaded = load(
                             canonicalTarget, activeDocument, activeOntologyIri, reasoners);
@@ -216,7 +241,6 @@ public final class ProjectPolicyEditorService {
                         "Policy file was deleted on disk since it was loaded.", reloaded);
             }
 
-            Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
             Path metadataPath = projectRoot.resolve(ProjectPolicyScaffold.RO_CRATE_METADATA);
             byte[] metadataBytes = null;
             boolean createdMetadata = false;
@@ -231,15 +255,45 @@ public final class ProjectPolicyEditorService {
             }
 
             try {
-                ValidationReport report = validateDraft(
-                        canonicalTarget, draftYaml, activeDocument, activeOntologyIri, reasoners);
+                ValidationReport report = validateDraftInternal(
+                        canonicalTarget, draftYaml, activeDocument, activeOntologyIri,
+                        reasoners, false);
                 if (!report.valid()) {
                     ProjectPolicyTools.rollbackCreatedMetadata(
                             metadataPath, createdMetadata, metadataBytes);
                     return new SaveResult(false, false,
                             "Policy draft has validation errors: " + report.issues(), null);
                 }
-                ProjectPolicyTools.atomicWrite(canonicalTarget, bytes, true);
+                validateAndCanonicalizeTarget(targetPath);
+                boolean stillExists = Files.exists(canonicalTarget, LinkOption.NOFOLLOW_LINKS);
+                if (stillExists != existsNow) {
+                    ProjectPolicyTools.rollbackCreatedMetadata(
+                            metadataPath, createdMetadata, metadataBytes);
+                    LoadedPolicy reloaded = load(
+                            canonicalTarget, activeDocument, activeOntologyIri, reasoners);
+                    return new SaveResult(false, true,
+                            "Policy file changed on disk during validation.", reloaded);
+                }
+                if (stillExists) {
+                    PolicySourcePin preWritePin = ProjectPolicyLoader.pinCanonicalPolicy(
+                            canonicalTarget, projectRoot);
+                    CapturedPolicy preWriteCaptured = ProjectPolicyLoader.captureStablePolicy(preWritePin);
+                    if (!ProjectPolicyTools.sha256(preWriteCaptured.bytes()).equals(expected)) {
+                        ProjectPolicyTools.rollbackCreatedMetadata(
+                                metadataPath, createdMetadata, metadataBytes);
+                        LoadedPolicy reloaded = load(
+                                canonicalTarget, activeDocument, activeOntologyIri, reasoners);
+                        return new SaveResult(false, true,
+                                "Policy file changed on disk since it was loaded.", reloaded);
+                    }
+                }
+                ProjectPolicyTools.atomicWrite(canonicalTarget, bytes, existsNow);
+            } catch (FileAlreadyExistsException concurrentCreate) {
+                ProjectPolicyTools.rollbackCreatedMetadata(metadataPath, createdMetadata, metadataBytes);
+                LoadedPolicy reloaded = load(
+                        canonicalTarget, activeDocument, activeOntologyIri, reasoners);
+                return new SaveResult(false, true,
+                        "Policy file was created concurrently on disk.", reloaded);
             } catch (IOException writeFailure) {
                 ProjectPolicyTools.rollbackCreatedMetadata(metadataPath, createdMetadata, metadataBytes);
                 throw writeFailure;
@@ -249,6 +303,23 @@ public final class ProjectPolicyEditorService {
         }
     }
 
+    private static Path validateAndCanonicalizeTarget(Path rawTarget) throws IOException {
+        Path normalized = rawTarget.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(normalized)) {
+            throw new IOException("Symbolic-link project policy path is not permitted: " + normalized);
+        }
+        Path parent = normalized.getParent();
+        if (parent != null && Files.isSymbolicLink(parent)) {
+            throw new IOException("Symbolic-link project policy directory is not permitted: " + parent);
+        }
+        Path canonical = DirectAccessPolicy.canonicalCandidate(normalized);
+        Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonical);
+        if (!canonical.startsWith(projectRoot)) {
+            throw new IOException("Policy path escapes project root: " + normalized);
+        }
+        return canonical;
+    }
+
     private static String extractDraftProjectId(String draftYaml) {
         if (draftYaml == null || draftYaml.isBlank()) {
             return null;
@@ -256,19 +327,42 @@ public final class ProjectPolicyEditorService {
         for (String line : draftYaml.split("\\R")) {
             String trimmed = line.trim();
             if (trimmed.startsWith("project_id:")) {
-                String value = trimmed.substring("project_id:".length()).trim();
-                int comment = value.indexOf('#');
-                if (comment >= 0) {
-                    value = value.substring(0, comment).trim();
-                }
-                if ((value.startsWith("\"") && value.endsWith("\""))
-                        || (value.startsWith("'") && value.endsWith("'"))) {
+                String value = stripInlineCommentQuoteAware(
+                        trimmed.substring("project_id:".length())).trim();
+                if (value.length() >= 2
+                        && ((value.startsWith("\"") && value.endsWith("\""))
+                                || (value.startsWith("'") && value.endsWith("'")))) {
                     value = value.substring(1, value.length() - 1).trim();
                 }
                 return value.isEmpty() ? null : value;
             }
         }
         return null;
+    }
+
+    private static String stripInlineCommentQuoteAware(String raw) {
+        boolean inSingle = false;
+        boolean inDouble = false;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '\\' && inDouble && i + 1 < raw.length()) {
+                i++;
+                continue;
+            }
+            if (c == '\'' && !inDouble) {
+                if (inSingle && i + 1 < raw.length() && raw.charAt(i + 1) == '\'') {
+                    i++;
+                    continue;
+                }
+                inSingle = !inSingle;
+            } else if (c == '"' && !inSingle) {
+                inDouble = !inDouble;
+            } else if (c == '#' && !inSingle && !inDouble
+                    && (i == 0 || Character.isWhitespace(raw.charAt(i - 1)))) {
+                return raw.substring(0, i);
+            }
+        }
+        return raw;
     }
 
     private static List<PolicyIssue> combineWithOwnerWarnings(ProjectPolicy policy) {

@@ -52,7 +52,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private final List<String> installedReasoners;
     private final String selectedReasoner;
     private final Runnable onSaved;
-    private final Runnable onSyncPreferences;
+    private final Consumer<Runnable> onSyncPreferences;
     private final Runnable onClose;
     private final Executor workerExecutor;
     private final Consumer<Runnable> edtDispatcher;
@@ -82,13 +82,17 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private final JTextArea yamlArea = new JTextArea(16, 68);
     private final UndoManager undoManager = new UndoManager();
     private final JTextArea issuesArea = new JTextArea(6, 68);
+    private final JButton applySettingsButton = new JButton("Apply Settings to YAML");
+    private final JTabbedPane tabs = new JTabbedPane();
 
     private String sourceHash = "";
     private boolean fileExists = false;
     private boolean dirty = false;
+    private boolean settingsDirty = false;
     private boolean draftValid = false;
     private boolean busy = false;
     private boolean suppressEvents = false;
+    private long opGeneration = 0L;
     private List<PolicyIssue> currentIssues = List.of();
     private ProjectPolicy currentPolicy = ProjectPolicy.notFound();
 
@@ -99,7 +103,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
             List<String> installedReasoners,
             String selectedReasoner,
             Runnable onSaved,
-            Runnable onSyncPreferences,
+            Consumer<Runnable> onSyncPreferences,
             Runnable onClose) {
         this(policyPath, activeDocument, activeOntologyIri, installedReasoners, selectedReasoner,
                 onSaved, onSyncPreferences, onClose,
@@ -113,7 +117,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
             List<String> installedReasoners,
             String selectedReasoner,
             Runnable onSaved,
-            Runnable onSyncPreferences,
+            Consumer<Runnable> onSyncPreferences,
             Runnable onClose,
             Executor workerExecutor,
             Consumer<Runnable> edtDispatcher) {
@@ -175,8 +179,8 @@ final class ProjectPolicyEditorPanel extends JPanel {
         validateButton.addActionListener(e -> validateCurrentDraft());
         syncButton.setVisible(onSyncPreferences != null);
         syncButton.addActionListener(e -> {
-            if (onSyncPreferences != null) {
-                onSyncPreferences.run();
+            if (onSyncPreferences != null && !busy) {
+                onSyncPreferences.accept(this::loadFromDisk);
             }
         });
         reloadButton.addActionListener(e -> loadFromDisk());
@@ -212,9 +216,19 @@ final class ProjectPolicyEditorPanel extends JPanel {
         });
         yamlArea.getAccessibleContext().setAccessibleName("Project policy YAML source");
 
-        JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Settings", new JScrollPane(settingsPanel));
         tabs.addTab("YAML Source", new JScrollPane(yamlArea));
+        tabs.addChangeListener(e -> {
+            if (suppressEvents || busy) {
+                return;
+            }
+            if (tabs.getSelectedIndex() == 1 && settingsDirty) {
+                applyStructuredControlsToYaml();
+            } else if (tabs.getSelectedIndex() == 0 && dirty && !settingsDirty
+                    && !yamlArea.getText().isBlank()) {
+                validateCurrentDraft();
+            }
+        });
         add(tabs, BorderLayout.CENTER);
 
         issuesArea.setEditable(false);
@@ -264,13 +278,26 @@ final class ProjectPolicyEditorPanel extends JPanel {
         addFieldRow(panel, g, row++, "Reasoner:", reasonerField);
         addFieldRow(panel, g, row++, "OWL Profile:", owlProfileCombo);
 
-        JButton applySettings = new JButton("Apply Settings to YAML");
-        applySettings.addActionListener(e -> applyStructuredControlsToYaml());
+        applySettingsButton.addActionListener(e -> applyStructuredControlsToYaml());
         g.gridx = 1;
         g.gridy = row;
         g.weightx = 0;
         g.fill = GridBagConstraints.NONE;
-        panel.add(applySettings, g);
+        panel.add(applySettingsButton, g);
+
+        DocumentListener settingsTextListener = new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { onSettingsEdited(); }
+            @Override public void removeUpdate(DocumentEvent e) { onSettingsEdited(); }
+            @Override public void changedUpdate(DocumentEvent e) { onSettingsEdited(); }
+        };
+        projectIdField.getDocument().addDocumentListener(settingsTextListener);
+        allowedHostsField.getDocument().addDocumentListener(settingsTextListener);
+        reasonerField.getDocument().addDocumentListener(settingsTextListener);
+        allowExternalCheck.addActionListener(e -> onSettingsEdited());
+        networkDefaultCombo.addActionListener(e -> onSettingsEdited());
+        importsModeCombo.addActionListener(e -> onSettingsEdited());
+        importsNetworkCombo.addActionListener(e -> onSettingsEdited());
+        owlProfileCombo.addActionListener(e -> onSettingsEdited());
 
         return panel;
     }
@@ -291,6 +318,17 @@ final class ProjectPolicyEditorPanel extends JPanel {
             return;
         }
         dirty = true;
+        settingsDirty = false;
+        draftValid = false;
+        updateButtons();
+    }
+
+    private void onSettingsEdited() {
+        if (suppressEvents) {
+            return;
+        }
+        settingsDirty = true;
+        dirty = true;
         draftValid = false;
         updateButtons();
     }
@@ -301,14 +339,26 @@ final class ProjectPolicyEditorPanel extends JPanel {
             updateButtons();
             return;
         }
+        if (busy) {
+            return;
+        }
+        long gen = ++opGeneration;
         setBusy(true, "Loading…");
         workerExecutor.execute(() -> {
             try {
                 LoadedPolicy loaded = ProjectPolicyEditorService.load(
                         policyPath, activeDocument, activeOntologyIri, installedReasoners);
-                edtDispatcher.accept(() -> applyLoaded(loaded));
+                edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
+                    applyLoaded(loaded);
+                });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
                     setBusy(false, "Load error: " + ex.getMessage());
                 });
             }
@@ -320,6 +370,10 @@ final class ProjectPolicyEditorPanel extends JPanel {
             statusLabel.setText("Save the active ontology with an ontology IRI before creating a starter.");
             return;
         }
+        if (busy) {
+            return;
+        }
+        long gen = ++opGeneration;
         setBusy(true, "Generating starter…");
         workerExecutor.execute(() -> {
             try {
@@ -327,6 +381,9 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         policyPath, activeDocument, activeOntologyIri,
                         installedReasoners, selectedReasoner, profile, null, 3);
                 edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
                     suppressEvents = true;
                     try {
                         yamlArea.setText(preview.yaml());
@@ -339,27 +396,51 @@ final class ProjectPolicyEditorPanel extends JPanel {
                     currentIssues = preview.issues();
                     draftValid = preview.valid();
                     dirty = true;
+                    settingsDirty = false;
                     syncControlsFromPolicy(currentPolicy);
                     renderIssues();
                     setBusy(false, PolicyStatusTexts.statusLine(currentPolicy, currentIssues));
                 });
             } catch (Exception ex) {
-                edtDispatcher.accept(() -> setBusy(false, "Starter error: " + ex.getMessage()));
+                edtDispatcher.accept(() -> {
+                    if (gen == opGeneration) {
+                        setBusy(false, "Starter error: " + ex.getMessage());
+                    }
+                });
             }
         });
     }
 
     void validateCurrentDraft() {
-        if (policyPath == null) {
+        if (policyPath == null || busy) {
             return;
         }
+        long gen = ++opGeneration;
         String draft = yamlArea.getText();
+        boolean applySettings = settingsDirty;
+        Map<String, Object> patch = applySettings ? buildPatchFromControls() : null;
         setBusy(true, "Validating…");
         workerExecutor.execute(() -> {
             try {
+                String effectiveYaml = applySettings
+                        ? ProjectPolicyEditorService.applyStructuredPatch(draft, patch)
+                        : draft;
                 ValidationReport report = ProjectPolicyEditorService.validateDraft(
-                        policyPath, draft, activeDocument, activeOntologyIri, installedReasoners);
+                        policyPath, effectiveYaml, activeDocument, activeOntologyIri, installedReasoners);
                 edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
+                    if (applySettings) {
+                        suppressEvents = true;
+                        try {
+                            yamlArea.setText(effectiveYaml);
+                        } finally {
+                            suppressEvents = false;
+                        }
+                        settingsDirty = false;
+                        dirty = true;
+                    }
                     currentPolicy = report.policy();
                     currentIssues = report.issues();
                     draftValid = report.valid();
@@ -369,6 +450,9 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
                     draftValid = false;
                     setBusy(false, "Validation error: " + ex.getMessage());
                 });
@@ -377,9 +461,10 @@ final class ProjectPolicyEditorPanel extends JPanel {
     }
 
     void applyStructuredControlsToYaml() {
-        if (policyPath == null) {
+        if (policyPath == null || busy) {
             return;
         }
+        long gen = ++opGeneration;
         String currentYaml = yamlArea.getText();
         Map<String, Object> patch = buildPatchFromControls();
         setBusy(true, "Applying settings…");
@@ -389,6 +474,9 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 ValidationReport report = ProjectPolicyEditorService.validateDraft(
                         policyPath, patched, activeDocument, activeOntologyIri, installedReasoners);
                 edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
                     suppressEvents = true;
                     try {
                         yamlArea.setText(patched);
@@ -396,6 +484,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         suppressEvents = false;
                     }
                     dirty = true;
+                    settingsDirty = false;
                     currentPolicy = report.policy();
                     currentIssues = report.issues();
                     draftValid = report.valid();
@@ -404,6 +493,9 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
                     draftValid = false;
                     setBusy(false, "Patch error: " + ex.getMessage());
                 });
@@ -412,18 +504,36 @@ final class ProjectPolicyEditorPanel extends JPanel {
     }
 
     void saveToDisk() {
-        if (policyPath == null) {
+        if (policyPath == null || busy) {
             return;
         }
+        long gen = ++opGeneration;
         String draft = yamlArea.getText();
+        boolean applySettings = settingsDirty;
+        Map<String, Object> patch = applySettings ? buildPatchFromControls() : null;
         String expectedHash = sourceHash;
         setBusy(true, "Saving…");
         workerExecutor.execute(() -> {
             try {
+                String effectiveYaml = applySettings
+                        ? ProjectPolicyEditorService.applyStructuredPatch(draft, patch)
+                        : draft;
                 SaveResult result = ProjectPolicyEditorService.save(
-                        policyPath, draft, expectedHash, !fileExists,
+                        policyPath, effectiveYaml, expectedHash, !fileExists,
                         activeDocument, activeOntologyIri, installedReasoners);
                 edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
+                    if (applySettings) {
+                        suppressEvents = true;
+                        try {
+                            yamlArea.setText(effectiveYaml);
+                        } finally {
+                            suppressEvents = false;
+                        }
+                        settingsDirty = false;
+                    }
                     if (result.conflict()) {
                         if (result.reloaded() != null) {
                             sourceHash = result.reloaded().sourceHash();
@@ -443,7 +553,11 @@ final class ProjectPolicyEditorPanel extends JPanel {
                     }
                 });
             } catch (Exception ex) {
-                edtDispatcher.accept(() -> setBusy(false, "Save error: " + ex.getMessage()));
+                edtDispatcher.accept(() -> {
+                    if (gen == opGeneration) {
+                        setBusy(false, "Save error: " + ex.getMessage());
+                    }
+                });
             }
         });
     }
@@ -459,6 +573,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         sourceHash = loaded.sourceHash();
         fileExists = loaded.exists();
         dirty = false;
+        settingsDirty = false;
         currentPolicy = loaded.policy();
         currentIssues = loaded.issues();
         draftValid = loaded.exists() && loaded.policy().valid();
@@ -472,50 +587,57 @@ final class ProjectPolicyEditorPanel extends JPanel {
     }
 
     private void syncControlsFromPolicy(ProjectPolicy policy) {
-        if (policy == null || !policy.loaded()) {
-            return;
-        }
-        Map<String, Object> eff = policy.effective();
-        if (eff == null || eff.isEmpty()) {
-            return;
-        }
-        Object id = eff.get("project_id");
-        if (id instanceof String s) {
-            projectIdField.setText(s);
-        }
-        Map<String, Object> fs = mapOf(eff.get("filesystem"));
-        allowExternalCheck.setSelected(Boolean.TRUE.equals(fs.get("allow_external_paths")));
-
-        Map<String, Object> net = mapOf(eff.get("network"));
-        Object netDef = net.get("default");
-        if (netDef instanceof String s) {
-            networkDefaultCombo.setSelectedItem(s);
-        }
-        Object hosts = net.get("allowed_hosts");
-        if (hosts instanceof List<?> list) {
-            List<String> strHosts = new ArrayList<>();
-            for (Object item : list) {
-                if (item != null) {
-                    strHosts.add(item.toString());
-                }
+        suppressEvents = true;
+        try {
+            if (policy == null || !policy.loaded()
+                    || policy.effective() == null || policy.effective().isEmpty()) {
+                projectIdField.setText("");
+                allowExternalCheck.setSelected(false);
+                networkDefaultCombo.setSelectedItem("deny");
+                allowedHostsField.setText("");
+                importsModeCombo.setSelectedItem("unlocked");
+                importsNetworkCombo.setSelectedItem("deny");
+                reasonerField.setText("");
+                owlProfileCombo.setSelectedItem("DL");
+                settingsDirty = false;
+                return;
             }
-            allowedHostsField.setText(String.join(", ", strHosts));
-        }
+            Map<String, Object> eff = policy.effective();
+            Object id = eff.get("project_id");
+            projectIdField.setText(id instanceof String s ? s : "");
 
-        Map<String, Object> imp = mapOf(eff.get("imports"));
-        if (imp.get("mode") instanceof String s) {
-            importsModeCombo.setSelectedItem(s);
-        }
-        if (imp.get("network") instanceof String s) {
-            importsNetworkCombo.setSelectedItem(s);
-        }
+            Map<String, Object> fs = mapOf(eff.get("filesystem"));
+            allowExternalCheck.setSelected(Boolean.TRUE.equals(fs.get("allow_external_paths")));
 
-        Map<String, Object> reas = mapOf(eff.get("reasoning"));
-        if (reas.get("reasoner") instanceof String s) {
-            reasonerField.setText(s);
-        }
-        if (reas.get("owl_profile") instanceof String s) {
-            owlProfileCombo.setSelectedItem(s);
+            Map<String, Object> net = mapOf(eff.get("network"));
+            Object netDef = net.get("default");
+            networkDefaultCombo.setSelectedItem(netDef instanceof String s ? s : "deny");
+            Object hosts = net.get("allowed_hosts");
+            if (hosts instanceof List<?> list) {
+                List<String> strHosts = new ArrayList<>();
+                for (Object item : list) {
+                    if (item != null) {
+                        strHosts.add(item.toString());
+                    }
+                }
+                allowedHostsField.setText(String.join(", ", strHosts));
+            } else {
+                allowedHostsField.setText("");
+            }
+
+            Map<String, Object> imp = mapOf(eff.get("imports"));
+            importsModeCombo.setSelectedItem(
+                    imp.get("mode") instanceof String s ? s : "unlocked");
+            importsNetworkCombo.setSelectedItem(
+                    imp.get("network") instanceof String s ? s : "deny");
+
+            Map<String, Object> reas = mapOf(eff.get("reasoning"));
+            reasonerField.setText(reas.get("reasoner") instanceof String s ? s : "");
+            owlProfileCombo.setSelectedItem(
+                    reas.get("owl_profile") instanceof String s ? s : "DL");
+            settingsDirty = false;
+        } finally {
+            suppressEvents = false;
         }
     }
 
@@ -548,9 +670,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
 
         Map<String, Object> reas = new LinkedHashMap<>();
         String r = reasonerField.getText().trim();
-        if (!r.isEmpty()) {
-            reas.put("reasoner", r);
-        }
+        reas.put("reasoner", r.isEmpty() ? null : r);
         reas.put("owl_profile", String.valueOf(owlProfileCombo.getSelectedItem()));
         patch.put("reasoning", reas);
         return patch;
@@ -590,11 +710,35 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private void updateButtons() {
         boolean hasPath = policyPath != null;
         boolean hasDoc = activeDocument != null && activeOntologyIri != null;
+        boolean editable = !busy && hasPath;
         starterGeneralButton.setEnabled(!busy && hasPath && hasDoc);
         starterOboButton.setEnabled(!busy && hasPath && hasDoc);
-        validateButton.setEnabled(!busy && hasPath && !yamlArea.getText().isBlank());
-        reloadButton.setEnabled(!busy && hasPath);
-        saveButton.setEnabled(!busy && hasPath && dirty && draftValid);
+        validateButton.setEnabled(editable && (!yamlArea.getText().isBlank() || settingsDirty));
+        syncButton.setEnabled(!busy);
+        reloadButton.setEnabled(editable);
+        applySettingsButton.setEnabled(editable);
+        saveButton.setEnabled(editable && dirty && (draftValid || settingsDirty));
+        yamlArea.setEditable(editable);
+        projectIdField.setEnabled(editable);
+        allowExternalCheck.setEnabled(editable);
+        networkDefaultCombo.setEnabled(editable);
+        allowedHostsField.setEnabled(editable);
+        importsModeCombo.setEnabled(editable);
+        importsNetworkCombo.setEnabled(editable);
+        reasonerField.setEnabled(editable);
+        owlProfileCombo.setEnabled(editable);
+    }
+
+    JButton applySettingsButton() {
+        return applySettingsButton;
+    }
+
+    JTabbedPane tabs() {
+        return tabs;
+    }
+
+    JTextField reasonerField() {
+        return reasonerField;
     }
 
     JButton saveButton() {

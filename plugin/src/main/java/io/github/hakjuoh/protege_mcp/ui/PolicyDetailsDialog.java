@@ -59,7 +59,7 @@ final class PolicyDetailsDialog {
             List<String> installedReasoners,
             String selectedReasoner,
             Runnable onSaved,
-            Runnable onSyncPreferences) {
+            java.util.function.Consumer<Runnable> onSyncPreferences) {
         Window window = owner == null ? null : SwingUtilities.getWindowAncestor(owner);
         JDialog dialog = new JDialog(window, "Project Policy Editor",
                 java.awt.Dialog.ModalityType.APPLICATION_MODAL);

@@ -1123,12 +1123,21 @@ public class ChatView extends AbstractOWLViewComponent {
     }
 
     private void onSyncPolicyClicked() {
+        onSyncPolicyClicked(null);
+    }
+
+    private void onSyncPolicyClicked(Runnable afterSync) {
         PolicyBadgeSnapshot snapshot = policySnapshot;
         if (!isCurrentPolicySnapshot(snapshot)) {
             requestPolicyRefresh();
             return;
         }
-        if (!snapshot.synchronizationRequired()) return;
+        if (!snapshot.synchronizationRequired()) {
+            JOptionPane.showMessageDialog(this,
+                    "Project policy is already synchronized with your MCP Preferences.",
+                    "Project Policy", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
         if (snapshot.policyAnchorDocument() == null) {
             JOptionPane.showMessageDialog(this,
                     "Save the active ontology to disk before creating a project policy.",
@@ -1155,7 +1164,7 @@ public class ChatView extends AbstractOWLViewComponent {
                         requestPolicyRefresh();
                         return;
                     }
-                    confirmPolicySync(snapshot, reasoners, owner, preview);
+                    confirmPolicySync(snapshot, reasoners, owner, preview, afterSync);
                 });
             } catch (IOException | IllegalArgumentException failure) {
                 SwingUtilities.invokeLater(() -> {
@@ -1170,7 +1179,8 @@ public class ChatView extends AbstractOWLViewComponent {
     }
 
     private void confirmPolicySync(PolicyBadgeSnapshot snapshot, List<String> reasoners,
-            ProviderOwnerConfig owner, ProjectPolicyRegistrySync.Preview preview) {
+            ProviderOwnerConfig owner, ProjectPolicyRegistrySync.Preview preview,
+            Runnable afterSync) {
         if (!isCurrentPolicySnapshot(snapshot)) {
             if (!disposed) setPolicySyncBusy(false, null);
             return;
@@ -1199,6 +1209,9 @@ public class ChatView extends AbstractOWLViewComponent {
                     if (disposed) return;
                     requestPolicyRefresh();
                     setPolicySyncBusy(false, null);
+                    if (afterSync != null) {
+                        afterSync.run();
+                    }
                     String action = result.created() ? "Created" : "Updated";
                     String note = result.omitted().isEmpty() ? ""
                             : "\n\nSkipped:\n • " + String.join("\n • ", result.omitted());
