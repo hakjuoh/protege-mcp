@@ -109,11 +109,12 @@ public class ChatView extends AbstractOWLViewComponent {
     private AssistantPromptBar promptBar;
     private JButton revokeGrantsButton;
     private volatile RecursiveProjectWatcher projectWatcher;
-    private Path watchedProjectRoot;
+    private volatile Path watchedProjectRoot;
     private volatile Path governingPolicyPath;
     private OWLModelManagerListener modelManagerListener;
     private ActiveOntologyEvents activeOntologyEvents;
     private ExecutorService policyLoader;
+    private ExecutorService ontologyOpener;
     private final AtomicLong policyRefreshGeneration = new AtomicLong();
     private final AtomicLong policySelectionEpoch = new AtomicLong();
     private final java.util.Set<Path> openingOntologyPaths =
@@ -147,6 +148,11 @@ public class ChatView extends AbstractOWLViewComponent {
         disposed = false;
         policyLoader = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "protege-policy-badge-loader");
+            thread.setDaemon(true);
+            return thread;
+        });
+        ontologyOpener = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "protege-project-ontology-opener");
             thread.setDaemon(true);
             return thread;
         });
@@ -190,7 +196,7 @@ public class ChatView extends AbstractOWLViewComponent {
         modelManagerListener = event -> {
             EventType type = event.getType();
             if (type == EventType.ACTIVE_ONTOLOGY_CHANGED) {
-                announceActiveOntologyChange();
+                SwingUtilities.invokeLater(this::announceActiveOntologyChange);
             }
             if (type == EventType.ACTIVE_ONTOLOGY_CHANGED
                     || type == EventType.ONTOLOGY_LOADED
@@ -827,7 +833,8 @@ public class ChatView extends AbstractOWLViewComponent {
     void openProjectFile(ProjectWorkspaceSnapshot.ProjectFile file) {
         if (file.kind() == ProjectWorkspaceSnapshot.FileKind.ONTOLOGY) {
             OWLModelManager mm = modelManager();
-            if (mm == null || policyLoader == null || policyLoader.isShutdown()) {
+            ExecutorService opener = ontologyOpener != null ? ontologyOpener : policyLoader;
+            if (mm == null || opener == null || opener.isShutdown()) {
                 return;
             }
             Path path = file.path().toAbsolutePath().normalize();
@@ -836,14 +843,19 @@ public class ChatView extends AbstractOWLViewComponent {
             }
             List<OntologyImportMapping> workspaceMappings =
                     OntologyDocumentLoader.workspaceImportMappings(mm);
+            List<String> installedReasoners = getInstalledReasoners(mm);
             PolicyBadgeSnapshot snapshot = policySnapshot;
-            ProjectPolicy currentPolicy = snapshot == null
-                    ? ProjectPolicy.notFound() : snapshot.policy();
-            policyLoader.execute(() -> {
+            ProjectPolicy snapshotPolicy = snapshot != null && isCurrentPolicySnapshot(snapshot)
+                    ? snapshot.policy() : null;
+            opener.execute(() -> {
+                boolean handedOffToEdt = false;
                 try {
+                    ProjectPolicy governing = snapshotPolicy != null
+                            ? snapshotPolicy
+                            : ProjectPolicyLoader.load(null, path, null, installedReasoners);
                     OntologyDocumentLoader.LoadedDocument loaded =
                             OntologyDocumentLoader.fetchLocalForUi(
-                                    path, workspaceMappings, currentPolicy);
+                                    path, workspaceMappings, governing);
                     SwingUtilities.invokeLater(() -> {
                         try {
                             if (disposed || modelManager() != mm) {
@@ -863,7 +875,8 @@ public class ChatView extends AbstractOWLViewComponent {
                             openingOntologyPaths.remove(path);
                         }
                     });
-                } catch (Exception failure) {
+                    handedOffToEdt = true;
+                } catch (Throwable failure) {
                     SwingUtilities.invokeLater(() -> {
                         try {
                             if (!disposed) {
@@ -873,6 +886,11 @@ public class ChatView extends AbstractOWLViewComponent {
                             openingOntologyPaths.remove(path);
                         }
                     });
+                    handedOffToEdt = true;
+                } finally {
+                    if (!handedOffToEdt) {
+                        openingOntologyPaths.remove(path);
+                    }
                 }
             });
             return;
@@ -939,7 +957,10 @@ public class ChatView extends AbstractOWLViewComponent {
 
     static boolean canOpenProjectFile(ProjectWorkspaceSnapshot.ProjectFile file) {
         if (file.kind() == ProjectWorkspaceSnapshot.FileKind.SYMLINK) return false;
-        if (file.kind() == ProjectWorkspaceSnapshot.FileKind.ONTOLOGY) return true;
+        if (file.kind() == ProjectWorkspaceSnapshot.FileKind.ONTOLOGY
+                || file.kind() == ProjectWorkspaceSnapshot.FileKind.POLICY) {
+            return true;
+        }
         return Desktop.isDesktopSupported()
                 && Desktop.getDesktop().isSupported(Desktop.Action.OPEN);
     }
@@ -1022,6 +1043,8 @@ public class ChatView extends AbstractOWLViewComponent {
         Path normalizedRoot = projectRoot.toAbsolutePath().normalize();
         if (candidate.startsWith(normalizedRoot)) {
             candidate = realRoot.resolve(normalizedRoot.relativize(candidate)).normalize();
+        } else if (candidate.startsWith(realRoot)) {
+            candidate = realRoot.resolve(realRoot.relativize(candidate)).normalize();
         } else {
             throw new IllegalArgumentException("The selected file is outside the project.");
         }
@@ -1481,8 +1504,15 @@ public class ChatView extends AbstractOWLViewComponent {
         watchedProjectRoot = normalized;
         if (normalized == null || policyLoader == null || policyLoader.isShutdown()) return;
         policyLoader.execute(() -> {
-            if (disposed || !java.util.Objects.equals(normalized, watchedProjectRoot)
-                    || !Files.isDirectory(normalized)) {
+            if (disposed || !java.util.Objects.equals(normalized, watchedProjectRoot)) {
+                return;
+            }
+            if (!Files.isDirectory(normalized)) {
+                SwingUtilities.invokeLater(() -> {
+                    if (java.util.Objects.equals(normalized, watchedProjectRoot)) {
+                        watchedProjectRoot = null;
+                    }
+                });
                 return;
             }
             try {
@@ -1838,6 +1868,10 @@ public class ChatView extends AbstractOWLViewComponent {
         if (policyLoader != null) {
             policyLoader.shutdownNow();
             policyLoader = null;
+        }
+        if (ontologyOpener != null) {
+            ontologyOpener.shutdownNow();
+            ontologyOpener = null;
         }
         if (modelManagerListener != null && getOWLModelManager() != null) {
             getOWLModelManager().removeListener(modelManagerListener);

@@ -598,7 +598,10 @@ final class ChatModelEditor {
         }
         String model = modelData.get(index);
         if (deleteConfirmer.test(model)) {
-            deleteModel(index);
+            int currentIndex = modelData.indexOf(model);
+            if (currentIndex >= 0) {
+                deleteModel(currentIndex);
+            }
         }
     }
 
