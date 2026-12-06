@@ -28,7 +28,7 @@ import io.github.hakjuoh.protege_mcp.template.OttrTemplateParser;
 import io.github.hakjuoh.protege_mcp.template.RobotTemplateParser;
 import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
-import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
+import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics;
 import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
 import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
@@ -674,19 +674,7 @@ public final class HeadlessToolService {
             ));
         }
 
-        List<Map<String, Object>> diagnostics = new ArrayList<>();
-        for (TemplateDiagnostic diag : compiled.diagnostics()) {
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("code", diag.code());
-            d.put("message", diag.message());
-            d.put("severity", diag.severity().name().toLowerCase(Locale.ROOT));
-            if (diag.rowNumber() > 0) d.put("row", diag.rowNumber());
-            if (diag.columnNumber() > 0) d.put("column", diag.columnNumber());
-            if (diag.header() != null) d.put("header", diag.header());
-            if (diag.directive() != null) d.put("directive", diag.directive());
-            if (diag.rawValue() != null) d.put("raw_value", diag.rawValue());
-            diagnostics.add(d);
-        }
+        TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("source", string(args, "source"));
@@ -698,7 +686,8 @@ public final class HeadlessToolService {
         result.put("columns", columns);
         result.put("entity_count", compiled.generatedEntityCount());
         result.put("prefix_map", compiled.effectivePrefixes());
-        result.put("diagnostics", diagnostics);
+        result.put("diagnostics", rendered.diagnostics());
+        result.put("diagnostics_truncated", rendered.truncated());
         return result;
     }
 
@@ -743,19 +732,7 @@ public final class HeadlessToolService {
             writtenArtifactPath = outputArg;
         }
 
-        List<Map<String, Object>> diagnostics = new ArrayList<>();
-        for (TemplateDiagnostic diag : compiled.diagnostics()) {
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("code", diag.code());
-            d.put("message", diag.message());
-            d.put("severity", diag.severity().name().toLowerCase(Locale.ROOT));
-            if (diag.rowNumber() > 0) d.put("row", diag.rowNumber());
-            if (diag.columnNumber() > 0) d.put("column", diag.columnNumber());
-            if (diag.header() != null) d.put("header", diag.header());
-            if (diag.directive() != null) d.put("directive", diag.directive());
-            if (diag.rawValue() != null) d.put("raw_value", diag.rawValue());
-            diagnostics.add(d);
-        }
+        TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("source", string(args, "source"));
@@ -771,7 +748,8 @@ public final class HeadlessToolService {
         if (writtenArtifactPath != null) {
             result.put("artifact_path", writtenArtifactPath);
         }
-        result.put("diagnostics", diagnostics);
+        result.put("diagnostics", rendered.diagnostics());
+        result.put("diagnostics_truncated", rendered.truncated());
         return result;
     }
 

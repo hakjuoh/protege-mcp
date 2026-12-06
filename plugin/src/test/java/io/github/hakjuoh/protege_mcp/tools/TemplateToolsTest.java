@@ -241,6 +241,28 @@ class TemplateToolsTest {
         assertEquals("keep-existing", Files.readString(out));
     }
 
+    @Test
+    void inspectAndCompileReportDiagnosticsTruncatedFlag(@TempDir Path project) throws Exception {
+        writePolicy(project);
+        ToolContext ctx = context(project);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 1_050; i++) {
+            sb.append("# prefix bad").append(i).append(" not-an-iri\n");
+        }
+        sb.append("ID\tLabel\nID\tLABEL\nex:T1\tTerm\n");
+        Files.writeString(project.resolve("many-diags.tsv"), sb.toString());
+
+        Map<String, Object> inspected = structured(call(ctx, "inspect_ontology_template",
+                Map.of("source", "many-diags.tsv")));
+        assertEquals(Boolean.TRUE, inspected.get("diagnostics_truncated"));
+        assertEquals(TemplateLimits.MAX_DIAGNOSTICS, ((List<?>) inspected.get("diagnostics")).size());
+
+        Map<String, Object> compiled = structured(call(ctx, "compile_ontology_template",
+                Map.of("source", "many-diags.tsv")));
+        assertEquals(Boolean.TRUE, compiled.get("diagnostics_truncated"));
+        assertEquals(TemplateLimits.MAX_DIAGNOSTICS, ((List<?>) compiled.get("diagnostics")).size());
+    }
+
     private static ToolContext context(Path project) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
