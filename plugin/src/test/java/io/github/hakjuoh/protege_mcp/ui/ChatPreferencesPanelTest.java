@@ -673,6 +673,10 @@ class ChatPreferencesPanelTest {
         ChatModelCatalog.save(preferences, "codex", List.of("first", "second"));
         Object editor = newEditor(preferences);
         Component component = (Component) invoke(editor, "component");
+        Method setConfirmer = editor.getClass().getDeclaredMethod(
+                "setDeleteConfirmer", java.util.function.Predicate.class);
+        setConfirmer.setAccessible(true);
+        setConfirmer.invoke(editor, (java.util.function.Predicate<String>) m -> true);
         JList<?> list = field(editor, "modelList", JList.class);
         JLabel label = labels(component).stream()
                 .filter(candidate -> candidate.getLabelFor() == list)
