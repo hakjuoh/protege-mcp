@@ -154,34 +154,7 @@ public class ChatView extends AbstractOWLViewComponent {
 
         projectExplorer = new ProjectExplorerPanel(OWLIcons.getIcon("ontology.png"),
                 ontology -> getOWLEditorKit().getWorkspace().getOWLIconProvider().getIcon(ontology),
-                new ProjectExplorerPanel.Listener() {
-                    @Override public void closeRequested() { setProjectExplorerVisible(false); }
-                    @Override public void activateOntology(OWLOntology ontology) {
-                        activateOntologyFromExplorer(ontology);
-                    }
-                    @Override public void saveOntologyIntoProject(OWLOntology ontology,
-                            Path projectRoot) {
-                        saveOntologyIntoProject(ontology, projectRoot);
-                    }
-                    @Override public void openFile(ProjectWorkspaceSnapshot.ProjectFile file) {
-                        openProjectFile(file);
-                    }
-                    @Override public void addToPolicy(ProjectWorkspaceSnapshot.ProjectFile file) {
-                        changePolicyMembership(file, true);
-                    }
-                    @Override public void removeFromPolicy(ProjectWorkspaceSnapshot.ProjectFile file) {
-                        changePolicyMembership(file, false);
-                    }
-                    @Override public boolean canOpenFile(
-                            ProjectWorkspaceSnapshot.ProjectFile file) {
-                        return canOpenProjectFile(file);
-                    }
-                    @Override public boolean canEditMembership() {
-                        PolicyBadgeSnapshot snapshot = policySnapshot;
-                        return !policySyncBusy && isCurrentPolicySnapshot(snapshot)
-                                && snapshot.policy().valid() && snapshot.policy().version() >= 3;
-                    }
-                });
+                buildProjectExplorerListener());
         workspaceSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, projectExplorer, assistant);
         workspaceSplit.setContinuousLayout(true);
         workspaceSplit.setResizeWeight(0.0);
@@ -801,8 +774,40 @@ public class ChatView extends AbstractOWLViewComponent {
                 && Desktop.getDesktop().isSupported(Desktop.Action.OPEN);
     }
 
-    private void saveOntologyIntoProject(OWLOntology ontology, Path projectRoot) {
-        if (ontology == null || projectRoot == null) return;
+    ProjectExplorerPanel.Listener buildProjectExplorerListener() {
+        return new ProjectExplorerPanel.Listener() {
+            @Override public void closeRequested() { setProjectExplorerVisible(false); }
+            @Override public void activateOntology(OWLOntology ontology) {
+                activateOntologyFromExplorer(ontology);
+            }
+            @Override public void saveOntologyIntoProject(OWLOntology ontology, Path projectRoot) {
+                saveExternalOntologyIntoProject(ontology, projectRoot);
+            }
+            @Override public void openFile(ProjectWorkspaceSnapshot.ProjectFile file) {
+                openProjectFile(file);
+            }
+            @Override public void addToPolicy(ProjectWorkspaceSnapshot.ProjectFile file) {
+                changePolicyMembership(file, true);
+            }
+            @Override public void removeFromPolicy(ProjectWorkspaceSnapshot.ProjectFile file) {
+                changePolicyMembership(file, false);
+            }
+            @Override public boolean canOpenFile(ProjectWorkspaceSnapshot.ProjectFile file) {
+                return canOpenProjectFile(file);
+            }
+            @Override public boolean canEditMembership() {
+                PolicyBadgeSnapshot snapshot = policySnapshot;
+                return !policySyncBusy && isCurrentPolicySnapshot(snapshot)
+                        && snapshot.policy().valid() && snapshot.policy().version() >= 3;
+            }
+        };
+    }
+
+    private void saveExternalOntologyIntoProject(OWLOntology ontology, Path projectRoot) {
+        if (ontology == null || projectRoot == null
+                || getOWLWorkspace() == null || getOWLModelManager() == null) {
+            return;
+        }
         JFileChooser chooser = new JFileChooser(projectRoot.toFile());
         chooser.setDialogTitle("Save ontology into project");
         chooser.setSelectedFile(projectRoot.resolve(suggestedOntologyFileName(ontology)).toFile());
