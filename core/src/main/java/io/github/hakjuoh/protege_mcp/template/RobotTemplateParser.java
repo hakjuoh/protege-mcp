@@ -36,8 +36,7 @@ public final class RobotTemplateParser {
     private static final int MAX_CELL_CHARS = 65_536;
     private static final int MAX_SPLIT_VALUES = 1_001;
     private static final Pattern SPLIT_PATTERN = Pattern.compile("SPLIT\\s*=\\s*(\\S+)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DATATYPE_PATTERN = Pattern.compile("\\^\\^(\\S+)");
-    private static final Pattern LANG_PATTERN = Pattern.compile("@([a-zA-Z0-9_-]+)");
+    private static final Pattern VALID_LANG_TAG = Pattern.compile("^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$");
 
     public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
         return parse(rawBytes, sourcePath, TemplateProfile.ROBOT_1_9);
@@ -295,15 +294,28 @@ public final class RobotTemplateParser {
         }
 
         // LABEL
-        if (upper.equals("LABEL") || upper.startsWith("LABEL@") || upper.startsWith("LABEL ") || upper.startsWith("LABEL\t")) {
+        if (upper.equals("LABEL") || upper.startsWith("LABEL@") || upper.startsWith("LABEL^")
+                || upper.startsWith("LABEL ") || upper.startsWith("LABEL\t")) {
             String rest = trimmed.length() > 5 ? trimmed.substring(5).trim() : "";
             String lang = null;
             String expr = "%";
-            Matcher langMatcher = LANG_PATTERN.matcher(rest);
-            if (langMatcher.find()) {
-                lang = langMatcher.group(1);
-                rest = rest.substring(0, langMatcher.start()) + rest.substring(langMatcher.end());
-                rest = rest.trim();
+            if (rest.startsWith("^^")) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_datatype_syntax",
+                        "LABEL directive does not accept a datatype modifier; use AT for typed annotations.",
+                        rowNum, colNum, header, raw, null));
+                return TemplateDirective.ignore(raw);
+            }
+            if (rest.startsWith("@")) {
+                int spaceIdx = indexOfWhitespace(rest);
+                String tag = spaceIdx < 0 ? rest.substring(1) : rest.substring(1, spaceIdx);
+                if (!isValidLanguageTag(tag)) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_language_syntax",
+                            "Invalid language tag '@" + tag + "' in LABEL directive.",
+                            rowNum, colNum, header, raw, null));
+                    return TemplateDirective.ignore(raw);
+                }
+                lang = tag;
+                rest = spaceIdx < 0 ? "" : rest.substring(spaceIdx).trim();
             }
             if (!rest.isEmpty()) {
                 expr = rest;
@@ -363,62 +375,99 @@ public final class RobotTemplateParser {
         // retained as a compatibility spelling used by older ROBOT templates.
         if (upper.equals("AT") || upper.startsWith("AT ") || upper.startsWith("AT\t")) {
             String rest = trimmed.length() > 2 ? trimmed.substring(2).trim() : "";
-            int dt = rest.indexOf("^^");
-            if (dt <= 0 || dt + 2 >= rest.length()) {
+            LeadingRef ref = splitLeadingReference(rest);
+            if (ref == null || ref.prop().isEmpty() || !ref.remainder().startsWith("^^")) {
                 diagnostics.add(TemplateDiagnostic.error("invalid_datatype_syntax",
                         "AT requires an annotation property and datatype separated by ^^.",
                         rowNum, colNum, header, raw, null));
                 return TemplateDirective.ignore(raw);
             }
-            return TemplateDirective.annotation(raw, rest.substring(0, dt).trim(),
-                    rest.substring(dt + 2).trim(), null, splitDelimiter);
+            String dtToken = ref.remainder().substring(2).trim();
+            if (dtToken.isEmpty() || indexOfWhitespace(dtToken) >= 0
+                    || dtToken.contains("^^") || dtToken.contains("@")) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_datatype_syntax",
+                        "Invalid datatype modifier in AT directive.",
+                        rowNum, colNum, header, raw, null));
+                return TemplateDirective.ignore(raw);
+            }
+            return TemplateDirective.annotation(raw, ref.prop(), dtToken, null, splitDelimiter);
         }
         if (upper.equals("AL") || upper.startsWith("AL ") || upper.startsWith("AL\t")) {
             String rest = trimmed.length() > 2 ? trimmed.substring(2).trim() : "";
-            int at = rest.lastIndexOf('@');
-            if (at <= 0 || at + 1 >= rest.length()) {
+            LeadingRef ref = splitLeadingReference(rest);
+            if (ref == null || ref.prop().isEmpty() || !ref.remainder().startsWith("@")) {
                 diagnostics.add(TemplateDiagnostic.error("invalid_language_syntax",
                         "AL requires an annotation property and language tag separated by @.",
                         rowNum, colNum, header, raw, null));
                 return TemplateDirective.ignore(raw);
             }
-            return TemplateDirective.annotation(raw, rest.substring(0, at).trim(), null,
-                    rest.substring(at + 1).trim(), splitDelimiter);
+            String tag = ref.remainder().substring(1).trim();
+            if (!isValidLanguageTag(tag)) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_language_syntax",
+                        "Invalid language tag '@" + tag + "' in AL directive.",
+                        rowNum, colNum, header, raw, null));
+                return TemplateDirective.ignore(raw);
+            }
+            return TemplateDirective.annotation(raw, ref.prop(), null, tag, splitDelimiter);
         }
         // A (Annotation assertion)
-        if (upper.equals("A") || upper.startsWith("A ") || upper.startsWith("A\t") || upper.startsWith("A@") || upper.startsWith("A^")) {
+        if (upper.equals("A") || upper.startsWith("A ") || upper.startsWith("A\t")
+                || upper.startsWith("A@") || upper.startsWith("A^")) {
             String rest = trimmed.length() > 1 ? trimmed.substring(1).trim() : "";
-            String datatype = null;
-            String lang = null;
-
-            Matcher dtMatcher = DATATYPE_PATTERN.matcher(rest);
-            if (dtMatcher.find()) {
-                datatype = dtMatcher.group(1);
-                rest = rest.substring(0, dtMatcher.start()) + rest.substring(dtMatcher.end());
-                rest = rest.trim();
-            }
-
-            Matcher langMatcher = LANG_PATTERN.matcher(rest);
-            if (langMatcher.find()) {
-                lang = langMatcher.group(1);
-                rest = rest.substring(0, langMatcher.start()) + rest.substring(langMatcher.end());
-                rest = rest.trim();
-            }
-
-            if (rest.isEmpty()) {
+            LeadingRef ref = splitLeadingReference(rest);
+            if (ref == null || ref.prop().isEmpty()) {
                 diagnostics.add(TemplateDiagnostic.error("invalid_directive_syntax",
                         "Annotation directive 'A' requires an annotation property reference, e.g. 'A rdfs:label'.",
                         rowNum, colNum, header, raw, null));
                 return TemplateDirective.ignore(raw);
             }
-            String prop = rest;
-            String expr = "%";
-            int spaceIdx = rest.indexOf(' ');
-            if (spaceIdx > 0) {
-                prop = rest.substring(0, spaceIdx).trim();
-                expr = rest.substring(spaceIdx + 1).trim();
-                if (expr.isEmpty()) expr = "%";
+            String prop = ref.prop();
+            String tail = ref.remainder();
+            String datatype = null;
+            String lang = null;
+            if (tail.startsWith("^^")) {
+                int spaceIdx = indexOfWhitespace(tail);
+                String dtToken = (spaceIdx < 0 ? tail.substring(2) : tail.substring(2, spaceIdx)).trim();
+                int atInDt = dtToken.indexOf('@');
+                if (atInDt >= 0) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_directive_syntax",
+                            "Annotation directive cannot specify both datatype and language tag.",
+                            rowNum, colNum, header, raw, null));
+                    return TemplateDirective.ignore(raw);
+                }
+                if (dtToken.isEmpty() || dtToken.contains("^^")) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_datatype_syntax",
+                            "Invalid datatype modifier in A directive.",
+                            rowNum, colNum, header, raw, null));
+                    return TemplateDirective.ignore(raw);
+                }
+                datatype = dtToken;
+                tail = spaceIdx < 0 ? "" : tail.substring(spaceIdx).trim();
+            } else if (tail.startsWith("@")) {
+                int spaceIdx = indexOfWhitespace(tail);
+                String tag = (spaceIdx < 0 ? tail.substring(1) : tail.substring(1, spaceIdx)).trim();
+                if (tag.contains("^^")) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_directive_syntax",
+                            "Annotation directive cannot specify both language tag and datatype.",
+                            rowNum, colNum, header, raw, null));
+                    return TemplateDirective.ignore(raw);
+                }
+                if (!isValidLanguageTag(tag)) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_language_syntax",
+                            "Invalid language tag '@" + tag + "' in A directive.",
+                            rowNum, colNum, header, raw, null));
+                    return TemplateDirective.ignore(raw);
+                }
+                lang = tag;
+                tail = spaceIdx < 0 ? "" : tail.substring(spaceIdx).trim();
             }
+            if ((datatype != null && tail.startsWith("@")) || (lang != null && tail.startsWith("^^"))) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_directive_syntax",
+                        "Annotation directive cannot specify both language tag and datatype.",
+                        rowNum, colNum, header, raw, null));
+                return TemplateDirective.ignore(raw);
+            }
+            String expr = tail.isEmpty() ? "%" : tail;
             return new TemplateDirective(DirectiveType.ANNOTATION_ASSERTION, raw, prop, expr, datatype, lang, splitDelimiter, false);
         }
 
@@ -445,20 +494,40 @@ public final class RobotTemplateParser {
         // PD (Data Property assertion / restriction)
         if (upper.equals("PD") || upper.startsWith("PD ") || upper.startsWith("PD\t")) {
             String rest = trimmed.length() > 2 ? trimmed.substring(2).trim() : "";
-            String datatype = null;
-            Matcher dtMatcher = DATATYPE_PATTERN.matcher(rest);
-            if (dtMatcher.find()) {
-                datatype = dtMatcher.group(1);
-                rest = rest.substring(0, dtMatcher.start()) + rest.substring(dtMatcher.end());
-                rest = rest.trim();
-            }
-            if (rest.isEmpty()) {
+            LeadingRef ref = splitLeadingReference(rest);
+            if (ref == null || ref.prop().isEmpty()) {
                 diagnostics.add(TemplateDiagnostic.error("invalid_directive_syntax",
                         "Data property directive 'PD' requires a property reference, e.g. 'PD ex:hasAge'.",
                         rowNum, colNum, header, raw, null));
                 return TemplateDirective.ignore(raw);
             }
-            return TemplateDirective.dataProperty(raw, rest, datatype, null, splitDelimiter);
+            String datatype = null;
+            String tail = ref.remainder();
+            if (tail.startsWith("@")) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_language_syntax",
+                        "Data property directive 'PD' does not accept a language tag.",
+                        rowNum, colNum, header, raw, null));
+                return TemplateDirective.ignore(raw);
+            }
+            if (tail.startsWith("^^")) {
+                String dtToken = tail.substring(2).trim();
+                if (dtToken.isEmpty() || indexOfWhitespace(dtToken) >= 0
+                        || dtToken.contains("^^") || dtToken.contains("@")) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_datatype_syntax",
+                            "Invalid datatype modifier in PD directive.",
+                            rowNum, colNum, header, raw, null));
+                    return TemplateDirective.ignore(raw);
+                }
+                datatype = dtToken;
+                tail = "";
+            }
+            if (!tail.isEmpty()) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_directive_syntax",
+                        "Unexpected trailing tokens '" + tail + "' in PD directive.",
+                        rowNum, colNum, header, raw, null));
+                return TemplateDirective.ignore(raw);
+            }
+            return TemplateDirective.dataProperty(raw, ref.prop(), datatype, null, splitDelimiter);
         }
 
         // SP (SubPropertyOf)
@@ -679,4 +748,45 @@ public final class RobotTemplateParser {
     }
 
     private record PhysicalRow(int lineNumber, String[] values) {}
+
+    private record LeadingRef(String prop, String remainder) {}
+
+    private static LeadingRef splitLeadingReference(String rest) {
+        if (rest == null || rest.isEmpty()) {
+            return null;
+        }
+        if (rest.startsWith("<")) {
+            int close = rest.indexOf('>');
+            if (close < 0) {
+                return null;
+            }
+            return new LeadingRef(rest.substring(0, close + 1), rest.substring(close + 1).trim());
+        }
+        int end = rest.length();
+        for (int i = 0; i < rest.length(); i++) {
+            char c = rest.charAt(i);
+            if (Character.isWhitespace(c) || c == '@') {
+                end = i;
+                break;
+            }
+            if (c == '^' && i + 1 < rest.length() && rest.charAt(i + 1) == '^') {
+                end = i;
+                break;
+            }
+        }
+        return new LeadingRef(rest.substring(0, end), rest.substring(end).trim());
+    }
+
+    private static int indexOfWhitespace(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isWhitespace(text.charAt(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isValidLanguageTag(String tag) {
+        return tag != null && VALID_LANG_TAG.matcher(tag).matches();
+    }
 }
