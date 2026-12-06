@@ -553,7 +553,7 @@ class ChatPreferencesPanelTest {
 
         Component unselected = list.getCellRenderer().getListCellRendererComponent(
                 list, "first", 0, false, false);
-        assertEquals(List.of("X"), buttonTexts(unselected));
+        assertEquals(List.of(), buttonTexts(unselected));
         assertEquals("Reasoning: none", labels(unselected).stream()
                 .filter(label -> label.getText().startsWith("Reasoning:"))
                 .findFirst().orElseThrow().getText());
@@ -636,8 +636,15 @@ class ChatPreferencesPanelTest {
         ChatModelCatalog.save(preferences, "codex", List.of("first", "second", "third"));
         Object editor = newEditor(preferences);
         invoke(editor, "component");
+        Method setConfirmer = editor.getClass().getDeclaredMethod(
+                "setDeleteConfirmer", java.util.function.Predicate.class);
+        setConfirmer.setAccessible(true);
+        setConfirmer.invoke(editor, (java.util.function.Predicate<String>) m -> true);
         JList<?> list = field(editor, "modelList", JList.class);
-        list.setSize(PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX, 78);
+        onEdt(() -> {
+            list.setSize(PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX, 78);
+            list.setSelectedIndex(1);
+        });
         Rectangle second = list.getCellBounds(1, 1);
         dispatchPress(list, second.x + second.width - 12, second.y + second.height / 2);
         assertEquals(List.of("first", "third"), models(editor));
@@ -756,6 +763,67 @@ class ChatPreferencesPanelTest {
 
         invoke(editor, "deleteModel", 0);
         assertEquals("Deleted renamed — click OK to save.", feedback(editor));
+    }
+
+    @Test
+    void clickingUnselectedRowRightEdgeDoesNotDeleteAndSelectedDeleteRequiresConfirmation()
+            throws Exception {
+        Preferences preferences = TestPreferences.cleared();
+        ChatModelCatalog.save(preferences, "codex", List.of("first", "second"));
+        Object editor = newEditor(preferences);
+        invoke(editor, "component");
+        @SuppressWarnings("unchecked")
+        JList<String> list = field(editor, "modelList", JList.class);
+        java.util.concurrent.atomic.AtomicInteger prompts = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean allow = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Method setConfirmer = editor.getClass().getDeclaredMethod(
+                "setDeleteConfirmer", java.util.function.Predicate.class);
+        setConfirmer.setAccessible(true);
+        setConfirmer.invoke(editor, (java.util.function.Predicate<String>) m -> {
+            prompts.incrementAndGet();
+            return allow.get();
+        });
+
+        onEdt(() -> {
+            list.setSize(320, 120);
+            list.doLayout();
+            list.clearSelection();
+            java.awt.Rectangle row1 = list.getCellBounds(1, 1);
+            int x = row1.x + row1.width - 8;
+            int y = row1.y + row1.height / 2;
+            list.dispatchEvent(new java.awt.event.MouseEvent(
+                    list, java.awt.event.MouseEvent.MOUSE_PRESSED,
+                    System.currentTimeMillis(), 0, x, y, 1, false,
+                    java.awt.event.MouseEvent.BUTTON1));
+            list.dispatchEvent(new java.awt.event.MouseEvent(
+                    list, java.awt.event.MouseEvent.MOUSE_CLICKED,
+                    System.currentTimeMillis(), 0, x, y, 1, false,
+                    java.awt.event.MouseEvent.BUTTON1));
+        });
+        assertEquals(0, prompts.get(), "clicking unselected row must not prompt or delete");
+        assertEquals(List.of("first", "second"), models(editor));
+
+        // Now row 1 is selected: clicking X prompts and respects Cancel vs OK.
+        onEdt(() -> {
+            list.setSelectedIndex(1);
+            java.awt.Rectangle row1 = list.getCellBounds(1, 1);
+            int x = row1.x + row1.width - 8;
+            int y = row1.y + row1.height / 2;
+            list.dispatchEvent(new java.awt.event.MouseEvent(
+                    list, java.awt.event.MouseEvent.MOUSE_PRESSED,
+                    System.currentTimeMillis(), 0, x, y, 1, false,
+                    java.awt.event.MouseEvent.BUTTON1));
+        });
+        assertEquals(1, prompts.get());
+        assertEquals(List.of("first", "second"), models(editor));
+
+        // DELETE key also prompts; when confirmed, model is deleted.
+        allow.set(true);
+        onEdt(() -> list.getActionMap().get("delete-model").actionPerformed(
+                new java.awt.event.ActionEvent(list,
+                        java.awt.event.ActionEvent.ACTION_PERFORMED, "delete-model")));
+        assertEquals(2, prompts.get());
+        assertEquals(List.of("first"), models(editor));
     }
 
     @Test
