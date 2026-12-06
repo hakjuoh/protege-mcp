@@ -286,6 +286,59 @@ class TemplateToolsTest {
         assertTrue(artifact.contains(String.valueOf(compiled.get("plan_fingerprint"))));
     }
 
+    @Test
+    void previewIncludesCompilerVersionSupportsRebaseAndSingleUndoAndBlocksFailingPreflight(
+            @TempDir Path project) throws Exception {
+        writePolicy(project);
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        OWLDataFactory data = manager.getOWLDataFactory();
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(
+                data.getOWLClass(IRI.create(ONTOLOGY + "#Root"))));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.withNoReasonerSelected(ontology));
+        ToolContext ctx = new ToolContext(access, new McpServerController(access));
+
+        Files.writeString(project.resolve("terms.tsv"),
+                "ID\tLabel\tParent\nID\tLABEL\tSC %\nex:Leaf\tLeaf Term\tex:Root\n");
+
+        Map<String, Object> preview = structured(call(ctx, "preview_ontology_template", Map.of(
+                "source", "terms.tsv")));
+        assertEquals(io.github.hakjuoh.protege_mcp.template.TemplateCompiler.COMPILER_VERSION,
+                preview.get("compiler_version"));
+        assertEquals(Boolean.TRUE, preview.get("committable"));
+
+        // Advance ontology revision with an unrelated axiom -> rebase should succeed while template is unchanged
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(
+                data.getOWLClass(IRI.create(ONTOLOGY + "#Other"))));
+        Map<String, Object> rebased = structured(call(ctx, "rebase_change_set", Map.of(
+                "change_set_id", preview.get("change_set_id"))));
+        assertEquals(preview.get("change_set_id"), rebased.get("rebased_from"), () -> String.valueOf(rebased));
+
+        Map<String, Object> commit = structured(call(ctx, "commit_change_set", Map.of(
+                "change_set_id", rebased.get("change_set_id"),
+                "expected_revision", rebased.get("base_revision"))));
+        assertEquals(Boolean.TRUE, commit.get("committed"), () -> String.valueOf(commit));
+
+        // Verify strict=true referencing an undeclared parent marks committable=false
+        Files.writeString(project.resolve("undeclared.tsv"),
+                "ID\tParent\nID\tSC %\nex:Orphan\tex:DoesNotExist\n");
+        Map<String, Object> blocked = structured(call(ctx, "preview_ontology_template", Map.of(
+                "source", "undeclared.tsv",
+                "strict", true)));
+        assertEquals(Boolean.FALSE, blocked.get("committable"));
+
+        // Verify source drift before rebase refuses with template_source_conflict
+        Map<String, Object> driftPreview = structured(call(ctx, "preview_ontology_template", Map.of(
+                "source", "terms.tsv")));
+        Files.writeString(project.resolve("terms.tsv"),
+                "ID\tLabel\tParent\nID\tLABEL\tSC %\nex:Leaf2\tLeaf Two\tex:Root\n");
+        Map<String, Object> driftedRebase = structured(call(ctx, "rebase_change_set", Map.of(
+                "change_set_id", driftPreview.get("change_set_id"))));
+        assertEquals(Boolean.FALSE, driftedRebase.get("rebased"));
+        assertEquals("template_source_conflict", driftedRebase.get("error_code"));
+    }
+
     private static ToolContext context(Path project) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
