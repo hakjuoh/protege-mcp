@@ -263,6 +263,29 @@ class TemplateToolsTest {
         assertEquals(TemplateLimits.MAX_DIAGNOSTICS, ((List<?>) compiled.get("diagnostics")).size());
     }
 
+    @Test
+    void compileArtifactExportIncludesPlanFingerprintAndBoundsInlineOperations(@TempDir Path project)
+            throws Exception {
+        writePolicy(project);
+        ToolContext ctx = context(project);
+        StringBuilder sb = new StringBuilder("ID\tLabel\nID\tLABEL\n");
+        for (int i = 0; i < 120; i++) {
+            sb.append("ex:Term").append(i).append("\tTerm ").append(i).append('\n');
+        }
+        Files.writeString(project.resolve("large.tsv"), sb.toString());
+
+        Map<String, Object> compiled = structured(call(ctx, "compile_ontology_template", Map.of(
+                "source", "large.tsv",
+                "dry_run", false,
+                "output", "plan.json")));
+        assertEquals(Boolean.TRUE, compiled.get("compiled"));
+        assertEquals(64, String.valueOf(compiled.get("plan_fingerprint")).length());
+        assertEquals(Boolean.TRUE, compiled.get("operations_truncated"));
+        assertEquals(200, ((List<?>) compiled.get("operations")).size());
+        String artifact = Files.readString(project.resolve("plan.json"));
+        assertTrue(artifact.contains(String.valueOf(compiled.get("plan_fingerprint"))));
+    }
+
     private static ToolContext context(Path project) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));

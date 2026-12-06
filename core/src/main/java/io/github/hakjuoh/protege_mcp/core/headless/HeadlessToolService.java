@@ -31,6 +31,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics;
 import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
+import io.github.hakjuoh.protege_mcp.template.TemplatePlanExport;
 import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
 import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
@@ -717,18 +718,14 @@ public final class HeadlessToolService {
 
         String outputArg = string(args, "output");
         boolean dryRun = bool(args, "dry_run", true);
+        boolean writeArtifact = !dryRun && outputArg != null && compiled.success();
+        TemplatePlanExport.Prepared exported = TemplatePlanExport.prepare(
+                string(args, "source"), doc.profile(), doc.templateDigest(), compiled, writeArtifact);
         String writtenArtifactPath = null;
 
-        if (!dryRun && outputArg != null && compiled.success()) {
+        if (writeArtifact) {
             Path outputResolved = confinedDestination(outputArg, root);
-            Map<String, Object> artifact = new LinkedHashMap<>();
-            artifact.put("source", string(args, "source"));
-            artifact.put("format", doc.profile().id());
-            artifact.put("template_digest", doc.templateDigest());
-            artifact.put("compiler_version", compiled.compilerVersion());
-            artifact.put("operations", compiled.operations());
-            byte[] artifactBytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(artifact);
-            TemplateArtifactWriter.write(root, outputResolved, artifactBytes);
+            TemplateArtifactWriter.write(root, outputResolved, exported.artifactBytes());
             writtenArtifactPath = outputArg;
         }
 
@@ -740,10 +737,12 @@ public final class HeadlessToolService {
         result.put("template_digest", doc.templateDigest());
         result.put("compiled", compiled.success());
         result.put("compiler_version", compiled.compilerVersion());
+        result.put("plan_fingerprint", exported.planFingerprint());
         result.put("row_count", compiled.rowCount());
         result.put("entity_count", compiled.generatedEntityCount());
         result.put("axiom_count", compiled.generatedAxiomCount());
-        result.put("operations", compiled.operations());
+        result.put("operations", exported.inlineOperations());
+        result.put("operations_truncated", exported.operationsTruncated());
         result.put("axiom_type_counts", compiled.axiomTypeCounts());
         if (writtenArtifactPath != null) {
             result.put("artifact_path", writtenArtifactPath);
