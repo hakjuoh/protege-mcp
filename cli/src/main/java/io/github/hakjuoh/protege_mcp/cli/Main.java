@@ -809,9 +809,8 @@ public final class Main {
         return candidate;
     }
 
-    private static String readTemplateContent(Path root, Path source) throws IOException {
-        return new String(SecureProjectFileReader.capture(root, source, MAX_TEMPLATE_BYTES).bytes(),
-                StandardCharsets.UTF_8);
+    private static byte[] readTemplateBytes(Path root, Path source) throws IOException {
+        return SecureProjectFileReader.capture(root, source, MAX_TEMPLATE_BYTES).bytes();
     }
 
     private static Path templateOutputPath(String configured, String projectArg) throws IOException {
@@ -868,12 +867,12 @@ public final class Main {
         String source = required(opts, "--source");
         Path projectRoot = templateProjectRoot(opts.values.get("--project"));
         Path sourcePath = templateSourcePath(source, opts.values.get("--project"));
-        String content = readTemplateContent(projectRoot, sourcePath);
+        byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
         String formatArg = opts.values.getOrDefault("--format", "auto");
         TemplateProfile profile = TemplateProfile.resolve(formatArg, source);
         TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                ? OttrTemplateParser.parse(content, source)
-                : RobotTemplateParser.parse(content, source);
+                ? OttrTemplateParser.parse(rawBytes, source)
+                : RobotTemplateParser.parse(rawBytes, source);
 
         Map<String, String> prefixMap = new LinkedHashMap<>();
         if (opts.values.containsKey("--project")) {
@@ -936,12 +935,12 @@ public final class Main {
         String source = required(opts, "--source");
         Path projectRoot = templateProjectRoot(opts.values.get("--project"));
         Path sourcePath = templateSourcePath(source, opts.values.get("--project"));
-        String content = readTemplateContent(projectRoot, sourcePath);
+        byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
         String formatArg = opts.values.getOrDefault("--format", "auto");
         TemplateProfile profile = TemplateProfile.resolve(formatArg, source);
         TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                ? OttrTemplateParser.parse(content, source)
-                : RobotTemplateParser.parse(content, source);
+                ? OttrTemplateParser.parse(rawBytes, source)
+                : RobotTemplateParser.parse(rawBytes, source);
 
         Map<String, String> prefixMap = new LinkedHashMap<>();
         if (opts.values.containsKey("--project")) {

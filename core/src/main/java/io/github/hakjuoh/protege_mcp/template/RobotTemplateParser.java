@@ -40,13 +40,31 @@ public final class RobotTemplateParser {
     private static final Pattern DATATYPE_PATTERN = Pattern.compile("\\^\\^(\\S+)");
     private static final Pattern LANG_PATTERN = Pattern.compile("@([a-zA-Z0-9_-]+)");
 
+    public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
+        return parse(rawBytes, sourcePath, TemplateProfile.ROBOT_1_9);
+    }
+
+    public static TemplateDocument parse(byte[] rawBytes, String sourcePath, TemplateProfile profile) {
+        TemplateSource.Decoded decoded = TemplateSource.decode(rawBytes);
+        if (!decoded.validUtf8()) {
+            return TemplateSource.invalidEncodingDocument(
+                    sourcePath, profile, decoded.rawDigest(), decoded.errorMessage());
+        }
+        return parseDecoded(decoded.text(), sourcePath, profile, decoded.rawDigest());
+    }
+
     public static TemplateDocument parse(String content, String sourcePath) {
         return parse(content, sourcePath, TemplateProfile.ROBOT_1_9);
     }
 
     public static TemplateDocument parse(String content, String sourcePath, TemplateProfile profile) {
         String safeContent = content == null ? "" : content;
-        String digest = computeSha256(safeContent);
+        String digest = TemplateSource.sha256Hex(safeContent.getBytes(StandardCharsets.UTF_8));
+        return parseDecoded(safeContent, sourcePath, profile, digest);
+    }
+
+    private static TemplateDocument parseDecoded(String safeContent, String sourcePath,
+            TemplateProfile profile, String digest) {
         List<TemplateDiagnostic> diagnostics = new ArrayList<>();
         Map<String, String> inlinePrefixes = new LinkedHashMap<>();
 
