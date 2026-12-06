@@ -72,9 +72,24 @@ class SecureProjectFileReaderTest {
             assertThrows(IOException.class,
                     () -> SecureProjectFileReader.capture(
                             project, parentLink.resolve("outside.owl"), 1024));
+            assertThrows(IOException.class,
+                    () -> SecureProjectFileReader.digest(
+                            project, targetLink, 1024));
         } finally {
             Files.deleteIfExists(outsideDirectory.resolve("outside.owl"));
             Files.deleteIfExists(outsideDirectory);
         }
+    }
+
+    @Test
+    void digestMatchesCaptureAndEnforcesMaximumBytes(@TempDir Path project) throws Exception {
+        Path file = project.resolve("template.tsv");
+        Files.writeString(file, "ID\tLabel\nID\tLABEL\nex:T1\tTerm\n");
+
+        SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(project, file, 1024);
+        String digest = SecureProjectFileReader.digest(project, file, 1024);
+
+        assertEquals(captured.sha256(), digest);
+        assertThrows(IOException.class, () -> SecureProjectFileReader.digest(project, file, 4));
     }
 }

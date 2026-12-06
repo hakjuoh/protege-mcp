@@ -31,6 +31,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
 import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
+import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
 import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
 import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -67,7 +68,7 @@ public final class TemplateTools {
 
         try {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                    root, sourcePath, 64L * 1024 * 1024);
+                    root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
             String formatArg = Tools.optString(args, "format");
             TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
             TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
@@ -125,7 +126,7 @@ public final class TemplateTools {
 
         try {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                    root, sourcePath, 64L * 1024 * 1024);
+                    root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
             String formatArg = Tools.optString(args, "format");
             TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
             TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
@@ -133,7 +134,12 @@ public final class TemplateTools {
                     : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
 
             Map<String, String> prefixMap = collectPrefixes(context, rules.policy());
-            int limit = Tools.optInt(args, "limit", 10_000);
+            int limit = Tools.optInt(args, "limit", TemplateLimits.MAX_OPERATIONS);
+            if (limit < 1 || limit > TemplateLimits.MAX_OPERATIONS) {
+                throw new ToolArgException("invalid_limit",
+                        "Parameter 'limit' must be between 1 and " + TemplateLimits.MAX_OPERATIONS + ".",
+                        false);
+            }
             TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
 
             String writtenArtifactPath = null;
@@ -190,7 +196,7 @@ public final class TemplateTools {
 
         try {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                    root, sourcePath, 64L * 1024 * 1024);
+                    root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
             String formatArg = Tools.optString(args, "format");
             TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
             TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
@@ -403,9 +409,8 @@ public final class TemplateTools {
             if (Files.isSymbolicLink(candidate)) {
                 return Map.of("source", source, "reason", "template source became a symbolic link");
             }
-            SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                    root, candidate, 64L * 1024 * 1024);
-            String currentDigest = captured.sha256().replaceFirst("^sha256:", "");
+            String currentDigest = SecureProjectFileReader.digest(
+                    root, candidate, TemplateLimits.MAX_SOURCE_BYTES).replaceFirst("^sha256:", "");
             if (!expected.equals(currentDigest)) {
                 return Map.of("source", source, "expected_template_digest", expected,
                         "current_template_digest", currentDigest);

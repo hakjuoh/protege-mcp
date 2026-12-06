@@ -8,6 +8,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,8 +33,6 @@ import org.apache.commons.csv.CSVRecord;
  */
 public final class RobotTemplateParser {
 
-    private static final int MAX_RECORDS = 100_000;
-    private static final int MAX_COLUMNS = 1_000;
     private static final int MAX_CELL_CHARS = 65_536;
     private static final int MAX_SPLIT_VALUES = 1_001;
     private static final Pattern SPLIT_PATTERN = Pattern.compile("SPLIT\\s*=\\s*(\\S+)", Pattern.CASE_INSENSITIVE);
@@ -66,12 +65,12 @@ public final class RobotTemplateParser {
     private static TemplateDocument parseDecoded(String rawContent, String sourcePath,
             TemplateProfile profile, String digest) {
         String safeContent = TemplateSource.stripLeadingBom(rawContent);
-        List<TemplateDiagnostic> diagnostics = new ArrayList<>();
+        List<TemplateDiagnostic> diagnostics = TemplateLimits.newBoundedDiagnostics();
         Map<String, String> inlinePrefixes = new LinkedHashMap<>();
 
         if (safeContent.trim().isEmpty()) {
             diagnostics.add(TemplateDiagnostic.error("empty_template", "Template content is empty.", 0, 0, null, null, null));
-            return new TemplateDocument(sourcePath, safeContent, digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
+            return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
         // First collect inline prefixes from comment lines
@@ -89,78 +88,86 @@ public final class RobotTemplateParser {
         }
 
         int[] lineStarts = TemplateSource.buildLineStarts(safeContent);
+        List<Integer> recordStartLines = recordStartLines(safeContent);
         CSVFormat csvFormat = detectFormat(safeContent, sourcePath);
-        List<CSVRecord> records = new ArrayList<>();
+        PhysicalRow headerRow = null;
+        PhysicalRow directiveRow = null;
+        List<PhysicalRow> dataRows = new ArrayList<>();
+        int recordCount = 0;
+        int totalCells = 0;
+        int dataColumnCount = 0;
+        BitSet nonBlankDataCols = new BitSet();
         try (CSVParser parser = CSVParser.parse(new StringReader(safeContent), csvFormat)) {
             for (CSVRecord record : parser) {
-                if (records.size() >= MAX_RECORDS) {
+                int line = recordCount < recordStartLines.size()
+                        ? recordStartLines.get(recordCount)
+                        : TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition());
+                if (recordCount >= TemplateLimits.MAX_RECORDS) {
                     diagnostics.add(TemplateDiagnostic.error("row_limit_exceeded",
-                            "Template exceeds the maximum of " + MAX_RECORDS + " records.",
-                            TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition()), 1, null, null, null));
+                            "Template exceeds the maximum of " + TemplateLimits.MAX_RECORDS + " records.",
+                            line, 1, null, null, null));
                     break;
                 }
-                if (record.size() > MAX_COLUMNS) {
+                if (record.size() > TemplateLimits.MAX_COLUMNS) {
                     diagnostics.add(TemplateDiagnostic.error("column_limit_exceeded",
-                            "Template exceeds the maximum of " + MAX_COLUMNS + " columns.",
-                            TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition()), 1, null, null, null));
+                            "Template exceeds the maximum of " + TemplateLimits.MAX_COLUMNS + " columns.",
+                            line, 1, null, null, null));
                     break;
                 }
-                records.add(record);
+                if (totalCells + record.size() > TemplateLimits.MAX_TOTAL_CELLS) {
+                    diagnostics.add(TemplateDiagnostic.error("cell_limit_exceeded",
+                            "Template exceeds the maximum of " + TemplateLimits.MAX_TOTAL_CELLS + " total cells.",
+                            line, 1, null, null, null));
+                    break;
+                }
+                totalCells += record.size();
+                String[] values = new String[record.size()];
+                for (int i = 0; i < record.size(); i++) {
+                    String val = record.get(i);
+                    values[i] = val;
+                    if (recordCount >= 2 && val != null && !val.trim().isEmpty()) {
+                        nonBlankDataCols.set(i);
+                    }
+                }
+                PhysicalRow row = new PhysicalRow(line, values);
+                if (recordCount == 0) {
+                    headerRow = row;
+                } else if (recordCount == 1) {
+                    directiveRow = row;
+                } else {
+                    dataColumnCount = Math.max(dataColumnCount, values.length);
+                    dataRows.add(row);
+                }
+                recordCount++;
             }
         } catch (IOException e) {
             diagnostics.add(TemplateDiagnostic.error("malformed_csv", "Failed to parse CSV/TSV: " + e.getMessage(), 1, 1, null, null, null));
-            return new TemplateDocument(sourcePath, safeContent, digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
+            return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
-        List<PhysicalRow> physicalRows = new ArrayList<>();
-        List<Integer> recordStartLines = recordStartLines(safeContent);
-        for (CSVRecord record : records) {
-            int recordIndex = (int) record.getRecordNumber() - 1;
-            int line = recordIndex >= 0 && recordIndex < recordStartLines.size()
-                    ? recordStartLines.get(recordIndex)
-                    : TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition());
-            physicalRows.add(new PhysicalRow(line, record));
-        }
-
-        if (physicalRows.isEmpty()) {
+        if (headerRow == null) {
             diagnostics.add(TemplateDiagnostic.error("no_content", "Template contains no header or data rows.", 0, 0, null, null, null));
-            return new TemplateDocument(sourcePath, safeContent, digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
+            return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
-        if (physicalRows.size() < 2) {
+        if (directiveRow == null) {
             diagnostics.add(TemplateDiagnostic.error("missing_directive_row",
                     "ROBOT template requires at least two header rows (Row 1: column names, Row 2: template directives). Found only 1 row.",
-                    physicalRows.get(0).lineNumber(), 1, null, null, null));
-            return new TemplateDocument(sourcePath, safeContent, digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
+                    headerRow.lineNumber(), 1, null, null, null));
+            return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
-        PhysicalRow headerRow = physicalRows.get(0);
-        PhysicalRow directiveRow = physicalRows.get(1);
-
-        CSVRecord headerRecord = headerRow.record();
-        CSVRecord directiveRecord = directiveRow.record();
-
-        int dataColumnCount = 0;
-        for (int r = 2; r < physicalRows.size(); r++) {
-            dataColumnCount = Math.max(dataColumnCount, physicalRows.get(r).record().size());
-        }
-        int columnCount = Math.max(Math.max(headerRecord.size(), directiveRecord.size()), dataColumnCount);
+        String[] headerValues = headerRow.values();
+        String[] directiveValues = directiveRow.values();
+        int columnCount = Math.max(Math.max(headerValues.length, directiveValues.length), dataColumnCount);
         List<TemplateColumn> columns = new ArrayList<>();
         boolean foundId = false;
         Map<String, Integer> headerPositions = new LinkedHashMap<>();
 
         for (int i = 0; i < columnCount; i++) {
-            String header = i < headerRecord.size() ? headerRecord.get(i).trim() : "";
-            String rawDirective = i < directiveRecord.size() ? directiveRecord.get(i).trim() : "";
-
-            boolean dataPresent = false;
-            for (int r = 2; r < physicalRows.size(); r++) {
-                CSVRecord dataRecord = physicalRows.get(r).record();
-                if (i < dataRecord.size() && !dataRecord.get(i).trim().isEmpty()) {
-                    dataPresent = true;
-                    break;
-                }
-            }
+            String header = i < headerValues.length ? headerValues[i].trim() : "";
+            String rawDirective = i < directiveValues.length ? directiveValues[i].trim() : "";
+            boolean dataPresent = nonBlankDataCols.get(i);
             if (header.isEmpty() && rawDirective.isEmpty() && !dataPresent) {
                 // Ignore an entirely empty trailing column.
                 continue;
@@ -208,25 +215,38 @@ public final class RobotTemplateParser {
 
         // Parse data rows (Rows 3..N)
         List<TemplateRow> rows = new ArrayList<>();
-        for (int r = 2; r < physicalRows.size(); r++) {
-            PhysicalRow pRow = physicalRows.get(r);
-            CSVRecord dRecord = pRow.record();
+        int totalSplitValues = 0;
+        boolean splitLimitExceeded = false;
+        for (PhysicalRow pRow : dataRows) {
+            String[] values = pRow.values();
             List<TemplateCell> cells = new ArrayList<>();
             boolean allBlank = true;
 
             for (int c = 0; c < columns.size(); c++) {
                 TemplateColumn col = columns.get(c);
                 int colIdx = col.index();
-                String rawValue = colIdx < dRecord.size() ? dRecord.get(colIdx) : "";
+                String rawValue = colIdx < values.length ? values[colIdx] : "";
                 if (rawValue != null && !rawValue.trim().isEmpty()) {
                     allBlank = false;
                 }
 
                 List<String> splitValues = splitCellValue(rawValue, col.directive().splitDelimiter());
+                totalSplitValues += splitValues.size();
+                if (totalSplitValues > TemplateLimits.MAX_TOTAL_SPLIT_VALUES) {
+                    diagnostics.add(TemplateDiagnostic.error("split_value_limit_exceeded",
+                            "Template exceeds the maximum of " + TemplateLimits.MAX_TOTAL_SPLIT_VALUES
+                                    + " total split values.",
+                            pRow.lineNumber(), c + 1, col.header(), col.rawDirective(), rawValue));
+                    splitLimitExceeded = true;
+                    break;
+                }
                 cells.add(new TemplateCell(pRow.lineNumber(), c + 1, rawValue, splitValues, col));
             }
+            if (splitLimitExceeded) {
+                break;
+            }
 
-            if (dRecord.size() > columnCount) {
+            if (values.length > columnCount) {
                 diagnostics.add(TemplateDiagnostic.error("data_column_mismatch",
                         "Data row has more cells than the two header rows.",
                         pRow.lineNumber(), columnCount + 1, null, null, null));
@@ -237,7 +257,7 @@ public final class RobotTemplateParser {
             }
         }
 
-        return new TemplateDocument(sourcePath, safeContent, digest, profile, columns, rows, inlinePrefixes, diagnostics, null);
+        return new TemplateDocument(sourcePath, "", digest, profile, columns, rows, inlinePrefixes, diagnostics, null);
     }
 
     private static TemplateDirective parseDirective(String raw, int colNum, int rowNum, String header, List<TemplateDiagnostic> diagnostics) {
@@ -658,5 +678,5 @@ public final class RobotTemplateParser {
         return lines;
     }
 
-    private record PhysicalRow(int lineNumber, CSVRecord record) {}
+    private record PhysicalRow(int lineNumber, String[] values) {}
 }

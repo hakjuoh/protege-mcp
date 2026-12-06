@@ -30,8 +30,6 @@ import org.apache.commons.csv.CSVRecord;
  */
 public final class OttrTemplateParser {
 
-    private static final int MAX_RECORDS = 100_000;
-    private static final int MAX_COLUMNS = 1_000;
     private static final int MAX_DEFINITIONS = 1_000;
     private static final int MAX_PARAMS_PER_DEF = 100;
     private static final int MAX_BODY_STATEMENTS = 1_000;
@@ -56,7 +54,7 @@ public final class OttrTemplateParser {
 
     private static TemplateDocument parseDecoded(String rawContent, String sourcePath, String digest) {
         String safeContent = TemplateSource.stripLeadingBom(rawContent);
-        List<TemplateDiagnostic> diagnostics = new ArrayList<>();
+        List<TemplateDiagnostic> diagnostics = TemplateLimits.newBoundedDiagnostics();
         Map<String, String> inlinePrefixes = new LinkedHashMap<>();
 
         if (safeContent.trim().isEmpty()) {
@@ -574,32 +572,49 @@ public final class OttrTemplateParser {
             Map<String, String> inlinePrefixes, List<TemplateDiagnostic> diagnostics) {
         int[] lineStarts = TemplateSource.buildLineStarts(content);
         CSVFormat csvFormat = detectFormat(content, sourcePath);
-        List<CSVRecord> records = new ArrayList<>();
+        List<TabularRow> nonComment = new ArrayList<>();
+        int totalCells = 0;
         try (CSVParser parser = CSVParser.parse(new StringReader(content), csvFormat)) {
             for (CSVRecord record : parser) {
-                if (records.size() >= MAX_RECORDS) {
+                int offset = (int) Math.max(0, Math.min(content.length(), record.getCharacterPosition()));
+                while (offset < content.length()
+                        && (content.charAt(offset) == '\r' || content.charAt(offset) == '\n')) {
+                    offset++;
+                }
+                int lineNumber = TemplateSource.lineNumberAt(lineStarts, offset);
+                if (nonComment.size() >= TemplateLimits.MAX_RECORDS) {
                     diagnostics.add(TemplateDiagnostic.error("row_limit_exceeded",
-                            "Template exceeds the maximum of " + MAX_RECORDS + " records.",
-                            TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition()), 1, null, null, null));
+                            "Template exceeds the maximum of " + TemplateLimits.MAX_RECORDS + " records.",
+                            lineNumber, 1, null, null, null));
                     break;
                 }
-                if (record.size() > MAX_COLUMNS) {
+                if (record.size() > TemplateLimits.MAX_COLUMNS) {
                     diagnostics.add(TemplateDiagnostic.error("column_limit_exceeded",
-                            "Template exceeds the maximum of " + MAX_COLUMNS + " columns.",
-                            TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition()), 1, null, null, null));
+                            "Template exceeds the maximum of " + TemplateLimits.MAX_COLUMNS + " columns.",
+                            lineNumber, 1, null, null, null));
+                    break;
+                }
+                if (totalCells + record.size() > TemplateLimits.MAX_TOTAL_CELLS) {
+                    diagnostics.add(TemplateDiagnostic.error("cell_limit_exceeded",
+                            "Template exceeds the maximum of " + TemplateLimits.MAX_TOTAL_CELLS + " total cells.",
+                            lineNumber, 1, null, null, null));
                     break;
                 }
                 if (isBlankRecord(record)) {
                     continue;
                 }
-                records.add(record);
+                totalCells += record.size();
+                String[] values = new String[record.size()];
+                for (int i = 0; i < record.size(); i++) {
+                    values[i] = record.get(i);
+                }
+                nonComment.add(new TabularRow(lineNumber, values));
             }
         } catch (IOException e) {
             diagnostics.add(TemplateDiagnostic.error("malformed_csv", "Failed to parse tabular OTTR: " + e.getMessage(), 1, 1, null, null, null));
-            return new TemplateDocument(sourcePath, content, digest, TemplateProfile.OTTR_1_0, List.of(), List.of(), inlinePrefixes, diagnostics, null);
+            return new TemplateDocument(sourcePath, "", digest, TemplateProfile.OTTR_1_0, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
-        List<CSVRecord> nonComment = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new StringReader(content))) {
             String line;
             int lineNumber = 0;
@@ -613,22 +628,21 @@ public final class OttrTemplateParser {
             }
         } catch (IOException ignored) {
         }
-        nonComment.addAll(records);
 
         if (nonComment.size() < 2) {
             diagnostics.add(TemplateDiagnostic.error("missing_tabular_ottr_headers",
                     "Tabular OTTR requires at least 2 header rows (Row 1: Template IRI/name, Row 2: parameters).", 1, 1, null, null, null));
-            return new TemplateDocument(sourcePath, content, digest, TemplateProfile.OTTR_1_0, List.of(), List.of(), inlinePrefixes, diagnostics, null);
+            return new TemplateDocument(sourcePath, "", digest, TemplateProfile.OTTR_1_0, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
-        CSVRecord headerRecord = nonComment.get(0);
-        CSVRecord paramRecord = nonComment.get(1);
+        String[] headerValues = nonComment.get(0).values();
+        String[] paramValues = nonComment.get(1).values();
 
-        String templateName = headerRecord.get(0).trim();
+        String templateName = headerValues.length > 0 ? headerValues[0].trim() : "";
         List<TemplateColumn> columns = new ArrayList<>();
 
-        for (int i = 0; i < paramRecord.size(); i++) {
-            String paramName = paramRecord.get(i).trim();
+        for (int i = 0; i < paramValues.length; i++) {
+            String paramName = paramValues[i].trim();
             TemplateDirective directive;
             if (i == 0 && (paramName.equalsIgnoreCase("?iri") || paramName.equalsIgnoreCase("?id") || paramName.equalsIgnoreCase("?subject"))) {
                 directive = TemplateDirective.id("ID", "%");
@@ -640,29 +654,27 @@ public final class OttrTemplateParser {
 
         List<TemplateRow> rows = new ArrayList<>();
         for (int r = 2; r < nonComment.size(); r++) {
-            CSVRecord record = nonComment.get(r);
-            int offset = (int) Math.max(0, Math.min(content.length(), record.getCharacterPosition()));
-            while (offset < content.length()
-                    && (content.charAt(offset) == '\r' || content.charAt(offset) == '\n')) {
-                offset++;
-            }
-            int lineNumber = TemplateSource.lineNumberAt(lineStarts, offset);
-            if (record.size() > columns.size()) {
+            TabularRow row = nonComment.get(r);
+            String[] values = row.values();
+            int lineNumber = row.lineNumber();
+            if (values.length > columns.size()) {
                 diagnostics.add(TemplateDiagnostic.error("data_column_mismatch",
                         "Tabular OTTR data row has more arguments than the parameter row.",
                         lineNumber, columns.size() + 1, null, templateName, null));
             }
             List<TemplateCell> cells = new ArrayList<>();
             for (int c = 0; c < columns.size(); c++) {
-                String val = c < record.size() ? record.get(c) : "";
+                String val = c < values.length ? values[c] : "";
                 cells.add(new TemplateCell(lineNumber,
                         c + 1, val, List.of(val), columns.get(c)));
             }
             rows.add(new TemplateRow(lineNumber, cells));
         }
 
-        return new TemplateDocument(sourcePath, content, digest, TemplateProfile.OTTR_1_0, columns, rows, inlinePrefixes, diagnostics, templateName);
+        return new TemplateDocument(sourcePath, "", digest, TemplateProfile.OTTR_1_0, columns, rows, inlinePrefixes, diagnostics, templateName);
     }
+
+    private record TabularRow(int lineNumber, String[] values) {}
 
     private static List<String> parseArgumentList(String raw) {
         List<String> args = new ArrayList<>();
