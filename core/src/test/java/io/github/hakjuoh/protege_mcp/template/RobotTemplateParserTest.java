@@ -316,4 +316,36 @@ class RobotTemplateParserTest {
         assertTrue(diagDoc.hasErrors());
         assertEquals(TemplateLimits.MAX_DIAGNOSTICS, diagDoc.diagnostics().size());
     }
+
+    @Test
+    void parsesLangAndDatatypeModifiersStructurallyWithoutManglingIris() {
+        String valid = """
+                ID\tP1\tP2\tP3\tL1
+                ID\tA <http://user@example.org/prop>@en\tAT <http://example.org/num>^^xsd:integer\tPD ex:age^^xsd:int\tLABEL@en-US
+                ex:T1\thello\t42\t10\tTerm
+                """;
+        TemplateDocument validDoc = RobotTemplateParser.parse(valid, "templates/modifiers.tsv");
+        assertFalse(validDoc.hasErrors(), () -> validDoc.diagnostics().toString());
+        assertEquals("<http://user@example.org/prop>", validDoc.columns().get(1).directive().propertyRef());
+        assertEquals("en", validDoc.columns().get(1).directive().languageTag());
+        assertEquals("<http://example.org/num>", validDoc.columns().get(2).directive().propertyRef());
+        assertEquals("xsd:integer", validDoc.columns().get(2).directive().datatype());
+        assertEquals("xsd:int", validDoc.columns().get(3).directive().datatype());
+        assertEquals("en-US", validDoc.columns().get(4).directive().languageTag());
+
+        String both = "ID\tBad\nID\tA rdfs:comment@en^^xsd:string\nex:T1\tx\n";
+        assertTrue(RobotTemplateParser.parse(both, "templates/both.tsv").hasErrors());
+
+        String badLang = "ID\tBad\nID\tAL rdfs:comment@123!\nex:T1\tx\n";
+        TemplateDocument badLangDoc = RobotTemplateParser.parse(badLang, "templates/bad-lang.tsv");
+        assertTrue(badLangDoc.hasErrors());
+        assertTrue(badLangDoc.diagnostics().stream()
+                .anyMatch(d -> "invalid_language_syntax".equals(d.code())));
+
+        String labelDt = "ID\tBad\nID\tLABEL^^xsd:string\nex:T1\tx\n";
+        assertTrue(RobotTemplateParser.parse(labelDt, "templates/label-dt.tsv").hasErrors());
+
+        String pdLang = "ID\tBad\nID\tPD ex:age@en\nex:T1\tx\n";
+        assertTrue(RobotTemplateParser.parse(pdLang, "templates/pd-lang.tsv").hasErrors());
+    }
 }
