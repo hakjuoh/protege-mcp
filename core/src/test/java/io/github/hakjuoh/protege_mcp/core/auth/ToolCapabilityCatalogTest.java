@@ -12,7 +12,7 @@ class ToolCapabilityCatalogTest {
 
     @Test
     void completeCatalogUsesOnlyPublicCapabilitiesAndOneSharedImplicationRule() {
-        assertEquals(108, ToolCapabilityCatalog.names().size());
+        assertEquals(109, ToolCapabilityCatalog.names().size());
         for (String name : ToolCapabilityCatalog.names()) {
             Set<String> required = ToolCapabilityCatalog.required(name);
             assertFalse(required.isEmpty(), name);
@@ -55,6 +55,7 @@ class ToolCapabilityCatalogTest {
                         Capability.ONTOLOGY_ADMIN.value()),
                 ToolCapabilityCatalog.required("commit_materialization")).isEmpty());
         Set<String> jobRead = Set.of(Capability.ONTOLOGY_READ.value());
+        assertEquals(jobRead, ToolCapabilityCatalog.required("ask_user_choice"));
         Set<String> jobStart = Set.of(Capability.ONTOLOGY_READ.value(),
                 Capability.FILESYSTEM_PROJECT_READ.value());
         Set<String> jobExport = Set.of(Capability.ONTOLOGY_READ.value(),

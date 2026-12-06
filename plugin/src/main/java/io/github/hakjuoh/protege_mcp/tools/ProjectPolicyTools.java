@@ -94,7 +94,7 @@ public final class ProjectPolicyTools {
             version = number.intValue();
         }
         DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex);
-        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, "write a project policy template"
+        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "write a project policy template"
                 + (configuredPath == null ? "" : " to " + configuredPath));
         if (denied != null) {
             return denied;
@@ -214,7 +214,7 @@ public final class ProjectPolicyTools {
         boolean overwrite = Tools.optBool(arguments, "overwrite", true);
         String configuredPath = Tools.optString(arguments, "path");
         DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex);
-        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, "write project policy"
+        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "write project policy"
                 + (configuredPath == null ? "" : " to " + configuredPath));
         if (denied != null) {
             return denied;

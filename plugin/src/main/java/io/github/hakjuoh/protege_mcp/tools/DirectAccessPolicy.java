@@ -152,7 +152,8 @@ final class DirectAccessPolicy {
         // (get/validate_project_policy, run_project_qc, get_model_revision, preview_change_set)
         // must return their structured invalid-policy results. Every filesystem/network
         // authorization on the returned Rules re-checks validity and fails closed at use time.
-        return new Rules(state.policy(), principal, compatibility, authorizedPolicyPath);
+        return new Rules(state.policy(), principal, compatibility, authorizedPolicyPath,
+                false, NETWORK, InetAddress::getAllByName, ctx);
     }
 
     /**
@@ -207,7 +208,7 @@ final class DirectAccessPolicy {
         return canonical;
     }
 
-    private static AuthenticatedPrincipal principal(McpSyncServerExchange exchange) {
+    static AuthenticatedPrincipal principal(McpSyncServerExchange exchange) {
         if (exchange == null) {
             // Direct method-level tests predate transport contexts. Production MCP calls always have
             // a non-null exchange; an empty production context therefore does NOT inherit this profile.
@@ -253,6 +254,7 @@ final class DirectAccessPolicy {
         private final boolean requestNetworkDeny;
         private final String networkCapability;
         private final AddressResolver addressResolver;
+        private final ToolContext toolContext;
 
         Rules(ProjectPolicy policy, AuthenticatedPrincipal principal) {
             this(policy, principal, true);
@@ -279,13 +281,13 @@ final class DirectAccessPolicy {
                 boolean unrestrictedNoPolicyPaths, Path authorizedPolicyPath,
                 boolean requestNetworkDeny, String networkCapability) {
             this(policy, principal, unrestrictedNoPolicyPaths, authorizedPolicyPath,
-                    requestNetworkDeny, networkCapability, InetAddress::getAllByName);
+                    requestNetworkDeny, networkCapability, InetAddress::getAllByName, null);
         }
 
         private Rules(ProjectPolicy policy, AuthenticatedPrincipal principal,
                 boolean unrestrictedNoPolicyPaths, Path authorizedPolicyPath,
                 boolean requestNetworkDeny, String networkCapability,
-                AddressResolver addressResolver) {
+                AddressResolver addressResolver, ToolContext toolContext) {
             this.policy = policy;
             this.principal = principal;
             this.unrestrictedNoPolicyPaths = unrestrictedNoPolicyPaths;
@@ -293,18 +295,20 @@ final class DirectAccessPolicy {
             this.requestNetworkDeny = requestNetworkDeny;
             this.networkCapability = networkCapability;
             this.addressResolver = addressResolver == null ? InetAddress::getAllByName : addressResolver;
+            this.toolContext = toolContext;
         }
 
         /** Test seam: inject a deterministic DNS resolver for offline unit tests. */
         Rules withAddressResolver(AddressResolver resolver) {
             return new Rules(policy, principal, unrestrictedNoPolicyPaths, authorizedPolicyPath,
-                    requestNetworkDeny, networkCapability, resolver);
+                    requestNetworkDeny, networkCapability, resolver, toolContext);
         }
 
         /** Restrict this rule set to the read-only external-terminology egress authority. */
         Rules forExternalTermsNetwork() {
             return new Rules(policy, principal, unrestrictedNoPolicyPaths, authorizedPolicyPath,
-                    requestNetworkDeny, Capability.EXTERNAL_TERMS_READ.value(), addressResolver);
+                    requestNetworkDeny, Capability.EXTERNAL_TERMS_READ.value(),
+                    addressResolver, toolContext);
         }
 
         /**
@@ -317,7 +321,7 @@ final class DirectAccessPolicy {
                 return this;
             }
             return new Rules(policy, principal, unrestrictedNoPolicyPaths, authorizedPolicyPath,
-                    true, networkCapability, addressResolver);
+                    true, networkCapability, addressResolver, toolContext);
         }
 
         ProjectPolicy policy() {
@@ -409,6 +413,22 @@ final class DirectAccessPolicy {
             return networkRule(true);
         }
 
+        private boolean isPolicyPermittingNetwork(boolean importFetch) {
+            if (requestNetworkDeny) {
+                return false;
+            }
+            if (!policy.loaded()) {
+                return unrestrictedNoPolicyPaths && has(LOCAL_ADMIN);
+            }
+            if (!policy.valid()) {
+                return false;
+            }
+            String mode = importFetch
+                    ? string(object(policy.effective(), "imports"), "network")
+                    : string(object(policy.effective(), "network"), "default");
+            return "allow".equalsIgnoreCase(mode);
+        }
+
         /** Authorize one remote URI against the effective default/import mode and host allowlist. */
         void authorizeNetwork(URI uri, boolean importFetch) {
             requireValidPolicy();
@@ -417,51 +437,68 @@ final class DirectAccessPolicy {
                         + "direct-access policy.");
             }
             NetworkRule rule = networkRule(importFetch);
-            if (!rule.capabilityAllowed()) {
-                String operation = NETWORK.equals(networkCapability)
-                        ? "Network document access" : "External terminology network access";
-                throw new ToolArgException(operation + " requires capability "
-                        + networkCapability + ".");
-            }
-            if (!rule.allowed()) {
-                if (rule.denialSource() == DenialSource.REQUEST) {
-                    // The import-network contract's explicit error for the root document: the caller's own
-                    // request denies the fetch, never a silent partial load — and never a message
-                    // that tells the caller to loosen the reviewed policy.
-                    throw new ToolArgException("Network access is denied by the request argument "
-                            + "network=deny.");
-                }
-                if (rule.denialSource() == DenialSource.ALLOWED_HOSTS) {
-                    // A request deny composed over an allowlisted-allow policy: keep the released
-                    // per-host verdict for a host the allowlist would refuse anyway; a host inside
-                    // the allowlist is denied only by the caller's own request.
-                    String host = normalizedHost(uri);
-                    if (host == null || !rule.allowedHosts().contains(host)) {
-                        throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
-                                + "' is not present in network.allowed_hosts.");
-                    }
-                    throw new ToolArgException("Network access is denied by the request argument "
-                            + "network=deny.");
-                }
-                if (!policy.loaded()) {
-                    // No policy exists, so there is no network.default/imports.network to blame. The
-                    // no-policy fallback allows a remote document only for a local-admin principal with
-                    // the compatibility preference enabled; the denial can be either cause, so attribute
-                    // it to both requirements rather than asserting which one is missing.
-                    throw new ToolArgException("Network document access is disabled while no project "
-                            + "policy is loaded: it requires both the local-admin profile and the "
-                            + "'Allow unrestricted local-admin paths when no project policy is loaded' "
-                            + "compatibility preference (Protégé ▸ Preferences ▸ MCP). Load a project "
-                            + "policy that permits this host instead.");
-                }
-                throw new ToolArgException("Network access is denied by the effective project policy"
-                        + (importFetch ? " (imports.network=deny)." : " (network.default=deny)."));
-            }
             if (uri != null && uri.getRawUserInfo() != null) {
                 throw new ToolArgException(
                         "Network URIs containing embedded credentials (userinfo) are not permitted.");
             }
             String host = normalizedHost(uri);
+            if (!rule.allowed()) {
+                if (rule.denialSource() == DenialSource.CAPABILITY
+                        && isPolicyPermittingNetwork(importFetch)) {
+                    if (!rule.allowedHosts().isEmpty()
+                            && (host == null || !rule.allowedHosts().contains(host))) {
+                        throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
+                                + "' is not present in network.allowed_hosts.");
+                    }
+                    String operation = NETWORK.equals(networkCapability)
+                            ? "Network document access" : "External terminology network access";
+                    String message = operation + " requires capability " + networkCapability + ".";
+                    if (NETWORK.equals(networkCapability) && host != null) {
+                        requireInteractiveOrGranted(NETWORK, host, message);
+                    } else {
+                        throw new ToolArgException(message);
+                    }
+                } else {
+                    if (rule.denialSource() == DenialSource.CAPABILITY
+                            && !isPolicyPermittingNetwork(importFetch)) {
+                        String operation = NETWORK.equals(networkCapability)
+                                ? "Network document access" : "External terminology network access";
+                        throw new ToolArgException(operation + " requires capability "
+                                + networkCapability + ".");
+                    }
+                    if (rule.denialSource() == DenialSource.REQUEST) {
+                        // The import-network contract's explicit error for the root document: the caller's own
+                        // request denies the fetch, never a silent partial load — and never a message
+                        // that tells the caller to loosen the reviewed policy.
+                        throw new ToolArgException("Network access is denied by the request argument "
+                                + "network=deny.");
+                    }
+                    if (rule.denialSource() == DenialSource.ALLOWED_HOSTS) {
+                        // A request deny composed over an allowlisted-allow policy: keep the released
+                        // per-host verdict for a host the allowlist would refuse anyway; a host inside
+                        // the allowlist is denied only by the caller's own request.
+                        if (host == null || !rule.allowedHosts().contains(host)) {
+                            throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
+                                    + "' is not present in network.allowed_hosts.");
+                        }
+                        throw new ToolArgException("Network access is denied by the request argument "
+                                + "network=deny.");
+                    }
+                    if (!policy.loaded()) {
+                        // No policy exists, so there is no network.default/imports.network to blame. The
+                        // no-policy fallback allows a remote document only for a local-admin principal with
+                        // the compatibility preference enabled; the denial can be either cause, so attribute
+                        // it to both requirements rather than asserting which one is missing.
+                        throw new ToolArgException("Network document access is disabled while no project "
+                                + "policy is loaded: it requires both the local-admin profile and the "
+                                + "'Allow unrestricted local-admin paths when no project policy is loaded' "
+                                + "compatibility preference (Protégé ▸ Preferences ▸ MCP). Load a project "
+                                + "policy that permits this host instead.");
+                    }
+                    throw new ToolArgException("Network access is denied by the effective project policy"
+                            + (importFetch ? " (imports.network=deny)." : " (network.default=deny)."));
+                }
+            }
             if (!rule.allowedHosts().isEmpty()
                     && (host == null || !rule.allowedHosts().contains(host))) {
                 throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
@@ -609,8 +646,51 @@ final class DirectAccessPolicy {
                 throw new ToolArgException("Path is outside project_root and "
                         + "filesystem.allow_external_paths is false: " + canonical);
             }
-            require(EXTERNAL, "Outside-project paths require capability " + EXTERNAL + ".");
+            requireInteractiveOrGranted(EXTERNAL, canonical.toString(),
+                    "Outside-project paths require capability " + EXTERNAL + ".");
             return canonical;
+        }
+
+        private void requireInteractiveOrGranted(String capability, String target, String message) {
+            if (has(capability)) {
+                return;
+            }
+            if (toolContext != null && principal != null
+                    && AssistantGrantStore.isEscalatablyAllowedCapability(capability)) {
+                if (toolContext.assistantGrants()
+                        .consumeIfGranted(principal.clientId(), capability, target).isPresent()) {
+                    return;
+                }
+                InteractivePromptGateway gateway = toolContext.interactivePromptGateway();
+                if (gateway != null && gateway.handles(principal)) {
+                    InteractivePromptGateway.CapabilityDecision decision =
+                            gateway.confirmCapability(principal, capability, target, message);
+                    if (decision == InteractivePromptGateway.CapabilityDecision.ALLOW_ONCE) {
+                        AssistantGrantStore.GrantRecord grant = toolContext.assistantGrants()
+                                .recordGrant(principal.clientId(), principal.grantId(),
+                                        capability, target, AssistantGrantStore.Scope.ONCE);
+                        toolContext.assistantGrants()
+                                .consumeIfGranted(principal.clientId(), capability, target);
+                        toolContext.audit().recordAssistantGrant(
+                                "assistant.grant.approved", principal, capability, target,
+                                "once", grant.grantRef(), true);
+                        return;
+                    }
+                    if (decision == InteractivePromptGateway.CapabilityDecision.ALLOW_SESSION) {
+                        AssistantGrantStore.GrantRecord grant = toolContext.assistantGrants()
+                                .recordGrant(principal.clientId(), principal.grantId(),
+                                        capability, target, AssistantGrantStore.Scope.SESSION);
+                        toolContext.audit().recordAssistantGrant(
+                                "assistant.grant.approved", principal, capability, target,
+                                "session", grant.grantRef(), true);
+                        return;
+                    }
+                    toolContext.audit().recordAssistantGrant(
+                            "assistant.grant.denied", principal, capability, target,
+                            "denied", null, false);
+                }
+            }
+            throw new ToolArgException(message);
         }
 
         private void require(String capability, String message) {

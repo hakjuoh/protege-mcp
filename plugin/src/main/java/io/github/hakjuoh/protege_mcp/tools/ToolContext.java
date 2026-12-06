@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -53,6 +55,9 @@ public final class ToolContext {
             java.time.Clock.systemUTC());
     private final MaterializationArtifactStore materializationArtifacts =
             new MaterializationArtifactStore(java.time.Clock.systemUTC(), 32, 128L * 1024 * 1024);
+    private final AssistantGrantStore assistantGrants = new AssistantGrantStore();
+    private final Set<String> turnWriteAllowances = ConcurrentHashMap.newKeySet();
+    private volatile InteractivePromptGateway interactivePromptGateway;
     private final AtomicBoolean disposalStarted = new AtomicBoolean();
 
     public ToolContext(OntologyAccess access, McpServerController controller) {
@@ -166,16 +171,43 @@ public final class ToolContext {
         return materializationArtifacts;
     }
 
+    public AssistantGrantStore assistantGrants() {
+        return assistantGrants;
+    }
+
+    public InteractivePromptGateway interactivePromptGateway() {
+        return interactivePromptGateway;
+    }
+
+    public void setInteractivePromptGateway(InteractivePromptGateway gateway) {
+        this.interactivePromptGateway = gateway;
+    }
+
+    boolean isTurnWriteAllowed(String grantId) {
+        return grantId != null && turnWriteAllowances.contains(grantId);
+    }
+
+    void allowTurnWrites(String grantId) {
+        if (grantId != null && !grantId.isBlank()) {
+            turnWriteAllowances.add(grantId);
+        }
+    }
+
     public int revokeExternalClient(String clientId) {
         return externalProviders.revokeClient(clientId) + reuseProposals.revokeClient(clientId)
-                + jobs().revokeClient(JobDigests.digest(clientId));
+                + jobs().revokeClient(JobDigests.digest(clientId))
+                + assistantGrants.revokeForClient(clientId);
     }
 
     public int revokeExternalGrant(String clientId, String grantId) {
+        if (grantId != null) {
+            turnWriteAllowances.remove(grantId);
+        }
         return externalProviders.revokeGrant(clientId, grantId)
                 + reuseProposals.revokeGrant(clientId, grantId)
                 + jobs().revokeGrant(
-                        JobDigests.digest(clientId), JobDigests.digest(grantId));
+                        JobDigests.digest(clientId), JobDigests.digest(grantId))
+                + assistantGrants.revokeForTurn(clientId, grantId);
     }
 
     /**
@@ -219,6 +251,9 @@ public final class ToolContext {
             // Best effort during shutdown; proposals are memory-only and no longer reachable.
         }
         materializationArtifacts.clear();
+        assistantGrants.clear();
+        turnWriteAllowances.clear();
+        interactivePromptGateway = null;
         try {
             access.compute(mm -> {
                 sparqlCache.dispose();

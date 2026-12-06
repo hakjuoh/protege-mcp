@@ -111,7 +111,8 @@ public final class ToolCapabilityCatalog {
                 "execute_dl_query", "list_reasoners", "sparql_query", "sparql_schema",
                 "sparql_validate", "validate_ontology", "validate_governance",
                 "list_competency_questions", "run_competency_questions", "verify_ontology",
-                "shacl_validate", "run_qc_suite", "get_job", "cancel_job", "list_jobs");
+                "shacl_validate", "run_qc_suite", "get_job", "cancel_job", "list_jobs",
+                "ask_user_choice");
         declare(map, readProject, "get_model_revision", "verify_import_lock", "validate_catalog",
                 "get_project_policy", "validate_project_policy", "run_project_qc",
                 "list_mappings", "validate_mappings", "materialize_inferences", "start_job",

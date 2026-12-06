@@ -106,6 +106,8 @@ public class ChatView extends AbstractOWLViewComponent {
     private JPanel projectHeaderBar;
     private ProjectExplorerPanel projectExplorer;
     private JSplitPane workspaceSplit;
+    private AssistantPromptBar promptBar;
+    private JButton revokeGrantsButton;
     private volatile RecursiveProjectWatcher projectWatcher;
     private Path watchedProjectRoot;
     private volatile Path governingPolicyPath;
@@ -458,9 +460,43 @@ public class ChatView extends AbstractOWLViewComponent {
         inputPanel.add(inputScroll, BorderLayout.CENTER);
         inputPanel.add(controlRow, BorderLayout.SOUTH);
 
-        JPanel bar = new JPanel(new BorderLayout());
+        promptBar = new AssistantPromptBar(
+                p -> p != null && p.clientId() != null && p.clientId().startsWith("assistant-"),
+                () -> disposed,
+                this::updateRevokeGrantsButton);
+        revokeGrantsButton = new JButton("Revoke temporary grants");
+        revokeGrantsButton.setVisible(false);
+        revokeGrantsButton.setFocusable(false);
+        revokeGrantsButton.addActionListener(e -> {
+            McpServerController c = controller();
+            if (c != null && c.assistantGrants() != null) {
+                c.assistantGrants().clear();
+            }
+            updateRevokeGrantsButton();
+        });
+        JPanel grantBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
+        grantBar.setOpaque(false);
+        grantBar.add(revokeGrantsButton);
+        JPanel promptContainer = new JPanel(new BorderLayout(0, 4));
+        promptContainer.setOpaque(false);
+        promptContainer.add(promptBar, BorderLayout.CENTER);
+        promptContainer.add(grantBar, BorderLayout.SOUTH);
+
+        JPanel bar = new JPanel(new BorderLayout(0, 4));
+        bar.add(promptContainer, BorderLayout.NORTH);
         bar.add(inputPanel, BorderLayout.CENTER);
         return bar;
+    }
+
+    private void updateRevokeGrantsButton() {
+        if (revokeGrantsButton == null) {
+            return;
+        }
+        McpServerController c = controller();
+        io.github.hakjuoh.protege_mcp.tools.AssistantGrantStore grants =
+                c != null ? c.assistantGrants() : null;
+        boolean hasGrants = grants != null && !grants.listActiveGrants(null).isEmpty();
+        revokeGrantsButton.setVisible(hasGrants);
     }
 
     /** Connects attachment errors to this transcript; package-private for headless wiring tests. */
@@ -593,6 +629,14 @@ public class ChatView extends AbstractOWLViewComponent {
         if (turnController.isRunning()) {
             return;
         }
+        if (promptBar != null) {
+            promptBar.cancelAllPending();
+        }
+        McpServerController c = controller();
+        if (c != null && c.assistantGrants() != null) {
+            c.assistantGrants().clear();
+        }
+        updateRevokeGrantsButton();
         turnController.clearConversation();
         if (clearTranscript) {
             transcript.resetTranscript();
@@ -641,6 +685,9 @@ public class ChatView extends AbstractOWLViewComponent {
             return;
         }
 
+        if (promptBar != null) {
+            controller.setInteractivePromptGateway(promptBar);
+        }
         ChatAttachmentController.TurnAttachments preparedAttachments =
                 attachmentController.beginTurn(prompt);
         input.setText("");
@@ -664,6 +711,9 @@ public class ChatView extends AbstractOWLViewComponent {
     }
 
     private void stop() {
+        if (promptBar != null) {
+            promptBar.cancelAllPending();
+        }
         turnController.stop();
     }
 
@@ -706,6 +756,10 @@ public class ChatView extends AbstractOWLViewComponent {
         } else {
             mode = "  ·  writable";
         }
+        if (c != null && c.isRunning() && promptBar != null) {
+            c.setInteractivePromptGateway(promptBar);
+        }
+        updateRevokeGrantsButton();
         statusLabel.setText(server + mode);
         statusLabel.setToolTipText(
                 "MCP server status and edit mode · prompts/attachments go to your model "
@@ -1768,6 +1822,16 @@ public class ChatView extends AbstractOWLViewComponent {
         if (statusTimer != null) {
             statusTimer.stop();
             statusTimer = null;
+        }
+        if (promptBar != null) {
+            promptBar.cancelAllPending();
+        }
+        McpServerController c = controller();
+        if (c != null) {
+            c.setInteractivePromptGateway(null);
+            if (c.assistantGrants() != null) {
+                c.assistantGrants().clear();
+            }
         }
         if (turnController != null) {
             turnController.dispose();

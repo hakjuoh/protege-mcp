@@ -465,3 +465,7 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 #### `export_audit_log`
 - **When to Use:** Use when exporting the project's tamper-evident audit stream into a reviewable JSONL artifact for compliance or provenance.
 - **Related Tools:** `get_project_policy`, `prepare_release`.
+
+#### `ask_user_choice`
+- **When to Use:** Use in an interactive Ontology Assistant session when user disambiguation or a structured multi-option decision is needed before proceeding.
+- **Related Tools:** `preview_changes`, `preview_change_set`.

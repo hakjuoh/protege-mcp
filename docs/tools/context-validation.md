@@ -359,3 +359,27 @@ that reference scan to the corresponding imports closures.
 ```json
 { "change_set_id": "0b1c2d3e-…", "policy_path": ".protege-mcp/project.yaml", "limit": 100 }
 ```
+
+---
+
+## `ask_user_choice`
+
+Present a structured multi-option question to the user in the Ontology Assistant and return the selected option or cancellation. Available only during an active interactive Ontology Assistant session; non-interactive MCP clients receive a structured error.
+
+*Read-only.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `question` | string | yes | — | Clear question to present to the user. |
+| `options` | array | yes | — | 2 to 10 option objects (`{id, label, description?}`). |
+| `allow_custom` | boolean | no | false | Whether the user may enter a custom free-text response. |
+| `default_option` | string | no | — | Optional option `id` to highlight as default. |
+
+**Returns**
+
+- `answered`: boolean indicating whether the user selected an option (`true`) or cancelled/timed out (`false`).
+- `selected_id`, `selected_label`: selected option id and label (or `null` when not answered).
+- `custom_text`: optional custom text when `allow_custom` was used.
+- `reason`: optional status reason (`"cancelled"`, `"timeout"`, etc.) when `answered` is `false`.
