@@ -79,6 +79,7 @@ public final class TemplateToolSchemas {
                 properties.put("entity_count", integer(0, 1_000_000));
                 properties.put("prefix_map", stringMap(256));
                 properties.put("diagnostics", array(diagnosticSchema(), 1000));
+                properties.put("diagnostics_truncated", Map.of("type", "boolean"));
                 required.addAll(List.of("valid", "row_count", "column_count", "columns"));
             }
             case "compile_ontology_template" -> {
@@ -92,6 +93,7 @@ public final class TemplateToolSchemas {
                         "additionalProperties", integer(0, 1_000_000)));
                 properties.put("artifact_path", path("Written compiled plan artifact."));
                 properties.put("diagnostics", array(diagnosticSchema(), 1000));
+                properties.put("diagnostics_truncated", Map.of("type", "boolean"));
                 required.addAll(List.of("compiled", "compiler_version", "row_count", "entity_count", "axiom_count", "operations"));
             }
             case "preview_ontology_template" -> {
@@ -116,6 +118,7 @@ public final class TemplateToolSchemas {
                 properties.put("format", string(1, 64));
                 properties.put("template_digest", digest());
                 properties.put("diagnostics", array(diagnosticSchema(), 1000));
+                properties.put("diagnostics_truncated", Map.of("type", "boolean"));
                 required.addAll(List.of("change_set_id", "base_revision", "normalized_changes",
                         "include_impact", "summary", "committable_reasons", "expires_at",
                         "committable", "policy_loaded", "snapshot_consistent", "live_mutated"));

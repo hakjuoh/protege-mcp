@@ -31,6 +31,7 @@ import io.github.hakjuoh.protege_mcp.template.RobotTemplateParser;
 import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
+import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics;
 import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
 import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
@@ -89,7 +90,7 @@ public final class TemplateTools {
                 ));
             }
 
-            List<Map<String, Object>> diagnostics = renderDiagnostics(compiled.diagnostics());
+            TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("source", sourceArg);
@@ -101,7 +102,8 @@ public final class TemplateTools {
             result.put("columns", columns);
             result.put("entity_count", compiled.generatedEntityCount());
             result.put("prefix_map", compiled.effectivePrefixes());
-            result.put("diagnostics", diagnostics);
+            result.put("diagnostics", rendered.diagnostics());
+            result.put("diagnostics_truncated", rendered.truncated());
             return Tools.ok(result);
         } catch (IOException e) {
             throw new ToolArgException("template_io_error", "Failed to read template source: " + e.getMessage(), false);
@@ -143,7 +145,8 @@ public final class TemplateTools {
             }
             TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
 
-            List<Map<String, Object>> diagnostics = renderDiagnostics(compiled.diagnostics());
+            TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
+            List<Map<String, Object>> diagnostics = rendered.diagnostics();
 
             String writtenArtifactPath = null;
             if (!dryRun && outputArg != null && compiled.success()) {
@@ -167,6 +170,7 @@ public final class TemplateTools {
                     details.put("entity_count", compiled.generatedEntityCount());
                     details.put("axiom_count", compiled.generatedAxiomCount());
                     details.put("diagnostics", diagnostics);
+                    details.put("diagnostics_truncated", rendered.truncated());
                     details.put("artifact_path", outputArg);
                     throw new ToolArgException("output_exists",
                             "Compiled artifact destination already exists: " + outputArg,
@@ -190,6 +194,7 @@ public final class TemplateTools {
                 result.put("artifact_path", writtenArtifactPath);
             }
             result.put("diagnostics", diagnostics);
+            result.put("diagnostics_truncated", rendered.truncated());
             return Tools.ok(result);
         } catch (IOException e) {
             throw new ToolArgException("template_io_error", "Failed to compile template: " + e.getMessage(), false);
@@ -224,13 +229,15 @@ public final class TemplateTools {
             TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap,
                     ChangePlanner.MAX_OPERATIONS);
 
+            TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
             if (!compiled.success()) {
                 Map<String, Object> failure = new LinkedHashMap<>();
                 failure.put("source", sourceArg);
                 failure.put("format", doc.profile().id());
                 failure.put("template_digest", doc.templateDigest());
                 failure.put("compiled", false);
-                failure.put("diagnostics", renderDiagnostics(compiled.diagnostics()));
+                failure.put("diagnostics", rendered.diagnostics());
+                failure.put("diagnostics_truncated", rendered.truncated());
                 throw new ToolArgException("template_compilation_failed",
                         "Template compilation failed with diagnostic errors.", failure, false);
             }
@@ -250,7 +257,8 @@ public final class TemplateTools {
             extraResultFields.put("source", sourceArg);
             extraResultFields.put("format", doc.profile().id());
             extraResultFields.put("template_digest", doc.templateDigest());
-            extraResultFields.put("diagnostics", renderDiagnostics(compiled.diagnostics()));
+            extraResultFields.put("diagnostics", rendered.diagnostics());
+            extraResultFields.put("diagnostics_truncated", rendered.truncated());
 
             return ChangeSetTools.previewPrepared(
                     context,
@@ -370,23 +378,6 @@ public final class TemplateTools {
         } catch (IOException e) {
             throw new ToolArgException("io_error", "Failed to resolve destination path: " + e.getMessage(), false);
         }
-    }
-
-    private static List<Map<String, Object>> renderDiagnostics(List<TemplateDiagnostic> diagnostics) {
-        List<Map<String, Object>> rendered = new ArrayList<>();
-        for (TemplateDiagnostic diag : diagnostics) {
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("code", diag.code());
-            d.put("message", diag.message());
-            d.put("severity", diag.severity().name().toLowerCase(Locale.ROOT));
-            if (diag.rowNumber() > 0) d.put("row", diag.rowNumber());
-            if (diag.columnNumber() > 0) d.put("column", diag.columnNumber());
-            if (diag.header() != null) d.put("header", diag.header());
-            if (diag.directive() != null) d.put("directive", diag.directive());
-            if (diag.rawValue() != null) d.put("raw_value", diag.rawValue());
-            rendered.add(d);
-        }
-        return rendered;
     }
 
     /**
