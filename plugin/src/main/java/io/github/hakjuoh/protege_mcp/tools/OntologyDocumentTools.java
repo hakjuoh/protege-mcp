@@ -59,8 +59,9 @@ public final class OntologyDocumentTools {
                             DirectAccessPolicy.resolve(ctx, ex)
                                     .withRequestNetwork(Tools.optString(a, "network"));
                     DirectAccessPolicy.Source authorized = accessRules.authorizeSource(source);
-                    return doLoad(
+                    return OntologyDocumentLoader.doLoad(
                             ctx,
+                            ex,
                             authorized.value(),
                             timeoutMs,
                             keepActive,
@@ -93,7 +94,7 @@ public final class OntologyDocumentTools {
                                             + source
                                     : "merge ontology document " + source;
                     if (!preview) {
-                        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, summary);
+                        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, summary);
                         if (denied != null) {
                             return denied;
                         }
@@ -194,7 +195,7 @@ public final class OntologyDocumentTools {
                                             .toString();
                     boolean keepActive = Tools.optBool(a, "keep_active", false);
                     CallToolResult denied =
-                            WriteTools.checkWriteAllowed(ctx, "create new ontology " + ontologyIri);
+                            WriteTools.checkWriteAllowed(ctx, ex, "create new ontology " + ontologyIri);
                     if (denied != null) {
                         return denied;
                     }

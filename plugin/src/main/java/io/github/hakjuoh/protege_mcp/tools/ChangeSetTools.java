@@ -39,7 +39,7 @@ public final class ChangeSetTools {
         tools.tool("commit_change_set",
                 (ex, req) -> {
                     DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
-                    return commit(ctx, Tools.args(req));
+                    return commit(ctx, ex, Tools.args(req));
                 });
         tools.tool("discard_change_set",
                 (ex, req) -> {
@@ -624,6 +624,12 @@ public final class ChangeSetTools {
     static final long COMMIT_TIMEOUT_MS = 120_000L;
 
     static CallToolResult commit(ToolContext ctx, Map<String, Object> arguments) {
+        return commit(ctx, null, arguments);
+    }
+
+    static CallToolResult commit(ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            Map<String, Object> arguments) {
         String id = Tools.reqString(arguments, "change_set_id");
         ModelRevision expected = expectedRevision(arguments.get("expected_revision"));
         String confirmedPolicy = Tools.optString(arguments, "confirm_policy_digest");
@@ -649,9 +655,9 @@ public final class ChangeSetTools {
                 return outcome(id, false, "read_only", null);
             }
             if (ctx.controller().isConfirmWrites()) {
-                WriteConfirmer confirmer = ctx.confirmer();
-                if (confirmer == null || !confirmer.confirm("commit change set " + id + " ("
-                        + entry.changes.size() + " normalized change(s))")) {
+                if (!WriteAccessPolicy.confirmWrite(ctx, exchange,
+                        "commit change set " + id + " ("
+                                + entry.changes.size() + " normalized change(s))")) {
                     return outcome(id, false, "write_declined", null);
                 }
             }

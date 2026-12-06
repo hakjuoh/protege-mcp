@@ -1,9 +1,13 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
+
+import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
@@ -56,8 +60,11 @@ public final class ToolContext {
     private final MaterializationArtifactStore materializationArtifacts =
             new MaterializationArtifactStore(java.time.Clock.systemUTC(), 32, 128L * 1024 * 1024);
     private final AssistantGrantStore assistantGrants = new AssistantGrantStore();
-    private final Set<String> turnWriteAllowances = ConcurrentHashMap.newKeySet();
-    private volatile InteractivePromptGateway interactivePromptGateway;
+    private final ConcurrentHashMap<String, String> turnWriteAllowances = new ConcurrentHashMap<>();
+    private volatile InteractivePromptGateway directGateway;
+    private final CopyOnWriteArrayList<InteractivePromptGateway> registeredGateways =
+            new CopyOnWriteArrayList<>();
+    private final InteractivePromptGateway dispatchingGateway = new DispatchingPromptGateway();
     private final AtomicBoolean disposalStarted = new AtomicBoolean();
 
     public ToolContext(OntologyAccess access, McpServerController controller) {
@@ -176,24 +183,66 @@ public final class ToolContext {
     }
 
     public InteractivePromptGateway interactivePromptGateway() {
-        return interactivePromptGateway;
+        return registeredGateways.isEmpty() ? directGateway : dispatchingGateway;
     }
 
     public void setInteractivePromptGateway(InteractivePromptGateway gateway) {
-        this.interactivePromptGateway = gateway;
+        this.directGateway = gateway;
+    }
+
+    public void registerInteractivePromptGateway(InteractivePromptGateway gateway) {
+        if (gateway != null) {
+            registeredGateways.addIfAbsent(gateway);
+        }
+    }
+
+    public void unregisterInteractivePromptGateway(InteractivePromptGateway gateway) {
+        if (gateway != null) {
+            registeredGateways.remove(gateway);
+        }
+    }
+
+    public void cancelPendingPromptsForGrant(String grantId) {
+        if (grantId == null) {
+            return;
+        }
+        InteractivePromptGateway direct = directGateway;
+        if (direct != null) {
+            direct.cancelPendingForGrant(grantId);
+        }
+        for (InteractivePromptGateway gateway : registeredGateways) {
+            gateway.cancelPendingForGrant(grantId);
+        }
+    }
+
+    public void cancelAllPendingPrompts() {
+        InteractivePromptGateway direct = directGateway;
+        if (direct != null) {
+            direct.cancelAllPending();
+        }
+        for (InteractivePromptGateway gateway : registeredGateways) {
+            gateway.cancelAllPending();
+        }
     }
 
     boolean isTurnWriteAllowed(String grantId) {
-        return grantId != null && turnWriteAllowances.contains(grantId);
+        return grantId != null && turnWriteAllowances.containsKey(grantId);
     }
 
     void allowTurnWrites(String grantId) {
+        allowTurnWrites("", grantId);
+    }
+
+    void allowTurnWrites(String clientId, String grantId) {
         if (grantId != null && !grantId.isBlank()) {
-            turnWriteAllowances.add(grantId);
+            turnWriteAllowances.put(grantId, clientId == null ? "" : clientId);
         }
     }
 
     public int revokeExternalClient(String clientId) {
+        if (clientId != null) {
+            turnWriteAllowances.entrySet().removeIf(entry -> clientId.equals(entry.getValue()));
+        }
         return externalProviders.revokeClient(clientId) + reuseProposals.revokeClient(clientId)
                 + jobs().revokeClient(JobDigests.digest(clientId))
                 + assistantGrants.revokeForClient(clientId);
@@ -202,12 +251,106 @@ public final class ToolContext {
     public int revokeExternalGrant(String clientId, String grantId) {
         if (grantId != null) {
             turnWriteAllowances.remove(grantId);
+            cancelPendingPromptsForGrant(grantId);
         }
         return externalProviders.revokeGrant(clientId, grantId)
                 + reuseProposals.revokeGrant(clientId, grantId)
                 + jobs().revokeGrant(
                         JobDigests.digest(clientId), JobDigests.digest(grantId))
                 + assistantGrants.revokeForTurn(clientId, grantId);
+    }
+
+    public int revokeAssistantSessionGrants(String clientId, String reason) {
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        turnWriteAllowances.entrySet().removeIf(entry -> clientId.equals(entry.getValue()));
+        int removed = assistantGrants.revokeForClient(clientId);
+        if (removed > 0 && access != null) {
+            AuthenticatedPrincipal actor = new AuthenticatedPrincipal(
+                    1, "assistant:session", clientId, "Ontology Assistant", Set.of(), null);
+            Runnable auditTask = () -> {
+                try {
+                    audit.recordAssistantGrant(
+                            "assistant.grant.revoked", actor, "session:all",
+                            reason == null ? "revoked" : reason, "session", null, true);
+                } catch (RuntimeException ignored) {
+                    // Best-effort audit during teardown or when workspace is unavailable.
+                }
+            };
+            if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+                Thread t = new Thread(auditTask, "protege-mcp-grant-revoke-audit");
+                t.setDaemon(true);
+                t.start();
+            } else {
+                auditTask.run();
+            }
+        }
+        return removed;
+    }
+
+    private final class DispatchingPromptGateway implements InteractivePromptGateway {
+        private InteractivePromptGateway delegateFor(AuthenticatedPrincipal principal) {
+            if (principal == null) {
+                return null;
+            }
+            for (InteractivePromptGateway gateway : registeredGateways) {
+                if (gateway.handles(principal)) {
+                    return gateway;
+                }
+            }
+            InteractivePromptGateway direct = directGateway;
+            return direct != null && direct.handles(principal) ? direct : null;
+        }
+
+        @Override
+        public boolean handles(AuthenticatedPrincipal principal) {
+            return delegateFor(principal) != null;
+        }
+
+        @Override
+        public WriteDecision confirmWrite(AuthenticatedPrincipal principal, String summary) {
+            InteractivePromptGateway target = delegateFor(principal);
+            return target != null ? target.confirmWrite(principal, summary) : WriteDecision.DENY;
+        }
+
+        @Override
+        public CapabilityDecision confirmCapability(
+                AuthenticatedPrincipal principal, String capability, String target, String reason) {
+            InteractivePromptGateway delegate = delegateFor(principal);
+            return delegate != null
+                    ? delegate.confirmCapability(principal, capability, target, reason)
+                    : CapabilityDecision.DENY;
+        }
+
+        @Override
+        public ChoiceResponse askChoice(AuthenticatedPrincipal principal, ChoiceRequest request) {
+            InteractivePromptGateway target = delegateFor(principal);
+            return target != null
+                    ? target.askChoice(principal, request)
+                    : new ChoiceResponse(false, null, null, null, "unavailable");
+        }
+
+        @Override
+        public void cancelPendingForGrant(String grantId) {
+            cancelPendingPromptsForGrant(grantId);
+        }
+
+        @Override
+        public void cancelAllPending() {
+            cancelAllPendingPrompts();
+        }
+
+        @Override
+        public void notifyGrantStateChanged() {
+            InteractivePromptGateway direct = directGateway;
+            if (direct != null) {
+                direct.notifyGrantStateChanged();
+            }
+            for (InteractivePromptGateway gateway : List.copyOf(registeredGateways)) {
+                gateway.notifyGrantStateChanged();
+            }
+        }
     }
 
     /**
@@ -226,6 +369,7 @@ public final class ToolContext {
         // Stop accepting handlers immediately. Waiting with an active handler could deadlock the
         // EDT or block server stop/restart, so only an already-drained context cleans synchronously.
         executions.beginShutdown();
+        cancelAllPendingPrompts();
         jobRuntime.close();
         if (javax.swing.SwingUtilities.isEventDispatchThread() || !executions.isDrained()) {
             Thread cleanup = new Thread(this::disposeAfterDrain,
@@ -238,6 +382,8 @@ public final class ToolContext {
     }
 
     private void disposeAfterDrain() {
+        // Cancel any pending prompts before awaiting execution drain so blocked tools unwind at once.
+        cancelAllPendingPrompts();
         // Drain before erasing continuation/provider state needed by an in-flight mutation.
         executions.closeAndAwait();
         try {
@@ -253,7 +399,8 @@ public final class ToolContext {
         materializationArtifacts.clear();
         assistantGrants.clear();
         turnWriteAllowances.clear();
-        interactivePromptGateway = null;
+        directGateway = null;
+        registeredGateways.clear();
         try {
             access.compute(mm -> {
                 sparqlCache.dispose();

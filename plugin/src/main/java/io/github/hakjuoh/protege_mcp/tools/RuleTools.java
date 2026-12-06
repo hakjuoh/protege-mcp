@@ -80,7 +80,7 @@ public final class RuleTools {
                         return Tools.error("A SWRL rule needs at least one head atom (body may be empty).");
                     }
                     String varNs = varNamespace(a);
-                    return WriteTools.write(ctx, "add SWRL rule", mm -> {
+                    return WriteTools.write(ctx, ex, "add SWRL rule", mm -> {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLDataFactory df = mm.getOWLDataFactory();
                         Set<SWRLAtom> bodyAtoms = atoms(mm, df, body, varNs);
@@ -110,7 +110,7 @@ public final class RuleTools {
                                 + "the structured 'body'/'head' of the rule.");
                     }
                     String varNs = varNamespace(a);
-                    return WriteTools.write(ctx, "remove SWRL rule", mm -> {
+                    return WriteTools.write(ctx, ex, "remove SWRL rule", mm -> {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLDataFactory df = mm.getOWLDataFactory();
                         if (!head.isEmpty()) {

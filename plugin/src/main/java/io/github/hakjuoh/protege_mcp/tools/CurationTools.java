@@ -73,7 +73,7 @@ public final class CurationTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     boolean strict = Tools.optBool(a, "strict", false);
-                    return WriteTools.write(ctx, "create_term " + WriteTools.summaryName(a), mm -> {
+                    return WriteTools.write(ctx, ex, "create_term " + WriteTools.summaryName(a), mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
                         List<OWLOntologyChange> changes = new ArrayList<>();
@@ -127,12 +127,12 @@ public final class CurationTools {
                     String summary = "create_terms (" + termSpecs.size() + ")"
                             + (ApplyVerify.MODE_NONE.equals(verify) ? "" : " (verify=" + verify + ")");
                     if (ApplyVerify.MODE_NONE.equals(verify)) {
-                        return WriteTools.write(ctx, summary, mm -> asResult(
+                        return WriteTools.write(ctx, ex, summary, mm -> asResult(
                                 createTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp)));
                     }
                     Integer requestedTimeout = ChangeSetTools.requestedTimeout(a);
                     int timeout = requestedTimeout == null ? 60_000 : requestedTimeout;
-                    return ApplyVerify.verifiedApply(ctx, verify, timeout, summary, "create_terms",
+                    return ApplyVerify.verifiedApply(ctx, ex, verify, timeout, summary, "create_terms",
                             mm -> createTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp));
                 });
         tools.tool("create_property",
@@ -140,7 +140,7 @@ public final class CurationTools {
                     Map<String, Object> a = Tools.args(req);
                     boolean strict = Tools.optBool(a, "strict", false);
                     String type = propertyType(a);
-                    return WriteTools.write(ctx, "create_property " + type + " " + WriteTools.summaryName(a), mm -> {
+                    return WriteTools.write(ctx, ex, "create_property " + type + " " + WriteTools.summaryName(a), mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
                         List<OWLOntologyChange> changes = new ArrayList<>();
@@ -192,19 +192,19 @@ public final class CurationTools {
                     String summary = "create_properties (" + specs.size() + ")"
                             + (ApplyVerify.MODE_NONE.equals(verify) ? "" : " (verify=" + verify + ")");
                     if (ApplyVerify.MODE_NONE.equals(verify)) {
-                        return WriteTools.write(ctx, summary, mm -> asResult(
+                        return WriteTools.write(ctx, ex, summary, mm -> asResult(
                                 createPropertiesBatch(mm, specs, strict, defNs, defDef, defType)));
                     }
                     Integer requestedTimeout = ChangeSetTools.requestedTimeout(a);
                     int timeout = requestedTimeout == null ? 60_000 : requestedTimeout;
-                    return ApplyVerify.verifiedApply(ctx, verify, timeout, summary, "create_properties",
+                    return ApplyVerify.verifiedApply(ctx, ex, verify, timeout, summary, "create_properties",
                             mm -> createPropertiesBatch(mm, specs, strict, defNs, defDef, defType));
                 });
         tools.tool("deprecate_entity",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     String entityRef = Tools.reqString(a, "entity");
-                    return WriteTools.write(ctx, "deprecate " + entityRef, mm -> {
+                    return WriteTools.write(ctx, ex, "deprecate " + entityRef, mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
                         OWLEntity target = Tools.findEntity(mm, entityRef);
@@ -246,7 +246,7 @@ public final class CurationTools {
                     String entityRef = Tools.reqString(a, "entity");
                     String newParentRef = Tools.optString(a, "new_parent");
                     boolean keepOthers = Tools.optBool(a, "keep_other_parents", false);
-                    return WriteTools.write(ctx, "move_class " + entityRef, mm -> {
+                    return WriteTools.write(ctx, ex, "move_class " + entityRef, mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
                         OWLClass cls = Tools.resolveClass(mm, entityRef);

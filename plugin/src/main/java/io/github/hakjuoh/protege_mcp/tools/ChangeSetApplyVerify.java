@@ -23,7 +23,14 @@ final class ChangeSetApplyVerify {
 
     static CallToolResult apply(ToolContext ctx, String mode, int timeoutMs, String summary,
             List<Map<String, Object>> operations, boolean strict) {
-        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, summary);
+        return apply(ctx, null, mode, timeoutMs, summary, operations, strict);
+    }
+
+    static CallToolResult apply(ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String mode, int timeoutMs, String summary,
+            List<Map<String, Object>> operations, boolean strict) {
+        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, exchange, summary);
         if (denied != null) return denied;
 
         RevisionTools.PolicyState state = RevisionTools.resolvePolicy(ctx, null);

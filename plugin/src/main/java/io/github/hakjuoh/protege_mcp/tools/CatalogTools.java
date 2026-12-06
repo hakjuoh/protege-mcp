@@ -59,7 +59,7 @@ public final class CatalogTools {
                         accessRules.implicitPath(target, true);
                         path = null;
                     }
-                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx,
+                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex,
                             "write catalog-v001.xml for the active ontology's imports");
                     if (denied != null) {
                         return denied;

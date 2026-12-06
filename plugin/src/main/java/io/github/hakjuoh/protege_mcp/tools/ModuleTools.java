@@ -83,7 +83,7 @@ public final class ModuleTools {
                     // it like every other write tool: read-only mode blocks it and the write-confirmation
                     // dialog applies. A file export truncates whatever is at 'path', so it must be gated
                     // too (not just the workspace-load branch).
-                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, loadIntoWorkspace
+                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, loadIntoWorkspace
                             ? "extract_module into a new workspace ontology"
                             : "extract_module export to " + path);
                     if (denied != null) {
