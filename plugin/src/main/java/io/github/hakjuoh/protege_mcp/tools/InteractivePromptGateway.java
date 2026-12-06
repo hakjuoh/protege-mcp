@@ -51,4 +51,10 @@ public interface InteractivePromptGateway {
             String reason);
 
     ChoiceResponse askChoice(AuthenticatedPrincipal principal, ChoiceRequest request);
+
+    default void cancelPendingForGrant(String grantId) {}
+
+    default void cancelAllPending() {}
+
+    default void notifyGrantStateChanged() {}
 }

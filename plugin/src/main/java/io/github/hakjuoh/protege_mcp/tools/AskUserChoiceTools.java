@@ -30,6 +30,9 @@ final class AskUserChoiceTools {
     static CallToolResult askUserChoice(
             ToolContext ctx, McpSyncServerExchange exchange, Map<String, Object> arguments) {
         String question = Tools.reqString(arguments, "question");
+        if (question.isBlank()) {
+            return Tools.error("'question' must be a non-empty string.");
+        }
         Object rawOptions = arguments.get("options");
         if (!(rawOptions instanceof List<?> optionList)
                 || optionList.size() < 2 || optionList.size() > 10) {
@@ -58,7 +61,15 @@ final class AskUserChoiceTools {
             options.add(new ChoiceOption(id, label, description));
         }
         boolean allowCustom = Tools.optBool(arguments, "allow_custom", false);
-        String defaultOption = Tools.optString(arguments, "default_option");
+        String defaultOption = null;
+        if (arguments != null && arguments.get("default_option") != null) {
+            Object rawDefault = arguments.get("default_option");
+            if (!(rawDefault instanceof String s) || s.isBlank()) {
+                return Tools.error(
+                        "'default_option' must be a non-empty string matching one of the option ids.");
+            }
+            defaultOption = s;
+        }
         if (defaultOption != null && !seenIds.contains(defaultOption)) {
             return Tools.error("'default_option' must match one of the option ids.");
         }
