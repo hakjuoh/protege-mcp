@@ -123,7 +123,7 @@ public class McpPreferencesPanel extends PreferencesPanel {
                 + "authorization itself stays same-machine only). Prefer keeping 127.0.0.1 and "
                 + "tunnelling instead (ssh -L 8123:127.0.0.1:8123 <this-machine>); bind other "
                 + "addresses only on networks you trust.");
-        bindWarning.setForeground(new Color(0xB0, 0x20, 0x20));
+        bindWarning.setForeground(ChatPalette.forComponent(bindWarning).error);
         bindCombo.addActionListener(e -> updateBindWarning());
         ((JTextComponent) bindCombo.getEditor().getEditorComponent()).getDocument()
                 .addDocumentListener(new DocumentListener() {

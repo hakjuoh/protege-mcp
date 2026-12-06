@@ -292,6 +292,35 @@ class ChatTranscriptPaneTest {
         assertNull(AssistantSegment.sourceAt(pane.getStyledDocument(), 0));
     }
 
+    @Test
+    void darkBackgroundTranscriptUsesHighContrastForegrounds() {
+        java.awt.Color darkBg = new java.awt.Color(0x1E1E1E);
+        ChatPalette dark = ChatPalette.forBackground(darkBg, java.awt.Color.WHITE);
+        for (Kind kind : new Kind[] {Kind.USER, Kind.TOOL, Kind.THINKING, Kind.ERROR, Kind.SYSTEM}) {
+            java.awt.Color fg = StyleConstants.getForeground(
+                    ChatTranscriptPane.styleFor(kind, dark));
+            assertTrue(io.github.hakjuoh.protege_mcp.chat.ChatMarkdown.Palette.contrastRatio(
+                    darkBg, fg) >= 4.5,
+                    kind + " contrast too low: " + fg);
+        }
+
+        ChatTranscriptPane pane = transcript();
+        pane.setOpaque(true);
+        pane.setBackground(darkBg);
+        pane.setForeground(java.awt.Color.WHITE);
+        pane.append(Kind.USER, "You: ");
+        pane.append(Kind.ASSISTANT, "Hello `world`");
+
+        StyledDocument doc = pane.getStyledDocument();
+        java.awt.Color userFg = StyleConstants.getForeground(doc.getCharacterElement(0).getAttributes());
+        assertTrue(io.github.hakjuoh.protege_mcp.chat.ChatMarkdown.Palette.contrastRatio(
+                darkBg, userFg) >= 4.5);
+        java.awt.Color mdFg = StyleConstants.getForeground(
+                doc.getCharacterElement(5).getAttributes());
+        assertTrue(io.github.hakjuoh.protege_mcp.chat.ChatMarkdown.Palette.contrastRatio(
+                darkBg, mdFg) >= 4.5);
+    }
+
     private static void assertParagraphSpacing(StyledDocument doc, int offset,
             float expectedAbove, float expectedBelow) {
         assertEquals(expectedAbove, StyleConstants.getSpaceAbove(

@@ -452,4 +452,27 @@ class ChatMarkdownTest {
         assertEquals("https://example.com",
                 run(runs, "x").attributes().getAttribute(ChatMarkdown.LINK_URL));
     }
+
+    @Test
+    void darkPaletteUsesHighContrastColors() {
+        ChatMarkdown.Palette dark = ChatMarkdown.Palette.dark();
+        java.awt.Color bg = new java.awt.Color(0x1E1E1E);
+        List<ChatMarkdown.Run> runs = ChatMarkdown.render(
+                "plain `code` [link](https://example.com)\n\n> quoted\n\n---", 13, dark);
+
+        assertEquals(dark.text(), javax.swing.text.StyleConstants.getForeground(
+                run(runs, "plain ").attributes()));
+        assertEquals(dark.codeBackground(), javax.swing.text.StyleConstants.getBackground(
+                run(runs, "code").attributes()));
+        assertEquals(dark.link(), javax.swing.text.StyleConstants.getForeground(
+                run(runs, "link").attributes()));
+        assertEquals(dark.quote(), javax.swing.text.StyleConstants.getForeground(
+                run(runs, "│ quoted").attributes()));
+        assertEquals(dark.rule(), javax.swing.text.StyleConstants.getForeground(
+                run(runs, "────────────────────────").attributes()));
+
+        assertTrue(ChatMarkdown.Palette.contrastRatio(bg, dark.text()) >= 4.5);
+        assertTrue(ChatMarkdown.Palette.contrastRatio(bg, dark.quote()) >= 4.5);
+        assertTrue(ChatMarkdown.Palette.contrastRatio(bg, dark.link()) >= 4.5);
+    }
 }

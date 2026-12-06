@@ -45,6 +45,11 @@ public final class AssistantSegment {
      *         was rendered (whitespace-only source) — the caller keeps its previous line state then.
      */
     public Boolean appendAndRender(StyledDocument doc, String text, int baseFontSize) {
+        return appendAndRender(doc, text, baseFontSize, ChatMarkdown.Palette.light());
+    }
+
+    public Boolean appendAndRender(StyledDocument doc, String text, int baseFontSize,
+            ChatMarkdown.Palette palette) {
         if (start < 0) {
             start = doc.getLength();
         }
@@ -52,7 +57,8 @@ public final class AssistantSegment {
         // Render first (never throws — ChatMarkdown falls back to a plain run), then swap the
         // segment in one go. The remove + inserts run inside one EDT event, so no intermediate
         // state is ever painted.
-        List<ChatMarkdown.Run> runs = ChatMarkdown.render(markdown.toString(), baseFontSize);
+        List<ChatMarkdown.Run> runs =
+                ChatMarkdown.render(markdown.toString(), baseFontSize, palette);
         try {
             doc.remove(start, doc.getLength() - start);
             for (ChatMarkdown.Run run : runs) {
