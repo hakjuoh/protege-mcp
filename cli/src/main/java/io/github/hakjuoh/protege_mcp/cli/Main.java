@@ -982,7 +982,8 @@ public final class Main {
             artifact.put("compiler_version", compiled.compilerVersion());
             artifact.put("operations", compiled.operations());
             byte[] artifactBytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(artifact);
-            TemplateArtifactWriter.write(outputPath, artifactBytes);
+            TemplateArtifactWriter.write(
+                    templateProjectRoot(opts.values.get("--project")), outputPath, artifactBytes);
             writtenArtifactPath = outputArg;
         }
 

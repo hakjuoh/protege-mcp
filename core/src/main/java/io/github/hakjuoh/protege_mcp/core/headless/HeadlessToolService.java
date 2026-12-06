@@ -739,10 +739,7 @@ public final class HeadlessToolService {
             artifact.put("compiler_version", compiled.compilerVersion());
             artifact.put("operations", compiled.operations());
             byte[] artifactBytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(artifact);
-            if (outputResolved.getParent() != null) {
-                Files.createDirectories(outputResolved.getParent());
-            }
-            TemplateArtifactWriter.write(outputResolved, artifactBytes);
+            TemplateArtifactWriter.write(root, outputResolved, artifactBytes);
             writtenArtifactPath = outputArg;
         }
 
