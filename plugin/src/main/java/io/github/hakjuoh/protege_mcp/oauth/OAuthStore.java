@@ -75,6 +75,7 @@ public final class OAuthStore {
     /** Shared file/prefs hydration cap; callers must reject larger input before JSON parsing. */
     public static final long MAX_PERSISTED_STATE_BYTES = 8L * 1024 * 1024;
     private static final int MAX_PERSISTED_CLIENTS = 4_096;
+    static final int MAX_LIVE_CLIENTS = 512;
     private static final int MAX_PERSISTED_GRANTS = 8_192;
     private static final int MAX_PERSISTED_STRING_LENGTH = 4_096;
     private static final int MAX_PERSISTED_TOKEN_LENGTH = 512;
@@ -231,6 +232,10 @@ public final class OAuthStore {
             // A registration burst (repeated failed reconnects) is the moment dead weight piles up;
             // sweeping here keeps the store clean even when nothing ever reads the client list.
             sweepInactiveClientsLocked(dropped);
+            if (clients.size() >= MAX_LIVE_CLIENTS) {
+                throw new ClientCapacityExceededException(
+                        "OAuth client registration limit (" + MAX_LIVE_CLIENTS + ") reached");
+            }
             clients.put(id, c);
             persist(dropped);
         }
@@ -307,6 +312,10 @@ public final class OAuthStore {
             } else {
                 String resolvedName = resolveStaleClientNameLocked(staleId, fallbackClientName);
                 sweepInactiveClientsLocked(dropped);
+                if (clients.size() >= MAX_LIVE_CLIENTS) {
+                    throw new ClientCapacityExceededException(
+                            "OAuth client registration limit (" + MAX_LIVE_CLIENTS + ") reached");
+                }
                 String freshId = "mcpc_" + randomId();
                 Client fresh = new Client(freshId, resolvedName,
                         new CopyOnWriteArraySet<>(List.of(redirectUri)), clock.getAsLong());
@@ -325,6 +334,13 @@ public final class OAuthStore {
                     staleId, result.clientId, result.clientName);
         }
         return result;
+    }
+
+    /** Read-only display name suggestion for a stale {@code mcpc_*} client without mutating state. */
+    public String suggestStaleClientName(String staleId, String fallbackClientName) {
+        synchronized (persistLock) {
+            return resolveStaleClientNameLocked(staleId, fallbackClientName);
+        }
     }
 
     private String resolveStaleClientNameLocked(String staleId, String fallbackClientName) {
@@ -1369,6 +1385,14 @@ public final class OAuthStore {
 
     /** Secret-free identity returned only after an OAuth grant was actually revoked. */
     public record RevokedGrant(String clientId, String grantId) { }
+
+    public static final class ClientCapacityExceededException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public ClientCapacityExceededException(String message) {
+            super(message);
+        }
+    }
 
     /** Immutable per-client snapshot for the UI - decoupled from the mutable {@link Client}. */
     public static final class ClientInfo {

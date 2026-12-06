@@ -1527,6 +1527,18 @@ class OAuthStoreTest {
         assertEquals(1, reuseEvents.size());
     }
 
+    @Test
+    void enforcesMaxLiveClientsCap() {
+        OAuthStore s = new OAuthStore(() -> "tok", () -> null, json -> { }, true, 0);
+        for (int i = 0; i < OAuthStore.MAX_LIVE_CLIENTS; i++) {
+            s.registerClient(List.of("http://127.0.0.1/cb"), "app-" + i);
+        }
+        assertThrows(OAuthStore.ClientCapacityExceededException.class,
+                () -> s.registerClient(List.of("http://127.0.0.1/cb"), "overflow"));
+        assertThrows(OAuthStore.ClientCapacityExceededException.class,
+                () -> s.reregisterStaleClient("mcpc_stale_overflow", "http://127.0.0.1/cb"));
+    }
+
     // ------------------------------------------------------------- helpers
 
     private static void sleepAtLeastAMilli() {

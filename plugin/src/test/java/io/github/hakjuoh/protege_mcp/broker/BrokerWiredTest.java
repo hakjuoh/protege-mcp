@@ -65,7 +65,11 @@ class BrokerWiredTest {
         final CountDownLatch sseGate = new CountDownLatch(1);
         final java.util.concurrent.atomic.AtomicInteger fencedClients =
                 new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger oauthApprovals =
+                new java.util.concurrent.atomic.AtomicInteger();
         final java.util.concurrent.atomic.AtomicBoolean acknowledgeFences;
+        final java.util.concurrent.atomic.AtomicBoolean approveOauth =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
 
         FakeBackend(String name) {
             this(name, true);
@@ -80,6 +84,13 @@ class BrokerWiredTest {
         protected void service(HttpServletRequest req, HttpServletResponse resp) throws IOException {
             record(req);
             if (BrokerControlServlet.PATH.equals(req.getServletPath())) {
+                if ("/approve-oauth".equals(req.getPathInfo())) {
+                    oauthApprovals.incrementAndGet();
+                    resp.setStatus(200);
+                    resp.setContentType("application/json");
+                    resp.getWriter().write("{\"approved\":" + approveOauth.get() + "}");
+                    return;
+                }
                 fencedClients.incrementAndGet();
                 resp.setStatus(200);
                 resp.setContentType("application/json");
@@ -1296,6 +1307,20 @@ class BrokerWiredTest {
     }
 
     private String[] authorizeAndExchange(String clientId, String redirectUri) throws Exception {
+        boolean restoreApprover = broker.registry().defaultWindow().isEmpty();
+        if (restoreApprover) {
+            broker.setConsentApprover(req -> true);
+        }
+        try {
+            return authorizeAndExchangeInternal(clientId, redirectUri);
+        } finally {
+            if (restoreApprover) {
+                broker.setConsentApprover(null);
+            }
+        }
+    }
+
+    private String[] authorizeAndExchangeInternal(String clientId, String redirectUri) throws Exception {
         String verifier = "wired-verifier-" + System.nanoTime();
         byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
                 .digest(verifier.getBytes(StandardCharsets.US_ASCII));
@@ -1361,5 +1386,67 @@ class BrokerWiredTest {
 
     private static String enc(String value) {
         return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void oauthConsentRoutesToBackendAndFailsClosedWithoutWindowOrOnDenial() throws Exception {
+        String clientId = registerOAuthClient("consent-routed-client", "http://127.0.0.1:54001/cb");
+        String challenge = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                java.security.MessageDigest.getInstance("SHA-256")
+                        .digest("consent-verifier".getBytes(StandardCharsets.US_ASCII)));
+
+        // 1) No registered window -> fails closed with access_denied.
+        String locationNoWindow = submitBrokerAuthorize(clientId, "http://127.0.0.1:54001/cb", challenge);
+        assertTrue(locationNoWindow.contains("error=access_denied"),
+                "no registered Protégé window must fail closed: " + locationNoWindow);
+
+        // 2) Registered backend approving -> succeeds with code.
+        FakeBackend backend = startBackend("consent-window");
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-consent", 100)));
+        String locationApproved = submitBrokerAuthorize(clientId, "http://127.0.0.1:54001/cb", challenge);
+        assertTrue(locationApproved.contains("code="),
+                "backend approval must issue code: " + locationApproved);
+        assertEquals(1, backend.oauthApprovals.get());
+
+        // 3) Registered backend denying -> fails closed with access_denied.
+        backend.approveOauth.set(false);
+        String locationDenied = submitBrokerAuthorize(clientId, "http://127.0.0.1:54001/cb", challenge);
+        assertTrue(locationDenied.contains("error=access_denied"),
+                "backend denial must redirect with access_denied: " + locationDenied);
+        assertEquals(2, backend.oauthApprovals.get());
+    }
+
+    private String submitBrokerAuthorize(String clientId, String redirectUri, String challenge)
+            throws Exception {
+        String authUrl = "http://127.0.0.1:" + brokerPort + "/oauth/authorize"
+                + "?client_id=" + enc(clientId)
+                + "&redirect_uri=" + enc(redirectUri)
+                + "&response_type=code"
+                + "&code_challenge=" + enc(challenge)
+                + "&code_challenge_method=S256"
+                + "&state=st";
+        HttpResponse<String> get = http.send(HttpRequest.newBuilder(URI.create(authUrl)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, get.statusCode(), get.body());
+        String marker = "name=\"csrf_token\" value=\"";
+        int idx = get.body().indexOf(marker) + marker.length();
+        String csrf = get.body().substring(idx, get.body().indexOf('"', idx));
+
+        String form = "client_id=" + enc(clientId)
+                + "&redirect_uri=" + enc(redirectUri)
+                + "&response_type=code"
+                + "&code_challenge=" + enc(challenge)
+                + "&code_challenge_method=S256"
+                + "&state=st"
+                + "&csrf_token=" + enc(csrf)
+                + "&decision=allow";
+        HttpResponse<String> post = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/oauth/authorize"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, post.statusCode(), post.body());
+        return post.headers().firstValue("Location").orElseThrow();
     }
 }

@@ -29,16 +29,27 @@ Protégé MCP is designed for a **single user on their own desktop**. Understand
 frame what is and isn't in-scope:
 
 - **Transport.** The MCP endpoint binds **loopback** (`127.0.0.1`) **by default** and authenticates
-  every `/mcp` request with a bearer token (OAuth 2.0 + PKCE `S256`, or a static fallback token). Since
+  every `/mcp` request with a bearer token (OAuth 2.1 + PKCE `S256`, or a static fallback token). Since
   0.5.0 a bind-address preference can expose a non-loopback interface; it is opt-in, warned about in the
-  UI, and OAuth **authorization** (the browser consent flow) stays restricted to **same-machine**
-  clients even then. Bearer-token (not cookie) auth is inherently resistant to CSRF and DNS-rebinding.
+  UI, and OAuth **authorization** stays restricted to **same-machine** clients with a validated local
+  `Host` header (DNS-rebinding protection), `Origin` / `Sec-Fetch-Site` checks, and anti-framing
+  headers (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`). Every OAuth
+  consent approval requires an **out-of-band confirmation dialog** in the active Protégé window
+  (failing closed when headless or dismissed), and the consent page discloses all resolved capabilities
+  (including a read-only downgrade option for high-privilege grants). Refresh tokens have finite
+  lifetimes, are rotated on every use, and reuse of a rotated refresh token revokes the grant family.
 - **Broker (0.5.0).** By default the configured port is owned by a small standalone **broker** process
-  shared by every Protégé window and instance. It terminates auth exactly as above and proxies each MCP
-  session to a per-window backend that stays on **loopback regardless** of the bind-address preference;
-  its control plane (`/internal/*`) is guarded by an owner-only file secret. Broker state lives under
-  `~/.protege-mcp/` (`0700`), including OAuth client registrations and tokens persisted to `oauth.json`
-  — superseded, abandoned, or long-inactive registrations are swept automatically.
+  shared by every Protégé window and instance. It terminates auth exactly as above and proxies `/mcp`
+  (and `/instances/{id}/mcp`) traffic strictly to `/mcp` paths on per-window backends that stay on
+  **loopback regardless** of the bind-address preference; its control plane (`/internal/*`) uses
+  mutual HMAC-SHA256 authentication with replay protection and AES-256-GCM payload encryption keyed
+  from the owner-only directory secret. Broker state lives under `~/.protege-mcp/` (`0700`),
+  including OAuth client registrations and tokens persisted to `oauth.json` — superseded, abandoned,
+  or long-inactive registrations are swept automatically and live client registrations are bounded.
+- **Document & import network egress.** When project policy permits remote ontology or import fetches,
+  URLs with embedded credentials (`userinfo`), forbidden local hostnames (`localhost`, `*.local`),
+  non-public/special-use IPs (loopback, link-local metadata, RFC1918, multicast), and unchecked
+  redirects are blocked.
 - **Editing.** All ontology reads/edits flow through Protégé's `OWLModelManager`, join the shared undo
   stack, and can be gated by a **read-only** switch and an optional **write-confirmation** dialog. The
   confirmation fails **closed**.

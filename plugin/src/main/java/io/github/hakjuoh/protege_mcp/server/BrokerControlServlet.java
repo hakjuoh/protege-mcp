@@ -3,6 +3,8 @@ package io.github.hakjuoh.protege_mcp.server;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import java.util.function.BiFunction;
@@ -10,6 +12,7 @@ import java.util.function.BiFunction;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.hakjuoh.protege_mcp.oauth.OAuthServlet;
 import io.github.hakjuoh.protege_mcp.tools.PrincipalExecutionGate;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,17 +28,27 @@ public final class BrokerControlServlet extends HttpServlet {
     private final PrincipalExecutionGate executions;
     private final ToIntFunction<String> revokeExternalClient;
     private final BiFunction<String, String, Integer> revokeExternalGrant;
+    private final OAuthServlet.ConsentApprover consentApprover;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public BrokerControlServlet(Supplier<String> brokerSecret, PrincipalExecutionGate executions,
             ToIntFunction<String> revokeExternalClient,
             BiFunction<String, String, Integer> revokeExternalGrant) {
+        this(brokerSecret, executions, revokeExternalClient, revokeExternalGrant,
+                OAuthServlet.DENY_ALL);
+    }
+
+    public BrokerControlServlet(Supplier<String> brokerSecret, PrincipalExecutionGate executions,
+            ToIntFunction<String> revokeExternalClient,
+            BiFunction<String, String, Integer> revokeExternalGrant,
+            OAuthServlet.ConsentApprover consentApprover) {
         this.brokerSecret = java.util.Objects.requireNonNull(brokerSecret, "brokerSecret");
         this.executions = java.util.Objects.requireNonNull(executions, "executions");
         this.revokeExternalClient = java.util.Objects.requireNonNull(
                 revokeExternalClient, "revokeExternalClient");
         this.revokeExternalGrant = java.util.Objects.requireNonNull(
                 revokeExternalGrant, "revokeExternalGrant");
+        this.consentApprover = consentApprover == null ? OAuthServlet.DENY_ALL : consentApprover;
     }
 
     @Override
@@ -46,11 +59,34 @@ public final class BrokerControlServlet extends HttpServlet {
         }
         boolean clientRequest = "/revoke-client".equals(req.getPathInfo());
         boolean grantRequest = "/revoke-grant".equals(req.getPathInfo());
-        if (!"POST".equals(req.getMethod()) || !(clientRequest || grantRequest)) {
+        boolean approveOauthRequest = "/approve-oauth".equals(req.getPathInfo());
+        if (!"POST".equals(req.getMethod())
+                || !(clientRequest || grantRequest || approveOauthRequest)) {
             write(resp, 404, mapper.createObjectNode().put("error", "not_found"));
             return;
         }
         JsonNode body = mapper.readTree(req.getInputStream());
+        if (approveOauthRequest) {
+            Set<String> capabilities = new LinkedHashSet<>();
+            for (JsonNode cap : body.path("capabilities")) {
+                if (cap.isTextual()) {
+                    capabilities.add(cap.asText());
+                }
+            }
+            boolean approved = false;
+            try {
+                approved = consentApprover.approve(new OAuthServlet.ConsentRequest(
+                        body.path("client_id").asText(""),
+                        body.path("client_name").asText(""),
+                        body.path("redirect_uri").asText(""),
+                        body.path("scope").asText(null),
+                        Set.copyOf(capabilities)));
+            } catch (RuntimeException ignored) {
+                approved = false;
+            }
+            write(resp, 200, mapper.createObjectNode().put("approved", approved));
+            return;
+        }
         String clientId = body.path("client_id").asText("");
         if (clientId.isBlank() || clientId.length() > 512) {
             write(resp, 400, mapper.createObjectNode().put("error", "invalid_client_id"));
