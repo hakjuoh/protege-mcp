@@ -198,6 +198,36 @@ class BrokerWiredTest {
                 "the broker must present the same OAuth challenge a window server does");
     }
 
+    private HttpResponse<String> sendInternal(String method, String path, String body)
+            throws Exception {
+        String ts = String.valueOf(System.currentTimeMillis());
+        String nonce = BrokerInternalAuth.newNonce();
+        boolean encrypt = body != null
+                && ("/internal/register".equals(path) || "/internal/heartbeat".equals(path));
+        byte[] wireBody = body == null
+                ? new byte[0]
+                : (encrypt
+                        ? BrokerInternalAuth.encryptBody(dirSecret, method, path, ts, nonce, body)
+                        : body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String auth = BrokerInternalAuth.signRequest(dirSecret, method, path, ts, nonce, wireBody);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + path))
+                .timeout(Duration.ofSeconds(5))
+                .header(BrokerInternalAuth.TIMESTAMP_HEADER, ts)
+                .header(BrokerInternalAuth.NONCE_HEADER, nonce)
+                .header(BrokerInternalAuth.AUTH_HEADER, auth);
+        if (encrypt) {
+            builder.header(BrokerInternalAuth.ENCRYPTION_HEADER, BrokerInternalAuth.ENCRYPTION_SCHEME);
+        }
+        if (body == null) {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            builder.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofByteArray(wireBody));
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     @Test
     void internalApiRequiresTheDirectorySecret() throws Exception {
         HttpResponse<String> bare = http.send(HttpRequest.newBuilder(
@@ -205,19 +235,66 @@ class BrokerWiredTest {
                 .GET().build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(403, bare.statusCode(), "no directory secret, no control plane");
 
-        assertTrue(client().probe(), "with the secret the info probe answers");
+        HttpResponse<String> legacy = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/info"))
+                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
+                .GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, legacy.statusCode(),
+                "legacy raw X-Protege-Mcp-Internal header must be rejected");
+
+        assertTrue(client().probe(), "with mutual HMAC auth the info probe answers");
+    }
+
+    @Test
+    void internalApiRejectsReplayedAndStaleRequests() throws Exception {
+        String ts = String.valueOf(System.currentTimeMillis());
+        String nonce = BrokerInternalAuth.newNonce();
+        String auth = BrokerInternalAuth.signRequest(
+                dirSecret, "GET", "/internal/info", ts, nonce, new byte[0]);
+        HttpRequest req = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/info"))
+                .header(BrokerInternalAuth.TIMESTAMP_HEADER, ts)
+                .header(BrokerInternalAuth.NONCE_HEADER, nonce)
+                .header(BrokerInternalAuth.AUTH_HEADER, auth)
+                .GET().build();
+        assertEquals(200, http.send(req, HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(403, http.send(req, HttpResponse.BodyHandlers.ofString()).statusCode(),
+                "replayed nonce must be rejected");
+
+        String staleTs = String.valueOf(System.currentTimeMillis() - 120_000L);
+        String staleNonce = BrokerInternalAuth.newNonce();
+        String staleAuth = BrokerInternalAuth.signRequest(
+                dirSecret, "GET", "/internal/info", staleTs, staleNonce, new byte[0]);
+        HttpResponse<String> staleResp = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/info"))
+                .header(BrokerInternalAuth.TIMESTAMP_HEADER, staleTs)
+                .header(BrokerInternalAuth.NONCE_HEADER, staleNonce)
+                .header(BrokerInternalAuth.AUTH_HEADER, staleAuth)
+                .GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, staleResp.statusCode(), "stale timestamp must be rejected");
+    }
+
+    @Test
+    void findLiveBrokerSkipsProbingDeadPid() throws Exception {
+        java.nio.file.Path homeDir = java.nio.file.Files.createTempDirectory("broker-dead-pid");
+        try {
+            BrokerHome testHome = new BrokerHome(homeDir);
+            testHome.writeState(new BrokerState(999_999_999L, "127.0.0.1", brokerPort, "0.8.2",
+                    System.currentTimeMillis()));
+            assertTrue(BrokerMain.findLiveBroker(testHome, dirSecret).isEmpty(),
+                    "dead PID in broker.json must short-circuit without probing");
+        } finally {
+            try (var walk = java.nio.file.Files.walk(homeDir)) {
+                walk.sorted(java.util.Comparator.reverseOrder())
+                        .forEach(p -> p.toFile().delete());
+            }
+        }
     }
 
     @Test
     void registrationWithoutAnOsPidIsRejectedWithAReason() throws Exception {
-        HttpResponse<String> resp = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/register"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(
-                        "{\"pid\":0,\"version\":\"t\",\"token\":\"" + STATIC_TOKEN + "\",\"windows\":[]}"))
-                .timeout(Duration.ofSeconds(5))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> resp = sendInternal("POST", "/internal/register",
+                "{\"pid\":0,\"version\":\"t\",\"token\":\"" + STATIC_TOKEN + "\",\"windows\":[]}");
 
         assertEquals(400, resp.statusCode(),
                 "a registration the registry would refuse must not surface as a server error");
@@ -243,22 +320,12 @@ class BrokerWiredTest {
         overBound.append("]}");
 
         for (String body : List.of(duplicate, overBound.toString())) {
-            HttpResponse<String> resp = http.send(HttpRequest.newBuilder(
-                            URI.create("http://127.0.0.1:" + brokerPort + "/internal/register"))
-                    .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body))
-                    .timeout(Duration.ofSeconds(5))
-                    .build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> resp = sendInternal("POST", "/internal/register", body);
 
             assertEquals(400, resp.statusCode(), resp.body());
             assertTrue(resp.body().contains("invalid_windows"), resp.body());
         }
-        HttpResponse<String> info = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/info"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .GET().timeout(Duration.ofSeconds(5))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> info = sendInternal("GET", "/internal/info", null);
         assertTrue(info.body().contains("\"windows\":0"),
                 "no partial registration may survive a refused payload: " + info.body());
     }
@@ -277,21 +344,11 @@ class BrokerWiredTest {
                 + "{\"id\":\"newline-secret\",\"port\":5002,\"secret\":\"a\\nb\"},"
                 + "{\"id\":\"impossible-port\",\"port\":99999,\"secret\":\"s\"}]}";
 
-        HttpResponse<String> resp = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/register"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .timeout(Duration.ofSeconds(5))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> resp = sendInternal("POST", "/internal/register", body);
 
         assertEquals(400, resp.statusCode(), resp.body());
         assertTrue(resp.body().contains("invalid_windows"), resp.body());
-        HttpResponse<String> info = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/info"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .GET().timeout(Duration.ofSeconds(5))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> info = sendInternal("GET", "/internal/info", null);
         assertTrue(info.body().contains("\"windows\":0"),
                 "no part of a refused payload may be held: " + info.body());
     }
@@ -304,25 +361,16 @@ class BrokerWiredTest {
         String processId = client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
                 List.of(reg(serving, "w-live", 100)));
 
-        HttpResponse<String> resp = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/heartbeat"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"processId\":\"" + processId
+        HttpResponse<String> resp = sendInternal("POST", "/internal/heartbeat",
+                "{\"processId\":\"" + processId
                         + "\",\"token\":\"" + STATIC_TOKEN + "\",\"windows\":["
                         + "{\"id\":\"w-live\",\"port\":" + serving.lastHeaders.get("_port")
                         + ",\"secret\":\"win-secret-w-live\"},"
-                        + "{\"id\":\"w-bad\",\"port\":5002,\"secret\":\"a b\"}]}"))
-                .timeout(Duration.ofSeconds(5))
-                .build(), HttpResponse.BodyHandlers.ofString());
+                        + "{\"id\":\"w-bad\",\"port\":5002,\"secret\":\"a b\"}]}");
 
         assertEquals(400, resp.statusCode(), resp.body());
         assertTrue(resp.body().contains("invalid_windows"), resp.body());
-        HttpResponse<String> info = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/info"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .GET().timeout(Duration.ofSeconds(5))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> info = sendInternal("GET", "/internal/info", null);
         assertTrue(info.body().contains("\"windows\":1"),
                 "the window set that was reported successfully must stand: " + info.body());
     }
@@ -339,43 +387,25 @@ class BrokerWiredTest {
 
         for (String windows : List.of("", ",\"windows\":\"all\"", ",\"windows\":{}",
                 ",\"windows\":7", ",\"windows\":null")) {
-            HttpResponse<String> resp = http.send(HttpRequest.newBuilder(
-                            URI.create("http://127.0.0.1:" + brokerPort + "/internal/heartbeat"))
-                    .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("{\"processId\":\"" + processId
-                            + "\",\"token\":\"" + STATIC_TOKEN + "\"" + windows + "}"))
-                    .timeout(Duration.ofSeconds(5))
-                    .build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> resp = sendInternal("POST", "/internal/heartbeat",
+                    "{\"processId\":\"" + processId
+                            + "\",\"token\":\"" + STATIC_TOKEN + "\"" + windows + "}");
 
             assertEquals(400, resp.statusCode(), windows + " -> " + resp.body());
             assertTrue(resp.body().contains("invalid_windows"), windows + " -> " + resp.body());
-            HttpResponse<String> info = http.send(HttpRequest.newBuilder(
-                            URI.create("http://127.0.0.1:" + brokerPort + "/internal/info"))
-                    .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                    .GET().timeout(Duration.ofSeconds(5))
-                    .build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> info = sendInternal("GET", "/internal/info", null);
             assertTrue(info.body().contains("\"windows\":1"),
                     "the live window must still be registered after " + windows + ": " + info.body());
         }
 
         // The list the broker does hold: an explicit empty one retires the set, because that is a process
         // saying it has no windows open rather than saying nothing.
-        HttpResponse<String> emptied = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/heartbeat"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"processId\":\"" + processId
-                        + "\",\"token\":\"" + STATIC_TOKEN + "\",\"windows\":[]}"))
-                .timeout(Duration.ofSeconds(5))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> emptied = sendInternal("POST", "/internal/heartbeat",
+                "{\"processId\":\"" + processId
+                        + "\",\"token\":\"" + STATIC_TOKEN + "\",\"windows\":[]}");
 
         assertEquals(200, emptied.statusCode(), emptied.body());
-        HttpResponse<String> after = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/info"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .GET().timeout(Duration.ofSeconds(5))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> after = sendInternal("GET", "/internal/info", null);
         assertTrue(after.body().contains("\"windows\":0"),
                 "an explicit empty set is a set: " + after.body());
     }
@@ -726,32 +756,22 @@ class BrokerWiredTest {
         assertEquals(java.util.Set.of("ontology:read"), listed.get(0).capabilities);
         assertTrue(listed.get(0).latestAccessExpiry > System.currentTimeMillis());
 
-        HttpResponse<String> clients = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/clients"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret).GET().build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> clients = sendInternal("GET", "/internal/clients", null);
         assertEquals(200, clients.statusCode());
         assertTrue(clients.body().contains(registered.clientId));
         assertEquals("[\"ontology:read\"]", new com.fasterxml.jackson.databind.ObjectMapper()
                 .readTree(clients.body()).path("clients").get(0).path("capabilities").toString());
         assertFalse(clients.body().contains("mcpa_"), "management output must never disclose tokens");
 
-        HttpResponse<String> revoked = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/revoke-client"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret)
-                .POST(HttpRequest.BodyPublishers.ofString("{\"client_id\":\""
-                        + registered.clientId + "\"}"))
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> revoked = sendInternal("POST", "/internal/revoke-client",
+                "{\"client_id\":\"" + registered.clientId + "\"}");
         assertEquals(200, revoked.statusCode());
         assertTrue(revoked.body().contains("\"revoked\":true"));
         assertTrue(revoked.body().contains("\"terminated_session_pins\":1"));
         assertTrue(revoked.body().contains("\"terminated_in_flight_requests\":0"));
         assertTrue(revoked.body().contains("\"in_flight_termination\":false"));
 
-        HttpResponse<String> wrongMethod = http.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + brokerPort + "/internal/revoke-client"))
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret).GET().build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> wrongMethod = sendInternal("GET", "/internal/revoke-client", null);
         assertEquals(405, wrongMethod.statusCode());
         assertEquals("POST", wrongMethod.headers().firstValue("Allow").orElse(null));
     }

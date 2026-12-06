@@ -1047,9 +1047,15 @@ class BackendRevocationFanoutTest {
                 () -> exited.set(true), null, new ActiveProxyRequests(), fanout), "/internal/*", false);
         int port = server.start(0);
         try {
+            String ts = String.valueOf(System.currentTimeMillis());
+            String nonce = BrokerInternalAuth.newNonce();
+            String auth = BrokerInternalAuth.signRequest(
+                    "dir-secret", "POST", "/internal/shutdown", ts, nonce, new byte[0]);
             HttpResponse<String> asked = HttpClient.newHttpClient().send(
                     HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/internal/shutdown"))
-                            .header(InternalApiServlet.SECRET_HEADER, "dir-secret")
+                            .header(BrokerInternalAuth.TIMESTAMP_HEADER, ts)
+                            .header(BrokerInternalAuth.NONCE_HEADER, nonce)
+                            .header(BrokerInternalAuth.AUTH_HEADER, auth)
                             .POST(HttpRequest.BodyPublishers.noBody()).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, asked.statusCode(), "an idle broker does go when asked: " + asked.body());

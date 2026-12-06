@@ -5,6 +5,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -258,15 +259,44 @@ public final class BrokerClient {
 
     private HttpResponse<String> send(String method, String path, String body, Duration timeout)
             throws IOException, InterruptedException {
+        String timestamp = String.valueOf(System.currentTimeMillis());
+        String nonce = BrokerInternalAuth.newNonce();
+        boolean encrypt = body != null
+                && ("/internal/register".equals(path) || "/internal/heartbeat".equals(path));
+        byte[] wireBody = body == null
+                ? new byte[0]
+                : (encrypt
+                        ? BrokerInternalAuth.encryptBody(dirSecret, method, path, timestamp, nonce, body)
+                        : body.getBytes(StandardCharsets.UTF_8));
+        String authTag = BrokerInternalAuth.signRequest(
+                dirSecret, method, path, timestamp, nonce, wireBody);
+
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(timeout)
-                .header(InternalApiServlet.SECRET_HEADER, dirSecret);
+                .header(BrokerInternalAuth.TIMESTAMP_HEADER, timestamp)
+                .header(BrokerInternalAuth.NONCE_HEADER, nonce)
+                .header(BrokerInternalAuth.AUTH_HEADER, authTag);
+        if (encrypt) {
+            builder.header(BrokerInternalAuth.ENCRYPTION_HEADER, BrokerInternalAuth.ENCRYPTION_SCHEME);
+        }
         if (body == null) {
             builder.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
             builder.header("Content-Type", "application/json")
-                    .method(method, HttpRequest.BodyPublishers.ofString(body));
+                    .method(method, HttpRequest.BodyPublishers.ofByteArray(wireBody));
         }
-        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> resp = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        byte[] respBytes = resp.body() == null
+                ? new byte[0]
+                : resp.body().getBytes(StandardCharsets.UTF_8);
+        String expectedProof = BrokerInternalAuth.signResponse(
+                dirSecret, resp.statusCode(), method, path, timestamp, nonce, respBytes);
+        String presentedProof = resp.headers()
+                .firstValue(BrokerInternalAuth.BROKER_PROOF_HEADER)
+                .orElse(null);
+        if (!BrokerInternalAuth.verify(expectedProof, presentedProof)) {
+            throw new IOException("broker response failed mutual authentication proof");
+        }
+        return resp;
     }
 }

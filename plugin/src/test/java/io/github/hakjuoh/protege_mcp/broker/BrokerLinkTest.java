@@ -29,19 +29,32 @@ class BrokerLinkTest {
             @Override
             protected void service(HttpServletRequest request, HttpServletResponse response)
                     throws IOException {
+                request.getInputStream().readAllBytes();
+                String ts = request.getHeader(BrokerInternalAuth.TIMESTAMP_HEADER);
+                String nonce = request.getHeader(BrokerInternalAuth.NONCE_HEADER);
+                String fullPath = "/internal" + (request.getPathInfo() == null ? "" : request.getPathInfo());
                 response.setContentType("application/json");
+                int status;
+                String body;
                 if ("/info".equals(request.getPathInfo())) {
                     infoCalls.incrementAndGet();
-                    response.setStatus(200);
-                    response.getWriter().write("{\"service\":\"protege-mcp-broker\","
-                            + "\"version\":\"older\",\"shutdown_eligible\":true}");
+                    status = 200;
+                    body = "{\"service\":\"protege-mcp-broker\","
+                            + "\"version\":\"older\",\"shutdown_eligible\":true}";
                 } else if ("/shutdown".equals(request.getPathInfo())) {
                     shutdownCalls.incrementAndGet();
-                    response.setStatus(409);
-                    response.getWriter().write("{\"error\":\"broker_not_quiescent\"}");
+                    status = 409;
+                    body = "{\"error\":\"broker_not_quiescent\"}";
                 } else {
-                    response.setStatus(404);
+                    status = 404;
+                    body = "{}";
                 }
+                byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                response.setStatus(status);
+                response.setHeader(BrokerInternalAuth.BROKER_PROOF_HEADER,
+                        BrokerInternalAuth.signResponse("secret", status, request.getMethod(),
+                                fullPath, ts, nonce, bytes));
+                response.getOutputStream().write(bytes);
             }
         }, "/internal/*", false);
         int port = server.start(0);
