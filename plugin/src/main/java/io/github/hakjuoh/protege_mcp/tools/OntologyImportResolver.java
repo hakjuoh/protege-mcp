@@ -5,6 +5,7 @@ import org.protege.xmlcatalog.owlapi.XMLCatalogIRIMapper;
 import org.semanticweb.owlapi.io.FileDocumentSource;
 import org.semanticweb.owlapi.io.IRIDocumentSource;
 import org.semanticweb.owlapi.io.OWLOntologyDocumentSource;
+import org.semanticweb.owlapi.io.StreamDocumentSource;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLImportsDeclaration;
 import org.semanticweb.owlapi.model.OWLOntology;
@@ -142,6 +143,11 @@ final class OntologyImportResolver {
     }
 
     static OWLOntologyDocumentSource documentSource(String source) {
+        return documentSource(source, 30_000, null);
+    }
+
+    static OWLOntologyDocumentSource documentSource(
+            String source, int timeoutMs, DirectAccessPolicy.NetworkRule networkRule) {
         // An existing local file (plain path or file: URI) wins over IRI parsing — this also
         // handles a
         // Windows drive path like "C:/x.rdf", which java.net.URI would otherwise treat as scheme
@@ -152,6 +158,22 @@ final class OntologyImportResolver {
         }
         IRI iri = looksLikeWindowsPath(source) ? null : Tools.asIri(source);
         if (iri != null) {
+            String scheme = iri.getScheme();
+            if (networkRule != null
+                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                try {
+                    PinnedOntologyHttpFetcher.FetchedDocument fetched =
+                            PinnedOntologyHttpFetcher.fetch(iri.toURI(), timeoutMs, networkRule);
+                    return new StreamDocumentSource(
+                            new java.io.ByteArrayInputStream(fetched.bytes()),
+                            iri,
+                            null,
+                            fetched.contentType());
+                } catch (IOException e) {
+                    throw new ToolArgException(
+                            "Could not load ontology document '" + source + "': " + e.getMessage());
+                }
+            }
             return new IRIDocumentSource(iri);
         }
         throw new ToolArgException(
@@ -273,6 +295,17 @@ final class OntologyImportResolver {
                                 + " resolve them offline");
                 return;
             }
+        } else {
+            String unsafe = unsafeOpenPolicyCatalog(catalog);
+            if (unsafe != null) {
+                blocker.recordCatalogRefusal(
+                        "the folder catalog is not safe to resolve ("
+                                + unsafe
+                                + "): DOCTYPE declarations and remote catalog delegations"
+                                + " (nextCatalog/delegateURI) are refused to prevent unchecked"
+                                + " network/XXE dereferencing");
+                return;
+            }
         }
         try {
             XMLCatalogIRIMapper delegate = new XMLCatalogIRIMapper(catalog);
@@ -358,6 +391,59 @@ final class OntologyImportResolver {
         for (String elementName : CATALOG_DELEGATION_ELEMENTS) {
             if (document.getElementsByTagNameNS("*", elementName).getLength() > 0) {
                 return "catalog uses <" + elementName + "> delegation";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * In open-network + unconfined-filesystem mode, local relative {@code <nextCatalog>} chains
+     * remain permitted, but {@code <!DOCTYPE>} (XXE/SSRF) and any remote/non-file catalog
+     * delegation must still be refused before {@link XMLCatalogIRIMapper} parses the file.
+     */
+    private static String unsafeOpenPolicyCatalog(File catalog) {
+        if (!catalog.isFile()) {
+            return null;
+        }
+        org.w3c.dom.Document document;
+        try {
+            javax.xml.parsers.DocumentBuilderFactory factory =
+                    javax.xml.parsers.DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setFeature(
+                    "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            factory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            document = factory.newDocumentBuilder().parse(catalog);
+        } catch (Exception unparseable) {
+            return "unparseable catalog " + catalog.getPath();
+        }
+        if (document.getDoctype() != null) {
+            return "catalog declares a DOCTYPE";
+        }
+        for (String elementName : CATALOG_DELEGATION_ELEMENTS) {
+            org.w3c.dom.NodeList nodes = document.getElementsByTagNameNS("*", elementName);
+            for (int i = 0; i < nodes.getLength(); i++) {
+                org.w3c.dom.Node node = nodes.item(i);
+                if (node instanceof org.w3c.dom.Element el) {
+                    String target = el.hasAttribute("catalog")
+                            ? el.getAttribute("catalog")
+                            : el.getAttribute("uri");
+                    if (target != null && !target.isBlank()) {
+                        try {
+                            URI uri = URI.create(target.trim());
+                            String scheme = uri.getScheme();
+                            if (scheme != null && !"file".equalsIgnoreCase(scheme)
+                                    && !looksLikeWindowsPath(target.trim())) {
+                                return "catalog uses remote <" + elementName + "> delegation";
+                            }
+                        } catch (IllegalArgumentException invalid) {
+                            return "catalog uses invalid <" + elementName + "> delegation";
+                        }
+                    }
+                }
             }
         }
         return null;

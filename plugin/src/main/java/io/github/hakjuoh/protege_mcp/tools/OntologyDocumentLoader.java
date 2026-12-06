@@ -228,7 +228,8 @@ public final class OntologyDocumentLoader {
                         .setFollowRedirects(networkRule.followRedirects())
                         .setConnectionTimeout(timeoutMs);
         try (OntologyNetworkSupport.NetworkImportBlocker blocker =
-                        OntologyNetworkSupport.NetworkImportBlocker.install(manager, networkRule);
+                        OntologyNetworkSupport.NetworkImportBlocker.install(
+                                manager, networkRule, timeoutMs);
                 OntologyNetworkSupport.UnsupportedImportFallback fallback =
                         OntologyNetworkSupport.UnsupportedImportFallback.install(manager)) {
             OntologyImportResolver.addWorkspaceImportMappers(manager, workspaceMappings, blocker);
@@ -237,7 +238,9 @@ public final class OntologyDocumentLoader {
             OntologyImportResolver.addFolderCatalogMapper(manager, normalized, blocker);
             OWLOntology primary =
                     manager.loadOntologyFromOntologyDocument(
-                            OntologyImportResolver.documentSource(normalized), config);
+                            OntologyImportResolver.documentSource(
+                                    normalized, timeoutMs, networkRule),
+                            config);
             OntologyNetworkSupport.finishUnsupportedImports(
                     primary, fallback, unresolvedImports, missingImports, normalized);
             blocker.failIfBlocked(normalized, unresolvedImports);

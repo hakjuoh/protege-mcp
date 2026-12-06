@@ -760,6 +760,72 @@ class OntologyDocumentToolsPolicyGateTest {
                 new AuthenticatedPrincipal(1, "test", "test-client", "Test", capabilities, null));
     }
 
+    @Test
+    void openNoPolicyCatalogBlocksDoctypeAndRemoteDelegationWhileAllowingLocalNextCatalog(
+            @TempDir Path temp) throws Throwable {
+        java.util.concurrent.atomic.AtomicInteger hits = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(
+                        new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            hits.incrementAndGet();
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            DirectAccessPolicy.Rules openNoPolicy = new DirectAccessPolicy.Rules(
+                    ProjectPolicy.notFound(), AuthenticatedPrincipal.staticAdmin());
+            Path root = temp.resolve("root.ttl");
+            String imported = "urn:example:open-no-policy-import";
+            Files.writeString(root, """
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    <https://example.org/root> a owl:Ontology ; owl:imports <%s> .
+                    """.formatted(imported));
+
+            List<String> unsafeCatalogs = List.of(
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                            + "<!DOCTYPE catalog SYSTEM \"http://127.0.0.1:" + port + "/evil.dtd\">\n"
+                            + "<catalog xmlns=\"urn:oasis:names:tc:entity:xmlns:xml:catalog\"/>\n",
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                            + "<catalog xmlns=\"urn:oasis:names:tc:entity:xmlns:xml:catalog\">\n"
+                            + "  <nextCatalog catalog=\"http://127.0.0.1:" + port + "/c.xml\"/>\n"
+                            + "</catalog>\n");
+
+            for (String xml : unsafeCatalogs) {
+                Files.writeString(temp.resolve("catalog-v001.xml"), xml);
+                for (Method loader : loaders()) {
+                    Throwable refused = assertThrows(Throwable.class,
+                            () -> invoke(loader, root.toString(), 2_000, MissingImportsMode.WARN,
+                                    List.of(), openNoPolicy.importNetworkRule()));
+                    assertInstanceOf(ToolArgException.class, refused);
+                    assertEquals(0, hits.get(),
+                            "unsafe open-policy catalog must make 0 HTTP requests: " + xml);
+                }
+            }
+
+            // Local relative <nextCatalog> continues to work in open no-policy mode.
+            Files.writeString(temp.resolve("imported.ttl"), ontology(imported));
+            Files.createDirectories(temp.resolve("sub"));
+            Files.writeString(temp.resolve("sub/catalog-v001.xml"),
+                    catalog(imported, "../imported.ttl"));
+            Files.writeString(temp.resolve("catalog-v001.xml"), """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+                      <nextCatalog catalog="sub/catalog-v001.xml"/>
+                    </catalog>
+                    """);
+            for (Method loader : loaders()) {
+                invoke(loader, root.toString(), 2_000, MissingImportsMode.ERROR,
+                        List.of(), openNoPolicy.importNetworkRule());
+            }
+            assertEquals(0, hits.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     /** Both policy-aware production loaders: fetch (load_ontology) and load (merge document). */
     private static List<Method> loaders() throws Exception {
         List<Method> out = new ArrayList<>();
