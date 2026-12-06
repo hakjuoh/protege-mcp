@@ -48,6 +48,21 @@ class ChatViewTest {
     }
 
     @Test
+    void explorerSaveOntologyIntoProjectDelegatesWithoutSelfRecursion(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        org.semanticweb.owlapi.model.OWLOntology ontology =
+                org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager()
+                        .createOntology();
+        onEdt(() -> {
+            ChatView view = bareInstance();
+            ProjectExplorerPanel.Listener listener = view.buildProjectExplorerListener();
+            listener.saveOntologyIntoProject(null, null);
+            listener.saveOntologyIntoProject(ontology, temp);
+            return null;
+        });
+    }
+
+    @Test
     void externalOntologySaveTargetCannotEscapeProject(@org.junit.jupiter.api.io.TempDir
             java.nio.file.Path temp) throws Exception {
         java.nio.file.Path root = java.nio.file.Files.createDirectory(temp.resolve("project"));
