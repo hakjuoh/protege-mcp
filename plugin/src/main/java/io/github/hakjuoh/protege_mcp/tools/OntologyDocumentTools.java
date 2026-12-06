@@ -388,14 +388,18 @@ public final class OntologyDocumentTools {
                         .setFollowRedirects(networkRule.followRedirects())
                         .setConnectionTimeout(timeoutMs);
         try (OntologyNetworkSupport.NetworkImportBlocker blocker =
-                        OntologyNetworkSupport.NetworkImportBlocker.install(manager, networkRule);
+                        OntologyNetworkSupport.NetworkImportBlocker.install(
+                                manager, networkRule, timeoutMs);
                 OntologyNetworkSupport.UnsupportedImportFallback fallback =
                         OntologyNetworkSupport.UnsupportedImportFallback.install(manager)) {
             addWorkspaceImportMappers(manager, workspaceMappings, blocker);
             // The sibling catalog is the project source of truth and must override workspace hints.
             addFolderCatalogMapper(manager, normalized, blocker);
             OWLOntology sourceOntology =
-                    manager.loadOntologyFromOntologyDocument(documentSource(normalized), config);
+                    manager.loadOntologyFromOntologyDocument(
+                            OntologyImportResolver.documentSource(
+                                    normalized, timeoutMs, networkRule),
+                            config);
             OntologyNetworkSupport.finishUnsupportedImports(
                     sourceOntology, fallback, unresolvedImports, missingImports, normalized);
             blocker.failIfBlocked(normalized, unresolvedImports);

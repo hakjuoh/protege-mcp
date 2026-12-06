@@ -35,16 +35,22 @@ final class OntologyNetworkSupport {
         private final DirectAccessPolicy.NetworkRule rule;
         private final Path placeholder;
         private final IRI placeholderIri;
+        private final int timeoutMs;
+        private final List<Path> fetchedTempFiles = new ArrayList<>();
         private final Map<String, String> blocked = new LinkedHashMap<>();
         private String catalogRefusal;
         private final OWLOntologyIRIMapper mapper;
 
         private NetworkImportBlocker(
-                OWLOntologyManager manager, DirectAccessPolicy.NetworkRule rule, Path placeholder) {
+                OWLOntologyManager manager,
+                DirectAccessPolicy.NetworkRule rule,
+                Path placeholder,
+                int timeoutMs) {
             this.manager = manager;
             this.rule = rule;
             this.placeholder = placeholder;
             this.placeholderIri = IRI.create(placeholder.toUri());
+            this.timeoutMs = timeoutMs > 0 ? timeoutMs : 30_000;
             this.mapper =
                     logical -> {
                         URI uri;
@@ -75,6 +81,9 @@ final class OntologyNetworkSupport {
                             return null;
                         }
                         if (rule.permits(uri)) {
+                            if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                                return fetchAndStageImport(logical.toString(), uri);
+                            }
                             return null;
                         }
                         blocked.putIfAbsent(logical.toString(), rule.destinationDenial(uri));
@@ -85,16 +94,35 @@ final class OntologyNetworkSupport {
 
         static NetworkImportBlocker install(
                 OWLOntologyManager manager, DirectAccessPolicy.NetworkRule rule) {
+            return install(manager, rule, 30_000);
+        }
+
+        static NetworkImportBlocker install(
+                OWLOntologyManager manager, DirectAccessPolicy.NetworkRule rule, int timeoutMs) {
             try {
                 Path placeholder = Files.createTempFile("protege-mcp-network-denied-", ".ofn");
                 Files.writeString(placeholder, "Ontology()\n", StandardCharsets.UTF_8);
-                return new NetworkImportBlocker(manager, rule, placeholder);
+                return new NetworkImportBlocker(manager, rule, placeholder, timeoutMs);
             } catch (IOException e) {
                 throw new ToolArgException(
                         "Could not prepare policy-aware import loading: "
                                 + (e.getMessage() == null
                                         ? e.getClass().getSimpleName()
                                         : e.getMessage()));
+            }
+        }
+
+        private IRI fetchAndStageImport(String logical, URI uri) {
+            try {
+                PinnedOntologyHttpFetcher.FetchedDocument fetched =
+                        PinnedOntologyHttpFetcher.fetch(uri, timeoutMs, rule);
+                Path tempFile = Files.createTempFile("protege-mcp-import-", ".owl");
+                Files.write(tempFile, fetched.bytes());
+                fetchedTempFiles.add(tempFile);
+                return IRI.create(tempFile.toUri());
+            } catch (IOException | RuntimeException e) {
+                blocked.putIfAbsent(logical, e.getMessage());
+                return placeholderIri;
             }
         }
 
@@ -284,7 +312,18 @@ final class OntologyNetworkSupport {
 
         IRI authorizeMapping(IRI logical, IRI mapped) {
             IRI authorized = OntologyImportResolver.authorizedMappedDocument(mapped, rule);
-            if (authorized != null) return authorized;
+            if (authorized != null) {
+                try {
+                    URI uri = authorized.toURI();
+                    String scheme = uri.getScheme();
+                    if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                        return fetchAndStageImport(logical.toString(), uri);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Fall through to generic refusal below.
+                }
+                return authorized;
+            }
             String detail = null;
             try {
                 URI uri = mapped == null ? null : mapped.toURI();
@@ -316,6 +355,14 @@ final class OntologyNetworkSupport {
             } catch (IOException ignored) {
                 // Private empty file; cleanup must not mask the policy result.
             }
+            for (Path tempFile : fetchedTempFiles) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup.
+                }
+            }
+            fetchedTempFiles.clear();
         }
     }
 
