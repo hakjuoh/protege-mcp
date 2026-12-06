@@ -2,9 +2,15 @@ package io.github.hakjuoh.protege_mcp.broker;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -55,6 +61,7 @@ public final class BrokerServer {
     private volatile OAuthStore oauthStore;
     private final ActiveProxyRequests activeRequests = new ActiveProxyRequests();
     private final BackendRevocationFanout backendRevocations;
+    private volatile OAuthServlet.ConsentApprover consentApprover = this::requestBackendOAuthConsent;
 
     public BrokerServer(BrokerHome home, String dirSecret, String version, Runnable shutdown) {
         this(home, dirSecret, version, shutdown, HEARTBEAT_STALE_MS, IDLE_LINGER_MS, BOOT_GRACE_MS);
@@ -80,6 +87,12 @@ public final class BrokerServer {
 
     public BrokerState identity() {
         return identity;
+    }
+
+    /** Test seam: inject a non-interactive OAuth consent approver for wired broker tests. */
+    void setConsentApprover(OAuthServlet.ConsentApprover consentApprover) {
+        this.consentApprover = consentApprover == null
+                ? this::requestBackendOAuthConsent : consentApprover;
     }
 
     /** Test seam: the OAuth store the maintenance loop sweeps (null before {@code start}). */
@@ -158,7 +171,7 @@ public final class BrokerServer {
                 registry.dropSessionsForGrant(clientId, grantId);
                 backendRevocations.executeGrant(clientId, grantId);
             }
-        }), "/oauth/*", false);
+        }, req -> consentApprover.approve(req)), "/oauth/*", false);
         http.addServlet(new InternalApiServlet(dirSecret, registry, this::identity, this::shutdownAsync,
                 oauthStore, activeRequests, backendRevocations),
                 "/internal/*", false);
@@ -235,6 +248,49 @@ public final class BrokerServer {
         Thread t = new Thread(shutdown, "protege-mcp-broker-shutdown");
         t.setDaemon(true);
         t.start();
+    }
+
+    private boolean requestBackendOAuthConsent(OAuthServlet.ConsentRequest request) {
+        if (request == null) {
+            return false;
+        }
+        Optional<InstanceRegistry.Window> windowOpt = registry.defaultWindow();
+        if (windowOpt.isEmpty()) {
+            return false;
+        }
+        InstanceRegistry.Window window = windowOpt.get();
+        try {
+            var payload = mapper.createObjectNode();
+            payload.put("client_id", request.clientId());
+            payload.put("client_name", request.clientName());
+            payload.put("redirect_uri", request.redirectUri());
+            if (request.scope() != null) {
+                payload.put("scope", request.scope());
+            }
+            var caps = payload.putArray("capabilities");
+            request.capabilities().stream().sorted().forEach(caps::add);
+            HttpClient client = HttpClient.newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(Duration.ofSeconds(3))
+                    .build();
+            HttpRequest httpReq = HttpRequest.newBuilder(
+                            URI.create("http://127.0.0.1:" + window.port + "/broker-control/approve-oauth"))
+                    .timeout(Duration.ofMinutes(2))
+                    .header("Content-Type", "application/json")
+                    .header(McpProxyServlet.BROKER_SECRET_HEADER, window.secret)
+                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
+                    .build();
+            HttpResponse<String> resp = client.send(httpReq, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() != 200) {
+                return false;
+            }
+            return mapper.readTree(resp.body()).path("approved").asBoolean(false);
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return false;
+        }
     }
 
     private String readOauthState() {
