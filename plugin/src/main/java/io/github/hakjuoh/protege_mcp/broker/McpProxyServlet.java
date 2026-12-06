@@ -183,6 +183,9 @@ public final class McpProxyServlet extends HttpServlet {
         Object writeLock = new Object();
         ScheduledFuture<?> watchdog = null;
         if (sse) {
+            // Commit 200 OK + SSE headers immediately so Streamable HTTP clients opening an idle
+            // GET /mcp listening stream do not stall until the first event or keepalive comment.
+            resp.flushBuffer();
             watchdog = keepalive.scheduleWithFixedDelay(() -> {
                 synchronized (writeLock) {
                     try {
