@@ -162,16 +162,19 @@ public final class McpServerController implements ManagedServer {
             httpServer.addFilter(new AccessTokenFilter(oauthStore, this::getBrokerSecret), "/mcp/*");
             httpServer.addFilter(new SseHeaderFlushFilter(), "/mcp/*");
             httpServer.addServlet(serverManager.getTransportServlet(), "/mcp/*", true);
-            httpServer.addServlet(new BrokerControlServlet(this::getBrokerSecret,
-                    context.executions(), context::revokeExternalClient,
-                    context::revokeExternalGrant),
-                    BrokerControlServlet.PATH + "/*", false);
-            httpServer.addServlet(new OAuthMetadataServlet(objectMapper), "/.well-known/*", false);
-            httpServer.addServlet(new OAuthServlet(oauthStore, objectMapper,
-                    (clientId, grantId) -> {
-                        context.executions().revokeGrant(clientId, grantId);
-                        context.revokeExternalGrant(clientId, grantId);
-                    }), "/oauth/*", false);
+            if (asBrokerBackend) {
+                httpServer.addServlet(new BrokerControlServlet(this::getBrokerSecret,
+                        context.executions(), context::revokeExternalClient,
+                        context::revokeExternalGrant),
+                        BrokerControlServlet.PATH + "/*", false);
+            } else {
+                httpServer.addServlet(new OAuthMetadataServlet(objectMapper), "/.well-known/*", false);
+                httpServer.addServlet(new OAuthServlet(oauthStore, objectMapper,
+                        (clientId, grantId) -> {
+                            context.executions().revokeGrant(clientId, grantId);
+                            context.revokeExternalGrant(clientId, grantId);
+                        }), "/oauth/*", false);
+            }
             // The configured port is process-exclusive: another Protege window or a second Protege
             // instance may already hold it. Chat and the tools need a server bound to THIS window's
             // ontologies, so fall back to an ephemeral port instead of failing the whole start.
