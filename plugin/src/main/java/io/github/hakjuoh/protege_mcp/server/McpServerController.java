@@ -160,6 +160,7 @@ public final class McpServerController implements ManagedServer {
             // mode the filter additionally accepts this window's broker secret, which the broker's
             // proxy attaches after IT authenticated the client.
             httpServer.addFilter(new AccessTokenFilter(oauthStore, this::getBrokerSecret), "/mcp/*");
+            httpServer.addFilter(new SseHeaderFlushFilter(), "/mcp/*");
             httpServer.addServlet(serverManager.getTransportServlet(), "/mcp/*", true);
             httpServer.addServlet(new BrokerControlServlet(this::getBrokerSecret,
                     context.executions(), context::revokeExternalClient,
