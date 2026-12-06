@@ -295,4 +295,29 @@ class TemplateCompilerTest {
         assertTrue(result.operations().isEmpty());
         assertTrue(result.axiomTypeCounts().isEmpty());
     }
+
+    @Test
+    void blankIdWithNonIgnoreDataEmitsErrorWhileIgnoreOnlyRowIsSkipped() {
+        String withData = """
+                ID\tLabel
+                ID\tLABEL
+                \tOrphan label
+                """;
+        TemplateCompiler.Result err = TemplateCompiler.compile(
+                RobotTemplateParser.parse(withData, "templates/blank-id.tsv"), Map.of());
+        assertFalse(err.success());
+        assertTrue(err.diagnostics().stream().anyMatch(d -> "missing_id_value".equals(d.code())));
+
+        String ignoreOnly = """
+                ID\tNote\tLabel
+                ID\tIGNORE\tLABEL
+                ex:A\tnote\tAlpha
+                \tcomment-only\t
+                """;
+        TemplateCompiler.Result ok = TemplateCompiler.compile(
+                RobotTemplateParser.parse(ignoreOnly, "templates/ignore-only.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertTrue(ok.success(), () -> ok.diagnostics().toString());
+        assertEquals(1, ok.generatedEntityCount());
+    }
 }
