@@ -1440,16 +1440,16 @@ public class ChatView extends AbstractOWLViewComponent {
         if (!policy.loaded()) {
             return "Policy: None";
         }
+        List<PolicyIssue> issues = combinedIssues(policy, ownerIssues);
         if (policy.valid()) {
-            int warnings = (int) combinedIssues(policy, ownerIssues).stream()
-                    .filter(issue -> "warning".equals(issue.severity())).count();
+            int warnings = PolicyStatusTexts.warningCount(issues);
             if (warnings > 0) {
                 return "Policy: v" + (policy.version() > 0 ? policy.version() : "1")
                         + " (Warning: " + warnings + ")";
             }
             return "Policy: v" + (policy.version() > 0 ? policy.version() : "1") + " (Valid)";
         }
-        int count = combinedIssues(policy, ownerIssues).size();
+        int count = PolicyStatusTexts.statusCount(policy, issues);
         String issueSuffix = count == 1 ? "1 issue" : count + " issues";
         return "Policy: Invalid (" + issueSuffix + ")";
     }
