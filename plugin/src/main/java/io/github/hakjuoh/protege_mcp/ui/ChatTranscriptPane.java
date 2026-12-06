@@ -5,6 +5,7 @@ import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Font;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -19,10 +20,13 @@ import javax.swing.JButton;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
+import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
 import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.text.BadLocationException;
+import javax.swing.text.DefaultCaret;
 import javax.swing.text.Element;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
@@ -57,10 +61,14 @@ final class ChatTranscriptPane extends JTextPane {
     private int thinkingBlockStart = -1;
     private int thinkingBlockEnd = -1;
     private float thinkingBlockSpaceAbove = -1F;
+    private boolean scrollPending;
 
     ChatTranscriptPane(BooleanSupplier turnActive) {
         this.turnActive = Objects.requireNonNull(turnActive);
         setEditable(false);
+        if (getCaret() instanceof DefaultCaret caret) {
+            caret.setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
+        }
         getAccessibleContext().setAccessibleName("Conversation transcript");
         installLinkHandlers();
         installContextMenu();
@@ -77,6 +85,8 @@ final class ChatTranscriptPane extends JTextPane {
         atLineStart = true;
         lastRenderedKind = null;
         resetThinkingBlock();
+        setCaretPosition(0);
+        scrollToTop();
     }
 
     void append(Kind kind, String text) {
@@ -106,6 +116,7 @@ final class ChatTranscriptPane extends JTextPane {
         if (needsTranscriptLineBreak(kind, text)) {
             text = "\n" + text;
         }
+        boolean followBottom = kind == Kind.USER || isNearBottom();
         StyledDocument doc = getStyledDocument();
         int insertionStart = doc.getLength();
         SimpleAttributeSet attributes = styleFor(kind);
@@ -144,7 +155,9 @@ final class ChatTranscriptPane extends JTextPane {
         }
         atLineStart = text.endsWith("\n");
         lastRenderedKind = kind;
-        setCaretPosition(doc.getLength());
+        if (followBottom) {
+            scrollToBottom();
+        }
     }
 
     /** Ends the current assistant segment and optionally adds its copy-as-Markdown button. */
@@ -162,10 +175,13 @@ final class ChatTranscriptPane extends JTextPane {
         if (previous == null) {
             return;
         }
+        boolean followBottom = isNearBottom();
         try {
             doc.insertString(doc.getLength(), atLineStart ? "\n" : "\n\n", null);
             atLineStart = true;
-            setCaretPosition(doc.getLength());
+            if (followBottom) {
+                scrollToBottom();
+            }
         } catch (BadLocationException ignored) {
             // The source segments remain distinct even if their visual separator could not be added.
         }
@@ -204,6 +220,7 @@ final class ChatTranscriptPane extends JTextPane {
     }
 
     private void appendAssistant(String text) {
+        boolean followBottom = isNearBottom();
         StyledDocument doc = getStyledDocument();
         if (lastRenderedKind == Kind.THINKING && !atLineStart) {
             try {
@@ -219,7 +236,9 @@ final class ChatTranscriptPane extends JTextPane {
             atLineStart = endsWithBreak;
         }
         lastRenderedKind = Kind.ASSISTANT;
-        setCaretPosition(doc.getLength());
+        if (followBottom) {
+            scrollToBottom();
+        }
     }
 
     private void resetThinkingBlock() {
@@ -229,6 +248,7 @@ final class ChatTranscriptPane extends JTextPane {
     }
 
     private void insertCopyAffordance(String markdown) {
+        boolean followBottom = isNearBottom();
         StyledDocument doc = getStyledDocument();
         SimpleAttributeSet attrs = new SimpleAttributeSet();
         StyleConstants.setComponent(attrs, copyMessageButton(markdown));
@@ -245,7 +265,63 @@ final class ChatTranscriptPane extends JTextPane {
             return;
         }
         atLineStart = true;
-        setCaretPosition(doc.getLength());
+        if (followBottom) {
+            scrollToBottom();
+        }
+    }
+
+    boolean isNearBottom() {
+        JScrollPane scrollPane = (JScrollPane) SwingUtilities.getAncestorOfClass(
+                JScrollPane.class, this);
+        if (scrollPane == null) {
+            return true;
+        }
+        JScrollBar bar = scrollPane.getVerticalScrollBar();
+        if (bar == null) {
+            return true;
+        }
+        int extent = bar.getModel().getExtent();
+        int max = bar.getMaximum();
+        if (max <= extent) {
+            return true;
+        }
+        return bar.getValue() + extent >= max - 16;
+    }
+
+    private void scrollToBottom() {
+        if (scrollPending) {
+            return;
+        }
+        scrollPending = true;
+        SwingUtilities.invokeLater(() -> {
+            scrollPending = false;
+            JScrollPane scrollPane = (JScrollPane) SwingUtilities.getAncestorOfClass(
+                    JScrollPane.class, this);
+            if (scrollPane != null) {
+                java.awt.Dimension pref = getPreferredSize();
+                if (pref != null && pref.height > getHeight()) {
+                    setSize(Math.max(getWidth(), pref.width), pref.height);
+                    scrollPane.getViewport().setViewSize(getSize());
+                }
+                scrollPane.validate();
+                JScrollBar bar = scrollPane.getVerticalScrollBar();
+                if (bar != null) {
+                    bar.setValue(Math.max(0, bar.getMaximum() - bar.getModel().getExtent()));
+                }
+            }
+        });
+    }
+
+    private void scrollToTop() {
+        JScrollPane scrollPane = (JScrollPane) SwingUtilities.getAncestorOfClass(
+                JScrollPane.class, this);
+        if (scrollPane == null) {
+            return;
+        }
+        JScrollBar bar = scrollPane.getVerticalScrollBar();
+        if (bar != null) {
+            bar.setValue(0);
+        }
     }
 
     JButton copyMessageButton(String markdown) {
