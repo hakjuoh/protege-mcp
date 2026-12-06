@@ -88,6 +88,34 @@ class ActiveProxyRequestsTest {
     }
 
     @Test
+    void closingGrantOrClientStreamsDoesNotInstallPermanentTombstones() {
+        ActiveProxyRequests requests = new ActiveProxyRequests();
+        AuthenticatedPrincipal first = AuthenticatedPrincipal.oauthAdmin("client-x", "X", "grant-1");
+        AuthenticatedPrincipal second = AuthenticatedPrincipal.oauthAdmin("client-x", "X", "grant-2");
+
+        ActiveProxyRequests.Reservation r1 = requests.open(first, "s1");
+        TrackingInputStream body1 = new TrackingInputStream();
+        assertTrue(r1.attach(body1));
+        assertEquals(1, requests.closeGrantStreams("client-x", "grant-1"));
+        assertTrue(body1.closed);
+        // No tombstone: even the same client/grant can open again if not revoked.
+        ActiveProxyRequests.Reservation reopened1 = requests.open(first, "s1");
+        assertNotNull(reopened1);
+        reopened1.close();
+        ActiveProxyRequests.Reservation reopened2 = requests.open(second, "s2");
+        assertNotNull(reopened2);
+        reopened2.close();
+
+        ActiveProxyRequests.Reservation r2 = requests.open(second, "s2");
+        TrackingInputStream body2 = new TrackingInputStream();
+        assertTrue(r2.attach(body2));
+        assertEquals(1, requests.closeClientStreams("client-x"));
+        assertTrue(body2.closed);
+        assertNotNull(requests.open(second, "s2"));
+        requests.closeAll();
+    }
+
+    @Test
     void revocationTombstonesHaveAFailClosedCapacityBound() {
         ActiveProxyRequests requests = new ActiveProxyRequests();
         for (int index = 0; index < 4_096; index++) {

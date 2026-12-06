@@ -23,6 +23,14 @@ class AllowlistedClientRedirectsTest {
         assertTrue(allowlist.allows("https://claude.com/api/mcp/auth_callback", 4096));
         assertTrue(allowlist.allows("cursor://anysphere.cursor-mcp/oauth/callback", 4096));
         assertFalse(allowlist.allows("https://example.com/oauth-callback", 4096));
+
+        assertEquals("Google Antigravity",
+                allowlist.clientNameFor("https://antigravity.google/oauth-callback", 4096));
+        assertEquals("Visual Studio Code",
+                allowlist.clientNameFor("https://vscode.dev/redirect", 4096));
+        assertEquals("Cursor",
+                allowlist.clientNameFor("cursor://anysphere.cursor-mcp/oauth/callback", 4096));
+        assertEquals(null, allowlist.clientNameFor("https://example.com/oauth-callback", 4096));
     }
 
     @Test

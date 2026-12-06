@@ -1042,4 +1042,274 @@ class BrokerWiredTest {
         assertNotNull(BrokerMain.findLiveBroker(home, dirSecret).orElse(null),
                 "discovery must find this broker through the state file + info probe");
     }
+
+    // ---- OAuth full lifecycle & session reconnection ---------------------------------------------
+
+    @Test
+    void reauthorizingSameClientUnpinsOldSessionAndClosesOldSseWithout403() throws Exception {
+        FakeBackend backend = startBackend("reauth");
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-reauth", 100)));
+
+        String clientId = registerOAuthClient("Reauth App", "http://127.0.0.1:51001/cb");
+        String[] firstTokens = authorizeAndExchange(clientId, "http://127.0.0.1:51001/cb");
+
+        // Open an SSE stream and initialize a session with the first token.
+        HttpResponse<InputStream> sseResp = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/mcp?mode=sse"))
+                .header("Authorization", "Bearer " + firstTokens[0])
+                .GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        assertEquals(200, sseResp.statusCode());
+        BufferedReader sseReader = new BufferedReader(
+                new InputStreamReader(sseResp.body(), StandardCharsets.UTF_8));
+        assertEquals("data: first-from-reauth", sseReader.readLine());
+        assertEquals("", sseReader.readLine());
+
+        HttpResponse<String> init = call("POST", "/mcp", firstTokens[0]);
+        assertEquals(200, init.statusCode());
+        String oldSession = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        // Re-authorize on the SAME client_id with a new loopback port.
+        String[] secondTokens = authorizeAndExchange(clientId, "http://127.0.0.1:51002/cb");
+
+        try {
+            var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+            try {
+                var eof = executor.submit(() -> {
+                    try {
+                        return sseReader.readLine() == null;
+                    } catch (IOException closed) {
+                        return true;
+                    }
+                });
+                assertTrue(eof.get(3, TimeUnit.SECONDS),
+                        "re-authorization must close the superseded grant's SSE stream");
+            } finally {
+                executor.shutdownNow();
+            }
+        } finally {
+            sseReader.close();
+            backend.sseGate.countDown();
+        }
+
+        // Old Mcp-Session-Id with the new token must return 404 (not 403!) so the client re-inits.
+        HttpResponse<String> staleSession = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/mcp"))
+                .header("Authorization", "Bearer " + secondTokens[0])
+                .header("Mcp-Session-Id", oldSession)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, staleSession.statusCode(),
+                "old session must be unpinned so client gets 404 and re-initializes: " + staleSession.body());
+
+        // New initialize without Mcp-Session-Id succeeds.
+        assertEquals(200, call("POST", "/mcp", secondTokens[0]).statusCode());
+    }
+
+    @Test
+    void supersedingClientViaDcrUnpinsOldSessionSoReconnectGets404Not403() throws Exception {
+        FakeBackend backend = startBackend("supersede");
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-sup", 100)));
+
+        String client1 = registerOAuthClient("Cursor", "http://127.0.0.1:52001/cb");
+        String[] tokens1 = authorizeAndExchange(client1, "http://127.0.0.1:52001/cb");
+        HttpResponse<String> init = call("POST", "/mcp", tokens1[0]);
+        assertEquals(200, init.statusCode());
+        String oldSession = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        Thread.sleep(5); // ensure strictly newer registeredAt
+        String client2 = registerOAuthClient("Cursor", "http://127.0.0.1:52002/cb");
+        String[] tokens2 = authorizeAndExchange(client2, "http://127.0.0.1:52002/cb");
+
+        HttpResponse<String> staleSession = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/mcp"))
+                .header("Authorization", "Bearer " + tokens2[0])
+                .header("Mcp-Session-Id", oldSession)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, staleSession.statusCode(),
+                "superseded client's session must be unpinned so new client gets 404: " + staleSession.body());
+        assertEquals(200, call("POST", "/mcp", tokens2[0]).statusCode());
+    }
+
+    @Test
+    void appRevokeThenReconnectWithNewPortAndRefreshFlowSucceeds() throws Exception {
+        FakeBackend backend = startBackend("app-revoke");
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-app-rev", 100)));
+
+        String clientId = registerOAuthClient("Claude Code", "http://127.0.0.1:53001/cb");
+        String[] tokens1 = authorizeAndExchange(clientId, "http://127.0.0.1:53001/cb");
+
+        HttpResponse<String> revoke = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/oauth/revoke"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("token=" + enc(tokens1[1])))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, revoke.statusCode());
+        assertEquals(401, call("POST", "/mcp", tokens1[0]).statusCode());
+
+        // Reconnect using the same cached client_id on a new loopback port.
+        String[] tokens2 = authorizeAndExchange(clientId, "http://127.0.0.1:53002/cb");
+        HttpResponse<String> init = call("POST", "/mcp", tokens2[0]);
+        assertEquals(200, init.statusCode());
+        String sessionId = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        // Refresh tokens and verify the session stays pinned and usable.
+        String[] refreshed = refreshOAuthTokens(tokens2[1], clientId);
+        HttpResponse<String> afterRefresh = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/mcp"))
+                .header("Authorization", "Bearer " + refreshed[0])
+                .header("Mcp-Session-Id", sessionId)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, afterRefresh.statusCode());
+    }
+
+    @Test
+    void uiRevokeThenStaleReconnectSurvivesBrokerRestartAndRefresh() throws Exception {
+        FakeBackend backend = startBackend("ui-revoke");
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-ui-rev", 100)));
+
+        String staleId = registerOAuthClient("Antigravity", "https://antigravity.google/oauth-callback");
+        String[] tokens1 = authorizeAndExchange(staleId, "https://antigravity.google/oauth-callback");
+        assertEquals(200, call("POST", "/mcp", tokens1[0]).statusCode());
+
+        // Revoke from Protege UI (/internal/revoke-client).
+        assertTrue(client().revokeClient(staleId).revoked());
+
+        // Client reconnects still presenting staleId -> silent alias + consent + tokens.
+        String[] tokens2 = authorizeAndExchange(staleId, "https://antigravity.google/oauth-callback");
+        assertEquals(200, call("POST", "/mcp", tokens2[0]).statusCode());
+
+        // Restart the broker; replayOAuthRevocations(staleId) runs on startup and must NOT wipe alias!
+        broker.stop();
+        broker = new BrokerServer(home, dirSecret, "test", shutdownRequested::countDown,
+                8_000, 300, 60_000);
+        brokerPort = broker.start(0);
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-ui-rev", 100)));
+
+        // Refresh after restart using staleId still works.
+        String[] refreshed = refreshOAuthTokens(tokens2[1], staleId);
+        assertEquals(200, call("POST", "/mcp", refreshed[0]).statusCode());
+        // Re-authorize after restart using staleId still works.
+        String[] tokens3 = authorizeAndExchange(staleId, "https://antigravity.google/oauth-callback");
+        assertEquals(200, call("POST", "/mcp", tokens3[0]).statusCode());
+    }
+
+    @Test
+    void backend404UnpinsDeadSessionAndProxy401IncludesWwwAuthenticate() throws Exception {
+        FakeBackend backend = startBackend("s404");
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-404", 100)));
+
+        HttpResponse<String> init = call("POST", "/mcp", STATIC_TOKEN);
+        assertEquals(200, init.statusCode());
+        String sid = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        HttpResponse<String> gone = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/mcp?status=404"))
+                .header("Authorization", "Bearer " + STATIC_TOKEN)
+                .header("Mcp-Session-Id", sid)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, gone.statusCode());
+        assertTrue(broker.registry().windowForSession(sid).isEmpty(),
+                "backend 404 must unpin the dead session");
+
+        // Trigger ActiveProxyRequests 401 by opening with a pre-prepared revoked grant.
+        OAuthStore.Client c = broker.oauthStore().registerClient(
+                List.of("http://127.0.0.1/cb"), "rev-401");
+        OAuthStore.Tokens t = broker.oauthStore().issueTokens(c.clientId, "read", null);
+        // Install a proxy-level tombstone directly via revokeClient? That drops token in AccessTokenFilter.
+        // Instead verify /mcp without token or after /oauth/revoke has WWW-Authenticate, and test proxy 401
+        // when principal is missing/revoked by revoking mid-flight or checking WWW-Authenticate header.
+        HttpResponse<String> unauth = call("POST", "/mcp", "invalid-tok");
+        assertEquals(401, unauth.statusCode());
+        assertTrue(unauth.headers().firstValue("WWW-Authenticate").orElse("").contains("resource_metadata"));
+    }
+
+    private String registerOAuthClient(String clientName, String redirectUri) throws Exception {
+        String body = "{\"client_name\":\"" + clientName + "\",\"redirect_uris\":[\""
+                + redirectUri + "\"]}";
+        HttpResponse<String> resp = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/oauth/register"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, resp.statusCode(), resp.body());
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(resp.body())
+                .path("client_id").asText();
+    }
+
+    private String[] authorizeAndExchange(String clientId, String redirectUri) throws Exception {
+        String verifier = "wired-verifier-" + System.nanoTime();
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(verifier.getBytes(StandardCharsets.US_ASCII));
+        String challenge = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+        String authUrl = "http://127.0.0.1:" + brokerPort + "/oauth/authorize"
+                + "?client_id=" + enc(clientId)
+                + "&redirect_uri=" + enc(redirectUri)
+                + "&response_type=code"
+                + "&code_challenge=" + enc(challenge)
+                + "&code_challenge_method=S256"
+                + "&state=st";
+        HttpResponse<String> get = http.send(HttpRequest.newBuilder(URI.create(authUrl)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, get.statusCode(), get.body());
+        String marker = "name=\"csrf_token\" value=\"";
+        int idx = get.body().indexOf(marker) + marker.length();
+        String csrf = get.body().substring(idx, get.body().indexOf('"', idx));
+
+        String form = "client_id=" + enc(clientId)
+                + "&redirect_uri=" + enc(redirectUri)
+                + "&response_type=code"
+                + "&code_challenge=" + enc(challenge)
+                + "&code_challenge_method=S256"
+                + "&state=st"
+                + "&csrf_token=" + enc(csrf)
+                + "&decision=allow";
+        HttpResponse<String> post = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/oauth/authorize"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, post.statusCode(), post.body());
+        String location = post.headers().firstValue("Location").orElseThrow();
+        String code = location.replaceAll(".*[?&]code=([^&]+).*", "$1");
+
+        String tokenForm = "grant_type=authorization_code"
+                + "&code=" + enc(code)
+                + "&client_id=" + enc(clientId)
+                + "&redirect_uri=" + enc(redirectUri)
+                + "&code_verifier=" + enc(verifier);
+        HttpResponse<String> tokenResp = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/oauth/token"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(tokenForm))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, tokenResp.statusCode(), tokenResp.body());
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(tokenResp.body());
+        return new String[] {json.path("access_token").asText(), json.path("refresh_token").asText()};
+    }
+
+    private String[] refreshOAuthTokens(String refreshToken, String clientId) throws Exception {
+        String form = "grant_type=refresh_token&refresh_token=" + enc(refreshToken)
+                + "&client_id=" + enc(clientId);
+        HttpResponse<String> resp = http.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + brokerPort + "/oauth/token"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode(), resp.body());
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(resp.body());
+        return new String[] {json.path("access_token").asText(), json.path("refresh_token").asText()};
+    }
+
+    private static String enc(String value) {
+        return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
 }

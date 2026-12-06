@@ -1319,6 +1319,142 @@ class OAuthStoreTest {
         assertTrue(captured.get().trim().startsWith("{"), "payload is a JSON object");
     }
 
+    // ------------------------------------------------------------- RFC 8252 loopback, aliases & lifecycle
+
+    @Test
+    void clientAllowsLoopbackDynamicPortChangesPerRfc8252() {
+        OAuthStore s = store("tok");
+        OAuthStore.Client c1 = s.registerClient(List.of("http://127.0.0.1:5000/cb"), "app");
+        assertTrue(c1.allowsRedirect("http://127.0.0.1:5000/cb"));
+        assertTrue(c1.allowsRedirect("http://127.0.0.1:59876/cb"));
+        assertTrue(c1.allowsRedirect("http://127.0.0.1/cb"));
+        assertFalse(c1.allowsRedirect("http://127.0.0.1:59876/OTHER"));
+        assertFalse(c1.allowsRedirect("http://127.0.0.1:59876/cb?x=1"));
+        assertFalse(c1.allowsRedirect("http://localhost:59876/cb"));
+        assertFalse(c1.allowsRedirect("http://user@127.0.0.1:59876/cb"));
+        assertFalse(c1.allowsRedirect("http://127.0.0.1:59876/cb#frag"));
+
+        OAuthStore.Client c2 = s.registerClient(List.of("http://localhost:5000/cb"), "app2");
+        assertTrue(c2.allowsRedirect("http://localhost:61111/cb"));
+        assertFalse(c2.allowsRedirect("http://127.0.0.1:61111/cb"));
+
+        OAuthStore.Client c3 = s.registerClient(List.of("http://[::1]:5000/cb"), "app3");
+        assertTrue(c3.allowsRedirect("http://[::1]:61111/cb"));
+
+        OAuthStore.Client c4 = s.registerClient(List.of("https://antigravity.google/oauth-callback"), "agy");
+        assertTrue(c4.allowsRedirect("https://antigravity.google/oauth-callback"));
+        assertFalse(c4.allowsRedirect("https://antigravity.google:8443/oauth-callback"));
+    }
+
+    @Test
+    void genericDefaultClientNameRegistrationsNeverSupersedeEachOther() {
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong(1_000_000L);
+        OAuthStore s = store(clock, null);
+        OAuthStore.Client first = s.registerClient(List.of("http://127.0.0.1:1111/cb"),
+                OAuthStore.DEFAULT_CLIENT_NAME);
+        OAuthStore.Tokens firstTokens = s.issueTokens(first.clientId, "mcp", null);
+        clock.addAndGet(60_000);
+        OAuthStore.Client second = s.registerClient(List.of("http://127.0.0.1:2222/cb"),
+                OAuthStore.DEFAULT_CLIENT_NAME);
+        s.issueTokens(second.clientId, "mcp", null);
+
+        assertNotNull(s.client(first.clientId), "generic default registrations must not supersede");
+        assertTrue(s.isValidAccessToken(firstTokens.accessToken));
+    }
+
+    @Test
+    void reregisterStaleClientPreservesNamePersistsAliasesAndSurvivesReplay() {
+        SaveCapture save = new SaveCapture();
+        OAuthStore s = store("tok", save);
+        OAuthStore.Client original = s.registerClient(List.of("http://127.0.0.1:5000/cb"), "Cursor");
+        String staleId = original.clientId;
+        assertTrue(s.revokeClient(staleId));
+
+        OAuthStore.Client reRegistered = s.reregisterStaleClient(
+                staleId, "http://127.0.0.1:6000/cb", "Fallback Name");
+        assertNotNull(reRegistered);
+        assertEquals("Cursor", reRegistered.clientName, "retired client name should be preserved");
+
+        // Replaying revokeClient(staleId) (as BackendRevocationFanout does) must NOT erase staleId -> freshId!
+        assertFalse(s.revokeClient(staleId));
+        assertSame(reRegistered, s.resolveClient(staleId));
+
+        // Adding a second valid redirect URI on an aliased stale client succeeds.
+        OAuthStore.Client adapted = s.reregisterStaleClient(
+                staleId, "cursor://anysphere.cursor-mcp/oauth/callback", "Cursor");
+        assertSame(reRegistered, adapted);
+        assertTrue(adapted.allowsRedirect("cursor://anysphere.cursor-mcp/oauth/callback"));
+
+        // Persisted aliases survive reload.
+        OAuthStore reloaded = new OAuthStore(() -> "tok", () -> save.last, x -> {});
+        assertNotNull(reloaded.resolveClient(staleId));
+        assertEquals(reRegistered.clientId, reloaded.resolveClient(staleId).clientId);
+
+        // Dropping the target client removes the alias pointing to it.
+        assertTrue(reloaded.revokeClient(reRegistered.clientId));
+        assertNull(reloaded.resolveClient(staleId));
+    }
+
+    @Test
+    void lifecycleListenerFiresForReplacedGrantsAndDroppedClientsButNotRefresh() {
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong(1_000_000L);
+        OAuthStore s = store(clock, null);
+        List<String> replacedGrants = new ArrayList<>();
+        List<String> droppedClients = new ArrayList<>();
+        s.setLifecycleListener(new OAuthStore.LifecycleListener() {
+            @Override
+            public void onGrantReplaced(String clientId, String replacedGrantId) {
+                replacedGrants.add(clientId + ":" + replacedGrantId);
+            }
+
+            @Override
+            public void onClientDropped(String clientId) {
+                droppedClients.add(clientId);
+            }
+        });
+
+        OAuthStore.Client c = s.registerClient(List.of("http://127.0.0.1/cb"), "MyApp");
+        OAuthStore.Tokens t1 = s.issueTokens(c.clientId, "mcp", null);
+        String grant1 = s.authenticate(t1.accessToken).grantId();
+        assertTrue(replacedGrants.isEmpty());
+
+        // Refresh must NOT fire onGrantReplaced.
+        OAuthStore.Tokens refreshed = s.refresh(t1.refreshToken);
+        assertNotNull(refreshed);
+        assertTrue(replacedGrants.isEmpty());
+
+        // Advance past access token expiry so only refreshTokens holds grant1, then re-issue.
+        clock.addAndGet(31L * 24 * 3600 * 1000);
+        OAuthStore.Tokens t2 = s.issueTokens(c.clientId, "mcp", null);
+        assertNotNull(t2);
+        assertEquals(List.of(c.clientId + ":" + grant1), replacedGrants);
+
+        // Supersede fires onClientDropped.
+        clock.addAndGet(10_000);
+        OAuthStore.Client c2 = s.registerClient(List.of("http://127.0.0.1/cb2"), "MyApp");
+        s.issueTokens(c2.clientId, "mcp", null);
+        assertEquals(List.of(c.clientId), droppedClients);
+    }
+
+    @Test
+    void refreshValidatesOptionalClientIdAndAllowsAliasedStaleId() {
+        OAuthStore s = store("tok");
+        OAuthStore.Client a = s.registerClient(List.of("http://127.0.0.1/a"), "AppA");
+        OAuthStore.Client b = s.registerClient(List.of("http://127.0.0.1/b"), "AppB");
+        OAuthStore.Tokens aTokens = s.issueTokens(a.clientId, "read", null);
+
+        // Wrong live client_id is rejected.
+        assertNull(s.refresh(aTokens.refreshToken, b.clientId));
+        // Original token is still intact after rejected refresh.
+        assertNotNull(s.refresh(aTokens.refreshToken, a.clientId));
+
+        // Aliased stale client_id is accepted.
+        assertTrue(s.revokeClient(a.clientId));
+        OAuthStore.Client reReg = s.reregisterStaleClient(a.clientId, "http://127.0.0.1/a");
+        OAuthStore.Tokens reTokens = s.issueTokens(reReg.clientId, "read", null);
+        assertNotNull(s.refresh(reTokens.refreshToken, a.clientId));
+    }
+
     // ------------------------------------------------------------- helpers
 
     private static void sleepAtLeastAMilli() {

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -147,7 +148,7 @@ public class OAuthServlet extends HttpServlet {
             return;
         }
         Object rawClientName = body.get("client_name");
-        String clientName = rawClientName == null ? "MCP client"
+        String clientName = rawClientName == null ? OAuthStore.DEFAULT_CLIENT_NAME
                 : rawClientName instanceof String value ? value : null;
         if (clientName == null) {
             OAuthSupport.writeError(resp, 400, "invalid_client_metadata",
@@ -189,11 +190,16 @@ public class OAuthServlet extends HttpServlet {
             errorPage(resp, "Authorization request parameters are oversized.");
             return;
         }
-        OAuthStore.Client client = clientId == null ? null : store.resolveClient(clientId);
-        if (client == null && validRedirectUri(redirectUri)) {
+        OAuthStore.Client direct = clientId == null ? null : store.client(clientId);
+        OAuthStore.Client client = direct != null ? direct
+                : (clientId == null ? null : store.resolveClient(clientId));
+        if (validRedirectUri(redirectUri)
+                && (client == null || (direct == null && !client.allowsRedirect(redirectUri)))) {
             // A client holding a registration we no longer have re-registers silently here instead
             // of dead-ending on an error page it cannot act on; consent is still required below.
-            client = store.reregisterStaleClient(clientId, redirectUri);
+            String suggestedName = AllowlistedClientRedirects.get()
+                    .clientNameFor(redirectUri, MAX_REDIRECT_URI_LENGTH);
+            client = store.reregisterStaleClient(clientId, redirectUri, suggestedName);
         }
         // Never redirect to an unverified URI - show an error page instead.
         if (rejectClient(resp, client, redirectUri)) {
@@ -206,7 +212,8 @@ public class OAuthServlet extends HttpServlet {
             redirectError(resp, redirectUri, "unsupported_response_type", safeState(req));
             return;
         }
-        if (codeChallenge == null || !"S256".equals(codeChallengeMethod)) {
+        if (codeChallenge == null || codeChallenge.isBlank()
+                || !"S256".equals(codeChallengeMethod)) {
             redirectError(resp, redirectUri, "invalid_request", safeState(req));
             return;
         }
@@ -272,6 +279,7 @@ public class OAuthServlet extends HttpServlet {
         if (state != null) {
             url.append("&state=").append(enc(state));
         }
+        resp.setHeader("Cache-Control", "no-store");
         resp.sendRedirect(url.toString());
     }
 
@@ -284,10 +292,11 @@ public class OAuthServlet extends HttpServlet {
                     "The requested grant type is not supported.", mapper);
             return;
         }
+        String clientId = extractClientId(req);
         OAuthStore.Tokens tokens;
         if ("authorization_code".equals(grantType)) {
             if (!bounded(req.getParameter("code"), MAX_CODE_LENGTH)
-                    || !bounded(req.getParameter("client_id"), MAX_CLIENT_ID_LENGTH)
+                    || !bounded(clientId, MAX_CLIENT_ID_LENGTH)
                     || !bounded(req.getParameter("redirect_uri"), MAX_REDIRECT_URI_LENGTH)
                     || !bounded(req.getParameter("code_verifier"), MAX_CODE_VERIFIER_LENGTH)) {
                 OAuthSupport.writeError(resp, 400, "invalid_grant",
@@ -295,7 +304,7 @@ public class OAuthServlet extends HttpServlet {
                 return;
             }
             OAuthStore.AuthCode authCode = store.redeemAuthCode(req.getParameter("code"),
-                    req.getParameter("client_id"), req.getParameter("redirect_uri"),
+                    clientId, req.getParameter("redirect_uri"),
                     req.getParameter("code_verifier"));
             if (authCode == null) {
                 OAuthSupport.writeError(resp, 400, "invalid_grant",
@@ -304,11 +313,12 @@ public class OAuthServlet extends HttpServlet {
             }
             tokens = store.issueTokens(authCode.clientId, authCode.scope, authCode.resource);
         } else if ("refresh_token".equals(grantType)) {
-            if (!bounded(req.getParameter("refresh_token"), MAX_TOKEN_LENGTH)) {
+            if (!bounded(req.getParameter("refresh_token"), MAX_TOKEN_LENGTH)
+                    || !bounded(clientId, MAX_CLIENT_ID_LENGTH)) {
                 OAuthSupport.writeError(resp, 400, "invalid_grant", "Refresh token is oversized.", mapper);
                 return;
             }
-            tokens = store.refresh(req.getParameter("refresh_token"));
+            tokens = store.refresh(req.getParameter("refresh_token"), clientId);
             if (tokens == null) {
                 OAuthSupport.writeError(resp, 400, "invalid_grant", "Unknown refresh token.", mapper);
                 return;
@@ -324,10 +334,46 @@ public class OAuthServlet extends HttpServlet {
         out.put("token_type", "Bearer");
         out.put("expires_in", tokens.expiresInSeconds);
         out.put("refresh_token", tokens.refreshToken);
-        if (tokens.scope != null) {
+        if (tokens.scope != null && !tokens.scope.isBlank()) {
             out.put("scope", tokens.scope);
         }
         OAuthSupport.writeJson(resp, HttpServletResponse.SC_OK, out, mapper);
+    }
+
+    /**
+     * Extract {@code client_id} from the form parameter or an HTTP Basic header with an empty
+     * secret (used by some public OAuth clients such as {@code golang.org/x/oauth2}).
+     */
+    private static String extractClientId(HttpServletRequest req) {
+        String param = req.getParameter("client_id");
+        if (param != null) {
+            return param;
+        }
+        String auth = req.getHeader("Authorization");
+        if (auth == null || auth.length() < 6 || !auth.regionMatches(true, 0, "Basic ", 0, 6)) {
+            return null;
+        }
+        String encoded = auth.substring(6).trim();
+        if (encoded.isEmpty() || encoded.length() > 1024) {
+            return null;
+        }
+        try {
+            String decoded = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
+            int colon = decoded.indexOf(':');
+            String rawClientId;
+            if (colon >= 0) {
+                if (!decoded.substring(colon + 1).isEmpty()) {
+                    return null; // public clients must not send a client_secret
+                }
+                rawClientId = decoded.substring(0, colon);
+            } else {
+                rawClientId = decoded;
+            }
+            String clientId = URLDecoder.decode(rawClientId, StandardCharsets.UTF_8);
+            return clientId.isEmpty() ? null : clientId;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------ /revoke (RFC 7009)
@@ -447,7 +493,7 @@ public class OAuthServlet extends HttpServlet {
             if (host == null) {
                 return scheme.toLowerCase(java.util.Locale.ROOT) + ":";
             }
-            if (!host.matches("[a-zA-Z0-9.\\-]+")) {
+            if (!"[::1]".equals(host) && !host.matches("[a-zA-Z0-9.\\-]+")) {
                 return "";
             }
             return scheme.toLowerCase(java.util.Locale.ROOT) + "://" + host
@@ -562,6 +608,7 @@ public class OAuthServlet extends HttpServlet {
         if (state != null) {
             url.append("&state=").append(enc(state));
         }
+        resp.setHeader("Cache-Control", "no-store");
         resp.sendRedirect(url.toString());
     }
 
