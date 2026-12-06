@@ -417,6 +417,14 @@ public final class TemplateCompiler {
                     return;
                 }
                 if ("individual".equalsIgnoreCase(entityType) || "named_individual".equalsIgnoreCase(entityType)) {
+                    String tmpl = dir.expressionTemplate() == null ? "%" : dir.expressionTemplate().trim();
+                    if (!tmpl.isEmpty() && !"%".equals(tmpl)) {
+                        diagnostics.add(TemplateDiagnostic.error("unsupported_individual_restriction",
+                                "Object property restriction expression '" + tmpl
+                                        + "' cannot be applied to an individual.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
                     String trimmedVal = value.trim();
                     if (trimmedVal.startsWith("\"") || trimmedVal.startsWith("'")
                             || parseLiteralStrict(trimmedVal) != null) {
@@ -441,14 +449,12 @@ public final class TemplateCompiler {
                     ops.add(op);
                     incrementCount(counts, "object_property_assertion");
                 } else {
-                    String objRef = resolveIri(value, "%", prefixes);
-                    if (!isAbsoluteIri(objRef)) {
-                        diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
-                                "Unresolved object-property restriction target '" + value + "'.",
-                                rowNum, colNum, header, dir.rawDirective(), value));
+                    String expr = buildObjectPropertyRestriction(
+                            propIri, dir.expressionTemplate(), value, prefixes, diagnostics,
+                            rowNum, colNum, header, dir.rawDirective());
+                    if (expr == null) {
                         return;
                     }
-                    String expr = "<" + propIri + "> some <" + objRef + ">";
                     Map<String, Object> op = new LinkedHashMap<>();
                     op.put("op", "add");
                     op.put("axiom_type", "subclass_of");
@@ -1049,6 +1055,46 @@ public final class TemplateCompiler {
     private static String escapeLiteral(String value) {
         return value.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\r", "\\r").replace("\n", "\\n");
+    }
+
+    private static String buildObjectPropertyRestriction(String propIri, String rawTemplate,
+            String value, Map<String, String> prefixes, List<TemplateDiagnostic> diagnostics,
+            int rowNum, int colNum, String header, String rawDirective) {
+        String tmpl = rawTemplate == null || rawTemplate.isBlank()
+                ? "%" : rawTemplate.trim().replaceAll("\\s+", " ");
+        if ("self".equalsIgnoreCase(tmpl)) {
+            if ("false".equalsIgnoreCase(value.trim())) {
+                return null;
+            }
+            return "<" + propIri + "> Self";
+        }
+        String quantifier;
+        if ("%".equals(tmpl) || "some %".equalsIgnoreCase(tmpl)) {
+            quantifier = "some";
+        } else if ("only %".equalsIgnoreCase(tmpl)) {
+            quantifier = "only";
+        } else if ("value %".equalsIgnoreCase(tmpl)) {
+            quantifier = "value";
+        } else {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("^(min|max|exactly) (\\d+) %$", java.util.regex.Pattern.CASE_INSENSITIVE)
+                    .matcher(tmpl);
+            if (!m.matches()) {
+                diagnostics.add(TemplateDiagnostic.error("unsupported_property_expression",
+                        "Unsupported object property restriction expression '" + tmpl + "'.",
+                        rowNum, colNum, header, rawDirective, value));
+                return null;
+            }
+            quantifier = m.group(1).toLowerCase(Locale.ROOT) + " " + m.group(2);
+        }
+        String objRef = resolveIri(value, "%", prefixes);
+        if (!isAbsoluteIri(objRef)) {
+            diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                    "Unresolved object-property restriction target '" + value + "'.",
+                    rowNum, colNum, header, rawDirective, value));
+            return null;
+        }
+        return "<" + propIri + "> " + quantifier + " <" + objRef + ">";
     }
 
     private record ParsedLiteral(String lexicalForm, String datatype, String languageTag) {}
