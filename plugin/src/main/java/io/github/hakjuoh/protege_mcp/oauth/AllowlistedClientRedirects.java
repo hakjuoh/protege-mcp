@@ -38,19 +38,28 @@ final class AllowlistedClientRedirects {
     }
 
     boolean allows(String redirectUri, int maxLength) {
+        return findEntry(redirectUri, maxLength) != null;
+    }
+
+    String clientNameFor(String redirectUri, int maxLength) {
+        Entry entry = findEntry(redirectUri, maxLength);
+        return entry == null ? null : entry.clientName();
+    }
+
+    private Entry findEntry(String redirectUri, int maxLength) {
         if (redirectUri == null || redirectUri.length() > maxLength) {
-            return false;
+            return null;
         }
         try {
             URI uri = new URI(redirectUri);
             for (Entry entry : entries) {
                 if (entry.matches(uri)) {
-                    return true;
+                    return entry;
                 }
             }
-            return false;
+            return null;
         } catch (URISyntaxException invalid) {
-            return false;
+            return null;
         }
     }
 
@@ -90,14 +99,21 @@ final class AllowlistedClientRedirects {
             if (!rawUri.isTextual() || rawUri.asText().isBlank()) {
                 throw new IllegalArgumentException("Each redirect allowlist entry requires a non-blank uri");
             }
-            parsed.add(Entry.parse(rawUri.asText()));
+            JsonNode rawClient = item.path("client");
+            String clientName = rawClient.isTextual() && !rawClient.asText().isBlank()
+                    ? rawClient.asText().trim() : null;
+            parsed.add(Entry.parse(clientName, rawUri.asText()));
         }
         return new AllowlistedClientRedirects(parsed);
     }
 
-    record Entry(String scheme, String host, String path) {
+    record Entry(String clientName, String scheme, String host, String path) {
 
         static Entry parse(String rawUri) {
+            return parse(null, rawUri);
+        }
+
+        static Entry parse(String clientName, String rawUri) {
             URI uri;
             try {
                 uri = new URI(rawUri);
@@ -121,7 +137,7 @@ final class AllowlistedClientRedirects {
                         "Allowlisted redirect URI must specify exact host and path without port, userInfo, query, or fragment: "
                                 + rawUri);
             }
-            return new Entry(scheme, host, path);
+            return new Entry(clientName, scheme, host, path);
         }
 
         boolean matches(URI uri) {

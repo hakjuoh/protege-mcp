@@ -1,15 +1,20 @@
 package io.github.hakjuoh.protege_mcp.oauth;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -72,6 +77,7 @@ public final class OAuthStore {
     private static final int MAX_PERSISTED_TOKEN_LENGTH = 512;
     private static final int MAX_PERSISTED_REDIRECT_URIS = 16;
 
+    public static final String DEFAULT_CLIENT_NAME = "MCP client";
     private static final int MAX_REREGISTRATION_ALIASES = 256;
 
     /** stale client id -> the client that replaced it; bounded, oldest evicted first. */
@@ -81,6 +87,14 @@ public final class OAuthStore {
             return size() > MAX_REREGISTRATION_ALIASES;
         }
     };
+    /** retired client id -> previous non-default clientName; bounded, oldest evicted first. */
+    private final Map<String, String> retiredClientNames = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            return size() > MAX_REREGISTRATION_ALIASES;
+        }
+    };
+    private volatile LifecycleListener lifecycleListener = new LifecycleListener() { };
     private final SecureRandom random = new SecureRandom();
     private final ObjectMapper mapper = new ObjectMapper();
     private final LongSupplier clock;
@@ -180,21 +194,37 @@ public final class OAuthStore {
         }
     }
 
+    public void setLifecycleListener(LifecycleListener listener) {
+        this.lifecycleListener = listener == null ? new LifecycleListener() { } : listener;
+    }
+
+    private void notifyClientDrops(List<String> droppedClients) {
+        if (droppedClients.isEmpty()) {
+            return;
+        }
+        LifecycleListener listener = this.lifecycleListener;
+        for (String droppedId : droppedClients) {
+            listener.onClientDropped(droppedId);
+        }
+    }
+
     // -------------------------------------------------------------- clients (RFC 7591)
 
     public Client registerClient(List<String> redirectUris, String clientName) {
         String id = "mcpc_" + randomId();
-        Client c = new Client(id, clientName, new LinkedHashSet<>(redirectUris),
+        Client c = new Client(id, clientName, new CopyOnWriteArraySet<>(redirectUris),
                 clock.getAsLong());
+        List<String> dropped = new ArrayList<>();
         // persistLock makes the mutation + persist() snapshot atomic so a concurrent persist() can
         // never serialize a half-applied change.
         synchronized (persistLock) {
             // A registration burst (repeated failed reconnects) is the moment dead weight piles up;
             // sweeping here keeps the store clean even when nothing ever reads the client list.
-            sweepInactiveClients();
+            sweepInactiveClientsLocked(dropped);
             clients.put(id, c);
-            persist();
+            persist(dropped);
         }
+        notifyClientDrops(dropped);
         log.info("protege-mcp oauth: registered client {} ({}), redirect_uris={}",
                 id, clientName, c.redirectUris);
         return c;
@@ -221,31 +251,84 @@ public final class OAuthStore {
      * Silent re-registration for a client that still presents a {@code client_id} this server no
      * longer holds (revoked, cleaned up, or lost in a reset) - typically an MCP client that cached
      * its dynamic registration and never re-registers on its own. The stale id is NOT revived (the
-     * broker fences revoked ids): a fresh client is registered for the same loopback redirect and
+     * broker fences revoked ids): a fresh client is registered for the same loopback callback and
      * the stale id is remembered as an alias so the authorization-code exchange, which echoes the
      * stale id, still matches. The user still has to approve on the consent page, exactly as after
-     * a normal registration. Alias state is in-memory only; refresh grants are keyed by token, not
-     * by client id, so nothing durable depends on it.
+     * a normal registration.
      *
      * @return the (existing or new) client, or null when {@code staleId} is not an id we could have issued
      */
     public Client reregisterStaleClient(String staleId, String redirectUri) {
+        return reregisterStaleClient(staleId, redirectUri, null);
+    }
+
+    /**
+     * Variant of {@link #reregisterStaleClient(String, String)} that preserves the retired
+     * client's display name if known, else uses {@code fallbackClientName} if non-blank, else
+     * {@link #DEFAULT_CLIENT_NAME}, and adapts an aliased client if it reconnects with a second
+     * valid redirect URI.
+     */
+    public Client reregisterStaleClient(String staleId, String redirectUri,
+            String fallbackClientName) {
         if (staleId == null || !staleId.startsWith("mcpc_") || redirectUri == null) {
             return null;
         }
+        Client result;
+        List<String> dropped = new ArrayList<>();
+        boolean newlyCreated = false;
         synchronized (persistLock) {
-            Client live = resolveClient(staleId);
-            if (live != null) {
-                return live.allowsRedirect(redirectUri) ? live : null;
+            Client direct = clients.get(staleId);
+            if (direct != null) {
+                return direct.allowsRedirect(redirectUri) ? direct : null;
             }
-            Client fresh = registerClient(List.of(redirectUri), "MCP client");
-            synchronized (reregistrationAliases) {
-                reregistrationAliases.put(staleId, fresh.clientId);
+            String aliasTarget = reregisteredAs(staleId);
+            Client aliased = aliasTarget == null ? null : clients.get(aliasTarget);
+            if (aliased != null) {
+                if (aliased.allowsRedirect(redirectUri)) {
+                    return aliased;
+                }
+                if (aliased.redirectUris.size() < MAX_PERSISTED_REDIRECT_URIS) {
+                    aliased.redirectUris.add(redirectUri);
+                    persist(dropped);
+                    result = aliased;
+                } else {
+                    return null;
+                }
+            } else {
+                String resolvedName = resolveStaleClientNameLocked(staleId, fallbackClientName);
+                sweepInactiveClientsLocked(dropped);
+                String freshId = "mcpc_" + randomId();
+                Client fresh = new Client(freshId, resolvedName,
+                        new CopyOnWriteArraySet<>(List.of(redirectUri)), clock.getAsLong());
+                clients.put(freshId, fresh);
+                synchronized (reregistrationAliases) {
+                    reregistrationAliases.put(staleId, freshId);
+                }
+                persist(dropped);
+                result = fresh;
+                newlyCreated = true;
             }
-            log.info("protege-mcp oauth: client id {} is no longer registered; re-registered as {}",
-                    staleId, fresh.clientId);
-            return fresh;
         }
+        notifyClientDrops(dropped);
+        if (newlyCreated) {
+            log.info("protege-mcp oauth: client id {} is no longer registered; re-registered as {} ({})",
+                    staleId, result.clientId, result.clientName);
+        }
+        return result;
+    }
+
+    private String resolveStaleClientNameLocked(String staleId, String fallbackClientName) {
+        String remembered;
+        synchronized (retiredClientNames) {
+            remembered = retiredClientNames.get(staleId);
+        }
+        if (remembered != null && !remembered.isBlank()) {
+            return remembered;
+        }
+        if (fallbackClientName != null && !fallbackClientName.isBlank()) {
+            return fallbackClientName;
+        }
+        return DEFAULT_CLIENT_NAME;
     }
 
     private String reregisteredAs(String staleId) {
@@ -316,29 +399,65 @@ public final class OAuthStore {
     }
 
     private Tokens issueTokens(String clientId, String scope, String resource, String grantId) {
+        TokensResult result;
+        synchronized (persistLock) {
+            result = issueTokensLocked(clientId, scope, resource, grantId);
+        }
+        notifyTokensResult(clientId, result);
+        return result.tokens;
+    }
+
+    private TokensResult issueTokensLocked(String clientId, String scope, String resource,
+            String grantId) {
         String accessToken = "mcpt_" + randomId();
         String refreshToken = "mcpr_" + randomId();
         long expiresAt = clock.getAsLong() + ACCESS_TTL_MS;
-        synchronized (persistLock) {
-            // Keep at most one active grant pair per client: drop any prior pair (whether from an
-            // earlier browser-auth run or a refresh) so tokens can't accumulate without bound, which
-            // would otherwise bloat the persisted blob and re-introduce "Unknown client" after a
-            // restart once it overflows the preference-value size limit.
-            accessTokens.values().removeIf(g -> clientId.equals(g.clientId));
-            refreshTokens.values().removeIf(g -> clientId.equals(g.clientId));
-            accessTokens.put(accessToken, new Grant(clientId, grantId, scope, resource, expiresAt));
-            refreshTokens.put(refreshToken, new Grant(clientId, grantId, scope, resource, Long.MAX_VALUE));
-            Client owner = clients.get(clientId);
-            if (owner != null) {
-                // Issuing (or refreshing) is client activity: without this bump a client whose
-                // requests only ever used a fresh token pair would look idle to the cleanup below.
-                owner.lastSeenAt.set(clock.getAsLong());
-                removeSupersededSiblings(owner);
+        Set<String> replacedGrants = new LinkedHashSet<>();
+        for (Grant g : accessTokens.values()) {
+            if (clientId.equals(g.clientId) && !grantId.equals(g.grantId)) {
+                replacedGrants.add(g.grantId);
             }
-            persist();
         }
+        for (Grant g : refreshTokens.values()) {
+            if (clientId.equals(g.clientId) && !grantId.equals(g.grantId)) {
+                replacedGrants.add(g.grantId);
+            }
+        }
+        // Keep at most one active grant pair per client: drop any prior pair (whether from an
+        // earlier browser-auth run or a refresh) so tokens can't accumulate without bound, which
+        // would otherwise bloat the persisted blob and re-introduce "Unknown client" after a
+        // restart once it overflows the preference-value size limit.
+        accessTokens.values().removeIf(g -> clientId.equals(g.clientId));
+        refreshTokens.values().removeIf(g -> clientId.equals(g.clientId));
+        accessTokens.put(accessToken, new Grant(clientId, grantId, scope, resource, expiresAt));
+        refreshTokens.put(refreshToken, new Grant(clientId, grantId, scope, resource, Long.MAX_VALUE));
+        List<String> droppedClients = new ArrayList<>();
+        Client owner = clients.get(clientId);
+        if (owner != null) {
+            // Issuing (or refreshing) is client activity: without this bump a client whose
+            // requests only ever used a fresh token pair would look idle to the cleanup below.
+            owner.lastSeenAt.set(clock.getAsLong());
+            droppedClients.addAll(removeSupersededSiblings(owner));
+        }
+        persist(droppedClients);
         log.info("protege-mcp oauth: issued tokens to client {} (scope={})", clientId, scope);
-        return new Tokens(accessToken, refreshToken, scope, ACCESS_TTL_MS / 1000L);
+        return new TokensResult(new Tokens(accessToken, refreshToken, scope, ACCESS_TTL_MS / 1000L),
+                replacedGrants, droppedClients);
+    }
+
+    private void notifyTokensResult(String clientId, TokensResult result) {
+        if (result == null) {
+            return;
+        }
+        LifecycleListener listener = this.lifecycleListener;
+        for (String oldGrantId : result.replacedGrants) {
+            listener.onGrantReplaced(clientId, oldGrantId);
+        }
+        notifyClientDrops(result.droppedClients);
+    }
+
+    private record TokensResult(Tokens tokens, Set<String> replacedGrants,
+            List<String> droppedClients) {
     }
 
     /**
@@ -351,16 +470,13 @@ public final class OAuthStore {
      * <em>after</em> the successor registered is demonstrably alive and kept. Call under
      * {@link #persistLock}; the caller persists.
      *
-     * <p>Known trade-off: two <em>concurrently live</em> same-name clients with separate
-     * credential stores cannot be told apart from a reconnect - the one idle across the other's
-     * authorization loses its tokens and must re-authorize (a browser consent, so a human is in
-     * the loop each round). Authorization is same-machine-only, and same-machine clients of one
-     * app share a credential store, so this needs two distinct apps claiming one name; accepted
-     * in exchange for the reconnect case cleaning up immediately.
+     * <p>Generic default registrations ({@link #DEFAULT_CLIENT_NAME}) are never superseded by name
+     * because unrelated anonymous/stale-re-registered apps share that fallback name.
      */
-    private void removeSupersededSiblings(Client successor) {
-        if (successor.clientName == null || successor.clientName.isEmpty()) {
-            return; // no name to match on - never supersede anonymous registrations
+    private List<String> removeSupersededSiblings(Client successor) {
+        if (successor.clientName == null || successor.clientName.isEmpty()
+                || DEFAULT_CLIENT_NAME.equals(successor.clientName)) {
+            return List.of(); // no distinct name to match on - never supersede unrelated registrations
         }
         purgeExpired(); // an expired code must not shield a dead registration
         List<Client> victims = new ArrayList<>();
@@ -373,17 +489,30 @@ public final class OAuthStore {
                 victims.add(c);
             }
         }
+        List<String> dropped = new ArrayList<>(victims.size());
         for (Client victim : victims) {
             dropClientLocked(victim.clientId);
+            dropped.add(victim.clientId);
             log.info("protege-mcp oauth: cleaned up client {} ({}) - superseded by re-registered "
                     + "client {}", victim.clientId, victim.clientName, successor.clientId);
         }
+        return dropped;
     }
 
     public Tokens refresh(String refreshToken) {
+        return refresh(refreshToken, null);
+    }
+
+    /**
+     * Rotate tokens for {@code refreshToken}. When {@code clientId} is provided, reject if it
+     * resolves to a different registered/aliased client than the grant's owner.
+     */
+    public Tokens refresh(String refreshToken, String clientId) {
         if (refreshToken == null) {
             return null;
         }
+        String resolvedOwner;
+        TokensResult result;
         synchronized (persistLock) {
             // Lookup, owner liveness, removal, and replacement are one transaction with RFC 7009
             // revocation. A refresh that starts after a revoke cannot resurrect the deleted grant.
@@ -397,13 +526,22 @@ public final class OAuthStore {
                 // the client in a refresh-then-401 loop instead of sending it back to re-register.
                 return null;
             }
+            if (clientId != null && !clientId.isBlank()) {
+                String aliasTarget = reregisteredAs(clientId);
+                boolean matches = g.clientId.equals(clientId) || g.clientId.equals(aliasTarget);
+                if (!matches && (clients.containsKey(clientId) || aliasTarget != null)) {
+                    return null;
+                }
+            }
             log.debug("protege-mcp oauth: refreshing tokens for client {}", g.clientId);
             // A refresh CONTINUES the same grant: broker session pins are keyed by grantId, so minting
             // a new one here would 403 every pinned MCP session on the standard 401->refresh->retry flow.
-            // Revoking either rotated token still drops the whole grant (same id). issueTokens is
-            // synchronized on this same reentrant monitor, preserving the transaction boundary.
-            return issueTokens(g.clientId, g.scope, g.resource, g.grantId);
+            // Revoking either rotated token still drops the whole grant (same id).
+            resolvedOwner = g.clientId;
+            result = issueTokensLocked(g.clientId, g.scope, g.resource, g.grantId);
         }
+        notifyTokensResult(resolvedOwner, result);
+        return result.tokens;
     }
 
     /** Accept either a live OAuth access token or the plugin's static bearer token. */
@@ -592,30 +730,39 @@ public final class OAuthStore {
      * @return how many clients were cleaned up
      */
     public int sweepInactiveClients() {
+        List<String> dropped = new ArrayList<>();
+        int swept;
         synchronized (persistLock) {
-            long now = clock.getAsLong();
-            purgeExpired();
-            List<Client> victims = new ArrayList<>();
-            for (Client c : clients.values()) {
-                long lastEvidence = Math.max(hydratedAt, Math.max(c.registeredAt, c.lastSeenAt.get()));
-                boolean deadWeight = !hasTokens(c.clientId) && !hasPendingCode(c.clientId)
-                        && now - lastEvidence > ABANDONED_CLIENT_GRACE_MS;
-                if (deadWeight || now - lastEvidence > INACTIVE_CLIENT_TTL_MS) {
-                    victims.add(c);
-                }
-            }
-            for (Client victim : victims) {
-                dropClientLocked(victim.clientId);
-                log.info("protege-mcp oauth: cleaned up inactive client {} ({})",
-                        victim.clientId, victim.clientName);
-            }
-            boolean orphansDropped = accessTokens.values().removeIf(g -> !clients.containsKey(g.clientId));
-            orphansDropped |= refreshTokens.values().removeIf(g -> !clients.containsKey(g.clientId));
-            if (!victims.isEmpty() || orphansDropped) {
-                persist();
-            }
-            return victims.size();
+            swept = sweepInactiveClientsLocked(dropped);
         }
+        notifyClientDrops(dropped);
+        return swept;
+    }
+
+    private int sweepInactiveClientsLocked(List<String> dropped) {
+        long now = clock.getAsLong();
+        purgeExpired();
+        List<Client> victims = new ArrayList<>();
+        for (Client c : clients.values()) {
+            long lastEvidence = Math.max(hydratedAt, Math.max(c.registeredAt, c.lastSeenAt.get()));
+            boolean deadWeight = !hasTokens(c.clientId) && !hasPendingCode(c.clientId)
+                    && now - lastEvidence > ABANDONED_CLIENT_GRACE_MS;
+            if (deadWeight || now - lastEvidence > INACTIVE_CLIENT_TTL_MS) {
+                victims.add(c);
+            }
+        }
+        for (Client victim : victims) {
+            dropClientLocked(victim.clientId);
+            dropped.add(victim.clientId);
+            log.info("protege-mcp oauth: cleaned up inactive client {} ({})",
+                    victim.clientId, victim.clientName);
+        }
+        boolean orphansDropped = accessTokens.values().removeIf(g -> !clients.containsKey(g.clientId));
+        orphansDropped |= refreshTokens.values().removeIf(g -> !clients.containsKey(g.clientId));
+        if (!victims.isEmpty() || orphansDropped) {
+            persist(dropped);
+        }
+        return victims.size();
     }
 
     /**
@@ -633,6 +780,17 @@ public final class OAuthStore {
     /** Remove a client with everything it owns (tokens, pending codes). Call under persistLock. */
     private Client dropClientLocked(String clientId) {
         Client removed = clients.remove(clientId);
+        if (removed != null && removed.clientName != null && !removed.clientName.isBlank()
+                && !DEFAULT_CLIENT_NAME.equals(removed.clientName)) {
+            synchronized (retiredClientNames) {
+                retiredClientNames.put(clientId, removed.clientName);
+            }
+        }
+        // Only drop aliases pointing TO this removed client (by value). Never remove by key:
+        // BackendRevocationFanout replays revokeClient(staleId), which must not erase staleId -> freshId.
+        synchronized (reregistrationAliases) {
+            reregistrationAliases.values().removeIf(clientId::equals);
+        }
         accessTokens.values().removeIf(g -> clientId.equals(g.clientId));
         refreshTokens.values().removeIf(g -> clientId.equals(g.clientId));
         codes.values().removeIf(a -> clientId.equals(a.clientId));
@@ -719,6 +877,10 @@ public final class OAuthStore {
      * normal-file store sets the cap to zero, so it never evicts merely for serialized size.
      */
     private void persist() {
+        persist(null);
+    }
+
+    private void persist(List<String> droppedClients) {
         if (saveState == null) {
             return;
         }
@@ -727,8 +889,12 @@ public final class OAuthStore {
                 purgeExpired();
                 String json = serializeState();
                 int evicted = 0;
+                String evictedId;
                 while (maxPersistChars > 0 && json.length() > maxPersistChars
-                        && evictLeastRecentlySeenClient()) {
+                        && (evictedId = evictLeastRecentlySeenClient()) != null) {
+                    if (droppedClients != null) {
+                        droppedClients.add(evictedId);
+                    }
                     evicted++;
                     json = serializeState();
                 }
@@ -750,7 +916,9 @@ public final class OAuthStore {
 
     /** Force a durable snapshot; file-backed broker stores fail closed if the save hook fails. */
     public void persistState() {
-        persist();
+        List<String> dropped = new ArrayList<>();
+        persist(dropped);
+        notifyClientDrops(dropped);
     }
 
     private String serializeState() throws com.fasterxml.jackson.core.JsonProcessingException {
@@ -768,6 +936,17 @@ public final class OAuthStore {
         root.put("clients", clientList);
         root.put("accessTokens", grantsToJson(accessTokens));
         root.put("refreshTokens", grantsToJson(refreshTokens));
+        Map<String, String> liveAliases = new LinkedHashMap<>();
+        synchronized (reregistrationAliases) {
+            for (Map.Entry<String, String> entry : reregistrationAliases.entrySet()) {
+                if (clients.containsKey(entry.getValue())) {
+                    liveAliases.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        if (!liveAliases.isEmpty()) {
+            root.put("aliases", liveAliases);
+        }
         return mapper.writeValueAsString(root);
     }
 
@@ -778,7 +957,7 @@ public final class OAuthStore {
      * (still 0) below every previously seen one and evict it during its own registration - it
      * would then finish authorization against a record that no longer exists.
      */
-    private boolean evictLeastRecentlySeenClient() {
+    private String evictLeastRecentlySeenClient() {
         Client victim = null;
         long victimActivity = Long.MAX_VALUE;
         for (Client c : clients.values()) {
@@ -791,10 +970,10 @@ public final class OAuthStore {
             }
         }
         if (victim == null) {
-            return false;
+            return null;
         }
         dropClientLocked(victim.clientId);
-        return true;
+        return victim.clientId;
     }
 
     private static List<Map<String, Object>> grantsToJson(Map<String, Grant> tokens) {
@@ -866,10 +1045,32 @@ public final class OAuthStore {
                 if (clientId == null || clientId.isBlank() || uris.isEmpty()) {
                     continue;
                 }
-                Client client = new Client(clientId, clientName, uris,
+                Client client = new Client(clientId, clientName, new CopyOnWriteArraySet<>(uris),
                         c.path("registeredAt").asLong());
                 client.lastSeenAt.set(c.path("lastSeenAt").asLong(0L));
                 clients.put(client.clientId, client);
+            }
+            JsonNode aliasesNode = root.path("aliases");
+            if (aliasesNode.isObject()) {
+                int loadedAliases = 0;
+                var fields = aliasesNode.fields();
+                while (fields.hasNext() && loadedAliases < MAX_REREGISTRATION_ALIASES) {
+                    var entry = fields.next();
+                    String staleId = entry.getKey();
+                    JsonNode targetNode = entry.getValue();
+                    if (staleId != null && staleId.startsWith("mcpc_")
+                            && staleId.length() <= MAX_PERSISTED_STRING_LENGTH
+                            && targetNode.isTextual()) {
+                        String targetId = targetNode.textValue();
+                        if (targetId.length() <= MAX_PERSISTED_STRING_LENGTH
+                                && clients.containsKey(targetId)) {
+                            synchronized (reregistrationAliases) {
+                                reregistrationAliases.put(staleId, targetId);
+                            }
+                            loadedAliases++;
+                        }
+                    }
+                }
             }
             loadGrants(accessTokensNode, accessTokens);
             loadGrants(refreshTokensNode, refreshTokens);
@@ -920,6 +1121,12 @@ public final class OAuthStore {
 
     // -------------------------------------------------------------- value holders
 
+    public interface LifecycleListener {
+        default void onGrantReplaced(String clientId, String replacedGrantId) { }
+
+        default void onClientDropped(String clientId) { }
+    }
+
     public static final class Client {
         public final String clientId;
         public final String clientName;
@@ -930,12 +1137,76 @@ public final class OAuthStore {
         Client(String clientId, String clientName, Set<String> redirectUris, long registeredAt) {
             this.clientId = clientId;
             this.clientName = clientName;
-            this.redirectUris = redirectUris;
+            this.redirectUris = redirectUris instanceof CopyOnWriteArraySet
+                    ? redirectUris : new CopyOnWriteArraySet<>(redirectUris);
             this.registeredAt = registeredAt;
         }
 
         public boolean allowsRedirect(String uri) {
-            return uri != null && redirectUris.contains(uri);
+            if (uri == null) {
+                return false;
+            }
+            if (redirectUris.contains(uri)) {
+                return true;
+            }
+            URI candidate;
+            try {
+                candidate = new URI(uri);
+            } catch (URISyntaxException invalid) {
+                return false;
+            }
+            String candidateHost = canonicalLoopbackHost(candidate.getHost());
+            if (!isLoopbackHttp(candidate, candidateHost)) {
+                return false;
+            }
+            String candidatePath = normalizedPath(candidate);
+            String candidateQuery = candidate.getRawQuery();
+            for (String registeredUri : redirectUris) {
+                URI reg;
+                try {
+                    reg = new URI(registeredUri);
+                } catch (URISyntaxException invalid) {
+                    continue;
+                }
+                String regHost = canonicalLoopbackHost(reg.getHost());
+                if (isLoopbackHttp(reg, regHost)
+                        && candidateHost.equals(regHost)
+                        && candidatePath.equals(normalizedPath(reg))
+                        && Objects.equals(candidateQuery, reg.getRawQuery())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static boolean isLoopbackHttp(URI uri, String canonicalHost) {
+            if (canonicalHost == null || !"http".equalsIgnoreCase(uri.getScheme())
+                    || uri.getUserInfo() != null || uri.getFragment() != null) {
+                return false;
+            }
+            int port = uri.getPort();
+            return port == -1 || (port >= 1 && port <= 65_535);
+        }
+
+        private static String canonicalLoopbackHost(String host) {
+            if (host == null) {
+                return null;
+            }
+            if ("localhost".equalsIgnoreCase(host)) {
+                return "localhost";
+            }
+            if ("127.0.0.1".equals(host)) {
+                return "127.0.0.1";
+            }
+            if ("::1".equals(host) || "[::1]".equals(host)) {
+                return "::1";
+            }
+            return null;
+        }
+
+        private static String normalizedPath(URI uri) {
+            String path = uri.getRawPath();
+            return (path == null || path.isEmpty()) ? "/" : path;
         }
     }
 

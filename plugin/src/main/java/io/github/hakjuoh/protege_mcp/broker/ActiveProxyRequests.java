@@ -71,6 +71,28 @@ final class ActiveProxyRequests {
         return terminate(clientId, grantId, null, false, true);
     }
 
+    /**
+     * Close active proxy streams for a client without installing permanent revocation tombstones
+     * (used when a client is superseded or swept).
+     */
+    int closeClientStreams(String clientId) {
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        return closeMatchingStreams(clientId, null);
+    }
+
+    /**
+     * Close active proxy streams for a replaced grant without installing permanent revocation
+     * tombstones (used when a client re-authorizes on the same {@code client_id}).
+     */
+    int closeGrantStreams(String clientId, String grantId) {
+        if (clientId == null || clientId.isBlank() || grantId == null || grantId.isBlank()) {
+            return 0;
+        }
+        return closeMatchingStreams(clientId, grantId);
+    }
+
     void prepareGrant(String clientId, String grantId) {
         if (clientId == null || clientId.isBlank() || grantId == null || grantId.isBlank()) {
             throw new IllegalArgumentException("grant identity is required");
@@ -138,6 +160,27 @@ final class ActiveProxyRequests {
         }
         bodies.forEach(ActiveProxyRequests::closeQuietly);
         return terminated;
+    }
+
+    private int closeMatchingStreams(String clientId, String grantId) {
+        List<InputStream> bodies = new ArrayList<>();
+        int closedCount = 0;
+        synchronized (lock) {
+            for (Reservation reservation : active.values()) {
+                if (clientId.equals(reservation.clientId)
+                        && (grantId == null || grantId.equals(reservation.grantId))) {
+                    if (!reservation.closed) {
+                        closedCount++;
+                    }
+                    InputStream body = reservation.closeUnderLock();
+                    if (body != null) {
+                        bodies.add(body);
+                    }
+                }
+            }
+        }
+        bodies.forEach(ActiveProxyRequests::closeQuietly);
+        return closedCount;
     }
 
     private static String blankToNull(String value) {

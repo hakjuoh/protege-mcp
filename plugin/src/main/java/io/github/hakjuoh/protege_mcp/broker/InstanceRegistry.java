@@ -548,6 +548,33 @@ public final class InstanceRegistry {
         }
     }
 
+    /**
+     * Drop session pins for a client without installing permanent revocation tombstones (used when
+     * a client is superseded or swept so reconnecting with a new registration yields 404 instead of 403).
+     */
+    public int unpinSessionsForClient(String clientId) {
+        if (clientId == null) return 0;
+        synchronized (sessionToWindow) {
+            int before = sessionToWindow.size();
+            sessionToWindow.values().removeIf(pin -> clientId.equals(pin.clientId));
+            return before - sessionToWindow.size();
+        }
+    }
+
+    /**
+     * Drop session pins for a superseded grant without installing permanent tombstones (used when
+     * a client re-authorizes on the same {@code client_id} and receives a new {@code grantId}).
+     */
+    public int unpinSessionsForGrant(String clientId, String grantId) {
+        if (clientId == null || grantId == null) return 0;
+        synchronized (sessionToWindow) {
+            int before = sessionToWindow.size();
+            sessionToWindow.values().removeIf(pin -> clientId.equals(pin.clientId)
+                    && grantId.equals(pin.grantId));
+            return before - sessionToWindow.size();
+        }
+    }
+
     void prepareClientRevocation(String clientId) {
         if (clientId == null || clientId.isBlank()) {
             throw new IllegalArgumentException("client id is required");

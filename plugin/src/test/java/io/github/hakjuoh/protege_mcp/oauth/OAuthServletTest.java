@@ -60,6 +60,7 @@ class OAuthServletTest {
     private static final class FakeRequest implements HttpServletRequest {
         String pathInfo;
         final Map<String, String> params = new LinkedHashMap<>();
+        final Map<String, String> headers = new LinkedHashMap<>();
         byte[] body = new byte[0];
         boolean throwOnGetInputStream = false;
         String remoteAddr = "127.0.0.1";
@@ -76,6 +77,11 @@ class OAuthServletTest {
 
         FakeRequest param(String k, String v) {
             params.put(k, v);
+            return this;
+        }
+
+        FakeRequest header(String k, String v) {
+            headers.put(k.toLowerCase(java.util.Locale.ROOT), v);
             return this;
         }
 
@@ -127,7 +133,9 @@ class OAuthServletTest {
         @Override public String getAuthType() { throw new UnsupportedOperationException(); }
         @Override public jakarta.servlet.http.Cookie[] getCookies() { throw new UnsupportedOperationException(); }
         @Override public long getDateHeader(String name) { throw new UnsupportedOperationException(); }
-        @Override public String getHeader(String name) { throw new UnsupportedOperationException(); }
+        @Override public String getHeader(String name) {
+            return name == null ? null : headers.get(name.toLowerCase(java.util.Locale.ROOT));
+        }
         @Override public java.util.Enumeration<String> getHeaders(String name) { throw new UnsupportedOperationException(); }
         @Override public java.util.Enumeration<String> getHeaderNames() { throw new UnsupportedOperationException(); }
         @Override public int getIntHeader(String name) { throw new UnsupportedOperationException(); }
@@ -270,7 +278,9 @@ class OAuthServletTest {
         @Override public void addHeader(String name, String value) { throw new UnsupportedOperationException(); }
         @Override public void setIntHeader(String name, int value) { throw new UnsupportedOperationException(); }
         @Override public void addIntHeader(String name, int value) { throw new UnsupportedOperationException(); }
-        @Override public String getHeader(String name) { throw new UnsupportedOperationException(); }
+        @Override public String getHeader(String name) {
+            return name == null ? null : headers.get(name.toLowerCase(java.util.Locale.ROOT));
+        }
         @Override public java.util.Collection<String> getHeaders(String name) { throw new UnsupportedOperationException(); }
         @Override public java.util.Collection<String> getHeaderNames() { throw new UnsupportedOperationException(); }
         @Override public String getCharacterEncoding() { throw new UnsupportedOperationException(); }
@@ -1697,5 +1707,157 @@ class OAuthServletTest {
         FakeResponse resp = new FakeResponse();
         servlet(emptyStore()).doPost(req, resp);
         assertEquals(403, resp.status);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Dynamic loopback ports, IPv6 CSP, Basic auth fallback, and response hygiene
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    void authorizeAndTokenSupportDynamicLoopbackPortForExistingClient() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthServlet oauth = servlet(store);
+        OAuthStore.Client c = register(store, "http://127.0.0.1:50001/cb");
+        String verifier = "dynamic-port-verifier-123456";
+
+        FakeRequest get = new FakeRequest().path("/authorize")
+                .param("client_id", c.clientId)
+                .param("redirect_uri", "http://127.0.0.1:59999/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256(verifier))
+                .param("code_challenge_method", "S256")
+                .param("state", "s1");
+        FakeResponse consent = new FakeResponse();
+        oauth.doGet(get, consent);
+        assertEquals(200, consent.status);
+
+        String marker = "name=\"csrf_token\" value=\"";
+        int start = consent.body().indexOf(marker) + marker.length();
+        String csrf = consent.body().substring(start, consent.body().indexOf('"', start));
+
+        FakeRequest post = new FakeRequest().path("/authorize")
+                .param("client_id", c.clientId)
+                .param("redirect_uri", "http://127.0.0.1:59999/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256(verifier))
+                .param("code_challenge_method", "S256")
+                .param("state", "s1")
+                .param("decision", "allow")
+                .param("csrf_token", csrf);
+        FakeResponse decision = new FakeResponse();
+        oauth.doPost(post, decision);
+        assertEquals("no-store", decision.headers.get("Cache-Control"));
+        assertTrue(decision.redirect.startsWith("http://127.0.0.1:59999/cb?code="));
+        String code = decision.redirect.replaceAll(".*[?&]code=([^&]+).*", "$1");
+
+        FakeRequest tokenReq = new FakeRequest().path("/token")
+                .param("grant_type", "authorization_code")
+                .param("code", code)
+                .param("client_id", c.clientId)
+                .param("redirect_uri", "http://127.0.0.1:59999/cb")
+                .param("code_verifier", verifier);
+        FakeResponse tokenResp = new FakeResponse();
+        oauth.doPost(tokenReq, tokenResp);
+        assertEquals(200, tokenResp.status);
+    }
+
+    @Test
+    void ipv6LoopbackRedirectIsAllowedInCspFormAction() throws IOException {
+        assertEquals("http://[::1]:54321", OAuthServlet.redirectSource("http://[::1]:54321/cb"));
+        OAuthStore store = emptyStore();
+        OAuthStore.Client c = register(store, "http://[::1]:54321/cb");
+        FakeRequest get = new FakeRequest().path("/authorize")
+                .param("client_id", c.clientId)
+                .param("redirect_uri", "http://[::1]:54321/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-ipv6"))
+                .param("code_challenge_method", "S256");
+        FakeResponse consent = new FakeResponse();
+        servlet(store).doGet(get, consent);
+        assertEquals(200, consent.status);
+        assertTrue(consent.headers.get("Content-Security-Policy")
+                .contains("form-action 'self' http://[::1]:54321"));
+    }
+
+    @Test
+    void tokenSupportsBasicAuthClientIdWithEmptySecretAndRejectsNonEmptySecret() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthServlet oauth = servlet(store);
+        OAuthStore.Client c = register(store, "http://127.0.0.1/cb");
+        String verifier = "basic-auth-verifier";
+        String code = store.newAuthCode(c.clientId, "http://127.0.0.1/cb", s256(verifier), "", null);
+        String validBasic = "Basic " + java.util.Base64.getEncoder().encodeToString(
+                (c.clientId + ":").getBytes(StandardCharsets.UTF_8));
+        String secretBasic = "Basic " + java.util.Base64.getEncoder().encodeToString(
+                (c.clientId + ":secret").getBytes(StandardCharsets.UTF_8));
+
+        FakeRequest rejected = new FakeRequest().path("/token")
+                .header("Authorization", secretBasic)
+                .param("grant_type", "authorization_code")
+                .param("code", code)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("code_verifier", verifier);
+        FakeResponse rejectedResp = new FakeResponse();
+        oauth.doPost(rejected, rejectedResp);
+        assertEquals(400, rejectedResp.status);
+
+        FakeRequest accepted = new FakeRequest().path("/token")
+                .header("Authorization", validBasic)
+                .param("grant_type", "authorization_code")
+                .param("code", code)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("code_verifier", verifier);
+        FakeResponse acceptedResp = new FakeResponse();
+        oauth.doPost(accepted, acceptedResp);
+        assertEquals(200, acceptedResp.status);
+        JsonNode out = MAPPER.readTree(acceptedResp.body());
+        assertFalse(out.has("scope"), "blank scope should be omitted");
+
+        // Refresh with Basic client_id succeeds, while a different client_id fails.
+        FakeRequest wrongClientRefresh = new FakeRequest().path("/token")
+                .param("grant_type", "refresh_token")
+                .param("refresh_token", out.path("refresh_token").asText())
+                .param("client_id", register(store, "http://127.0.0.1/other").clientId);
+        FakeResponse wrongRefreshResp = new FakeResponse();
+        oauth.doPost(wrongClientRefresh, wrongRefreshResp);
+        assertEquals(400, wrongRefreshResp.status);
+
+        FakeRequest validRefresh = new FakeRequest().path("/token")
+                .header("Authorization", validBasic)
+                .param("grant_type", "refresh_token")
+                .param("refresh_token", out.path("refresh_token").asText());
+        FakeResponse validRefreshResp = new FakeResponse();
+        oauth.doPost(validRefresh, validRefreshResp);
+        assertEquals(200, validRefreshResp.status);
+    }
+
+    @Test
+    void authorizeGetRejectsBlankCodeChallengeAndPreservesAllowlistedNameOnStaleClient()
+            throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthServlet oauth = servlet(store);
+        FakeRequest blankChallenge = new FakeRequest().path("/authorize")
+                .param("client_id", "mcpc_stale-agy")
+                .param("redirect_uri", "https://antigravity.google/oauth-callback")
+                .param("response_type", "code")
+                .param("code_challenge", "   ")
+                .param("code_challenge_method", "S256")
+                .param("state", "st");
+        FakeResponse blankResp = new FakeResponse();
+        oauth.doGet(blankChallenge, blankResp);
+        assertTrue(blankResp.redirect.contains("error=invalid_request"));
+        assertEquals("no-store", blankResp.headers.get("Cache-Control"));
+        assertEquals("Google Antigravity", store.listClients().get(0).clientName);
+
+        // Stale aliased client switching to a second valid redirect URI succeeds.
+        FakeRequest switchUri = new FakeRequest().path("/authorize")
+                .param("client_id", "mcpc_stale-agy")
+                .param("redirect_uri", "http://127.0.0.1:43210/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-switch"))
+                .param("code_challenge_method", "S256");
+        FakeResponse switchResp = new FakeResponse();
+        oauth.doGet(switchUri, switchResp);
+        assertEquals(200, switchResp.status);
     }
 }

@@ -108,13 +108,14 @@ public final class McpProxyServlet extends HttpServlet {
         builder.header(BROKER_SECRET_HEADER, window.secret);
         AuthenticatedPrincipal principal = principal(req);
         if (principal == null) {
-            writeError(resp, 401, "missing_principal", "authenticated broker request has no principal");
+            writeUnauthorized(req, resp, "missing_principal",
+                    "authenticated broker request has no principal");
             return;
         }
         ActiveProxyRequests.Reservation reservation = activeRequests.open(
                 principal, req.getHeader(SESSION_HEADER));
         if (reservation == null) {
-            writeError(resp, 401, "principal_or_session_revoked",
+            writeUnauthorized(req, resp, "principal_or_session_revoked",
                     "this client or routed session was revoked while the request was starting");
             return;
         }
@@ -153,7 +154,7 @@ public final class McpProxyServlet extends HttpServlet {
 
         InputStream in = upstreamResp.body();
         if (!reservation.attach(in)) {
-            writeError(resp, 401, "principal_or_session_revoked",
+            writeUnauthorized(req, resp, "principal_or_session_revoked",
                     "this client or routed session was revoked while the backend was answering");
             return;
         }
@@ -230,9 +231,12 @@ public final class McpProxyServlet extends HttpServlet {
             closeQuietly(in);
         }
 
-        if ("DELETE".equals(method) && upstreamResp.statusCode() >= 200
-                && upstreamResp.statusCode() < 300 && !upstreamFailed) {
-            registry.unpinSession(req.getHeader(SESSION_HEADER));
+        String requestSessionId = req.getHeader(SESSION_HEADER);
+        if (!upstreamFailed && requestSessionId != null && !requestSessionId.isEmpty()
+                && (("DELETE".equals(method) && upstreamResp.statusCode() >= 200
+                        && upstreamResp.statusCode() < 300)
+                    || upstreamResp.statusCode() == 404)) {
+            registry.unpinSession(requestSessionId);
         }
         if (upstreamFailed) {
             // The response is already committed: abort the connection instead of writing a clean
@@ -352,6 +356,19 @@ public final class McpProxyServlet extends HttpServlet {
     private static AuthenticatedPrincipal principal(HttpServletRequest request) {
         Object value = request.getAttribute(AuthenticatedPrincipal.REQUEST_ATTRIBUTE);
         return value instanceof AuthenticatedPrincipal ? (AuthenticatedPrincipal) value : null;
+    }
+
+    private void writeUnauthorized(HttpServletRequest req, HttpServletResponse resp, String error,
+            String detail) throws IOException {
+        String host = req.getHeader("Host");
+        if (host == null || host.isEmpty()) {
+            host = req.getServerName() + ":" + req.getServerPort();
+        }
+        String metadataUrl = req.getScheme() + "://" + host
+                + "/.well-known/oauth-protected-resource";
+        resp.setHeader("WWW-Authenticate",
+                "Bearer resource_metadata=\"" + metadataUrl + "\", error=\"invalid_token\"");
+        writeError(resp, HttpServletResponse.SC_UNAUTHORIZED, error, detail);
     }
 
     private void writeError(HttpServletResponse resp, int status, String error, String detail)

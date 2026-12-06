@@ -108,6 +108,19 @@ public final class BrokerServer {
         // instead of applying the standalone store's 8k preference-size eviction policy.
         OAuthStore oauthStore = new OAuthStore(registry::latestToken, this::readOauthState,
                 this::writeOauthState, true, 0);
+        oauthStore.setLifecycleListener(new OAuthStore.LifecycleListener() {
+            @Override
+            public void onGrantReplaced(String clientId, String replacedGrantId) {
+                activeRequests.closeGrantStreams(clientId, replacedGrantId);
+                registry.unpinSessionsForGrant(clientId, replacedGrantId);
+            }
+
+            @Override
+            public void onClientDropped(String clientId) {
+                activeRequests.closeClientStreams(clientId);
+                registry.unpinSessionsForClient(clientId);
+            }
+        });
         this.oauthStore = oauthStore;
         backendRevocations.replayOAuthRevocations(oauthStore);
 
