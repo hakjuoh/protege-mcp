@@ -111,6 +111,7 @@ public class ChatView extends AbstractOWLViewComponent {
     private ActiveOntologyEvents activeOntologyEvents;
     private ExecutorService policyLoader;
     private final AtomicLong policyRefreshGeneration = new AtomicLong();
+    private final AtomicLong policySelectionEpoch = new AtomicLong();
     private volatile PolicyBadgeSnapshot policySnapshot;
     private boolean policySyncBusy;
     private boolean disposed;
@@ -1056,8 +1057,23 @@ public class ChatView extends AbstractOWLViewComponent {
     }
 
     private boolean isCurrentPolicySnapshot(PolicyBadgeSnapshot expected) {
-        return !disposed && expected != null && expected == policySnapshot
-                && policyLoader != null && !policyLoader.isShutdown();
+        if (disposed || expected == null || policySnapshot == null
+                || policyLoader == null || policyLoader.isShutdown()) {
+            return false;
+        }
+        long currentEpoch = policySelectionEpoch == null ? 0L : policySelectionEpoch.get();
+        return expected.selectionEpoch() == currentEpoch
+                && samePolicyCoordinates(expected, policySnapshot);
+    }
+
+    private static boolean samePolicyCoordinates(
+            PolicyBadgeSnapshot a, PolicyBadgeSnapshot b) {
+        return java.util.Objects.equals(a.activeDocument(), b.activeDocument())
+                && java.util.Objects.equals(a.policyAnchorDocument(), b.policyAnchorDocument())
+                && java.util.Objects.equals(a.ontologyIri(), b.ontologyIri())
+                && a.policy().loaded() == b.policy().loaded()
+                && java.util.Objects.equals(a.policy().path(), b.policy().path())
+                && java.util.Objects.equals(a.policy().digest(), b.policy().digest());
     }
 
     private void finishPolicySyncFailure(String message) {
@@ -1141,9 +1157,11 @@ public class ChatView extends AbstractOWLViewComponent {
         List<String> installedReasoners = List.copyOf(getInstalledReasoners(mm));
         Path previousPolicyPath = governingPolicyPath;
         long generation = policyRefreshGeneration.incrementAndGet();
-        policySnapshot = null;
-        updatePolicySyncButton();
-        applyPolicyBadge("Policy: checking…", null);
+        long selectionEpoch = policySelectionEpoch.get();
+        if (policySnapshot == null) {
+            updatePolicySyncButton();
+            applyPolicyBadge("Policy: checking…", null);
+        }
 
         policyLoader.execute(() -> {
             ProjectPolicy policy = previousPolicyPath != null
@@ -1167,7 +1185,8 @@ public class ChatView extends AbstractOWLViewComponent {
                     ownerState.synchronizationRequired(), ownerState.omittedBindings(),
                     workspaceDocuments(loadedOntologies),
                     formatPolicyBadgeWithIssues(policy, ownerIssues),
-                    buildPolicyTooltip(docPath, ontologyIri, policy, ownerIssues));
+                    buildPolicyTooltip(docPath, ontologyIri, policy, ownerIssues),
+                    selectionEpoch);
             SwingUtilities.invokeLater(() -> {
                 if (generation != policyRefreshGeneration.get() || policyLoader == null
                         || policyLoader.isShutdown()) {
@@ -1261,6 +1280,9 @@ public class ChatView extends AbstractOWLViewComponent {
 
     private void invalidatePolicySelection() {
         policySnapshot = null;
+        if (policySelectionEpoch != null) {
+            policySelectionEpoch.incrementAndGet();
+        }
         policyRefreshGeneration.incrementAndGet();
         if (SwingUtilities.isEventDispatchThread()) {
             updatePolicySyncButton();
@@ -1469,7 +1491,8 @@ public class ChatView extends AbstractOWLViewComponent {
             List<String> omittedBindings,
             List<ProjectPolicyRegistrySync.WorkspaceDocument> workspaceDocuments,
             String badge,
-            String tooltip) {}
+            String tooltip,
+            long selectionEpoch) {}
 
     private record OwnerPolicyState(
             List<PolicyIssue> issues,
