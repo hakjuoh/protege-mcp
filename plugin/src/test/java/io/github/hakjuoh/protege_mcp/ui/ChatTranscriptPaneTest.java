@@ -34,6 +34,62 @@ class ChatTranscriptPaneTest {
     }
 
     @Test
+    void streamingAppendsPreserveSelectionAndScrolledUpViewport() throws Exception {
+        ChatTranscriptPane[] holder = new ChatTranscriptPane[1];
+        javax.swing.JScrollPane[] scrollHolder = new javax.swing.JScrollPane[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ChatTranscriptPane pane = transcript();
+            javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(
+                    pane,
+                    javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS,
+                    javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+            scroll.setSize(320, 120);
+            scroll.doLayout();
+            pane.setSize(300, 120);
+            for (int i = 0; i < 30; i++) {
+                pane.append(Kind.SYSTEM, "Line " + i + " of prior transcript output.\n");
+            }
+            holder[0] = pane;
+            scrollHolder[0] = scroll;
+        });
+        SwingUtilities.invokeAndWait(() -> { });
+        SwingUtilities.invokeAndWait(() -> {
+            ChatTranscriptPane pane = holder[0];
+            javax.swing.JScrollPane scroll = scrollHolder[0];
+            java.awt.Dimension pref = pane.getPreferredSize();
+            pane.setSize(pref);
+            scroll.getViewport().setExtentSize(new java.awt.Dimension(300, 120));
+            scroll.getViewport().setViewSize(pref);
+            scroll.validate();
+            scroll.doLayout();
+
+            // Select text in an earlier message and scroll up to the top.
+            pane.select(0, 10);
+            scroll.getVerticalScrollBar().setValue(0);
+            assertFalse(pane.isNearBottom());
+
+            pane.append(Kind.ASSISTANT, "Streaming reply chunk 1 ");
+            pane.append(Kind.ASSISTANT, "Streaming reply chunk 2");
+            pane.append(Kind.SYSTEM, "Active ontology switched.\n");
+
+            assertEquals(0, pane.getSelectionStart());
+            assertEquals(10, pane.getSelectionEnd());
+            assertEquals(0, scroll.getVerticalScrollBar().getValue());
+
+            // Sending a new user message scrolls back to bottom.
+            pane.append(Kind.USER, "Next question\n");
+        });
+        SwingUtilities.invokeAndWait(() -> { });
+        SwingUtilities.invokeAndWait(() -> {
+            javax.swing.JScrollBar bar = scrollHolder[0].getVerticalScrollBar();
+            assertEquals(0, holder[0].getSelectionStart());
+            assertEquals(10, holder[0].getSelectionEnd());
+            assertTrue(holder[0].isNearBottom());
+            assertTrue(bar.getValue() > 0);
+        });
+    }
+
+    @Test
     void messageKindsKeepTheirExistingStyles() {
         SimpleAttributeSet user = ChatTranscriptPane.styleFor(Kind.USER);
         assertTrue(StyleConstants.isBold(user));
