@@ -61,6 +61,10 @@ public final class BrokerServer {
     private volatile OAuthStore oauthStore;
     private final ActiveProxyRequests activeRequests = new ActiveProxyRequests();
     private final BackendRevocationFanout backendRevocations;
+    private final HttpClient consentHttpClient = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
     private volatile OAuthServlet.ConsentApprover consentApprover = this::requestBackendOAuthConsent;
 
     public BrokerServer(BrokerHome home, String dirSecret, String version, Runnable shutdown) {
@@ -269,10 +273,6 @@ public final class BrokerServer {
             }
             var caps = payload.putArray("capabilities");
             request.capabilities().stream().sorted().forEach(caps::add);
-            HttpClient client = HttpClient.newBuilder()
-                    .version(HttpClient.Version.HTTP_1_1)
-                    .connectTimeout(Duration.ofSeconds(3))
-                    .build();
             HttpRequest httpReq = HttpRequest.newBuilder(
                             URI.create("http://127.0.0.1:" + window.port + "/broker-control/approve-oauth"))
                     .timeout(Duration.ofMinutes(2))
@@ -280,7 +280,8 @@ public final class BrokerServer {
                     .header(McpProxyServlet.BROKER_SECRET_HEADER, window.secret)
                     .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
                     .build();
-            HttpResponse<String> resp = client.send(httpReq, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> resp = consentHttpClient.send(
+                    httpReq, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() != 200) {
                 return false;
             }
