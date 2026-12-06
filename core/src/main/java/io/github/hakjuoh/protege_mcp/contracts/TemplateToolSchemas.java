@@ -85,10 +85,12 @@ public final class TemplateToolSchemas {
             case "compile_ontology_template" -> {
                 properties.put("compiled", Map.of("type", "boolean"));
                 properties.put("compiler_version", string(1, 64));
+                properties.put("plan_fingerprint", digest());
                 properties.put("row_count", integer(0, 1_000_000));
                 properties.put("entity_count", integer(0, 1_000_000));
                 properties.put("axiom_count", integer(0, 1_000_000));
                 properties.put("operations", array(operationSchema(), 10_000));
+                properties.put("operations_truncated", Map.of("type", "boolean"));
                 properties.put("axiom_type_counts", Map.of("type", "object", "maxProperties", 64,
                         "additionalProperties", integer(0, 1_000_000)));
                 properties.put("artifact_path", path("Written compiled plan artifact."));

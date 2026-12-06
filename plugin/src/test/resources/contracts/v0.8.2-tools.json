@@ -18383,6 +18383,13 @@
             "maxItems" : 10000,
             "type" : "array"
           },
+          "operations_truncated" : {
+            "type" : "boolean"
+          },
+          "plan_fingerprint" : {
+            "pattern" : "^[0-9a-f]{64}$",
+            "type" : "string"
+          },
           "row_count" : {
             "maximum" : 1000000,
             "minimum" : 0,
@@ -18697,6 +18704,13 @@
             },
             "maxItems" : 10000,
             "type" : "array"
+          },
+          "operations_truncated" : {
+            "type" : "boolean"
+          },
+          "plan_fingerprint" : {
+            "pattern" : "^[0-9a-f]{64}$",
+            "type" : "string"
           },
           "row_count" : {
             "maximum" : 1000000,

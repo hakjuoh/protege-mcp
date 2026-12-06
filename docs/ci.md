@@ -195,6 +195,27 @@ RESULTS=ontology-ci-results \
 ./validate-ontology.sh
 ```
 
+## Template inspection and deterministic plan export
+
+CI workflows can validate and compile ROBOT or OTTR templates offline without a Protégé GUI:
+
+```bash
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect \
+  --source templates/terms.tsv \
+  --project .protege-mcp/project.yaml \
+  --no-network
+
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile \
+  --source templates/terms.tsv \
+  --project .protege-mcp/project.yaml \
+  --output build/terms-plan.json \
+  --no-network
+```
+
+`template compile` computes a deterministic 64-hex SHA-256 `plan_fingerprint`, writes the full plan to
+`--output` using no-clobber atomic publication, and bounds inline `operations` in the JSON stdout envelope
+when an artifact is written (`operations_truncated: true` above 200 operations).
+
 ## See also
 
 - [Headless CLI](cli.html) — commands, report formats, and exit codes.
