@@ -54,7 +54,8 @@ public final class OttrTemplateParser {
         return parseDecoded(safeContent, sourcePath, digest);
     }
 
-    private static TemplateDocument parseDecoded(String safeContent, String sourcePath, String digest) {
+    private static TemplateDocument parseDecoded(String rawContent, String sourcePath, String digest) {
+        String safeContent = TemplateSource.stripLeadingBom(rawContent);
         List<TemplateDiagnostic> diagnostics = new ArrayList<>();
         Map<String, String> inlinePrefixes = new LinkedHashMap<>();
 
