@@ -119,6 +119,7 @@ public final class TemplateToolSchemas {
                 properties.put("source", string(1, 4096));
                 properties.put("format", string(1, 64));
                 properties.put("template_digest", digest());
+                properties.put("compiler_version", string(1, 64));
                 properties.put("diagnostics", array(diagnosticSchema(), 1000));
                 properties.put("diagnostics_truncated", Map.of("type", "boolean"));
                 required.addAll(List.of("change_set_id", "base_revision", "normalized_changes",
