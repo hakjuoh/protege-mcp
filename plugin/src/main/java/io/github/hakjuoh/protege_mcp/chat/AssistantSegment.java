@@ -1,9 +1,13 @@
 package io.github.hakjuoh.protege_mcp.chat;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
+import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 
 /**
@@ -14,10 +18,11 @@ import javax.swing.text.StyledDocument;
  *
  * <p>Invariant: while open, the segment is always the <em>suffix</em> of the document — the view
  * closes it before appending any non-assistant kind — so a plain int start offset is stable (nothing
- * before it ever changes). Each {@link #appendAndRender} re-renders the whole message from its
- * accumulated Markdown source: unclosed markers render literally and converge when their closers
- * stream in. Rendering happens <em>before</em> the document is touched, so a rendering failure of
- * any kind leaves the transcript intact.
+ * before it ever changes). During streaming, completed top-level blocks are frozen so only the
+ * active tail is re-parsed and diffed against the document by run prefix, avoiding O(N^2) work and
+ * preventing flicker on settled paragraphs. {@link #close(StyledDocument)} runs a final full-message
+ * convergence pass so cross-block constructs (such as late link reference definitions) always match
+ * {@link ChatMarkdown#render} identically.
  *
  * <p>Rendering is lossy (a copied selection yields the styled plain text, not the markup), so
  * {@link #close(StyledDocument)} tags the finished message's rendered range with {@link #SOURCE_MD}
@@ -31,14 +36,20 @@ public final class AssistantSegment {
     public static final String SOURCE_MD = "io.github.hakjuoh.protege_mcp.chat.source-md";
 
     private final StringBuilder markdown = new StringBuilder();
+    private final List<ChatMarkdown.Run> frozenRuns = new ArrayList<>();
+    private List<ChatMarkdown.Run> tailRuns = List.of();
     private int start = -1;
+    private int frozenSourceEnd = 0;
+    private int frozenDocEnd = 0;
+    private int lastBaseFontSize = -1;
+    private ChatMarkdown.Palette lastPalette = ChatMarkdown.Palette.light();
 
     public boolean isOpen() {
         return start >= 0;
     }
 
     /**
-     * Appends {@code text} to the message's Markdown source and re-renders the segment in place as
+     * Appends {@code text} to the message's Markdown source and updates the segment in place as
      * the suffix of {@code doc} (opening the segment at the current document end if none is open).
      *
      * @return whether the rendered segment now ends with a line break, or {@code null} when nothing
@@ -53,32 +64,85 @@ public final class AssistantSegment {
         if (start < 0) {
             start = doc.getLength();
         }
-        markdown.append(text);
-        // Render first (never throws — ChatMarkdown falls back to a plain run), then swap the
-        // segment in one go. The remove + inserts run inside one EDT event, so no intermediate
-        // state is ever painted.
-        List<ChatMarkdown.Run> runs =
-                ChatMarkdown.render(markdown.toString(), baseFontSize, palette);
-        try {
-            doc.remove(start, doc.getLength() - start);
-            for (ChatMarkdown.Run run : runs) {
-                doc.insertString(doc.getLength(), run.text(), run.attributes());
-            }
-        } catch (BadLocationException ex) {
-            return null;
+        ChatMarkdown.Palette resolvedPalette = palette != null ? palette : ChatMarkdown.Palette.light();
+        if (lastBaseFontSize != -1
+                && (lastBaseFontSize != baseFontSize || !Objects.equals(lastPalette, resolvedPalette))) {
+            resetFrozenToFullTail();
         }
-        return runs.isEmpty() ? null : runs.get(runs.size() - 1).text().endsWith("\n");
+        lastBaseFontSize = baseFontSize;
+        lastPalette = resolvedPalette;
+        markdown.append(text);
+
+        String source = markdown.toString();
+        int nextFreeze = findSafeFreezeEnd(source, frozenSourceEnd);
+        if (nextFreeze > frozenSourceEnd) {
+            List<ChatMarkdown.Run> newlyFrozen =
+                    ChatMarkdown.render(source.substring(frozenSourceEnd, nextFreeze),
+                            baseFontSize, resolvedPalette);
+            List<ChatMarkdown.Run> nextTail =
+                    ChatMarkdown.render(source.substring(nextFreeze), baseFontSize, resolvedPalette);
+
+            List<ChatMarkdown.Run> replacement = new ArrayList<>(
+                    newlyFrozen.size() + 1 + nextTail.size());
+            replacement.addAll(newlyFrozen);
+            if (!newlyFrozen.isEmpty() && !nextTail.isEmpty()) {
+                SimpleAttributeSet sepAttrs = new SimpleAttributeSet();
+                StyleConstants.setFontSize(sepAttrs, baseFontSize);
+                StyleConstants.setForeground(sepAttrs, resolvedPalette.text());
+                replacement.add(new ChatMarkdown.Run("\n\n", sepAttrs));
+            }
+            replacement.addAll(nextTail);
+
+            if (!applyRuns(doc, start + frozenDocEnd, tailRuns, replacement)) {
+                return null;
+            }
+            frozenRuns.addAll(newlyFrozen);
+            int addedChars = sumChars(newlyFrozen);
+            if (!newlyFrozen.isEmpty() && !nextTail.isEmpty()) {
+                SimpleAttributeSet sepAttrs = new SimpleAttributeSet();
+                StyleConstants.setFontSize(sepAttrs, baseFontSize);
+                StyleConstants.setForeground(sepAttrs, resolvedPalette.text());
+                frozenRuns.add(new ChatMarkdown.Run("\n\n", sepAttrs));
+                addedChars += 2;
+            }
+            frozenSourceEnd = nextFreeze;
+            frozenDocEnd += addedChars;
+            tailRuns = nextTail;
+        } else {
+            String tailSource = frozenSourceEnd == 0 ? source : source.substring(frozenSourceEnd);
+            List<ChatMarkdown.Run> nextTail =
+                    ChatMarkdown.render(tailSource, baseFontSize, resolvedPalette);
+            if (!applyRuns(doc, start + frozenDocEnd, tailRuns, nextTail)) {
+                return null;
+            }
+            tailRuns = nextTail;
+        }
+
+        if (!tailRuns.isEmpty()) {
+            return tailRuns.get(tailRuns.size() - 1).text().endsWith("\n");
+        }
+        if (!frozenRuns.isEmpty()) {
+            return frozenRuns.get(frozenRuns.size() - 1).text().endsWith("\n");
+        }
+        return null;
     }
 
     /** Ends the in-flight message; the next assistant text starts a fresh Markdown context. */
     public void close() {
         start = -1;
         markdown.setLength(0);
+        frozenRuns.clear();
+        tailRuns = List.of();
+        frozenSourceEnd = 0;
+        frozenDocEnd = 0;
+        lastBaseFontSize = -1;
+        lastPalette = ChatMarkdown.Palette.light();
     }
 
     /**
-     * Ends the in-flight message and tags its rendered range in {@code doc} with {@link #SOURCE_MD}
-     * so the original markup stays recoverable after the source buffer is reset.
+     * Ends the in-flight message, converges the rendered document to the full-message
+     * {@link ChatMarkdown#render} output, and tags its rendered range in {@code doc} with
+     * {@link #SOURCE_MD} so the original markup stays recoverable after the source buffer is reset.
      *
      * @return the message's Markdown source, or {@code null} when there was nothing to keep (no
      *         open segment, a whitespace-only source, or a document cleared out from under the
@@ -90,6 +154,14 @@ public final class AssistantSegment {
         }
         String source = markdown.toString();
         int from = start;
+        if (!source.isBlank() && lastBaseFontSize > 0) {
+            List<ChatMarkdown.Run> currentRuns = new ArrayList<>(frozenRuns.size() + tailRuns.size());
+            currentRuns.addAll(frozenRuns);
+            currentRuns.addAll(tailRuns);
+            List<ChatMarkdown.Run> finalRuns =
+                    ChatMarkdown.render(source, lastBaseFontSize, lastPalette);
+            applyRuns(doc, from, currentRuns, finalRuns);
+        }
         int end = doc.getLength();   // suffix invariant: the open segment always ends the document
         close();
         if (source.isBlank() || from >= end) {
@@ -108,5 +180,174 @@ public final class AssistantSegment {
         }
         Object source = doc.getCharacterElement(pos).getAttributes().getAttribute(SOURCE_MD);
         return source instanceof String s ? s : null;
+    }
+
+    private void resetFrozenToFullTail() {
+        List<ChatMarkdown.Run> combined = new ArrayList<>(frozenRuns.size() + tailRuns.size());
+        combined.addAll(frozenRuns);
+        combined.addAll(tailRuns);
+        frozenRuns.clear();
+        tailRuns = combined;
+        frozenSourceEnd = 0;
+        frozenDocEnd = 0;
+    }
+
+    private static boolean applyRuns(StyledDocument doc, int baseOffset,
+            List<ChatMarkdown.Run> previous, List<ChatMarkdown.Run> next) {
+        int common = 0;
+        int prefixChars = 0;
+        int limit = Math.min(previous.size(), next.size());
+        while (common < limit && runsEqual(previous.get(common), next.get(common))) {
+            prefixChars += previous.get(common).text().length();
+            common++;
+        }
+        int removeFrom = baseOffset + prefixChars;
+        try {
+            if (doc.getLength() > removeFrom) {
+                doc.remove(removeFrom, doc.getLength() - removeFrom);
+            }
+            for (int i = common; i < next.size(); i++) {
+                ChatMarkdown.Run run = next.get(i);
+                doc.insertString(doc.getLength(), run.text(), run.attributes());
+            }
+            return true;
+        } catch (BadLocationException ex) {
+            return false;
+        }
+    }
+
+    private static boolean runsEqual(ChatMarkdown.Run a, ChatMarkdown.Run b) {
+        return a.text().equals(b.text()) && a.attributes().equals(b.attributes());
+    }
+
+    private static int sumChars(List<ChatMarkdown.Run> runs) {
+        int total = 0;
+        for (ChatMarkdown.Run run : runs) {
+            total += run.text().length();
+        }
+        return total;
+    }
+
+    /**
+     * Finds the last safe top-level blank-line boundary after {@code from} that is outside any
+     * fenced code block and not followed by a list/blockquote/indented/setext continuation.
+     */
+    static int findSafeFreezeEnd(String source, int from) {
+        int len = source.length();
+        if (from >= len) {
+            return from;
+        }
+        boolean inFence = false;
+        char fenceChar = 0;
+        int fenceLen = 0;
+        int lastSafeBoundary = from;
+        boolean sawBlankAfterContent = false;
+        boolean hasContentSinceFrom = false;
+        int blankLineEnd = -1;
+
+        int pos = from;
+        while (pos < len) {
+            int lineEnd = source.indexOf('\n', pos);
+            int nextPos = lineEnd < 0 ? len : lineEnd + 1;
+            String line = source.substring(pos, lineEnd < 0 ? len : lineEnd);
+            if (line.endsWith("\r")) {
+                line = line.substring(0, line.length() - 1);
+            }
+
+            if (!inFence) {
+                FenceOpening open = parseFenceOpening(line);
+                if (open != null) {
+                    if (sawBlankAfterContent && !startsContinuationOrSetext(line)) {
+                        lastSafeBoundary = blankLineEnd;
+                    }
+                    sawBlankAfterContent = false;
+                    hasContentSinceFrom = true;
+                    inFence = true;
+                    fenceChar = open.marker;
+                    fenceLen = open.length;
+                } else if (line.trim().isEmpty()) {
+                    if (hasContentSinceFrom) {
+                        sawBlankAfterContent = true;
+                        blankLineEnd = nextPos;
+                    }
+                } else {
+                    if (sawBlankAfterContent && !startsContinuationOrSetext(line)) {
+                        lastSafeBoundary = blankLineEnd;
+                    }
+                    sawBlankAfterContent = false;
+                    hasContentSinceFrom = true;
+                }
+            } else {
+                if (isFenceClosing(line, fenceChar, fenceLen)) {
+                    inFence = false;
+                }
+            }
+            pos = nextPos;
+        }
+        return lastSafeBoundary;
+    }
+
+    private record FenceOpening(char marker, int length) {}
+
+    private static FenceOpening parseFenceOpening(String line) {
+        int indent = leadingSpaces(line);
+        if (indent > 3 || indent >= line.length()) {
+            return null;
+        }
+        char ch = line.charAt(indent);
+        if (ch != '`' && ch != '~') {
+            return null;
+        }
+        int i = indent;
+        while (i < line.length() && line.charAt(i) == ch) {
+            i++;
+        }
+        int runLen = i - indent;
+        if (runLen < 3) {
+            return null;
+        }
+        if (ch == '`' && line.indexOf('`', i) >= 0) {
+            return null;
+        }
+        return new FenceOpening(ch, runLen);
+    }
+
+    private static boolean isFenceClosing(String line, char fenceChar, int minLen) {
+        int indent = leadingSpaces(line);
+        if (indent > 3 || indent >= line.length()) {
+            return false;
+        }
+        int i = indent;
+        while (i < line.length() && line.charAt(i) == fenceChar) {
+            i++;
+        }
+        if (i - indent < minLen) {
+            return false;
+        }
+        return line.substring(i).trim().isEmpty();
+    }
+
+    private static int leadingSpaces(String line) {
+        int count = 0;
+        while (count < line.length() && line.charAt(count) == ' ') {
+            count++;
+        }
+        return count;
+    }
+
+    private static boolean startsContinuationOrSetext(String line) {
+        if (line.isEmpty()) {
+            return false;
+        }
+        char first = line.charAt(0);
+        if (first == ' ' || first == '\t' || first == '-' || first == '*'
+                || first == '+' || first == '>' || first == '=' || first == '[') {
+            return true;
+        }
+        int i = 0;
+        while (i < line.length() && Character.isDigit(line.charAt(i))) {
+            i++;
+        }
+        return i > 0 && i < line.length() && (line.charAt(i) == '.' || line.charAt(i) == ')');
     }
 }
