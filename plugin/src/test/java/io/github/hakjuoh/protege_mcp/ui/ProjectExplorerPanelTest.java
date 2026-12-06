@@ -253,6 +253,35 @@ class ProjectExplorerPanelTest {
         return (JPopupMenu) method.invoke(panel, node.getUserObject());
     }
 
+    @Test
+    void identicalSnapshotSkipsTreeModelRebuildAndSupportsOffEdtRoot(@TempDir Path root)
+            throws Exception {
+        ProjectWorkspaceSnapshot.ProjectFile file = new ProjectWorkspaceSnapshot.ProjectFile(
+                root.resolve("ontology.ttl"), Path.of("ontology.ttl"),
+                ProjectWorkspaceSnapshot.FileKind.ONTOLOGY, true, true, null, List.of());
+        ProjectWorkspaceSnapshot snapshot = new ProjectWorkspaceSnapshot(
+                root, "project", List.of(file), false, false, List.of(), List.of());
+        var prebuilt = ProjectExplorerPanel.buildTreeRoot(snapshot);
+
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                ProjectExplorerPanel panel = new ProjectExplorerPanel((javax.swing.Icon) null,
+                        new TestListener(new AtomicInteger()));
+                JTree tree = tree(panel);
+                panel.showSnapshot(snapshot, prebuilt);
+                javax.swing.tree.TreeModel firstModel = tree.getModel();
+
+                ProjectWorkspaceSnapshot equalCopy = new ProjectWorkspaceSnapshot(
+                        root, "project", List.of(file), false, false, List.of(), List.of());
+                panel.showSnapshot(equalCopy);
+                org.junit.jupiter.api.Assertions.assertSame(firstModel, tree.getModel(),
+                        "equal snapshot must not rebuild the Swing TreeModel");
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
     private static final class TestListener implements ProjectExplorerPanel.Listener {
         private final AtomicInteger opened;
         private boolean membershipEditable;

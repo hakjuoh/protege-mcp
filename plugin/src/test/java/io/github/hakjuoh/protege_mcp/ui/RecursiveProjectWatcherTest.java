@@ -72,4 +72,32 @@ class RecursiveProjectWatcherTest {
             assertFalse(watcher.registrationTruncated());
         }
     }
+
+    @Test
+    void ignoresVcsBuildDirectoriesAndPolicyTempFiles(@TempDir Path root) throws Exception {
+        Files.createDirectories(root.resolve(".git/objects"));
+        Files.createDirectories(root.resolve("target/classes"));
+        Files.createDirectories(root.resolve(".protege-mcp"));
+        CountDownLatch initial = new CountDownLatch(1);
+        CountDownLatch policyChanged = new CountDownLatch(1);
+        AtomicInteger callbacks = new AtomicInteger();
+        try (RecursiveProjectWatcher watcher = new RecursiveProjectWatcher(root, () -> {
+            if (callbacks.incrementAndGet() == 1) initial.countDown();
+            else policyChanged.countDown();
+        }, 2)) {
+            assertTrue(initial.await(10, TimeUnit.SECONDS));
+            assertFalse(watcher.registrationTruncated(),
+                    "ignored .git and target directories must not consume watch budget");
+
+            Files.writeString(root.resolve(".git/objects/tmp"), "x");
+            Files.writeString(root.resolve("target/classes/Out.class"), "x");
+            Files.writeString(root.resolve(".protege-mcp/.project-candidate.123.yaml"), "x");
+            assertFalse(policyChanged.await(450, TimeUnit.MILLISECONDS),
+                    "writes to ignored dirs and candidate temp files must not trigger callbacks");
+
+            Files.writeString(root.resolve(".protege-mcp/project.yaml"), "schema_version: 3\n");
+            assertTrue(policyChanged.await(10, TimeUnit.SECONDS),
+                    "real project.yaml writes must still trigger callbacks");
+        }
+    }
 }

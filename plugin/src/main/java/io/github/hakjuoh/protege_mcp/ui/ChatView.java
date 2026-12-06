@@ -1164,6 +1164,8 @@ public class ChatView extends AbstractOWLViewComponent {
         }
 
         policyLoader.execute(() -> {
+            List<ProjectWorkspaceService.LoadedOntology> resolvedOntologies =
+                    resolveLoadedOntologiesOnDisk(loadedOntologies);
             ProjectPolicy policy = previousPolicyPath != null
                     && (docPath == null || !Files.isRegularFile(docPath))
                     ? ProjectPolicyLoader.load(previousPolicyPath, docPath, null, installedReasoners)
@@ -1173,17 +1175,19 @@ public class ChatView extends AbstractOWLViewComponent {
             }
             Path policyAnchorDocument = policyAnchorDocument(policy, docPath);
             ProjectWorkspaceSnapshot builtWorkspace = new ProjectWorkspaceService().build(
-                    policy, policyAnchorDocument, loadedOntologies, active);
+                    policy, policyAnchorDocument, resolvedOntologies, active);
             RecursiveProjectWatcher watcher = projectWatcher;
             ProjectWorkspaceSnapshot workspace = builtWorkspace.withWatcherTruncated(
                     watchesRoot(watcher, builtWorkspace.projectRoot())
                             && watcher.registrationTruncated());
+            javax.swing.tree.DefaultMutableTreeNode prebuiltTree =
+                    projectExplorer == null ? null : ProjectExplorerPanel.buildTreeRoot(workspace);
             OwnerPolicyState ownerState = ownerPolicyState(policy);
             List<PolicyIssue> ownerIssues = ownerState.issues();
             PolicyBadgeSnapshot snapshot = new PolicyBadgeSnapshot(
                     docPath, policyAnchorDocument, ontologyIri, policy, ownerIssues,
                     ownerState.synchronizationRequired(), ownerState.omittedBindings(),
-                    workspaceDocuments(loadedOntologies),
+                    workspaceDocuments(resolvedOntologies),
                     formatPolicyBadgeWithIssues(policy, ownerIssues),
                     buildPolicyTooltip(docPath, ontologyIri, policy, ownerIssues),
                     selectionEpoch);
@@ -1196,7 +1200,7 @@ public class ChatView extends AbstractOWLViewComponent {
                 policySnapshot = snapshot;
                 applyPolicyBadge(snapshot.badge(), snapshot.tooltip());
                 updatePolicySyncButton();
-                if (projectExplorer != null) projectExplorer.showSnapshot(workspace);
+                if (projectExplorer != null) projectExplorer.showSnapshot(workspace, prebuiltTree);
                 followProjectRoot(workspace.projectRoot());
             });
         });
@@ -1231,9 +1235,21 @@ public class ChatView extends AbstractOWLViewComponent {
                     ? ontology.getOntologyID().getOntologyIRI().get().toString() : null;
             result.add(new ProjectWorkspaceService.LoadedOntology(ontology, iri,
                     documentIri == null ? null : documentIri.toString(), path,
-                    path != null && Files.isRegularFile(path), ontology.getAxiomCount()));
+                    false, ontology.getAxiomCount()));
         }
         return List.copyOf(result);
+    }
+
+    private static List<ProjectWorkspaceService.LoadedOntology> resolveLoadedOntologiesOnDisk(
+            List<ProjectWorkspaceService.LoadedOntology> captured) {
+        List<ProjectWorkspaceService.LoadedOntology> resolved = new ArrayList<>(captured.size());
+        for (ProjectWorkspaceService.LoadedOntology item : captured) {
+            boolean exists = item.localPath() != null && Files.isRegularFile(item.localPath());
+            resolved.add(new ProjectWorkspaceService.LoadedOntology(
+                    item.ontology(), item.ontologyIri(), item.documentLocation(),
+                    item.localPath(), exists, item.axiomCount()));
+        }
+        return List.copyOf(resolved);
     }
 
     private static List<ProjectPolicyRegistrySync.WorkspaceDocument> workspaceDocuments(
@@ -1253,15 +1269,35 @@ public class ChatView extends AbstractOWLViewComponent {
             projectWatcher = null;
         }
         watchedProjectRoot = normalized;
-        if (normalized == null || !Files.isDirectory(normalized)) return;
-        try {
-            projectWatcher = new RecursiveProjectWatcher(normalized,
-                    () -> SwingUtilities.invokeLater(() -> {
-                        if (!disposed) requestPolicyRefresh();
-                    }));
-        } catch (IOException ignored) {
-            watchedProjectRoot = null;
-        }
+        if (normalized == null || policyLoader == null || policyLoader.isShutdown()) return;
+        policyLoader.execute(() -> {
+            if (disposed || !java.util.Objects.equals(normalized, watchedProjectRoot)
+                    || !Files.isDirectory(normalized)) {
+                return;
+            }
+            try {
+                RecursiveProjectWatcher watcher = new RecursiveProjectWatcher(normalized,
+                        () -> SwingUtilities.invokeLater(() -> {
+                            if (!disposed) requestPolicyRefresh();
+                        }));
+                SwingUtilities.invokeLater(() -> {
+                    if (disposed || !java.util.Objects.equals(normalized, watchedProjectRoot)) {
+                        watcher.close();
+                        return;
+                    }
+                    if (projectWatcher != null) {
+                        projectWatcher.close();
+                    }
+                    projectWatcher = watcher;
+                });
+            } catch (IOException ignored) {
+                SwingUtilities.invokeLater(() -> {
+                    if (java.util.Objects.equals(normalized, watchedProjectRoot)) {
+                        watchedProjectRoot = null;
+                    }
+                });
+            }
+        });
     }
 
     private void applyPolicyBadge(String badge, String tooltip) {

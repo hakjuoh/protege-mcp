@@ -107,4 +107,24 @@ final class ProjectWorkspaceSnapshot {
         return new ProjectWorkspaceSnapshot(projectRoot, projectName, files, filesTruncated,
                 truncated, activeOntology, projectOntologies, externalOntologies);
     }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) return true;
+        if (!(other instanceof ProjectWorkspaceSnapshot that)) return false;
+        return filesTruncated == that.filesTruncated
+                && watcherTruncated == that.watcherTruncated
+                && Objects.equals(projectRoot, that.projectRoot)
+                && Objects.equals(projectName, that.projectName)
+                && Objects.equals(files, that.files)
+                && Objects.equals(activeOntology, that.activeOntology)
+                && Objects.equals(projectOntologies, that.projectOntologies)
+                && Objects.equals(externalOntologies, that.externalOntologies);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(projectRoot, projectName, files, filesTruncated, watcherTruncated,
+                activeOntology, projectOntologies, externalOntologies);
+    }
 }
