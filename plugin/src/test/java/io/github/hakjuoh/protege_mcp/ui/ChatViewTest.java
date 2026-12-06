@@ -315,6 +315,7 @@ class ChatViewTest {
         try {
             setField(view, "policyLoader", loader);
             setField(view, "policyRefreshGeneration", new java.util.concurrent.atomic.AtomicLong());
+            setField(view, "policySelectionEpoch", new java.util.concurrent.atomic.AtomicLong());
             Object snapshot = policySnapshot(
                     io.github.hakjuoh.protege_mcp.policy.ProjectPolicy.notFound(), true);
             Class<?> snapshotType = snapshot.getClass();
@@ -324,11 +325,23 @@ class ChatViewTest {
             guard.setAccessible(true);
 
             assertTrue((Boolean) guard.invoke(view, snapshot));
+
+            // A freshly instantiated snapshot with identical coordinates/epoch (e.g. background
+            // watcher refresh while a sync dialog is open) must still pass the semantic guard.
+            Object refreshedSame = policySnapshot(
+                    io.github.hakjuoh.protege_mcp.policy.ProjectPolicy.notFound(), false);
+            setField(view, "policySnapshot", refreshedSame);
+            assertTrue((Boolean) guard.invoke(view, snapshot),
+                    "watcher refresh with identical policy coordinates must not drop pending edit");
+
             Method invalidate = ChatView.class.getDeclaredMethod("invalidatePolicySelection");
             invalidate.setAccessible(true);
             invalidate.invoke(view);
             assertFalse((Boolean) guard.invoke(view, snapshot));
             setField(view, "policySnapshot", snapshot);
+            assertFalse((Boolean) guard.invoke(view, snapshot),
+                    "epoch bump from invalidatePolicySelection must reject prior-epoch snapshot");
+            setField(view, "policySelectionEpoch", new java.util.concurrent.atomic.AtomicLong(0L));
             setField(view, "disposed", true);
             assertFalse((Boolean) guard.invoke(view, snapshot));
         } finally {
@@ -389,7 +402,7 @@ class ChatViewTest {
         return constructor.newInstance(java.nio.file.Path.of("ontology.ttl"),
                 java.nio.file.Path.of("ontology.ttl"),
                 "https://example.org/test", policy, List.of(), synchronizationRequired,
-                omittedBindings, List.of(), "Policy", "tooltip");
+                omittedBindings, List.of(), "Policy", "tooltip", 0L);
     }
 
     private static void setField(ChatView view, String name, Object value) throws Exception {
