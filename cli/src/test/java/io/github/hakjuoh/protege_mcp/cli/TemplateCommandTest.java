@@ -75,6 +75,32 @@ class TemplateCommandTest {
     }
 
     @Test
+    void inspectAndCompileDotOttrWithAutoFormat() throws Exception {
+        Path project = Files.createDirectories(temp.resolve("dot-ottr-auto"));
+        Path policy = writeProject(project, "dot-ottr-auto");
+        Path ottr = project.resolve("terms.ottr");
+        Files.writeString(ottr, """
+                @prefix ex: <http://example.org/> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
+
+                ottr:SubClassOf(ex:Car, owl:Thing) .
+                """);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {
+                "template", "compile", "--source", ottr.toString(), "--project", policy.toString()
+        }, new PrintStream(out), new PrintStream(err));
+
+        assertEquals(0, code, "stderr: " + err);
+        String json = out.toString();
+        assertTrue(json.contains("\"compiled\" : true"));
+        assertTrue(json.contains("\"format\" : \"ottr-1.0\""));
+        assertTrue(json.contains("\"axiom_count\" : 1"));
+    }
+
+    @Test
     void inspectOttr() throws Exception {
         Path project = Files.createDirectories(temp.resolve("ottr-inspect"));
         Path policy = writeProject(project, "ottr-inspect");
