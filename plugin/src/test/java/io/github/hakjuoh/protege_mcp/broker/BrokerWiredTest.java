@@ -850,6 +850,36 @@ class BrokerWiredTest {
     }
 
     @Test
+    void proxyRejectsNonMcpInstancePathsAndTraversal() throws Exception {
+        FakeBackend a = startBackend("aa");
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1, List.of(reg(a, "w-a", 1)));
+
+        String[] forbiddenPaths = {
+                "/instances/w-a/broker-control/revoke-client",
+                "/instances/w-a/broker-control/revoke-grant",
+                "/instances/w-a/oauth/register",
+                "/instances/w-a/.well-known/oauth-authorization-server",
+                "/instances/w-a/mcp/../broker-control/revoke-client",
+                "/instances/w-a/mcp/%2e%2e/broker-control/revoke-client",
+                "/instances/w-a/mcp;foo=bar"
+        };
+        for (String path : forbiddenPaths) {
+            a.lastHeaders.clear();
+            HttpResponse<String> resp = call("POST", path, STATIC_TOKEN);
+            assertTrue(resp.statusCode() == 400 || resp.statusCode() == 404,
+                    "expected 400 or 404 for " + path + " but got " + resp.statusCode());
+            assertTrue(a.lastHeaders.isEmpty(),
+                    "proxy must never forward " + path + " to backend");
+        }
+        HttpResponse<String> getWellKnown = call("GET", "/instances/w-a/.well-known/oauth-authorization-server",
+                STATIC_TOKEN);
+        assertTrue(getWellKnown.statusCode() == 400 || getWellKnown.statusCode() == 404,
+                "expected 400 or 404 for GET .well-known via /instances");
+        assertTrue(a.lastHeaders.isEmpty(),
+                "proxy must never forward .well-known to backend");
+    }
+
+    @Test
     void explicitInstancePathEnforcesSessionOwnership() throws Exception {
         FakeBackend a = startBackend("aa");
         client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1, List.of(reg(a, "w-a", 1)));
