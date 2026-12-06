@@ -76,7 +76,7 @@ final class ProjectExplorerPanel extends JPanel {
         tree.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "activate-node");
         tree.getActionMap().put("activate-node", new javax.swing.AbstractAction() {
             @Override public void actionPerformed(java.awt.event.ActionEvent event) {
-                activateSelected();
+                activateSelected(true);
             }
         });
         tree.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_F10,
@@ -174,12 +174,18 @@ final class ProjectExplorerPanel extends JPanel {
     }
 
     private void activateSelected() {
+        activateSelected(true);
+    }
+
+    private void activateSelected(boolean toggleContainer) {
         ExplorerNode selected = selectedNode();
         if (selected == null) return;
         if (selected.type() == NodeType.PROJECT || selected.type() == NodeType.SECTION
                 || selected.type() == NodeType.DIRECTORY) {
-            TreePath path = tree.getSelectionPath();
-            if (tree.isExpanded(path)) tree.collapsePath(path); else tree.expandPath(path);
+            if (toggleContainer) {
+                TreePath path = tree.getSelectionPath();
+                if (tree.isExpanded(path)) tree.collapsePath(path); else tree.expandPath(path);
+            }
             return;
         }
         if (selected.payload() instanceof ProjectWorkspaceSnapshot.OntologyEntry ontology) {
@@ -350,7 +356,11 @@ final class ProjectExplorerPanel extends JPanel {
     private final class MouseHandler extends MouseAdapter {
         @Override public void mouseClicked(MouseEvent event) {
             if (event.getClickCount() == 2 && event.getButton() == MouseEvent.BUTTON1) {
-                activateSelected();
+                TreePath clicked = tree.getPathForLocation(event.getX(), event.getY());
+                if (clicked == null || !clicked.equals(tree.getSelectionPath())) {
+                    return;
+                }
+                activateSelected(false);
             }
         }
         @Override public void mousePressed(MouseEvent event) { if (event.isPopupTrigger()) showContextMenu(event); }
