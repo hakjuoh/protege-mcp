@@ -39,9 +39,22 @@ public final class OttrTemplateParser {
     private static final Pattern BODY_INSTANCE = Pattern.compile(
             "([a-zA-Z0-9_:-]+|<[^>]+>)\\s*\\(([^()]*)\\)");
 
+    public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
+        TemplateSource.Decoded decoded = TemplateSource.decode(rawBytes);
+        if (!decoded.validUtf8()) {
+            return TemplateSource.invalidEncodingDocument(
+                    sourcePath, TemplateProfile.OTTR_1_0, decoded.rawDigest(), decoded.errorMessage());
+        }
+        return parseDecoded(decoded.text(), sourcePath, decoded.rawDigest());
+    }
+
     public static TemplateDocument parse(String content, String sourcePath) {
         String safeContent = content == null ? "" : content;
-        String digest = computeSha256(safeContent);
+        String digest = TemplateSource.sha256Hex(safeContent.getBytes(StandardCharsets.UTF_8));
+        return parseDecoded(safeContent, sourcePath, digest);
+    }
+
+    private static TemplateDocument parseDecoded(String safeContent, String sourcePath, String digest) {
         List<TemplateDiagnostic> diagnostics = new ArrayList<>();
         Map<String, String> inlinePrefixes = new LinkedHashMap<>();
 

@@ -68,12 +68,11 @@ public final class TemplateTools {
         try {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                     root, sourcePath, 64L * 1024 * 1024);
-            String content = new String(captured.bytes(), StandardCharsets.UTF_8);
             String formatArg = Tools.optString(args, "format");
             TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
             TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                    ? OttrTemplateParser.parse(content, sourcePath.toString())
-                    : RobotTemplateParser.parse(content, sourcePath.toString());
+                    ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
+                    : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
 
             Map<String, String> prefixMap = collectPrefixes(context, rules.policy());
             TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap);
@@ -127,12 +126,11 @@ public final class TemplateTools {
         try {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                     root, sourcePath, 64L * 1024 * 1024);
-            String content = new String(captured.bytes(), StandardCharsets.UTF_8);
             String formatArg = Tools.optString(args, "format");
             TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
             TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                    ? OttrTemplateParser.parse(content, sourcePath.toString())
-                    : RobotTemplateParser.parse(content, sourcePath.toString());
+                    ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
+                    : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
 
             Map<String, String> prefixMap = collectPrefixes(context, rules.policy());
             int limit = Tools.optInt(args, "limit", 10_000);
@@ -193,12 +191,11 @@ public final class TemplateTools {
         try {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                     root, sourcePath, 64L * 1024 * 1024);
-            String content = new String(captured.bytes(), StandardCharsets.UTF_8);
             String formatArg = Tools.optString(args, "format");
             TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
             TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                    ? OttrTemplateParser.parse(content, sourcePath.toString())
-                    : RobotTemplateParser.parse(content, sourcePath.toString());
+                    ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
+                    : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
 
             Map<String, String> prefixMap = collectPrefixes(context, rules.policy());
             // The preview planner has a stricter transport bound than offline compilation. Keep

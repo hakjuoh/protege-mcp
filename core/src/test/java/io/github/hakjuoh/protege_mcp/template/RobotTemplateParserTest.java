@@ -231,4 +231,16 @@ class RobotTemplateParserTest {
         assertTrue(doc.diagnostics().stream()
                 .anyMatch(d -> "missing_column_header".equals(d.code())));
     }
+
+    @Test
+    void nonUtf8BytesFailClosedWithInvalidEncodingAndRawDigest() {
+        byte[] latin1 = "ID\tLabel\nID\tA rdfs:label\nex:Cafe\tCaf\u00e9\n"
+                .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        TemplateDocument doc = RobotTemplateParser.parse(latin1, "templates/latin1.tsv");
+
+        assertTrue(doc.hasErrors());
+        assertEquals(TemplateSource.sha256Hex(latin1), doc.templateDigest());
+        assertTrue(doc.diagnostics().stream()
+                .anyMatch(d -> "invalid_encoding".equals(d.code())));
+    }
 }

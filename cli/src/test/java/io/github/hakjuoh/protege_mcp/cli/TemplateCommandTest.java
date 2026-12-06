@@ -101,6 +101,24 @@ class TemplateCommandTest {
     }
 
     @Test
+    void nonUtf8TemplateFailsClosedInCli(@TempDir Path dir) throws Exception {
+        Path project = Files.createDirectories(dir.resolve("latin1-cli"));
+        Path policy = writeProject(project, "latin1-cli");
+        Path tsv = project.resolve("latin1.tsv");
+        Files.write(tsv, "ID\tLabel\nID\tA rdfs:label\nex:Cafe\tCaf\u00e9\n"
+                .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {
+                "template", "inspect", "--source", tsv.toString(), "--project", policy.toString()
+        }, new PrintStream(out), new PrintStream(err));
+
+        assertEquals(1, code);
+        assertTrue(out.toString().contains("\"invalid_encoding\""));
+    }
+
+    @Test
     void inspectOttr() throws Exception {
         Path project = Files.createDirectories(temp.resolve("ottr-inspect"));
         Path policy = writeProject(project, "ottr-inspect");
