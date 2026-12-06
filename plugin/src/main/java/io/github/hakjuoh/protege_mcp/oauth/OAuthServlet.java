@@ -140,9 +140,10 @@ public class OAuthServlet extends HttpServlet {
             return;
         }
         if (redirectUris.size() > MAX_REDIRECT_URIS
-                || redirectUris.stream().anyMatch(uri -> !validLoopbackRedirect(uri))) {
+                || redirectUris.stream().anyMatch(uri -> !validRedirectUri(uri))) {
             OAuthSupport.writeError(resp, 400, "invalid_redirect_uri",
-                    "Redirect URIs must be bounded loopback HTTP callbacks.", mapper);
+                    "Redirect URIs must be bounded loopback HTTP callbacks or an allowlisted client callback.",
+                    mapper);
             return;
         }
         Object rawClientName = body.get("client_name");
@@ -189,7 +190,7 @@ public class OAuthServlet extends HttpServlet {
             return;
         }
         OAuthStore.Client client = clientId == null ? null : store.resolveClient(clientId);
-        if (client == null && validLoopbackRedirect(redirectUri)) {
+        if (client == null && validRedirectUri(redirectUri)) {
             // A client holding a registration we no longer have re-registers silently here instead
             // of dead-ending on an error page it cannot act on; consent is still required below.
             client = store.reregisterStaleClient(clientId, redirectUri);
@@ -395,6 +396,10 @@ public class OAuthServlet extends HttpServlet {
         }
         inputs.append("<input type=\"hidden\" name=\"csrf_token\" value=\"")
                 .append(OAuthSupport.htmlEscape(csrfToken)).append("\"/>");
+        String redirectUri = req.getParameter("redirect_uri");
+        String callbackNotice = isAllowlistedClientRedirect(redirectUri)
+                ? "<p>Redirect callback: <code>" + OAuthSupport.htmlEscape(redirectUri) + "</code></p>"
+                : "";
         String html = "<!doctype html><html><head><meta charset=\"utf-8\">"
                 + "<title>protege-mcp authorization</title><style>"
                 + "body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f5f5f7;"
@@ -412,6 +417,7 @@ public class OAuthServlet extends HttpServlet {
                 + "<p>Requested scope: <code>" + OAuthSupport.htmlEscape(
                         req.getParameter("scope") == null ? AuthenticatedPrincipal.LEGACY_FULL_SCOPE
                                 : req.getParameter("scope")) + "</code></p>"
+                + callbackNotice
                 + "<form method=\"post\" action=\"/oauth/authorize\">" + inputs
                 + "<div class=\"row\"><button class=\"deny\" name=\"decision\" value=\"deny\">Deny</button>"
                 + "<button class=\"allow\" name=\"decision\" value=\"allow\">Allow</button></div></form>"
@@ -476,6 +482,14 @@ public class OAuthServlet extends HttpServlet {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static boolean validRedirectUri(String redirectUri) {
+        return validLoopbackRedirect(redirectUri) || isAllowlistedClientRedirect(redirectUri);
+    }
+
+    private static boolean isAllowlistedClientRedirect(String redirectUri) {
+        return AllowlistedClientRedirects.get().allows(redirectUri, MAX_REDIRECT_URI_LENGTH);
     }
 
     private static boolean validLoopbackRedirect(String redirectUri) {
