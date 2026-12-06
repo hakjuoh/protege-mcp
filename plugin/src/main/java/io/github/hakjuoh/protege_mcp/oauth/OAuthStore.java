@@ -557,16 +557,21 @@ public final class OAuthStore {
             if (g == null) {
                 RotatedRefresh rotated = rotatedRefreshTokens.get(tokenHash);
                 if (rotated != null && rotated.expiresAt > now) {
-                    boolean removed = accessTokens.values().removeIf(tok ->
-                            rotated.clientId.equals(tok.clientId) && rotated.grantId.equals(tok.grantId));
-                    removed |= refreshTokens.values().removeIf(tok ->
-                            rotated.clientId.equals(tok.clientId) && rotated.grantId.equals(tok.grantId));
-                    if (removed) {
+                    if (!rotated.revoked) {
+                        rotatedRefreshTokens.put(tokenHash, new RotatedRefresh(
+                                rotated.clientId, rotated.grantId, rotated.expiresAt, true));
+                        accessTokens.values().removeIf(tok ->
+                                rotated.clientId.equals(tok.clientId)
+                                        && rotated.grantId.equals(tok.grantId));
+                        refreshTokens.values().removeIf(tok ->
+                                rotated.clientId.equals(tok.clientId)
+                                        && rotated.grantId.equals(tok.grantId));
                         persist();
+                        reuseDetected = new RevokedGrant(rotated.clientId, rotated.grantId);
+                        log.warn("protege-mcp oauth: refresh token reuse detected for client {} "
+                                + "grant {}; revoking grant family",
+                                rotated.clientId, rotated.grantId);
                     }
-                    reuseDetected = new RevokedGrant(rotated.clientId, rotated.grantId);
-                    log.warn("protege-mcp oauth: refresh token reuse detected for client {} grant {}; "
-                            + "revoking grant family", rotated.clientId, rotated.grantId);
                 }
             } else if (g.expiresAt <= now || g.grantExpiresAt <= now) {
                 refreshTokens.remove(refreshToken, g);
@@ -576,14 +581,14 @@ public final class OAuthStore {
                 if (clientId != null && !clientId.isBlank()) {
                     String aliasTarget = reregisteredAs(clientId);
                     boolean matches = g.clientId.equals(clientId) || g.clientId.equals(aliasTarget);
-                    if (!matches && (clients.containsKey(clientId) || aliasTarget != null)) {
+                    if (!matches) {
                         clientMatch = false;
                     }
                 }
                 if (clientMatch) {
                     log.debug("protege-mcp oauth: refreshing tokens for client {}", g.clientId);
                     rotatedRefreshTokens.put(tokenHash,
-                            new RotatedRefresh(g.clientId, g.grantId, g.grantExpiresAt));
+                            new RotatedRefresh(g.clientId, g.grantId, g.grantExpiresAt, false));
                     resolvedOwner = g.clientId;
                     result = issueTokensLocked(
                             g.clientId, g.scope, g.resource, g.grantId, g.grantExpiresAt);
@@ -1005,6 +1010,27 @@ public final class OAuthStore {
         if (!liveAliases.isEmpty()) {
             root.put("aliases", liveAliases);
         }
+        if (!rotatedRefreshTokens.isEmpty()) {
+            List<Map<String, Object>> rotatedList = new ArrayList<>();
+            int skip = Math.max(0, rotatedRefreshTokens.size() - 256);
+            int idx = 0;
+            for (Map.Entry<String, RotatedRefresh> e : rotatedRefreshTokens.entrySet()) {
+                if (idx++ < skip) {
+                    continue;
+                }
+                RotatedRefresh r = e.getValue();
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("tokenHash", e.getKey());
+                m.put("clientId", r.clientId);
+                m.put("grantId", r.grantId);
+                m.put("expiresAt", r.expiresAt);
+                if (r.revoked) {
+                    m.put("revoked", true);
+                }
+                rotatedList.add(m);
+            }
+            root.put("rotatedRefreshTokens", rotatedList);
+        }
         return mapper.writeValueAsString(root);
     }
 
@@ -1134,6 +1160,26 @@ public final class OAuthStore {
             long now = clock.getAsLong();
             loadGrants(accessTokensNode, accessTokens, ACCESS_TTL_MS, now);
             loadGrants(refreshTokensNode, refreshTokens, REFRESH_TTL_MS, now);
+            JsonNode rotatedNode = root.path("rotatedRefreshTokens");
+            if (rotatedNode.isArray()) {
+                int loadedRotated = 0;
+                for (JsonNode r : rotatedNode) {
+                    if (loadedRotated >= MAX_ROTATED_REFRESH_TOKENS || !r.isObject()) {
+                        continue;
+                    }
+                    String hash = boundedText(r, "tokenHash", 128);
+                    String rClientId = boundedText(r, "clientId", MAX_PERSISTED_STRING_LENGTH);
+                    String rGrantId = boundedText(r, "grantId", MAX_PERSISTED_STRING_LENGTH);
+                    long rExpiresAt = r.path("expiresAt").asLong(0L);
+                    boolean rRevoked = r.path("revoked").asBoolean(false);
+                    if (hash != null && !hash.isBlank() && rClientId != null && rGrantId != null
+                            && rExpiresAt > now) {
+                        rotatedRefreshTokens.put(hash,
+                                new RotatedRefresh(rClientId, rGrantId, rExpiresAt, rRevoked));
+                        loadedRotated++;
+                    }
+                }
+            }
             purgeExpired();
             log.info("protege-mcp oauth: restored {} client(s), {} access token(s) from preferences",
                     clients.size(), accessTokens.size());
@@ -1181,7 +1227,9 @@ public final class OAuthStore {
         codes.values().removeIf(c -> c.expiresAt < now);
         accessTokens.values().removeIf(g -> g.expiresAt < now || g.grantExpiresAt < now);
         refreshTokens.values().removeIf(g -> g.expiresAt < now || g.grantExpiresAt < now);
-        rotatedRefreshTokens.values().removeIf(r -> r.expiresAt <= now);
+        synchronized (persistLock) {
+            rotatedRefreshTokens.values().removeIf(r -> r.expiresAt <= now);
+        }
         ephemeralTokens.values().removeIf(g -> g.expiresAt <= now);
     }
 
@@ -1339,7 +1387,7 @@ public final class OAuthStore {
         }
     }
 
-    private record RotatedRefresh(String clientId, String grantId, long expiresAt) {
+    private record RotatedRefresh(String clientId, String grantId, long expiresAt, boolean revoked) {
     }
 
     private record EphemeralGrant(AuthenticatedPrincipal principal, long expiresAt) {

@@ -67,6 +67,10 @@ class OAuthMetadataServletTest {
                     return serverName;
                 case "getServerPort":
                     return serverPort;
+                case "getLocalPort":
+                    return 0;
+                case "getLocalAddr":
+                    return "127.0.0.1";
                 case "getRemoteAddr":
                     return remoteAddr;
                 case "toString":
@@ -193,7 +197,7 @@ class OAuthMetadataServletTest {
     void protectedResourceBranchOmitsAuthServerFields() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req =
-                requestWithHost("/.well-known/oauth-protected-resource/mcp", "h:1");
+                requestWithHost("/.well-known/oauth-protected-resource/mcp", "localhost:1");
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
@@ -209,13 +213,13 @@ class OAuthMetadataServletTest {
         // The check is a substring test, so trailing "/mcp" still routes to the resource branch.
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req =
-                requestWithHost("/.well-known/oauth-protected-resource/mcp", "host:1");
+                requestWithHost("/.well-known/oauth-protected-resource/mcp", "localhost:1");
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
 
         Map<String, Object> doc = parse(resp.body());
-        assertEquals("http://host:1/mcp", doc.get("resource"),
+        assertEquals("http://localhost:1/mcp", doc.get("resource"),
                 "resource branch should be selected for the /mcp suffix variant");
     }
 
@@ -224,7 +228,7 @@ class OAuthMetadataServletTest {
         // A prefix before the well-known segment still contains the substring, so it still matches.
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req = requestWithHost(
-                "/prefix/.well-known/oauth-protected-resource", "host:1");
+                "/prefix/.well-known/oauth-protected-resource", "localhost:1");
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
@@ -239,13 +243,13 @@ class OAuthMetadataServletTest {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req = requestWithHost(
                 "/.well-known/oauth-protected-resource/.well-known/oauth-protected-resource",
-                "host:2");
+                "localhost:2");
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
 
         Map<String, Object> doc = parse(resp.body());
-        assertEquals("http://host:2/mcp", doc.get("resource"),
+        assertEquals("http://localhost:2/mcp", doc.get("resource"),
                 "multiple occurrences of the marker still route to the resource branch");
     }
 
@@ -293,7 +297,7 @@ class OAuthMetadataServletTest {
     void authServerBranchHasExactlyElevenKeys() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req =
-                requestWithHost("/.well-known/oauth-authorization-server", "h:1");
+                requestWithHost("/.well-known/oauth-authorization-server", "localhost:1");
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
@@ -308,13 +312,13 @@ class OAuthMetadataServletTest {
         // openid-configuration does not contain the protected-resource marker, so it hits the else.
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req =
-                requestWithHost("/.well-known/openid-configuration", "host:3");
+                requestWithHost("/.well-known/openid-configuration", "localhost:3");
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
 
         Map<String, Object> doc = parse(resp.body());
-        assertEquals("http://host:3", doc.get("issuer"),
+        assertEquals("http://localhost:3", doc.get("issuer"),
                 "openid-configuration should produce auth-server metadata with an issuer");
     }
 
@@ -322,7 +326,7 @@ class OAuthMetadataServletTest {
     void unrelatedUriFallsThroughToAuthServerBranch() throws IOException {
         // Any URI lacking the protected-resource marker takes the else branch.
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
-        HttpServletRequest req = requestWithHost("/some/other/path", "host:4");
+        HttpServletRequest req = requestWithHost("/some/other/path", "localhost:4");
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
@@ -341,7 +345,7 @@ class OAuthMetadataServletTest {
         // String.contains is case-sensitive; an uppercased path must NOT hit the resource branch.
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req =
-                requestWithHost("/.WELL-KNOWN/OAUTH-PROTECTED-RESOURCE", "host:5");
+                requestWithHost("/.WELL-KNOWN/OAUTH-PROTECTED-RESOURCE", "localhost:5");
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
@@ -359,16 +363,16 @@ class OAuthMetadataServletTest {
     void httpsSchemeIsPreservedInAuthServerUrls() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req =
-                fakeRequest("/.well-known/oauth-authorization-server", "secure.example",
+                fakeRequest("/.well-known/oauth-authorization-server", "localhost",
                         "https", "ignored", 443);
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
 
         Map<String, Object> doc = parse(resp.body());
-        assertEquals("https://secure.example", doc.get("issuer"),
+        assertEquals("https://localhost", doc.get("issuer"),
                 "https scheme from the request should flow into the issuer URL");
-        assertEquals("https://secure.example/oauth/token", doc.get("token_endpoint"),
+        assertEquals("https://localhost/oauth/token", doc.get("token_endpoint"),
                 "https scheme should be preserved across derived endpoints");
     }
 
@@ -377,18 +381,18 @@ class OAuthMetadataServletTest {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         // serverName/port would give a different value; the Host header must win.
         HttpServletRequest req = fakeRequest("/.well-known/oauth-protected-resource",
-                "clienthost:7000", "http", "servername", 9);
+                "localhost:7000", "http", "servername", 9);
         RecordingResponse resp = new RecordingResponse();
 
         servlet.doGet(req, resp.proxy());
 
         Map<String, Object> doc = parse(resp.body());
-        assertEquals("http://clienthost:7000/mcp", doc.get("resource"),
+        assertEquals("http://localhost:7000/mcp", doc.get("resource"),
                 "the Host header should be used verbatim for base URL derivation");
     }
 
     @Test
-    void missingHostHeaderFallsBackToServerNameAndPort() throws IOException {
+    void missingHostHeaderIsRejectedFailClosed() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req = fakeRequest("/.well-known/oauth-authorization-server",
                 null, "http", "fallbackhost", 8080);
@@ -396,13 +400,12 @@ class OAuthMetadataServletTest {
 
         servlet.doGet(req, resp.proxy());
 
-        Map<String, Object> doc = parse(resp.body());
-        assertEquals("http://fallbackhost:8080", doc.get("issuer"),
-                "a null Host header should fall back to serverName:serverPort");
+        assertEquals(403, resp.status);
+        assertEquals("access_denied", parse(resp.body()).get("error"));
     }
 
     @Test
-    void nonStandardPortIncludedInBaseUrl() throws IOException {
+    void emptyHostHeaderIsRejectedFailClosed() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         HttpServletRequest req = fakeRequest("/.well-known/oauth-authorization-server",
                 "", "http", "hostonly", 12345);
@@ -410,9 +413,8 @@ class OAuthMetadataServletTest {
 
         servlet.doGet(req, resp.proxy());
 
-        Map<String, Object> doc = parse(resp.body());
-        assertEquals("http://hostonly:12345", doc.get("issuer"),
-                "an empty Host header should fall back and include the non-standard port");
+        assertEquals(403, resp.status);
+        assertEquals("access_denied", parse(resp.body()).get("error"));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -423,7 +425,7 @@ class OAuthMetadataServletTest {
     void responseStatusIsOk() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         RecordingResponse resp = new RecordingResponse();
-        servlet.doGet(requestWithHost("/.well-known/oauth-protected-resource", "h:1"),
+        servlet.doGet(requestWithHost("/.well-known/oauth-protected-resource", "localhost:1"),
                 resp.proxy());
         assertEquals(HttpServletResponse.SC_OK, resp.status,
                 "the metadata response status must be 200 OK");
@@ -433,7 +435,7 @@ class OAuthMetadataServletTest {
     void responseContentTypeIsJson() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         RecordingResponse resp = new RecordingResponse();
-        servlet.doGet(requestWithHost("/.well-known/oauth-authorization-server", "h:1"),
+        servlet.doGet(requestWithHost("/.well-known/oauth-authorization-server", "localhost:1"),
                 resp.proxy());
         assertEquals("application/json", resp.contentType,
                 "the metadata response content-type must be application/json");
@@ -443,7 +445,7 @@ class OAuthMetadataServletTest {
     void responseHasNoStoreCacheControl() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         RecordingResponse resp = new RecordingResponse();
-        servlet.doGet(requestWithHost("/.well-known/oauth-protected-resource", "h:1"),
+        servlet.doGet(requestWithHost("/.well-known/oauth-protected-resource", "localhost:1"),
                 resp.proxy());
         assertEquals("no-store", resp.headers.get("Cache-Control"),
                 "the metadata response must set Cache-Control: no-store");
@@ -453,7 +455,7 @@ class OAuthMetadataServletTest {
     void bodyIsValidParseableJson() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         RecordingResponse resp = new RecordingResponse();
-        servlet.doGet(requestWithHost("/.well-known/oauth-authorization-server", "h:1"),
+        servlet.doGet(requestWithHost("/.well-known/oauth-authorization-server", "localhost:1"),
                 resp.proxy());
         // parse must not throw and must produce a non-empty object.
         Map<String, Object> doc = parse(resp.body());
@@ -468,7 +470,7 @@ class OAuthMetadataServletTest {
     void emptyUriFallsThroughToAuthServerBranch() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         RecordingResponse resp = new RecordingResponse();
-        servlet.doGet(requestWithHost("", "host:1"), resp.proxy());
+        servlet.doGet(requestWithHost("", "localhost:1"), resp.proxy());
         Map<String, Object> doc = parse(resp.body());
         assertTrue(doc.containsKey("issuer"),
                 "an empty URI does not contain the marker and defaults to the auth-server branch");
@@ -479,7 +481,7 @@ class OAuthMetadataServletTest {
         // uri.contains(...) dereferences the request URI; a null URI must NPE.
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         RecordingResponse resp = new RecordingResponse();
-        HttpServletRequest req = requestWithHost(null, "host:1");
+        HttpServletRequest req = requestWithHost(null, "localhost:1");
         assertThrows(NullPointerException.class, () -> servlet.doGet(req, resp.proxy()),
                 "a null request URI should NPE when contains() is called");
     }
@@ -503,7 +505,7 @@ class OAuthMetadataServletTest {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(failing);
         RecordingResponse resp = new RecordingResponse();
         HttpServletRequest req =
-                requestWithHost("/.well-known/oauth-authorization-server", "h:1");
+                requestWithHost("/.well-known/oauth-authorization-server", "localhost:1");
 
         assertThrows(IOException.class, () -> servlet.doGet(req, resp.proxy()),
                 "an IOException from mapper.writeValueAsString should propagate out of doGet");
@@ -567,10 +569,10 @@ class OAuthMetadataServletTest {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
 
         RecordingResponse a = new RecordingResponse();
-        servlet.doGet(requestWithHost("/.well-known/oauth-authorization-server", "h:1"),
+        servlet.doGet(requestWithHost("/.well-known/oauth-authorization-server", "localhost:1"),
                 a.proxy());
         RecordingResponse b = new RecordingResponse();
-        servlet.doGet(requestWithHost("/.well-known/oauth-authorization-server", "h:1"),
+        servlet.doGet(requestWithHost("/.well-known/oauth-authorization-server", "localhost:1"),
                 b.proxy());
 
         assertEquals(a.body(), b.body(),
@@ -588,8 +590,20 @@ class OAuthMetadataServletTest {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         RecordingResponse resp = new RecordingResponse();
         // 203.0.113.9 (TEST-NET-3) is never a local interface address.
-        servlet.doGet(fakeRequest("/.well-known/oauth-authorization-server", "h:1",
+        servlet.doGet(fakeRequest("/.well-known/oauth-authorization-server", "localhost:1",
                 "http", "ignored", 9999, "203.0.113.9"), resp.proxy());
+
+        assertEquals(403, resp.status);
+        Map<String, Object> body = JSON.readValue(resp.body(), new TypeReference<>() { });
+        assertEquals("access_denied", body.get("error"));
+    }
+
+    @Test
+    void dnsReboundNonLocalHostGets403() throws IOException {
+        OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
+        RecordingResponse resp = new RecordingResponse();
+        servlet.doGet(fakeRequest("/.well-known/oauth-authorization-server", "attacker.example:8123",
+                "http", "ignored", 8123, "127.0.0.1"), resp.proxy());
 
         assertEquals(403, resp.status);
         Map<String, Object> body = JSON.readValue(resp.body(), new TypeReference<>() { });
@@ -600,7 +614,7 @@ class OAuthMetadataServletTest {
     void ipv6LoopbackPeerIsServed() throws IOException {
         OAuthMetadataServlet servlet = new OAuthMetadataServlet(JSON);
         RecordingResponse resp = new RecordingResponse();
-        servlet.doGet(fakeRequest("/.well-known/oauth-authorization-server", "h:1",
+        servlet.doGet(fakeRequest("/.well-known/oauth-authorization-server", "[::1]:9999",
                 "http", "ignored", 9999, "::1"), resp.proxy());
 
         assertEquals(200, resp.status);

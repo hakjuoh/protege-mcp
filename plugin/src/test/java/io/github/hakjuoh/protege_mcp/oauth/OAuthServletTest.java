@@ -1836,6 +1836,30 @@ class OAuthServletTest {
     }
 
     @Test
+    void tokenRefreshReuseCallbackFailureReturns503InsteadOf500() throws IOException {
+        OAuthStore store = new OAuthStore(() -> "tok", () -> null, json -> { }, true, 0);
+        store.setLifecycleListener(new OAuthStore.LifecycleListener() {
+            @Override
+            public void onRefreshReuseDetected(String clientId, String grantId) {
+                throw new IllegalStateException("journal full");
+            }
+        });
+        OAuthServlet oauth = servlet(store);
+        OAuthStore.Client c = store.registerClient(List.of("http://127.0.0.1/cb"), "app");
+        OAuthStore.Tokens t1 = store.issueTokens(c.clientId, "read", null);
+        assertNotNull(store.refresh(t1.refreshToken, c.clientId));
+
+        FakeRequest replay = new FakeRequest().path("/token")
+                .param("grant_type", "refresh_token")
+                .param("refresh_token", t1.refreshToken)
+                .param("client_id", c.clientId);
+        FakeResponse resp = new FakeResponse();
+        oauth.doPost(replay, resp);
+        assertEquals(503, resp.status);
+        assertEquals("temporarily_unavailable", MAPPER.readTree(resp.body()).path("error").asText());
+    }
+
+    @Test
     void authorizeGetRejectsBlankCodeChallengeAndPreservesAllowlistedNameOnStaleClient()
             throws IOException {
         OAuthStore store = emptyStore();
