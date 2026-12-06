@@ -128,6 +128,7 @@ public final class TemplateCompiler {
 
         List<Map<String, Object>> rawOperations = new ArrayList<>();
         Set<String> mintedEntities = new LinkedHashSet<>();
+        Map<String, String> declaredTypes = new LinkedHashMap<>();
         Map<String, Integer> typeCounts = new LinkedHashMap<>();
 
         for (TemplateRow row : document.rows()) {
@@ -174,6 +175,15 @@ public final class TemplateCompiler {
                 }
             }
 
+            String existingType = declaredTypes.putIfAbsent(entityIri, entityType);
+            if (existingType != null && !existingType.equals(entityType)) {
+                diagnostics.add(TemplateDiagnostic.error("conflicting_entity_type",
+                        "Entity '" + entityIri + "' is declared as both '" + existingType
+                                + "' and '" + entityType + "'.",
+                        row.rowNumber(), idColIdx + 1, idCell.column().header(), "TYPE", entityType));
+                continue;
+            }
+
             // Mint declaration
             Map<String, Object> decl = new LinkedHashMap<>();
             decl.put("op", "add");
@@ -197,13 +207,20 @@ public final class TemplateCompiler {
             if (classTypeColIdx >= 0) {
                 TemplateCell classTypeCell = row.cellAt(classTypeColIdx);
                 if (classTypeCell != null && !classTypeCell.isBlank()) {
-                    classType = normalizeClassType(classTypeCell.rawValue().trim());
-                    if (classType == null) {
-                        diagnostics.add(TemplateDiagnostic.error("invalid_class_type",
-                                "CLASS_TYPE must be subclass, equivalent, or disjoint.",
+                    if (!isDirectiveCompatible(DirectiveType.CLASS_TYPE, entityType)) {
+                        diagnostics.add(TemplateDiagnostic.error("incompatible_directive",
+                                "Directive 'CLASS_TYPE' is not valid for entity type '" + entityType + "'.",
                                 row.rowNumber(), classTypeColIdx + 1,
                                 classTypeCell.column().header(), "CLASS_TYPE", classTypeCell.rawValue()));
-                        classType = "subclass";
+                    } else {
+                        classType = normalizeClassType(classTypeCell.rawValue().trim());
+                        if (classType == null) {
+                            diagnostics.add(TemplateDiagnostic.error("invalid_class_type",
+                                    "CLASS_TYPE must be subclass, equivalent, or disjoint.",
+                                    row.rowNumber(), classTypeColIdx + 1,
+                                    classTypeCell.column().header(), "CLASS_TYPE", classTypeCell.rawValue()));
+                            classType = "subclass";
+                        }
                     }
                 }
             }
@@ -223,6 +240,13 @@ public final class TemplateCompiler {
 
                 TemplateCell cell = row.cellAt(c);
                 if (cell == null || cell.isBlank()) {
+                    continue;
+                }
+                if (!isDirectiveCompatible(dir.type(), entityType)) {
+                    diagnostics.add(TemplateDiagnostic.error("incompatible_directive",
+                            "Directive '" + dir.rawDirective() + "' is not valid for entity type '"
+                                    + entityType + "'.",
+                            row.rowNumber(), c + 1, col.header(), dir.rawDirective(), cell.rawValue()));
                     continue;
                 }
 
@@ -724,6 +748,7 @@ public final class TemplateCompiler {
             int maxOperations, List<TemplateDiagnostic> diagnostics) {
         List<Map<String, Object>> rawOperations = new ArrayList<>();
         Set<String> mintedEntities = new LinkedHashSet<>();
+        Map<String, String> declaredTypes = new LinkedHashMap<>();
         Map<String, Integer> typeCounts = new LinkedHashMap<>();
 
         for (TemplateRow row : document.rows()) {
@@ -1016,6 +1041,22 @@ public final class TemplateCompiler {
         } catch (java.net.URISyntaxException e) {
             return false;
         }
+    }
+
+    private static boolean isDirectiveCompatible(DirectiveType type, String entityKind) {
+        return switch (type) {
+            case CLASS_TYPE, SUBCLASS_OF, CLASS_EXPRESSION, EQUIVALENT_CLASSES, DISJOINT_CLASSES ->
+                    "class".equals(entityKind);
+            case SUB_PROPERTY_OF, EQUIVALENT_PROPERTIES, DISJOINT_PROPERTIES ->
+                    "object_property".equals(entityKind)
+                            || "data_property".equals(entityKind)
+                            || "annotation_property".equals(entityKind);
+            case TYPE_ASSERTION, INDIVIDUAL ->
+                    "individual".equals(entityKind);
+            case OBJECT_PROPERTY_ASSERTION, DATA_PROPERTY_ASSERTION ->
+                    "class".equals(entityKind) || "individual".equals(entityKind);
+            default -> true;
+        };
     }
 
     private static String normalizeEntityType(String typeStr) {
