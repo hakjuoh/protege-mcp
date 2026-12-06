@@ -168,4 +168,54 @@ class McpServerViewTest {
         assertEquals(invokeFmtDateTime(millis), viaConstant,
                 "TS_FORMAT is the formatter fmtDateTime uses");
     }
+
+    @Test
+    void setTextIfChangedPreservesTextSelectionWhenUnchanged() {
+        javax.swing.JTextField field = new javax.swing.JTextField("http://127.0.0.1:8080/mcp");
+        field.select(7, 16);
+        assertEquals(false, McpServerView.setTextIfChanged(field, "http://127.0.0.1:8080/mcp"));
+        assertEquals(7, field.getSelectionStart());
+        assertEquals(16, field.getSelectionEnd());
+
+        assertTrue(McpServerView.setTextIfChanged(field, "http://127.0.0.1:9090/mcp"));
+        assertEquals("http://127.0.0.1:9090/mcp", field.getText());
+    }
+
+    @Test
+    void syncClientRowsSkipsUnchangedTicksAndUpdatesCellsInPlace() {
+        javax.swing.table.DefaultTableModel model = new javax.swing.table.DefaultTableModel(
+                new String[] { "Client", "Client ID", "Last seen" }, 0);
+        javax.swing.JTable table = new javax.swing.JTable(model);
+        java.util.concurrent.atomic.AtomicInteger events = new java.util.concurrent.atomic.AtomicInteger();
+        model.addTableModelListener(e -> events.incrementAndGet());
+
+        java.util.List<Object[]> initial = java.util.List.of(
+                new Object[] { "Claude", "c1", "10:00" },
+                new Object[] { "Codex", "c2", "10:01" });
+        McpServerView.syncClientRows(model, table, 1, initial);
+        table.setRowSelectionInterval(1, 1);
+        events.set(0);
+
+        // Unchanged tick emits zero TableModelEvents and preserves row selection.
+        McpServerView.syncClientRows(model, table, 1, java.util.List.of(
+                new Object[] { "Claude", "c1", "10:00" },
+                new Object[] { "Codex", "c2", "10:01" }));
+        assertEquals(0, events.get());
+        assertEquals(1, table.getSelectedRow());
+
+        // Single-cell update modifies only that cell in place and preserves selection.
+        McpServerView.syncClientRows(model, table, 1, java.util.List.of(
+                new Object[] { "Claude", "c1", "10:00" },
+                new Object[] { "Codex", "c2", "10:05" }));
+        assertEquals(1, events.get());
+        assertEquals("10:05", model.getValueAt(1, 2));
+        assertEquals(1, table.getSelectedRow());
+
+        // Structural change (prepend a new row) preserves selection by client ID.
+        McpServerView.syncClientRows(model, table, 1, java.util.List.of(
+                new Object[] { "New", "c0", "10:06" },
+                new Object[] { "Claude", "c1", "10:00" },
+                new Object[] { "Codex", "c2", "10:05" }));
+        assertEquals(2, table.getSelectedRow());
+    }
 }
