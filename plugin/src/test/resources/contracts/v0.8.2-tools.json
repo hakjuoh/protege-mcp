@@ -18016,7 +18016,7 @@
       "title" : "Compile Ontology Template"
     },
     "description" : "Compile a project-confined ontology template into a normalized deterministic change plan offline. Reports generated entities, axioms, normalized operations, and bounded source-located diagnostics; optionally writes a deterministic plan artifact.",
-    "documented_result_fields" : [ "source", "format", "template_digest", "compiled", "compiler_version", "row_count", "entity_count", "axiom_count", "operations", "axiom_type_counts", "artifact_path", "diagnostics", "diagnostics_truncated" ],
+    "documented_result_fields" : [ "source", "format", "template_digest", "compiled", "compiler_version", "plan_fingerprint", "row_count", "entity_count", "axiom_count", "operations", "operations_truncated", "axiom_type_counts", "artifact_path", "diagnostics", "diagnostics_truncated" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,

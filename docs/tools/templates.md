@@ -67,9 +67,9 @@ Deterministically compile a ROBOT or OTTR template file into normalized change o
 
 **Returns**
 
-- `source`, `format`, `template_digest`, `compiled`, `compiler_version`: Compilation metadata.
+- `source`, `format`, `template_digest`, `compiled`, `compiler_version`, `plan_fingerprint`: Compilation metadata.
 - `row_count`, `entity_count`, `axiom_count`: Dimension metrics.
-- `operations`: List of normalized change operations.
+- `operations`, `operations_truncated`: List of normalized change operations (bounded to 200 inline items when written to `output`, with `operations_truncated: true`).
 - `axiom_type_counts`: Breakdown of generated axiom types.
 - `artifact_path`: Path of written artifact when `output` is specified and `dry_run` is false.
 - `diagnostics`: List of compilation diagnostics (bounded at 1,000 entries and 4,096 chars per text field).
@@ -109,6 +109,25 @@ Deterministically compile a ROBOT or OTTR template file into normalized change o
 
 ---
 
+## Interactive authoring workflow
+
+1. **Inspect** the template before planning changes:
+   ```json
+   { "tool": "inspect_ontology_template", "arguments": { "source": "templates/terms.tsv" } }
+   ```
+2. **Preview** through isolated preflight gates (creates a `KIND_TEMPLATE` change set):
+   ```json
+   { "tool": "preview_ontology_template", "arguments": { "source": "templates/terms.tsv", "strict": true } }
+   ```
+3. **Commit** atomically using the returned `change_set_id` and `base_revision`:
+   ```json
+   { "tool": "commit_change_set", "arguments": { "change_set_id": "...", "expected_revision": { ... } } }
+   ```
+   If the template file changed after preview, `commit_change_set` refuses with `template_source_conflict`. If only the ontology advanced, call `rebase_change_set` first.
+4. **Undo** the entire template batch in a single step if needed via `undo_change` (or Protégé's **Edit ▸ Undo**).
+
+---
+
 ## `preview_ontology_template`
 
 Compile and preflight a tabular template through isolated reasoner and validation gates, caching a reviewable change set.
@@ -132,5 +151,5 @@ Compile and preflight a tabular template through isolated reasoner and validatio
 - `change_set_id`, `base_revision`, `normalized_changes`, `include_impact`, `summary`,
   `preflight`, `committable_reasons`, `expires_at`, `committable`, and the snapshot/policy fields:
   the standard change-set preview envelope. When `include_impact` is `asserted`, `operations` is
-  included as well; template provenance is carried in `source`, `format`, `template_digest`, and
-  `diagnostics`.
+  included as well; template provenance is carried in `source`, `format`, `template_digest`,
+  `compiler_version`, and `diagnostics` (plus `diagnostics_truncated`).

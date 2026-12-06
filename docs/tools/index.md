@@ -188,6 +188,9 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 ### [Asynchronous jobs](jobs.html)
 `start_job` · `get_job` · `cancel_job` · `list_jobs` · `export_job_artifact`
 
+### [Ontology templates](templates.html)
+`inspect_ontology_template` · `compile_ontology_template` · `preview_ontology_template`
+
 ### Cross-cutting reference
 - [**Axiom types**](axiom-types.html) — the structured `axiom_type` operand catalog used by
   `add_axiom`, `remove_axiom`, `preview_changes`, `apply_changes`, `explain_entailment`, and
