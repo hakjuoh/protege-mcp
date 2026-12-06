@@ -99,9 +99,13 @@ public final class OttrTemplateParser {
 
     private static TemplateDocument parseStOttr(String content, String sourcePath, String digest,
             Map<String, String> inlinePrefixes, List<TemplateDiagnostic> diagnostics) {
+        String masked = maskStOttrCommentsPreservingOffsets(content);
         // Extract prefixes
-        Matcher prefixMatcher = PREFIX_DEF.matcher(content);
+        Matcher prefixMatcher = PREFIX_DEF.matcher(masked);
         while (prefixMatcher.find()) {
+            if (isInsideStringLiteral(masked, prefixMatcher.start())) {
+                continue;
+            }
             String pName = prefixMatcher.group(1);
             if (pName.endsWith(":")) {
                 pName = pName.substring(0, pName.length() - 1);
@@ -109,12 +113,12 @@ public final class OttrTemplateParser {
             if (inlinePrefixes.containsKey(pName)) {
                 diagnostics.add(TemplateDiagnostic.error("duplicate_prefix",
                         "Prefix '" + pName + "' is declared more than once.",
-                        lineNumberAt(content, prefixMatcher.start()), 1, null, prefixMatcher.group(), null));
+                        lineNumberAt(masked, prefixMatcher.start()), 1, null, prefixMatcher.group(), null));
             } else {
                 inlinePrefixes.put(pName, prefixMatcher.group(2));
             }
         }
-        try (BufferedReader reader = new BufferedReader(new StringReader(content))) {
+        try (BufferedReader reader = new BufferedReader(new StringReader(masked))) {
             String line;
             int lineNumber = 0;
             while ((line = reader.readLine()) != null) {
@@ -137,13 +141,16 @@ public final class OttrTemplateParser {
 
         List<TemplateRow> rows = new ArrayList<>();
         Map<String, TemplateDefinition> definitions = new LinkedHashMap<>();
-        Matcher definitionMatcher = TEMPLATE_DEF.matcher(content);
+        Matcher definitionMatcher = TEMPLATE_DEF.matcher(masked);
         while (definitionMatcher.find()) {
+            if (isInsideStringLiteral(masked, definitionMatcher.start())) {
+                continue;
+            }
             String name = definitionMatcher.group(1).trim();
             if (definitions.containsKey(name)) {
                 diagnostics.add(TemplateDiagnostic.error("duplicate_ottr_definition",
                         "OTTR template definition '" + name + "' is declared more than once.",
-                        lineNumberAt(content, definitionMatcher.start()), 1, null, name, null));
+                        lineNumberAt(masked, definitionMatcher.start()), 1, null, name, null));
                 continue;
             }
             List<String> rawParams = parseArgumentList(definitionMatcher.group(2));
@@ -154,7 +161,7 @@ public final class OttrTemplateParser {
             definitions.put(name, new TemplateDefinition(name, paramVars, definitionMatcher.group(3)));
         }
 
-        List<ParsedStatement> statements = extractStatements(content, true);
+        List<ParsedStatement> statements = extractStatements(masked, true);
         for (ParsedStatement stmt : statements) {
             String templateName = stmt.name();
             String rawArgs = stmt.rawArgs();
@@ -229,6 +236,74 @@ public final class OttrTemplateParser {
         return new TemplateDocument(sourcePath, content, digest, TemplateProfile.OTTR_1_0, columns, rows, inlinePrefixes, diagnostics, null);
     }
 
+    private static String maskStOttrCommentsPreservingOffsets(String content) {
+        StringBuilder out = new StringBuilder(content.length());
+        boolean inQuotes = false;
+        char quoteChar = 0;
+        boolean inIri = false;
+        boolean inComment = false;
+        for (int i = 0; i < content.length(); i++) {
+            char c = content.charAt(i);
+            if (inComment) {
+                if (c == '\n' || c == '\r') {
+                    inComment = false;
+                    out.append(c);
+                } else {
+                    out.append(' ');
+                }
+                continue;
+            }
+            if (inQuotes) {
+                out.append(c);
+                if (c == '\\' && i + 1 < content.length()) {
+                    out.append(content.charAt(++i));
+                } else if (c == quoteChar) {
+                    inQuotes = false;
+                }
+                continue;
+            }
+            if (inIri) {
+                out.append(c);
+                if (c == '>' || c == '\n' || c == '\r') {
+                    inIri = false;
+                }
+                continue;
+            }
+            if (c == '#') {
+                inComment = true;
+                out.append(' ');
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                inQuotes = true;
+                quoteChar = c;
+            } else if (c == '<') {
+                inIri = true;
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
+    private static boolean isInsideStringLiteral(String text, int targetOffset) {
+        boolean inQuotes = false;
+        char quoteChar = 0;
+        for (int i = 0; i < targetOffset && i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (inQuotes) {
+                if (c == '\\' && i + 1 < text.length()) {
+                    i++;
+                } else if (c == quoteChar) {
+                    inQuotes = false;
+                }
+            } else if (c == '"' || c == '\'') {
+                inQuotes = true;
+                quoteChar = c;
+            }
+        }
+        return inQuotes;
+    }
+
     private record ParsedStatement(String name, String rawArgs, int offset, boolean terminated) {}
 
     private static List<ParsedStatement> extractStatements(String text, boolean requireTerminator) {
@@ -266,9 +341,22 @@ public final class OttrTemplateParser {
                 // skip template definition [ ... ] :: { ... } .
                 int braceDepth = 0;
                 boolean foundOpenBrace = false;
+                boolean inDefQuotes = false;
+                char defQuoteChar = 0;
                 while (i < len) {
                     char bc = text.charAt(i);
-                    if (bc == '{') {
+                    if (inDefQuotes) {
+                        if (bc == '\\' && i + 1 < len) {
+                            i += 2;
+                            continue;
+                        }
+                        if (bc == defQuoteChar) {
+                            inDefQuotes = false;
+                        }
+                    } else if (bc == '"' || bc == '\'') {
+                        inDefQuotes = true;
+                        defQuoteChar = bc;
+                    } else if (bc == '{') {
                         braceDepth++;
                         foundOpenBrace = true;
                     } else if (bc == '}') {
