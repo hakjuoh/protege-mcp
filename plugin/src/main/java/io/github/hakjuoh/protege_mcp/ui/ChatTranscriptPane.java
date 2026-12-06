@@ -576,7 +576,9 @@ final class ChatTranscriptPane extends JTextPane {
 
             @Override
             public void mouseClicked(MouseEvent event) {
-                if (SwingUtilities.isLeftMouseButton(event)) {
+                if (SwingUtilities.isLeftMouseButton(event)
+                        && event.getClickCount() == 1
+                        && !(event.isControlDown() && isMacOs())) {
                     String url = linkAtInPane(cell, event.getPoint());
                     if (url != null) {
                         openLink(url);
@@ -629,20 +631,35 @@ final class ChatTranscriptPane extends JTextPane {
             if (y < bounds.getY() || y > bounds.getY() + bounds.getHeight()) {
                 return null;
             }
-            Rectangle2D startBox = pane.modelToView2D(element.getStartOffset());
-            Rectangle2D endBox = pane.modelToView2D(Math.max(element.getStartOffset(), element.getEndOffset() - 1));
-            if (startBox == null || endBox == null) {
-                return null;
+            double x1 = Double.POSITIVE_INFINITY;
+            double x2 = Double.NEGATIVE_INFINITY;
+            for (int off = element.getStartOffset(); off < element.getEndOffset(); off++) {
+                Rectangle2D charStart = pane.modelToView2D(off);
+                Rectangle2D charEnd = pane.modelToView2D(off + 1);
+                if (charStart == null || Math.abs(charStart.getY() - bounds.getY()) > 1.0) {
+                    continue;
+                }
+                x1 = Math.min(x1, charStart.getX());
+                if (charEnd != null && Math.abs(charEnd.getY() - bounds.getY()) <= 1.0
+                        && charEnd.getX() > charStart.getX()) {
+                    x2 = Math.max(x2, charEnd.getX());
+                } else {
+                    x2 = Math.max(x2, charStart.getX() + Math.max(1.0, charStart.getWidth()));
+                }
             }
-            double x1 = Math.min(startBox.getX(), endBox.getX());
-            double x2 = Math.max(startBox.getX() + startBox.getWidth(), endBox.getX() + endBox.getWidth());
-            if (Math.abs(startBox.getY() - endBox.getY()) > 1.0 || point.getX() < x1 || point.getX() > x2) {
+            if (x1 > x2 || point.getX() < x1 || point.getX() > x2) {
                 return null;
             }
         } catch (BadLocationException ex) {
             return null;
         }
         return value;
+    }
+
+    private static boolean isMacOs() {
+        return System.getProperty("os.name", "")
+                .toLowerCase(java.util.Locale.ROOT)
+                .contains("mac");
     }
 
     private void openLink(String url) {

@@ -504,6 +504,29 @@ class ChatViewTest {
             return null;
         });
         assertEquals(policyFile, opened.get());
+        assertTrue(ChatView.canOpenProjectFile(file));
+    }
+
+    @Test
+    void secureProjectSavePathAcceptsSymlinkedRootAndUiFetchResolvesGoverningPolicy(
+            @TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path realRoot = java.nio.file.Files.createDirectories(dir.resolve("real"));
+        java.nio.file.Path symlinkRoot = java.nio.file.Files.createSymbolicLink(
+                dir.resolve("link-root"), realRoot);
+        java.nio.file.Path underReal = realRoot.toRealPath().resolve("sub/onto.owl");
+        assertEquals(realRoot.toRealPath().resolve("sub/onto.owl"),
+                ChatView.secureProjectSavePath(symlinkRoot, underReal));
+
+        // When no policy is passed to fetchLocalForUi, unrestricted network imports must still be blocked.
+        java.nio.file.Path localOnt = java.nio.file.Files.writeString(
+                realRoot.resolve("local.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/local> a owl:Ontology ;\n"
+                        + "  owl:imports <http://127.0.0.1:9/evil.ttl> .\n");
+        var err = assertThrows(io.github.hakjuoh.protege_mcp.tools.ToolArgException.class,
+                () -> io.github.hakjuoh.protege_mcp.tools.OntologyDocumentLoader.fetchLocalForUi(
+                        localOnt, List.of(), null));
+        assertTrue(err.getMessage().contains("http://127.0.0.1:9/evil.ttl"), err::getMessage);
     }
 
     private static void setField(ChatView view, String name, Object value) throws Exception {
