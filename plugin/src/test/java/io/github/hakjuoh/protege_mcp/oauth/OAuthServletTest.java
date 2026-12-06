@@ -566,6 +566,133 @@ class OAuthServletTest {
     }
 
     @Test
+    void registerAllowsKnownNonLoopbackClientRedirectUris() throws IOException {
+        String[] allowed = {
+                "https://antigravity.google/oauth-callback",
+                "https://vscode.dev/redirect",
+                "https://insiders.vscode.dev/redirect",
+                "https://claude.ai/api/mcp/auth_callback",
+                "https://claude.com/api/mcp/auth_callback",
+                "cursor://anysphere.cursor-mcp/oauth/callback"
+        };
+        OAuthServlet oauth = servlet(emptyStore());
+        for (String uri : allowed) {
+            FakeRequest req = new FakeRequest().path("/register")
+                    .jsonBody("{\"redirect_uris\":[\"" + uri + "\"],\"client_name\":\"Test Client\"}");
+            FakeResponse resp = new FakeResponse();
+            oauth.doPost(req, resp);
+
+            assertEquals(201, resp.status, "allowlisted URI should succeed: " + uri);
+            JsonNode out = MAPPER.readTree(resp.body());
+            assertEquals(uri, out.path("redirect_uris").get(0).asText());
+        }
+    }
+
+    @Test
+    void registerAllowsMixedLoopbackAndAllowlistedRedirectUrisForVsCode() throws IOException {
+        FakeRequest req = new FakeRequest().path("/register")
+                .jsonBody("{\"redirect_uris\":[\"http://127.0.0.1:33418/\",\"http://localhost:33418/\","
+                        + "\"https://vscode.dev/redirect\",\"https://insiders.vscode.dev/redirect\"],"
+                        + "\"client_name\":\"Visual Studio Code\"}");
+        FakeResponse resp = new FakeResponse();
+        servlet(emptyStore()).doPost(req, resp);
+
+        assertEquals(201, resp.status);
+        JsonNode out = MAPPER.readTree(resp.body());
+        assertEquals(4, out.path("redirect_uris").size());
+    }
+
+    @Test
+    void registerRejectsAllowlistedRedirectUriVariants() throws IOException {
+        String[] rejected = {
+                "http://antigravity.google/oauth-callback",
+                "https://antigravity.google:8443/oauth-callback",
+                "https://antigravity.google/other",
+                "https://antigravity.google/oauth-callback?foo=bar",
+                "https://antigravity.google/oauth-callback#frag",
+                "https://user@antigravity.google/oauth-callback",
+                "https://antigravity.google/oauth-callback/../other",
+                "https://evil.antigravity.google/oauth-callback",
+                "http://claude.ai/api/mcp/auth_callback",
+                "https://claude.ai/api/mcp/auth_callback/extra",
+                "https://vscode.dev/redirect?next=evil",
+                "cursor://evil.cursor-mcp/oauth/callback",
+                "cursor://anysphere.cursor-mcp/other"
+        };
+        OAuthServlet oauth = servlet(emptyStore());
+        for (String uri : rejected) {
+            FakeRequest req = new FakeRequest().path("/register")
+                    .jsonBody("{\"redirect_uris\":[\"" + uri + "\"],\"client_name\":\"Test Client\"}");
+            FakeResponse resp = new FakeResponse();
+            oauth.doPost(req, resp);
+
+            assertEquals(400, resp.status, "variant should be rejected: " + uri);
+            assertEquals("invalid_redirect_uri", MAPPER.readTree(resp.body()).path("error").asText(),
+                    "variant error code: " + uri);
+        }
+    }
+
+    @Test
+    void authorizeConsentPageAllowsAntigravityRedirectInCspAndShowsCallback() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = store.registerClient(
+                List.of("https://antigravity.google/oauth-callback"), "Google Antigravity");
+        FakeRequest req = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "https://antigravity.google/oauth-callback")
+                .param("response_type", "code")
+                .param("code_challenge", "ch-antigravity")
+                .param("code_challenge_method", "S256")
+                .param("state", "st-agy");
+        FakeResponse resp = new FakeResponse();
+        servlet(store).doGet(req, resp);
+
+        assertEquals(200, resp.status);
+        String csp = resp.headers.get("Content-Security-Policy");
+        assertNotNull(csp, "CSP header should be set");
+        assertTrue(csp.contains("form-action 'self' https://antigravity.google"),
+                "CSP form-action should permit Antigravity callback origin: " + csp);
+        assertTrue(resp.body().contains("https://antigravity.google/oauth-callback"),
+                "consent page should display non-loopback redirect callback");
+    }
+
+    @Test
+    void authorizeConsentPageAllowsCursorCustomSchemeInCsp() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = store.registerClient(
+                List.of("cursor://anysphere.cursor-mcp/oauth/callback"), "Cursor");
+        FakeRequest req = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "cursor://anysphere.cursor-mcp/oauth/callback")
+                .param("response_type", "code")
+                .param("code_challenge", "ch-cursor")
+                .param("code_challenge_method", "S256");
+        FakeResponse resp = new FakeResponse();
+        servlet(store).doGet(req, resp);
+
+        assertEquals(200, resp.status);
+        String csp = resp.headers.get("Content-Security-Policy");
+        assertNotNull(csp, "CSP header should be set");
+        assertTrue(csp.contains("form-action 'self' cursor://anysphere.cursor-mcp"),
+                "CSP form-action should permit Cursor custom scheme origin: " + csp);
+        assertTrue(resp.body().contains("cursor://anysphere.cursor-mcp/oauth/callback"));
+    }
+
+    @Test
+    void authorizeGetStaleClientWithAntigravityRedirectReregisters() throws IOException {
+        FakeRequest req = new FakeRequest().path("/authorize")
+                .param("client_id", "mcpc_stale-antigravity-id")
+                .param("redirect_uri", "https://antigravity.google/oauth-callback")
+                .param("response_type", "code")
+                .param("code_challenge", "ch-stale-agy")
+                .param("code_challenge_method", "S256");
+        FakeResponse resp = new FakeResponse();
+        servlet(emptyStore()).doGet(req, resp);
+
+        assertEquals(200, resp.status, "stale client with allowlisted Antigravity callback re-registers");
+    }
+
+    @Test
     void registerRejectsLoopbackRedirectUriWithUserInfo() throws IOException {
         FakeRequest req = new FakeRequest().path("/register")
                 .jsonBody("{\"redirect_uris\":[\"http://attacker@127.0.0.1/cb\"]}");

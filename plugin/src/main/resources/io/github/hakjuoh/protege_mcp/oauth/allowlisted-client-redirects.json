@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "redirects": [
+    {
+      "client": "Google Antigravity",
+      "uri": "https://antigravity.google/oauth-callback"
+    },
+    {
+      "client": "Visual Studio Code",
+      "uri": "https://vscode.dev/redirect"
+    },
+    {
+      "client": "Visual Studio Code Insiders",
+      "uri": "https://insiders.vscode.dev/redirect"
+    },
+    {
+      "client": "Claude (claude.ai)",
+      "uri": "https://claude.ai/api/mcp/auth_callback"
+    },
+    {
+      "client": "Claude (claude.com)",
+      "uri": "https://claude.com/api/mcp/auth_callback"
+    },
+    {
+      "client": "Cursor",
+      "uri": "cursor://anysphere.cursor-mcp/oauth/callback"
+    }
+  ]
+}
