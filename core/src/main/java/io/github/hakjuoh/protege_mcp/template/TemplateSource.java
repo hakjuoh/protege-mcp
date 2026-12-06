@@ -6,6 +6,8 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,33 @@ public final class TemplateSource {
             return "";
         }
         return content.startsWith("\uFEFF") ? content.substring(1) : content;
+    }
+
+    public static int[] buildLineStarts(String content) {
+        if (content == null || content.isEmpty()) {
+            return new int[] { 0 };
+        }
+        List<Integer> starts = new ArrayList<>();
+        starts.add(0);
+        for (int i = 0; i < content.length(); i++) {
+            if (content.charAt(i) == '\n') {
+                starts.add(i + 1);
+            }
+        }
+        int[] result = new int[starts.size()];
+        for (int i = 0; i < starts.size(); i++) {
+            result[i] = starts.get(i);
+        }
+        return result;
+    }
+
+    public static int lineNumberAt(int[] lineStarts, long characterPosition) {
+        if (lineStarts == null || lineStarts.length == 0) {
+            return 1;
+        }
+        int offset = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, characterPosition));
+        int idx = Arrays.binarySearch(lineStarts, offset);
+        return idx >= 0 ? idx + 1 : -idx - 1;
     }
 
     public static String sha256Hex(byte[] bytes) {

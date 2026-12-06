@@ -88,6 +88,7 @@ public final class RobotTemplateParser {
         } catch (IOException ignored) {
         }
 
+        int[] lineStarts = TemplateSource.buildLineStarts(safeContent);
         CSVFormat csvFormat = detectFormat(safeContent, sourcePath);
         List<CSVRecord> records = new ArrayList<>();
         try (CSVParser parser = CSVParser.parse(new StringReader(safeContent), csvFormat)) {
@@ -95,13 +96,13 @@ public final class RobotTemplateParser {
                 if (records.size() >= MAX_RECORDS) {
                     diagnostics.add(TemplateDiagnostic.error("row_limit_exceeded",
                             "Template exceeds the maximum of " + MAX_RECORDS + " records.",
-                            lineNumberAt(safeContent, record.getCharacterPosition()), 1, null, null, null));
+                            TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition()), 1, null, null, null));
                     break;
                 }
                 if (record.size() > MAX_COLUMNS) {
                     diagnostics.add(TemplateDiagnostic.error("column_limit_exceeded",
                             "Template exceeds the maximum of " + MAX_COLUMNS + " columns.",
-                            lineNumberAt(safeContent, record.getCharacterPosition()), 1, null, null, null));
+                            TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition()), 1, null, null, null));
                     break;
                 }
                 records.add(record);
@@ -117,7 +118,7 @@ public final class RobotTemplateParser {
             int recordIndex = (int) record.getRecordNumber() - 1;
             int line = recordIndex >= 0 && recordIndex < recordStartLines.size()
                     ? recordStartLines.get(recordIndex)
-                    : lineNumberAt(safeContent, record.getCharacterPosition());
+                    : TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition());
             physicalRows.add(new PhysicalRow(line, record));
         }
 
