@@ -45,7 +45,7 @@ public enum TemplateProfile {
         if (requested != AUTO) {
             return requested;
         }
-        String lower = sourcePath == null ? "" : sourcePath.toLowerCase(Locale.ROOT);
-        return lower.endsWith(".stottr") ? OTTR_1_0 : ROBOT_1_9;
+        String lower = sourcePath == null ? "" : sourcePath.trim().toLowerCase(Locale.ROOT);
+        return (lower.endsWith(".stottr") || lower.endsWith(".ottr")) ? OTTR_1_0 : ROBOT_1_9;
     }
 }
