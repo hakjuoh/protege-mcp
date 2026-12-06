@@ -32,12 +32,12 @@ public final class OttrTemplateParser {
 
     private static final int MAX_RECORDS = 100_000;
     private static final int MAX_COLUMNS = 1_000;
+    private static final int MAX_DEFINITIONS = 1_000;
+    private static final int MAX_PARAMS_PER_DEF = 100;
+    private static final int MAX_BODY_STATEMENTS = 1_000;
+    private static final int MAX_EXPANDED_ROWS = 10_000;
     private static final Pattern PREFIX_DEF = Pattern.compile("@prefix\\s+([a-zA-Z0-9_-]*:)\\s+<([^>]+)>\\s*\\.", Pattern.CASE_INSENSITIVE);
-    private static final Pattern STOTTR_INSTANCE = Pattern.compile("([a-zA-Z0-9_:-]+|<[^>]+>)\\s*\\(([^)]*)\\)\\s*\\.", Pattern.DOTALL);
-    private static final Pattern TEMPLATE_DEF = Pattern.compile(
-            "(?ms)([a-zA-Z0-9_:-]+|<[^>]+>)\\s*\\[([^]]*)\\]\\s*::\\s*\\{(.*?)\\}\\s*\\.");
-    private static final Pattern BODY_INSTANCE = Pattern.compile(
-            "([a-zA-Z0-9_:-]+|<[^>]+>)\\s*\\(([^()]*)\\)");
+    private static final Pattern PARAM_VAR_PATTERN = Pattern.compile("(\\?[a-zA-Z0-9_]+)");
 
     public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
         TemplateSource.Decoded decoded = TemplateSource.decode(rawBytes);
@@ -87,51 +87,58 @@ public final class OttrTemplateParser {
         // A CSV/TSV value can legitimately contain text such as "ottr:Thing(x)". Only
         // treat a call as textual stOTTR when the physical line itself starts with the
         // call and the source is not a known tabular extension.
-        for (String line : content.split("\\R", -1)) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith("#") || trimmed.isEmpty()) continue;
-            if (trimmed.matches("(?:<[^>]+>|[a-zA-Z0-9_:-]+)\\s*\\(.*\\)\\s*[.,]?")) {
+        int start = 0;
+        int len = content.length();
+        while (start < len) {
+            int nl = content.indexOf('\n', start);
+            int end = nl < 0 ? len : nl;
+            String trimmed = content.substring(start, end).trim();
+            start = nl < 0 ? len : nl + 1;
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            if (looksLikeStOttrCallLine(trimmed)) {
                 return true;
             }
         }
         return false;
     }
 
+    private static boolean looksLikeStOttrCallLine(String trimmed) {
+        int i = 0;
+        int len = trimmed.length();
+        if (trimmed.startsWith("<")) {
+            int close = trimmed.indexOf('>', 1);
+            if (close < 0) return false;
+            i = close + 1;
+        } else {
+            while (i < len && isNameChar(trimmed.charAt(i))) {
+                i++;
+            }
+            if (i == 0) return false;
+        }
+        while (i < len && Character.isWhitespace(trimmed.charAt(i))) i++;
+        if (i >= len || trimmed.charAt(i) != '(') return false;
+        int end = trimmed.length();
+        char last = trimmed.charAt(end - 1);
+        if (last == '.' || last == ',') {
+            end--;
+            while (end > i && Character.isWhitespace(trimmed.charAt(end - 1))) end--;
+        }
+        return end > i && trimmed.charAt(end - 1) == ')';
+    }
+
+    private static boolean isNameChar(char c) {
+        return (c >= 'a' && c <= 'z')
+                || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9')
+                || c == '_' || c == ':' || c == '-';
+    }
+
     private static TemplateDocument parseStOttr(String content, String sourcePath, String digest,
             Map<String, String> inlinePrefixes, List<TemplateDiagnostic> diagnostics) {
         String masked = maskStOttrCommentsPreservingOffsets(content);
-        // Extract prefixes
-        Matcher prefixMatcher = PREFIX_DEF.matcher(masked);
-        while (prefixMatcher.find()) {
-            if (isInsideStringLiteral(masked, prefixMatcher.start())) {
-                continue;
-            }
-            String pName = prefixMatcher.group(1);
-            if (pName.endsWith(":")) {
-                pName = pName.substring(0, pName.length() - 1);
-            }
-            if (inlinePrefixes.containsKey(pName)) {
-                diagnostics.add(TemplateDiagnostic.error("duplicate_prefix",
-                        "Prefix '" + pName + "' is declared more than once.",
-                        lineNumberAt(masked, prefixMatcher.start()), 1, null, prefixMatcher.group(), null));
-            } else {
-                inlinePrefixes.put(pName, prefixMatcher.group(2));
-            }
-        }
-        try (BufferedReader reader = new BufferedReader(new StringReader(masked))) {
-            String line;
-            int lineNumber = 0;
-            while ((line = reader.readLine()) != null) {
-                lineNumber++;
-                String trimmed = line.trim();
-                if (trimmed.toLowerCase(Locale.ROOT).startsWith("@prefix")
-                        && !PREFIX_DEF.matcher(trimmed).matches()) {
-                    diagnostics.add(TemplateDiagnostic.error("invalid_prefix",
-                            "Malformed OTTR prefix declaration.", lineNumber, 1, null, trimmed, null));
-                }
-            }
-        } catch (IOException ignored) {
-        }
+        int[] lineStarts = TemplateSource.buildLineStarts(masked);
 
         // Columns for stOTTR
         List<TemplateColumn> columns = List.of(
@@ -139,33 +146,21 @@ public final class OttrTemplateParser {
                 new TemplateColumn(1, "Arguments", "OTTR_ARGS", TemplateDirective.classExpression("OTTR_ARGS", "%", ","))
         );
 
-        List<TemplateRow> rows = new ArrayList<>();
         Map<String, TemplateDefinition> definitions = new LinkedHashMap<>();
-        Matcher definitionMatcher = TEMPLATE_DEF.matcher(masked);
-        while (definitionMatcher.find()) {
-            if (isInsideStringLiteral(masked, definitionMatcher.start())) {
-                continue;
-            }
-            String name = definitionMatcher.group(1).trim();
-            if (definitions.containsKey(name)) {
-                diagnostics.add(TemplateDiagnostic.error("duplicate_ottr_definition",
-                        "OTTR template definition '" + name + "' is declared more than once.",
-                        lineNumberAt(masked, definitionMatcher.start()), 1, null, name, null));
-                continue;
-            }
-            List<String> rawParams = parseArgumentList(definitionMatcher.group(2));
-            List<String> paramVars = new ArrayList<>();
-            for (String rp : rawParams) {
-                paramVars.add(extractParamVar(rp));
-            }
-            definitions.put(name, new TemplateDefinition(name, paramVars, definitionMatcher.group(3)));
-        }
+        List<ParsedStatement> statements = new ArrayList<>();
+        scanStOttrTopLevel(masked, lineStarts, inlinePrefixes, definitions, statements, diagnostics);
 
-        List<ParsedStatement> statements = extractStatements(masked, true);
+        List<TemplateRow> rows = new ArrayList<>();
         for (ParsedStatement stmt : statements) {
+            if (rows.size() >= MAX_EXPANDED_ROWS) {
+                diagnostics.add(TemplateDiagnostic.error("ottr_expansion_limit_exceeded",
+                        "stOTTR expansion exceeds the maximum of " + MAX_EXPANDED_ROWS + " rows.",
+                        TemplateSource.lineNumberAt(lineStarts, stmt.offset()), 1, null, stmt.name(), null));
+                break;
+            }
             String templateName = stmt.name();
             String rawArgs = stmt.rawArgs();
-            int sourceLine = lineNumberAt(content, stmt.offset());
+            int sourceLine = TemplateSource.lineNumberAt(lineStarts, stmt.offset());
 
             if (!stmt.terminated()) {
                 diagnostics.add(TemplateDiagnostic.error("invalid_stottr_statement",
@@ -196,9 +191,14 @@ public final class OttrTemplateParser {
             for (int i = 0; i < argList.size(); i++) {
                 bindings.put(definition.parameters().get(i), argList.get(i));
             }
-            List<ParsedStatement> bodyStatements = extractStatements(definition.body(), false);
             int expanded = 0;
-            for (ParsedStatement bodyStmt : bodyStatements) {
+            for (ParsedStatement bodyStmt : definition.bodyStatements()) {
+                if (rows.size() >= MAX_EXPANDED_ROWS) {
+                    diagnostics.add(TemplateDiagnostic.error("ottr_expansion_limit_exceeded",
+                            "stOTTR expansion exceeds the maximum of " + MAX_EXPANDED_ROWS + " rows.",
+                            sourceLine, 1, null, templateName, null));
+                    break;
+                }
                 String bodyName = bodyStmt.name();
                 List<String> boundArgs = new ArrayList<>();
                 for (String bodyArg : parseArgumentList(bodyStmt.rawArgs())) {
@@ -222,7 +222,7 @@ public final class OttrTemplateParser {
                 rows.add(new TemplateRow(sourceLine, cells));
                 expanded++;
             }
-            if (expanded == 0) {
+            if (expanded == 0 && rows.size() < MAX_EXPANDED_ROWS) {
                 diagnostics.add(TemplateDiagnostic.error("unsupported_ottr_template_body",
                         "Template '" + templateName + "' has no supported instance body.",
                         sourceLine, 1, null, templateName, definition.body()));
@@ -285,29 +285,15 @@ public final class OttrTemplateParser {
         return out.toString();
     }
 
-    private static boolean isInsideStringLiteral(String text, int targetOffset) {
-        boolean inQuotes = false;
-        char quoteChar = 0;
-        for (int i = 0; i < targetOffset && i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (inQuotes) {
-                if (c == '\\' && i + 1 < text.length()) {
-                    i++;
-                } else if (c == quoteChar) {
-                    inQuotes = false;
-                }
-            } else if (c == '"' || c == '\'') {
-                inQuotes = true;
-                quoteChar = c;
-            }
-        }
-        return inQuotes;
-    }
-
     private record ParsedStatement(String name, String rawArgs, int offset, boolean terminated) {}
 
-    private static List<ParsedStatement> extractStatements(String text, boolean requireTerminator) {
-        List<ParsedStatement> result = new ArrayList<>();
+    private static void scanStOttrTopLevel(
+            String text,
+            int[] lineStarts,
+            Map<String, String> inlinePrefixes,
+            Map<String, TemplateDefinition> definitions,
+            List<ParsedStatement> statements,
+            List<TemplateDiagnostic> diagnostics) {
         int i = 0;
         int len = text.length();
         while (i < len) {
@@ -316,106 +302,268 @@ public final class OttrTemplateParser {
                 i++;
                 continue;
             }
-            if (c == '#') {
-                while (i < len && text.charAt(i) != '\n') i++;
-                continue;
-            }
-            if (text.startsWith("@prefix", i)) {
-                while (i < len && text.charAt(i) != '.') i++;
-                if (i < len) i++;
+            if ((c == '@') && i + 7 <= len && text.regionMatches(true, i, "@prefix", 0, 7)
+                    && (i + 7 == len || Character.isWhitespace(text.charAt(i + 7)))) {
+                int pStart = i;
+                int pEnd = scanToStatementDot(text, i);
+                String decl = text.substring(pStart, pEnd).trim();
+                int lineNumber = TemplateSource.lineNumberAt(lineStarts, pStart);
+                Matcher pm = PREFIX_DEF.matcher(decl);
+                if (!pm.matches()) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_prefix",
+                            "Malformed OTTR prefix declaration.", lineNumber, 1, null, decl, null));
+                } else {
+                    String pName = pm.group(1);
+                    if (pName.endsWith(":")) {
+                        pName = pName.substring(0, pName.length() - 1);
+                    }
+                    if (inlinePrefixes.containsKey(pName)) {
+                        diagnostics.add(TemplateDiagnostic.error("duplicate_prefix",
+                                "Prefix '" + pName + "' is declared more than once.",
+                                lineNumber, 1, null, decl, null));
+                    } else {
+                        inlinePrefixes.put(pName, pm.group(2));
+                    }
+                }
+                i = pEnd;
                 continue;
             }
             int nameStart = i;
             if (c == '<') {
-                while (i < len && text.charAt(i) != '>') i++;
-                if (i < len) i++;
+                i++;
+                while (i < len && text.charAt(i) != '>' && text.charAt(i) != '\n' && text.charAt(i) != '\r') {
+                    i++;
+                }
+                if (i < len && text.charAt(i) == '>') {
+                    i++;
+                }
             } else {
-                while (i < len && !Character.isWhitespace(text.charAt(i)) && text.charAt(i) != '(' && text.charAt(i) != '[') {
+                while (i < len && !Character.isWhitespace(text.charAt(i))
+                        && text.charAt(i) != '(' && text.charAt(i) != '[') {
                     i++;
                 }
             }
             String name = text.substring(nameStart, i).trim();
-            while (i < len && Character.isWhitespace(text.charAt(i))) i++;
+            while (i < len && Character.isWhitespace(text.charAt(i))) {
+                i++;
+            }
 
             if (i < len && text.charAt(i) == '[') {
-                // skip template definition [ ... ] :: { ... } .
-                int braceDepth = 0;
-                boolean foundOpenBrace = false;
-                boolean inDefQuotes = false;
-                char defQuoteChar = 0;
-                while (i < len) {
-                    char bc = text.charAt(i);
-                    if (inDefQuotes) {
-                        if (bc == '\\' && i + 1 < len) {
-                            i += 2;
-                            continue;
-                        }
-                        if (bc == defQuoteChar) {
-                            inDefQuotes = false;
-                        }
-                    } else if (bc == '"' || bc == '\'') {
-                        inDefQuotes = true;
-                        defQuoteChar = bc;
-                    } else if (bc == '{') {
-                        braceDepth++;
-                        foundOpenBrace = true;
-                    } else if (bc == '}') {
-                        braceDepth--;
-                        if (foundOpenBrace && braceDepth == 0) {
+                int paramStart = i + 1;
+                int paramClose = scanBalanced(text, i, '[', ']');
+                String rawParamsText = paramClose > paramStart ? text.substring(paramStart, paramClose) : "";
+                i = paramClose < len ? paramClose + 1 : len;
+                while (i < len && Character.isWhitespace(text.charAt(i))) {
+                    i++;
+                }
+                if (i + 1 < len && text.charAt(i) == ':' && text.charAt(i + 1) == ':') {
+                    i += 2;
+                    while (i < len && Character.isWhitespace(text.charAt(i))) {
+                        i++;
+                    }
+                    if (i < len && text.charAt(i) == '{') {
+                        int bodyStart = i + 1;
+                        int bodyClose = scanBalanced(text, i, '{', '}');
+                        String body = bodyClose > bodyStart ? text.substring(bodyStart, bodyClose) : "";
+                        i = bodyClose < len ? bodyClose + 1 : len;
+                        while (i < len && Character.isWhitespace(text.charAt(i))) {
                             i++;
-                            while (i < len && (Character.isWhitespace(text.charAt(i)) || text.charAt(i) == '.')) i++;
-                            break;
+                        }
+                        boolean terminated = i < len && text.charAt(i) == '.';
+                        if (terminated) {
+                            i++;
+                        }
+                        if (terminated && !name.isEmpty()) {
+                            int defLine = TemplateSource.lineNumberAt(lineStarts, nameStart);
+                            if (definitions.size() >= MAX_DEFINITIONS) {
+                                diagnostics.add(TemplateDiagnostic.error("ottr_expansion_limit_exceeded",
+                                        "stOTTR template definitions exceed maximum of " + MAX_DEFINITIONS + ".",
+                                        defLine, 1, null, name, null));
+                            } else if (definitions.containsKey(name)) {
+                                diagnostics.add(TemplateDiagnostic.error("duplicate_ottr_definition",
+                                        "OTTR template definition '" + name + "' is declared more than once.",
+                                        defLine, 1, null, name, null));
+                            } else {
+                                List<String> rawParams = parseArgumentList(rawParamsText);
+                                if (rawParams.size() > MAX_PARAMS_PER_DEF) {
+                                    diagnostics.add(TemplateDiagnostic.error("ottr_expansion_limit_exceeded",
+                                            "Template '" + name + "' exceeds maximum of " + MAX_PARAMS_PER_DEF + " parameters.",
+                                            defLine, 1, null, name, null));
+                                } else {
+                                    List<String> paramVars = new ArrayList<>(rawParams.size());
+                                    for (String rp : rawParams) {
+                                        paramVars.add(extractParamVar(rp));
+                                    }
+                                    List<ParsedStatement> bodyStmts = extractBodyStatements(body, MAX_BODY_STATEMENTS);
+                                    definitions.put(name, new TemplateDefinition(name, paramVars, body, bodyStmts));
+                                }
+                            }
                         }
                     }
-                    i++;
                 }
                 continue;
             }
 
             if (i < len && text.charAt(i) == '(') {
-                int argStart = i + 1;
-                int parenDepth = 1;
-                boolean inQuotes = false;
-                char quoteChar = 0;
-                i++;
-                while (i < len && parenDepth > 0) {
-                    char ac = text.charAt(i);
-                    if (inQuotes) {
-                        if (ac == quoteChar && (i == 0 || text.charAt(i - 1) != '\\')) {
-                            inQuotes = false;
-                        }
-                    } else if (ac == '"' || ac == '\'') {
-                        inQuotes = true;
-                        quoteChar = ac;
-                    } else if (ac == '(') {
-                        parenDepth++;
-                    } else if (ac == ')') {
-                        parenDepth--;
-                    }
-                    i++;
+                if (statements.size() >= MAX_EXPANDED_ROWS) {
+                    diagnostics.add(TemplateDiagnostic.error("row_limit_exceeded",
+                            "stOTTR statements exceed maximum of " + MAX_EXPANDED_ROWS + ".",
+                            TemplateSource.lineNumberAt(lineStarts, nameStart), 1, null, name, null));
+                    break;
                 }
-                int argEnd = i - 1;
-                String rawArgs = argEnd >= argStart ? text.substring(argStart, argEnd).trim() : "";
+                int argStart = i + 1;
+                int argClose = scanBalanced(text, i, '(', ')');
+                String rawArgs = argClose > argStart ? text.substring(argStart, argClose).trim() : "";
+                i = argClose < len ? argClose + 1 : len;
                 if (!name.isEmpty()) {
-                    while (i < len && Character.isWhitespace(text.charAt(i))) i++;
+                    while (i < len && Character.isWhitespace(text.charAt(i))) {
+                        i++;
+                    }
                     boolean terminated = i < len && text.charAt(i) == '.';
-                    if (terminated) i++;
-                    result.add(new ParsedStatement(name, rawArgs, nameStart,
-                            !requireTerminator || terminated));
+                    if (terminated) {
+                        i++;
+                    }
+                    statements.add(new ParsedStatement(name, rawArgs, nameStart, terminated));
                 }
                 while (i < len && (Character.isWhitespace(text.charAt(i)) || text.charAt(i) == ',')) {
                     i++;
                 }
             } else {
+                if (i == nameStart) {
+                    i++;
+                }
+            }
+        }
+    }
+
+    private static List<ParsedStatement> extractBodyStatements(String text, int maxStatements) {
+        List<ParsedStatement> result = new ArrayList<>();
+        int i = 0;
+        int len = text.length();
+        while (i < len && result.size() < maxStatements) {
+            char c = text.charAt(i);
+            if (Character.isWhitespace(c) || c == ',' || c == '.' || c == ';') {
+                i++;
+                continue;
+            }
+            int nameStart = i;
+            if (c == '<') {
+                i++;
+                while (i < len && text.charAt(i) != '>' && text.charAt(i) != '\n' && text.charAt(i) != '\r') {
+                    i++;
+                }
+                if (i < len && text.charAt(i) == '>') {
+                    i++;
+                }
+            } else {
+                while (i < len && !Character.isWhitespace(text.charAt(i))
+                        && text.charAt(i) != '(' && text.charAt(i) != '[') {
+                    i++;
+                }
+            }
+            String name = text.substring(nameStart, i).trim();
+            while (i < len && Character.isWhitespace(text.charAt(i))) {
+                i++;
+            }
+            if (i < len && text.charAt(i) == '(') {
+                int argStart = i + 1;
+                int argClose = scanBalanced(text, i, '(', ')');
+                String rawArgs = argClose > argStart ? text.substring(argStart, argClose).trim() : "";
+                i = argClose < len ? argClose + 1 : len;
+                if (!name.isEmpty()) {
+                    result.add(new ParsedStatement(name, rawArgs, nameStart, true));
+                }
+                while (i < len && (Character.isWhitespace(text.charAt(i)) || text.charAt(i) == ',')) {
+                    i++;
+                }
+            } else if (i == nameStart) {
                 i++;
             }
         }
         return result;
     }
 
+    private static int scanToStatementDot(String text, int start) {
+        int i = start;
+        int len = text.length();
+        boolean inQuotes = false;
+        char quoteChar = 0;
+        boolean inIri = false;
+        while (i < len) {
+            char c = text.charAt(i);
+            if (inQuotes) {
+                if (c == '\\' && i + 1 < len) {
+                    i += 2;
+                    continue;
+                }
+                if (c == quoteChar) {
+                    inQuotes = false;
+                }
+            } else if (inIri) {
+                if (c == '>' || c == '\n' || c == '\r') {
+                    inIri = false;
+                }
+            } else {
+                if (c == '"' || c == '\'') {
+                    inQuotes = true;
+                    quoteChar = c;
+                } else if (c == '<') {
+                    inIri = true;
+                } else if (c == '.') {
+                    return i + 1;
+                } else if (c == '\n' || c == '\r') {
+                    return i;
+                }
+            }
+            i++;
+        }
+        return len;
+    }
+
+    private static int scanBalanced(String text, int openIndex, char openChar, char closeChar) {
+        int i = openIndex + 1;
+        int len = text.length();
+        int depth = 1;
+        boolean inQuotes = false;
+        char quoteChar = 0;
+        boolean inIri = false;
+        while (i < len) {
+            char c = text.charAt(i);
+            if (inQuotes) {
+                if (c == '\\' && i + 1 < len) {
+                    i += 2;
+                    continue;
+                }
+                if (c == quoteChar) {
+                    inQuotes = false;
+                }
+            } else if (inIri) {
+                if (c == '>' || c == '\n' || c == '\r') {
+                    inIri = false;
+                }
+            } else {
+                if (c == '"' || c == '\'') {
+                    inQuotes = true;
+                    quoteChar = c;
+                } else if (c == '<') {
+                    inIri = true;
+                } else if (c == openChar) {
+                    depth++;
+                } else if (c == closeChar) {
+                    depth--;
+                    if (depth == 0) {
+                        return i;
+                    }
+                }
+            }
+            i++;
+        }
+        return len;
+    }
+
     private static String extractParamVar(String param) {
         if (param == null) return "";
-        Matcher m = Pattern.compile("(\\?[a-zA-Z0-9_]+)").matcher(param);
+        Matcher m = PARAM_VAR_PATTERN.matcher(param);
         if (m.find()) {
             return m.group(1);
         }
@@ -424,6 +572,7 @@ public final class OttrTemplateParser {
 
     private static TemplateDocument parseTabularOttr(String content, String sourcePath, String digest,
             Map<String, String> inlinePrefixes, List<TemplateDiagnostic> diagnostics) {
+        int[] lineStarts = TemplateSource.buildLineStarts(content);
         CSVFormat csvFormat = detectFormat(content, sourcePath);
         List<CSVRecord> records = new ArrayList<>();
         try (CSVParser parser = CSVParser.parse(new StringReader(content), csvFormat)) {
@@ -431,13 +580,13 @@ public final class OttrTemplateParser {
                 if (records.size() >= MAX_RECORDS) {
                     diagnostics.add(TemplateDiagnostic.error("row_limit_exceeded",
                             "Template exceeds the maximum of " + MAX_RECORDS + " records.",
-                            lineNumberAt(content, record.getCharacterPosition()), 1, null, null, null));
+                            TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition()), 1, null, null, null));
                     break;
                 }
                 if (record.size() > MAX_COLUMNS) {
                     diagnostics.add(TemplateDiagnostic.error("column_limit_exceeded",
                             "Template exceeds the maximum of " + MAX_COLUMNS + " columns.",
-                            lineNumberAt(content, record.getCharacterPosition()), 1, null, null, null));
+                            TemplateSource.lineNumberAt(lineStarts, record.getCharacterPosition()), 1, null, null, null));
                     break;
                 }
                 if (isBlankRecord(record)) {
@@ -497,7 +646,7 @@ public final class OttrTemplateParser {
                     && (content.charAt(offset) == '\r' || content.charAt(offset) == '\n')) {
                 offset++;
             }
-            int lineNumber = lineNumberAt(content, offset);
+            int lineNumber = TemplateSource.lineNumberAt(lineStarts, offset);
             if (record.size() > columns.size()) {
                 diagnostics.add(TemplateDiagnostic.error("data_column_mismatch",
                         "Tabular OTTR data row has more arguments than the parameter row.",
@@ -633,17 +782,7 @@ public final class OttrTemplateParser {
         }
     }
 
-    private static int lineNumberAt(String content, long characterPosition) {
-        int offset = (int) Math.max(0, Math.min((long) content.length(), characterPosition));
-        int line = 1;
-        for (int i = 0; i < offset; i++) {
-            if (content.charAt(i) == '\n') {
-                line++;
-            }
-        }
-        return line;
-    }
-
     /** The intentionally small OTTR definition subset supported by this compiler. */
-    private record TemplateDefinition(String name, List<String> parameters, String body) { }
+    private record TemplateDefinition(String name, List<String> parameters, String body,
+            List<ParsedStatement> bodyStatements) { }
 }
