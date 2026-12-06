@@ -409,4 +409,52 @@ class TemplateCompilerTest {
         assertTrue(errInd.diagnostics().stream()
                 .anyMatch(d -> "unsupported_individual_restriction".equals(d.code())));
     }
+
+    @Test
+    void detectsConflictingEntityTypesAndIncompatibleDirectives() {
+        String conflict = """
+                ID\tType\tLabel
+                ID\tTYPE\tLABEL
+                ex:X\tclass\tAs class
+                ex:X\tindividual\tAs individual
+                """;
+        TemplateCompiler.Result errConflict = TemplateCompiler.compile(
+                RobotTemplateParser.parse(conflict, "templates/conflict.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errConflict.success());
+        assertTrue(errConflict.diagnostics().stream()
+                .anyMatch(d -> "conflicting_entity_type".equals(d.code())));
+
+        String badScOnInd = "ID\tType\tParent\nID\tTYPE\tSC %\nex:Ind\tindividual\tex:C\n";
+        TemplateCompiler.Result errSc = TemplateCompiler.compile(
+                RobotTemplateParser.parse(badScOnInd, "templates/sc-on-ind.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errSc.success());
+        assertTrue(errSc.diagnostics().stream()
+                .anyMatch(d -> "incompatible_directive".equals(d.code())));
+
+        String badSpOnClass = "ID\tSuperProp\nID\tSP %\nex:C\tex:P\n";
+        TemplateCompiler.Result errSp = TemplateCompiler.compile(
+                RobotTemplateParser.parse(badSpOnClass, "templates/sp-on-class.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errSp.success());
+        assertTrue(errSp.diagnostics().stream()
+                .anyMatch(d -> "incompatible_directive".equals(d.code())));
+
+        String badIOnClass = "ID\tIndCol\nID\tI ex:p\nex:C\tex:Val\n";
+        TemplateCompiler.Result errI = TemplateCompiler.compile(
+                RobotTemplateParser.parse(badIOnClass, "templates/i-on-class.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errI.success());
+        assertTrue(errI.diagnostics().stream()
+                .anyMatch(d -> "incompatible_directive".equals(d.code())));
+
+        String badPOnProp = "ID\tType\tRel\nID\tTYPE\tP ex:r\nex:P\tobject_property\tex:Q\n";
+        TemplateCompiler.Result errP = TemplateCompiler.compile(
+                RobotTemplateParser.parse(badPOnProp, "templates/p-on-prop.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errP.success());
+        assertTrue(errP.diagnostics().stream()
+                .anyMatch(d -> "incompatible_directive".equals(d.code())));
+    }
 }
