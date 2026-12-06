@@ -216,6 +216,29 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile \
 `--output` using no-clobber atomic publication, and bounds inline `operations` in the JSON stdout envelope
 when an artifact is written (`operations_truncated: true` above 200 operations).
 
+```yaml
+jobs:
+  template-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Inspect and compile template plan
+        run: |
+          java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect \
+            --source templates/terms.tsv \
+            --project .protege-mcp/project.yaml \
+            --no-network
+          java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile \
+            --source templates/terms.tsv \
+            --project .protege-mcp/project.yaml \
+            --output build/terms-plan.json \
+            --no-network
+```
+
 ## See also
 
 - [Headless CLI](cli.html) — commands, report formats, and exit codes.

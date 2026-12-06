@@ -288,6 +288,8 @@ The `core` module groups reusable semantics by responsibility:
   project-root confinement, search policy, reasoner naming, module inspection, and RO-Crate settings.
 - `core.workspace`: captured project snapshots, offline catalog/import-lock resolution, fingerprints, and
   checksum-guarded single-file or release-directory transactions.
+- `template`: deterministic ROBOT 1.9 and bounded OTTR 1.0 parsers, compiler, bounded diagnostics, and
+  canonical `plan_fingerprint` artifact export.
 - `core.qc`: structural, governance, invariant, CQ, SHACL, import-graph, and complete project-QC services.
 - `core.diff` and `core.impact`: asserted/inferred semantic diff and syntactic impact analysis.
 - `core.release`: release gates, deterministic bundles/manifests, RO-Crate metadata, artifact storage, and
@@ -309,7 +311,7 @@ one identity as interchangeable with another.
 
 ## 9. Tool and prompt surface
 
-The plugin catalog contains **105 tools and 11 prompts**. The authoritative metadata is the validated resource:
+The plugin catalog contains **108 tools and 11 prompts**. The authoritative metadata is the validated resource:
 
 `plugin/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
 
@@ -365,12 +367,13 @@ The executable CLI supports:
 - Deterministic `imports lock` generation.
 - Verified `release` gate/preparation.
 - Asserted ontology or verified release-manifest `diff`.
+- Deterministic `template inspect` and `template compile` plan export.
 - `serve --transport stdio --project FILE`.
 
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains eighteen tools:
+The stdio surface contains twenty tools:
 
 - `get_headless_capabilities`
 - `validate_project_policy`
@@ -390,6 +393,8 @@ The stdio surface contains eighteen tools:
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
+- `inspect_ontology_template`
+- `compile_ontology_template`
 
 It reports the live-only tools that are unavailable. The policy/project is fixed at startup; requests are
 offline and project-confined, writes default to dry-run where applicable, and the transport bounds newline-
@@ -469,8 +474,8 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the eighteen project/release tools above, not the live
-  105-tool editor surface or its ephemeral job ids.
+- The headless stdio server intentionally exposes only the twenty project/release/template tools above, not the live
+  108-tool editor surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 
 Future work on these boundaries belongs in [`PLAN.md`](PLAN.md); completed behavior should update this design

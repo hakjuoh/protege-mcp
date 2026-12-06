@@ -296,8 +296,10 @@ never run a weaker (or spuriously stricter) gate than the preview it replaces.
 - `rebased`: `false` on every non-success shape; success omits it (the new preview's fields answer).
 - `error_code`: `rebase_conflict`, `rebase_failed` (with `reason`; the re-plan could not run, for
   example a strict minting refusal after a concurrent delete), `rebase_unsupported`,
-  `unknown_change_set`, `change_set_in_progress`, or `revision_changed_during_preview` (resolution
-  verified but the workspace moved again during the preflight; nothing was cached).
+  `unknown_change_set`, `change_set_in_progress`, `template_source_conflict` (for `preview_ontology_template`
+  change sets when the template source file, format, or compiler version drifted), or
+  `revision_changed_during_preview` (resolution verified but the workspace moved again during the preflight;
+  nothing was cached).
 - `conflicts`, `total_conflicts`, `conflicts_truncated`: on `rebase_conflict`, the differing positions
   as `{position, was, now}` rows (`was`/`now` are `add`/`remove`/`created` entries or `error`; at most
   25 rows, truncation flagged).
