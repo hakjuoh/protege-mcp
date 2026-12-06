@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -375,6 +376,80 @@ class ChatViewTest {
             assertEquals(28, right.getY(), "right component on second row below left");
             return null;
         });
+    }
+
+    @Test
+    void openProjectFileRunsOffEdtAndHandlesDuplicateOntologyIri(@TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path first = dir.resolve("first.ttl");
+        java.nio.file.Path duplicate = dir.resolve("duplicate.ttl");
+        String ttl = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                + "<https://example.org/shared> a owl:Ontology .\n";
+        java.nio.file.Files.writeString(first, ttl);
+        java.nio.file.Files.writeString(duplicate, ttl);
+
+        org.semanticweb.owlapi.model.OWLOntologyManager manager =
+                org.semanticweb.owlapi.apibinding.OWLManager.createConcurrentOWLOntologyManager();
+        org.semanticweb.owlapi.model.OWLOntology existing =
+                manager.loadOntologyFromOntologyDocument(first.toFile());
+        org.semanticweb.owlapi.model.OWLOntology other =
+                manager.createOntology(org.semanticweb.owlapi.model.IRI.create("https://example.org/other"));
+        AtomicReference<org.semanticweb.owlapi.model.OWLOntology> active =
+                new AtomicReference<>(other);
+
+        org.protege.editor.owl.model.OWLModelManager mm =
+                (org.protege.editor.owl.model.OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                        ChatViewTest.class.getClassLoader(),
+                        new Class<?>[] {org.protege.editor.owl.model.OWLModelManager.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "getOWLOntologyManager" -> manager;
+                            case "getOntologies" -> manager.getOntologies();
+                            case "getActiveOntology" -> active.get();
+                            case "setActiveOntology" -> {
+                                active.set((org.semanticweb.owlapi.model.OWLOntology) args[0]);
+                                yield null;
+                            }
+                            case "fireEvent" -> null;
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        });
+
+        ChatView view = bareInstance();
+        java.util.concurrent.ExecutorService loader =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
+        java.util.concurrent.CountDownLatch switched = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<String> errorRef = new AtomicReference<>();
+        try {
+            setField(view, "policyLoader", loader);
+            setField(view, "policyRefreshGeneration", new java.util.concurrent.atomic.AtomicLong());
+            setField(view, "policySelectionEpoch", new java.util.concurrent.atomic.AtomicLong());
+            setField(view, "openingOntologyPaths",
+                    java.util.concurrent.ConcurrentHashMap.newKeySet());
+            setField(view, "testModelManager", mm);
+            view.duplicateOntologySwitchPrompter = (reqPath, existingLoc) -> {
+                switched.countDown();
+                return true;
+            };
+            view.openOntologyErrorReporter = (reqPath, msg) -> errorRef.set(msg);
+
+            onEdt(() -> {
+                view.openProjectFile(new ProjectWorkspaceSnapshot.ProjectFile(
+                        duplicate, java.nio.file.Path.of("duplicate.ttl"),
+                        ProjectWorkspaceSnapshot.FileKind.ONTOLOGY, true, false, null, List.of()));
+                return null;
+            });
+            assertTrue(switched.await(10, java.util.concurrent.TimeUnit.SECONDS),
+                    "duplicate-IRI prompt must fire after off-EDT parse");
+            // Wait briefly for EDT activation after prompter returns true
+            long deadline = System.currentTimeMillis() + 5_000L;
+            while (active.get() != existing && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20);
+            }
+            assertEquals(existing, active.get(),
+                    "accepting switch must activate the already-open ontology");
+            org.junit.jupiter.api.Assertions.assertNull(errorRef.get());
+        } finally {
+            loader.shutdownNow();
+        }
     }
 
     private static ChatView bareInstance() throws Exception {

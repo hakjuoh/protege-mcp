@@ -17,6 +17,8 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.McpServerRegistry;
+import io.github.hakjuoh.protege_mcp.tools.OntologyDocumentLoader;
+import io.github.hakjuoh.protege_mcp.tools.OntologyImportMapping;
 import io.github.hakjuoh.protege_mcp.tools.SidecarPaths;
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyRegistrySync;
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyMembershipService;
@@ -112,6 +114,15 @@ public class ChatView extends AbstractOWLViewComponent {
     private ExecutorService policyLoader;
     private final AtomicLong policyRefreshGeneration = new AtomicLong();
     private final AtomicLong policySelectionEpoch = new AtomicLong();
+    private final java.util.Set<Path> openingOntologyPaths =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    OWLModelManager testModelManager;
+    java.util.function.BiPredicate<Path, String> duplicateOntologySwitchPrompter;
+    java.util.function.BiConsumer<Path, String> openOntologyErrorReporter;
+
+    private OWLModelManager modelManager() {
+        return testModelManager != null ? testModelManager : getOWLModelManager();
+    }
     private volatile PolicyBadgeSnapshot policySnapshot;
     private boolean policySyncBusy;
     private boolean disposed;
@@ -736,22 +747,58 @@ public class ChatView extends AbstractOWLViewComponent {
         projectHeaderBar.revalidate();
     }
 
-    private void openProjectFile(ProjectWorkspaceSnapshot.ProjectFile file) {
+    void openProjectFile(ProjectWorkspaceSnapshot.ProjectFile file) {
         if (file.kind() == ProjectWorkspaceSnapshot.FileKind.ONTOLOGY) {
-            try {
-                OWLModelManager mm = getOWLModelManager();
-                OWLOntology ontology = mm.getOWLOntologyManager()
-                        .loadOntologyFromOntologyDocument(file.path().toFile());
-                mm.setActiveOntology(ontology);
-                mm.fireEvent(EventType.ONTOLOGY_LOADED);
-                return;
-            } catch (Exception failure) {
-                JOptionPane.showMessageDialog(this,
-                        "Could not load ontology document:\n" + file.path() + "\n\n"
-                                + failure.getMessage(),
-                        "Open Ontology", JOptionPane.ERROR_MESSAGE);
+            OWLModelManager mm = modelManager();
+            if (mm == null || policyLoader == null || policyLoader.isShutdown()) {
                 return;
             }
+            Path path = file.path().toAbsolutePath().normalize();
+            if (!openingOntologyPaths.add(path)) {
+                return;
+            }
+            List<OntologyImportMapping> workspaceMappings =
+                    OntologyDocumentLoader.workspaceImportMappings(mm);
+            PolicyBadgeSnapshot snapshot = policySnapshot;
+            ProjectPolicy currentPolicy = snapshot == null
+                    ? ProjectPolicy.notFound() : snapshot.policy();
+            policyLoader.execute(() -> {
+                try {
+                    OntologyDocumentLoader.LoadedDocument loaded =
+                            OntologyDocumentLoader.fetchLocalForUi(
+                                    path, workspaceMappings, currentPolicy);
+                    SwingUtilities.invokeLater(() -> {
+                        try {
+                            if (disposed || modelManager() != mm) {
+                                return;
+                            }
+                            OWLOntology existing = OntologyDocumentLoader.findAlreadyLoaded(
+                                    mm, loaded.primaryOntologyId());
+                            if (existing != null) {
+                                handleAlreadyLoadedOntology(mm, path, existing);
+                                return;
+                            }
+                            OntologyDocumentLoader.attachForUi(mm, loaded);
+                            requestPolicyRefresh();
+                        } catch (Exception failure) {
+                            reportOpenOntologyError(path, failure.getMessage());
+                        } finally {
+                            openingOntologyPaths.remove(path);
+                        }
+                    });
+                } catch (Exception failure) {
+                    SwingUtilities.invokeLater(() -> {
+                        try {
+                            if (!disposed) {
+                                reportOpenOntologyError(path, failure.getMessage());
+                            }
+                        } finally {
+                            openingOntologyPaths.remove(path);
+                        }
+                    });
+                }
+            });
+            return;
         }
         try {
             if (canOpenProjectFile(file)) {
@@ -766,6 +813,43 @@ public class ChatView extends AbstractOWLViewComponent {
                     "Could not open file:\n" + file.path() + "\n\n" + failure.getMessage(),
                     "Open Project File", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void handleAlreadyLoadedOntology(OWLModelManager mm, Path requestedPath,
+            OWLOntology existing) {
+        IRI existingIri = mm.getOWLOntologyManager() == null
+                ? null : mm.getOWLOntologyManager().getOntologyDocumentIRI(existing);
+        File existingFile = SidecarPaths.toFile(existingIri);
+        Path existingPath = existingFile == null
+                ? null : existingFile.toPath().toAbsolutePath().normalize();
+        if (existingPath != null && existingPath.equals(requestedPath)) {
+            ActiveOntologyEvents.activate(mm, existing);
+            return;
+        }
+        String existingLocation = existingPath != null
+                ? existingPath.toString()
+                : (existingIri != null ? existingIri.toString() : "another location");
+        boolean shouldSwitch = duplicateOntologySwitchPrompter != null
+                ? duplicateOntologySwitchPrompter.test(requestedPath, existingLocation)
+                : JOptionPane.showConfirmDialog(this,
+                        "An ontology with the same IRI is already open from:\n"
+                                + existingLocation + "\n\nSwitch to the open ontology?",
+                        "Open Ontology", JOptionPane.YES_NO_OPTION,
+                        JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+        if (shouldSwitch) {
+            ActiveOntologyEvents.activate(mm, existing);
+        }
+    }
+
+    private void reportOpenOntologyError(Path path, String message) {
+        if (openOntologyErrorReporter != null) {
+            openOntologyErrorReporter.accept(path, message);
+            return;
+        }
+        JOptionPane.showMessageDialog(this,
+                "Could not load ontology document:\n" + path + "\n\n"
+                        + (message == null ? "Unknown error" : message),
+                "Open Ontology", JOptionPane.ERROR_MESSAGE);
     }
 
     static boolean canOpenProjectFile(ProjectWorkspaceSnapshot.ProjectFile file) {

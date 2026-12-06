@@ -1,6 +1,8 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 import org.protege.editor.owl.model.OWLModelManager;
@@ -19,6 +21,7 @@ import org.semanticweb.owlapi.model.UnloadableImportException;
 import org.semanticweb.owlapi.model.parameters.OntologyCopy;
 import org.semanticweb.owlapi.util.SimpleIRIMapper;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,9 +29,49 @@ import java.util.Map;
 import java.util.Set;
 
 /** Loads an ontology document off the EDT and attaches its complete import closure to Protégé. */
-final class OntologyDocumentLoader {
+public final class OntologyDocumentLoader {
+
+    private static final int UI_FETCH_TIMEOUT_MS = 30_000;
 
     private OntologyDocumentLoader() {}
+
+    /** Snapshot the workspace's active IRI mappings (must be called on EDT / model thread). */
+    public static List<OntologyImportMapping> workspaceImportMappings(OWLModelManager mm) {
+        return OntologyDocumentTools.workspaceImportMappings(mm);
+    }
+
+    /**
+     * Fetch and parse a local ontology file off the EDT using a throwaway concurrent manager,
+     * workspace/folder catalog mappers, and the effective project policy's import network rule.
+     */
+    public static LoadedDocument fetchLocalForUi(
+            Path file, List<OntologyImportMapping> workspaceMappings, ProjectPolicy policy) {
+        ProjectPolicy effectivePolicy = policy == null ? ProjectPolicy.notFound() : policy;
+        DirectAccessPolicy.NetworkRule importRule =
+                new DirectAccessPolicy.Rules(effectivePolicy, AuthenticatedPrincipal.staticAdmin())
+                        .importNetworkRule();
+        return fetch(
+                file.toAbsolutePath().normalize().toString(),
+                UI_FETCH_TIMEOUT_MS,
+                MissingImportsMode.WARN,
+                workspaceMappings == null ? List.of() : workspaceMappings,
+                importRule);
+    }
+
+    /** Return an already-loaded non-anonymous ontology matching {@code id}, or {@code null}. */
+    public static OWLOntology findAlreadyLoaded(OWLModelManager mm, OWLOntologyID id) {
+        if (mm == null || id == null || id.isAnonymous()) {
+            return null;
+        }
+        return managedById(mm, id);
+    }
+
+    /** Attach a previously fetched document into Protégé on the EDT and make it active. */
+    public static OWLOntology attachForUi(OWLModelManager mm, LoadedDocument doc) {
+        attach(mm, doc, false, null);
+        OWLOntology primary = managedById(mm, doc.primary.getOntologyID());
+        return primary != null ? primary : mm.getActiveOntology();
+    }
 
     /**
      * Fetch + parse {@code source} off the EDT, then wire it into the workspace on the EDT. When
@@ -510,7 +553,7 @@ final class OntologyDocumentLoader {
     private record ResolvedImport(
             OWLOntologyID sourceId, OWLImportsDeclaration declaration, OWLOntologyID targetId) {}
 
-    private static final class LoadedDocument {
+    public static final class LoadedDocument {
         final String normalized;
         final OWLOntologyManager manager;
         final OWLOntology primary;
@@ -534,6 +577,14 @@ final class OntologyDocumentLoader {
             this.unresolvedImports = unresolvedImports;
             this.resolvedEdges = resolvedEdges;
             this.missingImports = missingImports;
+        }
+
+        public OWLOntology primary() {
+            return primary;
+        }
+
+        public OWLOntologyID primaryOntologyId() {
+            return primary.getOntologyID();
         }
     }
 }

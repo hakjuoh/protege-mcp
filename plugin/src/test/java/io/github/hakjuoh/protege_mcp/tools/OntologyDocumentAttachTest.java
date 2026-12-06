@@ -158,4 +158,28 @@ class OntologyDocumentAttachTest {
                 OntologyDocumentAttachTest.class.getClassLoader(),
                 new Class<?>[] {OWLModelManager.class}, handler);
     }
+
+    @Test
+    void fetchLocalForUiAndAttachForUiResolveCatalogAndDetectDuplicateIri(@TempDir Path dir)
+            throws Exception {
+        Path root = writeAliasProject(dir);
+
+        OWLOntologyManager workspace = OwlManagers.createConcurrent();
+        OWLOntology bootstrap = workspace.createOntology(IRI.create("urn:test:bootstrap"));
+        AtomicReference<OWLOntology> active = new AtomicReference<>(bootstrap);
+        OWLModelManager modelManager = workspaceModel(workspace, active);
+
+        OntologyDocumentLoader.LoadedDocument loaded =
+                OntologyDocumentLoader.fetchLocalForUi(root, List.of(), null);
+        assertNull(OntologyDocumentLoader.findAlreadyLoaded(modelManager, loaded.primaryOntologyId()));
+
+        OWLOntology attached = OntologyDocumentLoader.attachForUi(modelManager, loaded);
+        assertEquals(ROOT_IRI, attached.getOntologyID().getOntologyIRI().get().toString());
+        assertEquals(attached, active.get());
+        assertEquals(attached, OntologyDocumentLoader.findAlreadyLoaded(
+                modelManager, loaded.primaryOntologyId()));
+        assertNull(OntologyDocumentLoader.findAlreadyLoaded(
+                modelManager, new org.semanticweb.owlapi.model.OWLOntologyID()),
+                "anonymous ontology IDs must not be treated as duplicate-IRI matches");
+    }
 }
