@@ -160,4 +160,30 @@ class OttrTemplateParserTest {
         assertTrue(compiled.success(), () -> compiled.diagnostics().toString());
         assertEquals(2, compiled.generatedAxiomCount());
     }
+
+    @Test
+    void commentedOutPrefixesAndTemplateDefinitionsAreIgnoredWhileFragmentsAndStringsSurvive() {
+        String stottr = """
+                # @prefix ex: <http://old.example.org/> .
+                # @prefix ghost: <http://ghost.example.org/> .
+                @prefix ex: <http://example.org/test#> . # trailing comment
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                # ex:MyTemplate [ ?x ] :: {
+                #   ottr:SubClassOf(?x, ex:Old)
+                # } .
+                ex:MyTemplate [ ?x ] :: {
+                  ottr:SubClassOf(?x, ex:Parent)
+                } .
+                ex:MyTemplate(ex:Child) .
+                ottr:Triple(ex:Child, rdfs:label, "item #1 @prefix fake: <http://fake/> .") .
+                """;
+
+        TemplateDocument doc = OttrTemplateParser.parse(stottr, "templates/comments.stottr");
+        assertFalse(doc.hasErrors(), () -> doc.diagnostics().toString());
+        assertEquals("http://example.org/test#", doc.inlinePrefixes().get("ex"));
+        assertFalse(doc.inlinePrefixes().containsKey("ghost"));
+        assertFalse(doc.inlinePrefixes().containsKey("fake"));
+        assertEquals(2, doc.rows().size());
+        assertEquals(java.util.List.of("ex:Child", "ex:Parent"), doc.rows().get(0).cellAt(1).splitValues());
+    }
 }
