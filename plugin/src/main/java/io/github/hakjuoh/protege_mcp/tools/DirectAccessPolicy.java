@@ -683,6 +683,7 @@ final class DirectAccessPolicy {
                         toolContext.audit().recordAssistantGrant(
                                 "assistant.grant.approved", principal, capability, target,
                                 "session", grant.grantRef(), true);
+                        gateway.notifyGrantStateChanged();
                         return;
                     }
                     toolContext.audit().recordAssistantGrant(

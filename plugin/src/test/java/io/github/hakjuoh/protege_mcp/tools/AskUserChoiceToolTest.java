@@ -53,6 +53,29 @@ class AskUserChoiceToolTest {
                         Map.of("id", "a", "label", "Second"))));
         assertTrue(Boolean.TRUE.equals(duplicateIds.isError()));
 
+        CallToolResult blankQuestion = AskUserChoiceTools.askUserChoice(ctx, exchange, Map.of(
+                "question", "   ",
+                "options", List.of(
+                        Map.of("id", "a", "label", "First"),
+                        Map.of("id", "b", "label", "Second"))));
+        assertTrue(Boolean.TRUE.equals(blankQuestion.isError()));
+
+        CallToolResult emptyDefault = AskUserChoiceTools.askUserChoice(ctx, exchange, Map.of(
+                "question", "Pick?",
+                "options", List.of(
+                        Map.of("id", "a", "label", "First"),
+                        Map.of("id", "b", "label", "Second")),
+                "default_option", ""));
+        assertTrue(Boolean.TRUE.equals(emptyDefault.isError()));
+
+        CallToolResult nonStringDefault = AskUserChoiceTools.askUserChoice(ctx, exchange, Map.of(
+                "question", "Pick?",
+                "options", List.of(
+                        Map.of("id", "a", "label", "First"),
+                        Map.of("id", "b", "label", "Second")),
+                "default_option", 123));
+        assertTrue(Boolean.TRUE.equals(nonStringDefault.isError()));
+
         // Returns choice selection from gateway.
         ctx.setInteractivePromptGateway(new InteractivePromptGateway() {
             @Override

@@ -4,8 +4,12 @@ import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.github.hakjuoh.protege_mcp.tools.InteractivePromptGateway;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Insets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -24,7 +28,10 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.JToolTip;
 import javax.swing.SwingUtilities;
 
 /**
@@ -81,10 +88,14 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
     private final Deque<PendingPrompt> queue = new ArrayDeque<>();
 
     private final JLabel headerLabel = new JLabel();
-    private final JLabel bodyLabel = new JLabel();
-    private final JPanel buttonsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+    private final JTextArea bodyArea = new JTextArea();
+    private final JScrollPane bodyScrollPane;
+    private final JPanel buttonsPanel = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 6, 4));
+    private final JScrollPane buttonsScrollPane;
     private final JTextField customInputField = new JTextField(24);
     private final JPanel customRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+    private PendingPrompt displayedHead;
+    private int displayedTotal;
 
     AssistantPromptBar(
             Predicate<AuthenticatedPrincipal> principalFilter,
@@ -114,23 +125,54 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
         JPanel textBox = new JPanel();
         textBox.setLayout(new BoxLayout(textBox, BoxLayout.Y_AXIS));
         textBox.setOpaque(false);
+        headerLabel.putClientProperty("html.disable", Boolean.TRUE);
         headerLabel.setFont(headerLabel.getFont().deriveFont(Font.BOLD, 12f));
         headerLabel.setForeground(palette.accent);
-        bodyLabel.setForeground(palette.text);
+        headerLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        bodyArea.setLineWrap(true);
+        bodyArea.setWrapStyleWord(true);
+        bodyArea.setEditable(false);
+        bodyArea.setOpaque(false);
+        bodyArea.setFocusable(false);
+        bodyArea.setBorder(null);
+        bodyArea.setFont(headerLabel.getFont().deriveFont(Font.PLAIN, 12f));
+        bodyArea.setForeground(palette.text);
+        bodyScrollPane = new JScrollPane(
+                bodyArea,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        bodyScrollPane.setBorder(BorderFactory.createEmptyBorder());
+        bodyScrollPane.setOpaque(false);
+        bodyScrollPane.getViewport().setOpaque(false);
+        bodyScrollPane.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bodyScrollPane.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110));
+
         textBox.add(headerLabel);
         textBox.add(Box.createVerticalStrut(2));
-        textBox.add(bodyLabel);
+        textBox.add(bodyScrollPane);
 
         buttonsPanel.setOpaque(false);
+        buttonsScrollPane = new JScrollPane(
+                buttonsPanel,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        buttonsScrollPane.setBorder(BorderFactory.createEmptyBorder());
+        buttonsScrollPane.setOpaque(false);
+        buttonsScrollPane.getViewport().setOpaque(false);
+        buttonsScrollPane.setMaximumSize(new Dimension(Integer.MAX_VALUE, 140));
+
         customRow.setOpaque(false);
-        customRow.add(new JLabel("Custom:"));
+        JLabel customLabel = new JLabel("Custom:");
+        customLabel.putClientProperty("html.disable", Boolean.TRUE);
+        customRow.add(customLabel);
         customRow.add(customInputField);
         customRow.setVisible(false);
 
         JPanel south = new JPanel(new BorderLayout());
         south.setOpaque(false);
         south.add(customRow, BorderLayout.NORTH);
-        south.add(buttonsPanel, BorderLayout.CENTER);
+        south.add(buttonsScrollPane, BorderLayout.CENTER);
 
         add(textBox, BorderLayout.NORTH);
         add(south, BorderLayout.CENTER);
@@ -146,12 +188,14 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
 
     @Override
     public WriteDecision confirmWrite(AuthenticatedPrincipal principal, String summary) {
-        if (!handles(principal)) {
+        if (SwingUtilities.isEventDispatchThread() || !handles(principal)) {
             return WriteDecision.DENY;
         }
         CompletableFuture<WriteDecision> future = new CompletableFuture<>();
         WritePrompt prompt = new WritePrompt(principal.grantId(), summary, future);
-        enqueue(prompt);
+        if (!enqueue(prompt)) {
+            return WriteDecision.DENY;
+        }
         try {
             return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException ex) {
@@ -174,19 +218,17 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
             String capability,
             String target,
             String reason) {
-        if (!handles(principal)) {
+        if (SwingUtilities.isEventDispatchThread() || !handles(principal)) {
             return CapabilityDecision.DENY;
         }
         CompletableFuture<CapabilityDecision> future = new CompletableFuture<>();
         CapabilityPrompt prompt = new CapabilityPrompt(
                 principal.grantId(), capability, target, reason, future);
-        enqueue(prompt);
+        if (!enqueue(prompt)) {
+            return CapabilityDecision.DENY;
+        }
         try {
-            CapabilityDecision decision = future.get(timeoutMillis, TimeUnit.MILLISECONDS);
-            if (decision == CapabilityDecision.ALLOW_SESSION && onGrantStateChanged != null) {
-                SwingUtilities.invokeLater(onGrantStateChanged);
-            }
-            return decision;
+            return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException ex) {
             future.complete(CapabilityDecision.DENY);
             return CapabilityDecision.DENY;
@@ -203,12 +245,17 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
 
     @Override
     public ChoiceResponse askChoice(AuthenticatedPrincipal principal, ChoiceRequest request) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            return new ChoiceResponse(false, null, null, null, "edt_blocked");
+        }
         if (!handles(principal) || request == null) {
             return new ChoiceResponse(false, null, null, null, "unavailable");
         }
         CompletableFuture<ChoiceResponse> future = new CompletableFuture<>();
         ChoicePrompt prompt = new ChoicePrompt(principal.grantId(), request, future);
-        enqueue(prompt);
+        if (!enqueue(prompt)) {
+            return new ChoiceResponse(false, null, null, null, "cancelled");
+        }
         try {
             return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException ex) {
@@ -227,7 +274,8 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
         }
     }
 
-    void cancelPendingForGrant(String grantId) {
+    @Override
+    public void cancelPendingForGrant(String grantId) {
         if (grantId == null) {
             return;
         }
@@ -243,13 +291,25 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
         scheduleRefresh();
     }
 
-    void cancelAllPending() {
+    @Override
+    public void cancelAllPending() {
         synchronized (queue) {
             while (!queue.isEmpty()) {
                 queue.pollFirst().cancel();
             }
         }
         scheduleRefresh();
+    }
+
+    @Override
+    public void notifyGrantStateChanged() {
+        if (onGrantStateChanged != null) {
+            if (SwingUtilities.isEventDispatchThread()) {
+                onGrantStateChanged.run();
+            } else {
+                SwingUtilities.invokeLater(onGrantStateChanged);
+            }
+        }
     }
 
     int queueSize() {
@@ -262,6 +322,18 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
         return customInputField;
     }
 
+    JLabel headerLabel() {
+        return headerLabel;
+    }
+
+    String headerText() {
+        return headerLabel.getText();
+    }
+
+    String bodyText() {
+        return bodyArea.getText();
+    }
+
     List<JButton> buttons() {
         List<JButton> list = new ArrayList<>();
         for (int i = 0; i < buttonsPanel.getComponentCount(); i++) {
@@ -272,11 +344,16 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
         return list;
     }
 
-    private void enqueue(PendingPrompt prompt) {
+    private boolean enqueue(PendingPrompt prompt) {
         synchronized (queue) {
+            if (disposedSupplier.getAsBoolean()) {
+                prompt.cancel();
+                return false;
+            }
             queue.addLast(prompt);
         }
         scheduleRefresh();
+        return true;
     }
 
     private void removeAndRefresh(PendingPrompt prompt) {
@@ -301,6 +378,27 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
             head = queue.peekFirst();
             total = queue.size();
         }
+
+        if (head == displayedHead) {
+            if (head == null) {
+                if (isVisible()) {
+                    setVisible(false);
+                    revalidate();
+                    repaint();
+                }
+                return;
+            }
+            if (total != displayedTotal) {
+                displayedTotal = total;
+                headerLabel.setText(headerTitle(head, total));
+                revalidate();
+                repaint();
+            }
+            return;
+        }
+
+        displayedHead = head;
+        displayedTotal = total;
         buttonsPanel.removeAll();
         customRow.setVisible(false);
         customInputField.setText("");
@@ -312,23 +410,24 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
             return;
         }
 
-        String queueSuffix = total > 1 ? " (1 of " + total + " pending)" : "";
+        headerLabel.setText(headerTitle(head, total));
         if (head instanceof WritePrompt wp) {
-            headerLabel.setText("Confirm Ontology Write" + queueSuffix);
-            bodyLabel.setText(wp.summary() == null ? "Allow ontology modification?" : wp.summary());
+            bodyArea.setText(wp.summary() == null ? "Allow ontology modification?" : wp.summary());
             addButton("Allow once", () -> completeAndAdvance(wp, () -> wp.future().complete(WriteDecision.ALLOW_ONCE)));
             addButton("Allow for this turn", () -> completeAndAdvance(wp, () -> wp.future().complete(WriteDecision.ALLOW_TURN)));
             addButton("Deny", () -> completeAndAdvance(wp, () -> wp.future().complete(WriteDecision.DENY)));
         } else if (head instanceof CapabilityPrompt cp) {
-            headerLabel.setText("Approve Scoped Capability: " + cp.capability() + queueSuffix);
-            bodyLabel.setText("Target: " + cp.target());
+            String targetLine = "Target: " + cp.target();
+            String body = cp.reason() != null && !cp.reason().isBlank()
+                    ? targetLine + "\n" + cp.reason()
+                    : targetLine;
+            bodyArea.setText(body);
             addButton("Allow once", () -> completeAndAdvance(cp, () -> cp.future().complete(CapabilityDecision.ALLOW_ONCE)));
             addButton("Allow for this session", () -> completeAndAdvance(cp, () -> cp.future().complete(CapabilityDecision.ALLOW_SESSION)));
             addButton("Deny", () -> completeAndAdvance(cp, () -> cp.future().complete(CapabilityDecision.DENY)));
         } else if (head instanceof ChoicePrompt ch) {
             ChoiceRequest req = ch.request();
-            headerLabel.setText("Assistant Question" + queueSuffix);
-            bodyLabel.setText(req.question());
+            bodyArea.setText(req.question());
             for (ChoiceOption opt : req.options()) {
                 String label = opt.description() != null && !opt.description().isBlank()
                         ? opt.label() + " — " + opt.description()
@@ -352,17 +451,112 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
             addButton("Cancel", () -> completeAndAdvance(ch, () -> ch.future().complete(
                     new ChoiceResponse(false, null, null, null, "cancelled"))));
         }
+        bodyArea.setCaretPosition(0);
 
         setVisible(true);
         revalidate();
         repaint();
     }
 
+    private static String headerTitle(PendingPrompt head, int total) {
+        String queueSuffix = total > 1 ? " (1 of " + total + " pending)" : "";
+        if (head instanceof WritePrompt) {
+            return "Confirm Ontology Write" + queueSuffix;
+        }
+        if (head instanceof CapabilityPrompt cp) {
+            return "Approve Scoped Capability: " + cp.capability() + queueSuffix;
+        }
+        return "Assistant Question" + queueSuffix;
+    }
+
     private JButton addButton(String text, Runnable action) {
-        JButton button = new JButton(text);
+        JButton button = new JButton(text) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public JToolTip createToolTip() {
+                JToolTip tip = super.createToolTip();
+                tip.putClientProperty("html.disable", Boolean.TRUE);
+                return tip;
+            }
+        };
+        button.putClientProperty("html.disable", Boolean.TRUE);
         button.addActionListener(e -> action.run());
         buttonsPanel.add(button);
         return button;
+    }
+
+    private static final class WrapFlowLayout extends FlowLayout {
+        private static final long serialVersionUID = 1L;
+
+        WrapFlowLayout(int align, int hgap, int vgap) {
+            super(align, hgap, vgap);
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container target) {
+            return layoutSize(target, true);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container target) {
+            Dimension minimum = layoutSize(target, false);
+            minimum.width -= (getHgap() + 1);
+            return minimum;
+        }
+
+        private Dimension layoutSize(Container target, boolean preferred) {
+            synchronized (target.getTreeLock()) {
+                int targetWidth = target.getSize().width;
+                Container container = target;
+                while (targetWidth == 0 && container.getParent() != null) {
+                    container = container.getParent();
+                    targetWidth = container.getSize().width;
+                }
+                if (targetWidth <= 0) {
+                    targetWidth = Integer.MAX_VALUE;
+                }
+                int hgap = getHgap();
+                int vgap = getVgap();
+                Insets insets = target.getInsets();
+                int horizontalInsetsAndGap = insets.left + insets.right + (hgap * 2);
+                int maxWidth = targetWidth == Integer.MAX_VALUE
+                        ? Integer.MAX_VALUE : targetWidth - horizontalInsetsAndGap;
+                Dimension dim = new Dimension(0, 0);
+                int rowWidth = 0;
+                int rowHeight = 0;
+                int count = target.getComponentCount();
+                for (int i = 0; i < count; i++) {
+                    Component m = target.getComponent(i);
+                    if (!m.isVisible()) {
+                        continue;
+                    }
+                    Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
+                    if (rowWidth + d.width > maxWidth && rowWidth > 0) {
+                        dim.width = Math.max(dim.width, rowWidth);
+                        if (dim.height > 0) {
+                            dim.height += vgap;
+                        }
+                        dim.height += rowHeight;
+                        rowWidth = 0;
+                        rowHeight = 0;
+                    }
+                    if (rowWidth != 0) {
+                        rowWidth += hgap;
+                    }
+                    rowWidth += d.width;
+                    rowHeight = Math.max(rowHeight, d.height);
+                }
+                dim.width = Math.max(dim.width, rowWidth);
+                if (dim.height > 0) {
+                    dim.height += vgap;
+                }
+                dim.height += rowHeight;
+                dim.width += horizontalInsetsAndGap;
+                dim.height += insets.top + insets.bottom + vgap * 2;
+                return dim;
+            }
+        }
     }
 
     private void completeAndAdvance(PendingPrompt prompt, Runnable completion) {
