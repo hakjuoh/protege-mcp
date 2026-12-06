@@ -120,6 +120,16 @@ public final class BrokerServer {
                 activeRequests.closeClientStreams(clientId);
                 registry.unpinSessionsForClient(clientId);
             }
+
+            @Override
+            public void onRefreshReuseDetected(String clientId, String grantId) {
+                backendRevocations.prepareGrant(clientId, grantId);
+                activeRequests.prepareGrant(clientId, grantId);
+                registry.prepareGrantRevocation(clientId, grantId);
+                activeRequests.terminateGrant(clientId, grantId);
+                registry.dropSessionsForGrant(clientId, grantId);
+                backendRevocations.executeGrant(clientId, grantId);
+            }
         });
         this.oauthStore = oauthStore;
         backendRevocations.replayOAuthRevocations(oauthStore);

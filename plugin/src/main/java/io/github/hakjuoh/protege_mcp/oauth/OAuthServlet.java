@@ -267,12 +267,15 @@ public class OAuthServlet extends HttpServlet {
         }
         clientId = client.clientId; // the live registration, when the request carried a stale alias
         store.noteClientActivity(clientId);
-        if (!"allow".equals(req.getParameter("decision"))) {
+        String decision = req.getParameter("decision");
+        boolean allowReadOnly = "allow_readonly".equals(decision);
+        if (!"allow".equals(decision) && !allowReadOnly) {
             redirectError(resp, redirectUri, "access_denied", state);
             return;
         }
+        String effectiveScope = allowReadOnly ? "read" : transaction.scope;
         String code = store.newAuthCode(clientId, redirectUri, transaction.codeChallenge,
-                transaction.scope, transaction.resource);
+                effectiveScope, transaction.resource);
         StringBuilder url = new StringBuilder(redirectUri);
         url.append(redirectUri.contains("?") ? '&' : '?');
         url.append("code=").append(enc(code));
@@ -442,6 +445,30 @@ public class OAuthServlet extends HttpServlet {
         }
         inputs.append("<input type=\"hidden\" name=\"csrf_token\" value=\"")
                 .append(OAuthSupport.htmlEscape(csrfToken)).append("\"/>");
+        String requestedScopeParam = req.getParameter("scope");
+        boolean scopeOmitted = requestedScopeParam == null || requestedScopeParam.isBlank();
+        String displayScope = scopeOmitted
+                ? AuthenticatedPrincipal.LEGACY_FULL_SCOPE + " (default when omitted)"
+                : requestedScopeParam;
+        boolean highPrivilege = requested.stream().anyMatch(capability ->
+                capability.equals("filesystem:external")
+                        || capability.equals("network:access")
+                        || capability.equals("server:admin")
+                        || capability.equals(AuthenticatedPrincipal.LOCAL_ADMIN_CAPABILITY));
+        StringBuilder capList = new StringBuilder("<ul class=\"caps\">");
+        requested.stream().sorted().forEach(cap -> capList.append("<li><code>")
+                .append(OAuthSupport.htmlEscape(cap))
+                .append("</code> — ")
+                .append(OAuthSupport.htmlEscape(describeCapability(cap)))
+                .append("</li>"));
+        capList.append("</ul>");
+        String warningBanner = highPrivilege
+                ? "<div class=\"warn\"><strong>High-privilege access:</strong> This grant includes "
+                        + "external filesystem, network, or local-admin capabilities.</div>"
+                : "";
+        String readOnlyButton = highPrivilege
+                ? "<button class=\"readonly\" name=\"decision\" value=\"allow_readonly\">Allow (Read-only)</button>"
+                : "";
         String redirectUri = req.getParameter("redirect_uri");
         String callbackNotice = isAllowlistedClientRedirect(redirectUri)
                 ? "<p>Redirect callback: <code>" + OAuthSupport.htmlEscape(redirectUri) + "</code></p>"
@@ -450,22 +477,27 @@ public class OAuthServlet extends HttpServlet {
                 + "<title>protege-mcp authorization</title><style>"
                 + "body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f5f5f7;"
                 + "display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}"
-                + ".card{background:#fff;border-radius:12px;padding:32px 36px;max-width:440px;"
+                + ".card{background:#fff;border-radius:12px;padding:32px 36px;max-width:520px;"
                 + "box-shadow:0 8px 30px rgba(0,0,0,.12)}h1{font-size:18px;margin:0 0 6px}"
                 + "p{color:#444;font-size:14px;line-height:1.5}.who{font-weight:600}"
-                + ".row{display:flex;gap:12px;margin-top:24px}button{flex:1;padding:11px;border:0;"
+                + ".caps{margin:8px 0 12px;padding-left:18px;color:#333;font-size:13px;line-height:1.45}"
+                + ".warn{background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:8px;"
+                + "padding:10px 12px;font-size:13px;margin:12px 0}"
+                + ".row{display:flex;gap:10px;margin-top:24px}button{flex:1;padding:11px;border:0;"
                 + "border-radius:8px;font-size:14px;cursor:pointer}.allow{background:#2563eb;color:#fff}"
+                + ".readonly{background:#dbeafe;color:#1e3a8a}"
                 + ".deny{background:#e5e5ea;color:#111}</style></head><body><div class=\"card\">"
                 + "<h1>Authorize access to Protege</h1>"
                 + "<p><span class=\"who\">" + OAuthSupport.htmlEscape(client.clientName) + "</span> wants to "
                 + (canChange ? "read or change" : "read")
                 + " the ontology through the MCP server on this machine.</p>"
-                + "<p>Requested scope: <code>" + OAuthSupport.htmlEscape(
-                        req.getParameter("scope") == null ? AuthenticatedPrincipal.LEGACY_FULL_SCOPE
-                                : req.getParameter("scope")) + "</code></p>"
+                + "<p>Requested scope: <code>" + OAuthSupport.htmlEscape(displayScope) + "</code></p>"
+                + "<p>Granted capabilities:</p>" + capList
+                + warningBanner
                 + callbackNotice
                 + "<form method=\"post\" action=\"/oauth/authorize\">" + inputs
                 + "<div class=\"row\"><button class=\"deny\" name=\"decision\" value=\"deny\">Deny</button>"
+                + readOnlyButton
                 + "<button class=\"allow\" name=\"decision\" value=\"allow\">Allow</button></div></form>"
                 + "</div></body></html>";
         resp.setStatus(HttpServletResponse.SC_OK);
@@ -474,6 +506,23 @@ public class OAuthServlet extends HttpServlet {
         resp.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "
                 + redirectSource(req.getParameter("redirect_uri")));
         resp.getWriter().write(html);
+    }
+
+    private static String describeCapability(String capability) {
+        return switch (capability) {
+            case "ontology:read" -> "Read ontology classes, axioms, queries, and diagnostics";
+            case "ontology:curate" -> "Edit ontology terms, axioms, and change sets";
+            case "ontology:admin" -> "Modify ontology metadata, prefixes, imports, and reasoner";
+            case "ontology:release" -> "Run release gates and prepare ontology releases";
+            case "filesystem:project:read" -> "Read files inside the project directory";
+            case "filesystem:project:write" -> "Write files inside the project directory";
+            case "filesystem:external" -> "Read/write files outside the project directory";
+            case "network:access" -> "Make outbound network requests for documents/imports";
+            case "external:terms:read" -> "Query configured external terminology providers";
+            case "server:admin" -> "Administer MCP server settings and client grants";
+            case AuthenticatedPrincipal.LOCAL_ADMIN_CAPABILITY -> "Full local administrator profile";
+            default -> capability;
+        };
     }
 
     /**

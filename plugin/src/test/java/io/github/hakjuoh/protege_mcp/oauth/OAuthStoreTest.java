@@ -1455,6 +1455,78 @@ class OAuthStoreTest {
         assertNotNull(s.refresh(reTokens.refreshToken, a.clientId));
     }
 
+    @Test
+    void refreshTokenHasFiniteExpiryAndRespectsMaxGrantLifetime() throws Exception {
+        java.util.concurrent.atomic.AtomicLong clock =
+                new java.util.concurrent.atomic.AtomicLong(1_700_000_000_000L);
+        SaveCapture save = new SaveCapture();
+        OAuthStore s = new OAuthStore(() -> "tok", () -> null, save, true, 0, clock::get);
+        OAuthStore.Client c = s.registerClient(List.of("http://127.0.0.1/cb"), "app");
+        OAuthStore.Tokens t1 = s.issueTokens(c.clientId, "read", null);
+
+        com.fasterxml.jackson.databind.JsonNode persisted = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(save.saved.get(save.saved.size() - 1));
+        long refreshExpiresAt = persisted.path("refreshTokens").get(0).path("expiresAt").asLong();
+        assertTrue(refreshExpiresAt < Long.MAX_VALUE, "refresh token must not have Long.MAX_VALUE expiry");
+        assertEquals(clock.get() + OAuthStore.REFRESH_TTL_MS, refreshExpiresAt);
+
+        // Advancing past REFRESH_TTL_MS expires the refresh token.
+        clock.addAndGet(OAuthStore.REFRESH_TTL_MS + 1);
+        assertNull(s.refresh(t1.refreshToken, c.clientId), "expired refresh token must be rejected");
+
+        // Sliding refreshes cannot extend past MAX_GRANT_LIFETIME_MS.
+        OAuthStore.Tokens t2 = s.issueTokens(c.clientId, "read", null);
+        clock.addAndGet(OAuthStore.REFRESH_TTL_MS - 1_000L);
+        OAuthStore.Tokens r1 = s.refresh(t2.refreshToken, c.clientId);
+        assertNotNull(r1);
+        clock.addAndGet(OAuthStore.MAX_GRANT_LIFETIME_MS);
+        assertNull(s.refresh(r1.refreshToken, c.clientId),
+                "grant must expire once MAX_GRANT_LIFETIME_MS is reached");
+    }
+
+    @Test
+    void legacyMaxValueRefreshTokenIsClampedOnLoad() {
+        java.util.concurrent.atomic.AtomicLong clock =
+                new java.util.concurrent.atomic.AtomicLong(1_700_000_000_000L);
+        String legacyJson = "{\"clients\":[{\"clientId\":\"c1\",\"clientName\":\"app\","
+                + "\"redirectUris\":[\"http://127.0.0.1/cb\"],\"registeredAt\":1000,\"lastSeenAt\":1000}],"
+                + "\"accessTokens\":[],"
+                + "\"refreshTokens\":[{\"token\":\"mcpr_legacy\",\"clientId\":\"c1\","
+                + "\"grantId\":\"g1\",\"scope\":\"read\",\"resource\":null,"
+                + "\"expiresAt\":" + Long.MAX_VALUE + "}]}";
+        OAuthStore s = new OAuthStore(() -> "tok", () -> legacyJson, json -> { }, true, 0, clock::get);
+        clock.addAndGet(OAuthStore.REFRESH_TTL_MS + 1);
+        assertNull(s.refresh("mcpr_legacy", "c1"),
+                "legacy Long.MAX_VALUE refresh token must be clamped on load");
+    }
+
+    @Test
+    void refreshTokenReuseRevokesEntireGrantFamily() {
+        java.util.concurrent.atomic.AtomicLong clock =
+                new java.util.concurrent.atomic.AtomicLong(1_700_000_000_000L);
+        List<String> reuseEvents = new ArrayList<>();
+        OAuthStore s = new OAuthStore(() -> "tok", () -> null, json -> { }, true, 0, clock::get);
+        s.setLifecycleListener(new OAuthStore.LifecycleListener() {
+            @Override
+            public void onRefreshReuseDetected(String clientId, String grantId) {
+                reuseEvents.add(clientId + ":" + grantId);
+            }
+        });
+        OAuthStore.Client c = s.registerClient(List.of("http://127.0.0.1/cb"), "app");
+        OAuthStore.Tokens t1 = s.issueTokens(c.clientId, "read", null);
+        OAuthStore.Tokens t2 = s.refresh(t1.refreshToken, c.clientId);
+        assertNotNull(t2);
+        assertTrue(s.isValidAccessToken(t2.accessToken));
+
+        // Replaying the already-rotated refresh token t1 must revoke t2 as well.
+        assertNull(s.refresh(t1.refreshToken, c.clientId));
+        assertFalse(s.isValidAccessToken(t2.accessToken),
+                "reuse detection must revoke the active access token in the grant family");
+        assertNull(s.refresh(t2.refreshToken, c.clientId),
+                "reuse detection must revoke the active refresh token in the grant family");
+        assertEquals(1, reuseEvents.size());
+    }
+
     // ------------------------------------------------------------- helpers
 
     private static void sleepAtLeastAMilli() {

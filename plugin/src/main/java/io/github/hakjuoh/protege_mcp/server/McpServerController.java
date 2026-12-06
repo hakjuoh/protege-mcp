@@ -153,6 +153,13 @@ public final class McpServerController implements ManagedServer {
             this.oauthStore = new OAuthStore(this::getToken,
                     () -> McpConfig.prefs().getString(McpConfig.KEY_OAUTH_STATE, null),
                     this::persistOAuthState, false);
+            this.oauthStore.setLifecycleListener(new OAuthStore.LifecycleListener() {
+                @Override
+                public void onRefreshReuseDetected(String clientId, String grantId) {
+                    context.executions().revokeGrant(clientId, grantId);
+                    context.revokeExternalGrant(clientId, grantId);
+                }
+            });
 
             httpServer = new EmbeddedHttpServer();
             httpServer.bindTo(bindAddress);

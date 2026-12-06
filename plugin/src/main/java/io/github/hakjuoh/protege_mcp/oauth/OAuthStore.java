@@ -57,6 +57,9 @@ public final class OAuthStore {
 
     private static final long CODE_TTL_MS = 120_000L;            // 2 minutes
     private static final long ACCESS_TTL_MS = 30L * 24 * 3600 * 1000; // 30 days (localhost, single user)
+    static final long REFRESH_TTL_MS = 60L * 24 * 3600 * 1000L;       // 60 days (matches INACTIVE_CLIENT_TTL_MS)
+    static final long MAX_GRANT_LIFETIME_MS = 90L * 24 * 3600 * 1000L; // 90 days absolute ceiling
+    private static final int MAX_ROTATED_REFRESH_TOKENS = 2_048;
     /**
      * A registration holding no token and no pending code (an abandoned auth flow) is cleaned up
      * automatically once this old. The consent phase has no code yet (it is minted on Allow), so
@@ -109,6 +112,13 @@ public final class OAuthStore {
     private final Map<String, AuthCode> codes = new ConcurrentHashMap<>();
     private final Map<String, Grant> accessTokens = new ConcurrentHashMap<>();
     private final Map<String, Grant> refreshTokens = new ConcurrentHashMap<>();
+    /** SHA-256 hex of recently rotated refresh tokens for reuse detection; guarded by persistLock. */
+    private final Map<String, RotatedRefresh> rotatedRefreshTokens = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, RotatedRefresh> eldest) {
+            return size() > MAX_ROTATED_REFRESH_TOKENS;
+        }
+    };
     /** Process-local, non-persisted credentials such as one Ontology Assistant turn. */
     private final Map<String, EphemeralGrant> ephemeralTokens = new ConcurrentHashMap<>();
 
@@ -401,17 +411,23 @@ public final class OAuthStore {
     private Tokens issueTokens(String clientId, String scope, String resource, String grantId) {
         TokensResult result;
         synchronized (persistLock) {
-            result = issueTokensLocked(clientId, scope, resource, grantId);
+            result = issueTokensLocked(clientId, scope, resource, grantId, 0L);
         }
         notifyTokensResult(clientId, result);
         return result.tokens;
     }
 
     private TokensResult issueTokensLocked(String clientId, String scope, String resource,
-            String grantId) {
+            String grantId, long existingGrantExpiresAt) {
         String accessToken = "mcpt_" + randomId();
         String refreshToken = "mcpr_" + randomId();
-        long expiresAt = clock.getAsLong() + ACCESS_TTL_MS;
+        long now = clock.getAsLong();
+        long grantExpiresAt = existingGrantExpiresAt > 0
+                ? existingGrantExpiresAt
+                : now + MAX_GRANT_LIFETIME_MS;
+        long accessExpiresAt = Math.min(now + ACCESS_TTL_MS, grantExpiresAt);
+        long refreshExpiresAt = Math.min(now + REFRESH_TTL_MS, grantExpiresAt);
+        long expiresInSeconds = Math.max(1L, (accessExpiresAt - now) / 1000L);
         Set<String> replacedGrants = new LinkedHashSet<>();
         for (Grant g : accessTokens.values()) {
             if (clientId.equals(g.clientId) && !grantId.equals(g.grantId)) {
@@ -429,19 +445,21 @@ public final class OAuthStore {
         // restart once it overflows the preference-value size limit.
         accessTokens.values().removeIf(g -> clientId.equals(g.clientId));
         refreshTokens.values().removeIf(g -> clientId.equals(g.clientId));
-        accessTokens.put(accessToken, new Grant(clientId, grantId, scope, resource, expiresAt));
-        refreshTokens.put(refreshToken, new Grant(clientId, grantId, scope, resource, Long.MAX_VALUE));
+        accessTokens.put(accessToken,
+                new Grant(clientId, grantId, scope, resource, accessExpiresAt, grantExpiresAt));
+        refreshTokens.put(refreshToken,
+                new Grant(clientId, grantId, scope, resource, refreshExpiresAt, grantExpiresAt));
         List<String> droppedClients = new ArrayList<>();
         Client owner = clients.get(clientId);
         if (owner != null) {
             // Issuing (or refreshing) is client activity: without this bump a client whose
             // requests only ever used a fresh token pair would look idle to the cleanup below.
-            owner.lastSeenAt.set(clock.getAsLong());
+            owner.lastSeenAt.set(now);
             droppedClients.addAll(removeSupersededSiblings(owner));
         }
         persist(droppedClients);
         log.info("protege-mcp oauth: issued tokens to client {} (scope={})", clientId, scope);
-        return new TokensResult(new Tokens(accessToken, refreshToken, scope, ACCESS_TTL_MS / 1000L),
+        return new TokensResult(new Tokens(accessToken, refreshToken, scope, expiresInSeconds),
                 replacedGrants, droppedClients);
     }
 
@@ -511,34 +529,57 @@ public final class OAuthStore {
         if (refreshToken == null) {
             return null;
         }
-        String resolvedOwner;
-        TokensResult result;
+        long now = clock.getAsLong();
+        String tokenHash = sha256Hex(refreshToken);
+        String resolvedOwner = null;
+        TokensResult result = null;
+        RevokedGrant reuseDetected = null;
         synchronized (persistLock) {
             // Lookup, owner liveness, removal, and replacement are one transaction with RFC 7009
             // revocation. A refresh that starts after a revoke cannot resurrect the deleted grant.
             Grant g = refreshTokens.get(refreshToken);
             if (g == null) {
-                return null;
-            }
-            if (clients.get(g.clientId) == null) {
-                // Fail closed like isValidAccessToken: a grant whose client record is gone (cleaned
-                // up, revoked, or evicted) must not mint fresh tokens - answering 200 here would trap
-                // the client in a refresh-then-401 loop instead of sending it back to re-register.
-                return null;
-            }
-            if (clientId != null && !clientId.isBlank()) {
-                String aliasTarget = reregisteredAs(clientId);
-                boolean matches = g.clientId.equals(clientId) || g.clientId.equals(aliasTarget);
-                if (!matches && (clients.containsKey(clientId) || aliasTarget != null)) {
-                    return null;
+                RotatedRefresh rotated = rotatedRefreshTokens.get(tokenHash);
+                if (rotated != null && rotated.expiresAt > now) {
+                    boolean removed = accessTokens.values().removeIf(tok ->
+                            rotated.clientId.equals(tok.clientId) && rotated.grantId.equals(tok.grantId));
+                    removed |= refreshTokens.values().removeIf(tok ->
+                            rotated.clientId.equals(tok.clientId) && rotated.grantId.equals(tok.grantId));
+                    if (removed) {
+                        persist();
+                    }
+                    reuseDetected = new RevokedGrant(rotated.clientId, rotated.grantId);
+                    log.warn("protege-mcp oauth: refresh token reuse detected for client {} grant {}; "
+                            + "revoking grant family", rotated.clientId, rotated.grantId);
+                }
+            } else if (g.expiresAt <= now || g.grantExpiresAt <= now) {
+                refreshTokens.remove(refreshToken, g);
+                persist();
+            } else if (clients.get(g.clientId) != null) {
+                boolean clientMatch = true;
+                if (clientId != null && !clientId.isBlank()) {
+                    String aliasTarget = reregisteredAs(clientId);
+                    boolean matches = g.clientId.equals(clientId) || g.clientId.equals(aliasTarget);
+                    if (!matches && (clients.containsKey(clientId) || aliasTarget != null)) {
+                        clientMatch = false;
+                    }
+                }
+                if (clientMatch) {
+                    log.debug("protege-mcp oauth: refreshing tokens for client {}", g.clientId);
+                    rotatedRefreshTokens.put(tokenHash,
+                            new RotatedRefresh(g.clientId, g.grantId, g.grantExpiresAt));
+                    resolvedOwner = g.clientId;
+                    result = issueTokensLocked(
+                            g.clientId, g.scope, g.resource, g.grantId, g.grantExpiresAt);
                 }
             }
-            log.debug("protege-mcp oauth: refreshing tokens for client {}", g.clientId);
-            // A refresh CONTINUES the same grant: broker session pins are keyed by grantId, so minting
-            // a new one here would 403 every pinned MCP session on the standard 401->refresh->retry flow.
-            // Revoking either rotated token still drops the whole grant (same id).
-            resolvedOwner = g.clientId;
-            result = issueTokensLocked(g.clientId, g.scope, g.resource, g.grantId);
+        }
+        if (reuseDetected != null) {
+            lifecycleListener.onRefreshReuseDetected(reuseDetected.clientId(), reuseDetected.grantId());
+            return null;
+        }
+        if (result == null) {
+            return null;
         }
         notifyTokensResult(resolvedOwner, result);
         return result.tokens;
@@ -793,6 +834,7 @@ public final class OAuthStore {
         }
         accessTokens.values().removeIf(g -> clientId.equals(g.clientId));
         refreshTokens.values().removeIf(g -> clientId.equals(g.clientId));
+        rotatedRefreshTokens.values().removeIf(r -> clientId.equals(r.clientId));
         codes.values().removeIf(a -> clientId.equals(a.clientId));
         return removed;
     }
@@ -987,6 +1029,7 @@ public final class OAuthStore {
             m.put("scope", g.scope);
             m.put("resource", g.resource);
             m.put("expiresAt", g.expiresAt);
+            m.put("grantExpiresAt", g.grantExpiresAt);
             out.add(m);
         }
         return out;
@@ -1072,8 +1115,9 @@ public final class OAuthStore {
                     }
                 }
             }
-            loadGrants(accessTokensNode, accessTokens);
-            loadGrants(refreshTokensNode, refreshTokens);
+            long now = clock.getAsLong();
+            loadGrants(accessTokensNode, accessTokens, ACCESS_TTL_MS, now);
+            loadGrants(refreshTokensNode, refreshTokens, REFRESH_TTL_MS, now);
             purgeExpired();
             log.info("protege-mcp oauth: restored {} client(s), {} access token(s) from preferences",
                     clients.size(), accessTokens.size());
@@ -1082,7 +1126,8 @@ public final class OAuthStore {
         }
     }
 
-    private static void loadGrants(JsonNode array, Map<String, Grant> target) {
+    private static void loadGrants(JsonNode array, Map<String, Grant> target,
+            long maxTokenTtlMs, long now) {
         for (JsonNode g : array) {
             if (!g.isObject()) {
                 continue;
@@ -1095,8 +1140,17 @@ public final class OAuthStore {
             if (token == null || clientId == null || grantId == null) {
                 continue;
             }
+            long expiresAt = g.path("expiresAt").asLong(0L);
+            if (expiresAt > now + maxTokenTtlMs) {
+                // Clamp legacy Long.MAX_VALUE refresh tokens on upgrade.
+                expiresAt = now + maxTokenTtlMs;
+            }
+            long grantExpiresAt = g.path("grantExpiresAt").asLong(0L);
+            if (grantExpiresAt <= 0L || grantExpiresAt > now + MAX_GRANT_LIFETIME_MS) {
+                grantExpiresAt = now + MAX_GRANT_LIFETIME_MS;
+            }
             target.put(token, new Grant(clientId, grantId, scope, resource,
-                    g.path("expiresAt").asLong()));
+                    expiresAt, grantExpiresAt));
         }
     }
 
@@ -1109,8 +1163,25 @@ public final class OAuthStore {
     private void purgeExpired() {
         long now = clock.getAsLong();
         codes.values().removeIf(c -> c.expiresAt < now);
-        accessTokens.values().removeIf(g -> g.expiresAt < now);
+        accessTokens.values().removeIf(g -> g.expiresAt < now || g.grantExpiresAt < now);
+        refreshTokens.values().removeIf(g -> g.expiresAt < now || g.grantExpiresAt < now);
+        rotatedRefreshTokens.values().removeIf(r -> r.expiresAt <= now);
         ephemeralTokens.values().removeIf(g -> g.expiresAt <= now);
+    }
+
+    private static String sha256Hex(String token) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(token.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(Character.forDigit((b >>> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     private String randomId() {
@@ -1125,6 +1196,10 @@ public final class OAuthStore {
         default void onGrantReplaced(String clientId, String replacedGrantId) { }
 
         default void onClientDropped(String clientId) { }
+
+        default void onRefreshReuseDetected(String clientId, String grantId) {
+            onGrantReplaced(clientId, grantId);
+        }
     }
 
     public static final class Client {
@@ -1235,14 +1310,20 @@ public final class OAuthStore {
         final String scope;
         final String resource;
         final long expiresAt;
+        final long grantExpiresAt;
 
-        Grant(String clientId, String grantId, String scope, String resource, long expiresAt) {
+        Grant(String clientId, String grantId, String scope, String resource,
+                long expiresAt, long grantExpiresAt) {
             this.clientId = clientId;
             this.grantId = grantId;
             this.scope = scope;
             this.resource = resource;
             this.expiresAt = expiresAt;
+            this.grantExpiresAt = grantExpiresAt;
         }
+    }
+
+    private record RotatedRefresh(String clientId, String grantId, long expiresAt) {
     }
 
     private record EphemeralGrant(AuthenticatedPrincipal principal, long expiresAt) {
