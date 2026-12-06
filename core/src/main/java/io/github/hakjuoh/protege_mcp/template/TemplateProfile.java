@@ -29,10 +29,10 @@ public enum TemplateProfile {
             return AUTO;
         }
         String normalized = value.trim().toLowerCase(Locale.ROOT);
-        if (normalized.startsWith("robot")) {
+        if ("robot".equals(normalized) || "robot-1.9".equals(normalized)) {
             return ROBOT_1_9;
         }
-        if (normalized.startsWith("ottr")) {
+        if ("ottr".equals(normalized) || "ottr-1.0".equals(normalized)) {
             return OTTR_1_0;
         }
         throw new IllegalArgumentException("Unknown template profile '" + value
