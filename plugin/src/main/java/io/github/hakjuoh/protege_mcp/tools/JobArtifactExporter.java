@@ -50,7 +50,7 @@ final class JobArtifactExporter {
         Path target = rules.writePath(destination);
         boolean confirmationMode = context.controller().isConfirmWrites();
         CallToolResult denied = WriteTools.checkWriteAllowed(
-                context, "export job artifact " + artifactId + " to " + target);
+                context, exchange, "export job artifact " + artifactId + " to " + target);
         if (denied != null) return denied;
         context.writeLock().lock();
         try {

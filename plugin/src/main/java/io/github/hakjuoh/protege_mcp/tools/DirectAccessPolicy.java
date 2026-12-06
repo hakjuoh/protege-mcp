@@ -443,12 +443,17 @@ final class DirectAccessPolicy {
             }
             String host = normalizedHost(uri);
             if (!rule.allowed()) {
-                if (rule.denialSource() == DenialSource.CAPABILITY
+                if (!requestNetworkDeny
+                        && rule.denialSource() == DenialSource.CAPABILITY
                         && isPolicyPermittingNetwork(importFetch)) {
                     if (!rule.allowedHosts().isEmpty()
                             && (host == null || !rule.allowedHosts().contains(host))) {
                         throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
                                 + "' is not present in network.allowed_hosts.");
+                    }
+                    String destinationDenial = validateNetworkDestination(uri, addressResolver);
+                    if (destinationDenial != null) {
+                        throw new ToolArgException(destinationDenial);
                     }
                     String operation = NETWORK.equals(networkCapability)
                             ? "Network document access" : "External terminology network access";
@@ -459,6 +464,16 @@ final class DirectAccessPolicy {
                         throw new ToolArgException(message);
                     }
                 } else {
+                    if (requestNetworkDeny && rule.denialSource() == DenialSource.CAPABILITY) {
+                        if (!rule.allowedHosts().isEmpty()
+                                && (host == null || !rule.allowedHosts().contains(host))) {
+                            throw new ToolArgException("Network host '"
+                                    + (host == null ? "(none)" : host)
+                                    + "' is not present in network.allowed_hosts.");
+                        }
+                        throw new ToolArgException("Network access is denied by the request argument "
+                                + "network=deny.");
+                    }
                     if (rule.denialSource() == DenialSource.CAPABILITY
                             && !isPolicyPermittingNetwork(importFetch)) {
                         String operation = NETWORK.equals(networkCapability)
@@ -560,7 +575,7 @@ final class DirectAccessPolicy {
                     base.capabilityAllowed(), this,
                     base.allowedHosts().isEmpty() ? DenialSource.REQUEST
                             : DenialSource.ALLOWED_HOSTS,
-                    addressResolver);
+                    addressResolver, importFetch);
         }
 
         private NetworkRule baseNetworkRule(boolean importFetch) {
@@ -573,7 +588,7 @@ final class DirectAccessPolicy {
                 // The denial is the invalid policy itself — capabilityAllowed=false only mirrors the
                 // released fail-closed shape and must not be attributed as a missing capability.
                 return new NetworkRule(false, Collections.emptySet(), false, false, this,
-                        DenialSource.INVALID_POLICY, addressResolver);
+                        DenialSource.INVALID_POLICY, addressResolver, importFetch);
             }
             if (!policy.loaded()) {
                 boolean compatibility = unrestrictedNoPolicyPaths && has(LOCAL_ADMIN);
@@ -582,7 +597,7 @@ final class DirectAccessPolicy {
                         allowed ? DenialSource.NONE
                                 : !capabilityAllowed ? DenialSource.CAPABILITY
                                 : DenialSource.COMPATIBILITY_PREFERENCE,
-                        addressResolver);
+                        addressResolver, importFetch);
             }
             Map<String, Object> network = object(policy.effective(), "network");
             Map<String, Object> imports = object(policy.effective(), "imports");
@@ -599,7 +614,7 @@ final class DirectAccessPolicy {
                     Collections.unmodifiableSet(hosts), false, capabilityAllowed, this,
                     effectiveAllowed ? DenialSource.NONE
                             : !capabilityAllowed ? DenialSource.CAPABILITY : DenialSource.POLICY,
-                    addressResolver);
+                    addressResolver, importFetch);
         }
 
         private Path path(String configured, boolean write, boolean derivedFromOpenDocument) {
@@ -657,41 +672,50 @@ final class DirectAccessPolicy {
             }
             if (toolContext != null && principal != null
                     && AssistantGrantStore.isEscalatablyAllowedCapability(capability)) {
+                String normalizedTarget = AssistantGrantStore.normalizeTarget(capability, target);
                 if (toolContext.assistantGrants()
-                        .consumeIfGranted(principal.clientId(), capability, target).isPresent()) {
+                        .consumeIfGranted(principal.clientId(), capability, normalizedTarget).isPresent()) {
                     return;
                 }
                 InteractivePromptGateway gateway = toolContext.interactivePromptGateway();
                 if (gateway != null && gateway.handles(principal)) {
                     InteractivePromptGateway.CapabilityDecision decision =
-                            gateway.confirmCapability(principal, capability, target, message);
+                            gateway.confirmCapability(principal, capability, normalizedTarget, message);
                     if (decision == InteractivePromptGateway.CapabilityDecision.ALLOW_ONCE) {
-                        AssistantGrantStore.GrantRecord grant = toolContext.assistantGrants()
-                                .recordGrant(principal.clientId(), principal.grantId(),
-                                        capability, target, AssistantGrantStore.Scope.ONCE);
-                        toolContext.assistantGrants()
-                                .consumeIfGranted(principal.clientId(), capability, target);
+                        String grantRef = AssistantGrantStore.newGrantRef();
                         toolContext.audit().recordAssistantGrant(
-                                "assistant.grant.approved", principal, capability, target,
-                                "once", grant.grantRef(), true);
+                                "assistant.grant.approved", principal, capability, normalizedTarget,
+                                "once", grantRef, true);
                         return;
                     }
                     if (decision == InteractivePromptGateway.CapabilityDecision.ALLOW_SESSION) {
-                        AssistantGrantStore.GrantRecord grant = toolContext.assistantGrants()
-                                .recordGrant(principal.clientId(), principal.grantId(),
-                                        capability, target, AssistantGrantStore.Scope.SESSION);
+                        String grantRef = AssistantGrantStore.newGrantRef();
                         toolContext.audit().recordAssistantGrant(
-                                "assistant.grant.approved", principal, capability, target,
-                                "session", grant.grantRef(), true);
+                                "assistant.grant.approved", principal, capability, normalizedTarget,
+                                "session", grantRef, true);
+                        toolContext.assistantGrants().recordGrantWithRef(
+                                grantRef, principal.clientId(), principal.grantId(),
+                                capability, normalizedTarget, AssistantGrantStore.Scope.SESSION);
                         gateway.notifyGrantStateChanged();
                         return;
                     }
                     toolContext.audit().recordAssistantGrant(
-                            "assistant.grant.denied", principal, capability, target,
+                            "assistant.grant.denied", principal, capability, normalizedTarget,
                             "denied", null, false);
                 }
             }
             throw new ToolArgException(message);
+        }
+
+        boolean hasPolicyPermittedSessionNetworkGrant(String host, boolean importFetch) {
+            if (host == null || requestNetworkDeny || !NETWORK.equals(networkCapability)
+                    || toolContext == null || principal == null
+                    || !policy.loaded() || !policy.valid()
+                    || !isPolicyPermittingNetwork(importFetch)) {
+                return false;
+            }
+            return toolContext.assistantGrants()
+                    .hasActiveSessionGrant(principal.clientId(), NETWORK, host);
         }
 
         private void require(String capability, String message) {
@@ -722,7 +746,7 @@ final class DirectAccessPolicy {
 
     record NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
             boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource,
-            AddressResolver addressResolver) {
+            AddressResolver addressResolver, boolean importFetch) {
         NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
                 boolean capabilityAllowed) {
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, null);
@@ -736,22 +760,44 @@ final class DirectAccessPolicy {
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
                     allowed ? DenialSource.NONE
                             : !capabilityAllowed ? DenialSource.CAPABILITY : DenialSource.POLICY,
-                    InetAddress::getAllByName);
+                    InetAddress::getAllByName, false);
         }
 
         NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
                 boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource) {
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
-                    denialSource, InetAddress::getAllByName);
+                    denialSource, InetAddress::getAllByName, false);
+        }
+
+        NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
+                boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource,
+                AddressResolver addressResolver) {
+            this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
+                    denialSource, addressResolver, false);
+        }
+
+        private boolean permitsHost(String host) {
+            if (host == null) {
+                return false;
+            }
+            if (!allowedHosts.isEmpty() && !allowedHosts.contains(host)) {
+                return false;
+            }
+            if (allowed) {
+                return true;
+            }
+            return denialSource == DenialSource.CAPABILITY
+                    && filesystemRules != null
+                    && filesystemRules.hasPolicyPermittedSessionNetworkGrant(host, importFetch);
         }
 
         boolean permits(URI uri) {
-            if (!allowed || uri == null || "jar".equalsIgnoreCase(uri.getScheme())
+            if (uri == null || "jar".equalsIgnoreCase(uri.getScheme())
                     || !isNetworkScheme(uri.getScheme())) {
                 return false;
             }
             String host = normalizedHost(uri);
-            if (!allowedHosts.isEmpty() && (host == null || !allowedHosts.contains(host))) {
+            if (!permitsHost(host)) {
                 return false;
             }
             return validateNetworkDestination(uri, addressResolver) == null;
@@ -763,13 +809,16 @@ final class DirectAccessPolicy {
          * unpinned DNS lookup.
          */
         InetAddress[] resolveValidatedAddresses(URI uri) {
-            if (!allowed || uri == null || "jar".equalsIgnoreCase(uri.getScheme())
+            if (uri == null || "jar".equalsIgnoreCase(uri.getScheme())
                     || !isNetworkScheme(uri.getScheme())) {
                 throw new ToolArgException("Remote network access to '" + uri + "' is not permitted.");
             }
             String host = normalizedHost(uri);
-            if (!allowedHosts.isEmpty() && (host == null || !allowedHosts.contains(host))) {
-                throw new ToolArgException("Network host '" + host + "' is outside network.allowed_hosts.");
+            if (!permitsHost(host)) {
+                if (!allowedHosts.isEmpty() && (host == null || !allowedHosts.contains(host))) {
+                    throw new ToolArgException("Network host '" + host + "' is outside network.allowed_hosts.");
+                }
+                throw new ToolArgException("Remote network access to '" + uri + "' is not permitted.");
             }
             String denial = validateNetworkDestination(uri, addressResolver);
             if (denial != null) {
@@ -798,12 +847,12 @@ final class DirectAccessPolicy {
 
         /** Null unless the URI is blocked specifically by userinfo or non-public address policy. */
         String destinationDenial(URI uri) {
-            if (!allowed || uri == null || "jar".equalsIgnoreCase(uri.getScheme())
+            if (uri == null || "jar".equalsIgnoreCase(uri.getScheme())
                     || !isNetworkScheme(uri.getScheme())) {
                 return null;
             }
             String host = normalizedHost(uri);
-            if (!allowedHosts.isEmpty() && (host == null || !allowedHosts.contains(host))) {
+            if (!permitsHost(host)) {
                 return null;
             }
             return validateNetworkDestination(uri, addressResolver);

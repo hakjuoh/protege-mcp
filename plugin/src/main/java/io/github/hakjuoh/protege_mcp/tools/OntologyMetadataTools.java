@@ -45,7 +45,7 @@ public final class OntologyMetadataTools {
                     Map<String, Object> a = Tools.args(req);
                     String ontologyIri = Tools.reqString(a, "ontology_iri");
                     String versionIri = Tools.optString(a, "version_iri");
-                    return WriteTools.write(ctx, "set ontology id " + ontologyIri, mm -> {
+                    return WriteTools.write(ctx, ex, "set ontology id " + ontologyIri, mm -> {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLOntologyID newId = versionIri != null
                                 ? new OWLOntologyID(IRI.create(ontologyIri), IRI.create(versionIri))
@@ -78,7 +78,7 @@ public final class OntologyMetadataTools {
                     final String document = configuredDocument == null ? null
                             : accessRules.authorizeSource(configuredDocument).value();
                     int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
-                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, "add import " + iri);
+                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "add import " + iri);
                     if (denied != null) {
                         return denied;
                     }
@@ -94,8 +94,9 @@ public final class OntologyMetadataTools {
                         return mm.getOWLOntologyManager().getImportedOntology(decl) != null;
                     });
                     if (!resolved && document != null) {
-                        CallToolResult loadResult = OntologyDocumentTools.doLoad(ctx, document, timeoutMs,
-                                true, MissingImportsMode.WARN, accessRules.importNetworkRule());
+                        CallToolResult loadResult = OntologyDocumentLoader.doLoad(ctx, ex, document,
+                                timeoutMs, true, MissingImportsMode.WARN,
+                                accessRules.importNetworkRule(), LockMode.IGNORE, accessRules);
                         if (Boolean.TRUE.equals(loadResult.isError())) {
                             return loadResult;
                         }
@@ -123,7 +124,7 @@ public final class OntologyMetadataTools {
                     Map<String, Object> a = Tools.args(req);
                     String prefix = Tools.reqString(a, "prefix");
                     String namespace = Tools.reqString(a, "namespace");
-                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, "set prefix " + prefix);
+                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "set prefix " + prefix);
                     if (denied != null) {
                         return denied;
                     }
@@ -156,7 +157,7 @@ public final class OntologyMetadataTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     String prefix = Tools.reqString(a, "prefix");
-                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, "remove prefix " + prefix);
+                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "remove prefix " + prefix);
                     if (denied != null) {
                         return denied;
                     }
@@ -203,7 +204,7 @@ public final class OntologyMetadataTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     String iri = Tools.reqString(a, "iri");
-                    return WriteTools.write(ctx, "remove import " + iri, mm -> {
+                    return WriteTools.write(ctx, ex, "remove import " + iri, mm -> {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLImportsDeclaration decl = mm.getOWLDataFactory()
                                 .getOWLImportsDeclaration(IRI.create(iri));
@@ -217,7 +218,7 @@ public final class OntologyMetadataTools {
         tools.tool("add_ontology_annotation",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
-                    return WriteTools.write(ctx, "add ontology annotation", mm -> {
+                    return WriteTools.write(ctx, ex, "add ontology annotation", mm -> {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLAnnotation annotation = df.getOWLAnnotation(
@@ -243,7 +244,7 @@ public final class OntologyMetadataTools {
         tools.tool("remove_ontology_annotation",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
-                    return WriteTools.write(ctx, "remove ontology annotation", mm -> {
+                    return WriteTools.write(ctx, ex, "remove ontology annotation", mm -> {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLAnnotation annotation = df.getOWLAnnotation(

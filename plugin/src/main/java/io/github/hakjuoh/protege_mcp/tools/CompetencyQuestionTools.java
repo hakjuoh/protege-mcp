@@ -29,7 +29,7 @@ public final class CompetencyQuestionTools {
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
         tools.tool("add_competency_question",
-                (ex, req) -> addCq(ctx, Tools.args(req), lazyRules(ctx, ex)));
+                (ex, req) -> addCq(ctx, ex, Tools.args(req), lazyRules(ctx, ex)));
 
         tools.tool("list_competency_questions",
                 (ex, req) -> {
@@ -37,7 +37,7 @@ public final class CompetencyQuestionTools {
                     return ctx.access().compute(CompetencyQuestionTools::listCq);
                 });
         tools.tool("remove_competency_question",
-                (ex, req) -> removeCq(ctx, Tools.args(req), lazyRules(ctx, ex)));
+                (ex, req) -> removeCq(ctx, ex, Tools.args(req), lazyRules(ctx, ex)));
 
         tools.tool("run_competency_questions",
                 (ex, req) -> {
@@ -48,8 +48,9 @@ public final class CompetencyQuestionTools {
 
     // ================================================================== add
 
-    private static CallToolResult addCq(ToolContext ctx, Map<String, Object> a,
-            Supplier<DirectAccessPolicy.Rules> rules) {
+    private static CallToolResult addCq(ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            Map<String, Object> a, Supplier<DirectAccessPolicy.Rules> rules) {
         String query = Tools.reqString(a, "query");
         String convention = Tools.optString(a, "convention");
         // Compute #1 (read-only): resolve which store + path so the consent prompt can name it.
@@ -61,7 +62,7 @@ public final class CompetencyQuestionTools {
         String conv = resolved[0];
         String target = resolved[1];
         authorizeConventionTarget(ctx, rules, conv, true);
-        CallToolResult denied = WriteTools.checkWriteAllowed(ctx,
+        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, exchange,
                 "add competency question to " + target + " (" + conv + ")");
         if (denied != null) {
             return denied;
@@ -145,8 +146,9 @@ public final class CompetencyQuestionTools {
 
     // ================================================================== remove
 
-    private static CallToolResult removeCq(ToolContext ctx, Map<String, Object> a,
-            Supplier<DirectAccessPolicy.Rules> rules) {
+    private static CallToolResult removeCq(ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            Map<String, Object> a, Supplier<DirectAccessPolicy.Rules> rules) {
         String id = Tools.reqString(a, "id");
         String convention = Tools.optString(a, "convention");
         authorizeSidecars(ctx, rules, false);
@@ -180,7 +182,7 @@ public final class CompetencyQuestionTools {
         }
         String conv = holders.get(0);
         authorizeConventionTarget(ctx, rules, conv, true);
-        CallToolResult denied = WriteTools.checkWriteAllowed(ctx,
+        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, exchange,
                 "remove competency question '" + id + "' from " + conv);
         if (denied != null) {
             return denied;
@@ -199,7 +201,7 @@ public final class CompetencyQuestionTools {
     /** Backward-compatible method-level test seam. */
     @SuppressWarnings("unused")
     private static CallToolResult removeCq(ToolContext ctx, Map<String, Object> a) {
-        return removeCq(ctx, a, lazyRules(ctx, null));
+        return removeCq(ctx, null, a, lazyRules(ctx, null));
     }
 
     // ================================================================== run

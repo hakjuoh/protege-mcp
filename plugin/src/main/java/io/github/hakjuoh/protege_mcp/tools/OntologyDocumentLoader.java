@@ -127,10 +127,25 @@ public final class OntologyDocumentLoader {
             DirectAccessPolicy.NetworkRule networkRule,
             LockMode lockMode,
             DirectAccessPolicy.Rules accessRules) {
+        return doLoad(ctx, null, source, timeoutMs, keepActive, missingImports, networkRule,
+                lockMode, accessRules);
+    }
+
+    static CallToolResult doLoad(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String source,
+            int timeoutMs,
+            boolean keepActive,
+            MissingImportsMode missingImports,
+            DirectAccessPolicy.NetworkRule networkRule,
+            LockMode lockMode,
+            DirectAccessPolicy.Rules accessRules) {
         String normalized = OntologyImportResolver.normalizeSource(source);
         CallToolResult denied =
                 WriteTools.checkWriteAllowed(
                         ctx,
+                        exchange,
                         "load "
                                 + normalized
                                 + (keepActive ? " into the workspace" : " and make it active"));

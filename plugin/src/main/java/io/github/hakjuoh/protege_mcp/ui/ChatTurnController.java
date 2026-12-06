@@ -86,6 +86,7 @@ final class ChatTurnController {
 
     private int turnSequence;
     private int activeTurn;
+    private volatile String conversationId = newConversationId();
     private boolean cancelRequested;
     private boolean stopped;
     private boolean showReasoning;
@@ -110,9 +111,14 @@ final class ChatTurnController {
         return history.sessionId(providerId);
     }
 
+    String conversationId() {
+        return conversationId;
+    }
+
     void clearConversation() {
         if (!isRunning()) {
             history.clear();
+            conversationId = newConversationId();
         }
     }
 
@@ -159,7 +165,7 @@ final class ChatTurnController {
         flushTimer.start();
         workingTimer.start();
 
-        String identity = chatIdentity(providerId, resume, turn);
+        String identity = conversationId;
         Thread launcher =
                 new Thread(
                         () -> launch(request, turn, resume, handoff, identity),
@@ -448,8 +454,15 @@ final class ChatTurnController {
         credentialServer = null;
         nextCredentialRenewal = 0L;
         if (current != null) {
+            if (server != null && current.principal() != null) {
+                server.cancelPendingPromptsForGrant(current.principal().grantId());
+            }
             revokeCredentialAsync(server, current);
         }
+    }
+
+    private static String newConversationId() {
+        return "conv-" + UUID.randomUUID();
     }
 
     private static void revokeCredentialAsync(

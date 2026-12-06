@@ -146,6 +146,9 @@ public final class McpServerController implements ManagedServer {
 
             ToolContext context = new ToolContext(access, this, confirmer);
             context.setInteractivePromptGateway(interactivePromptGateway);
+            for (InteractivePromptGateway gateway : registeredGateways) {
+                context.registerInteractivePromptGateway(gateway);
+            }
             this.toolContext = context;
             List<SyncToolSpecification> tools = ToolCatalog.buildAll(context);
 
@@ -381,8 +384,8 @@ public final class McpServerController implements ManagedServer {
         }
         if (revoked) {
             if (context != null) {
-                context.executions().revokeClient(clientId);
                 context.revokeExternalClient(clientId);
+                context.executions().revokeClient(clientId);
             }
             log.info("protege-mcp: revoked OAuth client {}", clientId);
         }
@@ -413,7 +416,7 @@ public final class McpServerController implements ManagedServer {
         if (chatIdentity == null || !chatIdentity.matches("[A-Za-z0-9._-]{1,80}")) {
             throw new IllegalArgumentException("invalid Assistant chat identity");
         }
-        String clientId = "assistant-" + assistantWindowId + "-" + chatIdentity;
+        String clientId = assistantClientId(chatIdentity);
         Set<String> capabilities = assistantCapabilities(
                 allowWrites && !isReadOnly(), allowExternalTerms);
         AuthenticatedPrincipal principal = new AuthenticatedPrincipal(1, "assistant:" + provider,
@@ -467,8 +470,9 @@ public final class McpServerController implements ManagedServer {
             context = toolContext;
         }
         // Fence whenever the caller can identify the grant, even if expiry cleanup won the token
-        // removal race. This wait is outside the controller monitor so Stop/restart stays responsive.
+        // removal race. Cancel pending interactive prompts first so blocked handlers unwind at once.
         if (principal != null && principal.grantId() != null && context != null) {
+            context.cancelPendingPromptsForGrant(principal.grantId());
             context.executions().revokeGrant(principal.clientId(), principal.grantId());
             context.revokeExternalGrant(principal.clientId(), principal.grantId());
         }
@@ -507,6 +511,16 @@ public final class McpServerController implements ManagedServer {
     }
 
     private volatile InteractivePromptGateway interactivePromptGateway;
+    private final java.util.concurrent.CopyOnWriteArrayList<InteractivePromptGateway>
+            registeredGateways = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public String assistantWindowId() {
+        return assistantWindowId;
+    }
+
+    public String assistantClientId(String chatIdentity) {
+        return "assistant-" + assistantWindowId + "-" + chatIdentity;
+    }
 
     public void setInteractivePromptGateway(InteractivePromptGateway gateway) {
         this.interactivePromptGateway = gateway;
@@ -514,6 +528,50 @@ public final class McpServerController implements ManagedServer {
         if (context != null) {
             context.setInteractivePromptGateway(gateway);
         }
+    }
+
+    public void registerInteractivePromptGateway(InteractivePromptGateway gateway) {
+        if (gateway == null) {
+            return;
+        }
+        registeredGateways.addIfAbsent(gateway);
+        ToolContext context = this.toolContext;
+        if (context != null) {
+            context.registerInteractivePromptGateway(gateway);
+        }
+    }
+
+    public void unregisterInteractivePromptGateway(InteractivePromptGateway gateway) {
+        if (gateway == null) {
+            return;
+        }
+        registeredGateways.remove(gateway);
+        ToolContext context = this.toolContext;
+        if (context != null) {
+            context.unregisterInteractivePromptGateway(gateway);
+        }
+    }
+
+    public void cancelPendingPromptsForGrant(String grantId) {
+        if (grantId == null) {
+            return;
+        }
+        ToolContext context = this.toolContext;
+        if (context != null) {
+            context.cancelPendingPromptsForGrant(grantId);
+        }
+        InteractivePromptGateway direct = this.interactivePromptGateway;
+        if (direct != null) {
+            direct.cancelPendingForGrant(grantId);
+        }
+        for (InteractivePromptGateway gateway : registeredGateways) {
+            gateway.cancelPendingForGrant(grantId);
+        }
+    }
+
+    public int revokeAssistantSessionGrants(String clientId, String reason) {
+        ToolContext context = this.toolContext;
+        return context != null ? context.revokeAssistantSessionGrants(clientId, reason) : 0;
     }
 
     public AssistantGrantStore assistantGrants() {

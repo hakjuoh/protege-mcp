@@ -44,6 +44,19 @@ class ChatTurnControllerTest {
     }
 
     @Test
+    void conversationIdPersistsAcrossTurnsAndRotatesOnClearConversation() throws Exception {
+        ChatTurnController controller = new ChatTurnController(new RecordingHost());
+        String initial = controller.conversationId();
+        assertTrue(initial.startsWith("conv-"));
+
+        setField(controller, "activeTurn", 0);
+        controller.clearConversation();
+        String next = controller.conversationId();
+        assertTrue(next.startsWith("conv-"));
+        assertFalse(initial.equals(next));
+    }
+
+    @Test
     void onlyACompletedTurnThatAnsweredBecomesConversationHistory() {
         assertTrue(ChatTurnController.isConversationHistory(0, false, true));
         assertFalse(ChatTurnController.isConversationHistory(0, false, false));

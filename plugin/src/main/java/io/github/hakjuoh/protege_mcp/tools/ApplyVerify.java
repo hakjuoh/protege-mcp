@@ -85,7 +85,14 @@ final class ApplyVerify {
      */
     static CallToolResult verifiedApply(ToolContext ctx, String verify, int timeoutMs, String summary,
             String toolName, Function<OWLModelManager, Object> applier) {
-        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, summary);
+        return verifiedApply(ctx, null, verify, timeoutMs, summary, toolName, applier);
+    }
+
+    static CallToolResult verifiedApply(ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String verify, int timeoutMs, String summary,
+            String toolName, Function<OWLModelManager, Object> applier) {
+        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, exchange, summary);
         if (denied != null) {
             return denied;
         }

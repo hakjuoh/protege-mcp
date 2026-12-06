@@ -45,6 +45,7 @@ public final class WriteTools {
                     Map<String, Object> a = Tools.args(req);
                     return write(
                             ctx,
+                            ex,
                             "create_class " + summaryName(a),
                             mm -> {
                                 OWLDataFactory df = mm.getOWLDataFactory();
@@ -74,6 +75,7 @@ public final class WriteTools {
                     String type = Tools.reqString(a, "entity_type");
                     return write(
                             ctx,
+                            ex,
                             "create_entity " + type + " " + summaryName(a),
                             mm -> {
                                 List<OWLOntologyChange> changes = new ArrayList<>();
@@ -93,6 +95,7 @@ public final class WriteTools {
                     boolean strict = Tools.optBool(a, "strict", false);
                     return write(
                             ctx,
+                            ex,
                             child + " ⊑ " + parent,
                             mm -> {
                                 OWLDataFactory df = mm.getOWLDataFactory();
@@ -112,6 +115,7 @@ public final class WriteTools {
                     boolean strict = Tools.optBool(a, "strict", false);
                     return write(
                             ctx,
+                            ex,
                             "annotate " + entityRef,
                             mm -> {
                                 OWLDataFactory df = mm.getOWLDataFactory();
@@ -136,6 +140,7 @@ public final class WriteTools {
                     boolean strict = Tools.optBool(a, "strict", false);
                     return write(
                             ctx,
+                            ex,
                             "add_axiom " + Tools.optString(a, "axiom_type"),
                             mm -> {
                                 OWLOntology ont = mm.getActiveOntology();
@@ -149,6 +154,7 @@ public final class WriteTools {
                     Map<String, Object> a = Tools.args(req);
                     return write(
                             ctx,
+                            ex,
                             "remove_axiom " + Tools.optString(a, "axiom_type"),
                             mm -> {
                                 OWLOntology ont = mm.getActiveOntology();
@@ -186,13 +192,13 @@ public final class WriteTools {
                                             ? ""
                                             : " (verify=" + verify + ")");
                     if (ApplyVerify.MODE_NONE.equals(verify)) {
-                        return write(ctx, summary, mm -> applyBatch(mm, operations, strict));
+                        return write(ctx, ex, summary, mm -> applyBatch(mm, operations, strict));
                     }
                     Integer requestedTimeout = ChangeSetTools.requestedTimeout(a);
                     int timeout = requestedTimeout == null ? 60_000 : requestedTimeout;
                     DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
                     return ChangeSetApplyVerify.apply(
-                            ctx, verify, timeout, summary, operations, strict);
+                            ctx, ex, verify, timeout, summary, operations, strict);
                 });
         tools.tool(
                 "set_label",
@@ -203,6 +209,7 @@ public final class WriteTools {
                     String lang = Tools.optString(a, "lang");
                     return write(
                             ctx,
+                            ex,
                             "set label of " + entityRef,
                             mm -> {
                                 OWLDataFactory df = mm.getOWLDataFactory();
@@ -252,6 +259,7 @@ public final class WriteTools {
                     }
                     return write(
                             ctx,
+                            ex,
                             "undo last change",
                             mm -> {
                                 HistoryManager hm = mm.getHistoryManager();
@@ -286,6 +294,7 @@ public final class WriteTools {
                 (ex, req) ->
                         write(
                                 ctx,
+                                ex,
                                 "redo last change",
                                 mm -> {
                                     HistoryManager hm = mm.getHistoryManager();
@@ -414,6 +423,7 @@ public final class WriteTools {
                         }
                         return write(
                                 ctx,
+                                ex,
                                 "save all modified ontologies to disk",
                                 WriteTools::saveAllDirty,
                                 SAVE_TIMEOUT_MS);
@@ -424,12 +434,13 @@ public final class WriteTools {
                                     : "save the active ontology to disk";
                     if (verifyRoundTrip || atomic || backup) {
                         return verifiedSave(
-                                ctx, summary, path, atomic, backup, onLossy, bootstrapNote);
+                                ctx, ex, summary, path, atomic, backup, onLossy, bootstrapNote);
                     }
                     final String lossyMode = onLossy;
                     final Map<String, Object> bootstrapInfo = bootstrapNote;
                     return write(
                             ctx,
+                            ex,
                             summary,
                             mm -> saveOntology(mm, path, lossyMode, bootstrapInfo),
                             SAVE_TIMEOUT_MS);
@@ -463,7 +474,15 @@ public final class WriteTools {
     /** Apply the read-only + confirmation gates, then run {@code body} on the EDT. */
     static CallToolResult write(
             ToolContext ctx, String summary, Function<OWLModelManager, CallToolResult> body) {
-        CallToolResult denied = checkWriteAllowed(ctx, summary);
+        return write(ctx, null, summary, body);
+    }
+
+    static CallToolResult write(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String summary,
+            Function<OWLModelManager, CallToolResult> body) {
+        CallToolResult denied = checkWriteAllowed(ctx, exchange, summary);
         if (denied != null) {
             return denied;
         }
@@ -476,7 +495,16 @@ public final class WriteTools {
             String summary,
             Function<OWLModelManager, CallToolResult> body,
             long boundMillis) {
-        CallToolResult denied = checkWriteAllowed(ctx, summary);
+        return write(ctx, null, summary, body, boundMillis);
+    }
+
+    static CallToolResult write(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String summary,
+            Function<OWLModelManager, CallToolResult> body,
+            long boundMillis) {
+        CallToolResult denied = checkWriteAllowed(ctx, exchange, summary);
         if (denied != null) {
             return denied;
         }
@@ -617,6 +645,7 @@ public final class WriteTools {
 
     private static CallToolResult verifiedSave(
             ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
             String summary,
             String path,
             boolean atomic,
@@ -624,7 +653,7 @@ public final class WriteTools {
             String onLossy,
             Map<String, Object> bootstrapInfo) {
         return OntologySaveService.verifiedSave(
-                ctx, summary, path, atomic, backup, onLossy, bootstrapInfo);
+                ctx, exchange, summary, path, atomic, backup, onLossy, bootstrapInfo);
     }
 
     /** How many of a transaction's changes {@link #peekUndo} renders. */

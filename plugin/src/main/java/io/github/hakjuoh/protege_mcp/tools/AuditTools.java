@@ -21,7 +21,7 @@ public final class AuditTools {
                         .result();
             }
             String target = context.audit().previewExport(output);
-            CallToolResult denied = WriteTools.checkWriteAllowed(context,
+            CallToolResult denied = WriteTools.checkWriteAllowed(context, exchange,
                     "export the redacted project audit log to " + target);
             if (denied != null) return denied;
             // The preference can flip while the confirmation dialog is open. Match prepare_release:

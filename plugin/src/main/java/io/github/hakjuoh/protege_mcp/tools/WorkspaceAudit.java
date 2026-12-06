@@ -119,7 +119,7 @@ final class WorkspaceAudit {
         Resolved resolved = resolve(false);
         Map<String, Object> summary = new java.util.LinkedHashMap<>();
         summary.put("capability", capability);
-        summary.put("target", target);
+        summary.put("target", boundGrantTarget(target));
         summary.put("scope", scope);
         if (grantRef != null) {
             summary.put("grant_ref", grantRef);
@@ -136,6 +136,14 @@ final class WorkspaceAudit {
                 summary,
                 references,
                 null));
+    }
+
+    private static String boundGrantTarget(String target) {
+        if (target == null) {
+            return "";
+        }
+        String sanitized = target.replace('\r', ' ').replace('\n', ' ').trim();
+        return sanitized.length() <= 512 ? sanitized : sanitized.substring(0, 511) + "…";
     }
 
     /** Persist one already-redacted job lifecycle fact without ontology or request content. */
