@@ -93,6 +93,67 @@ class AssistantSegmentTest {
         int boundary = AssistantSegment.findSafeFreezeEnd(insideFence, 0);
         assertEquals("Intro\n\n".length(), boundary);
         assertFalse(insideFence.substring(0, boundary).contains("def f()"));
+
+        String insideHtmlComment = "Intro\n\n<!-- comment\n\nstill comment\n";
+        assertEquals("Intro\n\n".length(),
+                AssistantSegment.findSafeFreezeEnd(insideHtmlComment, 0));
+
+        String insidePre = "Intro\n\n<pre>\nline1\n\nline2\n";
+        assertEquals("Intro\n\n".length(),
+                AssistantSegment.findSafeFreezeEnd(insidePre, 0));
+    }
+
+    @Test
+    void preservesSeparatorForInitiallyEmptyNextBlockAndKeepsSettledTablesOnClose() {
+        DefaultStyledDocument doc = new DefaultStyledDocument();
+        List<Integer> removeOffsets = new ArrayList<>();
+        doc.addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) {}
+            @Override public void changedUpdate(DocumentEvent e) {}
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                removeOffsets.add(e.getOffset());
+            }
+        });
+
+        java.util.concurrent.atomic.AtomicInteger tableCreations =
+                new java.util.concurrent.atomic.AtomicInteger();
+        AssistantSegment segment = new AssistantSegment();
+        segment.setTableComponentFactory(model -> {
+            tableCreations.incrementAndGet();
+            return new javax.swing.JLabel("table");
+        });
+
+        segment.appendAndRender(doc, "First paragraph\n\n> ", 13);
+        segment.appendAndRender(doc, "Quoted text", 13);
+        assertEquals("First paragraph\n\n> Quoted text", segment.close(doc));
+        assertMatchesFullRender(doc, "First paragraph\n\n> Quoted text", 13);
+
+        // Multi-block with a table: close() must not rebuild the table or delete the settled prefix.
+        DefaultStyledDocument tableDoc = new DefaultStyledDocument();
+        tableDoc.addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) {}
+            @Override public void changedUpdate(DocumentEvent e) {}
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                throw new AssertionError("Unexpected removal during close at offset " + e.getOffset());
+            }
+        });
+        AssistantSegment tableSeg = new AssistantSegment();
+        tableSeg.setTableComponentFactory(model -> {
+            tableCreations.incrementAndGet();
+            return new javax.swing.JLabel("table");
+        });
+        tableCreations.set(0);
+        String md = "| A | B |\n| - | - |\n| 1 | 2 |\n\nAfter table";
+        tableSeg.appendAndRender(tableDoc, "| A | B |\n| - | - |\n| 1 | 2 |\n\n", 13);
+        int tablesBeforeTail = tableCreations.get();
+        assertEquals(1, tablesBeforeTail);
+        tableSeg.appendAndRender(tableDoc, "After table", 13);
+        assertEquals(md, tableSeg.close(tableDoc));
+        assertEquals(1, tableCreations.get());
     }
 
     private static void assertMatchesFullRender(

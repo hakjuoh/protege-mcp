@@ -46,12 +46,17 @@ public final class OntologyDocumentLoader {
      */
     public static LoadedDocument fetchLocalForUi(
             Path file, List<OntologyImportMapping> workspaceMappings, ProjectPolicy policy) {
-        ProjectPolicy effectivePolicy = policy == null ? ProjectPolicy.notFound() : policy;
+        Path normalized = file.toAbsolutePath().normalize();
+        ProjectPolicy effectivePolicy = policy != null
+                ? policy
+                : io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                        null, normalized, null, List.of());
         DirectAccessPolicy.NetworkRule importRule =
-                new DirectAccessPolicy.Rules(effectivePolicy, AuthenticatedPrincipal.staticAdmin())
+                new DirectAccessPolicy.Rules(
+                                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), false)
                         .importNetworkRule();
         return fetch(
-                file.toAbsolutePath().normalize().toString(),
+                normalized.toString(),
                 UI_FETCH_TIMEOUT_MS,
                 MissingImportsMode.WARN,
                 workspaceMappings == null ? List.of() : workspaceMappings,
@@ -599,6 +604,10 @@ public final class OntologyDocumentLoader {
 
         public OWLOntology primary() {
             return primary;
+        }
+
+        public List<String> unresolvedImports() {
+            return List.copyOf(unresolvedImports);
         }
 
         public OWLOntologyID primaryOntologyId() {
