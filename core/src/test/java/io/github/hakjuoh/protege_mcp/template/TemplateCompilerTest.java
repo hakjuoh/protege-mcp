@@ -320,4 +320,53 @@ class TemplateCompilerTest {
         assertTrue(ok.success(), () -> ok.diagnostics().toString());
         assertEquals(1, ok.generatedEntityCount());
     }
+
+    @Test
+    void strictLiteralAndIriResolutionPreservesQuotedAtAndRejectsMalformedLiterals() {
+        String valid = """
+                ID\tType\tEmail\tRel
+                ID\tTYPE\tI ex:email\tP ex:relatedTo
+                ex:Ind1\tindividual\t'user@example.org'\t<http://user@example.org/item>
+                ex:Ind2\tindividual\t'a^^b'@en\tex:Ind1
+                """;
+        TemplateCompiler.Result ok = TemplateCompiler.compile(
+                RobotTemplateParser.parse(valid, "templates/strict-lit.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertTrue(ok.success(), () -> ok.diagnostics().toString());
+        assertTrue(ok.operations().stream().anyMatch(op ->
+                "data_property_assertion".equals(op.get("axiom_type"))
+                        && "user@example.org".equals(op.get("value"))
+                        && op.get("lang") == null));
+        assertTrue(ok.operations().stream().anyMatch(op ->
+                "data_property_assertion".equals(op.get("axiom_type"))
+                        && "a^^b".equals(op.get("value"))
+                        && "en".equals(op.get("lang"))));
+        assertTrue(ok.operations().stream().anyMatch(op ->
+                "object_property_assertion".equals(op.get("axiom_type"))
+                        && "http://user@example.org/item".equals(op.get("object"))));
+
+        String unclosed = """
+                ID\tType\tEmail
+                ID\tTYPE\tI ex:email
+                ex:Ind1\tindividual\t'unclosed
+                """;
+        TemplateCompiler.Result errLit = TemplateCompiler.compile(
+                RobotTemplateParser.parse(unclosed, "templates/unclosed.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errLit.success());
+        assertTrue(errLit.diagnostics().stream()
+                .anyMatch(d -> "invalid_literal_syntax".equals(d.code())));
+
+        String badDt = """
+                ID\tScore
+                ID\tAT ex:score^^unknown:int
+                ex:C1\t5
+                """;
+        TemplateCompiler.Result errDt = TemplateCompiler.compile(
+                RobotTemplateParser.parse(badDt, "templates/bad-dt.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertFalse(errDt.success());
+        assertTrue(errDt.diagnostics().stream()
+                .anyMatch(d -> "unresolved_datatype".equals(d.code())));
+    }
 }
