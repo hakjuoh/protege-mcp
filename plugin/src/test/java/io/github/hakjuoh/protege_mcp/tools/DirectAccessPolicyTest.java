@@ -66,7 +66,10 @@ class DirectAccessPolicyTest {
         Path project = temp.resolve("project");
         ProjectPolicy policy = policy(project, true, "allow", "[raw.githubusercontent.com]");
         DirectAccessPolicy.Rules rules = new DirectAccessPolicy.Rules(policy,
-                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)));
+                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)))
+                .withAddressResolver(host -> new java.net.InetAddress[]{
+                        java.net.InetAddress.getByAddress(host, new byte[]{93, (byte) 184, (byte) 216, 34})
+                });
 
         rules.authorizeNetwork(URI.create("https://raw.githubusercontent.com/x/y/main/o.ttl"), false);
         assertThrows(ToolArgException.class,
@@ -111,7 +114,10 @@ class DirectAccessPolicyTest {
         Path project = temp.resolve("project");
         ProjectPolicy policy = policy(project, true, "allow", "[]");
         DirectAccessPolicy.Rules rules = new DirectAccessPolicy.Rules(policy,
-                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)));
+                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)))
+                .withAddressResolver(host -> new java.net.InetAddress[]{
+                        java.net.InetAddress.getByAddress(host, new byte[]{93, (byte) 184, (byte) 216, 34})
+                });
         URI nestedLocal = URI.create("jar:" + temp.resolve("outside.jar").toUri() + "!/ontology.ttl");
 
         ToolArgException denied = assertThrows(ToolArgException.class,
@@ -303,6 +309,71 @@ class DirectAccessPolicyTest {
         Path inside = project.resolve("inside.ttl");
         Files.writeString(inside, "x");
         assertTrue(imports.fileImportDenial(inside.toUri()).contains("project policy is invalid"));
+    }
+
+    @Test
+    void ssrfPrivateLoopbackUserinfoAndRedirectsAreBlocked(@TempDir Path temp) throws Exception {
+        Path project = temp.resolve("project");
+        Path path = project.resolve(".protege-mcp/project.yaml");
+        ProjectPolicyFixtures.writePolicy(path,
+                ProjectPolicyFixtures.minimalPolicy("ssrf", "https://example.org/ssrf")
+                        + "filesystem:\n  allow_external_paths: false\n"
+                        + "network:\n  default: allow\n  allowed_hosts: []\n"
+                        + "imports:\n  network: allow\n"
+                        + "validation:\n  required_stages: [structural]\n");
+        ProjectPolicy openPolicy = ProjectPolicyLoader.load(path, null);
+        DirectAccessPolicy.Rules rules = new DirectAccessPolicy.Rules(openPolicy,
+                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)));
+
+        assertFalse(rules.importNetworkRule().followRedirects(),
+                "unchecked OWLAPI redirects must be disabled even when allowed_hosts is empty");
+        assertFalse(new DirectAccessPolicy.Rules(ProjectPolicy.notFound(),
+                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK,
+                        DirectAccessPolicy.LOCAL_ADMIN)), true)
+                .importNetworkRule().followRedirects(),
+                "unchecked OWLAPI redirects must be disabled even with no project policy");
+
+        for (String blockedUri : new String[] {
+                "http://127.0.0.1:8123/o.ttl",
+                "http://[::1]:8123/o.ttl",
+                "http://[::ffff:127.0.0.1]/o.ttl",
+                "http://169.254.169.254/latest/meta-data/",
+                "http://10.0.0.1/o.ttl",
+                "http://172.16.0.1/o.ttl",
+                "http://192.168.1.1/o.ttl",
+                "http://localhost:8123/o.ttl",
+                "http://sub.localhost/o.ttl",
+                "http://user:pass@example.org/o.ttl",
+                "http://allowed.org@169.254.169.254/o.ttl"
+        }) {
+            URI uri = URI.create(blockedUri);
+            assertThrows(ToolArgException.class, () -> rules.authorizeNetwork(uri, false),
+                    "authorizeNetwork must reject " + blockedUri);
+            assertFalse(rules.importNetworkRule().permits(uri),
+                    "importNetworkRule.permits must reject " + blockedUri);
+        }
+
+        // DNS resolving to private/metadata IP must be rejected even when hostname looks public
+        DirectAccessPolicy.Rules dnsRebindRules = rules.withAddressResolver(host -> new java.net.InetAddress[]{
+                java.net.InetAddress.getByAddress(host, new byte[]{(byte) 169, (byte) 254, (byte) 169, (byte) 254})
+        });
+        assertThrows(ToolArgException.class,
+                () -> dnsRebindRules.authorizeNetwork(URI.create("https://rebind.example.org/o.ttl"), false));
+        assertFalse(dnsRebindRules.importNetworkRule().permits(URI.create("https://rebind.example.org/o.ttl")));
+
+        // DNS failure must fail closed
+        DirectAccessPolicy.Rules unknownHostRules = rules.withAddressResolver(host -> {
+            throw new java.net.UnknownHostException(host);
+        });
+        assertThrows(ToolArgException.class,
+                () -> unknownHostRules.authorizeNetwork(URI.create("https://missing.example.org/o.ttl"), false));
+
+        // Explicit 127.0.0.1 in allowed_hosts must still be blocked by NetworkAddressPolicy
+        ProjectPolicy allowLoopbackHost = policy(temp.resolve("allow-loopback"), false, "allow", "[127.0.0.1]");
+        DirectAccessPolicy.Rules loopbackListed = new DirectAccessPolicy.Rules(allowLoopbackHost,
+                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)));
+        assertThrows(ToolArgException.class,
+                () -> loopbackListed.authorizeNetwork(URI.create("http://127.0.0.1/o.ttl"), false));
     }
 
     private static ProjectPolicy policy(Path project, boolean external, String network,

@@ -77,7 +77,7 @@ final class OntologyNetworkSupport {
                         if (rule.permits(uri)) {
                             return null;
                         }
-                        blocked.putIfAbsent(logical.toString(), null);
+                        blocked.putIfAbsent(logical.toString(), rule.destinationDenial(uri));
                         return placeholderIri;
                     };
             manager.getIRIMappers().add(mapper);

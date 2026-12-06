@@ -2,7 +2,9 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -16,6 +18,7 @@ import java.util.Set;
 
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
+import io.github.hakjuoh.protege_mcp.core.net.NetworkAddressPolicy;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 
@@ -237,6 +240,11 @@ final class DirectAccessPolicy {
         throw new ToolArgException("Invalid network '" + requested + "'; expected deny or allow.");
     }
 
+    @FunctionalInterface
+    interface AddressResolver {
+        InetAddress[] resolve(String host) throws UnknownHostException;
+    }
+
     static final class Rules {
         private final ProjectPolicy policy;
         private final AuthenticatedPrincipal principal;
@@ -244,6 +252,7 @@ final class DirectAccessPolicy {
         private final Path authorizedPolicyPath;
         private final boolean requestNetworkDeny;
         private final String networkCapability;
+        private final AddressResolver addressResolver;
 
         Rules(ProjectPolicy policy, AuthenticatedPrincipal principal) {
             this(policy, principal, true);
@@ -269,18 +278,33 @@ final class DirectAccessPolicy {
         private Rules(ProjectPolicy policy, AuthenticatedPrincipal principal,
                 boolean unrestrictedNoPolicyPaths, Path authorizedPolicyPath,
                 boolean requestNetworkDeny, String networkCapability) {
+            this(policy, principal, unrestrictedNoPolicyPaths, authorizedPolicyPath,
+                    requestNetworkDeny, networkCapability, InetAddress::getAllByName);
+        }
+
+        private Rules(ProjectPolicy policy, AuthenticatedPrincipal principal,
+                boolean unrestrictedNoPolicyPaths, Path authorizedPolicyPath,
+                boolean requestNetworkDeny, String networkCapability,
+                AddressResolver addressResolver) {
             this.policy = policy;
             this.principal = principal;
             this.unrestrictedNoPolicyPaths = unrestrictedNoPolicyPaths;
             this.authorizedPolicyPath = authorizedPolicyPath;
             this.requestNetworkDeny = requestNetworkDeny;
             this.networkCapability = networkCapability;
+            this.addressResolver = addressResolver == null ? InetAddress::getAllByName : addressResolver;
+        }
+
+        /** Test seam: inject a deterministic DNS resolver for offline unit tests. */
+        Rules withAddressResolver(AddressResolver resolver) {
+            return new Rules(policy, principal, unrestrictedNoPolicyPaths, authorizedPolicyPath,
+                    requestNetworkDeny, networkCapability, resolver);
         }
 
         /** Restrict this rule set to the read-only external-terminology egress authority. */
         Rules forExternalTermsNetwork() {
             return new Rules(policy, principal, unrestrictedNoPolicyPaths, authorizedPolicyPath,
-                    requestNetworkDeny, Capability.EXTERNAL_TERMS_READ.value());
+                    requestNetworkDeny, Capability.EXTERNAL_TERMS_READ.value(), addressResolver);
         }
 
         /**
@@ -293,7 +317,7 @@ final class DirectAccessPolicy {
                 return this;
             }
             return new Rules(policy, principal, unrestrictedNoPolicyPaths, authorizedPolicyPath,
-                    true, networkCapability);
+                    true, networkCapability, addressResolver);
         }
 
         ProjectPolicy policy() {
@@ -433,11 +457,19 @@ final class DirectAccessPolicy {
                 throw new ToolArgException("Network access is denied by the effective project policy"
                         + (importFetch ? " (imports.network=deny)." : " (network.default=deny)."));
             }
+            if (uri != null && uri.getRawUserInfo() != null) {
+                throw new ToolArgException(
+                        "Network URIs containing embedded credentials (userinfo) are not permitted.");
+            }
             String host = normalizedHost(uri);
             if (!rule.allowedHosts().isEmpty()
                     && (host == null || !rule.allowedHosts().contains(host))) {
                 throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
                         + "' is not present in network.allowed_hosts.");
+            }
+            String destinationDenial = validateNetworkDestination(uri, addressResolver);
+            if (destinationDenial != null) {
+                throw new ToolArgException(destinationDenial);
             }
         }
 
@@ -487,10 +519,11 @@ final class DirectAccessPolicy {
             // the allowlist attribution — advice to drop the request argument would be wrong there.
             // Redirect coupling deliberately unchanged: a non-empty allowlist already disabled
             // redirects, and with the rule denied no fetch happens either way.
-            return new NetworkRule(false, base.allowedHosts(), base.followRedirects(),
+            return new NetworkRule(false, base.allowedHosts(), false,
                     base.capabilityAllowed(), this,
                     base.allowedHosts().isEmpty() ? DenialSource.REQUEST
-                            : DenialSource.ALLOWED_HOSTS);
+                            : DenialSource.ALLOWED_HOSTS,
+                    addressResolver);
         }
 
         private NetworkRule baseNetworkRule(boolean importFetch) {
@@ -503,15 +536,16 @@ final class DirectAccessPolicy {
                 // The denial is the invalid policy itself — capabilityAllowed=false only mirrors the
                 // released fail-closed shape and must not be attributed as a missing capability.
                 return new NetworkRule(false, Collections.emptySet(), false, false, this,
-                        DenialSource.INVALID_POLICY);
+                        DenialSource.INVALID_POLICY, addressResolver);
             }
             if (!policy.loaded()) {
                 boolean compatibility = unrestrictedNoPolicyPaths && has(LOCAL_ADMIN);
                 boolean allowed = compatibility && capabilityAllowed;
-                return new NetworkRule(allowed, Collections.emptySet(), true, capabilityAllowed, this,
+                return new NetworkRule(allowed, Collections.emptySet(), false, capabilityAllowed, this,
                         allowed ? DenialSource.NONE
                                 : !capabilityAllowed ? DenialSource.CAPABILITY
-                                : DenialSource.COMPATIBILITY_PREFERENCE);
+                                : DenialSource.COMPATIBILITY_PREFERENCE,
+                        addressResolver);
             }
             Map<String, Object> network = object(policy.effective(), "network");
             Map<String, Object> imports = object(policy.effective(), "imports");
@@ -522,12 +556,13 @@ final class DirectAccessPolicy {
                 hosts.add(stripTrailingDot(host.toLowerCase(Locale.ROOT)));
             }
             boolean effectiveAllowed = allowed && capabilityAllowed;
-            // OWLAPI does not expose a redirect target callback. When a host allowlist is active,
-            // following redirects could leave the allowlist, so callers must disable redirects.
+            // OWLAPI does not expose a per-hop redirect callback; always disable unchecked redirects
+            // so a public URL cannot redirect to loopback, link-local metadata, or private IPs.
             return new NetworkRule(effectiveAllowed,
-                    Collections.unmodifiableSet(hosts), hosts.isEmpty(), capabilityAllowed, this,
+                    Collections.unmodifiableSet(hosts), false, capabilityAllowed, this,
                     effectiveAllowed ? DenialSource.NONE
-                            : !capabilityAllowed ? DenialSource.CAPABILITY : DenialSource.POLICY);
+                            : !capabilityAllowed ? DenialSource.CAPABILITY : DenialSource.POLICY,
+                    addressResolver);
         }
 
         private Path path(String configured, boolean write, boolean derivedFromOpenDocument) {
@@ -605,7 +640,8 @@ final class DirectAccessPolicy {
     record Source(String value, boolean network) { }
 
     record NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
-            boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource) {
+            boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource,
+            AddressResolver addressResolver) {
         NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
                 boolean capabilityAllowed) {
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, null);
@@ -618,7 +654,14 @@ final class DirectAccessPolicy {
             // so legacy-constructed denied rules keep their released attribution strings.
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
                     allowed ? DenialSource.NONE
-                            : !capabilityAllowed ? DenialSource.CAPABILITY : DenialSource.POLICY);
+                            : !capabilityAllowed ? DenialSource.CAPABILITY : DenialSource.POLICY,
+                    InetAddress::getAllByName);
+        }
+
+        NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
+                boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource) {
+            this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
+                    denialSource, InetAddress::getAllByName);
         }
 
         boolean permits(URI uri) {
@@ -627,7 +670,23 @@ final class DirectAccessPolicy {
                 return false;
             }
             String host = normalizedHost(uri);
-            return allowedHosts.isEmpty() || (host != null && allowedHosts.contains(host));
+            if (!allowedHosts.isEmpty() && (host == null || !allowedHosts.contains(host))) {
+                return false;
+            }
+            return validateNetworkDestination(uri, addressResolver) == null;
+        }
+
+        /** Null unless the URI is blocked specifically by userinfo or non-public address policy. */
+        String destinationDenial(URI uri) {
+            if (!allowed || uri == null || "jar".equalsIgnoreCase(uri.getScheme())
+                    || !isNetworkScheme(uri.getScheme())) {
+                return null;
+            }
+            String host = normalizedHost(uri);
+            if (!allowedHosts.isEmpty() && (host == null || !allowedHosts.contains(host))) {
+                return null;
+            }
+            return validateNetworkDestination(uri, addressResolver);
         }
 
         /** Null means allowed; otherwise returns the exact project-filesystem denial. */
@@ -741,6 +800,39 @@ final class DirectAccessPolicy {
         if (scheme == null) return false;
         return Set.of("http", "https", "ftp", "jar")
                 .contains(scheme.toLowerCase(Locale.ROOT));
+    }
+
+    private static String validateNetworkDestination(URI uri, AddressResolver resolver) {
+        if (uri == null) {
+            return "Network URI is required.";
+        }
+        if (uri.getRawUserInfo() != null) {
+            return "Network URIs containing embedded credentials (userinfo) are not permitted.";
+        }
+        String host = normalizedHost(uri);
+        if (host == null || host.isBlank()) {
+            return "Network URI must include a host.";
+        }
+        if (NetworkAddressPolicy.isForbiddenLocalHostname(host)) {
+            return "Network destination '" + host + "' is a forbidden local hostname.";
+        }
+        final InetAddress[] addresses;
+        try {
+            AddressResolver effectiveResolver = resolver == null ? InetAddress::getAllByName : resolver;
+            addresses = effectiveResolver.resolve(host);
+        } catch (UnknownHostException e) {
+            return "Network host '" + host + "' could not be resolved to a public IP address.";
+        }
+        if (addresses == null || addresses.length == 0) {
+            return "Network host '" + host + "' could not be resolved to a public IP address.";
+        }
+        for (InetAddress address : addresses) {
+            if (!NetworkAddressPolicy.allowed(address, false)) {
+                return "Network host '" + host
+                        + "' resolves to a non-public or special-use IP address.";
+            }
+        }
+        return null;
     }
 
     private static String normalizedHost(URI uri) {
