@@ -221,8 +221,10 @@ class DirectAccessPolicyRequestNetworkTest {
 
         DirectAccessPolicy.Rules open = rules(policy(temp.resolve("open"), "allow", "allow", "[]"),
                 Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK));
-        assertTrue(open.withRequestNetwork("deny").importNetworkRule().followRedirects(),
-                "no allowlist: the redirect flag stays as released (the rule is denied anyway)");
+        assertFalse(open.importNetworkRule().followRedirects(),
+                "unchecked redirects are disabled even when allowed_hosts is empty");
+        assertFalse(open.withRequestNetwork("deny").importNetworkRule().followRedirects(),
+                "request deny keeps unchecked redirects disabled");
     }
 
     // ------------------------------------------------------------------ fixtures
