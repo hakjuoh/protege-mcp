@@ -1,8 +1,10 @@
 package io.github.hakjuoh.protege_mcp.broker;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.security.MessageDigest;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +42,7 @@ public final class InternalApiServlet extends HttpServlet {
     public static final String SECRET_HEADER = "X-Protege-Mcp-Internal";
     /** The largest port a URI can name; past it a registration addresses nothing. */
     private static final int MAX_PORT = 65_535;
+    private static final int MAX_INTERNAL_BODY_BYTES = 4 * 1024 * 1024;
 
     private final String dirSecret;
     private final InstanceRegistry registry;
@@ -48,6 +51,7 @@ public final class InternalApiServlet extends HttpServlet {
     private final OAuthStore oauthStore;
     private final ActiveProxyRequests activeRequests;
     private final BackendRevocationFanout backendRevocations;
+    private final BrokerInternalAuth.ReplayTracker replayTracker = new BrokerInternalAuth.ReplayTracker();
     private final ObjectMapper mapper = new ObjectMapper();
 
     /** {@code identity} is a supplier because the bound port is only known after the bind. */
@@ -77,41 +81,83 @@ public final class InternalApiServlet extends HttpServlet {
 
     @Override
     protected void service(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        if (!authorized(req)) {
+        byte[] rawBody = readBoundedBody(req.getInputStream(), MAX_INTERNAL_BODY_BYTES);
+        if (rawBody == null) {
+            resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            resp.setContentType("application/json");
+            resp.getWriter().write("{\"error\":\"payload_too_large\"}");
+            return;
+        }
+        String path = req.getPathInfo() == null ? "" : req.getPathInfo();
+        String fullPath = "/internal" + path;
+        String timestamp = req.getHeader(BrokerInternalAuth.TIMESTAMP_HEADER);
+        String nonce = req.getHeader(BrokerInternalAuth.NONCE_HEADER);
+        String presentedAuth = req.getHeader(BrokerInternalAuth.AUTH_HEADER);
+        if (timestamp == null || nonce == null || presentedAuth == null) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             resp.setContentType("application/json");
             resp.getWriter().write("{\"error\":\"forbidden\"}");
             return;
         }
-        String path = req.getPathInfo() == null ? "" : req.getPathInfo();
+        String expectedAuth = BrokerInternalAuth.signRequest(
+                dirSecret, req.getMethod(), fullPath, timestamp, nonce, rawBody);
+        if (!BrokerInternalAuth.verify(expectedAuth, presentedAuth)
+                || !replayTracker.accept(timestamp, nonce, System.currentTimeMillis())) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            resp.setContentType("application/json");
+            resp.getWriter().write("{\"error\":\"forbidden\"}");
+            return;
+        }
+        AuthContext ctx = new AuthContext(req.getMethod(), fullPath, timestamp, nonce);
         boolean getOnly = "/info".equals(path) || "/clients".equals(path);
         if ((getOnly && !"GET".equals(req.getMethod()))
                 || (!getOnly && !"POST".equals(req.getMethod()))) {
             resp.setHeader("Allow", getOnly ? "GET" : "POST");
-            writeJson(resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED,
-                    mapper.createObjectNode().put("error", "method_not_allowed"));
+            writeSignedJson(resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED,
+                    mapper.createObjectNode().put("error", "method_not_allowed"), ctx);
             return;
         }
         switch (path) {
-            case "/info" -> info(resp);
-            case "/register" -> register(req, resp);
-            case "/heartbeat" -> heartbeat(req, resp);
-            case "/unregister" -> unregister(req, resp);
-            case "/clients" -> clients(resp);
-            case "/revoke-client" -> revokeClient(req, resp);
-            case "/terminate-session" -> terminateSession(req, resp);
-            case "/shutdown" -> shutdown(resp);
-            default -> resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            case "/info" -> info(resp, ctx);
+            case "/register" -> register(req, rawBody, resp, ctx);
+            case "/heartbeat" -> heartbeat(req, rawBody, resp, ctx);
+            case "/unregister" -> unregister(rawBody, resp, ctx);
+            case "/clients" -> clients(resp, ctx);
+            case "/revoke-client" -> revokeClient(rawBody, resp, ctx);
+            case "/terminate-session" -> terminateSession(rawBody, resp, ctx);
+            case "/shutdown" -> shutdown(resp, ctx);
+            default -> writeSignedJson(resp, HttpServletResponse.SC_NOT_FOUND,
+                    mapper.createObjectNode().put("error", "not_found"), ctx);
         }
     }
 
-    private boolean authorized(HttpServletRequest req) {
-        String presented = req.getHeader(SECRET_HEADER);
-        return presented != null && MessageDigest.isEqual(
-                presented.getBytes(StandardCharsets.UTF_8), dirSecret.getBytes(StandardCharsets.UTF_8));
+    private static byte[] readBoundedBody(InputStream in, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) >= 0) {
+            total += n;
+            if (total > maxBytes) {
+                return null;
+            }
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
-    private void info(HttpServletResponse resp) throws IOException {
+    private JsonNode decryptJsonPayload(HttpServletRequest req, byte[] rawBody, AuthContext ctx)
+            throws IOException, GeneralSecurityException {
+        String enc = req.getHeader(BrokerInternalAuth.ENCRYPTION_HEADER);
+        if (!BrokerInternalAuth.ENCRYPTION_SCHEME.equals(enc)) {
+            throw new GeneralSecurityException("missing or unsupported encryption header");
+        }
+        byte[] plaintext = BrokerInternalAuth.decryptBody(
+                dirSecret, ctx.method, ctx.fullPath, ctx.timestamp, ctx.nonce, rawBody);
+        return mapper.readTree(plaintext);
+    }
+
+    private void info(HttpServletResponse resp, AuthContext ctx) throws IOException {
         BrokerState state = identity.get();
         ObjectNode node = mapper.createObjectNode();
         node.put("service", "protege-mcp-broker");
@@ -123,16 +169,23 @@ public final class InternalApiServlet extends HttpServlet {
         node.put("retained_processes", registry.retainedProcessCount());
         node.put("windows", registry.windowCount());
         node.put("shutdown_eligible", registry.shutdownEligible());
-        writeJson(resp, 200, node);
+        writeSignedJson(resp, 200, node, ctx);
     }
 
-    private void register(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        JsonNode body = mapper.readTree(req.getInputStream());
+    private void register(HttpServletRequest req, byte[] rawBody, HttpServletResponse resp,
+            AuthContext ctx) throws IOException {
+        final JsonNode body;
+        try {
+            body = decryptJsonPayload(req, rawBody, ctx);
+        } catch (GeneralSecurityException | IOException e) {
+            writeSignedJson(resp, 400, mapper.createObjectNode().put("error", "invalid_encrypted_payload"), ctx);
+            return;
+        }
         long pid = body.path("pid").asLong(0);
         if (pid <= 0) {
             // A payload the registry would refuse: answer with the reason rather than a 500, so the
             // instance logs something it can act on instead of retrying an unsatisfiable registration.
-            writeJson(resp, 400, mapper.createObjectNode().put("error", "invalid_pid"));
+            writeSignedJson(resp, 400, mapper.createObjectNode().put("error", "invalid_pid"), ctx);
             return;
         }
         String processId;
@@ -147,20 +200,27 @@ public final class InternalApiServlet extends HttpServlet {
             // bound, carrying no window list at all, or naming an endpoint no request can be addressed to -
             // is refused before any state is touched. Say so, rather than letting it surface as a 500 the
             // instance cannot distinguish from a broker fault it should keep retrying against.
-            writeJson(resp, 400, mapper.createObjectNode().put("error", "invalid_windows"));
+            writeSignedJson(resp, 400, mapper.createObjectNode().put("error", "invalid_windows"), ctx);
             return;
         } catch (IllegalStateException unavailable) {
-            unavailable(resp);
+            unavailable(resp, ctx);
             return;
         }
         registry.noteRequestedLinger(body.path("lingerMs").asLong(-1));
         ObjectNode node = mapper.createObjectNode();
         node.put("processId", processId);
-        writeJson(resp, 200, node);
+        writeSignedJson(resp, 200, node, ctx);
     }
 
-    private void heartbeat(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        JsonNode body = mapper.readTree(req.getInputStream());
+    private void heartbeat(HttpServletRequest req, byte[] rawBody, HttpServletResponse resp,
+            AuthContext ctx) throws IOException {
+        final JsonNode body;
+        try {
+            body = decryptJsonPayload(req, rawBody, ctx);
+        } catch (GeneralSecurityException | IOException e) {
+            writeSignedJson(resp, 400, mapper.createObjectNode().put("error", "invalid_encrypted_payload"), ctx);
+            return;
+        }
         boolean known;
         try {
             known = registry.heartbeat(
@@ -173,32 +233,33 @@ public final class InternalApiServlet extends HttpServlet {
             // than holding the part of it that parsed, or reading a payload that carries no list at all as
             // an empty one; if it only ever sends this payload it goes stale and is reaped into quarantine,
             // where its endpoints are still owed every fence.
-            writeJson(resp, 400, mapper.createObjectNode().put("error", "invalid_windows"));
+            writeSignedJson(resp, 400, mapper.createObjectNode().put("error", "invalid_windows"), ctx);
             return;
         } catch (IllegalStateException unavailable) {
-            unavailable(resp);
+            unavailable(resp, ctx);
             return;
         }
         if (known) {
             registry.noteRequestedLinger(body.path("lingerMs").asLong(-1));
-            writeJson(resp, 200, mapper.createObjectNode().put("ok", true));
+            writeSignedJson(resp, 200, mapper.createObjectNode().put("ok", true), ctx);
         } else {
             // 404 tells the instance the broker lost it (e.g. broker restart) - re-register.
-            writeJson(resp, 404, mapper.createObjectNode().put("error", "unknown_process"));
+            writeSignedJson(resp, 404, mapper.createObjectNode().put("error", "unknown_process"), ctx);
         }
     }
 
-    private void unregister(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        JsonNode body = mapper.readTree(req.getInputStream());
+    private void unregister(byte[] rawBody, HttpServletResponse resp, AuthContext ctx)
+            throws IOException {
+        JsonNode body = mapper.readTree(rawBody);
         try {
             registry.unregister(body.path("processId").asText(""));
         } catch (IllegalStateException unavailable) {
             // The window's endpoints stay live in the registry, so the instance is still routable and
             // still fenceable; it goes stale and is reaped if the close is never accepted.
-            unavailable(resp);
+            unavailable(resp, ctx);
             return;
         }
-        writeJson(resp, 200, mapper.createObjectNode().put("ok", true));
+        writeSignedJson(resp, 200, mapper.createObjectNode().put("ok", true), ctx);
     }
 
     /**
@@ -208,14 +269,14 @@ public final class InternalApiServlet extends HttpServlet {
      * which is what a 503 tells it. Left uncaught these surface as a container-rendered 500, which the
      * caller cannot tell from a broker fault and which answers with something other than this API's JSON.
      */
-    private void unavailable(HttpServletResponse resp) throws IOException {
-        writeJson(resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                mapper.createObjectNode().put("error", "broker_unavailable"));
+    private void unavailable(HttpServletResponse resp, AuthContext ctx) throws IOException {
+        writeSignedJson(resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                mapper.createObjectNode().put("error", "broker_unavailable"), ctx);
     }
 
-    private void clients(HttpServletResponse resp) throws IOException {
+    private void clients(HttpServletResponse resp, AuthContext ctx) throws IOException {
         if (oauthStore == null) {
-            writeJson(resp, 503, mapper.createObjectNode().put("error", "oauth_store_unavailable"));
+            writeSignedJson(resp, 503, mapper.createObjectNode().put("error", "oauth_store_unavailable"), ctx);
             return;
         }
         ArrayNode clients = mapper.createArrayNode();
@@ -232,18 +293,19 @@ public final class InternalApiServlet extends HttpServlet {
         }
         ObjectNode body = mapper.createObjectNode();
         body.set("clients", clients);
-        writeJson(resp, 200, body);
+        writeSignedJson(resp, 200, body, ctx);
     }
 
-    private void revokeClient(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+    private void revokeClient(byte[] rawBody, HttpServletResponse resp, AuthContext ctx)
+            throws IOException {
         if (oauthStore == null) {
-            writeJson(resp, 503, mapper.createObjectNode().put("error", "oauth_store_unavailable"));
+            writeSignedJson(resp, 503, mapper.createObjectNode().put("error", "oauth_store_unavailable"), ctx);
             return;
         }
-        JsonNode body = mapper.readTree(req.getInputStream());
+        JsonNode body = mapper.readTree(rawBody);
         String clientId = body.path("client_id").asText("");
         if (clientId.isBlank() || clientId.length() > 512) {
-            writeJson(resp, 400, mapper.createObjectNode().put("error", "invalid_client_id"));
+            writeSignedJson(resp, 400, mapper.createObjectNode().put("error", "invalid_client_id"), ctx);
             return;
         }
         try {
@@ -255,7 +317,7 @@ public final class InternalApiServlet extends HttpServlet {
                     .put("credential_removed", false)
                     .put("commit_fence_confirmed", false)
                     .put("error", "revocation_fence_unavailable");
-            writeJson(resp, 503, failed);
+            writeSignedJson(resp, 503, failed, ctx);
             return;
         }
         boolean credentialRemoved = oauthStore.revokeClient(clientId);
@@ -278,22 +340,23 @@ public final class InternalApiServlet extends HttpServlet {
         result.put("unacknowledged_windows", backend.unacknowledged());
         ArrayNode failed = result.putArray("unacknowledged_window_ids");
         backend.failedWindowIds().forEach(failed::add);
-        writeJson(resp, backend.confirmed() ? 200 : 503, result);
+        writeSignedJson(resp, backend.confirmed() ? 200 : 503, result, ctx);
     }
 
-    private void terminateSession(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        JsonNode body = mapper.readTree(req.getInputStream());
+    private void terminateSession(byte[] rawBody, HttpServletResponse resp, AuthContext ctx)
+            throws IOException {
+        JsonNode body = mapper.readTree(rawBody);
         String sessionId = body.path("session_id").asText("");
         if (sessionId.isBlank() || sessionId.length() > 512) {
-            writeJson(resp, 400, mapper.createObjectNode().put("error", "invalid_session_id"));
+            writeSignedJson(resp, 400, mapper.createObjectNode().put("error", "invalid_session_id"), ctx);
             return;
         }
         boolean existed = registry.windowForSession(sessionId).isPresent();
         try {
             activeRequests.prepareSession(sessionId);
         } catch (RuntimeException unavailable) {
-            writeJson(resp, 503, mapper.createObjectNode()
-                    .put("error", "revocation_fence_unavailable"));
+            writeSignedJson(resp, 503, mapper.createObjectNode()
+                    .put("error", "revocation_fence_unavailable"), ctx);
             return;
         }
         registry.unpinSession(sessionId);
@@ -302,10 +365,10 @@ public final class InternalApiServlet extends HttpServlet {
         result.put("terminated", existed);
         result.put("terminated_in_flight_requests", inFlight);
         result.put("in_flight_termination", inFlight > 0);
-        writeJson(resp, existed || inFlight > 0 ? 200 : 404, result);
+        writeSignedJson(resp, existed || inFlight > 0 ? 200 : 404, result, ctx);
     }
 
-    private void shutdown(HttpServletResponse resp) throws IOException {
+    private void shutdown(HttpServletResponse resp, AuthContext ctx) throws IOException {
         boolean sealed;
         try {
             // The same durable compaction the idle exit runs, under the same registry monitor: this
@@ -315,16 +378,16 @@ public final class InternalApiServlet extends HttpServlet {
         } catch (RuntimeException notDurable) {
             // Nothing could be written down, so nothing may be forgotten: keep this broker running with
             // its obligations intact rather than acknowledge an exit that drops them.
-            writeJson(resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE, mapper.createObjectNode()
-                    .put("error", "revocation_fence_unavailable"));
+            writeSignedJson(resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE, mapper.createObjectNode()
+                    .put("error", "revocation_fence_unavailable"), ctx);
             return;
         }
         if (!sealed) {
-            writeJson(resp, HttpServletResponse.SC_CONFLICT, mapper.createObjectNode()
-                    .put("error", "broker_not_quiescent"));
+            writeSignedJson(resp, HttpServletResponse.SC_CONFLICT, mapper.createObjectNode()
+                    .put("error", "broker_not_quiescent"), ctx);
             return;
         }
-        writeJson(resp, 200, mapper.createObjectNode().put("ok", true));
+        writeSignedJson(resp, 200, mapper.createObjectNode().put("ok", true), ctx);
         // Flush the acknowledgement before the exit path tears the connector down.
         resp.flushBuffer();
         shutdown.run();
@@ -377,10 +440,18 @@ public final class InternalApiServlet extends HttpServlet {
                 && value.chars().allMatch(c -> c > 0x20 && c < 0x7F);
     }
 
-    private void writeJson(HttpServletResponse resp, int status, ObjectNode node) throws IOException {
+    private void writeSignedJson(HttpServletResponse resp, int status, ObjectNode node,
+            AuthContext ctx) throws IOException {
+        byte[] bytes = node.toString().getBytes(StandardCharsets.UTF_8);
+        String proof = BrokerInternalAuth.signResponse(
+                dirSecret, status, ctx.method, ctx.fullPath, ctx.timestamp, ctx.nonce, bytes);
         resp.setStatus(status);
         resp.setContentType("application/json");
         resp.setHeader("Cache-Control", "no-store");
-        resp.getWriter().write(node.toString());
+        resp.setHeader(BrokerInternalAuth.BROKER_PROOF_HEADER, proof);
+        resp.getOutputStream().write(bytes);
+    }
+
+    private record AuthContext(String method, String fullPath, String timestamp, String nonce) {
     }
 }

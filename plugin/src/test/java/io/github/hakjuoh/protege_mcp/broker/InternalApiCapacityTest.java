@@ -165,13 +165,24 @@ class InternalApiCapacityTest {
     }
 
     private HttpResponse<String> post(String path, String body) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+        String ts = String.valueOf(System.currentTimeMillis());
+        String nonce = BrokerInternalAuth.newNonce();
+        boolean encrypt = "/internal/register".equals(path) || "/internal/heartbeat".equals(path);
+        byte[] wireBody = encrypt
+                ? BrokerInternalAuth.encryptBody(DIR_SECRET, "POST", path, ts, nonce, body)
+                : body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String auth = BrokerInternalAuth.signRequest(DIR_SECRET, "POST", path, ts, nonce, wireBody);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(5))
-                .header(InternalApiServlet.SECRET_HEADER, DIR_SECRET)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+                .header(BrokerInternalAuth.TIMESTAMP_HEADER, ts)
+                .header(BrokerInternalAuth.NONCE_HEADER, nonce)
+                .header(BrokerInternalAuth.AUTH_HEADER, auth)
+                .header("Content-Type", "application/json");
+        if (encrypt) {
+            builder.header(BrokerInternalAuth.ENCRYPTION_HEADER, BrokerInternalAuth.ENCRYPTION_SCHEME);
+        }
+        return http.send(builder.POST(HttpRequest.BodyPublishers.ofByteArray(wireBody)).build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     private static String contentType(HttpResponse<String> response) {

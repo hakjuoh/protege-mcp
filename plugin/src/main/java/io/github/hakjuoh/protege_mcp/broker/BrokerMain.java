@@ -214,10 +214,14 @@ public final class BrokerMain {
         }
     }
 
-    /** True when {@code broker.json} names a process that answers the authenticated info probe. */
+    /** True when {@code broker.json} names a live process that answers the authenticated info probe. */
     static Optional<BrokerState> findLiveBroker(BrokerHome home, String dirSecret) {
         Optional<BrokerState> state = home.readState();
         if (state.isEmpty()) {
+            return Optional.empty();
+        }
+        long pid = state.get().pid;
+        if (pid > 0 && !ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)) {
             return Optional.empty();
         }
         return BrokerClient.probe(state.get(), dirSecret) ? state : Optional.empty();
