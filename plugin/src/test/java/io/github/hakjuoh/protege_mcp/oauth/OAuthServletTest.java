@@ -49,7 +49,7 @@ class OAuthServletTest {
     }
 
     private static OAuthServlet servlet(OAuthStore store) {
-        return new OAuthServlet(store, MAPPER, (clientId, grantId) -> { });
+        return new OAuthServlet(store, MAPPER, (clientId, grantId) -> { }, req -> true);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -64,6 +64,10 @@ class OAuthServletTest {
         byte[] body = new byte[0];
         boolean throwOnGetInputStream = false;
         String remoteAddr = "127.0.0.1";
+
+        FakeRequest() {
+            headers.put("host", "127.0.0.1:8123");
+        }
 
         FakeRequest path(String p) {
             this.pathInfo = p;
@@ -180,8 +184,8 @@ class OAuthServletTest {
         @Override public jakarta.servlet.RequestDispatcher getRequestDispatcher(String path) { throw new UnsupportedOperationException(); }
         @Override public int getRemotePort() { throw new UnsupportedOperationException(); }
         @Override public String getLocalName() { throw new UnsupportedOperationException(); }
-        @Override public String getLocalAddr() { throw new UnsupportedOperationException(); }
-        @Override public int getLocalPort() { throw new UnsupportedOperationException(); }
+        @Override public String getLocalAddr() { return "127.0.0.1"; }
+        @Override public int getLocalPort() { return 8123; }
         @Override public jakarta.servlet.ServletContext getServletContext() { throw new UnsupportedOperationException(); }
         @Override public jakarta.servlet.AsyncContext startAsync() { throw new UnsupportedOperationException(); }
         @Override public jakarta.servlet.AsyncContext startAsync(jakarta.servlet.ServletRequest servletRequest, jakarta.servlet.ServletResponse servletResponse) { throw new UnsupportedOperationException(); }
@@ -190,9 +194,9 @@ class OAuthServletTest {
         @Override public jakarta.servlet.AsyncContext getAsyncContext() { throw new UnsupportedOperationException(); }
         @Override public jakarta.servlet.DispatcherType getDispatcherType() { throw new UnsupportedOperationException(); }
         @Override public String getProtocol() { throw new UnsupportedOperationException(); }
-        @Override public String getScheme() { throw new UnsupportedOperationException(); }
-        @Override public String getServerName() { throw new UnsupportedOperationException(); }
-        @Override public int getServerPort() { throw new UnsupportedOperationException(); }
+        @Override public String getScheme() { return "http"; }
+        @Override public String getServerName() { return "127.0.0.1"; }
+        @Override public int getServerPort() { return 8123; }
         @Override public java.util.Map<String, String[]> getParameterMap() { throw new UnsupportedOperationException(); }
         @Override public java.util.Enumeration<String> getParameterNames() { throw new UnsupportedOperationException(); }
         @Override public String[] getParameterValues(String name) { throw new UnsupportedOperationException(); }
@@ -1847,9 +1851,11 @@ class OAuthServletTest {
         oauth.doGet(blankChallenge, blankResp);
         assertTrue(blankResp.redirect.contains("error=invalid_request"));
         assertEquals("no-store", blankResp.headers.get("Cache-Control"));
-        assertEquals("Google Antigravity", store.listClients().get(0).clientName);
+        assertTrue(store.listClients().isEmpty(),
+                "GET /authorize must not persist a stale client before human approval");
 
-        // Stale aliased client switching to a second valid redirect URI succeeds.
+        // Stale aliased client switching to a second valid redirect URI renders the allowlisted
+        // display name on GET, and materializes only on approved POST.
         FakeRequest switchUri = new FakeRequest().path("/authorize")
                 .param("client_id", "mcpc_stale-agy")
                 .param("redirect_uri", "http://127.0.0.1:43210/cb")
@@ -1859,6 +1865,24 @@ class OAuthServletTest {
         FakeResponse switchResp = new FakeResponse();
         oauth.doGet(switchUri, switchResp);
         assertEquals(200, switchResp.status);
+        assertTrue(store.listClients().isEmpty(),
+                "GET consent page must still not persist a stale client");
+
+        String marker = "name=\"csrf_token\" value=\"";
+        int start = switchResp.body().indexOf(marker) + marker.length();
+        String csrf = switchResp.body().substring(start, switchResp.body().indexOf('"', start));
+        FakeRequest postAllow = new FakeRequest().path("/authorize")
+                .param("client_id", "mcpc_stale-agy")
+                .param("redirect_uri", "http://127.0.0.1:43210/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-switch"))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", csrf)
+                .param("decision", "allow");
+        FakeResponse allowResp = new FakeResponse();
+        oauth.doPost(postAllow, allowResp);
+        assertTrue(allowResp.redirect != null && allowResp.redirect.contains("code="));
+        assertEquals(1, store.listClients().size());
     }
 
     @Test
@@ -1933,5 +1957,136 @@ class OAuthServletTest {
         oauth.doGet(readOnlyGet, readOnlyResp);
         assertFalse(readOnlyResp.body().contains("High-privilege access"));
         assertTrue(readOnlyResp.body().contains("ontology:read"));
+    }
+
+    @Test
+    void defaultServletFailsClosedWithoutConsentApproverAndExplicitDenialRejects() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = register(store, "http://127.0.0.1/cb");
+        OAuthServlet defaultServlet = new OAuthServlet(store, MAPPER, (c, g) -> { });
+        OAuthServlet denyingServlet = new OAuthServlet(store, MAPPER, (c, g) -> { }, req -> false);
+
+        for (OAuthServlet s : List.of(defaultServlet, denyingServlet)) {
+            FakeRequest getReq = new FakeRequest().path("/authorize")
+                    .param("client_id", client.clientId)
+                    .param("redirect_uri", "http://127.0.0.1/cb")
+                    .param("response_type", "code")
+                    .param("code_challenge", s256("v-deny"))
+                    .param("code_challenge_method", "S256");
+            FakeResponse getResp = new FakeResponse();
+            s.doGet(getReq, getResp);
+            String marker = "name=\"csrf_token\" value=\"";
+            int start = getResp.body().indexOf(marker) + marker.length();
+            String csrf = getResp.body().substring(start, getResp.body().indexOf('"', start));
+
+            FakeRequest postReq = new FakeRequest().path("/authorize")
+                    .param("client_id", client.clientId)
+                    .param("redirect_uri", "http://127.0.0.1/cb")
+                    .param("response_type", "code")
+                    .param("code_challenge", s256("v-deny"))
+                    .param("code_challenge_method", "S256")
+                    .param("csrf_token", csrf)
+                    .param("decision", "allow");
+            FakeResponse postResp = new FakeResponse();
+            s.doPost(postReq, postResp);
+            assertTrue(postResp.redirect != null && postResp.redirect.contains("error=access_denied"),
+                    "missing/denying ConsentApprover must fail closed with access_denied");
+        }
+    }
+
+    @Test
+    void rejectsDnsRebindingHostCrossOriginAndCrossSiteRequests() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = register(store, "http://127.0.0.1/cb");
+        OAuthServlet oauth = servlet(store);
+
+        FakeRequest dnsRebindGet = new FakeRequest().path("/authorize")
+                .header("Host", "evil.com:8123")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v"))
+                .param("code_challenge_method", "S256");
+        FakeResponse dnsRebindResp = new FakeResponse();
+        oauth.doGet(dnsRebindGet, dnsRebindResp);
+        assertEquals(403, dnsRebindResp.status);
+
+        FakeRequest crossOriginPost = new FakeRequest().path("/register")
+                .header("Origin", "https://evil.com")
+                .jsonBody("{\"redirect_uris\":[\"http://127.0.0.1/cb\"]}");
+        FakeResponse crossOriginResp = new FakeResponse();
+        oauth.doPost(crossOriginPost, crossOriginResp);
+        assertEquals(403, crossOriginResp.status);
+
+        FakeRequest crossSitePost = new FakeRequest().path("/register")
+                .header("Sec-Fetch-Site", "cross-site")
+                .jsonBody("{\"redirect_uris\":[\"http://127.0.0.1/cb\"]}");
+        FakeResponse crossSiteResp = new FakeResponse();
+        oauth.doPost(crossSitePost, crossSiteResp);
+        assertEquals(403, crossSiteResp.status);
+    }
+
+    @Test
+    void consentAndErrorPagesIncludeAntiFramingAndNoStoreHeaders() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = register(store, "http://127.0.0.1/cb");
+        OAuthServlet oauth = servlet(store);
+
+        FakeRequest getReq = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-csp"))
+                .param("code_challenge_method", "S256");
+        FakeResponse getResp = new FakeResponse();
+        oauth.doGet(getReq, getResp);
+        assertEquals(200, getResp.status);
+        assertTrue(getResp.headers.get("Content-Security-Policy").contains("frame-ancestors 'none'"));
+        assertEquals("DENY", getResp.headers.get("X-Frame-Options"));
+        assertEquals("no-referrer", getResp.headers.get("Referrer-Policy"));
+        assertEquals("no-store", getResp.headers.get("Cache-Control"));
+
+        FakeRequest badReq = new FakeRequest().path("/authorize")
+                .param("client_id", "unknown")
+                .param("redirect_uri", "https://evil.com/cb");
+        FakeResponse errResp = new FakeResponse();
+        oauth.doGet(badReq, errResp);
+        assertEquals(400, errResp.status);
+        assertTrue(errResp.headers.get("Content-Security-Policy").contains("frame-ancestors 'none'"));
+        assertEquals("DENY", errResp.headers.get("X-Frame-Options"));
+        assertEquals("no-referrer", errResp.headers.get("Referrer-Policy"));
+        assertEquals("no-store", errResp.headers.get("Cache-Control"));
+    }
+
+    @Test
+    void staleGetFloodDoesNotGrowStoreAndRegistrationRateLimitApplies() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthServlet oauth = new OAuthServlet(store, MAPPER, (c, g) -> { }, req -> true, 2);
+
+        for (int i = 0; i < 10; i++) {
+            FakeRequest staleGet = new FakeRequest().path("/authorize")
+                    .param("client_id", "mcpc_flood_" + i)
+                    .param("redirect_uri", "http://127.0.0.1/cb")
+                    .param("response_type", "code")
+                    .param("code_challenge", s256("v-" + i))
+                    .param("code_challenge_method", "S256");
+            FakeResponse resp = new FakeResponse();
+            oauth.doGet(staleGet, resp);
+            assertEquals(200, resp.status);
+        }
+        assertTrue(store.listClients().isEmpty(),
+                "repeated stale GET /authorize must not create or persist clients");
+
+        // DCR rate limit triggers 429 on 3rd request within window.
+        for (int i = 0; i < 2; i++) {
+            FakeResponse ok = new FakeResponse();
+            oauth.doPost(new FakeRequest().path("/register")
+                    .jsonBody("{\"redirect_uris\":[\"http://127.0.0.1/cb\"]}"), ok);
+            assertEquals(201, ok.status);
+        }
+        FakeResponse limited = new FakeResponse();
+        oauth.doPost(new FakeRequest().path("/register")
+                .jsonBody("{\"redirect_uris\":[\"http://127.0.0.1/cb\"]}"), limited);
+        assertEquals(429, limited.status);
     }
 }

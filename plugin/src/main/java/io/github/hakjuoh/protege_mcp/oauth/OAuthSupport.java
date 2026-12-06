@@ -32,13 +32,100 @@ final class OAuthSupport {
         }
     }
 
+    static boolean isValidLocalHost(HttpServletRequest req) {
+        String hostHeader = req.getHeader("Host");
+        if (hostHeader == null || hostHeader.isBlank()) {
+            return false;
+        }
+        String raw = hostHeader.trim();
+        final String host;
+        final String portStr;
+        if (raw.startsWith("[")) {
+            int close = raw.indexOf(']');
+            if (close < 0) {
+                return false;
+            }
+            host = raw.substring(0, close + 1);
+            String rest = raw.substring(close + 1);
+            if (rest.isEmpty()) {
+                portStr = null;
+            } else if (rest.startsWith(":")) {
+                portStr = rest.substring(1);
+            } else {
+                return false;
+            }
+        } else {
+            int colon = raw.lastIndexOf(':');
+            if (colon >= 0) {
+                host = raw.substring(0, colon);
+                portStr = raw.substring(colon + 1);
+            } else {
+                host = raw;
+                portStr = null;
+            }
+        }
+        if (host.isEmpty()) {
+            return false;
+        }
+        if (portStr != null) {
+            final int port;
+            try {
+                port = Integer.parseInt(portStr);
+            } catch (NumberFormatException e) {
+                return false;
+            }
+            int localPort = req.getLocalPort();
+            if (port < 1 || port > 65_535 || (localPort > 0 && port != localPort)) {
+                return false;
+            }
+        }
+        if ("localhost".equalsIgnoreCase(host)
+                || "127.0.0.1".equals(host)
+                || "[::1]".equals(host)
+                || "::1".equals(host)) {
+            return true;
+        }
+        String literal = host.startsWith("[") && host.endsWith("]")
+                ? host.substring(1, host.length() - 1) : host;
+        if (!looksLikeLiteralIp(literal)) {
+            return false;
+        }
+        try {
+            java.net.InetAddress addr = java.net.InetAddress.getByName(literal);
+            String localAddr = req.getLocalAddr();
+            if (localAddr != null && !localAddr.isBlank()
+                    && addr.equals(java.net.InetAddress.getByName(localAddr))) {
+                return true;
+            }
+            return addr.isLoopbackAddress() || java.net.NetworkInterface.getByInetAddress(addr) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean looksLikeLiteralIp(String host) {
+        if (host.indexOf(':') >= 0) {
+            return true; // IPv6 literal
+        }
+        String[] octets = host.split("\\.", -1);
+        if (octets.length != 4) {
+            return false;
+        }
+        for (String octet : octets) {
+            if (octet.isEmpty() || octet.length() > 3) {
+                return false;
+            }
+            for (int i = 0; i < octet.length(); i++) {
+                if (!Character.isDigit(octet.charAt(i))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /**
-     * Gate for every OAuth endpoint: 403 unless the request is local (returns whether the caller
-     * may proceed). The embedded flow's Allow decision is bound to nothing but reachability — no
-     * session or login ties it to the machine's user — so it is only safe while same-machine
-     * processes are the only ones who can drive it. With a non-loopback bind address the MCP
-     * endpoint may be remote-reachable, but authorization must not be; remote clients authenticate
-     * with the static bearer token instead.
+     * Gate for metadata discovery: 403 unless the request originated on this machine.
      */
     static boolean requireLocal(HttpServletRequest req, HttpServletResponse resp, ObjectMapper mapper)
             throws IOException {
@@ -49,6 +136,43 @@ final class OAuthSupport {
                 "OAuth endpoints accept same-machine connections only; remote clients "
                         + "authenticate with the static bearer token", mapper);
         return false;
+    }
+
+    /**
+     * Gate for every {@code /oauth/*} endpoint: 403 unless the request is local AND carries a valid
+     * local {@code Host} header (defending against DNS-rebinding attacks).
+     */
+    static boolean requireLocalOrigin(HttpServletRequest req, HttpServletResponse resp, ObjectMapper mapper)
+            throws IOException {
+        if (isLocalRequest(req) && isValidLocalHost(req)) {
+            return true;
+        }
+        writeError(resp, HttpServletResponse.SC_FORBIDDEN, "access_denied",
+                "OAuth endpoints accept same-machine connections with a local Host header only; "
+                        + "remote clients authenticate with the static bearer token", mapper);
+        return false;
+    }
+
+    /** Reject cross-site POSTs carrying {@code Sec-Fetch-Site: cross-site} or a mismatched {@code Origin}. */
+    static boolean requireSameOriginIfPresent(HttpServletRequest req, HttpServletResponse resp,
+            ObjectMapper mapper) throws IOException {
+        String fetchSite = req.getHeader("Sec-Fetch-Site");
+        if (fetchSite != null && "cross-site".equalsIgnoreCase(fetchSite.trim())) {
+            writeError(resp, HttpServletResponse.SC_FORBIDDEN, "access_denied",
+                    "Cross-site OAuth requests are forbidden", mapper);
+            return false;
+        }
+        String origin = req.getHeader("Origin");
+        if (origin != null && !origin.isBlank()) {
+            String expectedOrigin = baseUrl(req);
+            if ("null".equalsIgnoreCase(origin.trim())
+                    || !expectedOrigin.equalsIgnoreCase(origin.trim())) {
+                writeError(resp, HttpServletResponse.SC_FORBIDDEN, "access_denied",
+                        "Cross-origin OAuth requests are forbidden", mapper);
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The issuer/base origin the client actually used (e.g. {@code http://127.0.0.1:8123}). */

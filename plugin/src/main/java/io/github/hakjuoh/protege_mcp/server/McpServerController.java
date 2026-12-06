@@ -42,6 +42,7 @@ public final class McpServerController implements ManagedServer {
 
     private final OntologyAccess access;
     private final WriteConfirmer confirmer;
+    private final OAuthServlet.ConsentApprover consentApprover;
     private final String assistantWindowId = UUID.randomUUID().toString();
 
     private volatile boolean running;
@@ -74,8 +75,14 @@ public final class McpServerController implements ManagedServer {
      *     confirm-writes preference is on).
      */
     public McpServerController(OntologyAccess access, WriteConfirmer confirmer) {
+        this(access, confirmer, OAuthServlet.DENY_ALL);
+    }
+
+    public McpServerController(OntologyAccess access, WriteConfirmer confirmer,
+            OAuthServlet.ConsentApprover consentApprover) {
         this.access = access;
         this.confirmer = confirmer;
+        this.consentApprover = consentApprover == null ? OAuthServlet.DENY_ALL : consentApprover;
         // Ensure a bearer token exists from the moment the controller is visible in the view
         // (load() mints and persists one when the stored token is blank).
         McpConfig.load();
@@ -172,7 +179,7 @@ public final class McpServerController implements ManagedServer {
             if (asBrokerBackend) {
                 httpServer.addServlet(new BrokerControlServlet(this::getBrokerSecret,
                         context.executions(), context::revokeExternalClient,
-                        context::revokeExternalGrant),
+                        context::revokeExternalGrant, consentApprover),
                         BrokerControlServlet.PATH + "/*", false);
             } else {
                 httpServer.addServlet(new OAuthMetadataServlet(objectMapper), "/.well-known/*", false);
@@ -180,7 +187,7 @@ public final class McpServerController implements ManagedServer {
                         (clientId, grantId) -> {
                             context.executions().revokeGrant(clientId, grantId);
                             context.revokeExternalGrant(clientId, grantId);
-                        }), "/oauth/*", false);
+                        }, consentApprover), "/oauth/*", false);
             }
             // The configured port is process-exclusive: another Protege window or a second Protege
             // instance may already hold it. Chat and the tools need a server bound to THIS window's

@@ -9,6 +9,7 @@ import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.McpServerRegistry;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
+import io.github.hakjuoh.protege_mcp.ui.SwingOAuthConsentApprover;
 import io.github.hakjuoh.protege_mcp.ui.SwingWriteConfirmer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +35,8 @@ public class McpServerHook extends EditorKitHook {
         // Inject the Swing write-confirmation dialog from here (the composition root) so the tools and
         // server layers stay free of Swing/AWT.
         controller = new McpServerController(access,
-                new SwingWriteConfirmer(editorKit::getWorkspace));
+                new SwingWriteConfirmer(editorKit::getWorkspace),
+                new SwingOAuthConsentApprover(editorKit::getWorkspace));
         McpServerRegistry.register(editorKit, controller);
 
         if (McpConfig.load().isAutoStart()) {

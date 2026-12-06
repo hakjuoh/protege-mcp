@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -41,12 +42,19 @@ public class OAuthServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
 
+    public static final ConsentApprover DENY_ALL = request -> false;
+    private static final int DEFAULT_MAX_REGISTRATIONS_PER_MINUTE = 60;
+
     private final transient OAuthStore store;
     private final transient ObjectMapper mapper;
     private final transient GrantRevoker grantRevoker;
+    private final transient ConsentApprover consentApprover;
+    private final int maxRegistrationsPerMinute;
     private final transient SecureRandom random = new SecureRandom();
     private final transient ConcurrentMap<String, AuthorizationTransaction> pendingAuthorizations =
             new ConcurrentHashMap<>();
+    private final transient AtomicBoolean approvalInFlight = new AtomicBoolean(false);
+    private final transient java.util.Deque<Long> registrationTimestamps = new java.util.ArrayDeque<>();
 
     private static final long AUTHORIZATION_TRANSACTION_TTL_MS = 5 * 60 * 1000L;
     private static final int MAX_PENDING_AUTHORIZATIONS = 1024;
@@ -66,14 +74,26 @@ public class OAuthServlet extends HttpServlet {
     private static final int MAX_TOKEN_LENGTH = 512;
 
     public OAuthServlet(OAuthStore store, ObjectMapper mapper, GrantRevoker grantRevoker) {
+        this(store, mapper, grantRevoker, DENY_ALL);
+    }
+
+    public OAuthServlet(OAuthStore store, ObjectMapper mapper, GrantRevoker grantRevoker,
+            ConsentApprover consentApprover) {
+        this(store, mapper, grantRevoker, consentApprover, DEFAULT_MAX_REGISTRATIONS_PER_MINUTE);
+    }
+
+    OAuthServlet(OAuthStore store, ObjectMapper mapper, GrantRevoker grantRevoker,
+            ConsentApprover consentApprover, int maxRegistrationsPerMinute) {
         this.store = java.util.Objects.requireNonNull(store, "store");
         this.mapper = java.util.Objects.requireNonNull(mapper, "mapper");
         this.grantRevoker = java.util.Objects.requireNonNull(grantRevoker, "grantRevoker");
+        this.consentApprover = consentApprover == null ? DENY_ALL : consentApprover;
+        this.maxRegistrationsPerMinute = Math.max(1, maxRegistrationsPerMinute);
     }
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        if (!OAuthSupport.requireLocal(req, resp, mapper)) {
+        if (!OAuthSupport.requireLocalOrigin(req, resp, mapper)) {
             return;
         }
         if ("/authorize".equals(req.getPathInfo())) {
@@ -85,7 +105,8 @@ public class OAuthServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        if (!OAuthSupport.requireLocal(req, resp, mapper)) {
+        if (!OAuthSupport.requireLocalOrigin(req, resp, mapper)
+                || !OAuthSupport.requireSameOriginIfPresent(req, resp, mapper)) {
             return;
         }
         String path = req.getPathInfo();
@@ -160,7 +181,18 @@ public class OAuthServlet extends HttpServlet {
                     "client_name must be between 1 and 256 characters.", mapper);
             return;
         }
-        OAuthStore.Client client = store.registerClient(redirectUris, clientName);
+        if (!tryAcquireRegistrationSlot()) {
+            OAuthSupport.writeError(resp, 429, "too_many_requests",
+                    "Client registration rate limit exceeded; try again shortly.", mapper);
+            return;
+        }
+        final OAuthStore.Client client;
+        try {
+            client = store.registerClient(redirectUris, clientName);
+        } catch (OAuthStore.ClientCapacityExceededException full) {
+            OAuthSupport.writeError(resp, 429, "too_many_requests", full.getMessage(), mapper);
+            return;
+        }
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("client_id", client.clientId);
@@ -193,21 +225,26 @@ public class OAuthServlet extends HttpServlet {
         OAuthStore.Client direct = clientId == null ? null : store.client(clientId);
         OAuthStore.Client client = direct != null ? direct
                 : (clientId == null ? null : store.resolveClient(clientId));
-        if (validRedirectUri(redirectUri)
+        boolean pendingStaleReregistration = false;
+        String suggestedName = null;
+        String displayName = client == null ? null : client.clientName;
+        if (clientId != null && clientId.startsWith("mcpc_") && validRedirectUri(redirectUri)
                 && (client == null || (direct == null && !client.allowsRedirect(redirectUri)))) {
-            // A client holding a registration we no longer have re-registers silently here instead
-            // of dead-ending on an error page it cannot act on; consent is still required below.
-            String suggestedName = AllowlistedClientRedirects.get()
+            // Defer stale re-registration persistence until the user approves on POST Allow so
+            // unauthenticated GET floods cannot fill the OAuth store or preferences blob.
+            suggestedName = AllowlistedClientRedirects.get()
                     .clientNameFor(redirectUri, MAX_REDIRECT_URI_LENGTH);
-            client = store.reregisterStaleClient(clientId, redirectUri, suggestedName);
-        }
-        // Never redirect to an unverified URI - show an error page instead.
-        if (rejectClient(resp, client, redirectUri)) {
+            displayName = store.suggestStaleClientName(clientId, suggestedName);
+            pendingStaleReregistration = true;
+        } else if (rejectClient(resp, client, redirectUri)) {
+            // Never redirect to an unverified URI - show an error page instead.
             return;
         }
-        // The consent phase carries no token and no code yet; without this touch the inactivity
-        // sweep cannot tell a user reading the consent page from an abandoned registration.
-        store.noteClientActivity(client.clientId);
+        if (client != null) {
+            // The consent phase carries no token and no code yet; without this touch the inactivity
+            // sweep cannot tell a user reading the consent page from an abandoned registration.
+            store.noteClientActivity(client.clientId);
+        }
         if (!"code".equals(responseType)) {
             redirectError(resp, redirectUri, "unsupported_response_type", safeState(req));
             return;
@@ -237,9 +274,10 @@ public class OAuthServlet extends HttpServlet {
                 return;
             }
             csrfToken = randomToken();
-            pendingAuthorizations.put(csrfToken, AuthorizationTransaction.from(req, expiresAt));
+            pendingAuthorizations.put(csrfToken, AuthorizationTransaction.from(
+                    req, expiresAt, pendingStaleReregistration, suggestedName, displayName));
         }
-        consentPage(resp, req, client, csrfToken);
+        consentPage(resp, req, displayName, csrfToken);
     }
 
     private void handleAuthorizeDecision(HttpServletRequest req, HttpServletResponse resp)
@@ -262,11 +300,16 @@ public class OAuthServlet extends HttpServlet {
         String state = transaction.state;
 
         OAuthStore.Client client = clientId == null ? null : store.resolveClient(clientId);
-        if (rejectClient(resp, client, redirectUri)) {
+        if (!transaction.pendingStaleReregistration && rejectClient(resp, client, redirectUri)) {
             return;
         }
-        clientId = client.clientId; // the live registration, when the request carried a stale alias
-        store.noteClientActivity(clientId);
+        if (transaction.pendingStaleReregistration && !validRedirectUri(redirectUri)) {
+            errorPage(resp, "The redirect URI is not registered for this client.");
+            return;
+        }
+        if (client != null) {
+            store.noteClientActivity(client.clientId);
+        }
         String decision = req.getParameter("decision");
         boolean allowReadOnly = "allow_readonly".equals(decision);
         if (!"allow".equals(decision) && !allowReadOnly) {
@@ -274,6 +317,51 @@ public class OAuthServlet extends HttpServlet {
             return;
         }
         String effectiveScope = allowReadOnly ? "read" : transaction.scope;
+        Set<String> grantedCapabilities = AuthenticatedPrincipal.capabilitiesForScope(effectiveScope);
+        String clientDisplayName = client != null ? client.clientName
+                : (transaction.displayName != null ? transaction.displayName : OAuthStore.DEFAULT_CLIENT_NAME);
+        if (!approvalInFlight.compareAndSet(false, true)) {
+            errorPage(resp, 429, "Another OAuth authorization prompt is already awaiting confirmation in Protégé.");
+            return;
+        }
+        final boolean humanApproved;
+        try {
+            boolean approved = false;
+            try {
+                approved = consentApprover.approve(new ConsentRequest(
+                        client == null ? clientId : client.clientId,
+                        clientDisplayName,
+                        redirectUri,
+                        effectiveScope,
+                        grantedCapabilities));
+            } catch (RuntimeException ignored) {
+                approved = false;
+            }
+            humanApproved = approved;
+        } finally {
+            approvalInFlight.set(false);
+        }
+        if (!humanApproved) {
+            redirectError(resp, redirectUri, "access_denied", state);
+            return;
+        }
+        if (transaction.pendingStaleReregistration) {
+            if (!tryAcquireRegistrationSlot()) {
+                errorPage(resp, 429, "Client registration rate limit exceeded; try again shortly.");
+                return;
+            }
+            try {
+                client = store.reregisterStaleClient(clientId, redirectUri, transaction.suggestedName);
+            } catch (OAuthStore.ClientCapacityExceededException full) {
+                errorPage(resp, 429, full.getMessage());
+                return;
+            }
+            if (rejectClient(resp, client, redirectUri)) {
+                return;
+            }
+        }
+        clientId = client.clientId; // the live registration, when the request carried a stale alias
+        store.noteClientActivity(clientId);
         String code = store.newAuthCode(clientId, redirectUri, transaction.codeChallenge,
                 effectiveScope, transaction.resource);
         StringBuilder url = new StringBuilder(redirectUri);
@@ -411,9 +499,18 @@ public class OAuthServlet extends HttpServlet {
         void revoke(String clientId, String grantId);
     }
 
+    public record ConsentRequest(String clientId, String clientName, String redirectUri,
+            String scope, Set<String> capabilities) {
+    }
+
+    @FunctionalInterface
+    public interface ConsentApprover {
+        boolean approve(ConsentRequest request);
+    }
+
     // ------------------------------------------------------------------ HTML + helpers
 
-    private void consentPage(HttpServletResponse resp, HttpServletRequest req, OAuthStore.Client client,
+    private void consentPage(HttpServletResponse resp, HttpServletRequest req, String clientName,
             String csrfToken)
             throws IOException {
         Set<String> requested = AuthenticatedPrincipal.capabilitiesForScope(
@@ -488,7 +585,7 @@ public class OAuthServlet extends HttpServlet {
                 + ".readonly{background:#dbeafe;color:#1e3a8a}"
                 + ".deny{background:#e5e5ea;color:#111}</style></head><body><div class=\"card\">"
                 + "<h1>Authorize access to Protege</h1>"
-                + "<p><span class=\"who\">" + OAuthSupport.htmlEscape(client.clientName) + "</span> wants to "
+                + "<p><span class=\"who\">" + OAuthSupport.htmlEscape(clientName) + "</span> wants to "
                 + (canChange ? "read or change" : "read")
                 + " the ontology through the MCP server on this machine.</p>"
                 + "<p>Requested scope: <code>" + OAuthSupport.htmlEscape(displayScope) + "</code></p>"
@@ -503,8 +600,11 @@ public class OAuthServlet extends HttpServlet {
         resp.setStatus(HttpServletResponse.SC_OK);
         resp.setContentType("text/html;charset=utf-8");
         resp.setHeader("Cache-Control", "no-store");
-        resp.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "
-                + redirectSource(req.getParameter("redirect_uri")));
+        resp.setHeader("X-Frame-Options", "DENY");
+        resp.setHeader("Referrer-Policy", "no-referrer");
+        resp.setHeader("Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' "
+                        + redirectSource(req.getParameter("redirect_uri")));
         resp.getWriter().write(html);
     }
 
@@ -606,16 +706,32 @@ public class OAuthServlet extends HttpServlet {
         }
     }
 
+    private boolean tryAcquireRegistrationSlot() {
+        long now = System.currentTimeMillis();
+        synchronized (registrationTimestamps) {
+            while (!registrationTimestamps.isEmpty()
+                    && now - registrationTimestamps.peekFirst() > 60_000L) {
+                registrationTimestamps.pollFirst();
+            }
+            if (registrationTimestamps.size() >= maxRegistrationsPerMinute) {
+                return false;
+            }
+            registrationTimestamps.addLast(now);
+            return true;
+        }
+    }
+
     private record AuthorizationTransaction(String clientId, String redirectUri, String responseType,
             String codeChallenge, String codeChallengeMethod, String state, String scope, String resource,
-            long expiresAt) {
+            long expiresAt, boolean pendingStaleReregistration, String suggestedName, String displayName) {
 
-        static AuthorizationTransaction from(HttpServletRequest req, long expiresAt) {
+        static AuthorizationTransaction from(HttpServletRequest req, long expiresAt,
+                boolean pendingStaleReregistration, String suggestedName, String displayName) {
             return new AuthorizationTransaction(req.getParameter("client_id"),
                     req.getParameter("redirect_uri"), req.getParameter("response_type"),
                     req.getParameter("code_challenge"), req.getParameter("code_challenge_method"),
                     req.getParameter("state"), req.getParameter("scope"), req.getParameter("resource"),
-                    expiresAt);
+                    expiresAt, pendingStaleReregistration, suggestedName, displayName);
         }
 
         boolean matches(HttpServletRequest req) {
@@ -644,8 +760,17 @@ public class OAuthServlet extends HttpServlet {
     }
 
     private void errorPage(HttpServletResponse resp, String message) throws IOException {
-        resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        errorPage(resp, HttpServletResponse.SC_BAD_REQUEST, message);
+    }
+
+    private void errorPage(HttpServletResponse resp, int status, String message) throws IOException {
+        resp.setStatus(status);
         resp.setContentType("text/html;charset=utf-8");
+        resp.setHeader("Cache-Control", "no-store");
+        resp.setHeader("X-Frame-Options", "DENY");
+        resp.setHeader("Referrer-Policy", "no-referrer");
+        resp.setHeader("Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
         resp.getWriter().write("<!doctype html><html><body style=\"font-family:sans-serif;padding:40px\">"
                 + "<h2>Authorization error</h2><p>" + OAuthSupport.htmlEscape(message) + "</p></body></html>");
     }
