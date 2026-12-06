@@ -77,6 +77,38 @@ Deterministically compile a ROBOT or OTTR template file into normalized change o
 
 ---
 
+## ROBOT 1.9 profile reference
+
+### Header and file format
+
+- **Encoding**: Strictly valid UTF-8 (`CodingErrorAction.REPORT`). A single leading UTF-8 BOM (`\uFEFF`) is stripped after computing `template_digest` over the raw bytes.
+- **Dialect**: `.tsv`/`.tab` files are parsed as tab-delimited; `.csv` files are parsed as comma-delimited; other extensions auto-detect from the first line.
+- **Two-row header**: Row 1 contains human-readable column names; Row 2 contains ROBOT directives. Comment lines starting with `#` (such as `# prefix ex: <http://example.org/>`) may appear before or between rows without shifting logical headers.
+- **Value expansion & splitting**: `%` in a directive expression (e.g., `SC %`, `LABEL Prefix: %`, `P ex:partOf some %`) is replaced with each cell value. Add `SPLIT=<delim>` (escaping pipe as `\|` or tab as `\t`, e.g. `SPLIT=\|`) to split multi-valued cells.
+
+### Supported directives
+
+| Directive | Target kind | Meaning |
+| --- | --- | --- |
+| `ID` | Any | Entity identifier (required column; rows with blank ID and non-`IGNORE` data emit `missing_id_value`) |
+| `TYPE` | Any | Entity kind (`class`, `individual`, `object_property`, `data_property`, `annotation_property`, `datatype`, or a class IRI) |
+| `CLASS_TYPE` | Class | Axiom aggregation mode (`subclass`, `equivalent`, or `disjoint`) |
+| `LABEL[@lang]` | Any | `rdfs:label` annotation assertion (optional `@lang` tag) |
+| `A <prop>[@lang\|^^dt]`, `AT <prop>^^<dt>`, `AL <prop>@<lang>`, `AI <prop>` | Any | Annotation assertion (literal, typed, language-tagged, or IRI value) |
+| `SC [expr]`, `C [expr]`, `EC [expr]`, `DC [expr]` | Class | `SubClassOf`, class expression, `EquivalentClasses`, `DisjointClasses` |
+| `P <prop> [some\|only\|min N\|max N\|exactly N\|value\|Self]` | Class / Individual | Object property restriction on classes or object property assertion on individuals |
+| `PD <prop>[^^dt]` | Class / Individual | Data property restriction (`value`) on classes or data property assertion on individuals |
+| `SP [expr]`, `EP [expr]`, `DP [expr]` | Property | `SubPropertyOf`, `EquivalentProperties`, `DisjointProperties` |
+| `I <prop>`, `TI [expr]`, `T [expr]` | Individual | Property assertion (literal or IRI) and class assertion (`rdf:type`) |
+| `IGNORE` | Any | Ignored column |
+
+### Prefix precedence and diagnostics
+
+- **Prefix precedence** (lowest to highest): built-in standard prefixes (`rdf`, `rdfs`, `owl`, `xsd`, `skos`, `obo`, `oboInOwl`, `dc`, `dcterms`) < active ontology prefixes < project policy `prefixes` < inline `# prefix` / `@prefix` declarations.
+- **Common error codes**: `invalid_encoding`, `missing_id_column`, `missing_id_value`, `unresolved_prefix`, `unresolved_datatype`, `invalid_language_syntax`, `invalid_literal_syntax`, `conflicting_entity_type`, `incompatible_directive`, `unsupported_directive`, `unsupported_property_expression`, `unsupported_individual_restriction`.
+
+---
+
 ## `preview_ontology_template`
 
 Compile and preflight a tabular template through isolated reasoner and validation gates, caching a reviewable change set.
