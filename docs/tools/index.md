@@ -12,7 +12,7 @@ All **109 tools** the MCP server exposes, grouped by task. Each category page do
 its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version 0.8.2 adds deterministic ROBOT (1.9) and OTTR (1.0) template compilation and change-set preview tools. The server
+Version 0.8.2 adds deterministic ROBOT (1.9) and OTTR (1.0) template compilation and change-set preview tools alongside interactive `ask_user_choice` prompts for the Ontology Assistant. The server
 uses the latest Java MCP SDK and MCP 2025-11-25 tool contract: standard boolean annotations classify
 read-only, destructive, idempotent, and open-world behavior, while each tool and input-property
 description carries its exact workflow, argument mapping, and recovery guidance.
@@ -30,6 +30,7 @@ description carries its exact workflow, argument mapping, and recovery guidance.
 | Task | New tools | What they add |
 | --- | --- | --- |
 | Ontology templates | [`inspect_ontology_template`](templates.html#inspect_ontology_template), [`compile_ontology_template`](templates.html#compile_ontology_template), [`preview_ontology_template`](templates.html#preview_ontology_template) | Deterministic ROBOT and OTTR template inspection, offline compilation to normalized change operations, and change-set preview with isolated preflight gating. |
+| Interactive assistant | [`ask_user_choice`](context-validation.html#ask_user_choice) | Present a structured multi-option question to the user in an active Ontology Assistant session and return the selected option or cancellation. |
 
 ---
 
@@ -141,7 +142,7 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 
 ### [Context & validation](context-validation.html)
 `get_ontology_context` · `get_entity_context` · `get_model_revision` · `validate_ontology` ·
-`validate_governance` · `diff_ontologies` · `semantic_diff` · `analyze_change_impact`
+`validate_governance` · `diff_ontologies` · `semantic_diff` · `analyze_change_impact` · `ask_user_choice`
 
 ### [Safe authoring & QC](quality.html)
 `get_project_policy` · `validate_project_policy` · `run_project_qc` · `write_project_policy_template` · `write_project_policy` ·

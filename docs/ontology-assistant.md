@@ -71,11 +71,11 @@ The collapsible **Project Explorer** separates physical project files from logic
 title and icon-only Policy/Create/Sync/Close actions share the same top row as **New chat**, so the
 filesystem tree and transcript begin at the same vertical position even when the explorer is narrow. Its
 project tree shows every descendant of the directory containing `.protege-mcp` (except narrow OS noise
-such as `.DS_Store`), including catalogs, metadata, and alternate serializations. Dot-prefixed
+such as `.DS_Store` and ignored VCS/build directories), including catalogs, metadata, and alternate serializations. Dot-prefixed
 directories sort first, then ordinary directories, then files; each group is case-insensitive
 alphabetical. Scans are capped at 20,000 entries; a visible notice replaces silently incomplete output
 when that defensive limit is reached. Recursive live watching is capped at 10,000 directories and shows
-a separate degraded-state notice if exceeded. Symlinks remain visible but are non-actionable and never
+a separate degraded-state notice if exceeded. Filesystem scanning, watching, and workspace ontology loading run off Swing's Event Dispatch Thread (EDT) so large projects keep the UI responsive. Symlinks remain visible but are non-actionable and never
 reclassify an outside document as a project ontology. Logical project bindings remain in Policy v3 but
 are not duplicated as a separate tree section. **External Ontologies** is split into **File** for saved
 local documents (shown by filename with extension) and **Memory** for loaded ontologies without a local
@@ -93,7 +93,10 @@ Closing the explorer returns a **Project Explorer** button to the top bar.
 Policy status and synchronization live at the top of the explorer. Policy validation is project-scoped:
 switching the active ontology to another project member or external import does not invalidate the
 policy merely because its IRI differs from the legacy v1/v2 `root_ontology` interoperability entry
-point. Long policy diagnostics open in a bounded, resizable, wrapping, scrollable window.
+point. Clicking the Policy status badge or double-clicking `.protege-mcp/project.yaml` in the explorer
+opens the in-Protégé **Project Policy Editor** dialog, which provides **Settings** and **YAML Source**
+tabs, **Create Starter (General)** and **Create Starter (OBO)** scaffolding, **Validate**,
+**Sync Preferences…**, **Reload**, and atomic **Save** — with all disk I/O and validation running off the EDT.
 
 The explorer validates both the portable policy and its owner-local terminology bindings. An active
 `external_terms` provider whose alias, profile, or credential no longer exists under **Settings ▸ MCP ▸
@@ -150,9 +153,11 @@ would invalidate a project-scoped credential.
    edit:
    - *"What classes are in this ontology?"*
    - *"Create a class FooBar under Thing with label 'Foo Bar'."*
-4. Watch the reply **stream** in. Replies render as **Markdown** while they stream (added in `0.5.0`) —
-   headings, bold/italic, lists, quotes, inline code and code blocks, tables, and links (`http(s)` links
-   are clickable). **Stop** cancels mid-turn. **Edit ▸ Undo** reverts any edit it made.
+4. Watch the reply **stream** in. Replies render incrementally as **Markdown** while they stream (added
+   in `0.5.0`, incremental streaming in `0.8.2`) — headings, bold/italic, lists, quotes, inline code and
+   code blocks, rich Swing **tables** (`0.8.2`), and links (`http(s)` links are clickable). Colors derive
+   from a theme-aware light/dark palette matching Protégé's active Look & Feel, and streaming updates
+   preserve your caret selection and scrolled-up viewport. **Stop** cancels mid-turn. **Edit ▸ Undo** reverts any edit it made.
    Styled rendering is lossy to plain select-and-copy, so each reply keeps its **original Markdown**
    (also `0.5.0`): a small **copy button** under the turn's closing reply puts that markup on the
    clipboard, and a **right-click menu** on the transcript offers **Copy** (the selection, as displayed)
@@ -184,6 +189,24 @@ would invalidate a project-scoped credential.
 state is currently kept in memory; closing the view or restarting Protégé starts with an empty
 transcript rather than silently resuming hidden CLI history. Cross-provider handoff is bounded and
 keeps the newest missing turns if an unusually large exchange must be compacted.
+
+### Interactive approvals, scoped grants, and choices
+
+An inline, non-modal docked prompt bar above the chat composer handles interactive prompts during an
+Ontology Assistant turn (added in `0.8.2`), queuing multiple requests when needed and cancelling pending
+prompts on **Stop**, **New chat**, or view close:
+
+- **Confirm Ontology Write** — when **Confirm each edit** is active, write operations present an inline
+  confirmation card with **Allow once**, **Allow for this turn**, and **Deny** (failing closed after a
+  120-second timeout).
+- **Approve Scoped Capability** — when an Assistant turn requests an out-of-scope network host or
+  external path, it may ask for an ephemeral, target-scoped grant strictly limited to `network:access`
+  (exact lowercased host) or `filesystem:external` (exact canonical path); administrative capabilities
+  (`server:admin`, `local:admin`) can never be escalated. Choose **Allow once**, **Allow for this
+  session** (30-minute TTL), or **Deny**. Whenever temporary session grants are active, a **Revoke
+  temporary grants** button appears above the composer (grants are also cleared on **New chat** or view close).
+- **Assistant Question (`ask_user_choice`)** — the assistant can present 2–10 clickable options (with
+  optional descriptions and a bold default highlight), an optional custom free-text input, and **Cancel**.
 
 ### Attachments and long pastes
 

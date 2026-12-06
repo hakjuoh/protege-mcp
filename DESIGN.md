@@ -12,7 +12,7 @@ in-Protégé Ontology Assistant and a headless CLI for reproducible project vali
 
 The design has three execution surfaces:
 
-- The **live plugin** serves 108 MCP tools and 11 prompts over authenticated Streamable HTTP. Reads and writes
+- The **live plugin** serves 109 MCP tools and 11 prompts over authenticated Streamable HTTP. Reads and writes
   operate on the active `OWLModelManager`; ontology changes are visible immediately and join Protégé's Undo
   stack, except for the explicit document-format prefix-map operations described in section 7.3.
 - The **Ontology Assistant** drives an installed `claude`, `codex`, `agy`, or `opencode` CLI back through the live plugin's MCP
@@ -311,7 +311,7 @@ one identity as interchangeable with another.
 
 ## 9. Tool and prompt surface
 
-The plugin catalog contains **108 tools and 11 prompts**. The authoritative metadata is the validated resource:
+The plugin catalog contains **109 tools and 11 prompts**. The authoritative metadata is the validated resource:
 
 `plugin/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
 
@@ -337,8 +337,17 @@ The Assistant uses the `ChatProvider` SPI with four current implementations:
 
 Provider event parsers tolerate unknown JSONL event types and translate text, reasoning, tool activity,
 errors, and usage into a common stream. A worker pumps subprocess output into a thread-safe queue; a Swing
-timer batches transcript updates on the EDT. Stop and view disposal terminate the process with bounded
+timer batches transcript updates on the EDT. Assistant Markdown streams incrementally, renders Markdown
+tables as rich Swing table components, and derives colors from a theme-aware light/dark palette (`ChatPalette`).
+Stop and view disposal terminate the process with bounded
 cleanup, and a turn is finalized only after queued output is drained.
+
+An inline, non-modal docked `AssistantPromptBar` above the chat composer handles interactive write
+confirmations, ephemeral target-scoped capability escalations via `AssistantGrantStore` (strictly
+restricted to `network:access` by exact lowercased host and `filesystem:external` by exact canonical
+path), and structured multi-option user questions via `ask_user_choice`. The Project Explorer also
+provides an off-EDT in-Protégé `ProjectPolicyEditorPanel` (Settings and YAML Source tabs, General/OBO
+starters, live validation, and Preferences synchronization).
 
 Each turn uses a bounded, short-lived principal tied to its window. Read-only Assistant mode receives only
 ontology-read capability; write-enabled mode receives the bounded ontology/project capabilities required by
