@@ -98,10 +98,28 @@ final class ProjectExplorerPanel extends JPanel {
     }
 
     void showSnapshot(ProjectWorkspaceSnapshot snapshot) {
+        showSnapshot(snapshot, null);
+    }
+
+    void showSnapshot(ProjectWorkspaceSnapshot snapshot, DefaultMutableTreeNode prebuiltRoot) {
+        if (initialized && java.util.Objects.equals(this.snapshot, snapshot)) {
+            this.snapshot = snapshot;
+            return;
+        }
         this.snapshot = snapshot;
         renderer.setActiveOntology(snapshot.activeOntology());
         Set<String> expanded = initialized ? expandedNodeIds() : Set.of();
         String selected = selectedNodeId();
+        DefaultMutableTreeNode hiddenRoot = prebuiltRoot != null
+                ? prebuiltRoot : buildTreeRoot(snapshot);
+
+        tree.setModel(new DefaultTreeModel(hiddenRoot));
+        if (initialized) restoreExpandedAndSelection(hiddenRoot, expanded, selected);
+        else expandTopLevel(hiddenRoot);
+        initialized = true;
+    }
+
+    static DefaultMutableTreeNode buildTreeRoot(ProjectWorkspaceSnapshot snapshot) {
         DefaultMutableTreeNode hiddenRoot = node("root", "root", NodeType.ROOT, null);
 
         DefaultMutableTreeNode files = node("files", snapshot.projectName(), NodeType.PROJECT, null);
@@ -133,12 +151,7 @@ final class ProjectExplorerPanel extends JPanel {
         external.add(memory);
         if (unavailable.getChildCount() > 0) external.add(unavailable);
         hiddenRoot.add(external);
-
-        tree.setModel(new DefaultTreeModel(hiddenRoot));
-        if (initialized) restoreExpanded(expanded);
-        else expandTopLevel(hiddenRoot);
-        initialized = true;
-        restoreSelection(selected);
+        return hiddenRoot;
     }
 
     private void expandTopLevel(DefaultMutableTreeNode hiddenRoot) {
@@ -147,14 +160,14 @@ final class ProjectExplorerPanel extends JPanel {
         }
     }
 
-    private DefaultMutableTreeNode fileNode(ProjectWorkspaceSnapshot.ProjectFile entry) {
+    private static DefaultMutableTreeNode fileNode(ProjectWorkspaceSnapshot.ProjectFile entry) {
         DefaultMutableTreeNode node = node("file:" + entry.path(), entry.name(),
                 entry.directory() ? NodeType.DIRECTORY : NodeType.FILE, entry);
         entry.children().forEach(child -> node.add(fileNode(child)));
         return node;
     }
 
-    private DefaultMutableTreeNode ontologyNode(ProjectWorkspaceSnapshot.OntologyEntry entry,
+    private static DefaultMutableTreeNode ontologyNode(ProjectWorkspaceSnapshot.OntologyEntry entry,
             boolean localExternal) {
         String suffix = switch (entry.location()) {
             case UNRESOLVED -> " · import not resolved";
@@ -275,32 +288,31 @@ final class ProjectExplorerPanel extends JPanel {
         return node == null ? null : node.id();
     }
 
-    private void restoreExpanded(Set<String> ids) {
-        walkPaths(path -> {
-            ExplorerNode node = value(path);
-            if (node != null && ids.contains(node.id())) tree.expandPath(path);
-        });
+    private void restoreExpandedAndSelection(DefaultMutableTreeNode hiddenRoot,
+            Set<String> expandedIds, String selectedId) {
+        walkRestore(new TreePath(hiddenRoot), expandedIds, selectedId);
     }
 
-    private void restoreSelection(String id) {
-        if (id == null) return;
-        walkPaths(path -> {
-            ExplorerNode node = value(path);
-            if (node != null && id.equals(node.id())) tree.setSelectionPath(path);
-        });
-    }
-
-    private void walkPaths(java.util.function.Consumer<TreePath> consumer) {
-        Object root = tree.getModel().getRoot();
-        walk(new TreePath(root), consumer);
-    }
-
-    private void walk(TreePath path, java.util.function.Consumer<TreePath> consumer) {
-        consumer.accept(path);
-        Object node = path.getLastPathComponent();
-        int count = tree.getModel().getChildCount(node);
+    private void walkRestore(TreePath path, Set<String> expandedIds, String selectedId) {
+        Object nodeObj = path.getLastPathComponent();
+        ExplorerNode value = value(path);
+        boolean isRoot = value != null && value.type() == NodeType.ROOT;
+        boolean expanded = isRoot || (value != null && expandedIds.contains(value.id()));
+        if (!isRoot && value != null) {
+            if (expanded) {
+                tree.expandPath(path);
+            }
+            if (selectedId != null && selectedId.equals(value.id())) {
+                tree.setSelectionPath(path);
+            }
+        }
+        if (!expanded) {
+            return;
+        }
+        int count = tree.getModel().getChildCount(nodeObj);
         for (int i = 0; i < count; i++) {
-            walk(path.pathByAddingChild(tree.getModel().getChild(node, i)), consumer);
+            walkRestore(path.pathByAddingChild(tree.getModel().getChild(nodeObj, i)),
+                    expandedIds, selectedId);
         }
     }
 
