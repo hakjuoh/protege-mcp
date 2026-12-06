@@ -261,4 +261,59 @@ class RobotTemplateParserTest {
         assertTrue(emptyBom.hasErrors());
         assertTrue(emptyBom.diagnostics().stream().anyMatch(d -> "empty_template".equals(d.code())));
     }
+
+    @Test
+    void doesNotRetainRawContentAndCapsCellsSplitValuesAndDiagnostics() {
+        String simple = "ID\tLabel\nID\tLABEL\nex:T1\tTerm\n";
+        TemplateDocument simpleDoc = RobotTemplateParser.parse(simple, "templates/simple.tsv");
+        assertEquals("", simpleDoc.rawContent());
+
+        // Exceed MAX_TOTAL_CELLS (250_000): 500 cols x 505 rows = 252_500 cells
+        StringBuilder cellBomb = new StringBuilder();
+        for (int c = 0; c < 500; c++) {
+            if (c > 0) cellBomb.append('\t');
+            cellBomb.append(c == 0 ? "ID" : "C" + c);
+        }
+        cellBomb.append('\n');
+        for (int c = 0; c < 500; c++) {
+            if (c > 0) cellBomb.append('\t');
+            cellBomb.append(c == 0 ? "ID" : "IGNORE");
+        }
+        cellBomb.append('\n');
+        for (int r = 0; r < 505; r++) {
+            for (int c = 0; c < 500; c++) {
+                if (c > 0) cellBomb.append('\t');
+                cellBomb.append(c == 0 ? "ex:R" + r : "v");
+            }
+            cellBomb.append('\n');
+        }
+        TemplateDocument cellDoc = RobotTemplateParser.parse(cellBomb.toString(), "templates/cells.tsv");
+        assertTrue(cellDoc.hasErrors());
+        assertTrue(cellDoc.diagnostics().stream().anyMatch(d -> "cell_limit_exceeded".equals(d.code())));
+
+        // Exceed MAX_TOTAL_SPLIT_VALUES (250_000): 300 rows x 900 split values = 270_000
+        StringBuilder splitBomb = new StringBuilder("ID\tParents\nID\tSC % SPLIT=|\n");
+        StringBuilder splitCell = new StringBuilder();
+        for (int i = 0; i < 900; i++) {
+            if (i > 0) splitCell.append('|');
+            splitCell.append("ex:P").append(i);
+        }
+        String splitStr = splitCell.toString();
+        for (int r = 0; r < 300; r++) {
+            splitBomb.append("ex:C").append(r).append('\t').append(splitStr).append('\n');
+        }
+        TemplateDocument splitDoc = RobotTemplateParser.parse(splitBomb.toString(), "templates/splits.tsv");
+        assertTrue(splitDoc.hasErrors());
+        assertTrue(splitDoc.diagnostics().stream().anyMatch(d -> "split_value_limit_exceeded".equals(d.code())));
+
+        // Cap diagnostics at MAX_DIAGNOSTICS (1_000)
+        StringBuilder diagBomb = new StringBuilder();
+        for (int r = 0; r < 1_200; r++) {
+            diagBomb.append("# prefix bad").append(r).append(" not-an-iri\n");
+        }
+        diagBomb.append("ID\tLabel\nID\tLABEL\nex:C1\tlbl\n");
+        TemplateDocument diagDoc = RobotTemplateParser.parse(diagBomb.toString(), "templates/diags.tsv");
+        assertTrue(diagDoc.hasErrors());
+        assertEquals(TemplateLimits.MAX_DIAGNOSTICS, diagDoc.diagnostics().size());
+    }
 }

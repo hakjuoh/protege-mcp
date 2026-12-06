@@ -56,6 +56,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
 import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
+import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
 import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
 import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 
@@ -782,7 +783,7 @@ public final class Main {
 
     // ===================================================================== template
 
-    private static final long MAX_TEMPLATE_BYTES = 64L * 1024 * 1024;
+    private static final long MAX_TEMPLATE_BYTES = TemplateLimits.MAX_SOURCE_BYTES;
 
     private static Path templateSourcePath(String configured, String projectArg) throws IOException {
         if (projectArg == null || projectArg.isBlank()) {

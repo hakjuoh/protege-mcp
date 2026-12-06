@@ -50,6 +50,25 @@ public final class SecureProjectFileReader {
         }
     }
 
+    /**
+     * Streams and computes the SHA-256 identity of a confined regular project file without
+     * buffering its bytes in memory or creating a snapshot file.
+     */
+    public static String digest(Path projectRoot, Path target, long maximumBytes)
+            throws IOException {
+        try (SecureTargetAnchor anchor = SecureTargetAnchor.open(projectRoot, target)) {
+            Path name = anchor.targetName();
+            if (!anchor.exists(name)) {
+                throw new IOException("project file does not exist");
+            }
+            try {
+                return anchor.identity(name, maximumBytes).sha256();
+            } catch (SecureTargetAnchor.SizeLimitExceededException exceeded) {
+                throw new IOException("project file exceeds its byte bound", exceeded);
+            }
+        }
+    }
+
     public record Captured(byte[] bytes, String sha256, long size) {
         public Captured {
             bytes = bytes == null ? null : bytes.clone();

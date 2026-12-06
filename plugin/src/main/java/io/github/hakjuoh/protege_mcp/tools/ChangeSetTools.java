@@ -326,8 +326,11 @@ public final class ChangeSetTools {
         try {
             DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
                     source.configuredPolicyPath);
-            Map<String, Object> templateSourceConflict = ctx.access().compute(mm ->
-                    TemplateTools.verifySourceDigest(mm, source, rules.policy()));
+            Map<String, Object> templateSourceConflict =
+                    rules.policy() != null && rules.policy().projectRoot() != null
+                            ? TemplateTools.verifySourceDigest(null, source, rules.policy())
+                            : ctx.access().compute(mm ->
+                                    TemplateTools.verifySourceDigest(mm, source, rules.policy()));
             if (templateSourceConflict != null) {
                 Map<String, Object> refused = new LinkedHashMap<>();
                 refused.put("change_set_id", id);

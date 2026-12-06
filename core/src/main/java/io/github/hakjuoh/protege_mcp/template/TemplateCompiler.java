@@ -71,7 +71,10 @@ public final class TemplateCompiler {
         if (maxOperations < 1) {
             throw new IllegalArgumentException("maxOperations must be at least 1");
         }
-        List<TemplateDiagnostic> diagnostics = new ArrayList<>(document.diagnostics());
+        List<TemplateDiagnostic> diagnostics = TemplateLimits.newBoundedDiagnostics();
+        for (TemplateDiagnostic diagnostic : document.diagnostics()) {
+            diagnostics.add(diagnostic);
+        }
 
         if (document.hasErrors()) {
             return new Result(false, document.templateDigest(), document.profile(), COMPILER_VERSION,

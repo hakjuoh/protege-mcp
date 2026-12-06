@@ -20,6 +20,7 @@ public record TemplateDocument(
 ) {
     public TemplateDocument {
         Objects.requireNonNull(profile, "profile must not be null");
+        rawContent = "";
         columns = columns == null ? List.of() : List.copyOf(columns);
         rows = rows == null ? List.of() : List.copyOf(rows);
         inlinePrefixes = inlinePrefixes == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(inlinePrefixes));
