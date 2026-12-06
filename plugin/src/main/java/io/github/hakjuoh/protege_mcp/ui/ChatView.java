@@ -127,8 +127,8 @@ public class ChatView extends AbstractOWLViewComponent {
         return testModelManager != null ? testModelManager : getOWLModelManager();
     }
     private volatile PolicyBadgeSnapshot policySnapshot;
-    private boolean policySyncBusy;
-    private boolean disposed;
+    private volatile boolean policySyncBusy;
+    private volatile boolean disposed;
     private final Runnable providerConfigurationListener = this::requestPolicyRefresh;
     private ChatProviderControls providerControls;
     private ChatAttachmentController attachmentController;
@@ -461,7 +461,16 @@ public class ChatView extends AbstractOWLViewComponent {
         inputPanel.add(controlRow, BorderLayout.SOUTH);
 
         promptBar = new AssistantPromptBar(
-                p -> p != null && p.clientId() != null && p.clientId().startsWith("assistant-"),
+                p -> {
+                    McpServerController c = controller();
+                    if (c == null || turnController == null || p == null
+                            || p.type() == null || !p.type().startsWith("assistant:")
+                            || p.clientId() == null) {
+                        return false;
+                    }
+                    return p.clientId().equals(
+                            c.assistantClientId(turnController.conversationId()));
+                },
                 () -> disposed,
                 this::updateRevokeGrantsButton);
         revokeGrantsButton = new JButton("Revoke temporary grants");
@@ -469,8 +478,10 @@ public class ChatView extends AbstractOWLViewComponent {
         revokeGrantsButton.setFocusable(false);
         revokeGrantsButton.addActionListener(e -> {
             McpServerController c = controller();
-            if (c != null && c.assistantGrants() != null) {
-                c.assistantGrants().clear();
+            if (c != null && turnController != null) {
+                c.revokeAssistantSessionGrants(
+                        c.assistantClientId(turnController.conversationId()),
+                        "revoked via assistant toolbar");
             }
             updateRevokeGrantsButton();
         });
@@ -495,7 +506,9 @@ public class ChatView extends AbstractOWLViewComponent {
         McpServerController c = controller();
         io.github.hakjuoh.protege_mcp.tools.AssistantGrantStore grants =
                 c != null ? c.assistantGrants() : null;
-        boolean hasGrants = grants != null && !grants.listActiveGrants(null).isEmpty();
+        boolean hasGrants = grants != null && turnController != null
+                && !grants.listActiveGrants(
+                        c.assistantClientId(turnController.conversationId())).isEmpty();
         revokeGrantsButton.setVisible(hasGrants);
     }
 
@@ -633,11 +646,13 @@ public class ChatView extends AbstractOWLViewComponent {
             promptBar.cancelAllPending();
         }
         McpServerController c = controller();
-        if (c != null && c.assistantGrants() != null) {
-            c.assistantGrants().clear();
+        if (c != null && turnController != null) {
+            c.revokeAssistantSessionGrants(
+                    c.assistantClientId(turnController.conversationId()),
+                    "new conversation");
         }
-        updateRevokeGrantsButton();
         turnController.clearConversation();
+        updateRevokeGrantsButton();
         if (clearTranscript) {
             transcript.resetTranscript();
             usageLabel.setText(" ");
@@ -686,7 +701,7 @@ public class ChatView extends AbstractOWLViewComponent {
         }
 
         if (promptBar != null) {
-            controller.setInteractivePromptGateway(promptBar);
+            controller.registerInteractivePromptGateway(promptBar);
         }
         ChatAttachmentController.TurnAttachments preparedAttachments =
                 attachmentController.beginTurn(prompt);
@@ -711,10 +726,10 @@ public class ChatView extends AbstractOWLViewComponent {
     }
 
     private void stop() {
+        turnController.stop();
         if (promptBar != null) {
             promptBar.cancelAllPending();
         }
-        turnController.stop();
     }
 
     private static String formatUsage(ChatUsage u) {
@@ -757,7 +772,7 @@ public class ChatView extends AbstractOWLViewComponent {
             mode = "  ·  writable";
         }
         if (c != null && c.isRunning() && promptBar != null) {
-            c.setInteractivePromptGateway(promptBar);
+            c.registerInteractivePromptGateway(promptBar);
         }
         updateRevokeGrantsButton();
         statusLabel.setText(server + mode);
@@ -1823,18 +1838,22 @@ public class ChatView extends AbstractOWLViewComponent {
             statusTimer.stop();
             statusTimer = null;
         }
+        if (turnController != null) {
+            turnController.dispose();
+        }
         if (promptBar != null) {
             promptBar.cancelAllPending();
         }
         McpServerController c = controller();
         if (c != null) {
-            c.setInteractivePromptGateway(null);
-            if (c.assistantGrants() != null) {
-                c.assistantGrants().clear();
+            if (promptBar != null) {
+                c.unregisterInteractivePromptGateway(promptBar);
             }
-        }
-        if (turnController != null) {
-            turnController.dispose();
+            if (turnController != null) {
+                c.revokeAssistantSessionGrants(
+                        c.assistantClientId(turnController.conversationId()),
+                        "chat view disposed");
+            }
         }
         if (attachmentController != null) {
             attachmentController.dispose();

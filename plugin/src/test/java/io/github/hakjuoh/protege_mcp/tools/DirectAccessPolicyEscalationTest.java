@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -165,6 +166,109 @@ class DirectAccessPolicyEscalationTest {
         assertThrows(ToolArgException.class,
                 () -> rules.authorizeNetwork(URI.create("https://evil.example/c.ttl"), false));
         assertEquals(3, capPrompts.get());
+
+        // ALLOW_ONCE must never leave a grant record in AssistantGrantStore.
+        assertTrue(ctx.assistantGrants().listActiveGrants("assistant-w1-c1").stream()
+                .noneMatch(g -> io.github.hakjuoh.protege_mcp.core.auth.Capability.NETWORK_ACCESS
+                        .value().equals(g.capability())));
+    }
+
+    @Test
+    void networkDestinationAndRequestDenyCheckedBeforePromptAndSessionGrantAuthorizesImports(
+            @TempDir Path dir) throws Exception {
+        Path projectDir = dir.resolve("proj");
+        Files.createDirectories(projectDir.resolve(".protege-mcp"));
+        Files.writeString(projectDir.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont> a owl:Ontology .\n");
+        io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.writePolicy(
+                projectDir.resolve(".protege-mcp/project.yaml"),
+                io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.minimalPolicy(
+                        "esc3", "https://example.org/ont")
+                        + "validation:\n  required_stages: [interoperability]\n"
+                        + "network:\n  default: allow\n  allowed_hosts: [example.org]\n"
+                        + "imports:\n  network: allow\n");
+
+        ToolContext ctx = context(projectDir);
+        AtomicInteger capPrompts = new AtomicInteger();
+        ctx.setInteractivePromptGateway(new InteractivePromptGateway() {
+            @Override
+            public boolean handles(AuthenticatedPrincipal principal) {
+                return true;
+            }
+
+            @Override
+            public WriteDecision confirmWrite(AuthenticatedPrincipal principal, String summary) {
+                return WriteDecision.DENY;
+            }
+
+            @Override
+            public CapabilityDecision confirmCapability(
+                    AuthenticatedPrincipal principal, String capability, String target, String reason) {
+                capPrompts.incrementAndGet();
+                return CapabilityDecision.ALLOW_SESSION;
+            }
+
+            @Override
+            public ChoiceResponse askChoice(AuthenticatedPrincipal principal, ChoiceRequest request) {
+                return new ChoiceResponse(false, null, null, null, "unused");
+            }
+        });
+
+        AuthenticatedPrincipal assistant = new AuthenticatedPrincipal(
+                1, "assistant:claude", "assistant-w1-c1", "Assistant",
+                Set.of(Capability.ONTOLOGY_READ.value(), Capability.FILESYSTEM_PROJECT_READ.value()),
+                "assistant-grant-1");
+        McpSyncServerExchange exchange = exchangeWithPrincipal(assistant);
+
+        DirectAccessPolicy.Rules loopbackRules = DirectAccessPolicy.resolve(
+                ctx, exchange, projectDir.resolve(".protege-mcp/project.yaml").toString())
+                .withAddressResolver(host -> new InetAddress[] {
+                        InetAddress.getByAddress(host, new byte[] {127, 0, 0, 1})});
+        assertThrows(ToolArgException.class,
+                () -> loopbackRules.authorizeNetwork(URI.create("https://example.org/a.ttl"), false));
+
+        DirectAccessPolicy.Rules imdsRules = DirectAccessPolicy.resolve(
+                ctx, exchange, projectDir.resolve(".protege-mcp/project.yaml").toString())
+                .withAddressResolver(host -> new InetAddress[] {
+                        InetAddress.getByAddress(host, new byte[] {(byte) 169, (byte) 254, (byte) 169, (byte) 254})});
+        assertThrows(ToolArgException.class,
+                () -> imdsRules.authorizeNetwork(URI.create("https://example.org/b.ttl"), false));
+        assertEquals(0, capPrompts.get());
+
+        DirectAccessPolicy.Rules publicRules = DirectAccessPolicy.resolve(
+                ctx, exchange, projectDir.resolve(".protege-mcp/project.yaml").toString())
+                .withAddressResolver(host -> new InetAddress[] {
+                        InetAddress.getByAddress(host, new byte[] {93, (byte) 184, (byte) 216, 34})});
+        // request network=deny must fail closed without prompting.
+        ToolArgException reqDenied = assertThrows(ToolArgException.class,
+                () -> publicRules.withRequestNetwork("deny")
+                        .authorizeNetwork(URI.create("https://example.org/c.ttl"), false));
+        assertTrue(reqDenied.getMessage().contains("network=deny"), reqDenied::getMessage);
+        assertEquals(0, capPrompts.get());
+
+        // ALLOW_SESSION grants host for both direct load and importNetworkRule().
+        publicRules.authorizeNetwork(URI.create("https://example.org/d.ttl"), false);
+        assertEquals(1, capPrompts.get());
+        DirectAccessPolicy.NetworkRule importRule = publicRules.importNetworkRule();
+        assertTrue(importRule.permits(URI.create("https://example.org/imp.ttl")));
+        assertEquals(1, importRule.resolveValidatedAddresses(URI.create("https://example.org/imp.ttl")).length);
+        assertFalse(importRule.permits(URI.create("https://other.example/imp.ttl")));
+
+        // Fail closed when audit fails: no SESSION grant recorded.
+        String oversizedClientId = "assistant-" + "x".repeat(510);
+        AuthenticatedPrincipal oversizedAssistant = new AuthenticatedPrincipal(
+                1, "assistant:claude", oversizedClientId, "Assistant",
+                Set.of(Capability.ONTOLOGY_READ.value(), Capability.FILESYSTEM_PROJECT_READ.value()),
+                "assistant-grant-oversized");
+        DirectAccessPolicy.Rules brokenAuditRules = DirectAccessPolicy.resolve(
+                ctx, exchangeWithPrincipal(oversizedAssistant),
+                projectDir.resolve(".protege-mcp/project.yaml").toString())
+                .withAddressResolver(host -> new InetAddress[] {
+                        InetAddress.getByAddress(host, new byte[] {93, (byte) 184, (byte) 216, 34})});
+        assertThrows(IllegalArgumentException.class,
+                () -> brokenAuditRules.authorizeNetwork(URI.create("https://example.org/e.ttl"), false));
+        assertTrue(ctx.assistantGrants().listActiveGrants(oversizedClientId).isEmpty());
     }
 
     private static ToolContext context(Path projectDir) throws Exception {

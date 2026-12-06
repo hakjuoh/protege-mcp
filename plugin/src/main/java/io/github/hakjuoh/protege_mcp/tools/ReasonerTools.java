@@ -300,7 +300,7 @@ public final class ReasonerTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     String ref = Tools.reqString(a, "reasoner");
-                    return WriteTools.write(ctx, "set reasoner to " + ref, mm -> {
+                    return WriteTools.write(ctx, ex, "set reasoner to " + ref, mm -> {
                         OWLReasonerManager rm = mm.getOWLReasonerManager();
                         TreeSet<String> available = new TreeSet<>();
                         // Candidates and infos stay index-parallel: the winning candidate maps back

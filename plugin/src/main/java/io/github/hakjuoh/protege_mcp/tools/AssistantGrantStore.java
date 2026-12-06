@@ -83,12 +83,29 @@ public final class AssistantGrantStore {
                 + capability);
     }
 
+    public static String newGrantRef() {
+        return "grant-" + UUID.randomUUID();
+    }
+
     public GrantRecord recordGrant(
             String clientId,
             String turnGrantId,
             String capability,
             String target,
             Scope scope) {
+        return recordGrantWithRef(newGrantRef(), clientId, turnGrantId, capability, target, scope);
+    }
+
+    public GrantRecord recordGrantWithRef(
+            String grantRef,
+            String clientId,
+            String turnGrantId,
+            String capability,
+            String target,
+            Scope scope) {
+        if (grantRef == null || grantRef.isBlank()) {
+            throw new IllegalArgumentException("grantRef must not be blank");
+        }
         if (clientId == null || clientId.isBlank()) {
             throw new IllegalArgumentException("clientId must not be blank");
         }
@@ -100,11 +117,36 @@ public final class AssistantGrantStore {
         String normalizedTarget = normalizeTarget(capability, target);
         long now = clock.millis();
         long expiresAt = now + sessionTtlMillis;
-        String ref = "grant-" + UUID.randomUUID();
         GrantRecord record = new GrantRecord(
-                ref, clientId, turnGrantId, capability, normalizedTarget, scope, expiresAt);
-        grantsByRef.put(ref, record);
+                grantRef, clientId, turnGrantId, capability, normalizedTarget, scope, expiresAt);
+        grantsByRef.put(grantRef, record);
         return record;
+    }
+
+    public boolean hasActiveSessionGrant(String clientId, String capability, String target) {
+        if (clientId == null || clientId.isBlank() || !isEscalatablyAllowedCapability(capability)) {
+            return false;
+        }
+        String normalizedTarget;
+        try {
+            normalizedTarget = normalizeTarget(capability, target);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+        long now = clock.millis();
+        for (GrantRecord record : grantsByRef.values()) {
+            if (record.expiresAtMillis() <= now) {
+                grantsByRef.remove(record.grantRef(), record);
+                continue;
+            }
+            if (record.scope() == Scope.SESSION
+                    && record.clientId().equals(clientId)
+                    && record.capability().equals(capability)
+                    && record.normalizedTarget().equals(normalizedTarget)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public Optional<String> consumeIfGranted(

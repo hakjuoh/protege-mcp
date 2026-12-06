@@ -104,7 +104,7 @@ final class ReuseAcceptanceTools {
     private static CallToolResult acceptMapping(ToolContext context,
             McpSyncServerExchange exchange, Map<String, Object> args, String proposalId,
             ReuseProposal proposal, ReuseProposalStore.Claim claim) throws ProviderFailure {
-        Confirmation confirmation = authorizeWrite(context,
+        Confirmation confirmation = authorizeWrite(context, exchange,
                 "accept mapping reuse proposal " + proposal.proposalFingerprint());
         context.writeLock().lock();
         try {
@@ -125,8 +125,8 @@ final class ReuseAcceptanceTools {
     private static CallToolResult acceptMint(ToolContext context,
             McpSyncServerExchange exchange, Map<String, Object> args, String proposalId,
             ReuseProposal proposal, ReuseProposalStore.Claim claim) throws ProviderFailure {
-        Confirmation confirmation = authorizeWrite(context, "mint and map reuse proposal "
-                + proposal.proposalFingerprint());
+        Confirmation confirmation = authorizeWrite(context, exchange,
+                "mint and map reuse proposal " + proposal.proposalFingerprint());
         context.writeLock().lock();
         try {
             confirmation.recheck(context);
@@ -160,7 +160,7 @@ final class ReuseAcceptanceTools {
         }
         final Confirmation confirmation;
         try {
-            confirmation = authorizeWrite(context, "resume mint mapping proposal "
+            confirmation = authorizeWrite(context, exchange, "resume mint mapping proposal "
                     + proposal.proposalFingerprint());
         } catch (RuntimeException refusal) {
             return partial(proposalId, proposal, receipt, refusal, false);
@@ -445,7 +445,8 @@ final class ReuseAcceptanceTools {
         }
     }
 
-    private static Confirmation authorizeWrite(ToolContext context, String summary) {
+    private static Confirmation authorizeWrite(ToolContext context,
+            McpSyncServerExchange exchange, String summary) {
         if (context.controller() == null) {
             throw prevented("write_gate_unavailable",
                     "Live write authorization is unavailable.", true);
@@ -454,11 +455,8 @@ final class ReuseAcceptanceTools {
             throw prevented("read_only", "Server is in read-only mode; writes are disabled.", false);
         }
         boolean mode = context.controller().isConfirmWrites();
-        if (mode) {
-            WriteConfirmer confirmer = context.confirmer();
-            if (confirmer == null || !confirmer.confirm(summary)) {
-                throw prevented("write_declined", "Write declined by the user.", false);
-            }
+        if (!WriteAccessPolicy.confirmWrite(context, exchange, summary)) {
+            throw prevented("write_declined", "Write declined by the user.", false);
         }
         Confirmation confirmation = new Confirmation(mode, mode);
         confirmation.recheck(context);

@@ -63,7 +63,8 @@ public final class MappingTools {
         Resolved preview = resolveBeforeMutation(context, exchange, args,
                 !"export_sssom".equals(tool), false);
         boolean confirmationMode = context.controller().isConfirmWrites();
-        requireMappingWriteAllowed(context, tool.replace('_', ' ') + " at " + preview.target);
+        requireMappingWriteAllowed(context, exchange,
+                tool.replace('_', ' ') + " at " + preview.target);
         if (confirmationMode != context.controller().isConfirmWrites()) {
             throw effectsPrevented(new ToolArgException("confirmation_state_changed",
                     "The live write-confirmation preference changed during authorization.", false));
@@ -313,14 +314,12 @@ public final class MappingTools {
         return prevented;
     }
 
-    private static void requireMappingWriteAllowed(ToolContext context, String summary) {
+    private static void requireMappingWriteAllowed(ToolContext context,
+            McpSyncServerExchange exchange, String summary) {
         if (context.controller().isReadOnly()) throw readOnlyDenied();
-        if (context.controller().isConfirmWrites()) {
-            WriteConfirmer confirmer = context.confirmer();
-            if (confirmer == null || !confirmer.confirm(summary)) {
-                throw new ToolArgException("write_declined", "Write declined by the user.",
-                        Map.of("effects_prevented", true), false);
-            }
+        if (!WriteAccessPolicy.confirmWrite(context, exchange, summary)) {
+            throw new ToolArgException("write_declined", "Write declined by the user.",
+                    Map.of("effects_prevented", true), false);
         }
     }
 

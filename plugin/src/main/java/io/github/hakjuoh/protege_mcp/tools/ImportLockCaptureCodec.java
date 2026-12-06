@@ -51,7 +51,7 @@ final class ImportLockCaptureCodec {
             McpSyncServerExchange exchange) {
         ImportLockAccess access = ImportLockAccess.open(ctx, exchange, arguments, true);
         CallToolResult denied =
-                WriteTools.checkWriteAllowed(ctx, "write deterministic import lock");
+                WriteTools.checkWriteAllowed(ctx, exchange, "write deterministic import lock");
         if (denied != null) return denied;
         String configuredPolicy = Tools.optString(access.arguments, "policy_path");
         String configuredPath = Tools.optString(access.arguments, "path");

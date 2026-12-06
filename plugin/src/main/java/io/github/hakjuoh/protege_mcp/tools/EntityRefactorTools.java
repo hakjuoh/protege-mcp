@@ -42,7 +42,7 @@ public final class EntityRefactorTools {
                     if (Tools.optBool(a, "preview", false)) {
                         return ctx.access().compute(mm -> renameEntity(mm, entityRef, newIriRef, true));
                     }
-                    return WriteTools.write(ctx, "rename " + entityRef + " to " + newIriRef,
+                    return WriteTools.write(ctx, ex, "rename " + entityRef + " to " + newIriRef,
                             mm -> renameEntity(mm, entityRef, newIriRef, false));
                 });
         tools.tool("delete_entity",
@@ -53,7 +53,7 @@ public final class EntityRefactorTools {
                     if (Tools.optBool(a, "preview", false)) {
                         return ctx.access().compute(mm -> deleteEntity(mm, entityRef, entityType, true));
                     }
-                    return WriteTools.write(ctx, "delete entity " + entityRef
+                    return WriteTools.write(ctx, ex, "delete entity " + entityRef
                             + (entityType != null ? " (" + entityType + ")" : ""),
                             mm -> deleteEntity(mm, entityRef, entityType, false));
                 });

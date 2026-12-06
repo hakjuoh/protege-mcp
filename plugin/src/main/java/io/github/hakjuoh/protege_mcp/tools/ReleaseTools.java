@@ -62,7 +62,7 @@ public final class ReleaseTools {
             // Committing write: honor read-only and confirm-writes exactly like save_ontology.
             Path outputDir = outputDir(outcome, outputDirArg);
             String summary = "write release artifacts to " + outputDir;
-            CallToolResult denied = WriteTools.checkWriteAllowed(ctx, summary);
+            CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, summary);
             if (denied != null) {
                 return denied;
             }

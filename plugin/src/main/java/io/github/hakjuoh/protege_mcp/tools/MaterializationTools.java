@@ -231,7 +231,7 @@ public final class MaterializationTools {
                     "collision_mode must be reject, merge, or replace.", false);
         }
         boolean confirmationMode = context.controller().isConfirmWrites();
-        requireWriteAllowed(context, "commit inference materialization " + artifactId);
+        requireWriteAllowed(context, exchange, "commit inference materialization " + artifactId);
         if (confirmationMode != context.controller().isConfirmWrites()) {
             throw prevented("confirmation_state_changed",
                     "The write-confirmation preference changed during authorization.", true);
@@ -513,13 +513,11 @@ public final class MaterializationTools {
         }
     }
 
-    private static void requireWriteAllowed(ToolContext context, String summary) {
+    private static void requireWriteAllowed(ToolContext context,
+            McpSyncServerExchange exchange, String summary) {
         if (context.controller().isReadOnly()) throw readOnly();
-        if (context.controller().isConfirmWrites()) {
-            WriteConfirmer confirmer = context.confirmer();
-            if (confirmer == null || !confirmer.confirm(summary)) {
-                throw prevented("write_declined", "Write declined by the user.", false);
-            }
+        if (!WriteAccessPolicy.confirmWrite(context, exchange, summary)) {
+            throw prevented("write_declined", "Write declined by the user.", false);
         }
     }
 

@@ -224,7 +224,19 @@ final class OntologySaveService {
             boolean backup,
             String onLossy,
             Map<String, Object> policyBootstrap) {
-        CallToolResult denied = WriteAccessPolicy.check(ctx, summary);
+        return verifiedSave(ctx, null, summary, path, atomic, backup, onLossy, policyBootstrap);
+    }
+
+    static CallToolResult verifiedSave(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String summary,
+            String path,
+            boolean atomic,
+            boolean backup,
+            String onLossy,
+            Map<String, Object> policyBootstrap) {
+        CallToolResult denied = WriteAccessPolicy.check(ctx, exchange, summary);
         if (denied != null) {
             return denied;
         }
