@@ -321,6 +321,37 @@ class ChatTranscriptPaneTest {
                 darkBg, mdFg) >= 4.5);
     }
 
+    @Test
+    void assistantMarkdownTableEmbedsSwingTableComponentWithLinksAndSource() {
+        ChatTranscriptPane pane = transcript();
+        String md = "| Term | Link |\n| --- | --- |\n| **Owl** | [docs](https://example.org) |";
+        pane.append(Kind.ASSISTANT, md);
+        String closed = pane.closeAssistantSegment(false);
+        assertEquals(md, closed);
+
+        StyledDocument doc = pane.getStyledDocument();
+        java.awt.Component embedded = null;
+        for (int i = 0; i < doc.getLength(); i++) {
+            java.awt.Component comp = StyleConstants.getComponent(
+                    doc.getCharacterElement(i).getAttributes());
+            if (comp != null) {
+                embedded = comp;
+                break;
+            }
+        }
+        assertNotNull(embedded, "Expected embedded Swing table component");
+        assertTrue(embedded instanceof javax.swing.JPanel);
+        javax.swing.JPanel panel = (javax.swing.JPanel) embedded;
+        assertEquals(4, panel.getComponentCount());
+
+        javax.swing.JTextPane linkCell = (javax.swing.JTextPane) panel.getComponent(3);
+        assertEquals("docs", linkCell.getText());
+        assertEquals("https://example.org",
+                linkCell.getStyledDocument().getCharacterElement(0).getAttributes()
+                        .getAttribute(io.github.hakjuoh.protege_mcp.chat.ChatMarkdown.LINK_URL));
+        assertEquals(md, AssistantSegment.sourceAt(doc, 0));
+    }
+
     private static void assertParagraphSpacing(StyledDocument doc, int offset,
             float expectedAbove, float expectedBelow) {
         assertEquals(expectedAbove, StyleConstants.getSpaceAbove(

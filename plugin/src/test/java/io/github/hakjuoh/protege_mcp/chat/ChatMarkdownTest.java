@@ -475,4 +475,49 @@ class ChatMarkdownTest {
         assertTrue(ChatMarkdown.Palette.contrastRatio(bg, dark.quote()) >= 4.5);
         assertTrue(ChatMarkdown.Palette.contrastRatio(bg, dark.link()) >= 4.5);
     }
+
+    @Test
+    void cjkAndEmojiTableColumnsAlignByDisplayWidth() {
+        assertEquals(4, ChatMarkdown.displayWidth("가나"));
+        assertEquals(2, ChatMarkdown.displayWidth("a\u0301b"));
+        String md = "| 항목 | 값 |\n| :--- | ---: |\n| 클래스 | 12 |\n| ab | 3 |";
+        String rendered = textOf(render(md));
+        String[] lines = rendered.split("\n");
+        assertEquals(4, lines.length);
+        // "항목" has display width 4, "클래스" has display width 6, "ab" has display width 2.
+        assertEquals("클래스  12", lines[2]);
+        assertTrue(lines[0].startsWith("항목  "));
+        assertTrue(lines[3].startsWith("ab    "));
+    }
+
+    @Test
+    void tableModelPreservesInlineFormattingLinksAndAlignments() {
+        String md = "| Name | Info | Score |\n"
+                + "| :--- | :---: | ---: |\n"
+                + "| **OWL** | [spec](https://example.org) | `42` |";
+        List<ChatMarkdown.Run> runs = render(md);
+        assertEquals(1, runs.size());
+        Object raw = runs.get(0).attributes().getAttribute(ChatMarkdown.TABLE_MODEL);
+        assertTrue(raw instanceof ChatMarkdown.TableModel);
+        ChatMarkdown.TableModel model = (ChatMarkdown.TableModel) raw;
+
+        assertEquals(List.of(
+                ChatMarkdown.TableAlignment.LEFT,
+                ChatMarkdown.TableAlignment.CENTER,
+                ChatMarkdown.TableAlignment.RIGHT), model.alignments());
+        assertEquals(1, model.headerRows().size());
+        assertEquals(1, model.bodyRows().size());
+
+        List<ChatMarkdown.Run> firstCell = model.bodyRows().get(0).get(0);
+        assertTrue(javax.swing.text.StyleConstants.isBold(firstCell.get(0).attributes()));
+        assertEquals("OWL", firstCell.get(0).text());
+
+        List<ChatMarkdown.Run> linkCell = model.bodyRows().get(0).get(1);
+        assertEquals("https://example.org",
+                linkCell.get(0).attributes().getAttribute(ChatMarkdown.LINK_URL));
+
+        List<ChatMarkdown.Run> codeCell = model.bodyRows().get(0).get(2);
+        assertEquals(java.awt.Font.MONOSPACED,
+                javax.swing.text.StyleConstants.getFontFamily(codeCell.get(0).attributes()));
+    }
 }

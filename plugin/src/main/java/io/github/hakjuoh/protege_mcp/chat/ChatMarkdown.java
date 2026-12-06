@@ -64,6 +64,23 @@ public final class ChatMarkdown {
     /** Character-attribute key whose value is the clickable http(s) URL of a rendered link run. */
     public static final String LINK_URL = "io.github.hakjuoh.protege_mcp.chat.link-url";
 
+    /** Character-attribute key whose value is the structured {@link TableModel} of a table run. */
+    public static final String TABLE_MODEL = "io.github.hakjuoh.protege_mcp.chat.table-model";
+
+    /** Column alignment for a Markdown table. */
+    public enum TableAlignment {
+        LEFT, CENTER, RIGHT
+    }
+
+    /** Structured representation of a Markdown table preserving styled inline cell runs. */
+    public record TableModel(
+            List<List<List<Run>>> headerRows,
+            List<List<List<Run>>> bodyRows,
+            List<TableAlignment> alignments,
+            int baseFontSize,
+            Palette palette) {
+    }
+
     /** One styled slice of rendered output, in document order. */
     public record Run(String text, AttributeSet attributes) {
     }
@@ -211,7 +228,7 @@ public final class ChatMarkdown {
             StyleConstants.setForeground(a, out.palette.rule());
             out.emit("─".repeat(RULE_WIDTH), a);
         } else if (n instanceof TableBlock t) {
-            table(out, t, indent, st);
+            table(out, t, indent, st, depth);
         } else if (n instanceof HtmlBlock hb) {
             String literal = stripTrailingNewline(hb.getLiteral() == null ? "" : hb.getLiteral());
             out.emit(literal.replace("\n", "\n" + indent), out.attrs(st));
@@ -258,9 +275,11 @@ public final class ChatMarkdown {
 
     // ------------------------------------------------------------------ tables (monospace columns)
 
-    private static void table(Emitter out, TableBlock tableNode, String indent, Style st) {
+    private static void table(Emitter out, TableBlock tableNode, String indent, Style st, int depth) {
         List<List<String>> head = new ArrayList<>();
         List<List<String>> body = new ArrayList<>();
+        List<List<List<Run>>> headRuns = new ArrayList<>();
+        List<List<List<Run>>> bodyRuns = new ArrayList<>();
         List<TableCell.Alignment> aligns = new ArrayList<>();
         for (Node section = tableNode.getFirstChild(); section != null; section = section.getNext()) {
             boolean isHead = section instanceof TableHead;
@@ -272,15 +291,21 @@ public final class ChatMarkdown {
                     continue;
                 }
                 List<String> cells = new ArrayList<>();
+                List<List<Run>> cellRuns = new ArrayList<>();
+                Style cellStyle = isHead ? st.bolded() : st;
                 for (Node cell = row.getFirstChild(); cell != null; cell = cell.getNext()) {
                     if (cell instanceof TableCell tc) {
                         cells.add(plainText(tc));
+                        Emitter cellEmitter = new Emitter(out.palette);
+                        inlines(cellEmitter, tc, "", cellStyle, depth + 1);
+                        cellRuns.add(List.copyOf(cellEmitter.finish()));
                         if (isHead && aligns.size() < cells.size()) {
                             aligns.add(tc.getAlignment());
                         }
                     }
                 }
                 (isHead ? head : body).add(cells);
+                (isHead ? headRuns : bodyRuns).add(List.copyOf(cellRuns));
             }
         }
         int cols = 0;
@@ -299,12 +324,12 @@ public final class ChatMarkdown {
         }
         for (List<String> row : head) {
             for (int c = 0; c < row.size(); c++) {
-                width[c] = Math.max(width[c], row.get(c).length());
+                width[c] = Math.max(width[c], displayWidth(row.get(c)));
             }
         }
         for (List<String> row : body) {
             for (int c = 0; c < row.size(); c++) {
-                width[c] = Math.max(width[c], row.get(c).length());
+                width[c] = Math.max(width[c], displayWidth(row.get(c)));
             }
         }
 
@@ -325,7 +350,81 @@ public final class ChatMarkdown {
         for (List<String> row : body) {
             lines.add(tableLine(row, width, aligns));
         }
-        out.emit(String.join("\n" + indent, lines), out.attrs(st.monoed()));
+
+        List<TableAlignment> modelAlignments = new ArrayList<>(cols);
+        for (int c = 0; c < cols; c++) {
+            TableCell.Alignment a = c < aligns.size() ? aligns.get(c) : null;
+            modelAlignments.add(toTableAlignment(a));
+        }
+        TableModel model = new TableModel(
+                List.copyOf(headRuns),
+                List.copyOf(bodyRuns),
+                List.copyOf(modelAlignments),
+                st.size(),
+                out.palette);
+        SimpleAttributeSet tableAttrs = out.attrs(st.monoed());
+        tableAttrs.addAttribute(TABLE_MODEL, model);
+        out.emit(String.join("\n" + indent, lines), tableAttrs);
+    }
+
+    private static TableAlignment toTableAlignment(TableCell.Alignment alignment) {
+        if (alignment == TableCell.Alignment.RIGHT) {
+            return TableAlignment.RIGHT;
+        }
+        if (alignment == TableCell.Alignment.CENTER) {
+            return TableAlignment.CENTER;
+        }
+        return TableAlignment.LEFT;
+    }
+
+    static int displayWidth(String text) {
+        if (text == null || text.isEmpty()) {
+            return 0;
+        }
+        int width = 0;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            int type = Character.getType(cp);
+            if (type == Character.NON_SPACING_MARK
+                    || type == Character.ENCLOSING_MARK
+                    || type == Character.FORMAT) {
+                continue;
+            }
+            width += isWideCodePoint(cp) ? 2 : 1;
+        }
+        return width;
+    }
+
+    private static boolean isWideCodePoint(int cp) {
+        if (cp >= 0x1100 && cp <= 0x115F) {
+            return true;
+        }
+        if (cp == 0x2329 || cp == 0x232A) {
+            return true;
+        }
+        if (cp >= 0x2E80 && cp <= 0xA4CF && cp != 0x303F) {
+            return true;
+        }
+        if (cp >= 0xAC00 && cp <= 0xD7A3) {
+            return true;
+        }
+        if (cp >= 0xF900 && cp <= 0xFAFF) {
+            return true;
+        }
+        if (cp >= 0xFE10 && cp <= 0xFE19) {
+            return true;
+        }
+        if (cp >= 0xFE30 && cp <= 0xFE6F) {
+            return true;
+        }
+        if (cp >= 0xFF00 && cp <= 0xFF60) {
+            return true;
+        }
+        if (cp >= 0xFFE0 && cp <= 0xFFE6) {
+            return true;
+        }
+        return cp >= 0x1F300 && cp <= 0x1FAFF || cp >= 0x20000 && cp <= 0x3FFFD;
     }
 
     private static String tableLine(List<String> row, int[] width, List<TableCell.Alignment> aligns) {
@@ -347,7 +446,7 @@ public final class ChatMarkdown {
     }
 
     private static String pad(String cell, int width, TableCell.Alignment align) {
-        int gap = width - cell.length();
+        int gap = width - displayWidth(cell);
         if (gap <= 0) {
             return cell;
         }
