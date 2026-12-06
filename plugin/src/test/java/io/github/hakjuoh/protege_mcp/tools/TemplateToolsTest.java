@@ -221,6 +221,26 @@ class TemplateToolsTest {
                 || String.valueOf(oversized.structuredContent()).contains("template_io_error"));
     }
 
+    @Test
+    void compileWritePreservesMetadataOnExistingOutputWithoutClobber(@TempDir Path project)
+            throws Exception {
+        writePolicy(project);
+        ToolContext ctx = context(project);
+        Files.writeString(project.resolve("ok.tsv"), "ID\tLabel\nID\tLABEL\nex:T1\tTerm\n");
+        Path out = project.resolve("out.json");
+        Files.writeString(out, "keep-existing");
+
+        CallToolResult result = call(ctx, "compile_ontology_template", Map.of(
+                "source", "ok.tsv",
+                "dry_run", false,
+                "output", "out.json"));
+        assertTrue(Boolean.TRUE.equals(result.isError()));
+        String serialized = String.valueOf(result.structuredContent());
+        assertTrue(serialized.contains("output_exists"), serialized);
+        assertTrue(serialized.contains("template_digest"), serialized);
+        assertEquals("keep-existing", Files.readString(out));
+    }
+
     private static ToolContext context(Path project) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
