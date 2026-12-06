@@ -74,7 +74,9 @@ final class ChatModelEditor {
                     if (event.getID() == MouseEvent.MOUSE_PRESSED
                             && SwingUtilities.isLeftMouseButton(event)) {
                         int index = locationToIndex(event.getPoint());
-                        if (index < 0 || !getCellBounds(index, index).contains(event.getPoint())) {
+                        java.awt.Rectangle bounds =
+                                index >= 0 ? getCellBounds(index, index) : null;
+                        if (bounds == null || !bounds.contains(event.getPoint())) {
                             clearSelection();
                             return;
                         }
@@ -99,6 +101,7 @@ final class ChatModelEditor {
     private long discoveryGeneration;
     private SwingWorker<List<ChatModelDefinition>, Void> discoveryWorker;
     private final Supplier<String> executableOverride;
+    private java.util.function.Predicate<String> deleteConfirmer;
 
     ChatModelEditor(
             ChatClientModelCatalog clientCatalog,
@@ -108,6 +111,12 @@ final class ChatModelEditor {
         this.clientCatalog = clientCatalog;
         this.title = title;
         this.executableOverride = executableOverride;
+        this.deleteConfirmer = model -> javax.swing.JOptionPane.showConfirmDialog(
+                modelList,
+                "Delete model '" + model + "'?",
+                "Confirm Delete",
+                javax.swing.JOptionPane.OK_CANCEL_OPTION,
+                javax.swing.JOptionPane.WARNING_MESSAGE) == javax.swing.JOptionPane.OK_OPTION;
         for (ChatModelDefinition definition : clientCatalog.loadDefinitions(preferences)) {
             modelData.addElement(definition.id());
             effortsByModel.put(definition.id(), definition.reasoningEfforts());
@@ -441,7 +450,7 @@ final class ChatModelEditor {
                     return;
                 }
                 if (direction == 0) {
-                    deleteModel(selected);
+                    requestDeleteModel(selected);
                 } else {
                     moveModel(selected, direction);
                 }
@@ -579,21 +588,38 @@ final class ChatModelEditor {
         setStagedFeedback("Moved " + moved);
     }
 
+    void setDeleteConfirmer(java.util.function.Predicate<String> deleteConfirmer) {
+        this.deleteConfirmer = java.util.Objects.requireNonNull(deleteConfirmer);
+    }
+
+    private void requestDeleteModel(int index) {
+        if (index < 0 || index >= modelData.size()) {
+            return;
+        }
+        String model = modelData.get(index);
+        if (deleteConfirmer.test(model)) {
+            deleteModel(index);
+        }
+    }
+
     private boolean handleActionClick(MouseEvent event) {
         int index = modelList.locationToIndex(event.getPoint());
-        if (index < 0 || !modelList.getCellBounds(index, index).contains(event.getPoint())) {
+        java.awt.Rectangle bounds = index >= 0 ? modelList.getCellBounds(index, index) : null;
+        if (bounds == null || !bounds.contains(event.getPoint())) {
             return false;
-        }
-        int fromRight =
-                modelList.getCellBounds(index, index).x
-                        + modelList.getCellBounds(index, index).width
-                        - event.getX();
-        if (fromRight <= ACTION_BUTTON_WIDTH) {
-            deleteModel(index);
-            return true;
         }
         if (index != modelList.getSelectedIndex()) {
             return false;
+        }
+        int relY = event.getY() - bounds.y;
+        int top = (bounds.height - ACTION_BUTTON_HEIGHT) / 2;
+        if (relY < top || relY > top + ACTION_BUTTON_HEIGHT) {
+            return false;
+        }
+        int fromRight = bounds.x + bounds.width - event.getX();
+        if (fromRight <= ACTION_BUTTON_WIDTH) {
+            requestDeleteModel(index);
+            return true;
         }
         if (fromRight <= ACTION_BUTTON_WIDTH * 2 + ACTION_GAP) {
             moveModel(index, 1);
@@ -746,8 +772,8 @@ final class ChatModelEditor {
                 actions.add(Box.createHorizontalStrut(ACTION_GAP));
                 actions.add(compactButton("↓", index < list.getModel().getSize() - 1));
                 actions.add(Box.createHorizontalStrut(ACTION_GAP));
+                actions.add(compactButton("X", true));
             }
-            actions.add(compactButton("X", true));
             return this;
         }
     }
