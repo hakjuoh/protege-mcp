@@ -118,17 +118,16 @@ public final class TemplateTools {
                 Tools.optString(args, "policy_path"));
         DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_READ);
 
-        String sourceArg = Tools.reqString(args, "source");
-        Path root = requireTemplateRoot(rules);
-        Path sourcePath = resolveConfinedSource(sourceArg, root);
-
-        boolean dryRun = Tools.optBool(args, "dry_run", true);
-        String outputArg = Tools.optString(args, "output");
-        if (!dryRun && outputArg != null) {
-            DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_WRITE);
-        }
-
         try {
+            String sourceArg = Tools.reqString(args, "source");
+            boolean dryRun = Tools.optBool(args, "dry_run", true);
+            String outputArg = Tools.optString(args, "output");
+            if (!dryRun && outputArg != null) {
+                DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_WRITE);
+            }
+
+            Path root = requireTemplateRoot(rules);
+            Path sourcePath = resolveConfinedSource(sourceArg, root);
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                     root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
             String formatArg = Tools.optString(args, "format");
@@ -142,7 +141,7 @@ public final class TemplateTools {
             if (limit < 1 || limit > TemplateLimits.MAX_OPERATIONS) {
                 throw new ToolArgException("invalid_limit",
                         "Parameter 'limit' must be between 1 and " + TemplateLimits.MAX_OPERATIONS + ".",
-                        false);
+                        Map.of("effects_prevented", true), false);
             }
             TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
 
@@ -170,9 +169,14 @@ public final class TemplateTools {
                     details.put("diagnostics", diagnostics);
                     details.put("diagnostics_truncated", rendered.truncated());
                     details.put("artifact_path", outputArg);
+                    details.put("effects_prevented", true);
                     throw new ToolArgException("output_exists",
                             "Compiled artifact destination already exists: " + outputArg,
                             details, false);
+                } catch (IOException writeFailure) {
+                    throw new ToolArgException("template_io_error",
+                            "Failed to write compiled template artifact: " + writeFailure.getMessage(),
+                            false);
                 }
                 writtenArtifactPath = outputArg;
             }
@@ -196,8 +200,17 @@ public final class TemplateTools {
             result.put("diagnostics", diagnostics);
             result.put("diagnostics_truncated", rendered.truncated());
             return Tools.ok(result);
+        } catch (ToolArgException e) {
+            if ("template_io_error".equals(e.code())
+                    && e.getMessage() != null
+                    && e.getMessage().startsWith("Failed to write compiled template artifact:")) {
+                throw e;
+            }
+            throw withEffectsPrevented(e);
         } catch (IOException e) {
-            throw new ToolArgException("template_io_error", "Failed to compile template: " + e.getMessage(), false);
+            throw new ToolArgException("template_io_error",
+                    "Failed to compile template: " + e.getMessage(),
+                    Map.of("effects_prevented", true), false);
         }
     }
 
@@ -252,6 +265,7 @@ public final class TemplateTools {
 
             Map<String, Object> previewArguments = new LinkedHashMap<>(args);
             previewArguments.put("operations", compiled.operations());
+            previewArguments = rules.authorizedPolicyArguments(previewArguments);
 
             Map<String, Object> extraResultFields = new LinkedHashMap<>();
             extraResultFields.put("source", sourceArg);
@@ -271,18 +285,25 @@ public final class TemplateTools {
                     extraResultFields,
                     rules
             );
-            String postQcDigest = SecureProjectFileReader.digest(
-                    root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES).replaceFirst("^sha256:", "");
+            String postQcDigest;
+            try {
+                postQcDigest = SecureProjectFileReader.digest(
+                        root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES).replaceFirst("^sha256:", "");
+            } catch (IOException | RuntimeException failure) {
+                discardPreviewEntry(context, previewResult);
+                throw new ToolArgException("template_io_error",
+                        "Failed to re-verify template source after preview preflight: "
+                                + failure.getMessage(),
+                        Map.of("effects_prevented", true), false);
+            }
             if (!doc.templateDigest().equals(postQcDigest)) {
-                if (previewResult.structuredContent() instanceof Map<?, ?> sc
-                        && sc.get("change_set_id") instanceof String csId) {
-                    context.changeSets().discard(csId);
-                }
+                discardPreviewEntry(context, previewResult);
                 throw new ToolArgException("template_source_conflict",
                         "Template source changed while preview preflight was running.",
                         Map.of("source", sourceArg,
                                 "expected_template_digest", doc.templateDigest(),
-                                "current_template_digest", postQcDigest),
+                                "current_template_digest", postQcDigest,
+                                "effects_prevented", true),
                         false);
             }
             return previewResult;
@@ -424,13 +445,11 @@ public final class TemplateTools {
             return Map.of("source", source, "expected_compiler_version", compilerVersion,
                     "current_compiler_version", TemplateCompiler.COMPILER_VERSION);
         }
-        Path root = policy == null ? null : policy.projectRoot();
-        if (root == null) {
-            root = getProjectRootForModel(mm);
+        if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            return Map.of("source", source,
+                    "reason", "template verification requires a loaded, valid project policy with a canonical root");
         }
-        if (root == null) {
-            return Map.of("source", source, "reason", "no canonical project root available for template verification");
-        }
+        Path root = policy.projectRoot();
         try {
             root = root.toRealPath();
             Path raw = Path.of(source);
@@ -453,15 +472,193 @@ public final class TemplateTools {
         }
     }
 
-    private static Path getProjectRootForModel(OWLModelManager mm) {
-        try {
-            IRI document = mm.getOWLOntologyManager().getOntologyDocumentIRI(mm.getActiveOntology());
-            if (document != null && "file".equalsIgnoreCase(document.toURI().getScheme())) {
-                return new File(document.toURI()).toPath().toAbsolutePath().normalize().getParent();
-            }
-        } catch (RuntimeException ignored) {
-            // The caller converts a missing root into a closed failure below.
+    static CallToolResult rebaseTemplate(ToolContext context, ChangeSetStore.Entry source,
+            DirectAccessPolicy.Rules rules, Map<String, Object> previewArguments) {
+        String id = source.id;
+        ProjectPolicy policy = rules == null ? null : rules.policy();
+        if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            Map<String, Object> refused = new LinkedHashMap<>();
+            refused.put("change_set_id", id);
+            refused.put("rebased", false);
+            refused.put("error_code", "template_source_conflict");
+            refused.put("reason", "template rebase requires a loaded, valid project policy with a canonical root");
+            return Tools.ok(refused);
         }
-        return null;
+        String sourceArg = Tools.optString(source.plannerArguments, "source");
+        String expectedDigest = Tools.optString(source.plannerArguments, "template_digest");
+        String compilerVersion = Tools.optString(source.plannerArguments, "compiler_version");
+        String formatArg = Tools.optString(source.plannerArguments, "format");
+        boolean strict = Tools.optBool(source.plannerArguments, "strict", false);
+        if (sourceArg == null || expectedDigest == null) {
+            Map<String, Object> refused = new LinkedHashMap<>();
+            refused.put("change_set_id", id);
+            refused.put("rebased", false);
+            refused.put("error_code", "template_source_conflict");
+            refused.put("reason", "template preview does not contain a source digest");
+            return Tools.ok(refused);
+        }
+        if (!java.util.Objects.equals(TemplateCompiler.COMPILER_VERSION, compilerVersion)) {
+            Map<String, Object> refused = new LinkedHashMap<>();
+            refused.put("change_set_id", id);
+            refused.put("rebased", false);
+            refused.put("error_code", "template_source_conflict");
+            refused.put("source", sourceArg);
+            refused.put("expected_compiler_version", compilerVersion);
+            refused.put("current_compiler_version", TemplateCompiler.COMPILER_VERSION);
+            return Tools.ok(refused);
+        }
+        try {
+            Path root = requireTemplateRoot(rules);
+            Path sourcePath = resolveConfinedSource(sourceArg, root);
+            SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
+                    root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
+            TemplateProfile profile = TemplateProfile.parse(formatArg);
+            if (profile == TemplateProfile.AUTO) {
+                Map<String, Object> refused = new LinkedHashMap<>();
+                refused.put("change_set_id", id);
+                refused.put("rebased", false);
+                refused.put("error_code", "template_source_conflict");
+                refused.put("source", sourceArg);
+                refused.put("reason", "template preview contains invalid format profile");
+                return Tools.ok(refused);
+            }
+            TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
+                    ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
+                    : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
+            if (!expectedDigest.equals(doc.templateDigest())) {
+                Map<String, Object> refused = new LinkedHashMap<>();
+                refused.put("change_set_id", id);
+                refused.put("rebased", false);
+                refused.put("error_code", "template_source_conflict");
+                refused.put("source", sourceArg);
+                refused.put("expected_template_digest", expectedDigest);
+                refused.put("current_template_digest", doc.templateDigest());
+                return Tools.ok(refused);
+            }
+            Map<String, String> prefixMap = collectPrefixes(context, policy);
+            TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap,
+                    ChangePlanner.MAX_OPERATIONS);
+            TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
+            if (!compiled.success()) {
+                Map<String, Object> failed = new LinkedHashMap<>();
+                failed.put("change_set_id", id);
+                failed.put("rebased", false);
+                failed.put("error_code", "rebase_failed");
+                failed.put("reason", "Template compilation failed during rebase.");
+                failed.put("diagnostics", rendered.diagnostics());
+                failed.put("diagnostics_truncated", rendered.truncated());
+                failed.put("base_revision", RevisionTools.revisionJson(source.baseRevision));
+                return Tools.ok(failed);
+            }
+
+            Map<String, Object> replayArguments = new LinkedHashMap<>();
+            replayArguments.put("source", sourceArg);
+            replayArguments.put("template_digest", doc.templateDigest());
+            replayArguments.put("format", doc.profile().id());
+            replayArguments.put("compiler_version", compiled.compilerVersion());
+            replayArguments.put("operations", compiled.operations());
+            replayArguments.put("strict", strict);
+
+            Map<String, Object> refreshedPreview = new LinkedHashMap<>(previewArguments);
+            refreshedPreview.put("operations", compiled.operations());
+            refreshedPreview = rules.authorizedPolicyArguments(refreshedPreview);
+
+            Map<String, Object> extra = new LinkedHashMap<>();
+            extra.put("rebased_from", id);
+            extra.put("resolution_verified", true);
+            extra.put("source", sourceArg);
+            extra.put("format", doc.profile().id());
+            extra.put("template_digest", doc.templateDigest());
+            extra.put("compiler_version", compiled.compilerVersion());
+            extra.put("diagnostics", rendered.diagnostics());
+            extra.put("diagnostics_truncated", rendered.truncated());
+
+            CallToolResult previewResult = ChangeSetTools.previewPrepared(
+                    context,
+                    refreshedPreview,
+                    mm -> ChangePlanner.plan(mm, compiled.operations(), strict),
+                    ChangeSetTools.KIND_TEMPLATE,
+                    replayArguments,
+                    source,
+                    extra,
+                    rules);
+            String postQcDigest;
+            try {
+                postQcDigest = SecureProjectFileReader.digest(
+                        root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES).replaceFirst("^sha256:", "");
+            } catch (IOException | RuntimeException failure) {
+                discardPreviewEntry(context, previewResult);
+                Map<String, Object> refused = new LinkedHashMap<>();
+                refused.put("change_set_id", id);
+                refused.put("rebased", false);
+                refused.put("error_code", "template_source_conflict");
+                refused.put("source", sourceArg);
+                refused.put("reason", "template source could not be re-read after rebase preflight: "
+                        + (failure.getMessage() == null ? failure.getClass().getSimpleName()
+                                : failure.getMessage()));
+                return Tools.ok(refused);
+            }
+            if (!doc.templateDigest().equals(postQcDigest)) {
+                discardPreviewEntry(context, previewResult);
+                Map<String, Object> refused = new LinkedHashMap<>();
+                refused.put("change_set_id", id);
+                refused.put("rebased", false);
+                refused.put("error_code", "template_source_conflict");
+                refused.put("source", sourceArg);
+                refused.put("expected_template_digest", doc.templateDigest());
+                refused.put("current_template_digest", postQcDigest);
+                return Tools.ok(refused);
+            }
+            return previewResult;
+        } catch (ToolArgException e) {
+            if ("template_source_conflict".equals(e.code()) || "symlink_forbidden".equals(e.code())
+                    || "file_not_found".equals(e.code())
+                    || "project_containment_violation".equals(e.code())) {
+                Map<String, Object> refused = new LinkedHashMap<>();
+                refused.put("change_set_id", id);
+                refused.put("rebased", false);
+                refused.put("error_code", "template_source_conflict");
+                refused.put("source", sourceArg);
+                refused.put("reason", e.getMessage());
+                return Tools.ok(refused);
+            }
+            Map<String, Object> failed = new LinkedHashMap<>();
+            failed.put("change_set_id", id);
+            failed.put("rebased", false);
+            failed.put("error_code", "rebase_failed");
+            failed.put("reason", e.getMessage());
+            failed.put("base_revision", RevisionTools.revisionJson(source.baseRevision));
+            return Tools.ok(failed);
+        } catch (IOException | IllegalArgumentException failure) {
+            Map<String, Object> refused = new LinkedHashMap<>();
+            refused.put("change_set_id", id);
+            refused.put("rebased", false);
+            refused.put("error_code", "template_source_conflict");
+            refused.put("source", sourceArg);
+            refused.put("reason", "template source could not be re-read safely: "
+                    + (failure.getMessage() == null ? failure.getClass().getSimpleName()
+                            : failure.getMessage()));
+            return Tools.ok(refused);
+        }
+    }
+
+    private static void discardPreviewEntry(ToolContext context, CallToolResult previewResult) {
+        if (previewResult != null
+                && previewResult.structuredContent() instanceof Map<?, ?> sc
+                && sc.get("change_set_id") instanceof String csId) {
+            context.changeSets().discard(csId);
+        }
+    }
+
+    private static ToolArgException withEffectsPrevented(ToolArgException e) {
+        if (Boolean.TRUE.equals(e.details().get("effects_prevented"))) {
+            return e;
+        }
+        Map<String, Object> details = new LinkedHashMap<>(e.details());
+        details.put("effects_prevented", true);
+        ToolArgException wrapped = new ToolArgException(
+                e.code(), e.getMessage(), details, e.retryable(), e.secretCanaries());
+        wrapped.initCause(e);
+        return wrapped;
     }
 }

@@ -77,7 +77,7 @@ public final class TemplateToolSchemas {
                 properties.put("column_count", integer(0, 1000));
                 properties.put("columns", array(columnSchema(), 1000));
                 properties.put("entity_count", integer(0, 1_000_000));
-                properties.put("prefix_map", stringMap(256));
+                properties.put("prefix_map", stringMap(4096));
                 properties.put("diagnostics", array(diagnosticSchema(), 1000));
                 properties.put("diagnostics_truncated", Map.of("type", "boolean"));
                 required.addAll(List.of("valid", "row_count", "column_count", "columns"));
@@ -374,6 +374,7 @@ public final class TemplateToolSchemas {
                         integer(0, 1_000_000),
                         Map.of("type", "boolean"),
                         array(string(0, 4096), 1000),
+                        nestedDetailObjectSchema(),
                         Map.of("type", "null")
                 )));
     }
@@ -396,6 +397,7 @@ public final class TemplateToolSchemas {
                         integer(0, 1_000_000),
                         Map.of("type", "boolean"),
                         array(string(0, 4096), 1000),
+                        nestedDetailObjectSchema(),
                         Map.of("type", "null")
                 )));
     }
@@ -453,10 +455,30 @@ public final class TemplateToolSchemas {
         )));
         properties.put("details", Map.of("anyOf", List.of(
                 stageDetailsSchema(),
-                Map.of("type", "object", "maxProperties", 64, "additionalProperties", string(0, 4096)),
+                Map.of("type", "object", "maxProperties", 128,
+                        "additionalProperties", Map.of("anyOf", List.of(
+                                string(0, 4096),
+                                integer(0, 1_000_000),
+                                Map.of("type", "boolean"),
+                                array(string(0, 4096), 1000),
+                                array(nestedDetailObjectSchema(), 1000),
+                                nestedDetailObjectSchema(),
+                                Map.of("type", "null")
+                        ))),
                 Map.of("type", "null")
         )));
         return Map.of("type", "object", "properties", properties, "additionalProperties", false);
+    }
+
+    private static Map<String, Object> nestedDetailObjectSchema() {
+        return Map.of("type", "object", "maxProperties", 128,
+                "additionalProperties", Map.of("anyOf", List.of(
+                        string(0, 4096),
+                        integer(0, 1_000_000),
+                        Map.of("type", "boolean"),
+                        array(string(0, 4096), 1000),
+                        Map.of("type", "null")
+                )));
     }
 
     private static Map<String, Object> object(Map<String, Object> properties, List<String> required) {

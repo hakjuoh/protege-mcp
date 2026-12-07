@@ -260,7 +260,7 @@ public final class ChangeSetTools {
             details.put("effects_prevented", true);
             putSatisfiability(details, preflight);
             throw new ToolArgException("revision_conflict",
-                    "The template preview changed while it was being evaluated; preview it again.",
+                    "The model or policy changed while the preview was being evaluated; preview it again.",
                     details, true);
         }
 
@@ -326,20 +326,6 @@ public final class ChangeSetTools {
         try {
             DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
                     source.configuredPolicyPath);
-            Map<String, Object> templateSourceConflict =
-                    rules.policy() != null && rules.policy().projectRoot() != null
-                            ? TemplateTools.verifySourceDigest(null, source, rules.policy())
-                            : ctx.access().compute(mm ->
-                                    TemplateTools.verifySourceDigest(mm, source, rules.policy()));
-            if (templateSourceConflict != null) {
-                Map<String, Object> refused = new LinkedHashMap<>();
-                refused.put("change_set_id", id);
-                refused.put("rebased", false);
-                refused.put("error_code", "template_source_conflict");
-                refused.putAll(templateSourceConflict);
-                return Tools.ok(refused);
-            }
-            Map<String, Object> replay = new LinkedHashMap<>(source.plannerArguments);
             Map<String, Object> preview = new LinkedHashMap<>(source.plannerArguments);
             if (source.configuredPolicyPath != null) {
                 preview.put("policy_path", source.configuredPolicyPath);
@@ -348,6 +334,11 @@ public final class ChangeSetTools {
                 preview.put("ttl_seconds", arguments.get("ttl_seconds"));
             }
             preview = rules.authorizedPolicyArguments(preview);
+            if (KIND_TEMPLATE.equals(source.plannerKind)) {
+                DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
+                return TemplateTools.rebaseTemplate(ctx, source, rules, preview);
+            }
+            Map<String, Object> replay = new LinkedHashMap<>(source.plannerArguments);
 
             PreparedPlanner planner = plannerFor(source.plannerKind, replay);
             if (planner == null) {
