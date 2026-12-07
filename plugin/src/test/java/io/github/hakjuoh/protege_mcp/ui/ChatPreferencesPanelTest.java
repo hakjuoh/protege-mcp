@@ -788,6 +788,12 @@ class ChatPreferencesPanelTest {
             return allow.get();
         });
 
+        Method handleActionClick = editor.getClass().getDeclaredMethod(
+                "handleActionClick", java.awt.event.MouseEvent.class);
+        handleActionClick.setAccessible(true);
+
+        java.util.concurrent.atomic.AtomicBoolean unselectedHandled =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
         onEdt(() -> {
             list.setSize(320, 120);
             list.doLayout();
@@ -795,15 +801,25 @@ class ChatPreferencesPanelTest {
             java.awt.Rectangle row1 = list.getCellBounds(1, 1);
             int x = row1.x + row1.width - 8;
             int y = row1.y + row1.height / 2;
-            list.dispatchEvent(new java.awt.event.MouseEvent(
+            java.awt.event.MouseEvent press = new java.awt.event.MouseEvent(
                     list, java.awt.event.MouseEvent.MOUSE_PRESSED,
                     System.currentTimeMillis(), 0, x, y, 1, false,
-                    java.awt.event.MouseEvent.BUTTON1));
-            list.dispatchEvent(new java.awt.event.MouseEvent(
+                    java.awt.event.MouseEvent.BUTTON1);
+            java.awt.event.MouseEvent click = new java.awt.event.MouseEvent(
                     list, java.awt.event.MouseEvent.MOUSE_CLICKED,
                     System.currentTimeMillis(), 0, x, y, 1, false,
-                    java.awt.event.MouseEvent.BUTTON1));
+                    java.awt.event.MouseEvent.BUTTON1);
+            try {
+                unselectedHandled.set((boolean) handleActionClick.invoke(editor, press));
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+            if (!java.awt.GraphicsEnvironment.isHeadless()) {
+                list.dispatchEvent(press);
+                list.dispatchEvent(click);
+            }
         });
+        assertFalse(unselectedHandled.get(), "clicking unselected row must not trigger action click");
         assertEquals(0, prompts.get(), "clicking unselected row must not prompt or delete");
         assertEquals(List.of("first", "second"), models(editor));
 
