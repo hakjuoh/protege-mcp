@@ -786,17 +786,9 @@ public final class Main {
 
     private static final long MAX_TEMPLATE_BYTES = TemplateLimits.MAX_SOURCE_BYTES;
 
-    private static Path templateSourcePath(String configured, String projectArg) throws IOException {
-        if (projectArg == null || projectArg.isBlank()) {
-            throw new IOException("template commands require --project so source access remains project-confined");
-        }
+    private static Path templateSourcePath(String configured, Path root) throws IOException {
         Path raw = Path.of(configured);
-        if (Files.isSymbolicLink(raw)) {
-            throw new IOException("template source cannot be a symbolic link: " + configured);
-        }
-        Path candidate = raw.toAbsolutePath().normalize();
-        Path root = templateProjectRoot(projectArg);
-        candidate = raw.isAbsolute() ? raw.normalize() : root.resolve(raw).normalize();
+        Path candidate = raw.isAbsolute() ? raw.normalize() : root.resolve(raw).normalize();
         if (Files.isSymbolicLink(candidate)) {
             throw new IOException("template source cannot be a symbolic link: " + configured);
         }
@@ -804,30 +796,40 @@ public final class Main {
         if (!real.startsWith(root) || !Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("template source is outside the project root: " + configured);
         }
-        candidate = real;
-        if (!Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("template source file not found: " + configured);
-        }
-        return candidate;
+        return real;
     }
 
     private static byte[] readTemplateBytes(Path root, Path source) throws IOException {
         return SecureProjectFileReader.capture(root, source, MAX_TEMPLATE_BYTES).bytes();
     }
 
-    private static Path templateOutputPath(String configured, String projectArg) throws IOException {
-        if (projectArg == null || projectArg.isBlank()) {
-            throw new IOException("template commands require --project so artifact access remains project-confined");
-        }
+    private static Path templateOutputPath(String configured, Path root) throws IOException {
         Path raw = Path.of(configured);
-        if (Files.isSymbolicLink(raw)) {
-            throw new IOException("template output cannot be a symbolic link: " + configured);
-        }
-        Path root = templateProjectRoot(projectArg);
         Path candidate = raw.isAbsolute() ? raw.normalize() : root.resolve(raw).normalize();
         Path parent = candidate.getParent();
-        if (parent == null || Files.isSymbolicLink(parent) || Files.isSymbolicLink(candidate)) {
+        if (parent == null || Files.isSymbolicLink(candidate)) {
             throw new IOException("template output has an unsafe parent: " + configured);
+        }
+        // Walk from candidate.getParent() up to the deepest existing ancestor, rejecting any symlinks.
+        Path ancestor = parent;
+        while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.isSymbolicLink(ancestor)) {
+                throw new IOException("template output has a symbolic-link parent: " + configured);
+            }
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor == null || Files.isSymbolicLink(ancestor)) {
+            throw new IOException("template output has an unsafe parent: " + configured);
+        }
+        Path realAncestor = ancestor.toRealPath();
+        if (!realAncestor.startsWith(root)) {
+            throw new IOException("template output is outside the project root: " + configured);
+        }
+        if (!Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
+            Files.createDirectories(parent);
+        }
+        if (Files.isSymbolicLink(parent)) {
+            throw new IOException("template output has a symbolic-link parent: " + configured);
         }
         Path realParent = parent.toRealPath();
         if (!realParent.startsWith(root)) {
@@ -836,7 +838,7 @@ public final class Main {
         return realParent.resolve(candidate.getFileName());
     }
 
-    private static Path templateProjectRoot(String projectArg) throws IOException {
+    private static ProjectPolicy loadTemplatePolicy(String projectArg) throws IOException {
         if (projectArg == null || projectArg.isBlank()) {
             throw new IOException("template commands require --project so access remains project-confined");
         }
@@ -844,7 +846,7 @@ public final class Main {
         if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
             throw new IOException("template commands require a valid project policy with a canonical root");
         }
-        return policy.projectRoot().toRealPath();
+        return policy;
     }
 
     private static int template(String[] args, PrintStream out) throws Exception {
@@ -867,8 +869,9 @@ public final class Main {
         Options opts = parse(args, Set.of("--source", "--format", "--project"),
                 Set.of("--no-network"));
         String source = required(opts, "--source");
-        Path projectRoot = templateProjectRoot(opts.values.get("--project"));
-        Path sourcePath = templateSourcePath(source, opts.values.get("--project"));
+        ProjectPolicy policy = loadTemplatePolicy(opts.values.get("--project"));
+        Path projectRoot = policy.projectRoot().toRealPath();
+        Path sourcePath = templateSourcePath(source, projectRoot);
         byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
         String formatArg = opts.values.getOrDefault("--format", "auto");
         TemplateProfile profile = TemplateProfile.resolve(formatArg, source);
@@ -877,13 +880,10 @@ public final class Main {
                 : RobotTemplateParser.parse(rawBytes, source);
 
         Map<String, String> prefixMap = new LinkedHashMap<>();
-        if (opts.values.containsKey("--project")) {
-            ProjectPolicy policy = ProjectPolicyLoader.load(Path.of(opts.values.get("--project")), null, null, null, true);
-            if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
-                for (Map.Entry<?, ?> e : pMap.entrySet()) {
-                    if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
-                        prefixMap.put(k, v);
-                    }
+        if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
+            for (Map.Entry<?, ?> e : pMap.entrySet()) {
+                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                    prefixMap.put(k, v);
                 }
             }
         }
@@ -924,8 +924,9 @@ public final class Main {
         Options opts = parse(args, Set.of("--source", "--format", "--project", "--output", "--limit"),
                 Set.of("--no-network", "--dry-run"));
         String source = required(opts, "--source");
-        Path projectRoot = templateProjectRoot(opts.values.get("--project"));
-        Path sourcePath = templateSourcePath(source, opts.values.get("--project"));
+        ProjectPolicy policy = loadTemplatePolicy(opts.values.get("--project"));
+        Path projectRoot = policy.projectRoot().toRealPath();
+        Path sourcePath = templateSourcePath(source, projectRoot);
         byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
         String formatArg = opts.values.getOrDefault("--format", "auto");
         TemplateProfile profile = TemplateProfile.resolve(formatArg, source);
@@ -934,13 +935,10 @@ public final class Main {
                 : RobotTemplateParser.parse(rawBytes, source);
 
         Map<String, String> prefixMap = new LinkedHashMap<>();
-        if (opts.values.containsKey("--project")) {
-            ProjectPolicy policy = ProjectPolicyLoader.load(Path.of(opts.values.get("--project")), null, null, null, true);
-            if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
-                for (Map.Entry<?, ?> e : pMap.entrySet()) {
-                    if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
-                        prefixMap.put(k, v);
-                    }
+        if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
+            for (Map.Entry<?, ?> e : pMap.entrySet()) {
+                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                    prefixMap.put(k, v);
                 }
             }
         }
@@ -964,12 +962,8 @@ public final class Main {
                 source, doc.profile(), doc.templateDigest(), compiled, writeArtifact);
         String writtenArtifactPath = null;
         if (writeArtifact) {
-            Path outputPath = templateOutputPath(outputArg, opts.values.get("--project"));
-            if (outputPath.getParent() != null) {
-                Files.createDirectories(outputPath.getParent());
-            }
-            TemplateArtifactWriter.write(
-                    templateProjectRoot(opts.values.get("--project")), outputPath, exported.artifactBytes());
+            Path outputPath = templateOutputPath(outputArg, projectRoot);
+            TemplateArtifactWriter.write(projectRoot, outputPath, exported.artifactBytes());
             writtenArtifactPath = outputArg;
         }
 

@@ -1086,6 +1086,42 @@ class MainTest {
         assertEquals("", out.toString());
     }
 
+    @Test
+    void templateCompileResolvesRelativePathsAndCreatesConfinedOutputSubdir() throws Exception {
+        Path project = temp.resolve("tpl-project");
+        Files.createDirectories(project.resolve("templates"));
+        Path policy = project.resolve("project.yaml");
+        Files.writeString(policy, """
+                version: 1
+                project_id: cli-template-test
+                root_ontology: https://example.org/root
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  root_artifact: ontology.ttl
+                  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
+                  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
+                validation:
+                  required_stages: [profile, governance, structural]
+                prefixes:
+                  ex: http://example.org/
+                """, StandardCharsets.UTF_8);
+        materializeRoCrate(policy, "cli-template-test");
+        Files.writeString(project.resolve("templates/terms.tsv"),
+                "ID\tLabel\nID\tLABEL\nex:Term1\tTerm One\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {
+                "template", "compile",
+                "--project", policy.toString(),
+                "--source", "templates/terms.tsv",
+                "--output", "out/nested/plan.json"
+        }, new java.io.ByteArrayInputStream(new byte[0]), new PrintStream(out), new PrintStream(err));
+
+        assertEquals(0, code, () -> err.toString() + " / " + out.toString());
+        assertTrue(Files.isRegularFile(project.resolve("out/nested/plan.json")));
+    }
+
     private static void materializeRoCrate(Path policy, String projectId) throws Exception {
         Path root = policy.getParent();
         Path ontology = root.resolve("ontology.ttl");
