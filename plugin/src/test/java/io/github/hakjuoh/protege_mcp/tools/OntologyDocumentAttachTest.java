@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -181,5 +182,39 @@ class OntologyDocumentAttachTest {
         assertNull(OntologyDocumentLoader.findAlreadyLoaded(
                 modelManager, new org.semanticweb.owlapi.model.OWLOntologyID()),
                 "anonymous ontology IDs must not be treated as duplicate-IRI matches");
+    }
+
+    @Test
+    void fetchLocalForUiWithoutPolicyBlocksCatalogTargetOutsideDocumentDirectory(@TempDir Path dir)
+            throws Exception {
+        Path projectDir = Files.createDirectories(dir.resolve("project"));
+        Path outsideDir = Files.createDirectories(dir.resolve("outside"));
+        Files.writeString(outsideDir.resolve("secret.rdf"), """
+                <?xml version="1.0"?>
+                <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                         xmlns:owl="http://www.w3.org/2002/07/owl#">
+                  <owl:Ontology rdf:about="https://example.org/outside/secret.rdf"/>
+                </rdf:RDF>
+                """);
+        Files.writeString(projectDir.resolve("catalog-v001.xml"), """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+                  <uri name="https://example.org/outside/secret.rdf" uri="../outside/secret.rdf"/>
+                </catalog>
+                """);
+        Path root = Files.writeString(projectDir.resolve("root.rdf"), """
+                <?xml version="1.0"?>
+                <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                         xmlns:owl="http://www.w3.org/2002/07/owl#">
+                  <owl:Ontology rdf:about="https://example.org/project/root">
+                    <owl:imports rdf:resource="https://example.org/outside/secret.rdf"/>
+                  </owl:Ontology>
+                </rdf:RDF>
+                """);
+
+        ToolArgException err = assertThrows(ToolArgException.class,
+                () -> OntologyDocumentLoader.fetchLocalForUi(root, List.of(), null));
+        assertTrue(err.getMessage().contains("outside the authorized filesystem/network policy"),
+                err::getMessage);
     }
 }

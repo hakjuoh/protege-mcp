@@ -746,7 +746,7 @@ final class DirectAccessPolicy {
 
     record NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
             boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource,
-            AddressResolver addressResolver, boolean importFetch) {
+            AddressResolver addressResolver, boolean importFetch, Path uiLocalDocumentRoot) {
         NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
                 boolean capabilityAllowed) {
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, null);
@@ -760,20 +760,32 @@ final class DirectAccessPolicy {
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
                     allowed ? DenialSource.NONE
                             : !capabilityAllowed ? DenialSource.CAPABILITY : DenialSource.POLICY,
-                    InetAddress::getAllByName, false);
+                    InetAddress::getAllByName, false, null);
         }
 
         NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
                 boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource) {
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
-                    denialSource, InetAddress::getAllByName, false);
+                    denialSource, InetAddress::getAllByName, false, null);
         }
 
         NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
                 boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource,
                 AddressResolver addressResolver) {
             this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
-                    denialSource, addressResolver, false);
+                    denialSource, addressResolver, false, null);
+        }
+
+        NetworkRule(boolean allowed, Set<String> allowedHosts, boolean followRedirects,
+                boolean capabilityAllowed, Rules filesystemRules, DenialSource denialSource,
+                AddressResolver addressResolver, boolean importFetch) {
+            this(allowed, allowedHosts, followRedirects, capabilityAllowed, filesystemRules,
+                    denialSource, addressResolver, importFetch, null);
+        }
+
+        NetworkRule withUiLocalDocumentRoot(Path root) {
+            return new NetworkRule(allowed, allowedHosts, followRedirects, capabilityAllowed,
+                    filesystemRules, denialSource, addressResolver, importFetch, root);
         }
 
         private boolean permitsHost(String host) {
@@ -872,8 +884,25 @@ final class DirectAccessPolicy {
         Path authorizeFileImport(URI uri) {
             Path requested = Path.of(uri);
             // Compatibility-only overloads used by legacy reflection tests predate request rules.
-            return filesystemRules == null ? requested.toAbsolutePath().normalize()
-                    : filesystemRules.readPath(requested.toString());
+            if (filesystemRules == null) {
+                return requested.toAbsolutePath().normalize();
+            }
+            if (!filesystemRules.policy().loaded() && uiLocalDocumentRoot != null) {
+                try {
+                    Path realRoot = uiLocalDocumentRoot.toRealPath();
+                    Path candidate = requested.toAbsolutePath().normalize();
+                    if (Files.isSymbolicLink(candidate)) {
+                        throw new ToolArgException("Symbolic link import target is not permitted: " + requested);
+                    }
+                    Path realCandidate = candidate.toRealPath();
+                    if (realCandidate.startsWith(realRoot) && Files.isRegularFile(realCandidate)) {
+                        return realCandidate;
+                    }
+                } catch (IOException e) {
+                    throw new ToolArgException("Local file import could not be resolved safely: " + requested);
+                }
+            }
+            return filesystemRules.readPath(requested.toString());
         }
     }
 

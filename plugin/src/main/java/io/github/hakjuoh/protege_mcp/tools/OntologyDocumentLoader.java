@@ -54,7 +54,8 @@ public final class OntologyDocumentLoader {
         DirectAccessPolicy.NetworkRule importRule =
                 new DirectAccessPolicy.Rules(
                                 effectivePolicy, AuthenticatedPrincipal.staticAdmin(), false)
-                        .importNetworkRule();
+                        .importNetworkRule()
+                        .withUiLocalDocumentRoot(normalized.getParent());
         return fetch(
                 normalized.toString(),
                 UI_FETCH_TIMEOUT_MS,
