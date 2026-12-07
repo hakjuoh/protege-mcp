@@ -37,7 +37,6 @@ public final class RobotTemplateParser {
     private static final int MAX_CELL_CHARS = 65_536;
     private static final int MAX_SPLIT_VALUES = 1_001;
     private static final Pattern SPLIT_PATTERN = Pattern.compile("SPLIT\\s*=\\s*(\"[^\"]*\"|\\S+)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern VALID_LANG_TAG = Pattern.compile("^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$");
 
     public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
         return parse(rawBytes, sourcePath, TemplateProfile.ROBOT_1_9);
@@ -814,6 +813,6 @@ public final class RobotTemplateParser {
     }
 
     private static boolean isValidLanguageTag(String tag) {
-        return tag != null && VALID_LANG_TAG.matcher(tag).matches();
+        return TemplateCompiler.isValidLanguageTag(tag);
     }
 }

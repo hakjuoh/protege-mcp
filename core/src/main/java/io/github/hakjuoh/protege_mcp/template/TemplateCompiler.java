@@ -81,11 +81,10 @@ public final class TemplateCompiler {
                     document.rows().size(), 0, 0, List.of(), Map.of(), Set.of(), diagnostics, contextualPrefixes);
         }
 
-        Map<String, String> mergedPrefixes = new LinkedHashMap<>(STANDARD_PREFIXES);
-        if (contextualPrefixes != null) {
-            mergedPrefixes.putAll(contextualPrefixes);
-        }
-        mergedPrefixes.putAll(document.inlinePrefixes());
+        Map<String, String> mergedPrefixes = new LinkedHashMap<>();
+        mergePrefixes(mergedPrefixes, STANDARD_PREFIXES);
+        mergePrefixes(mergedPrefixes, contextualPrefixes);
+        mergePrefixes(mergedPrefixes, document.inlinePrefixes());
 
         if (document.profile() == TemplateProfile.OTTR_1_0) {
             return compileOttr(document, mergedPrefixes, maxOperations, diagnostics);
@@ -619,18 +618,25 @@ public final class TemplateCompiler {
                 incrementCount(counts, axiomType);
             }
             case TYPE_ASSERTION -> {
-                String clsIri = resolveIri(value, dir.expressionTemplate(), prefixes);
-                if (!isAbsoluteIri(clsIri) && !looksLikeManchesterExpression(value)) {
+                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
                     diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
                             "Unresolved class assertion reference '" + value + "'.",
                             rowNum, colNum, header, dir.rawDirective(), value));
                     return;
                 }
+                String substituted = substituteExpression(dir.expressionTemplate(), value, prefixes);
+                String expr = substituted;
+                if (expr.startsWith("<") && expr.endsWith(">") && expr.indexOf(' ', 1) < 0) {
+                    String unwrapped = expr.substring(1, expr.length() - 1);
+                    if (isAbsoluteIri(unwrapped)) {
+                        expr = unwrapped;
+                    }
+                }
                 Map<String, Object> op = new LinkedHashMap<>();
                 op.put("op", "add");
                 op.put("axiom_type", "class_assertion");
                 op.put("individual", entityIri);
-                op.put("class", isAbsoluteIri(clsIri) ? clsIri : value);
+                op.put("class", expr);
                 ops.add(op);
                 incrementCount(counts, "class_assertion");
             }
@@ -698,10 +704,10 @@ public final class TemplateCompiler {
         switch (classType) {
             case "equivalent" -> {
                 op.put("axiom_type", "equivalent_classes");
-                List<String> classes = new ArrayList<>(expressions.size() + 1);
-                classes.add(entityIri);
-                classes.addAll(expressions);
-                op.put("classes", classes);
+                String rhs = expressions.size() == 1
+                        ? expressions.get(0)
+                        : "(" + String.join(" and ", expressions) + ")";
+                op.put("classes", List.of(entityIri, rhs));
                 incrementCount(counts, "equivalent_classes");
             }
             case "disjoint" -> {
@@ -730,18 +736,14 @@ public final class TemplateCompiler {
 
     private static void compileEquivalentExpressions(String entityIri, List<String> expressions,
             List<Map<String, Object>> ops, Map<String, Integer> counts) {
-        if (expressions.isEmpty()) {
-            return;
+        for (String expr : expressions) {
+            Map<String, Object> op = new LinkedHashMap<>();
+            op.put("op", "add");
+            op.put("axiom_type", "equivalent_classes");
+            op.put("classes", List.of(entityIri, expr));
+            ops.add(op);
+            incrementCount(counts, "equivalent_classes");
         }
-        List<String> classes = new ArrayList<>(expressions.size() + 1);
-        classes.add(entityIri);
-        classes.addAll(expressions);
-        Map<String, Object> op = new LinkedHashMap<>();
-        op.put("op", "add");
-        op.put("axiom_type", "equivalent_classes");
-        op.put("classes", classes);
-        ops.add(op);
-        incrementCount(counts, "equivalent_classes");
     }
 
     private static Result compileOttr(TemplateDocument document, Map<String, String> prefixes,
@@ -782,9 +784,8 @@ public final class TemplateCompiler {
                         String subIri = resolveIri(args.get(0), "%", prefixes);
                         String superIri = resolveIri(args.get(1), "%", prefixes);
                         if (isAbsoluteIri(subIri) && isAbsoluteIri(superIri)) {
-                            rawOperations.add(declaration("class", subIri));
-                            mintedEntities.add(subIri);
-                            incrementCount(typeCounts, "declaration");
+                            recordOttrDeclaration("class", subIri, declaredTypes, rawOperations,
+                                    mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
 
                             Map<String, Object> op = new LinkedHashMap<>();
                             op.put("op", "add");
@@ -808,9 +809,8 @@ public final class TemplateCompiler {
                         String indIri = resolveIri(args.get(0), "%", prefixes);
                         String typeIri = resolveIri(args.get(1), "%", prefixes);
                         if (isAbsoluteIri(indIri) && isAbsoluteIri(typeIri)) {
-                            rawOperations.add(declaration("individual", indIri));
-                            mintedEntities.add(indIri);
-                            incrementCount(typeCounts, "declaration");
+                            recordOttrDeclaration("individual", indIri, declaredTypes, rawOperations,
+                                    mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
 
                             Map<String, Object> op = new LinkedHashMap<>();
                             op.put("op", "add");
@@ -842,30 +842,24 @@ public final class TemplateCompiler {
                                             "rdf:type object must resolve to an absolute IRI.",
                                             row.rowNumber(), 1, null, templateName, o));
                                 } else if ("http://www.w3.org/2002/07/owl#Class".equals(oIri)) {
-                                    rawOperations.add(declaration("class", s));
-                                    mintedEntities.add(s);
-                                    incrementCount(typeCounts, "declaration");
+                                    recordOttrDeclaration("class", s, declaredTypes, rawOperations,
+                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
                                 } else if ("http://www.w3.org/2002/07/owl#ObjectProperty".equals(oIri)) {
-                                    rawOperations.add(declaration("object_property", s));
-                                    mintedEntities.add(s);
-                                    incrementCount(typeCounts, "declaration");
+                                    recordOttrDeclaration("object_property", s, declaredTypes, rawOperations,
+                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
                                 } else if ("http://www.w3.org/2002/07/owl#DataProperty".equals(oIri)) {
-                                    rawOperations.add(declaration("data_property", s));
-                                    mintedEntities.add(s);
-                                    incrementCount(typeCounts, "declaration");
+                                    recordOttrDeclaration("data_property", s, declaredTypes, rawOperations,
+                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
                                 } else if ("http://www.w3.org/2002/07/owl#AnnotationProperty".equals(oIri)) {
-                                    rawOperations.add(declaration("annotation_property", s));
-                                    mintedEntities.add(s);
-                                    incrementCount(typeCounts, "declaration");
+                                    recordOttrDeclaration("annotation_property", s, declaredTypes, rawOperations,
+                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
                                 } else if ("http://www.w3.org/2000/01/rdf-schema#Datatype".equals(oIri)
                                         || "http://www.w3.org/2002/07/owl#Datatype".equals(oIri)) {
-                                    rawOperations.add(declaration("datatype", s));
-                                    mintedEntities.add(s);
-                                    incrementCount(typeCounts, "declaration");
+                                    recordOttrDeclaration("datatype", s, declaredTypes, rawOperations,
+                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
                                 } else {
-                                    rawOperations.add(declaration("individual", s));
-                                    mintedEntities.add(s);
-                                    incrementCount(typeCounts, "declaration");
+                                    recordOttrDeclaration("individual", s, declaredTypes, rawOperations,
+                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
                                     Map<String, Object> op = new LinkedHashMap<>();
                                     op.put("op", "add");
                                     op.put("axiom_type", "class_assertion");
@@ -882,9 +876,8 @@ public final class TemplateCompiler {
                                             row.rowNumber(), 1, null, templateName, o));
                                     continue;
                                 }
-                                rawOperations.add(declaration("class", s));
-                                mintedEntities.add(s);
-                                incrementCount(typeCounts, "declaration");
+                                recordOttrDeclaration("class", s, declaredTypes, rawOperations,
+                                        mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
                                 Map<String, Object> op = new LinkedHashMap<>();
                                 op.put("op", "add");
                                 op.put("axiom_type", "subclass_of");
@@ -987,8 +980,8 @@ public final class TemplateCompiler {
         }
 
         int colonIdx = val.indexOf(':');
-        if (colonIdx > 0) {
-            String prefix = val.substring(0, colonIdx);
+        if (colonIdx >= 0) {
+            String prefix = normalizePrefixKey(val.substring(0, colonIdx));
             String local = val.substring(colonIdx + 1);
             String base = prefixes.get(prefix);
             if (base == null) {
@@ -1018,18 +1011,21 @@ public final class TemplateCompiler {
     private static String substituteExpression(String template, String value, Map<String, String> prefixes) {
         if (template == null || template.equals("%")) {
             String resolved = resolveIri(value, "%", prefixes);
-            return resolved != null && isAbsoluteIri(resolved) ? "<" + resolved + ">" : value;
+            return resolved != null && isAbsoluteIri(resolved)
+                    ? "<" + resolved + ">"
+                    : expandExpressionCuries(value, prefixes);
         }
         String resolvedVal = resolveIri(value, "%", prefixes);
-        String targetVal = (resolvedVal != null && isAbsoluteIri(resolvedVal)) ? "<" + resolvedVal + ">" : value;
-        return template.replace("%", targetVal);
+        String targetVal = (resolvedVal != null && isAbsoluteIri(resolvedVal))
+                ? "<" + resolvedVal + ">"
+                : expandExpressionCuries(value, prefixes);
+        return expandExpressionCuries(template.replace("%", targetVal), prefixes);
     }
 
     private static boolean validExpressionReference(String template, String value,
             Map<String, String> prefixes) {
         String resolved = resolveIri(value, "%", prefixes);
-        return isAbsoluteIri(resolved) || (template != null && !template.equals("%")
-                && looksLikeManchesterExpression(value));
+        return isAbsoluteIri(resolved) || looksLikeManchesterExpression(value);
     }
 
     private static boolean isAbsoluteIri(String value) {
@@ -1089,8 +1085,121 @@ public final class TemplateCompiler {
         return counts;
     }
 
-    private static boolean isValidLanguageTag(String tag) {
+    public static boolean isValidLanguageTag(String tag) {
         return tag != null && tag.matches("[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*");
+    }
+
+    private static String normalizePrefixKey(String key) {
+        if (key == null) {
+            return "";
+        }
+        return key.endsWith(":") ? key.substring(0, key.length() - 1) : key;
+    }
+
+    private static void mergePrefixes(Map<String, String> target, Map<String, String> source) {
+        if (source == null || source.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, String> e : source.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) {
+                target.put(normalizePrefixKey(e.getKey()), e.getValue());
+            }
+        }
+    }
+
+    private static void recordOttrDeclaration(String entityType, String entityIri,
+            Map<String, String> declaredTypes, List<Map<String, Object>> rawOperations,
+            Set<String> mintedEntities, Map<String, Integer> typeCounts,
+            List<TemplateDiagnostic> diagnostics, int rowNumber, String templateName) {
+        String existingType = declaredTypes.putIfAbsent(entityIri, entityType);
+        if (existingType != null && !existingType.equals(entityType)) {
+            diagnostics.add(TemplateDiagnostic.error("conflicting_entity_type",
+                    "Entity '" + entityIri + "' is declared as both '" + existingType
+                            + "' and '" + entityType + "'.",
+                    rowNumber, 1, null, templateName, entityIri));
+            return;
+        }
+        rawOperations.add(declaration(entityType, entityIri));
+        mintedEntities.add(entityIri);
+        incrementCount(typeCounts, "declaration");
+    }
+
+    private static String expandExpressionCuries(String expr, Map<String, String> prefixes) {
+        if (expr == null || expr.isEmpty() || expr.indexOf(':') < 0) {
+            return expr;
+        }
+        StringBuilder out = new StringBuilder(expr.length());
+        int len = expr.length();
+        boolean inQuotes = false;
+        char quoteChar = 0;
+        boolean escaped = false;
+        boolean inIri = false;
+        int i = 0;
+        while (i < len) {
+            char c = expr.charAt(i);
+            if (inQuotes) {
+                out.append(c);
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == quoteChar) {
+                    inQuotes = false;
+                }
+                i++;
+                continue;
+            }
+            if (inIri) {
+                out.append(c);
+                if (c == '>') {
+                    inIri = false;
+                }
+                i++;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                inQuotes = true;
+                quoteChar = c;
+                out.append(c);
+                i++;
+                continue;
+            }
+            if (c == '<') {
+                inIri = true;
+                out.append(c);
+                i++;
+                continue;
+            }
+            if (isCurieChar(c)) {
+                int j = i + 1;
+                while (j < len && isCurieChar(expr.charAt(j))) {
+                    j++;
+                }
+                String token = expr.substring(i, j);
+                if (token.indexOf(':') >= 0
+                        && !token.startsWith("http://")
+                        && !token.startsWith("https://")
+                        && !token.startsWith("urn:")
+                        && !token.startsWith("doi:")) {
+                    String resolved = resolveIri(token, "%", prefixes);
+                    if (isAbsoluteIri(resolved)) {
+                        out.append('<').append(resolved).append('>');
+                        i = j;
+                        continue;
+                    }
+                }
+                out.append(token);
+                i = j;
+                continue;
+            }
+            out.append(c);
+            i++;
+        }
+        return out.toString();
+    }
+
+    private static boolean isCurieChar(char c) {
+        return Character.isLetterOrDigit(c) || c == ':' || c == '_' || c == '-' || c == '.' || c == '#' || c == '/';
     }
 
     private static String escapeLiteral(String value) {
@@ -1267,7 +1376,8 @@ public final class TemplateCompiler {
             }
         }
 
-        declarations.sort(Comparator.comparing(m -> String.valueOf(m.get("entity"))));
+        declarations.sort(Comparator.<Map<String, Object>, String>comparing(m -> String.valueOf(m.get("entity")))
+                .thenComparing(m -> String.valueOf(m.get("entity_type"))));
         others.sort((a, b) -> {
             String subA = String.valueOf(a.getOrDefault("subject", a.getOrDefault("sub", a.getOrDefault("individual", ""))));
             String subB = String.valueOf(b.getOrDefault("subject", b.getOrDefault("sub", b.getOrDefault("individual", ""))));
