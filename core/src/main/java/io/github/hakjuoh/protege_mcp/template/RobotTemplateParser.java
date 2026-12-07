@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.template;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -35,7 +36,7 @@ public final class RobotTemplateParser {
 
     private static final int MAX_CELL_CHARS = 65_536;
     private static final int MAX_SPLIT_VALUES = 1_001;
-    private static final Pattern SPLIT_PATTERN = Pattern.compile("SPLIT\\s*=\\s*(\\S+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SPLIT_PATTERN = Pattern.compile("SPLIT\\s*=\\s*(\"[^\"]*\"|\\S+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern VALID_LANG_TAG = Pattern.compile("^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$");
 
     public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
@@ -72,15 +73,20 @@ public final class RobotTemplateParser {
             return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
-        // First collect inline prefixes from comment lines
+        // First collect leading inline prefixes from comment lines before tabular records begin
         try (BufferedReader reader = new BufferedReader(new StringReader(safeContent))) {
             String line;
             int lineNumber = 0;
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
                 String trimmed = line.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
                 if (trimmed.startsWith("#")) {
                     parsePrefixComment(trimmed, inlinePrefixes, diagnostics, lineNumber);
+                } else {
+                    break;
                 }
             }
         } catch (IOException ignored) {
@@ -139,7 +145,7 @@ public final class RobotTemplateParser {
                 }
                 recordCount++;
             }
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             diagnostics.add(TemplateDiagnostic.error("malformed_csv", "Failed to parse CSV/TSV: " + e.getMessage(), 1, 1, null, null, null));
             return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
@@ -158,7 +164,8 @@ public final class RobotTemplateParser {
 
         String[] headerValues = headerRow.values();
         String[] directiveValues = directiveRow.values();
-        int columnCount = Math.max(Math.max(headerValues.length, directiveValues.length), dataColumnCount);
+        int headerColumnCount = Math.max(headerValues.length, directiveValues.length);
+        int columnCount = Math.max(headerColumnCount, dataColumnCount);
         List<TemplateColumn> columns = new ArrayList<>();
         boolean foundId = false;
         Map<String, Integer> headerPositions = new LinkedHashMap<>();
@@ -245,10 +252,10 @@ public final class RobotTemplateParser {
                 break;
             }
 
-            if (values.length > columnCount) {
+            if (values.length > headerColumnCount) {
                 diagnostics.add(TemplateDiagnostic.error("data_column_mismatch",
                         "Data row has more cells than the two header rows.",
-                        pRow.lineNumber(), columnCount + 1, null, null, null));
+                        pRow.lineNumber(), headerColumnCount + 1, null, null, null));
             }
 
             if (!allBlank) {
@@ -669,11 +676,35 @@ public final class RobotTemplateParser {
     private static boolean isTsv(String content) {
         int tabCount = 0;
         int commaCount = 0;
-        for (int i = 0; i < Math.min(content.length(), 1024); i++) {
+        boolean lineStart = true;
+        boolean inComment = false;
+        for (int i = 0; i < Math.min(content.length(), 8192); i++) {
             char c = content.charAt(i);
-            if (c == '\t') tabCount++;
-            else if (c == ',') commaCount++;
-            else if (c == '\n') break;
+            if (lineStart) {
+                if (c == '\r' || c == '\n') {
+                    continue;
+                }
+                if (Character.isWhitespace(c) && c != '\t') {
+                    continue;
+                }
+                lineStart = false;
+                if (c == '#') {
+                    inComment = true;
+                    continue;
+                }
+            }
+            if (c == '\n' || c == '\r') {
+                if (!inComment && (tabCount > 0 || commaCount > 0)) {
+                    break;
+                }
+                lineStart = true;
+                inComment = false;
+                continue;
+            }
+            if (!inComment) {
+                if (c == '\t') tabCount++;
+                else if (c == ',') commaCount++;
+            }
         }
         return tabCount >= commaCount && tabCount > 0;
     }
@@ -710,10 +741,6 @@ public final class RobotTemplateParser {
         boolean comment = false;
         for (int i = 0; i < content.length(); i++) {
             char c = content.charAt(i);
-            if (lineStart && !inQuotes && !comment && Character.isWhitespace(c)
-                    && c != '\n' && c != '\r') {
-                continue;
-            }
             if (lineStart && !inQuotes && !comment && c == '#') {
                 comment = true;
             }

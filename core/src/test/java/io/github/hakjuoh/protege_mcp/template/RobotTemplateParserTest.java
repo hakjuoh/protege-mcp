@@ -348,4 +348,54 @@ class RobotTemplateParserTest {
         String pdLang = "ID\tBad\nID\tPD ex:age@en\nex:T1\tx\n";
         assertTrue(RobotTemplateParser.parse(pdLang, "templates/pd-lang.tsv").hasErrors());
     }
+
+    @Test
+    void handlesMalformedCsvMultilineCommentsWhitespaceSplitCommentTsvAndColumnMismatch() {
+        // Unclosed quote -> UncheckedIOException caught cleanly as malformed_csv
+        TemplateDocument malformed = RobotTemplateParser.parse(
+                "ID,Label\nID,LABEL\nex:T1,\"unclosed\n", "templates/bad.csv");
+        assertTrue(malformed.hasErrors());
+        assertTrue(malformed.diagnostics().stream().anyMatch(d -> "malformed_csv".equals(d.code())),
+                () -> malformed.diagnostics().toString());
+
+        // # prefix inside a multiline quoted CSV cell must NOT be parsed as an inline prefix
+        String multilineCell = """
+                # prefix ex: <http://example.org/>
+                ID,Comment
+                ID,A rdfs:comment
+                ex:T1,"line1
+                # prefix evil: <http://evil.example.org/>"
+                """;
+        TemplateDocument multilineDoc = RobotTemplateParser.parse(multilineCell, "templates/multi.csv");
+        assertFalse(multilineDoc.hasErrors(), () -> multilineDoc.diagnostics().toString());
+        assertEquals("http://example.org/", multilineDoc.inlinePrefixes().get("ex"));
+        assertFalse(multilineDoc.inlinePrefixes().containsKey("evil"));
+
+        // Quoted whitespace delimiter in SPLIT=", "
+        String wsSplit = "ID\tParents\nID\tSC % SPLIT=\", \"\nex:Child\tex:P1, ex:P2\n";
+        TemplateDocument wsSplitDoc = RobotTemplateParser.parse(wsSplit, "templates/split.tsv");
+        assertFalse(wsSplitDoc.hasErrors(), () -> wsSplitDoc.diagnostics().toString());
+        assertEquals(List.of("ex:P1", "ex:P2"), wsSplitDoc.rows().get(0).cellAt(1).splitValues());
+
+        // TSV starting with leading # comments is detected as TSV and indented # does not desync line numbers
+        String commentTsv = """
+                # comment line 1
+                # comment line 2
+                ID\tLabel
+                ID\tLABEL
+                ex:T1\tTerm1
+                  # indented data cell
+                """;
+        TemplateDocument tsvDoc = RobotTemplateParser.parse(commentTsv, "templates/comments.txt");
+        assertEquals(TemplateProfile.ROBOT_1_9, tsvDoc.profile());
+        assertEquals(2, tsvDoc.columns().size());
+        assertEquals(5, tsvDoc.rows().get(0).rowNumber());
+
+        // Data row with more cells than the two header rows emits data_column_mismatch
+        String extraCol = "ID\tLabel\nID\tLABEL\nex:T1\tTerm\textraCell\n";
+        TemplateDocument extraColDoc = RobotTemplateParser.parse(extraCol, "templates/extra.tsv");
+        assertTrue(extraColDoc.hasErrors());
+        assertTrue(extraColDoc.diagnostics().stream().anyMatch(d -> "data_column_mismatch".equals(d.code())),
+                () -> extraColDoc.diagnostics().toString());
+    }
 }

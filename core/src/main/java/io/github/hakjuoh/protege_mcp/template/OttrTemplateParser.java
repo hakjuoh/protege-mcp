@@ -3,6 +3,8 @@ package io.github.hakjuoh.protege_mcp.template;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -75,6 +77,9 @@ public final class OttrTemplateParser {
             String lower = sourcePath.toLowerCase(Locale.ROOT);
             if (lower.endsWith(".stottr") || lower.endsWith(".ottr")) {
                 return true;
+            }
+            if (lower.endsWith(".csv") || lower.endsWith(".tsv") || lower.endsWith(".tab")) {
+                return false;
             }
         }
         String lower = content.toLowerCase(Locale.ROOT);
@@ -201,16 +206,7 @@ public final class OttrTemplateParser {
                 List<String> boundArgs = new ArrayList<>();
                 for (String bodyArg : parseArgumentList(bodyStmt.rawArgs())) {
                     String trimmed = bodyArg.trim();
-                    String varName = extractParamVar(trimmed);
-                    String bound = bindings.get(varName);
-                    if (bound == null && trimmed.startsWith("?")) {
-                        diagnostics.add(TemplateDiagnostic.error("unbound_ottr_variable",
-                                "Template '" + templateName + "' references unbound variable '"
-                                        + trimmed + "'.",
-                                sourceLine, 1, null, templateName, trimmed));
-                        bound = trimmed;
-                    }
-                    boundArgs.add(bound == null ? trimmed : bound);
+                    boundArgs.add(substituteBodyArg(trimmed, bindings, diagnostics, templateName, sourceLine));
                 }
                 String boundRaw = String.join(", ", boundArgs);
                 List<TemplateCell> cells = List.of(
@@ -315,12 +311,25 @@ public final class OttrTemplateParser {
                     if (pName.endsWith(":")) {
                         pName = pName.substring(0, pName.length() - 1);
                     }
-                    if (inlinePrefixes.containsKey(pName)) {
+                    String pIri = pm.group(2);
+                    boolean validAbsoluteIri = false;
+                    try {
+                        URI parsed = URI.create(pIri);
+                        validAbsoluteIri = parsed.isAbsolute() && parsed.getScheme() != null
+                                && !parsed.getScheme().isBlank();
+                    } catch (IllegalArgumentException ignored) {
+                        validAbsoluteIri = false;
+                    }
+                    if (!validAbsoluteIri) {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_prefix",
+                                "OTTR @prefix IRI must be a valid absolute URI: '" + pIri + "'.",
+                                lineNumber, 1, null, decl, pIri));
+                    } else if (inlinePrefixes.containsKey(pName)) {
                         diagnostics.add(TemplateDiagnostic.error("duplicate_prefix",
                                 "Prefix '" + pName + "' is declared more than once.",
                                 lineNumber, 1, null, decl, null));
                     } else {
-                        inlinePrefixes.put(pName, pm.group(2));
+                        inlinePrefixes.put(pName, pIri);
                     }
                 }
                 i = pEnd;
@@ -347,10 +356,18 @@ public final class OttrTemplateParser {
             }
 
             if (i < len && text.charAt(i) == '[') {
+                int defLine = TemplateSource.lineNumberAt(lineStarts, nameStart);
                 int paramStart = i + 1;
                 int paramClose = scanBalanced(text, i, '[', ']');
+                if (paramClose >= len) {
+                    diagnostics.add(TemplateDiagnostic.error("malformed_ottr_definition",
+                            "Unclosed parameter list '[' in OTTR template definition '" + name + "'.",
+                            defLine, 1, null, name, null));
+                    i = len;
+                    continue;
+                }
                 String rawParamsText = paramClose > paramStart ? text.substring(paramStart, paramClose) : "";
-                i = paramClose < len ? paramClose + 1 : len;
+                i = paramClose + 1;
                 while (i < len && Character.isWhitespace(text.charAt(i))) {
                     i++;
                 }
@@ -362,8 +379,15 @@ public final class OttrTemplateParser {
                     if (i < len && text.charAt(i) == '{') {
                         int bodyStart = i + 1;
                         int bodyClose = scanBalanced(text, i, '{', '}');
+                        if (bodyClose >= len) {
+                            diagnostics.add(TemplateDiagnostic.error("malformed_ottr_definition",
+                                    "Unclosed template body '{' in OTTR template definition '" + name + "'.",
+                                    defLine, 1, null, name, null));
+                            i = len;
+                            continue;
+                        }
                         String body = bodyClose > bodyStart ? text.substring(bodyStart, bodyClose) : "";
-                        i = bodyClose < len ? bodyClose + 1 : len;
+                        i = bodyClose + 1;
                         while (i < len && Character.isWhitespace(text.charAt(i))) {
                             i++;
                         }
@@ -371,8 +395,11 @@ public final class OttrTemplateParser {
                         if (terminated) {
                             i++;
                         }
-                        if (terminated && !name.isEmpty()) {
-                            int defLine = TemplateSource.lineNumberAt(lineStarts, nameStart);
+                        if (!terminated || name.isEmpty()) {
+                            diagnostics.add(TemplateDiagnostic.error("malformed_ottr_definition",
+                                    "OTTR template definition '" + name + "' must end with '.'.",
+                                    defLine, 1, null, name, null));
+                        } else {
                             if (definitions.size() >= MAX_DEFINITIONS) {
                                 diagnostics.add(TemplateDiagnostic.error("ottr_expansion_limit_exceeded",
                                         "stOTTR template definitions exceed maximum of " + MAX_DEFINITIONS + ".",
@@ -392,12 +419,21 @@ public final class OttrTemplateParser {
                                     for (String rp : rawParams) {
                                         paramVars.add(extractParamVar(rp));
                                     }
-                                    List<ParsedStatement> bodyStmts = extractBodyStatements(body, MAX_BODY_STATEMENTS);
+                                    List<ParsedStatement> bodyStmts = extractBodyStatements(
+                                            body, MAX_BODY_STATEMENTS, diagnostics, name, defLine);
                                     definitions.put(name, new TemplateDefinition(name, paramVars, body, bodyStmts));
                                 }
                             }
                         }
+                    } else {
+                        diagnostics.add(TemplateDiagnostic.error("malformed_ottr_definition",
+                                "Expected '{' after '::' in OTTR template definition '" + name + "'.",
+                                defLine, 1, null, name, null));
                     }
+                } else {
+                    diagnostics.add(TemplateDiagnostic.error("malformed_ottr_definition",
+                            "Expected '::' after parameter list in OTTR template definition '" + name + "'.",
+                            defLine, 1, null, name, null));
                 }
                 continue;
             }
@@ -427,6 +463,9 @@ public final class OttrTemplateParser {
                     i++;
                 }
             } else {
+                diagnostics.add(TemplateDiagnostic.error("malformed_stottr_syntax",
+                        "Unexpected top-level stOTTR token '" + (name.isEmpty() ? String.valueOf(text.charAt(i)) : name) + "'.",
+                        TemplateSource.lineNumberAt(lineStarts, nameStart), 1, null, name.isEmpty() ? null : name, null));
                 if (i == nameStart) {
                     i++;
                 }
@@ -434,15 +473,22 @@ public final class OttrTemplateParser {
         }
     }
 
-    private static List<ParsedStatement> extractBodyStatements(String text, int maxStatements) {
+    private static List<ParsedStatement> extractBodyStatements(String text, int maxStatements,
+            List<TemplateDiagnostic> diagnostics, String templateName, int defLine) {
         List<ParsedStatement> result = new ArrayList<>();
         int i = 0;
         int len = text.length();
-        while (i < len && result.size() < maxStatements) {
+        while (i < len) {
             char c = text.charAt(i);
             if (Character.isWhitespace(c) || c == ',' || c == '.' || c == ';') {
                 i++;
                 continue;
+            }
+            if (result.size() >= maxStatements) {
+                diagnostics.add(TemplateDiagnostic.error("ottr_expansion_limit_exceeded",
+                        "Template '" + templateName + "' body exceeds maximum of " + maxStatements + " statements.",
+                        defLine, 1, null, templateName, null));
+                break;
             }
             int nameStart = i;
             if (c == '<') {
@@ -559,6 +605,88 @@ public final class OttrTemplateParser {
         return len;
     }
 
+    private static String substituteBodyArg(String trimmed, Map<String, String> bindings,
+            List<TemplateDiagnostic> diagnostics, String templateName, int sourceLine) {
+        if (trimmed.isEmpty()) {
+            return trimmed;
+        }
+        if (trimmed.startsWith("?") && trimmed.length() > 1 && trimmed.substring(1).matches("[A-Za-z0-9_]+")) {
+            String bound = bindings.get(trimmed);
+            if (bound == null) {
+                diagnostics.add(TemplateDiagnostic.error("unbound_ottr_variable",
+                        "Template '" + templateName + "' references unbound variable '" + trimmed + "'.",
+                        sourceLine, 1, null, templateName, trimmed));
+                return trimmed;
+            }
+            return bound;
+        }
+        StringBuilder out = new StringBuilder(trimmed.length());
+        boolean inQuotes = false;
+        char quoteChar = 0;
+        boolean escaped = false;
+        boolean inIri = false;
+        int i = 0;
+        int len = trimmed.length();
+        while (i < len) {
+            char c = trimmed.charAt(i);
+            if (inQuotes) {
+                out.append(c);
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == quoteChar) {
+                    inQuotes = false;
+                }
+                i++;
+                continue;
+            }
+            if (inIri) {
+                out.append(c);
+                if (c == '>' || c == '\n' || c == '\r') {
+                    inIri = false;
+                }
+                i++;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                inQuotes = true;
+                quoteChar = c;
+                out.append(c);
+                i++;
+                continue;
+            }
+            if (c == '<') {
+                inIri = true;
+                out.append(c);
+                i++;
+                continue;
+            }
+            if (c == '?' && (i == 0 || (!Character.isLetterOrDigit(trimmed.charAt(i - 1)) && trimmed.charAt(i - 1) != '_'))
+                    && i + 1 < len && (Character.isLetterOrDigit(trimmed.charAt(i + 1)) || trimmed.charAt(i + 1) == '_')) {
+                int j = i + 1;
+                while (j < len && (Character.isLetterOrDigit(trimmed.charAt(j)) || trimmed.charAt(j) == '_')) {
+                    j++;
+                }
+                String varToken = trimmed.substring(i, j);
+                String bound = bindings.get(varToken);
+                if (bound == null) {
+                    diagnostics.add(TemplateDiagnostic.error("unbound_ottr_variable",
+                            "Template '" + templateName + "' references unbound variable '" + varToken + "'.",
+                            sourceLine, 1, null, templateName, varToken));
+                    out.append(varToken);
+                } else {
+                    out.append(bound);
+                }
+                i = j;
+                continue;
+            }
+            out.append(c);
+            i++;
+        }
+        return out.toString();
+    }
+
     private static String extractParamVar(String param) {
         if (param == null) return "";
         Matcher m = PARAM_VAR_PATTERN.matcher(param);
@@ -610,7 +738,7 @@ public final class OttrTemplateParser {
                 }
                 nonComment.add(new TabularRow(lineNumber, values));
             }
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             diagnostics.add(TemplateDiagnostic.error("malformed_csv", "Failed to parse tabular OTTR: " + e.getMessage(), 1, 1, null, null, null));
             return new TemplateDocument(sourcePath, "", digest, TemplateProfile.OTTR_1_0, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
@@ -621,9 +749,13 @@ public final class OttrTemplateParser {
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
                 String trimmed = line.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
                 if (trimmed.startsWith("#")) {
                     parsePrefixComment(trimmed, inlinePrefixes, diagnostics, lineNumber);
-                    continue;
+                } else {
+                    break;
                 }
             }
         } catch (IOException ignored) {
@@ -683,6 +815,7 @@ public final class OttrTemplateParser {
         }
         StringBuilder current = new StringBuilder();
         boolean inQuotes = false;
+        boolean escaped = false;
         char quoteChar = 0;
         int angleDepth = 0;
         int parenDepth = 0;
@@ -691,7 +824,11 @@ public final class OttrTemplateParser {
             char c = raw.charAt(i);
             if (inQuotes) {
                 current.append(c);
-                if (c == quoteChar && (i == 0 || raw.charAt(i - 1) != '\\')) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == quoteChar) {
                     inQuotes = false;
                 }
             } else if (c == '"' || c == '\'') {
