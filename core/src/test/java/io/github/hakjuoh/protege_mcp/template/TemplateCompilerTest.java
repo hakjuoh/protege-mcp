@@ -204,8 +204,8 @@ class TemplateCompilerTest {
         Map<String, Object> operation = result.operations().stream()
                 .filter(op -> "equivalent_classes".equals(op.get("axiom_type")))
                 .findFirst().orElseThrow();
-        assertEquals(java.util.List.of("http://example.org/A", "<http://example.org/B>",
-                "<http://example.org/C>"), operation.get("classes"));
+        assertEquals(java.util.List.of("http://example.org/A",
+                "(<http://example.org/B> and <http://example.org/C>)"), operation.get("classes"));
     }
 
     @Test
@@ -456,5 +456,61 @@ class TemplateCompilerTest {
         assertFalse(errP.success());
         assertTrue(errP.diagnostics().stream()
                 .anyMatch(d -> "incompatible_directive".equals(d.code())));
+    }
+
+    @Test
+    void handlesDefaultPrefixOverridePrecedenceOttrTypeConflictsAndExpressionSemantics() {
+        // Default prefix :LocalName + normalized prefix precedence (no duplicate ex: keys)
+        String defaultPrefixTsv = """
+                ID\tType\tLabel\tPart
+                ID\tTYPE\tLABEL\tTI ex:partOf some %
+                :Thing1\tindividual\tThing One\t:Organ
+                """;
+        TemplateCompiler.Result defRes = TemplateCompiler.compile(
+                RobotTemplateParser.parse(defaultPrefixTsv, "templates/default-prefix.tsv"),
+                Map.of(":", "http://default.example.org/", "ex:", "http://example.org/",
+                        "rdfs:", "http://custom-rdfs.example.org/"));
+        assertTrue(defRes.success(), () -> defRes.diagnostics().toString());
+        assertEquals("http://custom-rdfs.example.org/", defRes.effectivePrefixes().get("rdfs"));
+        assertFalse(defRes.effectivePrefixes().containsKey("ex:"));
+        assertTrue(defRes.operations().stream().anyMatch(op ->
+                "http://default.example.org/Thing1".equals(op.get("entity"))));
+        assertTrue(defRes.operations().stream().anyMatch(op ->
+                "class_assertion".equals(op.get("axiom_type"))
+                        && "<http://example.org/partOf> some <http://default.example.org/Organ>".equals(op.get("class"))));
+
+        // SC % with Manchester expression in cell + EC with multiple expressions -> separate axioms
+        String exprTsv = """
+                ID\tSuper\tEquiv
+                ID\tSC %\tEC % SPLIT=|
+                ex:A\tex:partOf some ex:B\tex:C|ex:D
+                """;
+        TemplateCompiler.Result exprRes = TemplateCompiler.compile(
+                RobotTemplateParser.parse(exprTsv, "templates/expr.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertTrue(exprRes.success(), () -> exprRes.diagnostics().toString());
+        assertTrue(exprRes.operations().stream().anyMatch(op ->
+                "subclass_of".equals(op.get("axiom_type"))
+                        && "<http://example.org/partOf> some <http://example.org/B>".equals(op.get("super"))));
+        long eqCount = exprRes.operations().stream()
+                .filter(op -> "equivalent_classes".equals(op.get("axiom_type")))
+                .count();
+        assertEquals(2, eqCount);
+
+        // OTTR entity-type conflict detection
+        String ottrConflict = """
+                @prefix ex: <http://example.org/> .
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                ottr:Triple(ex:X, rdf:type, owl:Class) .
+                ottr:Triple(ex:X, rdf:type, owl:ObjectProperty) .
+                """;
+        TemplateCompiler.Result conflictRes = TemplateCompiler.compile(
+                OttrTemplateParser.parse(ottrConflict, "templates/conflict.stottr"), Map.of());
+        assertFalse(conflictRes.success());
+        assertTrue(conflictRes.diagnostics().stream()
+                .anyMatch(d -> "conflicting_entity_type".equals(d.code())),
+                () -> conflictRes.diagnostics().toString());
     }
 }

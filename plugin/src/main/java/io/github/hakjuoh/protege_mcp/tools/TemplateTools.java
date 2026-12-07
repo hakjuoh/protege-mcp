@@ -327,7 +327,11 @@ public final class TemplateTools {
                     return Collections.emptyMap();
                 });
                 if (ontPrefixes != null) {
-                    prefixMap.putAll(ontPrefixes);
+                    for (Map.Entry<String, String> e : ontPrefixes.entrySet()) {
+                        if (e.getKey() != null && e.getValue() != null) {
+                            prefixMap.put(normalizePrefixKey(e.getKey()), e.getValue());
+                        }
+                    }
                 }
             } catch (Exception failure) {
                 throw new ToolArgException("prefix_read_failed",
@@ -338,11 +342,15 @@ public final class TemplateTools {
         if (policy != null && policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
             for (Map.Entry<?, ?> e : pMap.entrySet()) {
                 if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
-                    prefixMap.put(k, v);
+                    prefixMap.put(normalizePrefixKey(k), v);
                 }
             }
         }
         return prefixMap;
+    }
+
+    private static String normalizePrefixKey(String key) {
+        return key.endsWith(":") ? key.substring(0, key.length() - 1) : key;
     }
 
     private static Path getProjectRoot(ToolContext context) {
