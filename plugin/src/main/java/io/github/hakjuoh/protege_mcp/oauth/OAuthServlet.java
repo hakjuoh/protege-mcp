@@ -371,6 +371,7 @@ public class OAuthServlet extends HttpServlet {
             url.append("&state=").append(enc(state));
         }
         resp.setHeader("Cache-Control", "no-store");
+        resp.setHeader("Referrer-Policy", "no-referrer");
         resp.sendRedirect(url.toString());
     }
 
@@ -608,7 +609,10 @@ public class OAuthServlet extends HttpServlet {
         resp.setContentType("text/html;charset=utf-8");
         resp.setHeader("Cache-Control", "no-store");
         resp.setHeader("X-Frame-Options", "DENY");
-        resp.setHeader("Referrer-Policy", "no-referrer");
+        // Same-origin (not no-referrer): per the Fetch spec, no-referrer makes browsers send
+        // Origin: null on same-origin HTML form POSTs, which requireSameOriginIfPresent rejects.
+        // Cross-origin requests/redirects still receive no Referer header.
+        resp.setHeader("Referrer-Policy", "same-origin");
         resp.setHeader("Content-Security-Policy",
                 "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' "
                         + redirectSource(req.getParameter("redirect_uri")));
@@ -790,6 +794,7 @@ public class OAuthServlet extends HttpServlet {
             url.append("&state=").append(enc(state));
         }
         resp.setHeader("Cache-Control", "no-store");
+        resp.setHeader("Referrer-Policy", "no-referrer");
         resp.sendRedirect(url.toString());
     }
 

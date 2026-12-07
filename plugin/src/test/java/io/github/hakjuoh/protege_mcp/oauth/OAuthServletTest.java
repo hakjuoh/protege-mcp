@@ -2067,7 +2067,7 @@ class OAuthServletTest {
         assertEquals(200, getResp.status);
         assertTrue(getResp.headers.get("Content-Security-Policy").contains("frame-ancestors 'none'"));
         assertEquals("DENY", getResp.headers.get("X-Frame-Options"));
-        assertEquals("no-referrer", getResp.headers.get("Referrer-Policy"));
+        assertEquals("same-origin", getResp.headers.get("Referrer-Policy"));
         assertEquals("no-store", getResp.headers.get("Cache-Control"));
 
         FakeRequest badReq = new FakeRequest().path("/authorize")
@@ -2080,6 +2080,89 @@ class OAuthServletTest {
         assertEquals("DENY", errResp.headers.get("X-Frame-Options"));
         assertEquals("no-referrer", errResp.headers.get("Referrer-Policy"));
         assertEquals("no-store", errResp.headers.get("Cache-Control"));
+    }
+
+    @Test
+    void consentFormPostAcceptsSameOriginRejectsNullOriginAndRedirectsWithNoReferrer() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = register(store, "http://127.0.0.1/cb");
+        OAuthServlet oauth = servlet(store);
+
+        // 1. GET /authorize returns 200 with Referrer-Policy: same-origin and csrf_token.
+        FakeRequest getReq = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-origin-allow"))
+                .param("code_challenge_method", "S256");
+        FakeResponse getResp = new FakeResponse();
+        oauth.doGet(getReq, getResp);
+        assertEquals(200, getResp.status);
+        assertEquals("same-origin", getResp.headers.get("Referrer-Policy"));
+        String marker = "name=\"csrf_token\" value=\"";
+        int start = getResp.body().indexOf(marker) + marker.length();
+        String allowCsrf = getResp.body().substring(start, getResp.body().indexOf('"', start));
+
+        // 2. POST /authorize with same-origin Origin + Sec-Fetch-Site and decision=allow succeeds.
+        FakeRequest allowPost = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-origin-allow"))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", allowCsrf)
+                .param("decision", "allow");
+        FakeResponse allowResp = new FakeResponse();
+        oauth.doPost(allowPost, allowResp);
+        assertNotNull(allowResp.redirect);
+        assertTrue(allowResp.redirect.contains("code="));
+        assertEquals("no-referrer", allowResp.headers.get("Referrer-Policy"));
+
+        // 3. POST /authorize with Origin: null is still rejected with 403.
+        FakeRequest nullOriginPost = new FakeRequest().path("/authorize")
+                .header("Origin", "null")
+                .header("Sec-Fetch-Site", "same-origin")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-origin-allow"))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", allowCsrf)
+                .param("decision", "allow");
+        FakeResponse nullOriginResp = new FakeResponse();
+        oauth.doPost(nullOriginPost, nullOriginResp);
+        assertEquals(403, nullOriginResp.status);
+        assertTrue(nullOriginResp.body().contains("Cross-origin OAuth requests are forbidden"));
+
+        // 4. POST /authorize with same-origin Origin and decision=deny redirects with Referrer-Policy: no-referrer.
+        FakeRequest denyGet = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-origin-deny"))
+                .param("code_challenge_method", "S256");
+        FakeResponse denyGetResp = new FakeResponse();
+        oauth.doGet(denyGet, denyGetResp);
+        int denyStart = denyGetResp.body().indexOf(marker) + marker.length();
+        String denyCsrf = denyGetResp.body().substring(denyStart, denyGetResp.body().indexOf('"', denyStart));
+
+        FakeRequest denyPost = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-origin-deny"))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", denyCsrf)
+                .param("decision", "deny");
+        FakeResponse denyResp = new FakeResponse();
+        oauth.doPost(denyPost, denyResp);
+        assertNotNull(denyResp.redirect);
+        assertTrue(denyResp.redirect.contains("error=access_denied"));
+        assertEquals("no-referrer", denyResp.headers.get("Referrer-Policy"));
     }
 
     @Test
