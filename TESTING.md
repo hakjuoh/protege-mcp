@@ -24,14 +24,14 @@ mvn -o test -Dtest=OAuthStoreTest      # a single class
   `Preferences` is isolated from the real user preference tree: a full `mvn verify` cannot read or write
   the settings a running Protégé owns. Tests take their node from `TestPreferences.cleared()`.
 
-At the time of writing: **4,582 JUnit tests** (3,844 plugin, 68 standalone-CLI,
-and 670 core tests), with zero failures/errors and three intentionally skipped opt-in performance tests,
+At the time of writing: **4,759 JUnit tests** (3,953 plugin, 76 standalone-CLI,
+and 730 core tests), with zero failures/errors and three intentionally skipped opt-in performance tests,
 across `tools`, `prompts`, `contracts`, `oauth`, `server`, `chat`, `config`, the
 pure helpers of `ui`, the headless CLI, and the extractable `ro_crate` interoperability package. Coverage is
 measured by **JaCoCo** (`mvn verify`). The plugin's `tools`/`server`/`oauth` layers, the core contract
 and headless service/catalog boundary, and the CLI headless registry each have explicit regression floors; the
 EDT/subprocess-bound `ui`/`chat` surfaces are intentionally not gated. The current whole-module reports
-are core 81.94% line / 63.90% branch, plugin 76.06% / 66.32%, and CLI 73.13% / 64.65%.
+are core 81.08% line / 62.93% branch, plugin 76.72% / 64.77%, and CLI 75.05% / 64.04%.
 
 Historical correction: the `v0.5.0` tag's copy of this page still said 2,044, but that tag's verified
 release commit records the actual clean run as **2,488 tests**. The count above comes from the current

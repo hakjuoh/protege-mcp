@@ -5,7 +5,7 @@ All notable changes to **Protégé MCP** are documented here. The format is base
 [Semantic Versioning](https://semver.org/). Each release's section is published verbatim as the body of
 its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the release workflow.
 
-## [0.8.2] - Unreleased
+## [0.8.2] - 2026-12-07
 
 ### Added
 - Added deterministic template compilation and change-set preview for tabular ROBOT Templates (1.9 TSV/CSV) and a documented, fail-closed OTTR 1.0 subset (stOTTR plus the service's two-header tabular instance form; not full tabOTTR grammar), including canonical `plan_fingerprint`, bounded artifact-backed export via `SecureTargetAnchor`, and a semantic OWL conformance suite.
@@ -25,7 +25,7 @@ its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the rel
 - Required an out-of-band human confirmation dialog in the active Protégé window for every OAuth 2.1 consent approval (failing closed when headless or dismissed), enforced local `Host`, `Origin`/`Sec-Fetch-Site`, and anti-framing (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`) checks, disclosed resolved capabilities on the consent page (with a read-only downgrade option), allowlisted known MCP client redirect URIs, and handled stale `client_id` re-registration and reconnection smoothly.
 - Bounded OAuth refresh token lifetimes (60-day refresh TTL, 90-day absolute grant ceiling), enforced rotation on every use, and added rotated-token reuse detection that revokes the grant family.
 - Restricted the shared broker proxy strictly to `/mcp` paths with isolated backend servlets, and protected `/internal/*` with mutual HMAC-SHA256 authentication (with replay protection) and AES-256-GCM payload encryption.
-- Added SSRF egress protection (`NetworkAddressPolicy`) for document and import fetches: blocks URLs with embedded `userinfo`, forbidden local hostnames, non-public/special-use IPs (loopback, link-local metadata, RFC1918, multicast), and unchecked redirects.
+- Added SSRF egress protection (`NetworkAddressPolicy`) for document and import fetches: pins resolved public IPs on HTTP fetches, blocks URLs with embedded `userinfo`, forbidden local hostnames, non-public/special-use IPs (loopback, link-local metadata, RFC1918, multicast), and unchecked redirects, and confines open-policy `catalog-v001.xml` resolution against XXE, remote delegation, and out-of-directory local targets.
 
 ### Fixed
 - Flushed SSE response headers immediately on async `GET /mcp`.
