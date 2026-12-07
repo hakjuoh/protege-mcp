@@ -54,6 +54,12 @@ On a fresh saved project, the same patch call first renders the valid v3 starter
 metadata in memory. This lets a caller add `external_terms.providers` in one operation without a separate
 template call; a rejected combined candidate leaves neither generated file behind.
 
+In Protégé Desktop, clicking the Project Explorer's Policy badge or double-clicking
+`.protege-mcp/project.yaml` opens the **Project Policy Editor** dialog (`Settings` and `YAML Source`
+tabs, **Create Starter (General)** / **Create Starter (OBO)** templates, **Validate**,
+**Sync Preferences…**, **Reload**, and atomic **Save**), running all disk I/O and validation off the
+Swing EDT.
+
 Start from the example closest to the project:
 
 - [Minimal policy](examples/project-policy/minimal.yaml) — identity, fail-closed import handling,
@@ -480,6 +486,12 @@ plugin-only. Immutable 0.8.0 plugin/headless snapshots protect both adapters' re
 Version 0.8.1 adds `write_project_policy` (scaffolding, creating, or patching policy v3 / RO-Crate metadata),
 bringing the live surface to 105 tools + 11 prompts. The headless surface retains 18 tools. Immutable 0.8.1
 snapshots protect the complete contract.
+
+Version 0.8.2 adds three deterministic ontology-template tools (`inspect_ontology_template`,
+`compile_ontology_template`, `preview_ontology_template`) plus interactive `ask_user_choice` prompts,
+bringing the live surface to 109 tools + 11 prompts. The headless surface adds
+`inspect_ontology_template` and `compile_ontology_template`, bringing it from 18 tools to 20. Immutable
+0.8.2 snapshots protect both adapters' contracts.
 
 Maintainers can generate a new historical baseline with:
 

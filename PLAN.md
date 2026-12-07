@@ -196,14 +196,11 @@ environment are go/no-go inputs.
 
 Before a deferred track begins, create its applicable ADRs:
 
-1. ROBOT Template conformance version, supported directives, CSV/TSV dialect, and intermediate representation.
-2. OTTR implementation/library boundary, supported language profile, dependency resolution, and licensing.
-3. Template artifact retention, compiler identity, expansion limits, and change-set provenance contract.
-4. Governed-lifecycle state representation, transition authority, and audit/provenance model.
-5. Minimum remote concurrency primitive for a writable target profile.
-6. Mapping of ontology/release identity to repository, named graph, and vendor project coordinates.
-7. Whether the first reverse-flow slice stops at immutable `pull_snapshot` or includes governed local apply.
-8. Target-platform approval evidence and promote/rollback integration, limited to official maintainable APIs.
+1. Governed-lifecycle state representation, transition authority, and audit/provenance model.
+2. Minimum remote concurrency primitive for a writable target profile.
+3. Mapping of ontology/release identity to repository, named graph, and vendor project coordinates.
+4. Whether the first reverse-flow slice stops at immutable `pull_snapshot` or includes governed local apply.
+5. Target-platform approval evidence and promote/rollback integration, limited to official maintainable APIs.
 
 ## 6. Testing and definition of done
 

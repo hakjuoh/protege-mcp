@@ -73,6 +73,12 @@ Everything an AI client does flows through Protégé's own model manager, so:
   automatically before a project gate or change-set commit can pass.
 - **Exchange a portable project identity.** Validate RO-Crate metadata and compute a W3C RDFC-1.0
   identity for the asserted root RDF dataset, while keeping dependency checksums in an import lock.
+- **Compile ontology templates.** Inspect, compile, and preview tabular ROBOT Templates (1.9 TSV/CSV) and
+  a fail-closed OTTR 1.0 subset through the same isolated preflight gates and atomic Undo commits, both in
+  Protégé and via the headless CLI.
+- **Edit policies and approve interactively.** Author and validate `.protege-mcp/project.yaml` in the
+  in-Protégé Project Policy Editor, and respond to inline Ontology Assistant write confirmations,
+  target-scoped temporary grants, and `ask_user_choice` prompts directly above the composer.
 - **No API key stored by Protégé.** The Ontology Assistant reuses your existing CLI login; nothing is
   kept in the plugin.
 

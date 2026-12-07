@@ -56,11 +56,14 @@ boundary rather than indicating an unnoticed partial load.
 ## Public-contract and policy-schema harnesses
 
 - `PublicContractSnapshotTest` pins the immutable 0.5.0 baseline (66 tool registrations and 11
-  prompt registrations); the current 105-tool runtime surface is checked against it, allowing only
-  reviewed additive drift. Three later baselines freeze whole surfaces: 0.7.2 with all 85 tools and 11
-  prompts before the 0.8 additions, 0.8.0 with 104 tools and 11 prompts, and 0.8.1 with all 105 tools and 11
-  prompts (adding `write_project_policy`), which the live contract must match exactly. `HeadlessContractSnapshotTest`
-  separately freezes the eight-tool 0.7.2 stdio surface and the eighteen-tool 0.8.0+ surface. The tool goldens combine
+  prompt registrations); the current 109-tool runtime surface is checked against it, allowing only
+  reviewed additive drift. Four later baselines freeze whole surfaces: 0.7.2 with all 85 tools and 11
+  prompts before the 0.8 additions, 0.8.0 with 104 tools and 11 prompts, 0.8.1 with all 105 tools and 11
+  prompts (adding `write_project_policy`), and 0.8.2 with all 109 tools and 11 prompts (adding
+  `inspect_ontology_template`, `compile_ontology_template`, `preview_ontology_template`, and
+  `ask_user_choice`), which the live contract must match exactly. `HeadlessContractSnapshotTest`
+  separately freezes the eight-tool 0.7.2 stdio surface, the eighteen-tool 0.8.0–0.8.1 surface, and
+  the twenty-tool 0.8.2 surface (adding `inspect_ontology_template` and `compile_ontology_template`). The tool goldens combine
   all MCP registration metadata and input schemas with
   the manual's documented result fields; prompt goldens also render every template with deterministic
   sentinel arguments. Compatibility checks allow additive optional surface while rejecting

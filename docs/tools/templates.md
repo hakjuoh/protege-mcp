@@ -1,7 +1,7 @@
 ---
 title: "Ontology templates"
 parent: "Tools"
-nav_order: 12
+nav_order: 15
 ---
 
 # Ontology templates
