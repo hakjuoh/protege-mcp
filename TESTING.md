@@ -24,7 +24,7 @@ mvn -o test -Dtest=OAuthStoreTest      # a single class
   `Preferences` is isolated from the real user preference tree: a full `mvn verify` cannot read or write
   the settings a running Protégé owns. Tests take their node from `TestPreferences.cleared()`.
 
-At the time of writing: **4,759 JUnit tests** (3,953 plugin, 76 standalone-CLI,
+At the time of writing: **4,760 JUnit tests** (3,954 plugin, 76 standalone-CLI,
 and 730 core tests), with zero failures/errors and three intentionally skipped opt-in performance tests,
 across `tools`, `prompts`, `contracts`, `oauth`, `server`, `chat`, `config`, the
 pure helpers of `ui`, the headless CLI, and the extractable `ro_crate` interoperability package. Coverage is

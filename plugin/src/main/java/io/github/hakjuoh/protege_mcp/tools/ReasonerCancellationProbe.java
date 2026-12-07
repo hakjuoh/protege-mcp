@@ -86,9 +86,11 @@ final class ReasonerCancellationProbe {
             cancellation.requestCancellation();
             work.cancel(true);
             joinUntil(computeThread, deadline);
+            long remainingNanos = Math.max(0L, deadline - System.nanoTime());
+            boolean stopped = cancellation.awaitStopped(Duration.ofNanos(remainingNanos));
             return !computeThread.isAlive()
-                    && cancellation.stopCompleted()
-                    && cancellation.awaitStopped(Duration.ZERO);
+                    && stopped
+                    && cancellation.stopCompleted();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             cancellation.requestCancellation();

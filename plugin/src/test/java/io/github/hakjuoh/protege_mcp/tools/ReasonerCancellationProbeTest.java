@@ -136,6 +136,38 @@ class ReasonerCancellationProbeTest {
                 Duration.ZERO));
     }
 
+    @Test
+    void probeWaitsForAsyncStopWithinRemainingGraceBudget() {
+        CountDownLatch interrupted = new CountDownLatch(1);
+        OWLReasoner delayedDispose = reasoner((method, args) -> switch (method) {
+            case "isConsistent" -> {
+                try {
+                    interrupted.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                yield true;
+            }
+            case "interrupt" -> {
+                interrupted.countDown();
+                yield null;
+            }
+            case "dispose" -> {
+                try {
+                    Thread.sleep(60);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                yield null;
+            }
+            default -> null;
+        });
+        IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(
+                info("test.delayed.dispose", "DelayedDispose", factory(() -> delayedDispose)));
+
+        assertTrue(ReasonerCancellationProbe.probe(spec, Duration.ofSeconds(2)));
+    }
+
     private static ProtegeOWLReasonerInfo info(
             String id, String name, OWLReasonerFactory factory) {
         return (ProtegeOWLReasonerInfo) Proxy.newProxyInstance(
