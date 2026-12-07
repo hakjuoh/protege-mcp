@@ -21,14 +21,31 @@ each section is also published as the body of its
 
 ---
 
-## [0.8.2] - 2026-08-21
+## [0.8.2] - Unreleased
 
 ### Added
-- Added deterministic template compilation and change-set preview for tabular ROBOT Templates (1.9 TSV/CSV) and a documented, fail-closed OTTR 1.0 subset (stOTTR plus the service's two-header tabular instance form; not full tabOTTR grammar).
-- Added three new public MCP tools (`inspect_ontology_template`, `compile_ontology_template`, `preview_ontology_template`), expanding the live server surface to 108 tools.
-- Integrated template preview into `ChangeSetStore` under `KIND_TEMPLATE`, providing isolated reasoner classification, policy validation, one-broadcast commits through Protégé's live Undo stack, and revision-bound rebasing.
-- Added headless CLI subcommands `template inspect` and `template compile` in `protege-mcp-cli` with offline validation and deterministic artifact compilation.
-- Added `inspect_ontology_template` and `compile_ontology_template` to the headless stdio MCP server.
+- Added deterministic template compilation and change-set preview for tabular ROBOT Templates (1.9 TSV/CSV) and a documented, fail-closed OTTR 1.0 subset (stOTTR plus the service's two-header tabular instance form; not full tabOTTR grammar), including canonical `plan_fingerprint`, bounded artifact-backed export via `SecureTargetAnchor`, and a semantic OWL conformance suite.
+- Added four new live MCP tools (`inspect_ontology_template`, `compile_ontology_template`, `preview_ontology_template`, and `ask_user_choice`), expanding the live server surface to 109 tools (and 11 prompts).
+- Integrated template preview into `ChangeSetStore` under `KIND_TEMPLATE`, providing isolated reasoner classification, policy validation, one-broadcast commits through Protégé's live Undo stack, revision-bound rebasing, and end-of-preview/pre-commit source drift verification (`template_source_conflict`).
+- Added headless CLI subcommands `template inspect` and `template compile` in `protege-mcp-cli` with offline validation and deterministic artifact compilation, plus `inspect_ontology_template` and `compile_ontology_template` in the headless stdio MCP server (expanding the headless surface from 18 to 20 tools).
+- Added an interactive docked prompt bar (`AssistantPromptBar`) above the Ontology Assistant composer supporting inline non-modal write confirmations (`Allow once`, `Allow for this turn`, `Deny`), ephemeral target-scoped capability escalations (`network:access` by exact host, `filesystem:external` by exact canonical path, with `Allow once`, `Allow for this session` [30-minute TTL], `Deny`, and a **Revoke temporary grants** button), and structured multi-option user questions via `ask_user_choice`.
+- Added an in-Protégé **Project Policy Editor** dialog (`ProjectPolicyEditorPanel` / `PolicyDetailsDialog`) opened from the Project Explorer policy badge or by double-clicking `.protege-mcp/project.yaml`, with **Settings** and **YAML Source** tabs, General/OBO starter scaffolding, live off-EDT validation and atomic save, and Preferences synchronization.
+- Added rich Swing table component rendering for Markdown tables in the Ontology Assistant transcript.
+
+### Changed
+- Switched Ontology Assistant streaming Markdown to incremental rendering and derived a theme-aware light/dark chat palette from the active Look & Feel.
+- Moved Project Explorer filesystem scanning/watching (ignoring VCS and build directories) and workspace ontology loading off the Swing EDT, and guarded policy snapshots by selection epoch and coordinates.
+- Hardened Ontology Assistant and MCP view UI behavior: preserved caret selection and scrolled-up viewport during streaming, added accessible names to chat controls, avoided redundant table/selection resets on unchanged `McpServerView` ticks, parented and bounded `SwingWriteConfirmer` with a fail-closed timeout, required row selection and confirmation before deleting models in `ChatModelEditor`, and fixed Project Explorer double-click toggling and save recursion.
+
+### Security
+- Required an out-of-band human confirmation dialog in the active Protégé window for every OAuth 2.1 consent approval (failing closed when headless or dismissed), enforced local `Host`, `Origin`/`Sec-Fetch-Site`, and anti-framing (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`) checks, disclosed resolved capabilities on the consent page (with a read-only downgrade option), allowlisted known MCP client redirect URIs, and handled stale `client_id` re-registration and reconnection smoothly.
+- Bounded OAuth refresh token lifetimes (60-day refresh TTL, 90-day absolute grant ceiling), enforced rotation on every use, and added rotated-token reuse detection that revokes the grant family.
+- Restricted the shared broker proxy strictly to `/mcp` paths with isolated backend servlets, and protected `/internal/*` with mutual HMAC-SHA256 authentication (with replay protection) and AES-256-GCM payload encryption.
+- Added SSRF egress protection (`NetworkAddressPolicy`) for document and import fetches: blocks URLs with embedded `userinfo`, forbidden local hostnames, non-public/special-use IPs (loopback, link-local metadata, RFC1918, multicast), and unchecked redirects.
+
+### Fixed
+- Flushed SSE response headers immediately on async `GET /mcp`.
+- Hardened ROBOT and OTTR template parsing and compilation: strict UTF-8 decoding with raw-byte digest before UTF-8 BOM stripping, linear stOTTR scanning with expansion caps, `.ottr` auto-detection, blank-row handling in tabular OTTR, structural `@lang`/`^^datatype` parsing, ROBOT `P` restriction expressions on classes, `missing_id_value` on blank-ID rows with non-`IGNORE` data, conflicting entity-type and incompatible-directive detection, bounded diagnostic serialization (`diagnostics_truncated`), and fail-closed rejection of unknown profile versions.
 
 ## [0.8.1] - 2026-07-28
 

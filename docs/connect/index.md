@@ -74,11 +74,14 @@ open** — no per-window URLs to chase.
   when auto-start is on; connect a client to `/instances/{id}/mcp` to target a specific one.
 - Auth is unchanged (bearer token or OAuth) and the endpoint stays on `127.0.0.1` unless the
   **Bind address** preference says otherwise. The broker keeps its OAuth client registrations in
-  `~/.protege-mcp/oauth.json`. Same-OS-user internal management APIs — `GET /internal/clients`,
+  `~/.protege-mcp/oauth.json`. The broker proxy is restricted strictly to `/mcp` paths with isolated
+  backend servlets. Same-OS-user internal management APIs — `GET /internal/clients`,
   `POST /internal/revoke-client` with `client_id`, and `POST /internal/terminate-session` with
   `session_id` — back the **MCP Server** view's Connected-clients table when the broker owns the
-  endpoint. They require the private directory-secret header, are not MCP client endpoints, and never
-  return tokens. Revocation invalidates tokens, drops the client's pinned sessions, terminates its
+  endpoint. They are protected by mutual HMAC-SHA256 authentication (with replay protection) and
+  AES-256-GCM payload encryption keyed from the owner-only directory secret, are not MCP client
+  endpoints, and never return tokens. Revocation invalidates tokens, drops the client's pinned
+  sessions, terminates its
   in-flight and queued proxied requests at the broker (the response reports
   `in_flight_termination=true` and `terminated_in_flight_requests` when any were cut), and confirms
   a commit fence across every registered window so no revoked work can commit once the fence is
@@ -105,8 +108,11 @@ OAuth-capable clients (such as Claude Code) need no token to copy:
 
 1. The client connects and receives a `401` with OAuth **discovery metadata**.
 2. It **registers dynamically** ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)) and opens a
-   **browser consent page**.
-3. You click **Allow** — and you're connected.
+   **browser consent page** (protected by local `Host`, `Origin`/`Sec-Fetch-Site`, and anti-framing
+   `Content-Security-Policy: frame-ancestors 'none'` / `X-Frame-Options: DENY` checks) that discloses
+   every resolved capability and offers a read-only downgrade option for high-privilege grants.
+3. You click **Allow** and confirm the **out-of-band dialog in the active Protégé window** (failing
+   closed if dismissed or headless) — and you're connected.
 
 The consent page shows the requested OAuth scope. The compatibility scope `mcp` (and a scope omitted by
 older clients) keeps the full local-admin profile. A client that explicitly requests `read` receives only
@@ -126,7 +132,7 @@ caller-selected project files. Advanced clients may request one or more exact ca
 | `server:admin` | Server administration operations. |
 
 Capabilities compose literally: requesting `ontology:read filesystem:project:read` grants both; one does
-not silently imply another. Every one of the 105 tools declares its required capabilities centrally and is
+not silently imply another. Every one of the 109 tools declares its required capabilities centrally and is
 checked before its handler runs, identically through the shared broker and a standalone window. The global
 Protégé read-only/confirm-write settings and project path/network policy remain additional hard ceilings.
 Unknown scopes are rejected before consent and token issuance.
@@ -137,7 +143,9 @@ legacy local-admin compatibility profile. Restart or upgrade that broker before 
 
 Registered clients and their tokens are **persisted** — to Protégé's preferences in standalone mode,
 to `~/.protege-mcp/oauth.json` when the broker owns the endpoint — so a client that authorized once
-keeps working across restarts. Access tokens **expire after 30 days**, and the client list **cleans
+keeps working across restarts. Access tokens **expire after 30 days**, and refresh tokens have a bounded
+**60-day lifetime** and **90-day absolute grant ceiling**, are **rotated on every use**, and reuse of a
+rotated refresh token revokes the entire grant family. The client list **cleans
 itself up**: when a client that re-registered under the same name completes authorization, its old
 registrations are dropped; a registration that never finishes authorizing disappears after an hour;
 and a client silent for 60 days is removed, tokens and all. Revoke a client from the **MCP Server**
