@@ -261,4 +261,55 @@ class OttrTemplateParserTest {
         assertTrue(cellDoc.hasErrors());
         assertTrue(cellDoc.diagnostics().stream().anyMatch(d -> "cell_limit_exceeded".equals(d.code())));
     }
+
+    @Test
+    void hardensStOttrParsingVariableSubstitutionAndTabularCsvEdgeCases() {
+        // Malformed CSV in tabular OTTR -> malformed_csv
+        TemplateDocument malformedCsv = OttrTemplateParser.parse(
+                "ex:T,ex:U\n?a,?b\nex:A,\"unclosed\n", "templates/bad.csv");
+        assertTrue(malformedCsv.hasErrors());
+        assertTrue(malformedCsv.diagnostics().stream().anyMatch(d -> "malformed_csv".equals(d.code())),
+                () -> malformedCsv.diagnostics().toString());
+
+        // .csv file with ottr:Triple(...) text in a cell stays tabular OTTR
+        TemplateDocument csvWithText = OttrTemplateParser.parse(
+                "ottr:Triple,?s,?p,?o\n?s,?p,?o\nex:A,rdfs:label,\"ottr:Triple(x)\"\n",
+                "templates/tab.csv");
+        assertFalse(csvWithText.hasErrors(), () -> csvWithText.diagnostics().toString());
+
+        // Escaped backslash before closing quote in argument list + safe ?var substitution
+        String stottr = """
+                @prefix ex: <http://example.org/> .
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                ex:Tpl [ ?x, ?x2 ] :: {
+                  ottr:Triple(?x, rdfs:label, "path\\\\"),
+                  ottr:Triple(?x2, rdfs:comment, "literal ?x"),
+                  ottr:Triple(?x, rdfs:seeAlso, <http://example.org/?x>)
+                } .
+                ex:Tpl(ex:Subj1, ex:Subj2) .
+                """;
+        TemplateDocument safeDoc = OttrTemplateParser.parse(stottr, "templates/safe.stottr");
+        assertFalse(safeDoc.hasErrors(), () -> safeDoc.diagnostics().toString());
+        assertEquals(3, safeDoc.rows().size());
+        assertEquals(List.of("ex:Subj1", "rdfs:label", "\"path\\\\\""), safeDoc.rows().get(0).cellAt(1).splitValues());
+        assertEquals(List.of("ex:Subj2", "rdfs:comment", "\"literal ?x\""), safeDoc.rows().get(1).cellAt(1).splitValues());
+        assertEquals(List.of("ex:Subj1", "rdfs:seeAlso", "<http://example.org/?x>"), safeDoc.rows().get(2).cellAt(1).splitValues());
+
+        // Malformed stOTTR definitions, stray tokens, non-absolute @prefix, and >1000 body statements fail closed
+        assertTrue(OttrTemplateParser.parse("ex:Bad [ ?x :: { ottr:Triple(?x, rdfs:label, \"a\") } .", "bad1.stottr").hasErrors());
+        assertTrue(OttrTemplateParser.parse("strayToken\n", "bad2.stottr").hasErrors());
+        assertTrue(OttrTemplateParser.parse("@prefix ex: <relative/path> .\n", "bad3.stottr").hasErrors());
+
+        StringBuilder bigBody = new StringBuilder("@prefix ex: <http://example.org/> .\n@prefix ottr: <http://ns.ottr.xyz/0.4/> .\nex:Big [ ?x ] :: {\n");
+        for (int i = 0; i < 1005; i++) {
+            if (i > 0) bigBody.append(",\n");
+            bigBody.append("  ottr:SubClassOf(?x, ex:C").append(i).append(")");
+        }
+        bigBody.append("\n} .\nex:Big(ex:A) .\n");
+        TemplateDocument tooManyBody = OttrTemplateParser.parse(bigBody.toString(), "big-body.stottr");
+        assertTrue(tooManyBody.hasErrors());
+        assertTrue(tooManyBody.diagnostics().stream().anyMatch(d -> "ottr_expansion_limit_exceeded".equals(d.code())),
+                () -> tooManyBody.diagnostics().toString());
+    }
 }
