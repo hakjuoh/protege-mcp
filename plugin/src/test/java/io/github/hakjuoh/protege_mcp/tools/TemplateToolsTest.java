@@ -339,6 +339,67 @@ class TemplateToolsTest {
         assertEquals("template_source_conflict", driftedRebase.get("error_code"));
     }
 
+    @Test
+    void rebaseRecompilesTemplateAcrossPrefixChangeAndRejectsInvalidPolicy(@TempDir Path project) throws Exception {
+        writePolicy(project);
+        Files.writeString(project.resolve("terms.tsv"),
+                "ID\tLabel\nID\tLABEL\nex:Leaf\tLeaf\n");
+        ToolContext ctx = context(project);
+
+        // Relative policy_path must be canonicalized so preview -> commit works cleanly.
+        Map<String, Object> relPreview = structured(call(ctx, "preview_ontology_template", Map.of(
+                "source", "terms.tsv",
+                "policy_path", ".protege-mcp/project.yaml")));
+        assertEquals(Boolean.TRUE, relPreview.get("committable"), () -> String.valueOf(relPreview));
+
+        // Update prefix in project.yaml -> rebase must recompile operations with the new IRI.
+        String updatedPolicy = ProjectPolicyFixtures.minimalPolicy("template-live", ONTOLOGY)
+                + "prefixes:\n  ex: http://example.org/v2/\n"
+                + "validation:\n"
+                + "  required_stages: [structural]\n"
+                + "  fail_on: error\n";
+        ProjectPolicyFixtures.writePolicy(project.resolve(".protege-mcp/project.yaml"), updatedPolicy);
+
+        Map<String, Object> rebased = structured(call(ctx, "rebase_change_set", Map.of(
+                "change_set_id", relPreview.get("change_set_id"))));
+        assertEquals(Boolean.FALSE, rebased.get("rebased"), () -> String.valueOf(rebased));
+        assertEquals("rebase_conflict", rebased.get("error_code"), () -> String.valueOf(rebased));
+        assertTrue(String.valueOf(rebased.get("conflicts")).contains("http://example.org/v2/Leaf"),
+                () -> String.valueOf(rebased));
+
+        // Corrupt project.yaml -> rebase must fail closed instead of falling back to ontology directory.
+        Files.writeString(project.resolve(".protege-mcp/project.yaml"), "version: 999\n");
+        Map<String, Object> noPolicyRebase = structured(call(ctx, "rebase_change_set", Map.of(
+                "change_set_id", relPreview.get("change_set_id"))));
+        assertEquals(Boolean.FALSE, noPolicyRebase.get("rebased"));
+        assertEquals("template_source_conflict", noPolicyRebase.get("error_code"));
+    }
+
+    @Test
+    void compilePreventedFailuresDoNotReportMutationOutcomeUnknown(@TempDir Path project) throws Exception {
+        writePolicy(project);
+        Files.writeString(project.resolve("terms.tsv"),
+                "ID\tLabel\nID\tLABEL\nex:Leaf\tLeaf\n");
+        Files.writeString(project.resolve("existing.json"), "{}\n");
+        ToolContext ctx = context(project);
+
+        CallToolResult missingRes = call(ctx, "compile_ontology_template", Map.of(
+                "source", "missing.tsv",
+                "dry_run", false,
+                "output", "out.json"));
+        assertEquals(Boolean.TRUE, missingRes.isError());
+        Map<String, Object> missingErr = structured(missingRes);
+        assertEquals("file_not_found", missingErr.get("code"), () -> String.valueOf(missingErr));
+
+        CallToolResult existsRes = call(ctx, "compile_ontology_template", Map.of(
+                "source", "terms.tsv",
+                "dry_run", false,
+                "output", "existing.json"));
+        assertEquals(Boolean.TRUE, existsRes.isError());
+        Map<String, Object> existsErr = structured(existsRes);
+        assertEquals("output_exists", existsErr.get("code"), () -> String.valueOf(existsErr));
+    }
+
     private static ToolContext context(Path project) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));

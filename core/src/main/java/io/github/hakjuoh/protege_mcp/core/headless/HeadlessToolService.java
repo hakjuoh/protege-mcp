@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.core.headless;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -693,63 +694,87 @@ public final class HeadlessToolService {
     }
 
     private Map<String, Object> compileTemplate(Map<String, Object> args) throws IOException {
-        ProjectPolicy policy = loadPolicy();
-        requireValidTemplatePolicy(policy);
-        Path root = policy.projectRoot() != null ? policy.projectRoot().toRealPath() : policyPath.getParent().toRealPath();
-        Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
-        SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
-        String formatArg = string(args, "format");
-        TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
-        TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
-                : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
+        try {
+            ProjectPolicy policy = loadPolicy();
+            requireValidTemplatePolicy(policy);
+            Path root = policy.projectRoot().toRealPath();
+            Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
+            SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
+                    root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
+            String formatArg = string(args, "format");
+            TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
+            TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
+                    ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
+                    : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
 
-        Map<String, String> prefixMap = new LinkedHashMap<>();
-        if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
-            for (Map.Entry<?, ?> e : pMap.entrySet()) {
-                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
-                    prefixMap.put(k, v);
+            Map<String, String> prefixMap = new LinkedHashMap<>();
+            if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
+                for (Map.Entry<?, ?> e : pMap.entrySet()) {
+                    if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                        prefixMap.put(k, v);
+                    }
                 }
             }
+            int limit = integer(args, "limit", TemplateLimits.MAX_OPERATIONS, 1, TemplateLimits.MAX_OPERATIONS);
+            TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
+
+            String outputArg = string(args, "output");
+            boolean dryRun = bool(args, "dry_run", true);
+            boolean writeArtifact = !dryRun && outputArg != null && compiled.success();
+            TemplatePlanExport.Prepared exported = TemplatePlanExport.prepare(
+                    string(args, "source"), doc.profile(), doc.templateDigest(), compiled, writeArtifact);
+            String writtenArtifactPath = null;
+
+            if (writeArtifact) {
+                Path outputResolved = confinedDestination(outputArg, root);
+                try {
+                    TemplateArtifactWriter.write(root, outputResolved, exported.artifactBytes());
+                } catch (FileAlreadyExistsException exists) {
+                    throw new HeadlessExecutionException(
+                            "output_exists",
+                            "Compiled artifact destination already exists: " + outputArg,
+                            Map.of("artifact_path", outputArg, "effects_prevented", true),
+                            false, exists);
+                } catch (IOException writeFailure) {
+                    throw new HeadlessExecutionException(
+                            "template_io_error",
+                            "Failed to write compiled template artifact: " + writeFailure.getMessage(),
+                            Map.of(),
+                            false, writeFailure);
+                }
+                writtenArtifactPath = outputArg;
+            }
+
+            TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
+
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("source", string(args, "source"));
+            result.put("format", doc.profile().id());
+            result.put("template_digest", doc.templateDigest());
+            result.put("compiled", compiled.success());
+            result.put("compiler_version", compiled.compilerVersion());
+            result.put("plan_fingerprint", exported.planFingerprint());
+            result.put("row_count", compiled.rowCount());
+            result.put("entity_count", compiled.generatedEntityCount());
+            result.put("axiom_count", compiled.generatedAxiomCount());
+            result.put("operations", exported.inlineOperations());
+            result.put("operations_truncated", exported.operationsTruncated());
+            result.put("axiom_type_counts", compiled.axiomTypeCounts());
+            if (writtenArtifactPath != null) {
+                result.put("artifact_path", writtenArtifactPath);
+            }
+            result.put("diagnostics", rendered.diagnostics());
+            result.put("diagnostics_truncated", rendered.truncated());
+            return result;
+        } catch (HeadlessExecutionException typed) {
+            throw typed;
+        } catch (IllegalArgumentException | IOException failure) {
+            throw new HeadlessExecutionException(
+                    failure instanceof IOException ? "template_io_error" : "invalid_argument",
+                    failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage(),
+                    Map.of("effects_prevented", true),
+                    false, failure);
         }
-        int limit = integer(args, "limit", TemplateLimits.MAX_OPERATIONS, 1, TemplateLimits.MAX_OPERATIONS);
-        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
-
-        String outputArg = string(args, "output");
-        boolean dryRun = bool(args, "dry_run", true);
-        boolean writeArtifact = !dryRun && outputArg != null && compiled.success();
-        TemplatePlanExport.Prepared exported = TemplatePlanExport.prepare(
-                string(args, "source"), doc.profile(), doc.templateDigest(), compiled, writeArtifact);
-        String writtenArtifactPath = null;
-
-        if (writeArtifact) {
-            Path outputResolved = confinedDestination(outputArg, root);
-            TemplateArtifactWriter.write(root, outputResolved, exported.artifactBytes());
-            writtenArtifactPath = outputArg;
-        }
-
-        TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("source", string(args, "source"));
-        result.put("format", doc.profile().id());
-        result.put("template_digest", doc.templateDigest());
-        result.put("compiled", compiled.success());
-        result.put("compiler_version", compiled.compilerVersion());
-        result.put("plan_fingerprint", exported.planFingerprint());
-        result.put("row_count", compiled.rowCount());
-        result.put("entity_count", compiled.generatedEntityCount());
-        result.put("axiom_count", compiled.generatedAxiomCount());
-        result.put("operations", exported.inlineOperations());
-        result.put("operations_truncated", exported.operationsTruncated());
-        result.put("axiom_type_counts", compiled.axiomTypeCounts());
-        if (writtenArtifactPath != null) {
-            result.put("artifact_path", writtenArtifactPath);
-        }
-        result.put("diagnostics", rendered.diagnostics());
-        result.put("diagnostics_truncated", rendered.truncated());
-        return result;
     }
 
     private static void requireValidTemplatePolicy(ProjectPolicy policy) {
