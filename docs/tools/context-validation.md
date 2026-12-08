@@ -124,6 +124,8 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 | `include_imports` | boolean | no | false | Audit the imports closure too. |
 | `checks` | string array | no | all | Subset of check ids to run. |
 | `with_reasoner` | boolean | no | false | Also report the reasoner's consistency / unsatisfiable classes (uses the already-classified reasoner; run `run_reasoner` first for a current verdict). |
+| `check_profile` | boolean | no | false | Also run bounded OWL 2 profile conformance alongside the structural checks. |
+| `owl_profile` | string | no | active policy or `DL` | Target OWL 2 profile when `check_profile=true`: `DL`, `EL`, `QL`, or `RL`. |
 | `limit` | integer | no | 25 | Max sample offenders/details per check. |
 | `timeout_ms` | integer | no | 60000 | Time budget in ms before the call returns a timeout error. Bounds the caller's wait, not the on-thread work itself. (Non-positive values are coerced back to 60000.) |
 
@@ -133,6 +135,9 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 - `total_issues`: integer, summed offender counts across the run checks.
 - `checks`: array of per-check rows, each `{id, severity, title, count, suggestion, examples}` and, when present, `details` (array of human-readable lines, e.g. cycle descriptions). `examples` is a capped list of entity rows.
 - `reasoner`: present only when `with_reasoner=true`; object `{status, results_available, ...}` — when results are current it adds `consistent` and, if consistent, `unsatisfiable_count` and `unsatisfiable_classes`; if inconsistent, a `note`; otherwise a `note` that no current reasoner results exist. May include an `error` string if the reasoner call throws.
+- `profile`: present only when `check_profile=true`; bounded OWL 2 profile conformance details object for the effective `owl_profile`.
+- `recommended_next_step`: object `{tool, policy_present, policy_valid?, reason}` pointing callers either to `run_project_qc` (when a valid project policy exists) or `run_qc_suite`.
+- `batch_remediation_hint`: present when mechanical checks report multiple fixable issues (`>= 3` issues on one check or `>= 5` total across fixable checks); bounded guidance `{total_mechanical_issues, recommended_batch_size, batch_size_range, grouped_counts, suggested_tools, groups, note}`.
 - `reasoner_note`: string guidance pointer.
 
 **Example**

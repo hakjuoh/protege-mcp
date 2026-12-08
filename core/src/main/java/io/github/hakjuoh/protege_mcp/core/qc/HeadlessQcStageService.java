@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.core.qc;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -13,10 +14,15 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
+import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyCreationException;
+import org.semanticweb.owlapi.model.OWLOntologyID;
+import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.profiles.OWLProfileReport;
 import org.semanticweb.owlapi.profiles.OWLProfileViolation;
 import org.semanticweb.owlapi.profiles.Profiles;
@@ -98,6 +104,19 @@ public final class HeadlessQcStageService {
         if (root == null) {
             throw new IllegalArgumentException("root must not be null");
         }
+        return profileSnapshot(flatten(root), root.getAxioms(), root.getAnnotations(),
+                profileName, limit);
+    }
+
+    /**
+     * Evaluate OWL 2 profile conformance against a caller-supplied pre-flattened closure snapshot and
+     * explicit owned axiom/header sets (supporting both active-only and closure-scoped audits).
+     */
+    public static QcStageExecution profileSnapshot(OWLOntology flattened, Set<OWLAxiom> ownedAxioms,
+            Set<OWLAnnotation> ownedHeaderAnnotations, String profileName, int limit) {
+        if (flattened == null || ownedAxioms == null || ownedHeaderAnnotations == null) {
+            throw new IllegalArgumentException("flattened, ownedAxioms, and ownedHeaderAnnotations must not be null");
+        }
         if (limit < 0 || limit > 10_000) {
             throw new IllegalArgumentException("limit must be between 0 and 10000");
         }
@@ -113,11 +132,9 @@ public final class HeadlessQcStageService {
                     "profile check skipped (owl_profile=" + profileName + ")");
         }
         try {
-            OWLOntology flattened = flatten(root);
             OWLProfileReport closure = profile.checkOntology(flattened);
-            Set<OWLAxiom> ownedAxioms = root.getAxioms();
             Set<OWLEntity> ownedHeaderSignature = new java.util.LinkedHashSet<>();
-            for (OWLAnnotation annotation : root.getAnnotations()) {
+            for (OWLAnnotation annotation : ownedHeaderAnnotations) {
                 ownedHeaderSignature.addAll(annotation.getSignature());
             }
             List<OWLProfileViolation> owned = new ArrayList<>();
@@ -331,18 +348,23 @@ public final class HeadlessQcStageService {
         }
     }
 
-    private static OWLOntology flatten(OWLOntology source) {
-        org.semanticweb.owlapi.model.OWLOntologyManager manager =
-                org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+    /** Flatten an ontology's imports closure into an isolated in-memory ontology for profile checks. */
+    public static OWLOntology flatten(OWLOntology source) {
+        return flatten(source.getOntologyID(), source.getImportsClosure());
+    }
+
+    /** Flatten an explicit closure into an isolated in-memory ontology with {@code activeId}. */
+    public static OWLOntology flatten(OWLOntologyID activeId, Collection<OWLOntology> closure) {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         try {
-            OWLOntology copy = manager.createOntology(source.getOntologyID());
-            for (OWLOntology member : source.getImportsClosure()) {
+            OWLOntology copy = manager.createOntology(activeId);
+            for (OWLOntology member : closure) {
                 manager.addAxioms(copy, member.getAxioms());
                 member.getAnnotations().forEach(annotation -> manager.applyChange(
-                        new org.semanticweb.owlapi.model.AddOntologyAnnotation(copy, annotation)));
+                        new AddOntologyAnnotation(copy, annotation)));
             }
             return copy;
-        } catch (org.semanticweb.owlapi.model.OWLOntologyCreationException error) {
+        } catch (OWLOntologyCreationException error) {
             throw new IllegalStateException("could not flatten the profile snapshot", error);
         }
     }

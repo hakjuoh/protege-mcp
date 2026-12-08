@@ -3992,6 +3992,14 @@
           "type" : "boolean",
           "description" : "Also report the reasoner's consistency / unsatisfiable classes (uses the already-classified reasoner; run_reasoner first for a current verdict). Default false."
         },
+        "check_profile" : {
+          "type" : "boolean",
+          "description" : "Also check OWL 2 profile conformance (bounded by limit) alongside structural checks. Default false."
+        },
+        "owl_profile" : {
+          "type" : "string",
+          "description" : "Target OWL 2 profile when check_profile=true: DL (default or active project.yaml reasoning.owl_profile), EL, QL, or RL."
+        },
         "limit" : {
           "type" : "integer",
           "description" : "Max sample offenders/details per check (default 25)."

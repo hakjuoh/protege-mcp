@@ -27,6 +27,11 @@ import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSignature;
+import io.github.hakjuoh.protege_mcp.core.qc.HeadlessQcStageService;
+import io.github.hakjuoh.protege_mcp.core.qc.QcStageExecution;
+import io.github.hakjuoh.protege_mcp.core.qc.ValidationSupport;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
 /**
  * A modelling-quality audit (the layer that the reasoner-centric tools don't cover): missing/duplicate
@@ -81,41 +86,121 @@ public final class ValidationTools {
                     Map<String, Object> a = Tools.args(req);
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
                     boolean withReasoner = Tools.optBool(a, "with_reasoner", false);
+                    boolean checkProfile = Tools.optBool(a, "check_profile", false);
+                    String explicitProfileRaw = Tools.optString(a, "owl_profile");
+                    final String explicitProfile;
+                    if (explicitProfileRaw != null && !explicitProfileRaw.isBlank()) {
+                        try {
+                            explicitProfile = ValidationSupport.normalizeOwlProfile(explicitProfileRaw);
+                        } catch (IllegalArgumentException invalidProfile) {
+                            throw new ToolArgException(invalidProfile.getMessage());
+                        }
+                    } else {
+                        explicitProfile = null;
+                    }
                     List<String> requested = Tools.stringList(a, "checks");
                     int limit = Tools.optInt(a, "limit", 25);
+                    if (limit < 0 || limit > 10_000) {
+                        throw new ToolArgException("limit must be between 0 and 10000.");
+                    }
                     int timeout = Tools.optInt(a, "timeout_ms", 60_000);
                     if (timeout <= 0) {
                         timeout = 60_000;
                     }
                     final int timeoutMs = timeout;
-                    return ctx.access().compute(mm -> {
+
+                    record CapturedValidation(
+                            List<Map<String, Object>> checksJson,
+                            List<ValidationSupport.CheckCount> mechanicalCounts,
+                            int totalIssues,
+                            Map<String, Object> reasonerJson,
+                            ProjectPolicyTools.PolicyContext policyContext,
+                            OWLOntology flattenedClosure,
+                            Set<OWLAxiom> ownedAxioms,
+                            Set<OWLAnnotation> ownedHeaders) {
+                    }
+
+                    CapturedValidation captured = ctx.access().compute(mm -> {
                         OWLOntology active = mm.getActiveOntology();
+                        Set<OWLOntology> closure = active.getImportsClosure();
                         Set<OWLOntology> scope = includeImports
-                                ? active.getImportsClosure()
+                                ? closure
                                 : Collections.singleton(active);
                         List<Finding> findings = analyze(scope);
                         List<Map<String, Object>> checksJson = new ArrayList<>();
+                        List<ValidationSupport.CheckCount> mechanicalCounts = new ArrayList<>();
                         int totalIssues = 0;
+                        int irisPerGroup = Math.min(limit, 10);
                         for (Finding f : findings) {
                             if (!requested.isEmpty() && !requested.contains(f.id)) {
                                 continue;
                             }
                             totalIssues += f.count();
                             checksJson.add(f.toJson(mm, limit));
+                            List<String> sampleIris = irisPerGroup <= 0
+                                    ? List.of()
+                                    : f.entities.stream()
+                                            .limit(irisPerGroup)
+                                            .map(entity -> entity.getIRI().toString())
+                                            .toList();
+                            mechanicalCounts.add(
+                                    new ValidationSupport.CheckCount(f.id, f.count(), sampleIris));
                         }
-                        Tools.Json json = Tools.json()
-                                .put("scope", includeImports ? "imports_closure" : "active")
-                                .put("total_issues", totalIssues)
-                                .put("checks", checksJson);
-                        if (withReasoner) {
-                            json.put("reasoner", reasonerVerdict(mm, limit));
+                        Map<String, Object> reasonerJson = withReasoner
+                                ? reasonerVerdict(mm, limit)
+                                : null;
+                        ProjectPolicyTools.PolicyContext policyCtx = ProjectPolicyTools.capture(mm);
+
+                        OWLOntology flattenedClosure = null;
+                        Set<OWLAxiom> ownedAxioms = Collections.emptySet();
+                        Set<OWLAnnotation> ownedHeaders = Collections.emptySet();
+                        if (checkProfile) {
+                            flattenedClosure = HeadlessQcStageService.flatten(
+                                    active.getOntologyID(), closure);
+                            if (includeImports) {
+                                ownedAxioms = flattenedClosure.getAxioms();
+                                ownedHeaders = flattenedClosure.getAnnotations();
+                            } else {
+                                ownedAxioms = new LinkedHashSet<>(active.getAxioms());
+                                ownedHeaders = new LinkedHashSet<>(active.getAnnotations());
+                            }
                         }
-                        return json
-                                .put("reasoner_note", "These are modelling-quality checks. For logical "
-                                        + "consistency/satisfiability run run_reasoner then "
-                                        + "get_unsatisfiable_classes (or pass with_reasoner=true).")
-                                .result();
+                        return new CapturedValidation(checksJson, mechanicalCounts, totalIssues,
+                                reasonerJson, policyCtx, flattenedClosure, ownedAxioms, ownedHeaders);
                     }, timeoutMs);
+
+                    ProjectPolicy policy = ProjectPolicyLoader.load(null,
+                            captured.policyContext().documentPath(),
+                            captured.policyContext().activeOntologyIri(),
+                            captured.policyContext().installedReasoners());
+
+                    Tools.Json json = Tools.json()
+                            .put("scope", includeImports ? "imports_closure" : "active")
+                            .put("total_issues", captured.totalIssues())
+                            .put("checks", captured.checksJson());
+                    if (captured.reasonerJson() != null) {
+                        json.put("reasoner", captured.reasonerJson());
+                    }
+                    if (checkProfile) {
+                        String profileName = explicitProfile != null
+                                ? explicitProfile
+                                : ValidationSupport.policyOwlProfile(policy);
+                        QcStageExecution profileExecution = HeadlessQcStageService.profileSnapshot(
+                                captured.flattenedClosure(), captured.ownedAxioms(),
+                                captured.ownedHeaders(), profileName, limit);
+                        json.put("profile", profileExecution.details());
+                    }
+                    json.put("recommended_next_step", ValidationSupport.recommendedNextStep(policy));
+                    Map<String, Object> batchHint = ValidationSupport.batchRemediationHint(
+                            captured.mechanicalCounts());
+                    if (batchHint != null) {
+                        json.put("batch_remediation_hint", batchHint);
+                    }
+                    return json
+                            .put("reasoner_note", "These are modelling-quality checks. For logical "
+                                    + "consistency/satisfiability run run_reasoner then "
+                                    + "get_unsatisfiable_classes (or pass with_reasoner=true).")
+                            .result();
                 });
     }
 
