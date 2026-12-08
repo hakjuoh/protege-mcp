@@ -115,7 +115,8 @@ public final class ToolCapabilityCatalog {
                 "ask_user_choice");
         declare(map, readProject, "get_model_revision", "verify_import_lock", "validate_catalog",
                 "get_project_policy", "validate_project_policy", "run_project_qc",
-                "list_mappings", "validate_mappings", "materialize_inferences", "start_job",
+                "list_mappings", "validate_mappings", "preview_mapping_triage",
+                "materialize_inferences", "start_job",
                 "inspect_ontology_template");
         declare(map, providerRead, "search_external_terms", "inspect_external_term",
                 "propose_term_reuse");
@@ -136,6 +137,7 @@ public final class ToolCapabilityCatalog {
                 "write_project_policy_template", "write_project_policy");
         declare(map, adminProjectReadWrite, "write_import_lock");
         declare(map, curateProjectReadWrite, "add_mapping", "remove_mapping", "import_sssom",
+                "stage_mapping_candidates", "commit_mapping_triage",
                 "accept_reuse_proposal");
         declare(map, materializationCommit, "commit_materialization");
         declare(map, readProjectWrite, "export_sssom", "export_job_artifact", "compile_ontology_template");

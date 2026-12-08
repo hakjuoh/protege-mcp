@@ -78,7 +78,7 @@ public final class QuerySnapshot {
                     + " Select a compatible DL reasoner (e.g. HermiT) and classify first.");
         }
         return withDlRunner((query, limit, timeoutMs) -> HeadlessDlQueryService.executeWithFactory(
-                asserted.ontology(), factory, query, limit, timeoutMs));
+                asserted.ontology(), asserted.prefixes(), factory, query, limit, timeoutMs));
     }
 
     public QuerySnapshot withDlError(String error) {
@@ -93,6 +93,10 @@ public final class QuerySnapshot {
 
     public OWLOntology assertedOntology() {
         return asserted.ontology();
+    }
+
+    public Map<String, String> prefixes() {
+        return asserted.prefixes();
     }
 
     public byte[] assertedTurtle() {

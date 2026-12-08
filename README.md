@@ -17,8 +17,8 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
 | [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (ports, OAuth vs. token) + Claude Code, Codex CLI, VS Code, Claude Desktop recipes. |
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
-| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 110 tools by category. |
-| [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 13 guided workflows available to MCP clients. |
+| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 113 tools by category. |
+| [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 14 guided workflows available to MCP clients. |
 | [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy v1/v2/v3 discovery and validation, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](https://hakjuoh.github.io/protege-mcp/interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
 | [Commercial platforms](https://hakjuoh.github.io/protege-mcp/commercial-platforms.html) | The supported exchange boundary, product-specific caveats, and requirements for future connectors. |
@@ -29,8 +29,15 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 
 ## Highlights
 
-- **110 structured tools + 13 guided prompts** over the live, active ontology — explore, edit, curate,
-  govern, extract modules, run SWRL rules, SPARQL and SHACL, compile templates, and reason.
+- **113 structured tools + 14 guided prompts** over the live, active ontology — explore, edit, curate,
+  govern, extract modules, run SWRL rules, SPARQL and SHACL, compile templates, triage SSSOM candidates, and reason.
+- **0.8.4 release capabilities** — isolated external-matcher SSSOM triage (`stage_mapping_candidates`,
+  `preview_mapping_triage`, `commit_mapping_triage`, `triage_mappings` prompt) with deterministic 1:1 ranking
+  and dual-revision CAS; dynamic per-session `tool-profile` negotiation without restarts (`?tool_profile=`,
+  `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`, OAuth `profile:*` scopes) plus UI task presets
+  and Java 17+ / OSGi startup diagnostics; 40-tool headless stdio parity (`semantic_diff` + SSSOM triage);
+  `protege-mcp-cli diff --mode asserted|inferred|both`; template ABox ETL boundary diagnostics; and an
+  offline stdio evaluation suite under `evaluation/`.
 - **0.8.3 release capabilities** — `close_ontology` & `load_ontology(reload=true, force=...)` workspace
   lifecycle controls, selectable MCP tool profiles (`full`, `authoring`, `qc-only`, `read-only`), 36-tool
   headless stdio parity (`serve --transport stdio --tool-profile`), `validate_ontology` profile/guidance/batch
@@ -45,7 +52,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   with request-scoped filesystem capabilities, policy network/import controls block unapproved fetches,
   locked-import checksums are automatic gates, and verified rollback rejects a failing delta before it
   reaches the live ontology.
-- **Least-privilege OAuth** — all 110 tools declare and enforce ontology, release, filesystem, network,
+- **Least-privilege OAuth** — all 113 tools declare and enforce ontology, release, filesystem, network,
   and server capabilities from the propagated principal. Explicit `read` grants cannot mutate, release,
   or open caller-selected files; existing `mcp` grants and the static token retain the documented local-admin
   compatibility profile.

@@ -92,6 +92,42 @@ class PolicyGovernanceServiceTest {
         assertEquals(1, count(large, "annotation.label.language"));
     }
 
+    @Test
+    void acceptsValidLanguageTaggedDefinitionsFromTurtleEvenWithoutRequiredLanguages()
+            throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        String turtle = """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+                <https://example.org/o> a owl:Ontology .
+                <https://example.org/ValidLang> a owl:Class ;
+                  rdfs:comment "Verified definition with language tag."@en .
+                <https://example.org/ValidPlain> a owl:Class ;
+                  rdfs:comment "Verified plain definition."^^xsd:string .
+                <https://example.org/InvalidDatatype> a owl:Class ;
+                  rdfs:comment "42"^^xsd:integer .
+                """;
+        OWLOntology ont = manager.loadOntologyFromOntologyDocument(
+                new java.io.ByteArrayInputStream(turtle.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        IRI rdfsComment = IRI.create("http://www.w3.org/2000/01/rdf-schema#comment");
+        PolicyGovernanceService.Rules rules = new PolicyGovernanceService.Rules(
+                List.of(), Set.of(), false,
+                List.of(rdfsComment), true, Set.of(),
+                null, Set.of(), Set.of(), List.of(), false, List.of());
+
+        List<Map<String, Object>> checks = PolicyGovernanceService.checks(
+                ont, Set.of(ont), rules, LocalDate.of(2026, 12, 8), 25);
+
+        Map<String, Object> datatypeCheck = check(checks, "annotation.definition.datatype");
+        assertEquals(1, ((Number) datatypeCheck.get("count")).intValue(),
+                "Expected only the xsd:integer literal to fail datatype check, got: " + datatypeCheck);
+        String renderedExamples = String.valueOf(datatypeCheck.get("examples"));
+        assertTrue(renderedExamples.contains("InvalidDatatype"), renderedExamples);
+        assertTrue(!renderedExamples.contains("ValidLang"), renderedExamples);
+        assertTrue(!renderedExamples.contains("ValidPlain"), renderedExamples);
+    }
+
     private static PolicyGovernanceService.Rules rules(
             List<PolicyGovernanceService.Waiver> waivers) {
         return new PolicyGovernanceService.Rules(List.of(LABEL), Set.of("en", "fr"), true,

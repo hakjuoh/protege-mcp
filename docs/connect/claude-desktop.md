@@ -15,7 +15,9 @@ Claude Desktop.
 
 ## With a bearer token pasted directly
 
-Read the token from Protégé's **MCP Server** view:
+Read the token from Protégé's **MCP Server** view (append `?tool_profile=authoring`,
+`?tool_profile=qc-only`, or `?tool_profile=read-only` to scope the session preset without restarting
+Protégé):
 
 ```json
 {
@@ -25,7 +27,7 @@ Read the token from Protégé's **MCP Server** view:
       "args": [
         "-y",
         "mcp-remote",
-        "http://127.0.0.1:8123/mcp",
+        "http://127.0.0.1:8123/mcp?tool_profile=authoring",
         "--header",
         "Authorization:Bearer <TOKEN>"
       ]

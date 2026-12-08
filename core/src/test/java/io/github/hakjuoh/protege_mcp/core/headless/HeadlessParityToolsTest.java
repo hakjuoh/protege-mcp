@@ -288,6 +288,57 @@ class HeadlessParityToolsTest {
                                     "super", "Dog")),
                             "gates", List.of("cqs"))));
             assertEquals("invalid_request", cqsGateErr.code());
+
+            // 14. semantic_diff parity in inferred/both/asserted + qc-only access + offline fail-closed
+            Files.writeString(project.resolve("right.ttl"), """
+                    @prefix : <https://example.org/ontology#> .
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                    @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+                    @prefix obo: <http://purl.obolibrary.org/obo/> .
+
+                    <https://example.org/ontology> a owl:Ontology .
+                    :Animal a owl:Class ;
+                      rdfs:label "Animal" ;
+                      obo:IAO_0000115 "Living organism." .
+                    :Mammal a owl:Class ;
+                      rdfs:subClassOf :Animal ;
+                      rdfs:label "Mammal" .
+                    :Dog a owl:Class ;
+                      rdfs:subClassOf :Mammal ;
+                      rdfs:label "Dog" ;
+                      skos:prefLabel "Dog" .
+                    :Puppy a owl:Class ;
+                      rdfs:subClassOf :Dog .
+                    :fido a :Puppy .
+                    :Impossible a owl:Class ;
+                      owl:equivalentClass [ a owl:Class ;
+                        owl:intersectionOf ( :Animal [ a owl:Class ; owl:complementOf :Animal ] ) ] .
+                    :AmbiguousOne a owl:Class ; rdfs:label "Ambiguous" .
+                    :AmbiguousTwo a owl:Class ; rdfs:label "Ambiguous" .
+                    """);
+            Map<String, Object> semDiff = service.execute("semantic_diff", Map.of(
+                    "right_document", "right.ttl",
+                    "mode", "both",
+                    "policy_path", "project.yaml"),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.QC_ONLY,
+                    65_536, 1_048_576);
+            assertEquals("both", semDiff.get("mode"));
+            assertNotNull(semDiff.get("inferred"));
+            assertNotNull(semDiff.get("stage_deltas"));
+            assertNotNull(semDiff.get("module_ownership"));
+            HeadlessExecutionException diffNetErr = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "semantic_diff", Map.of(
+                            "right_document", "right.ttl",
+                            "network", "allow")));
+            assertEquals("network_denied", diffNetErr.code());
+            HeadlessExecutionException diffPolicyAsserted = assertThrows(
+                    HeadlessExecutionException.class,
+                    () -> exec(service, "semantic_diff", Map.of(
+                            "right_document", "right.ttl",
+                            "mode", "asserted",
+                            "policy_path", "project.yaml")));
+            assertEquals("invalid_request", diffPolicyAsserted.code());
             return null;
         });
     }

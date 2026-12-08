@@ -15,14 +15,16 @@ VS Code's built-in MCP support connects over HTTP. Open the configuration from t
 
 ## With a bearer token pasted directly
 
-Read the token from Protégé's **MCP Server** view:
+Read the token from Protégé's **MCP Server** view (append `?tool_profile=authoring`,
+`?tool_profile=qc-only`, or `?tool_profile=read-only` to the URL for a task-focused preset without
+restarting Protégé):
 
 ```json
 {
   "servers": {
     "protege": {
       "type": "http",
-      "url": "http://127.0.0.1:8123/mcp",
+      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
       "headers": {
         "Authorization": "Bearer <TOKEN>"
       }

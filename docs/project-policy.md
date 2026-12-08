@@ -498,6 +498,11 @@ profile/guidance/batch hints, `summarize_ontology` structural metrics, and `cq:c
 support), two workflow prompts (`author_definition_qc`, `audit_axioms_aba`), and selectable tool profiles,
 bringing the live surface to 110 tools + 13 prompts and expanding the headless stdio surface to 36 tools.
 
+Version 0.8.4 adds isolated external-matcher SSSOM triage (`stage_mapping_candidates`,
+`preview_mapping_triage`, `commit_mapping_triage`, plus `triage_mappings` prompt), bringing the live surface
+to 113 tools + 14 prompts and expanding headless stdio (together with `semantic_diff`) to 40 tools, alongside
+per-session `tool-profile` negotiation and OAuth `profile:*` scopes.
+
 Maintainers can generate a new historical baseline with:
 
 ```bash

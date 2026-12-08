@@ -8,6 +8,8 @@ import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+
 /**
  * Headless unit tests for the pure text/format helpers in {@link ServerViewText}. This test lives in
  * the same package to reach the package-private class and its static members.
@@ -241,5 +243,17 @@ class ServerViewTextTest {
         assertEquals("Standalone",
                 ServerViewText.connectionLine(true, false, "http://127.0.0.1:8123/mcp", false,
                         DIRECT, false, 8123));
+    }
+
+    @Test
+    void presetHelpersAppendNonFullQueryParamAndQuoteIpv6Commands() {
+        assertEquals("http://127.0.0.1:8123/mcp",
+                ServerViewText.endpointUrlWithProfile("http://127.0.0.1:8123/mcp", ToolProfile.FULL));
+        assertEquals("http://127.0.0.1:8123/mcp?tool_profile=qc-only",
+                ServerViewText.endpointUrlWithProfile("http://127.0.0.1:8123/mcp", ToolProfile.QC_ONLY));
+        assertEquals("claude mcp add --transport http protege http://127.0.0.1:8123/mcp?tool_profile=authoring",
+                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", ToolProfile.AUTHORING));
+        assertEquals("claude mcp add --transport http protege \"http://[::1]:8123/mcp?tool_profile=read-only\"",
+                ServerViewText.connectCommand("http://[::1]:8123/mcp", ToolProfile.READ_ONLY));
     }
 }

@@ -4,6 +4,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
+import io.github.hakjuoh.protege_mcp.config.McpConfig;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+
 /**
  * Pure text/format helpers for {@link McpServerView}, split out of the Swing component so they can be
  * unit-tested headless (referencing the view class itself would drag in AWT). Behavior is identical to
@@ -36,7 +39,22 @@ final class ServerViewText {
      * character class and kills the whole command with "no matches found" when left bare.
      */
     static String connectCommand(String endpointUrl) {
-        String url = endpointUrl.indexOf('[') >= 0 ? "\"" + endpointUrl + "\"" : endpointUrl;
+        return connectCommand(endpointUrl, null);
+    }
+
+    /** Format {@code endpointUrl} scoped to a session workflow preset when non-null and not FULL. */
+    static String endpointUrlWithProfile(String endpointUrl, ToolProfile preset) {
+        if (endpointUrl == null || endpointUrl.isEmpty()
+                || preset == null || preset == ToolProfile.FULL) {
+            return endpointUrl;
+        }
+        return McpConfig.appendToolProfileParam(endpointUrl, preset);
+    }
+
+    /** Ready-to-paste {@code claude mcp add} command for an optional session preset. */
+    static String connectCommand(String endpointUrl, ToolProfile preset) {
+        String resolved = endpointUrlWithProfile(endpointUrl, preset);
+        String url = resolved.indexOf('[') >= 0 ? "\"" + resolved + "\"" : resolved;
         return "claude mcp add --transport http protege " + url;
     }
 

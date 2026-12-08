@@ -290,6 +290,87 @@ class HeadlessDlQueryAndProvenanceTest {
         }
     }
 
+    @Test
+    void dlCompetencyQuestionsBindPolicyPrefixesAndOntologyPrefixes(@TempDir Path temp)
+            throws Exception {
+        String prevHome = System.getProperty("user.home");
+        System.setProperty("user.home", temp.resolve("home").toString());
+        try {
+            Path project = temp.resolve("policy-prefix-project");
+            Files.createDirectories(project.resolve("cqs"));
+            // Notice the ontology uses a distinct prefix `ex:` locally while project.yaml defines `pz:`
+            // and `ont:` prefixes used inside the DL Manchester expression.
+            Files.writeString(project.resolve("ontology.ttl"), """
+                    @prefix ex: <https://example.org/pizza#> .
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                    <https://example.org/pizza> a owl:Ontology .
+                    ex:Pizza a owl:Class .
+                    ex:Topping a owl:Class .
+                    ex:Mozzarella a owl:Class ; rdfs:subClassOf ex:Topping .
+                    ex:hasTopping a owl:ObjectProperty .
+                    ex:MargheritaPizza a owl:Class ;
+                      rdfs:subClassOf ex:Pizza ,
+                        [ a owl:Restriction ; owl:onProperty ex:hasTopping ; owl:someValuesFrom ex:Mozzarella ] .
+                    """);
+            Files.writeString(project.resolve("cqs/pz-dl.rq"), """
+                    # id: CQ-DL-PREFIX
+                    # query_lang: dl
+                    # expected: count >= 1
+                    # include_inferred: true
+
+                    pz:Pizza and pz:hasTopping some pz:Mozzarella
+                    """);
+            Files.writeString(project.resolve("ro-crate-metadata.json"), """
+                    {"@context":"https://w3id.org/ro/crate/1.1/context","@graph":[
+                      {"@id":"ro-crate-metadata.json","@type":"CreativeWork","about":{"@id":"./"},"conformsTo":{"@id":"https://w3id.org/ro/crate/1.1"}},
+                      {"@id":"./","@type":"Dataset","name":"Pizza DL prefix","description":"DL prefix test.","datePublished":"2026-12-08","license":{"@id":"https://www.apache.org/licenses/LICENSE-2.0"},"identifier":"pizza-dl-prefix","conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"},"mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
+                      {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/","@type":"CreativeWork","name":"Ontology project profile"},
+                      {"@id":"ontology.ttl","@type":"File","encodingFormat":"text/turtle","about":{"@id":"https://example.org/pizza"}},
+                      {"@id":"https://example.org/pizza","@type":"Dataset","conformsTo":{"@id":"https://www.w3.org/TR/owl2-overview/"}}
+                    ]}
+                    """);
+            Path policy = project.resolve("project.yaml");
+            Files.writeString(policy, """
+                    version: 2
+                    project_id: pizza-dl-prefix
+                    root_ontology: https://example.org/pizza
+                    project_root: .
+                    prefixes:
+                      pz: https://example.org/pizza#
+                    interoperability:
+                      profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                      additional_profiles: []
+                      root_artifact: ontology.ttl
+                      metadata:
+                        path: ro-crate-metadata.json
+                        format: ro-crate-1.1
+                      canonicalization:
+                        algorithm: RDFC-1.0
+                        hash: SHA-256
+                        scope: root-ontology
+                        timeout_ms: 120000
+                    validation:
+                      required_stages: [cqs]
+                      competency_questions:
+                        convention: robot-sparql-dir
+                        path: cqs
+                    """);
+
+            HeadlessToolService service = new HeadlessToolService(
+                    policy, new ReasonerFactory(), Clock.systemUTC());
+            Map<String, Object> result = service.execute("run_project_qc", Map.of(),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 65536, 1048576);
+            assertEquals("pass", result.get("gate"), result::toString);
+        } finally {
+            if (prevHome == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", prevHome);
+            }
+        }
+    }
+
     private static OWLOntology pizzaOntology(boolean makeInconsistent) throws Exception {
         OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
         OWLDataFactory df = mgr.getOWLDataFactory();

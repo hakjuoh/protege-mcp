@@ -72,7 +72,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
  */
 public final class Main {
 
-    public static final String VERSION = "0.8.3";
+    public static final String VERSION = "0.8.4";
 
     /** Windows drive-letter absolute path (e.g. {@code C:\a}); Path.of on POSIX does not flag it. */
     private static final Pattern WINDOWS_ABSOLUTE = Pattern.compile("^[A-Za-z]:[\\\\/].*");
@@ -195,6 +195,8 @@ public final class Main {
         try (WorkspaceSnapshot snapshot = workspace.capture()) {
             qc = HeadlessProjectQcService.runCaptured(workspace, snapshot, factory, 25,
                     LocalDate.now(ZoneOffset.UTC));
+        } catch (IOException captureFailure) {
+            return renderCaptureFailure(policy, captureFailure, format, opts, noExternal, out);
         }
         ProjectQcReport combined = qc.report();
         Map<String, Object> result = new LinkedHashMap<>(qc.output());
@@ -238,6 +240,159 @@ public final class Main {
             default -> throw new IllegalStateException("validated format was not handled");
         }
         return exitFor(policy);
+    }
+
+    private static int renderCaptureFailure(ProjectPolicy policy, IOException failure,
+            String format, Options opts, boolean noExternal, PrintStream out) throws Exception {
+        Map<String, Object> result = captureErrorEnvelope(policy, failure, "project_qc",
+                opts, noExternal);
+        switch (format) {
+            case "json" -> out.println(ReleaseReports.projectJson(result));
+            case "markdown" -> out.print(captureErrorMarkdown(policy, failure, opts, noExternal));
+            case "junit" -> out.print(captureErrorJunit(policy, failure));
+            case "sarif" -> {
+                JSON.writeValue(out, captureErrorSarif(policy, failure));
+                out.println();
+            }
+            default -> throw new IllegalStateException("validated format was not handled");
+        }
+        return 3;
+    }
+
+    private static Map<String, Object> captureErrorEnvelope(ProjectPolicy policy,
+            IOException failure, String scope, Options opts, boolean noExternal) {
+        String errorMessage = message(failure);
+        boolean lockError = isImportLockError(policy, errorMessage);
+        String source = lockError ? "imports" : "workspace";
+        String findingId = lockError ? "imports.lock" : "workspace.capture";
+        String lockRel = lockRelativePath(policy);
+        Map<String, Object> finding = new LinkedHashMap<>();
+        finding.put("id", findingId);
+        finding.put("source", source);
+        finding.put("severity", "error");
+        finding.put("message", errorMessage);
+        finding.put("focus_iri", null);
+        finding.put("axiom", null);
+        finding.put("path", lockError ? lockRel : rootArtifact(policy));
+        finding.put("rule_id", findingId);
+        finding.put("waiver", null);
+        finding.put("details", Map.of("error", errorMessage));
+
+        Map<String, Object> stage = new LinkedHashMap<>();
+        stage.put("stage", source);
+        stage.put("required", true);
+        stage.put("status", "error");
+        stage.put("message", errorMessage);
+        stage.put("findings", List.of(finding));
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("scope", scope);
+        result.put("gate", "error");
+        result.put("policy_loaded", reportedLoaded(policy));
+        if (policy.version() > 0) result.put("policy_version", policy.version());
+        if (policy.digest() != null) result.put("policy_digest", policy.digest());
+        result.put("project_id", policy.effective().get("project_id"));
+        result.put("policy_path", portablePolicyPath(policy));
+        result.put("project_root", ".");
+        result.put("surface", "headless");
+        result.put("snapshot_consistent", false);
+        result.put("stages_ran", 0);
+        result.put("stages_skipped", 0);
+        result.put("stages", List.of(stage));
+        result.put("findings", List.of(finding));
+        result.put("error", errorMessage);
+        result.put("error_code", lockError ? "import_lock_invalid" : "workspace_capture_failed");
+        if (lockError || isLockedMode(policy)) {
+            Map<String, Object> verification = new LinkedHashMap<>();
+            verification.put("valid", false);
+            verification.put("errors", List.of(errorMessage));
+            if (lockRel != null) verification.put("lockfile", lockRel);
+            result.put("import_lock_verification", verification);
+        }
+        recordNoNetwork(opts, result);
+        if (noExternal) result.put("no_external_paths", true);
+        return result;
+    }
+
+    private static boolean isLockedMode(ProjectPolicy policy) {
+        if (policy == null || !policy.loaded()) return false;
+        Object rawImports = policy.effective().get("imports");
+        return rawImports instanceof Map<?, ?> map && "locked".equals(map.get("mode"));
+    }
+
+    private static boolean isImportLockError(ProjectPolicy policy, String errorMessage) {
+        if (isLockedMode(policy)) return true;
+        return errorMessage != null && errorMessage.toLowerCase(Locale.ROOT).contains("lock");
+    }
+
+    private static String lockRelativePath(ProjectPolicy policy) {
+        if (policy == null) return null;
+        List<Path> locks = policy.assets().getOrDefault("import_lock", List.of());
+        if (locks.size() == 1 && policy.projectRoot() != null) {
+            Path root = policy.projectRoot().toAbsolutePath().normalize();
+            Path lock = locks.get(0).toAbsolutePath().normalize();
+            if (lock.startsWith(root)) {
+                return root.relativize(lock).toString().replace('\\', '/');
+            }
+        }
+        return "imports.lock.json";
+    }
+
+    private static String portablePolicyPath(ProjectPolicy policy) {
+        if (policy == null || policy.path() == null) return null;
+        if (policy.projectRoot() != null) {
+            Path root = policy.projectRoot().toAbsolutePath().normalize();
+            Path path = policy.path().toAbsolutePath().normalize();
+            if (path.startsWith(root)) {
+                return root.relativize(path).toString().replace('\\', '/');
+            }
+        }
+        Path name = policy.path().getFileName();
+        return name == null ? "project.yaml" : name.toString();
+    }
+
+    private static String captureErrorMarkdown(ProjectPolicy policy, IOException failure,
+            Options opts, boolean noExternal) {
+        StringBuilder md = new StringBuilder("# Project QC: error\n\n");
+        md.append("- Project: `").append(policy.effective().get("project_id")).append("`\n");
+        if (opts.flags.contains("--no-network")) md.append("- Network: `deny`\n");
+        if (noExternal) md.append("- External paths: `deny`\n");
+        md.append("- Error: ").append(message(failure)).append('\n');
+        return md.toString();
+    }
+
+    private static String captureErrorJunit(ProjectPolicy policy, IOException failure) {
+        String id = isImportLockError(policy, message(failure)) ? "imports.lock" : "workspace.capture";
+        String msg = message(failure);
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<testsuites name=\"protege-mcp-project-qc\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\">\n"
+                + "  <testsuite name=\"" + (isImportLockError(policy, msg) ? "imports" : "workspace")
+                + "\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\" time=\"0\">\n"
+                + "    <testcase name=\"" + id + "\" classname=\"error\" time=\"0\">\n"
+                + "      <error message=\"" + xmlText(msg).replace("\"", "&quot;") + "\">"
+                + xmlText(msg) + "</error>\n"
+                + "    </testcase>\n"
+                + "  </testsuite>\n"
+                + "</testsuites>\n";
+    }
+
+    private static Map<String, Object> captureErrorSarif(ProjectPolicy policy, IOException failure) {
+        String msg = message(failure);
+        String id = isImportLockError(policy, msg) ? "imports.lock" : "workspace.capture";
+        String uri = isImportLockError(policy, msg) ? lockRelativePath(policy) : rootArtifact(policy);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("ruleId", id);
+        result.put("level", "error");
+        result.put("message", Map.of("text", msg));
+        result.put("locations", List.of(Map.of("physicalLocation", Map.of(
+                "artifactLocation", Map.of("uri", uri == null ? "ontology" : uri),
+                "region", Map.of("startLine", 1)))));
+        return Map.of("$schema", "https://json.schemastore.org/sarif-2.1.0.json",
+                "version", "2.1.0", "runs", List.of(Map.of(
+                        "tool", Map.of("driver", Map.of("name", "protege-mcp",
+                                "rules", List.of(Map.of("id", id,
+                                        "shortDescription", Map.of("text", id))))),
+                        "results", List.of(result))));
     }
 
     /**
@@ -465,12 +620,24 @@ public final class Main {
                 ? Path.of(opts.values.get("--output")) : null;
         Path baseline = opts.values.containsKey("--baseline")
                 ? Path.of(opts.values.get("--baseline")) : null;
-        HeadlessReleaseService.Result release = HeadlessReleaseService.execute(
-                new FilesystemProjectWorkspace(policyPath),
-                new org.semanticweb.HermiT.ReasonerFactory(),
-                new HeadlessReleaseService.Request(output, baseline, dryRun,
-                        opts.values.get("--created-at"), limit),
-                Clock.systemUTC());
+        final HeadlessReleaseService.Result release;
+        try {
+            release = HeadlessReleaseService.execute(
+                    new FilesystemProjectWorkspace(policyPath),
+                    new org.semanticweb.HermiT.ReasonerFactory(),
+                    new HeadlessReleaseService.Request(output, baseline, dryRun,
+                            opts.values.get("--created-at"), limit),
+                    Clock.systemUTC());
+        } catch (IOException captureOrReleaseError) {
+            Map<String, Object> errorResult = captureErrorEnvelope(policy, captureOrReleaseError,
+                    "release", opts, noExternal);
+            errorResult.put("prepared", false);
+            errorResult.put("dry_run", dryRun);
+            errorResult.put("artifacts", List.of());
+            JSON.writeValue(out, errorResult);
+            out.println();
+            return 3;
+        }
 
         Map<String, Object> result = HeadlessReleaseResults.project(release);
         recordNoNetwork(opts, result);
@@ -494,20 +661,40 @@ public final class Main {
     // ===================================================================== diff
 
     private static int diff(String[] args, PrintStream out) throws Exception {
-        Options opts = parse(args, Set.of("--left", "--right"), Set.of("--check", "--no-network"));
+        Options opts = parse(args,
+                Set.of("--left", "--right", "--mode", "--policy", "--limit", "--timeout-ms"),
+                Set.of("--check", "--no-network", "--include-imports"));
         ResolvedOperand left = resolveOperand(Path.of(required(opts, "--left")));
         ResolvedOperand right = resolveOperand(Path.of(required(opts, "--right")));
+        String mode = io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService
+                .normalizeMode(opts.values.get("--mode"));
+        boolean includeImports = opts.flags.contains("--include-imports");
+        int limit = opts.values.containsKey("--limit")
+                ? parseBoundedInt(opts.values.get("--limit"), "--limit", 0, 10_000) : 100;
+        int timeoutMs = opts.values.containsKey("--timeout-ms")
+                ? parseBoundedInt(opts.values.get("--timeout-ms"), "--timeout-ms", 1, 3_600_000)
+                : 120_000;
+        String policyArg = opts.values.get("--policy");
+        if (policyArg != null && "asserted".equals(mode)) {
+            throw new IllegalArgumentException(
+                    "--policy is only supported with --mode inferred or --mode both");
+        }
+        ProjectPolicy policy = policyArg == null ? null
+                : ProjectPolicyLoader.load(Path.of(policyArg), null, null, null, true);
 
-        // The comparison is asserted-only (imports are never diffed), so fetching owl:imports would
-        // perform needless and surprising I/O. Load each root with a mapper that satisfies every import
-        // from a private empty placeholder, then report every declared import so the deliberately
-        // omitted closure stays visible.
         List<String> leftUnresolved = new ArrayList<>();
         List<String> rightUnresolved = new ArrayList<>();
-        OWLOntology leftOntology = loadDocument(left, leftUnresolved);
-        OWLOntology rightOntology = loadDocument(right, rightUnresolved);
-        Map<String, Object> result = SemanticDiffService.diff(leftOntology, rightOntology, false, 100,
-                rightUnresolved);
+        OWLOntology leftOntology = includeImports
+                ? loadDocumentWithLocalImports(left, leftUnresolved)
+                : loadDocument(left, leftUnresolved);
+        OWLOntology rightOntology = includeImports
+                ? loadDocumentWithLocalImports(right, rightUnresolved)
+                : loadDocument(right, rightUnresolved);
+        Map<String, Object> result = new LinkedHashMap<>(
+                io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService.evaluate(
+                        leftOntology, rightOntology, includeImports, mode,
+                        "asserted".equals(mode) ? null : new org.semanticweb.HermiT.ReasonerFactory(),
+                        policy, rightUnresolved, true, timeoutMs, limit));
         result.put("left_unresolved_imports", List.copyOf(leftUnresolved));
         result.put("right_unresolved_imports", List.copyOf(rightUnresolved));
         if (left.manifest() != null) {
@@ -519,12 +706,66 @@ public final class Main {
         recordNoNetwork(opts, result);
         JSON.writeValue(out, result);
         out.println();
-        // Without --check, diff stays exit 0 regardless of the outcome (0.6.1 behavior preserved). With
-        // --check it is a CI gate: exit 1 when the two ontologies are not identical.
-        if (opts.flags.contains("--check") && !Boolean.TRUE.equals(result.get("identical"))) {
+        if (opts.flags.contains("--check") && diffCheckFailed(mode, result)) {
             return 1;
         }
         return 0;
+    }
+
+    private static int parseBoundedInt(String raw, String option, int min, int max) {
+        final int value;
+        try {
+            value = Integer.parseInt(raw.trim());
+        } catch (NumberFormatException bad) {
+            throw new IllegalArgumentException(option + " must be an integer between "
+                    + min + " and " + max + ", got '" + raw + "'");
+        }
+        if (value < min || value > max) {
+            throw new IllegalArgumentException(option + " must be between "
+                    + min + " and " + max + ", got " + value);
+        }
+        return value;
+    }
+
+    private static boolean diffCheckFailed(String mode, Map<String, Object> result) {
+        if (!"inferred".equals(mode)) {
+            return !Boolean.TRUE.equals(result.get("identical"));
+        }
+        Object rawCompat = result.get("compatibility");
+        if (rawCompat instanceof Map<?, ?> compat
+                && "potentially_breaking".equals(compat.get("classification"))) {
+            return true;
+        }
+        return hasNonZeroDelta(result.get("inferred"))
+                || hasNonZeroDelta(result.get("stage_deltas"));
+    }
+
+    private static boolean hasNonZeroDelta(Object section) {
+        if (!(section instanceof Map<?, ?> map)) {
+            return false;
+        }
+        if (map.containsKey("error")) {
+            return true;
+        }
+        for (Object value : map.values()) {
+            if (value instanceof Map<?, ?> child) {
+                if (Boolean.TRUE.equals(child.get("changed"))) {
+                    return true;
+                }
+                for (String key : List.of("count", "gained", "lost", "gained_pairs", "lost_pairs",
+                        "newly_unsatisfiable", "no_longer_unsatisfiable", "entered", "left")) {
+                    Object inner = child.get(key);
+                    if (inner instanceof Number n && n.intValue() > 0) {
+                        return true;
+                    }
+                    if (inner instanceof Map<?, ?> sub
+                            && sub.get("count") instanceof Number n && n.intValue() > 0) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -750,6 +991,85 @@ public final class Main {
             } catch (IOException bestEffortTempCleanup) {
                 // Cleanup of the private placeholder must neither fail a successful diff nor mask
                 // the real load error.
+            }
+        }
+    }
+
+    private static OWLOntology loadDocumentWithLocalImports(ResolvedOperand operand,
+            List<String> unresolvedOut) throws Exception {
+        Path path = operand.document().toAbsolutePath().normalize();
+        Path parentDir = path.getParent();
+        Path realParent = parentDir == null ? null : parentDir.toRealPath();
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        Map<String, Path> localMappings = new LinkedHashMap<>();
+        if (realParent != null) {
+            Path siblingCatalog = realParent.resolve("catalog-v001.xml");
+            if (Files.isRegularFile(siblingCatalog, LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isSymbolicLink(siblingCatalog)) {
+                var catDoc = io.github.hakjuoh.protege_mcp.core.workspace.OfflineCatalog.read(
+                        siblingCatalog.toRealPath());
+                for (var entry : catDoc.entries()) {
+                    var resolved = entry.resolved();
+                    if (resolved != null && "file".equalsIgnoreCase(resolved.getScheme())) {
+                        Path target = Path.of(resolved).toAbsolutePath().normalize();
+                        if (!Files.isSymbolicLink(target)
+                                && Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                            Path realTarget = target.toRealPath();
+                            if (realTarget.startsWith(realParent)) {
+                                localMappings.putIfAbsent(entry.name(), realTarget);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Path sentinelFile = Files.createTempFile("protege-mcp-cli-missing-imports-", ".ofn");
+        try {
+            Files.writeString(sentinelFile, "Ontology()\n", StandardCharsets.UTF_8);
+            IRI sentinelIri = IRI.create(sentinelFile.toUri());
+            for (var m : localMappings.entrySet()) {
+                manager.getIRIMappers().add(new org.semanticweb.owlapi.util.SimpleIRIMapper(
+                        IRI.create(m.getKey()), IRI.create(m.getValue().toUri())));
+            }
+            manager.getIRIMappers().add(iri -> {
+                String text = iri.toString();
+                if (!localMappings.containsKey(text)) {
+                    String low = text.toLowerCase(Locale.ROOT);
+                    if (low.startsWith("http://") || low.startsWith("https://")
+                            || low.startsWith("ftp://")) {
+                        return sentinelIri;
+                    }
+                }
+                return null;
+            });
+            OWLOntologyLoaderConfiguration config = new OWLOntologyLoaderConfiguration()
+                    .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
+                    .setFollowRedirects(false);
+            org.semanticweb.owlapi.io.OWLOntologyDocumentSource source =
+                    operand.verifiedBytes() != null
+                            ? new org.semanticweb.owlapi.io.StreamDocumentSource(
+                                    new java.io.ByteArrayInputStream(operand.verifiedBytes()),
+                                    IRI.create(path.toUri()))
+                            : new FileDocumentSource(path.toFile());
+            OWLOntology ontology = manager.loadOntologyFromOntologyDocument(source, config);
+            for (var decl : ontology.getImportsDeclarations()) {
+                String declIri = decl.getIRI().toString();
+                OWLOntology imp = manager.getImportedOntology(decl);
+                if (imp == null || sentinelIri.equals(manager.getOntologyDocumentIRI(imp))) {
+                    if (imp != null && manager.contains(imp)) {
+                        manager.removeOntology(imp);
+                    }
+                    if (!unresolvedOut.contains(declIri)) {
+                        unresolvedOut.add(declIri);
+                    }
+                }
+            }
+            java.util.Collections.sort(unresolvedOut);
+            return ontology;
+        } finally {
+            try {
+                Files.deleteIfExists(sentinelFile);
+            } catch (IOException ignored) {
             }
         }
     }
@@ -1017,7 +1337,7 @@ public final class Main {
                 "  protege-mcp-cli validate --project FILE [--format json|markdown|junit|sarif] [--no-network] [--no-external]",
                 "  protege-mcp-cli imports lock --project FILE [--dry-run] [--output FILE] [--no-network]",
                 "  protege-mcp-cli release --project FILE [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]",
-                "  protege-mcp-cli diff --left LEFT --right RIGHT [--check] [--no-network]",
+                "  protege-mcp-cli diff --left LEFT --right RIGHT [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]",
                 "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]",
                 "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]",
                 "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE]",

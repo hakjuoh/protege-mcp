@@ -50,6 +50,7 @@ public final class BundleInstallationVerifier {
                 throw new IllegalStateException("Unexpected bundle symbolic name: "
                         + installed.getSymbolicName());
             }
+            verifyBundleMetadata(installed);
         } catch (Exception failure) {
             verificationFailure = failure;
             throw failure;
@@ -59,6 +60,21 @@ public final class BundleInstallationVerifier {
                 if (verificationFailure != null) verificationFailure.addSuppressed(cleanupFailure);
                 else throw cleanupFailure;
             }
+        }
+    }
+
+    private static void verifyBundleMetadata(Bundle installed) {
+        String symbolicHeader = installed.getHeaders().get(Constants.BUNDLE_SYMBOLICNAME);
+        if (symbolicHeader == null || !symbolicHeader.contains("singleton:=true")) {
+            throw new IllegalStateException(
+                    "Bundle-SymbolicName must declare singleton:=true (found: " + symbolicHeader + ")");
+        }
+        String requireCapability = installed.getHeaders().get(Constants.REQUIRE_CAPABILITY);
+        if (requireCapability == null || !requireCapability.contains("osgi.ee")
+                || !requireCapability.contains("17")) {
+            throw new IllegalStateException(
+                    "Bundle must declare Require-Capability osgi.ee JavaSE 17 (found: "
+                            + requireCapability + ")");
         }
     }
 

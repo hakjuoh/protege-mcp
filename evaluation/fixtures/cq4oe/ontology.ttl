@@ -1,0 +1,72 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ex: <https://example.org/eval/cq4oe#> .
+
+<https://example.org/eval/cq4oe> a owl:Ontology ;
+    owl:versionIRI <https://example.org/eval/cq4oe/1.0.0> ;
+    rdfs:label "CQ4OE Offline Evaluation Ontology"@en ;
+    rdfs:comment "Compact SAREF-style device and telemetry ontology with transitive subsystems, inverse observation links, and competency questions."@en .
+
+ex:hasSubsystem a owl:ObjectProperty, owl:TransitiveProperty ;
+    rdfs:label "has subsystem"@en ;
+    rdfs:comment "Transitive part-whole relation connecting an assembly to its direct or indirect subsystems."@en .
+
+ex:hasDirectComponent a owl:ObjectProperty ;
+    rdfs:subPropertyOf ex:hasSubsystem ;
+    rdfs:label "has direct component"@en ;
+    rdfs:comment "Non-transitive direct assembly subproperty of hasSubsystem."@en .
+
+ex:observes a owl:ObjectProperty ;
+    rdfs:label "observes"@en ;
+    rdfs:comment "Relates a sensor to an observable physical property."@en ;
+    rdfs:domain ex:Sensor ;
+    rdfs:range ex:ObservableProperty .
+
+ex:observedBy a owl:ObjectProperty ;
+    owl:inverseOf ex:observes ;
+    rdfs:label "observed by"@en ;
+    rdfs:comment "Inverse property relating an observable property to a monitoring sensor."@en .
+
+ex:Device a owl:Class ;
+    rdfs:label "Device"@en ;
+    rdfs:comment "An engineered physical apparatus designed to perform monitoring or actuation."@en .
+
+ex:Sensor a owl:Class ;
+    rdfs:subClassOf ex:Device ;
+    rdfs:label "Sensor"@en ;
+    rdfs:comment "A Device that measures an ObservableProperty."@en .
+
+ex:TemperatureSensor a owl:Class ;
+    rdfs:subClassOf ex:Sensor ;
+    rdfs:label "Temperature Sensor"@en ;
+    rdfs:comment "A Sensor specialized for ambient thermal measurement."@en .
+
+ex:Actuator a owl:Class ;
+    rdfs:subClassOf ex:Device ;
+    owl:disjointWith ex:Sensor ;
+    rdfs:label "Actuator"@en ;
+    rdfs:comment "A Device that alters a physical system state rather than passively sensing."@en .
+
+ex:ObservableProperty a owl:Class ;
+    rdfs:label "Observable Property"@en ;
+    rdfs:comment "A physical quantity or quality measurable by a Sensor."@en .
+
+ex:zone101 a owl:NamedIndividual, ex:Device ;
+    ex:hasDirectComponent ex:hvacModule1 ;
+    rdfs:label "Zone 101"@en ;
+    rdfs:comment "Primary building zone monitored by modular thermal equipment."@en .
+
+ex:hvacModule1 a owl:NamedIndividual, ex:Device ;
+    ex:hasDirectComponent ex:sensorA ;
+    rdfs:label "HVAC Module 1"@en ;
+    rdfs:comment "Air handling assembly within Zone 101."@en .
+
+ex:sensorA a owl:NamedIndividual, ex:TemperatureSensor ;
+    ex:observes ex:ambientTemp ;
+    rdfs:label "Sensor A"@en ;
+    rdfs:comment "Calibrated thermistor inside HVAC Module 1."@en .
+
+ex:ambientTemp a owl:NamedIndividual, ex:ObservableProperty ;
+    rdfs:label "Ambient Temperature"@en ;
+    rdfs:comment "Air temperature inside Zone 101."@en .

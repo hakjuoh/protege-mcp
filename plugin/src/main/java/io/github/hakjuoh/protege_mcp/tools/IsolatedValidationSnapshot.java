@@ -73,9 +73,22 @@ final class IsolatedValidationSnapshot {
 
     /** Capture the loaded closure, renderings, prefixes, fingerprint, and asserted query graph. */
     static IsolatedValidationSnapshot capture(OWLModelManager live) {
+        return capture(live, Map.of());
+    }
+
+    /** Capture with explicit policy/caller prefixes merged into ontology prefixes. */
+    static IsolatedValidationSnapshot capture(OWLModelManager live,
+            Map<String, String> extraPrefixes) {
         OWLOntology sourceActive = live.getActiveOntology();
         OntologyFingerprint fingerprint = OntologyFingerprints.compute(sourceActive);
-        Map<String, String> prefixes = SparqlTools.prefixMap(live, sourceActive);
+        Map<String, String> prefixes = new LinkedHashMap<>(SparqlTools.prefixMap(live, sourceActive));
+        if (extraPrefixes != null) {
+            extraPrefixes.forEach((k, v) -> {
+                if (k != null && !k.isBlank() && v != null && !v.isBlank()) {
+                    prefixes.put(k.endsWith(":") ? k : k + ":", v);
+                }
+            });
+        }
 
         List<OWLOntology> sources = new ArrayList<>(sourceActive.getImportsClosure());
         if (!sources.contains(sourceActive)) {

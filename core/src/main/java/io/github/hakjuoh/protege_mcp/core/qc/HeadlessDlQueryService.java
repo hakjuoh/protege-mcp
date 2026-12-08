@@ -72,6 +72,16 @@ public final class HeadlessDlQueryService {
     /** Execute a Manchester OWL class-expression query against an isolated snapshot via {@code factory}. */
     public static Map<String, Object> executeWithFactory(OWLOntology ontology,
             OWLReasonerFactory factory, String query, int limit, long timeoutMs) {
+        return executeWithFactory(ontology, Map.of(), factory, query, limit, timeoutMs);
+    }
+
+    /**
+     * Execute a Manchester OWL class-expression query against an isolated snapshot via {@code factory},
+     * binding explicit policy/ontology {@code prefixes}.
+     */
+    public static Map<String, Object> executeWithFactory(OWLOntology ontology,
+            Map<String, String> prefixes, OWLReasonerFactory factory, String query, int limit,
+            long timeoutMs) {
         if (ontology == null) {
             throw new IllegalArgumentException("ontology must not be null");
         }
@@ -86,7 +96,8 @@ public final class HeadlessDlQueryService {
                 throw new IllegalStateException("Selected reasoner is not a compatible DL reasoner "
                         + "for query_lang='dl' competency questions.");
             }
-            return execute(ontology, ontology.getImportsClosure(), reasoner, query, limit);
+            return execute(ontology, ontology.getImportsClosure(), prefixes, reasoner, query,
+                    limit);
         } finally {
             try {
                 reasoner.dispose();
@@ -98,6 +109,15 @@ public final class HeadlessDlQueryService {
     /** Evaluate a Manchester OWL class-expression query over a classified, consistent {@code reasoner}. */
     public static Map<String, Object> execute(OWLOntology active, Set<OWLOntology> closure,
             OWLReasoner reasoner, String query, int limit) {
+        return execute(active, closure, Map.of(), reasoner, query, limit);
+    }
+
+    /**
+     * Evaluate a Manchester OWL class-expression query over a classified, consistent {@code reasoner},
+     * resolving CURIEs against ontology prefixes merged with explicit {@code prefixes}.
+     */
+    public static Map<String, Object> execute(OWLOntology active, Set<OWLOntology> closure,
+            Map<String, String> prefixes, OWLReasoner reasoner, String query, int limit) {
         if (active == null || closure == null || reasoner == null) {
             throw new IllegalArgumentException("active, closure, and reasoner must not be null");
         }
@@ -115,7 +135,7 @@ public final class HeadlessDlQueryService {
 
         final OWLClassExpression ce;
         try {
-            ce = HeadlessEntitySupport.parseClassExpression(active, closure, query, false);
+            ce = HeadlessEntitySupport.parseClassExpression(active, closure, prefixes, query, false);
         } catch (HeadlessEntitySupport.ResolutionException invalid) {
             throw new IllegalArgumentException(invalid.getMessage(), invalid);
         }

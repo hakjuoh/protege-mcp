@@ -153,3 +153,26 @@ Compile and preflight a tabular template through isolated reasoner and validatio
   the standard change-set preview envelope. When `include_impact` is `asserted`, `operations` is
   included as well; template provenance is carried in `source`, `format`, `template_digest`,
   `compiler_version`, and `diagnostics` (plus `diagnostics_truncated`).
+
+---
+
+## Deterministic Tabular Boundary & External ABox ETL Hand-Off
+
+Protégé MCP's built-in template compiler targets **deterministic TBox ontology modules and bounded instance fixtures** (capped at `10,000` compiled change operations per template) where full change-set diff preview, isolated reasoner gates, and Protégé single-step Undo are desirable.
+
+### Additional Static Diagnostics
+- **`unsupported_directive`**: Emitted with remediation guidance for ROBOT directives outside the deterministic subset (`AP`, `DOMAIN`, `RANGE`, `CHARACTERISTIC`, `PROPERTY_TYPE`, `IP`, `SI`, `DI`, and `>` axiom-annotation columns).
+- **`duplicate_directive_column`**: Emitted when multiple `TYPE` or `CLASS_TYPE` columns appear in one ROBOT header.
+- **`duplicate_ottr_parameter`** / **`unused_ottr_parameter`** / **`missing_tabular_ottr_template`**: Catch duplicate parameter names (error), unreferenced template parameters (warning), or blank template IRIs in tabular OTTR.
+- **`unused_template_column`**: Warning when a non-`IGNORE` ROBOT data column has blank cells across every row.
+- **`abox_etl_recommended`**: Warning emitted when a template carries bulk instance assertions (`>= 200` ABox axioms, or `>= 50` individuals dominating TBox axioms), advising an external ETL pipeline before ontology import.
+
+### Recommended External ABox ETL Hand-Off Recipes
+
+1. **Relational / CSV / JSON / Parquet -> RMLMapper / Morph-KGC -> OWL Import + QC**:
+   - Materialize bulk instance RDF/Turtle outside Protégé using your declarative mapping rules (`rmlmapper` or `morph-kgc -c config.ini` generating e.g. `abox/instances.ttl`).
+   - Register the generated ABox graph as an offline import in the ontology project (`add_import` + `write_catalog` + `write_import_lock`).
+   - Run `run_project_qc`, `shacl_validate`, and `run_release_gate` via `protege-mcp-cli` (or live server) so the TBox/ABox closure is reasoner- and SHACL-verified without flooding the live Undo stack.
+2. **Tabular Bulk ABox / Axiom-Annotation Tables -> ROBOT CLI + SSSOM Triage**:
+   - When a workflow requires full ROBOT `template` features (`>A`, `CHARACTERISTIC`, label-based lookup, or `> 10,000` ABox triples), run `robot template --input data.tsv --output module.ofn` offline.
+   - If the ETL pipeline also produces cross-ontology candidate matches, stage them separately with `stage_mapping_candidates`, triage via `preview_mapping_triage` + `commit_mapping_triage`, and verify the resulting project via `verify_import_lock` + `run_project_qc`.

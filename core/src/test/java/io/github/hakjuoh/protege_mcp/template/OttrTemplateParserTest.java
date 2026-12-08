@@ -312,4 +312,31 @@ class OttrTemplateParserTest {
         assertTrue(tooManyBody.diagnostics().stream().anyMatch(d -> "ottr_expansion_limit_exceeded".equals(d.code())),
                 () -> tooManyBody.diagnostics().toString());
     }
+
+    @Test
+    void duplicateAndUnusedOttrParametersEmitDiagnostics() {
+        String dupParam = """
+                @prefix ex: <http://example.org/> .
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                ex:Dup [ ?x, ?x ] :: { ottr:Triple(?x, rdfs:label, "a") } .
+                ex:Dup(ex:A, ex:B) .
+                """;
+        TemplateDocument dupDoc = OttrTemplateParser.parse(dupParam, "dup.stottr");
+        assertTrue(dupDoc.hasErrors());
+        assertTrue(dupDoc.diagnostics().stream().anyMatch(d -> "duplicate_ottr_parameter".equals(d.code())));
+
+        String unusedParam = """
+                @prefix ex: <http://example.org/> .
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                ex:Warn [ ?x, ?unused ] :: { ottr:Triple(?x, rdfs:label, "a") } .
+                ex:Warn(ex:A, "ignored") .
+                """;
+        TemplateDocument warnDoc = OttrTemplateParser.parse(unusedParam, "unused.stottr");
+        assertFalse(warnDoc.hasErrors(), () -> warnDoc.diagnostics().toString());
+        assertTrue(warnDoc.diagnostics().stream().anyMatch(d ->
+                d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.WARNING
+                        && "unused_ottr_parameter".equals(d.code())));
+    }
 }

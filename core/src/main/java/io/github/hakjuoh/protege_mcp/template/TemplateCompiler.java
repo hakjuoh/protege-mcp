@@ -23,7 +23,9 @@ import io.github.hakjuoh.protege_mcp.core.owl.EntityGrounding;
 public final class TemplateCompiler {
 
     public static final int DEFAULT_MAX_OPERATIONS = 10_000;
-    public static final String COMPILER_VERSION = "0.8.3";
+    public static final String COMPILER_VERSION = "0.8.4";
+    private static final int ABOX_WARN_MIN_INDIVIDUALS = 50;
+    private static final int ABOX_WARN_MIN_AXIOMS = 200;
     private static final int MAX_VALUE_CHARS = 65_536;
     private static final int MAX_SPLIT_VALUES = 1_000;
 
@@ -288,6 +290,8 @@ public final class TemplateCompiler {
         // Deduplicate & deterministically sort operations
         List<Map<String, Object>> sortedOps = deduplicateAndSort(rawOperations);
 
+        warnUnusedRobotColumns(document, diagnostics);
+
         boolean hasErrors = diagnostics.stream().anyMatch(d -> d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.ERROR);
         if (hasErrors) {
             sortedOps = List.of();
@@ -297,6 +301,9 @@ public final class TemplateCompiler {
         int axiomCount = normalizedCounts.entrySet().stream()
                 .filter(e -> !"declaration".equals(e.getKey()))
                 .mapToInt(Map.Entry::getValue).sum();
+        if (!hasErrors) {
+            warnBulkAboxBoundary(normalizedCounts, declaredTypes, document.rows().size(), diagnostics);
+        }
 
         return new Result(!hasErrors, document.templateDigest(), document.profile(), COMPILER_VERSION,
                 document.rows().size(), mintedEntities.size(), axiomCount,
@@ -947,11 +954,71 @@ public final class TemplateCompiler {
             normalizedCounts = Map.of();
             mintedEntities.clear();
             axiomCount = 0;
+        } else {
+            warnBulkAboxBoundary(normalizedCounts, declaredTypes, document.rows().size(), diagnostics);
         }
 
         return new Result(!hasErrors, document.templateDigest(), document.profile(), COMPILER_VERSION,
                 document.rows().size(), mintedEntities.size(), axiomCount,
                 sortedOps, normalizedCounts, mintedEntities, diagnostics, prefixes);
+    }
+
+    private static void warnUnusedRobotColumns(TemplateDocument document,
+            List<TemplateDiagnostic> diagnostics) {
+        if (document.rows().isEmpty()) {
+            return;
+        }
+        for (int c = 0; c < document.columns().size(); c++) {
+            TemplateColumn col = document.columns().get(c);
+            DirectiveType type = col.directive().type();
+            if (type == DirectiveType.ID || type == DirectiveType.ENTITY_TYPE
+                    || type == DirectiveType.CLASS_TYPE || type == DirectiveType.IGNORE) {
+                continue;
+            }
+            boolean anyNonBlank = false;
+            for (TemplateRow row : document.rows()) {
+                TemplateCell cell = row.cellAt(c);
+                if (cell != null && !cell.isBlank()) {
+                    anyNonBlank = true;
+                    break;
+                }
+            }
+            if (!anyNonBlank) {
+                diagnostics.add(TemplateDiagnostic.warning("unused_template_column",
+                        "Column '" + col.header() + "' (" + col.rawDirective()
+                                + ") has no populated data values across "
+                                + document.rows().size() + " row(s).",
+                        2, c + 1, col.header(), col.rawDirective(), null));
+            }
+        }
+    }
+
+    private static void warnBulkAboxBoundary(Map<String, Integer> counts,
+            Map<String, String> declaredTypes, int rowCount,
+            List<TemplateDiagnostic> diagnostics) {
+        int individuals = 0;
+        for (String kind : declaredTypes.values()) {
+            if ("individual".equals(kind)) individuals++;
+        }
+        int aboxAxioms = counts.getOrDefault("class_assertion", 0)
+                + counts.getOrDefault("object_property_assertion", 0)
+                + counts.getOrDefault("data_property_assertion", 0);
+        int tboxAxioms = counts.getOrDefault("subclass_of", 0)
+                + counts.getOrDefault("equivalent_classes", 0)
+                + counts.getOrDefault("disjoint_classes", 0)
+                + counts.getOrDefault("sub_property_of", 0)
+                + counts.getOrDefault("equivalent_properties", 0)
+                + counts.getOrDefault("disjoint_properties", 0);
+        if (aboxAxioms >= ABOX_WARN_MIN_AXIOMS
+                || (individuals >= ABOX_WARN_MIN_INDIVIDUALS && aboxAxioms > tboxAxioms)) {
+            diagnostics.add(TemplateDiagnostic.warning("abox_etl_recommended",
+                    "Template contains bulk ABox assertions (" + individuals + " individual(s), "
+                            + aboxAxioms + " instance axiom(s) across " + rowCount + " row(s)). "
+                            + "Keep templates for TBox modules and small fixtures; generate large ABox graphs "
+                            + "with an external ETL tool (e.g. RMLMapper, Morph-KGC, or ROBOT) and verify "
+                            + "via load_ontology + write_import_lock + run_project_qc.",
+                    1, 1, null, null, null));
+        }
     }
 
     private static Map<String, Object> declaration(String entityType, String iri) {

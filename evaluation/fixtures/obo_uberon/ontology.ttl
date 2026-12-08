@@ -1,0 +1,55 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix ex: <https://example.org/eval/uberon#> .
+
+<https://example.org/eval/uberon> a owl:Ontology ;
+    owl:versionIRI <https://example.org/eval/uberon/1.0.0> ;
+    rdfs:label "OBO / Uberon Taxon-Constraint Evaluation Subset"@en ;
+    rdfs:comment "Self-contained OBO-style anatomical ontology subset modeling Vertebrata vs invertebrate taxon constraints, deprecated class grounding, and alignment candidates."@en .
+
+obo:RO_0002162 a owl:ObjectProperty ;
+    rdfs:label "in taxon"@en ;
+    rdfs:comment "Relation connecting an anatomical entity class to the organismal taxon in which it occurs."@en .
+
+obo:UBERON_0001062 a owl:Class ;
+    rdfs:label "anatomical entity"@en ;
+    rdfs:comment "Biological entity forming an anatomical structure or space."@en .
+
+obo:NCBITaxon_2759 a owl:Class ;
+    rdfs:label "Eukaryota"@en ;
+    rdfs:comment "Eukaryotic organismal taxon root."@en .
+
+obo:NCBITaxon_7742 a owl:Class ;
+    rdfs:subClassOf obo:NCBITaxon_2759 ;
+    rdfs:label "Vertebrata"@en ;
+    rdfs:comment "Chordate animals possessing vertebrae."@en .
+
+obo:NCBITaxon_6239 a owl:Class ;
+    rdfs:subClassOf obo:NCBITaxon_2759 ;
+    owl:disjointWith obo:NCBITaxon_7742 ;
+    rdfs:label "Caenorhabditis elegans"@en ;
+    rdfs:comment "Nematode model taxon disjoint from Vertebrata."@en .
+
+obo:UBERON_0000955 a owl:Class ;
+    rdfs:subClassOf obo:UBERON_0001062 ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty obo:RO_0002162 ; owl:someValuesFrom obo:NCBITaxon_7742 ] ;
+    owl:disjointWith [ a owl:Restriction ; owl:onProperty obo:RO_0002162 ; owl:someValuesFrom obo:NCBITaxon_6239 ] ;
+    rdfs:label "brain"@en ;
+    rdfs:comment "Cavitated compound organ that is the expanded anterior part of the central nervous system."@en .
+
+obo:UBERON_0000948 a owl:Class ;
+    rdfs:subClassOf obo:UBERON_0001062 ;
+    rdfs:label "heart"@en ;
+    rdfs:comment "Hollow muscular organ pumping blood through the circulatory system."@en .
+
+obo:UBERON_0009999 a owl:Class ;
+    owl:deprecated true ;
+    rdfs:label "obsolete brain structure"@en ;
+    rdfs:comment "Deprecated term retained solely to evaluate deprecation-aware entity grounding and SSSOM candidate ranking."@en .
+
+ex:LocalBrainConcept a owl:Class ;
+    rdfs:subClassOf obo:UBERON_0001062 ;
+    rdfs:label "Local Brain Concept"@en ;
+    rdfs:comment "Project-local anatomical concept aligned to canonical brain terms."@en .

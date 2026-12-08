@@ -284,3 +284,24 @@ Runs a guided Axiom-by-Axiom (AbA) review of sibling `disjoint_classes`, propert
 2. Audit axiom gaps axiom-by-axiom (AbA): sibling `disjoint_classes` mutual-exclusivity gaps, missing or over-broad object/data property `domain` and `range` axioms, missing `sub_object_property_of` hierarchy links, and high-risk quantifier or equivalence over-commitments (`some` vs `only`, broad `EquivalentClasses`).
 3. Verify candidate entailments and potential conflicts via `execute_dl_query` and `get_explanations`, and put ambiguous domain choices to the user via `ask_user_choice`.
 4. Dry-run accepted candidate axioms in bounded batches with `preview_change_set(strict=true, gates=["reasoner"])`, repairing any reasoner findings with `get_explanations` before committing via `commit_change_set`.
+
+---
+
+## `triage_mappings`
+
+Stages external matcher SSSOM candidates in an isolated sidecar, previews deterministic 1:1 recommendations and bounded conflict groups, disambiguates competing alignments via `ask_user_choice`, and promotes approved alignments atomically under dual-revision CAS (`commit_mapping_triage`).
+
+**Arguments**
+
+| Name | Required | Description |
+| --- | --- | --- |
+| `source` | no | Project-confined external matcher SSSOM 1.0 TSV path to stage. |
+| `mode` | no | Staging mode hint when `source` is provided: `replace` (default) or `merge`. |
+
+**Workflow**
+
+1. Call `preview_mapping_triage` to obtain current `mapping_revision` and `candidate_revision`.
+2. When staging a matcher output file, call `stage_mapping_candidates(expected_candidate_revision, source, mode, confirm=true)`; invalid rows remain isolated without mutating canonical mappings.
+3. Re-run `preview_mapping_triage` to inspect `recommended_accept`, `conflict_groups`, `deferred`, and `blocked_invalid`.
+4. Use `ask_user_choice` with each conflict group's `ask_user_choice_prompt` to select a winner or defer ambiguous hits.
+5. Call `commit_mapping_triage(expected_mapping_revision, expected_candidate_revision, accept_mapping_ids, reject_mapping_ids, confirm=true)` followed by `validate_mappings`.

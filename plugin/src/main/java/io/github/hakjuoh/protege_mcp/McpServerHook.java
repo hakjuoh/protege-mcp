@@ -6,6 +6,7 @@ import org.protege.editor.owl.OWLEditorKit;
 import io.github.hakjuoh.protege_mcp.broker.BrokerLink;
 import io.github.hakjuoh.protege_mcp.broker.McpBoot;
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
+import io.github.hakjuoh.protege_mcp.config.StartupEnvironmentDiagnostics;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.McpServerRegistry;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
@@ -42,6 +43,13 @@ public class McpServerHook extends EditorKitHook {
         McpServerRegistry.register(editorKit, controller);
 
         if (McpConfig.load().isAutoStart()) {
+            StartupEnvironmentDiagnostics.Report diagnostics =
+                    StartupEnvironmentDiagnostics.inspect(McpServerHook.class);
+            if (diagnostics.hasWarnings()) {
+                for (String warning : diagnostics.warnings()) {
+                    log.warn("protege-mcp: startup diagnostic: {}", warning);
+                }
+            }
             final McpServerController toStart = controller;
             Thread starter = new Thread(() -> {
                 try {
@@ -52,7 +60,9 @@ public class McpServerHook extends EditorKitHook {
                     McpBoot.autoStart(toStart);
                 } catch (Exception e) {
                     // non-fatal: a bind failure must not abort EditorKit creation; surface in the view
-                    log.error("protege-mcp: MCP server failed to auto-start", e);
+                    toStart.recordStartupFailure(e);
+                    log.error("protege-mcp: MCP server failed to auto-start: {}",
+                            StartupEnvironmentDiagnostics.formatStartupFailure(e), e);
                 }
             }, "protege-mcp-start");
             starter.setDaemon(true);

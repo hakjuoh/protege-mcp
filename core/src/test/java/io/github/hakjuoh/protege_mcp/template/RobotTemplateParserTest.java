@@ -398,4 +398,14 @@ class RobotTemplateParserTest {
         assertTrue(extraColDoc.diagnostics().stream().anyMatch(d -> "data_column_mismatch".equals(d.code())),
                 () -> extraColDoc.diagnostics().toString());
     }
+
+    @Test
+    void unsupportedRobotDirectivesAndDuplicateTypeColumnsEmitSharpDiagnostics() {
+        String unsupported = "ID\tDomain\tChar\tType1\tType2\nID\tDOMAIN\tCHARACTERISTIC\tTYPE\tTYPE\nex:p\tex:A\tFunctional\tobject_property\tobject_property\n";
+        TemplateDocument doc = RobotTemplateParser.parse(unsupported, "templates/unsupported.tsv");
+        assertTrue(doc.hasErrors());
+        assertTrue(doc.diagnostics().stream().anyMatch(d -> "unsupported_directive".equals(d.code())
+                && d.message().contains("apply_changes")));
+        assertTrue(doc.diagnostics().stream().anyMatch(d -> "duplicate_directive_column".equals(d.code())));
+    }
 }

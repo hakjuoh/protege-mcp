@@ -20,6 +20,7 @@ import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
 import io.github.hakjuoh.protege_mcp.external.ReuseOperation;
 import io.github.hakjuoh.protege_mcp.external.ReuseProposal;
 import io.github.hakjuoh.protege_mcp.external.ReuseProposalTargetIdentity;
+import io.github.hakjuoh.protege_mcp.sssom.SssomAlignmentTriageService;
 import io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex;
 import io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndexes;
 import io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore;
@@ -31,18 +32,21 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
-/** Live Protege adapter for the six shared SSSOM mapping operations. */
+/** Live Protege adapter for all shared SSSOM mapping and triage operations. */
 public final class MappingTools {
 
     private static final Set<String> MUTATIONS = Set.of(
-            "add_mapping", "remove_mapping", "import_sssom", "export_sssom");
+            "add_mapping", "remove_mapping", "import_sssom", "export_sssom",
+            "stage_mapping_candidates", "commit_mapping_triage");
 
     private MappingTools() {
     }
 
     public static void register(ToolRegistry tools, ToolContext context) {
         for (String name : List.of("list_mappings", "add_mapping", "remove_mapping",
-                "import_sssom", "export_sssom", "validate_mappings")) {
+                "import_sssom", "export_sssom", "validate_mappings",
+                "stage_mapping_candidates", "preview_mapping_triage",
+                "commit_mapping_triage")) {
             tools.tool(name, (exchange, request) -> execute(name, context, exchange, request));
         }
     }
@@ -63,8 +67,10 @@ public final class MappingTools {
         Resolved preview = resolveBeforeMutation(context, exchange, args,
                 !"export_sssom".equals(tool), false);
         boolean confirmationMode = context.controller().isConfirmWrites();
+        Path confirmTarget = "stage_mapping_candidates".equals(tool)
+                ? preview.candidateTarget : preview.target;
         requireMappingWriteAllowed(context, exchange,
-                tool.replace('_', ' ') + " at " + preview.target);
+                tool.replace('_', ' ') + " at " + confirmTarget);
         if (confirmationMode != context.controller().isConfirmWrites()) {
             throw effectsPrevented(new ToolArgException("confirmation_state_changed",
                     "The live write-confirmation preference changed during authorization.", false));
@@ -90,6 +96,8 @@ public final class MappingTools {
             boolean confirmationMode) {
         try {
             SssomMappingStore store = new SssomMappingStore(resolved.root, resolved.target);
+            SssomMappingStore candidateStore = new SssomMappingStore(
+                    resolved.root, resolved.candidateTarget);
             SssomMappingStore.MutationGuard guard = MUTATIONS.contains(tool)
                     ? mutationGuard(context, exchange, args, resolved,
                             !"export_sssom".equals(tool), confirmationMode)
@@ -120,6 +128,28 @@ public final class MappingTools {
                         Tools.optString(args, "expected_target_digest"),
                         Tools.optBool(args, "spreadsheet_safe", false), resolved.validation,
                         resolved.entities, guard);
+                case "stage_mapping_candidates" -> {
+                    String rawSource = Tools.optString(args, "source");
+                    Path sourcePath = rawSource == null ? null : projectReadPath(resolved, rawSource);
+                    yield SssomAlignmentTriageService.stage(candidateStore,
+                            Tools.reqString(args, "expected_candidate_revision"),
+                            sourcePath, recordList(args.get("records")), initialMetadata(args),
+                            stringMap(args.get("prefix_map"), "prefix_map"),
+                            importMode(Tools.reqString(args, "mode")),
+                            resolved.validation, resolved.entities, guard);
+                }
+                case "preview_mapping_triage" -> SssomAlignmentTriageService.preview(store,
+                        candidateStore, resolved.validation, resolved.entities,
+                        intArg(args, "limit", SssomAlignmentTriageService.DEFAULT_PREVIEW_LIMIT),
+                        intArg(args, "max_conflicts",
+                                SssomAlignmentTriageService.DEFAULT_MAX_CONFLICTS));
+                case "commit_mapping_triage" -> SssomAlignmentTriageService.commit(store,
+                        candidateStore, Tools.reqString(args, "expected_mapping_revision"),
+                        Tools.reqString(args, "expected_candidate_revision"),
+                        stringList(args.get("accept_mapping_ids"), "accept_mapping_ids"),
+                        stringList(args.get("reject_mapping_ids"), "reject_mapping_ids"),
+                        initialMetadata(args), stringMap(args.get("prefix_map"), "prefix_map"),
+                        resolved.validation, resolved.entities, guard);
                 default -> throw new ToolArgException("Unknown mapping tool " + tool);
             };
             return Tools.ok(result);
@@ -378,12 +408,38 @@ public final class MappingTools {
         if (!target.normalize().startsWith(root)) {
             throw new ToolArgException("Mapping store must remain under the canonical project directory.");
         }
+        String requestedCandidates = Tools.optString(args, "candidates_path");
+        String defaultCandidates = SssomAlignmentTriageService.configuredCandidateRelativePath(
+                policy, root.relativize(target));
+        String chosenCandidates;
+        if (policy.loaded() && policy.version() >= 2) {
+            chosenCandidates = defaultCandidates;
+            if (requestedCandidates != null) {
+                Path override = authorizeStorePath(rules, requestedCandidates, writeStore);
+                Path expected = authorizeStorePath(rules, defaultCandidates, writeStore);
+                if (!override.equals(expected)) {
+                    throw new ToolArgException(
+                            "Policy v2+ candidate mapping path cannot be overridden.");
+                }
+            }
+        } else {
+            chosenCandidates = requestedCandidates != null
+                    ? (policy.loaded() ? requestedCandidates
+                            : relativeToRoot(requestedCandidates, root))
+                    : relativeToRoot(defaultCandidates, root);
+        }
+        Path candidateTarget = authorizeStorePath(rules, chosenCandidates, writeStore);
+        if (!candidateTarget.normalize().startsWith(root)) {
+            throw new ToolArgException(
+                    "Candidate mapping store must remain under the canonical project directory.");
+        }
         ModelCapture model = captureEntities ? context.access().compute(mm -> {
             var closure = mm.getActiveOntology().getImportsClosure();
             return new ModelCapture(SssomEntityIndexes.fromOntologies(closure),
                     WorkspaceFingerprints.closure(closure));
         }) : new ModelCapture(SssomEntityIndex.unavailable(), null);
-        return new Resolved(policy, rules, root, target, SssomPolicies.from(policy), model.entities(),
+        return new Resolved(policy, rules, root, target, candidateTarget,
+                SssomPolicies.from(policy), model.entities(),
                 configuredPolicy, model.closureFingerprint());
     }
 
@@ -487,12 +543,43 @@ public final class MappingTools {
     }
 
     private static int limit(Map<String, Object> args) {
-        Object value = args.get("limit");
-        if (value == null) return SssomToolService.DEFAULT_PAGE_SIZE;
+        return intArg(args, "limit", SssomToolService.DEFAULT_PAGE_SIZE);
+    }
+
+    private static int intArg(Map<String, Object> args, String key, int defaultValue) {
+        Object value = args.get(key);
+        if (value == null) return defaultValue;
         if (!(value instanceof Number number) || number.doubleValue() != number.intValue()) {
-            throw new ToolArgException("limit must be an integer");
+            throw new ToolArgException(key + " must be an integer");
         }
         return number.intValue();
+    }
+
+    private static List<Map<String, String>> recordList(Object raw) {
+        if (raw == null) return null;
+        if (!(raw instanceof List<?> items) || items.isEmpty() || items.size() > 5_000) {
+            throw new ToolArgException("records must be a non-empty array of at most 5000 rows");
+        }
+        List<Map<String, String>> result = new java.util.ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            result.add(stringMap(items.get(i), "records[" + i + "]"));
+        }
+        return result;
+    }
+
+    private static List<String> stringList(Object raw, String field) {
+        if (raw == null) return List.of();
+        if (!(raw instanceof List<?> items) || items.size() > 5_000) {
+            throw new ToolArgException(field + " must be an array of at most 5000 strings");
+        }
+        List<String> result = new java.util.ArrayList<>(items.size());
+        for (Object item : items) {
+            if (!(item instanceof String text) || text.isBlank() || text.length() > 65_536) {
+                throw new ToolArgException(field + " entries must be bounded non-blank strings");
+            }
+            result.add(text);
+        }
+        return result;
     }
 
     private static Map<String, Object> initialMetadata(Map<String, Object> args) {
@@ -538,24 +625,26 @@ public final class MappingTools {
                     .map(finding -> finding.toJson()).toList());
             details.put("findings_truncated", failure.findings().size() > 25);
         }
-        boolean retryable = Set.of("mapping_revision_conflict", "mapping_existence_conflict",
+        boolean retryable = Set.of("mapping_revision_conflict", "candidate_revision_conflict",
+                "mapping_existence_conflict",
                 "proposal_input_changed", "project_lock_unavailable",
                 "cursor_revision_conflict").contains(failure.code());
         return new ToolArgException(failure.code(), failure.getMessage(), details, retryable);
     }
 
     private record Resolved(ProjectPolicy policy, DirectAccessPolicy.Rules rules,
-            Path root, Path target, SssomValidationPolicy validation,
+            Path root, Path target, Path candidateTarget, SssomValidationPolicy validation,
             SssomEntityIndex entities, String configuredPolicy, String closureFingerprint) {
         Identity identity() {
             return new Identity(policy.loaded(), policy.digest(),
-                    policy.path() == null ? "" : canonicalIdentity(policy.path()), root, target,
+                    policy.path() == null ? "" : canonicalIdentity(policy.path()), root,
+                    target, candidateTarget,
                     configuredPolicy == null ? "" : configuredPolicy);
         }
     }
 
     private record Identity(boolean policyLoaded, String policyDigest, String policySource,
-            Path root, Path target, String configuredPolicy) {
+            Path root, Path target, Path candidateTarget, String configuredPolicy) {
     }
 
     private record ModelCapture(SssomEntityIndex entities, String closureFingerprint) {

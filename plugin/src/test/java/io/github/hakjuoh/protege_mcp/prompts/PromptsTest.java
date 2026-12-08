@@ -113,13 +113,14 @@ class PromptsTest {
             "bootstrap_ontology",
             "release_readiness_check",
             "author_definition_qc",
-            "audit_axioms_aba");
+            "audit_axioms_aba",
+            "triage_mappings");
 
     // ------------------------------------------------------------------ register(): structure
 
     @Test
     void registerContributesExpectedPromptCount() {
-        assertEquals(EXPECTED_NAMES.size(), all().size(), "expected 13 built-in prompts");
+        assertEquals(EXPECTED_NAMES.size(), all().size(), "expected 14 built-in prompts");
     }
 
     @Test
@@ -755,5 +756,23 @@ class PromptsTest {
                 "scope", "imports_closure")));
         assertTrue(tailored.contains("\"Pizza\""));
         assertTrue(tailored.contains("scope=imports_closure"));
+    }
+
+    @Test
+    void triageMappingsGuidesIsolationConflictChoiceAndDualCasCommit() {
+        SyncPromptSpecification spec = specNamed("triage_mappings");
+        assertEquals(2, spec.prompt().arguments().size());
+        String def = textOf(render(spec, Map.of()));
+        assertTrue(def.contains("preview_mapping_triage"));
+        assertTrue(def.contains("stage_mapping_candidates"));
+        assertTrue(def.contains("ask_user_choice"));
+        assertTrue(def.contains("commit_mapping_triage"));
+        assertTrue(def.contains("validate_mappings"));
+
+        String tailored = textOf(render(spec, Map.of(
+                "source", "external/matcher.tsv",
+                "mode", "merge")));
+        assertTrue(tailored.contains("source=\"external/matcher.tsv\""));
+        assertTrue(tailored.contains("mode=\"merge\""));
     }
 }

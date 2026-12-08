@@ -222,7 +222,8 @@ public final class QcSuiteTools {
             }
             results.add(governanceStage(p1.validationSnapshot, config.iriPattern,
                     config.requiredNamespaces, config.requiredAnnotations, config.checkOwnership,
-                    config.policyGovernance, projectChecks, config.limit));
+                    config.policyGovernance, projectChecks, config.evidencedExternalIris,
+                    config.limit));
         }
         if (config.stages.contains(STRUCTURAL)) {
             results.add(structuralStage(p1.validationSnapshot, config.disabledStructural,
@@ -417,7 +418,7 @@ public final class QcSuiteTools {
         }
         boolean needSnapshot = !config.stages.isEmpty();
         if (needSnapshot) {
-            p1.validationSnapshot = IsolatedValidationSnapshot.capture(mm);
+            p1.validationSnapshot = IsolatedValidationSnapshot.capture(mm, config.policyPrefixes);
             p1.validationSnapshot = p1.validationSnapshot.withChanges(changes);
             p1.fingerprint = p1.validationSnapshot.fingerprint();
             p1.closureFingerprint = p1.validationSnapshot.closureFingerprint();
@@ -800,10 +801,19 @@ public final class QcSuiteTools {
             List<String> requiredNamespaces, List<String> requiredAnnotations,
             boolean checkOwnership, PolicyGovernance.Rules rules,
             List<Map<String, Object>> projectChecks, int limit) {
+        return governanceStage(snapshot, iriPattern, requiredNamespaces, requiredAnnotations,
+                checkOwnership, rules, projectChecks, Set.of(), limit);
+    }
+
+    static QcStageResult governanceStage(IsolatedValidationSnapshot snapshot, Pattern iriPattern,
+            List<String> requiredNamespaces, List<String> requiredAnnotations,
+            boolean checkOwnership, PolicyGovernance.Rules rules,
+            List<Map<String, Object>> projectChecks, Set<String> evidencedExternalIris,
+            int limit) {
         return governanceStage(GovernanceQcService.evaluate(snapshot.active(), snapshot.closure(),
                 iriPattern, requiredNamespaces, requiredAnnotations, checkOwnership,
-                rules.shared(), LocalDate.now(ZoneOffset.UTC), projectChecks, limit,
-                new GovernancePresentation(snapshot.modelManager())));
+                rules.shared(), LocalDate.now(ZoneOffset.UTC), projectChecks, evidencedExternalIris,
+                limit, new GovernancePresentation(snapshot.modelManager())));
     }
 
     private static QcStageResult governanceStage(GovernanceQcService.Result shared) {

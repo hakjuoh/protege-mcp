@@ -65,6 +65,14 @@ public final class BrokerSpawner {
         }
         String javaBin = Path.of(System.getProperty("java.home"), "bin",
                 File.separatorChar == '\\' ? "java.exe" : "java").toString();
+        if (!Files.isExecutable(Path.of(javaBin))) {
+            log.warn("protege-mcp: java binary '{}' is missing or not executable (Java {}+ / "
+                    + "PROTEGE_JAVA_HOME or jvm.conf java_home must point to a JDK 17+ home) — "
+                    + "shared broker unavailable",
+                    javaBin,
+                    io.github.hakjuoh.protege_mcp.config.StartupEnvironmentDiagnostics.REQUIRED_JAVA_FEATURE);
+            return false;
+        }
 
         try {
             home.ensureDir();

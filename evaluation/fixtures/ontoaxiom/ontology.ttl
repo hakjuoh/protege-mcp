@@ -1,0 +1,126 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ex: <https://example.org/eval/ontoaxiom#> .
+
+<https://example.org/eval/ontoaxiom> a owl:Ontology ;
+    owl:versionIRI <https://example.org/eval/ontoaxiom/1.0.0> ;
+    rdfs:label "OntoAxiom Offline Evaluation Ontology"@en ;
+    rdfs:comment "Compact self-contained OWL 2 DL dish ontology evaluating asserted vs reasoned subsumption, entity grounding, and consistency checks."@en .
+
+ex:hasTopping a owl:ObjectProperty ;
+    rdfs:label "has topping"@en ;
+    rdfs:comment "Relates a pizza dish to an added topping ingredient."@en ;
+    rdfs:domain ex:Pizza ;
+    rdfs:range ex:Topping .
+
+ex:Dish a owl:Class ;
+    rdfs:label "Dish"@en ;
+    rdfs:comment "A prepared food item served as a course."@en .
+
+ex:Pizza a owl:Class ;
+    rdfs:subClassOf ex:Dish ;
+    rdfs:label "Pizza"@en ;
+    rdfs:comment "A baked flatbread dish topped with cheese, sauce, or other ingredients."@en .
+
+ex:PizzaBase a owl:Class ;
+    rdfs:label "Pizza Base"@en ;
+    rdfs:comment "The baked crust layer beneath pizza toppings."@en .
+
+ex:Topping a owl:Class ;
+    rdfs:label "Topping"@en ;
+    rdfs:comment "An edible ingredient placed atop a pizza base."@en .
+
+ex:CheeseTopping a owl:Class ;
+    rdfs:subClassOf ex:Topping ;
+    rdfs:label "Cheese Topping"@en ;
+    rdfs:comment "A dairy or plant-based cheese ingredient used on pizza."@en .
+
+ex:MeatTopping a owl:Class ;
+    rdfs:subClassOf ex:Topping ;
+    rdfs:label "Meat Topping"@en ;
+    rdfs:comment "An animal meat ingredient used as a pizza topping."@en .
+
+ex:VeggieTopping a owl:Class ;
+    rdfs:subClassOf ex:Topping ;
+    rdfs:label "Vegetable Topping"@en ;
+    rdfs:comment "A plant-derived vegetable ingredient used as a pizza topping."@en .
+
+ex:MozzarellaTopping a owl:Class ;
+    rdfs:subClassOf ex:CheeseTopping ;
+    rdfs:label "Mozzarella Topping"@en ;
+    rdfs:comment "Fresh spun cheese topping classified under CheeseTopping."@en .
+
+ex:TomatoTopping a owl:Class ;
+    rdfs:subClassOf ex:VeggieTopping ;
+    rdfs:label "Tomato Topping"@en ;
+    rdfs:comment "Sliced or crushed tomato topping classified under VeggieTopping."@en .
+
+ex:PepperoniTopping a owl:Class ;
+    rdfs:subClassOf ex:MeatTopping ;
+    rdfs:label "Pepperoni Topping"@en ;
+    rdfs:comment "Spiced cured sausage topping classified under MeatTopping."@en .
+
+ex:CheesyPizza a owl:Class ;
+    rdfs:label "Cheesy Pizza"@en ;
+    rdfs:comment "Any Pizza that has at least one CheeseTopping."@en ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:intersectionOf (
+            ex:Pizza
+            [ a owl:Restriction ; owl:onProperty ex:hasTopping ; owl:someValuesFrom ex:CheeseTopping ]
+        )
+    ] .
+
+ex:VegetarianPizza a owl:Class ;
+    rdfs:label "Vegetarian Pizza"@en ;
+    rdfs:comment "A Pizza whose toppings are exclusively CheeseTopping or VeggieTopping."@en ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:intersectionOf (
+            ex:Pizza
+            [
+                a owl:Restriction ;
+                owl:onProperty ex:hasTopping ;
+                owl:allValuesFrom [
+                    a owl:Class ;
+                    owl:unionOf ( ex:CheeseTopping ex:VeggieTopping )
+                ]
+            ]
+        )
+    ] .
+
+ex:MargheritaPizza a owl:Class ;
+    rdfs:subClassOf ex:Pizza ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty ex:hasTopping ; owl:someValuesFrom ex:MozzarellaTopping ] ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty ex:hasTopping ; owl:someValuesFrom ex:TomatoTopping ] ;
+    rdfs:subClassOf [
+        a owl:Restriction ;
+        owl:onProperty ex:hasTopping ;
+        owl:allValuesFrom [
+            a owl:Class ;
+            owl:unionOf ( ex:MozzarellaTopping ex:TomatoTopping )
+        ]
+    ] ;
+    rdfs:label "Margherita Pizza"@en ;
+    rdfs:comment "A Pizza topped exclusively with MozzarellaTopping and TomatoTopping."@en .
+
+ex:SpicyMeatPizza a owl:Class ;
+    rdfs:subClassOf ex:Pizza ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty ex:hasTopping ; owl:someValuesFrom ex:PepperoniTopping ] ;
+    rdfs:label "Spicy Meat Pizza"@en ;
+    rdfs:comment "A Pizza carrying at least one PepperoniTopping."@en .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( ex:Dish ex:PizzaBase ex:Topping ) .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( ex:CheeseTopping ex:MeatTopping ex:VeggieTopping ) .
+
+ex:margheritaSpecial a ex:MargheritaPizza ;
+    rdfs:label "Margherita Special"@en ;
+    rdfs:comment "Individual order instance of MargheritaPizza."@en .
+
+ex:meatLoversSpecial a ex:SpicyMeatPizza ;
+    rdfs:label "Meat Lovers Special"@en ;
+    rdfs:comment "Individual order instance of SpicyMeatPizza."@en .

@@ -1,0 +1,10 @@
+#mapping_set_id: https://example.org/eval/uberon/candidates
+#license: https://creativecommons.org/licenses/by/4.0/
+#curie_map:
+#  obo: http://purl.obolibrary.org/obo/
+#  ex: https://example.org/eval/uberon#
+#  skos: http://www.w3.org/2004/02/skos/core#
+#  semapv: https://w3id.org/semapv/vocab/
+mapping_id	subject_id	predicate_id	object_id	mapping_justification	confidence
+ex:cand-dep	ex:LocalBrainConcept	skos:exactMatch	obo:UBERON_0009999	semapv:LexicalMatching	0.85
+ex:cand-fresh	ex:LocalBrainConcept	skos:exactMatch	obo:UBERON_0000955	semapv:LexicalMatching	0.85

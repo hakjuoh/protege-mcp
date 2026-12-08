@@ -92,9 +92,12 @@ public class ChatPreferencesPanel extends PreferencesPanel {
                     + " is still limited to ontology/project operations. Terminology access is a"
                     + " separate read-only permission restricted by the active project policy's"
                     + " enabled providers and each provider's exact owner-bound HTTPS origin; it"
-                    + " does not grant general"
+                    + " Does not grant general"
                     + " network, server-admin, external-file, or unrestricted local-admin authority."
-                    + " MCP read-only and confirm-write settings remain hard limits.");
+                    + " Use the toolbar preset picker (`authoring` [default], `qc-only`, `read-only`,"
+                    + " `full`) to scope tools per turn without restarting Protégé; MCP"
+                    + " read-only, confirm-write, and Settings ▸ MCP server ceilings remain hard"
+                    + " limits.");
 
         panel.addGroup("Privacy");
         panel.addHelpText(

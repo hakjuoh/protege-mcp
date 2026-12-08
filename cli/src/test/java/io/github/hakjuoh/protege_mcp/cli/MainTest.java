@@ -34,7 +34,7 @@ class MainTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         assertEquals(0, Main.run(new String[] {"--version"}, new PrintStream(out), new PrintStream(err)));
-        assertEquals("protege-mcp-cli 0.8.3", out.toString().trim());
+        assertEquals("protege-mcp-cli 0.8.4", out.toString().trim());
 
         assertEquals(2, Main.run(new String[] {"unknown"}, new PrintStream(out), new PrintStream(err)));
         assertTrue(err.toString().contains("Usage:"));
@@ -1120,6 +1120,147 @@ class MainTest {
 
         assertEquals(0, code, () -> err.toString() + " / " + out.toString());
         assertTrue(Files.isRegularFile(project.resolve("out/nested/plan.json")));
+    }
+
+    @Test
+    void validateJsonEmitsStructuredJsonErrorWhenImportLockFailsClosed() throws Exception {
+        Path project = temp.resolve("locked-validate-project");
+        Files.createDirectories(project);
+        Files.writeString(project.resolve("ontology.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/root> a owl:Ontology ;
+                  owl:imports <https://example.org/dep> .
+                """);
+        Files.writeString(project.resolve("dep.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/dep> a owl:Ontology .
+                """);
+        Path policy = project.resolve("project.yaml");
+        Files.writeString(policy, """
+                version: 1
+                project_id: cli-lock-validate
+                root_ontology: https://example.org/root
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  root_artifact: ontology.ttl
+                  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
+                  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
+                imports:
+                  mode: locked
+                  fail_on_missing: true
+                  lockfile: imports.lock.json
+                validation:
+                  required_stages: [profile, governance, structural]
+                """, StandardCharsets.UTF_8);
+        materializeRoCrate(policy, "cli-lock-validate");
+        Files.writeString(project.resolve("imports.lock.json"), """
+                {
+                  "entries": [
+                    {
+                      "ontology_iri": "https://example.org/dep",
+                      "document": "dep.ttl",
+                      "sha256": "%s",
+                      "direct": true
+                    }
+                  ]
+                }
+                """.formatted("0".repeat(64)), StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {
+                "validate", "--project", policy.toString(), "--format", "json"
+        }, new java.io.ByteArrayInputStream(new byte[0]), new PrintStream(out), new PrintStream(err));
+
+        assertEquals(3, code, () -> err + " / " + out);
+        com.fasterxml.jackson.databind.JsonNode parsed = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(out.toString(StandardCharsets.UTF_8));
+        assertEquals("error", parsed.path("gate").asText());
+        assertFalse(parsed.path("import_lock_verification").path("valid").asBoolean(true));
+        assertEquals("imports.lock", parsed.path("findings").get(0).path("id").asText());
+        assertEquals("", err.toString(StandardCharsets.UTF_8));
+
+        ByteArrayOutputStream junitOut = new ByteArrayOutputStream();
+        assertEquals(3, Main.run(new String[] {
+                "validate", "--project", policy.toString(), "--format", "junit"
+        }, new java.io.ByteArrayInputStream(new byte[0]), new PrintStream(junitOut),
+                new PrintStream(new ByteArrayOutputStream())));
+        assertTrue(junitOut.toString(StandardCharsets.UTF_8).contains("imports.lock"),
+                junitOut::toString);
+    }
+
+    @Test
+    void diffSupportsInferredAndBothModesWithPolicyAndCheckExitStatus() throws Exception {
+        Path left = temp.resolve("inf-left.ofn");
+        Path right = temp.resolve("inf-right.ofn");
+        Files.writeString(left, """
+                Ontology(<https://example.org/inf>
+                  Declaration(Class(<https://example.org/inf#Dog>))
+                  Declaration(Class(<https://example.org/inf#Mammal>))
+                  Declaration(Class(<https://example.org/inf#Animal>))
+                )
+                """, StandardCharsets.UTF_8);
+        Files.writeString(right, """
+                Ontology(<https://example.org/inf>
+                  Declaration(Class(<https://example.org/inf#Dog>))
+                  Declaration(Class(<https://example.org/inf#Mammal>))
+                  Declaration(Class(<https://example.org/inf#Animal>))
+                  SubClassOf(<https://example.org/inf#Dog> <https://example.org/inf#Mammal>)
+                  SubClassOf(<https://example.org/inf#Mammal> <https://example.org/inf#Animal>)
+                )
+                """, StandardCharsets.UTF_8);
+        Path policy = temp.resolve("diff-policy.yaml");
+        Files.writeString(temp.resolve("ontology.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/root> a owl:Ontology .
+                """);
+        Files.writeString(policy, """
+                version: 1
+                project_id: diff-cli
+                root_ontology: https://example.org/root
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  root_artifact: ontology.ttl
+                  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
+                  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
+                modules:
+                  - ontology_iri: https://example.org/root
+                    path: ontology.ttl
+                    owned_namespaces: ['https://example.org/inf#']
+                validation:
+                  required_stages: [governance]
+                """, StandardCharsets.UTF_8);
+        materializeRoCrate(policy, "diff-cli");
+
+        ByteArrayOutputStream bothOut = new ByteArrayOutputStream();
+        int bothExit = Main.run(new String[] {
+                "diff", "--left", left.toString(), "--right", right.toString(),
+                "--mode", "both", "--policy", policy.toString(), "--check"
+        }, new PrintStream(bothOut), new PrintStream(new ByteArrayOutputStream()));
+        assertEquals(1, bothExit);
+        com.fasterxml.jackson.databind.JsonNode bothJson =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(bothOut.toString(StandardCharsets.UTF_8));
+        assertEquals("both", bothJson.path("mode").asText());
+        assertEquals("HermiT", bothJson.path("reasoner").path("reasoner_name").asText());
+        assertEquals(2, bothJson.path("inferred").path("subsumption").path("gained").path("count")
+                .asInt());
+        assertEquals("policy_rules_only",
+                bothJson.path("stage_deltas").path("governance").path("scope").asText());
+
+        ByteArrayOutputStream cleanInferredOut = new ByteArrayOutputStream();
+        int cleanExit = Main.run(new String[] {
+                "diff", "--left", right.toString(), "--right", right.toString(),
+                "--mode", "inferred", "--check"
+        }, new PrintStream(cleanInferredOut), new PrintStream(new ByteArrayOutputStream()));
+        assertEquals(0, cleanExit, cleanInferredOut::toString);
+
+        ByteArrayOutputStream cfgErr = new ByteArrayOutputStream();
+        assertEquals(2, Main.run(new String[] {
+                "diff", "--left", left.toString(), "--right", right.toString(),
+                "--mode", "asserted", "--policy", policy.toString()
+        }, new PrintStream(new ByteArrayOutputStream()), new PrintStream(cfgErr)));
+        assertTrue(cfgErr.toString(StandardCharsets.UTF_8).contains("--policy"));
     }
 
     private static void materializeRoCrate(Path policy, String projectId) throws Exception {

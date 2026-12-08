@@ -8,11 +8,17 @@ permalink: /tools/
 # Tools
 {: .no_toc }
 
-All **110 tools** the MCP server exposes, grouped by task. Each category page documents every tool with
+All **113 tools** the MCP server exposes, grouped by task. Each category page documents every tool with
 its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version 0.8.3 adds workspace lifecycle unloading (`close_ontology` and `load_ontology(reload=true, force=...)` dirty-state protection), selectable MCP tool profiles (`full`, `authoring`, `qc-only`, `read-only`), 36-tool headless CLI stdio parity, `validate_ontology` profile/guidance/batch hints, `summarize_ontology` relational-density / documentation-coverage / hierarchy-balance metrics, `query_lang: "dl"` reasoner-backed competency questions with provenance fields, and two literature-grounded workflow prompts (`author_definition_qc`, `audit_axioms_aba`). The server
+Version 0.8.4 adds isolated external-matcher SSSOM triage (`stage_mapping_candidates`, `preview_mapping_triage`,
+`commit_mapping_triage`, and the `triage_mappings` workflow prompt), dynamic per-session `tool-profile`
+negotiation (`?tool_profile=`, `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`,
+`capabilities.experimental["protege-mcp/tool-profile"]`, OAuth `profile:*` scopes) without server restarts,
+40-tool headless CLI stdio parity (`semantic_diff` + the 3 triage tools), `protege-mcp-cli diff --mode
+asserted|inferred|both`, template ABox ETL boundary diagnostics, and empirical governance/DL-prefix/CLI-JSON
+hardening. The server
 uses the latest Java MCP SDK and MCP 2025-11-25 tool contract: standard boolean annotations classify
 read-only, destructive, idempotent, and open-world behavior, while each tool and input-property
 description carries its exact workflow, argument mapping, and recovery guidance.
@@ -22,6 +28,14 @@ description carries its exact workflow, argument mapping, and recovery guidance.
 
 1. TOC
 {:toc}
+
+---
+
+## New tools in 0.8.4
+
+| Task | New tools | What they add |
+| --- | --- | --- |
+| External-matcher SSSOM triage | [`stage_mapping_candidates`](mappings.html#stage_mapping_candidates), [`preview_mapping_triage`](mappings.html#preview_mapping_triage), [`commit_mapping_triage`](mappings.html#commit_mapping_triage) | Isolate unvetted matcher rows from canonical mappings and release bundles, compute deterministic 1:1 triage projections and `ask_user_choice_prompt` conflict groups, and promote accepted rows atomically under dual-revision CAS. |
 
 ---
 
@@ -39,7 +53,7 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 
 | Profile | Scope & mutability | Intended use |
 | --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (110 live tools; 36 headless stdio tools). | General interactive authoring and administration. |
+| `full` *(default)* | Complete registered tool surface (113 live tools; 40 headless stdio tools). | General interactive authoring and administration. |
 | `authoring` | Navigation, grounding, safe editing, templates, reasoning, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/SWRL/policy-authoring/release tools. | Day-to-day ontology curation with smaller schema overhead. |
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/import-lock/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
 | `read-only` | All `qc-only` tools plus stateless `preview_changes`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice`. | Read-only exploration and review sessions. |
@@ -202,7 +216,8 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 
 ### [SSSOM mappings](mappings.html)
 `list_mappings` · `add_mapping` · `remove_mapping` · `import_sssom` · `export_sssom` ·
-`validate_mappings`
+`validate_mappings` · `stage_mapping_candidates` · `preview_mapping_triage` ·
+`commit_mapping_triage`
 
 ### [External terms](external-terms.html)
 `search_external_terms` · `inspect_external_term` · `propose_term_reuse` · `accept_reuse_proposal`
@@ -217,4 +232,4 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 - [**Axiom types**](axiom-types.html) — the structured `axiom_type` operand catalog used by
   `add_axiom`, `remove_axiom`, `preview_changes`, `apply_changes`, `explain_entailment`, and
   `get_explanations`.
-- [**Prompts**](../prompts/) — 13 guided workflows that compose the tools into safe, repeatable tasks.
+- [**Prompts**](../prompts/) — 14 guided workflows that compose the tools into safe, repeatable tasks.

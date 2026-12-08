@@ -118,13 +118,17 @@ class HeadlessParityStdioTest {
 
             req.println("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}");
             JsonNode listed = JSON.readTree(resp.readLine());
-            assertEquals(36, listed.path("result").path("tools").size());
+            assertEquals(40, listed.path("result").path("tools").size());
             Set<String> names = new LinkedHashSet<>();
             listed.path("result").path("tools").forEach(n -> names.add(n.path("name").asText()));
             assertTrue(names.contains("summarize_ontology"));
             assertTrue(names.contains("run_reasoner"));
             assertTrue(names.contains("sparql_query"));
             assertTrue(names.contains("validate_ontology"));
+            assertTrue(names.contains("semantic_diff"));
+            assertTrue(names.contains("stage_mapping_candidates"));
+            assertTrue(names.contains("preview_mapping_triage"));
+            assertTrue(names.contains("commit_mapping_triage"));
             assertTrue(names.contains("preview_change_set"));
             assertTrue(names.contains("load_ontology"));
             assertFalse(names.contains("create_class"));
@@ -155,6 +159,16 @@ class HeadlessParityStdioTest {
             assertTrue(val.path("result").path("structuredContent").has("recommended_next_step"));
 
             req.println("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"semantic_diff\",\"arguments\":{"
+                    + "\"right_document\":\"ontology.ttl\",\"mode\":\"both\"}}}");
+            JsonNode diff = JSON.readTree(resp.readLine());
+            assertFalse(diff.path("result").path("isError").asBoolean(), diff::toString);
+            assertEquals("both",
+                    diff.path("result").path("structuredContent").path("mode").asText());
+            assertTrue(diff.path("result").path("structuredContent").path("identical").asBoolean());
+            assertTrue(diff.path("result").path("structuredContent").has("inferred"));
+
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\","
                     + "\"params\":{\"name\":\"load_ontology\",\"arguments\":{"
                     + "\"source\":\"https://example.org/remote.owl\"}}}");
             JsonNode remote = JSON.readTree(resp.readLine());

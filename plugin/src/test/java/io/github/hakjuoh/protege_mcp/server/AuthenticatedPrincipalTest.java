@@ -64,4 +64,35 @@ class AuthenticatedPrincipalTest {
         assertThrows(IllegalArgumentException.class,
                 () -> AuthenticatedPrincipal.capabilitiesForScope("read unknown"));
     }
+
+    @Test
+    void oauthProfileScopesSupportExplicitBaselineAndFailClosedOnUnknownProfile() {
+        assertTrue(AuthenticatedPrincipal.supportedScopes().containsAll(
+                java.util.Set.of("profile:full", "profile:authoring",
+                        "profile:qc-only", "profile:read-only")));
+
+        AuthenticatedPrincipal qc = AuthenticatedPrincipal.oauth(
+                "qc-client", "QC Client", "grant-qc", "profile:qc-only");
+        assertTrue(qc.allows("ontology:read"));
+        assertTrue(qc.allows("filesystem:project:read"));
+        assertTrue(qc.allows("ontology:release"));
+        assertFalse(qc.allows("ontology:curate"));
+        assertTrue(qc.capabilities().contains("profile:qc-only"));
+
+        AuthenticatedPrincipal scopedRead = AuthenticatedPrincipal.oauth(
+                "read-prof", "Scoped", "grant-rp", "read profile:read-only");
+        assertEquals(java.util.Set.of("ontology:read", "profile:read-only"),
+                scopedRead.capabilities());
+
+        AuthenticatedPrincipal legacyWithProfile = AuthenticatedPrincipal.oauth(
+                "mcp-prof", "Legacy Profile", "grant-mp", "mcp profile:authoring");
+        assertTrue(legacyWithProfile.allows(AuthenticatedPrincipal.LOCAL_ADMIN_CAPABILITY));
+        assertTrue(legacyWithProfile.capabilities().contains("profile:authoring"));
+        assertEquals(legacyWithProfile, AuthenticatedPrincipal.decode(legacyWithProfile.encode()));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> AuthenticatedPrincipal.capabilitiesForScope("profile:unknown"));
+        assertThrows(IllegalArgumentException.class,
+                () -> AuthenticatedPrincipal.capabilitiesForScope("profile:"));
+    }
 }

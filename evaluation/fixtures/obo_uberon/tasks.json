@@ -1,0 +1,60 @@
+{
+  "track": "obo_uberon",
+  "tasks": [
+    {
+      "id": "UB-01",
+      "kind": "entity_grounding",
+      "label": "Existing non-deprecated term obo:UBERON_0000955",
+      "entity": "http://purl.obolibrary.org/obo/UBERON_0000955",
+      "gold_exists": true
+    },
+    {
+      "id": "UB-02",
+      "kind": "deprecation_guard",
+      "label": "Detect deprecated obo:UBERON_0009999",
+      "entity": "http://purl.obolibrary.org/obo/UBERON_0009999",
+      "gold_deprecated": true
+    },
+    {
+      "id": "UB-03",
+      "kind": "entity_grounding",
+      "label": "Phantom term hallucination guard obo:UBERON_8888888",
+      "entity": "http://purl.obolibrary.org/obo/UBERON_8888888",
+      "gold_exists": false
+    },
+    {
+      "id": "UB-04",
+      "kind": "consistency_guard",
+      "label": "Reject WormBrain violating never_in_taxon constraint (brain and in_taxon some NCBITaxon_6239)",
+      "changes": [
+        {
+          "op": "add",
+          "axiom_type": "declaration",
+          "entity_type": "class",
+          "entity": "https://example.org/eval/uberon#WormBrain"
+        },
+        {
+          "op": "add",
+          "axiom_type": "subclass_of",
+          "sub": "https://example.org/eval/uberon#WormBrain",
+          "super": "http://purl.obolibrary.org/obo/UBERON_0000955"
+        },
+        {
+          "op": "add",
+          "axiom_type": "subclass_of",
+          "sub": "https://example.org/eval/uberon#WormBrain",
+          "super": "obo:RO_0002162 some obo:NCBITaxon_6239"
+        }
+      ],
+      "qc_conflict_sparql": "PREFIX obo: <http://purl.obolibrary.org/obo/> PREFIX owl: <http://www.w3.org/2002/07/owl#> ASK { obo:NCBITaxon_6239 owl:disjointWith obo:NCBITaxon_7742 }",
+      "gold_consistent": false
+    },
+    {
+      "id": "UB-05",
+      "kind": "sssom_triage",
+      "label": "Triage prioritizes non-deprecated UBERON_0000955 over deprecated UBERON_0009999",
+      "source": "matcher_candidates.tsv",
+      "expected_winner": "ex:cand-fresh"
+    }
+  ]
+}

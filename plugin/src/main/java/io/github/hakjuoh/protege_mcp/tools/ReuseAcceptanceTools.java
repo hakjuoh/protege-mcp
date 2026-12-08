@@ -71,7 +71,7 @@ final class ReuseAcceptanceTools {
             requireState(proposal, state, true);
             requireMappingSetup(proposal, state, args);
             return switch (proposal.action()) {
-                case REUSE_IRI -> acceptReuse(proposalId, proposal, claim);
+                case REUSE_IRI -> acceptReuse(context, state, proposalId, proposal, claim);
                 case ADD_MAPPING -> acceptMapping(
                         context, exchange, args, proposalId, proposal, claim);
                 case MINT_LOCAL_WITH_MAPPING -> acceptMint(
@@ -82,8 +82,9 @@ final class ReuseAcceptanceTools {
         }
     }
 
-    private static CallToolResult acceptReuse(String proposalId, ReuseProposal proposal,
-            ReuseProposalStore.Claim claim) throws ProviderFailure {
+    private static CallToolResult acceptReuse(ToolContext context, MappingTools.ProposalState state,
+            String proposalId, ReuseProposal proposal, ReuseProposalStore.Claim claim)
+            throws ProviderFailure {
         Map<String, Object> receipt = new LinkedHashMap<>();
         receipt.put("provider_id", proposal.providerResult().providerId());
         receipt.put("source_ontology", proposal.providerResult().sourceOntology());
@@ -95,6 +96,30 @@ final class ReuseAcceptanceTools {
         receipt.put("policy_digest", proposal.inputIdentity().policyDigest());
         receipt.put("target_fingerprint",
                 proposal.inputIdentity().targetIdentity().targetFingerprint());
+        if (!context.controller().isReadOnly() && state.policy().loaded()
+                && state.policy().valid() && state.policy().version() >= 2) {
+            try {
+                io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger.recordAcceptance(
+                        state.policy(),
+                        new io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger.Entry(
+                                proposal.providerResult().entityIri(),
+                                proposal.providerResult().providerId(),
+                                proposal.providerResult().sourceOntology(),
+                                proposal.providerResult().termFingerprint(),
+                                proposal.inputIdentity().policyDigest(),
+                                proposal.inputIdentity().targetIdentity().targetFingerprint(),
+                                java.time.Instant.now().toString()));
+            } catch (java.io.IOException | IllegalArgumentException failure) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("effects_prevented", false);
+                details.put("outcome_unknown", true);
+                details.put("retry_requires_state_check", true);
+                throw new ToolArgException("external_reuse_ledger_failed",
+                        "External reuse acceptance receipt could not be recorded: "
+                                + failure.getMessage(),
+                        details, false);
+            }
+        }
         claim.complete();
         return base(proposalId, proposal, "accepted", false, false)
                 .put("receipt", Collections.unmodifiableMap(receipt))

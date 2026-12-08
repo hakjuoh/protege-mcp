@@ -26,6 +26,7 @@ import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService.Question;
 import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService.Invariant;
 import io.github.hakjuoh.protege_mcp.core.workspace.ProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
+import io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.reasoner.RuleValidationService;
 
@@ -164,6 +165,12 @@ public final class HeadlessProjectQcService {
                         snapshot.capturedAssets().getOrDefault("modules", List.of()), limit));
         projectChecks.addAll(ModuleGovernanceService.importChecks(
                 imports.cycles(), imports.conflicts(), limit));
+        ExternalReuseLedger.Verification reuseVerification = ExternalReuseLedger.verify(policy);
+        Map<String, Object> reuseFailure = ExternalReuseLedger.ledgerFailureRow(
+                reuseVerification, limit, true);
+        if (reuseFailure != null) {
+            projectChecks.add(reuseFailure);
+        }
 
         for (String stage : ALL_STAGES) {
             if ("reasoner".equals(stage) && swrlError != null) {
@@ -182,7 +189,8 @@ public final class HeadlessProjectQcService {
                 case "governance" -> executions.add(safe(stage, () ->
                         GovernanceQcService.evaluate(root, closure, config.iriPattern,
                                 config.requiredNamespaces, config.requiredAnnotations, true,
-                                config.governanceRules, today, projectChecks, limit,
+                                config.governanceRules, today, projectChecks,
+                                reuseVerification.verifiedIris(), limit,
                                 GovernanceQcService.Presentation.canonical()).execution()));
                 case "structural" -> executions.add(safe(stage, () ->
                         StructuralQcService.evaluate(root, closure, config.disabledStructural,

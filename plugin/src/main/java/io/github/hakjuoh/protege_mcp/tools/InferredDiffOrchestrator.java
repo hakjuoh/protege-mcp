@@ -228,19 +228,8 @@ final class InferredDiffOrchestrator {
     }
 
     private static Map<String, Object> erroredSection(String message, boolean withStageDeltas) {
-        Map<String, Object> inferred = new LinkedHashMap<>();
-        inferred.put("entailment_set", InferredDiffService.ENTAILMENT_SET);
-        inferred.put("error", message);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("inferred", inferred);
-        if (withStageDeltas) {
-            // The stage deltas were abandoned with the rest of the evaluation: fail closed as a
-            // whole, never as silently absent or empty deltas.
-            Map<String, Object> deltas = new LinkedHashMap<>();
-            deltas.put("error", message);
-            out.put("stage_deltas", deltas);
-        }
-        return out;
+        return io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService
+                .erroredSection(message, withStageDeltas);
     }
 
     private static Map<String, Object> evaluateBothSides(Captured captured,
@@ -589,100 +578,29 @@ final class InferredDiffOrchestrator {
     }
 
     private static Map<String, Object> boundedMembers(TreeSet<String> values, int limit) {
-        List<String> items = new ArrayList<>();
-        for (String value : values) {
-            if (items.size() >= Math.max(0, limit)) {
-                break;
-            }
-            items.add(value);
-        }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("count", values.size());
-        out.put("items", items);
-        if (values.size() > items.size()) {
-            out.put("truncated", true);
-        }
-        return out;
+        return io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService
+                .boundedMembers(values, limit);
     }
 
     /** The shared unavailable shape for both policy-driven categories. */
     static Map<String, Object> unavailable(String reason) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("available", false);
-        out.put("reason", reason);
-        return out;
+        return io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService
+                .unavailable(reason);
     }
 
     /**
-     * The module-ownership policy delta (ADR 0004 decision 4). The owner of a term is computed
-     * from its IRI and the policy's {@code modules[].owned_namespaces} alone, using the released
-     * boundary-aware most-specific-namespace matcher — no reasoner. Because the matcher is
-     * IRI-deterministic under one policy, an owner can differ between sides only through per-side
-     * signature membership: exactly how a term legitimately moves between two policy-conformant
-     * modules (its IRI leaves one owned namespace and enters another), which produces no
-     * governance violation on either side.
+     * The module-ownership policy delta (ADR 0004 decision 4). Delegates to the shared core
+     * implementation over {@code modules[].owned_namespaces}.
      */
     static Map<String, Object> moduleOwnership(Set<String> leftSignature,
             Set<String> rightSignature, List<Map<String, Object>> modules, int limit) {
-        Map<String, TreeSet<String>> owners = new LinkedHashMap<>();
-        for (Map<String, Object> module : modules) {
-            Object label = module.get("ontology_iri");
-            Object namespaces = module.get("owned_namespaces");
-            if (!(label instanceof String) || !(namespaces instanceof List<?>)) {
-                continue;
-            }
-            for (Object namespace : (List<?>) namespaces) {
-                if (namespace instanceof String) {
-                    owners.computeIfAbsent((String) namespace, key -> new TreeSet<>())
-                            .add((String) label);
-                }
-            }
-        }
-        if (owners.isEmpty()) {
-            return unavailable("no project policy with modules[].owned_namespaces was loaded");
-        }
-        TreeSet<String> union = new TreeSet<>(leftSignature);
-        union.addAll(rightSignature);
-        int total = 0;
-        List<Map<String, Object>> changes = new ArrayList<>();
-        int cap = Math.max(0, limit);
-        for (String iri : union) {
-            String was = leftSignature.contains(iri) ? owningModules(iri, owners) : null;
-            String now = rightSignature.contains(iri) ? owningModules(iri, owners) : null;
-            if (java.util.Objects.equals(was, now)) {
-                continue;
-            }
-            total++;
-            if (changes.size() < cap) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                row.put("iri", iri);
-                row.put("was_module", was);
-                row.put("now_module", now);
-                changes.add(row);
-            }
-        }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("available", true);
-        out.put("count", total);
-        out.put("changes", changes);
-        if (total > changes.size()) {
-            out.put("truncated", true);
-        }
-        return out;
-    }
-
-    /** Owning module label(s) for a term, or null when no owned namespace matches. */
-    private static String owningModules(String iri, Map<String, TreeSet<String>> owners) {
-        String namespace = ModulePolicyGovernance.mostSpecificOwnedNamespace(iri, owners.keySet());
-        return namespace == null ? null : String.join(", ", owners.get(namespace));
+        return io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService
+                .moduleOwnership(leftSignature, rightSignature, modules, limit);
     }
 
     /**
-     * The single result-level compatibility block (ADR 0004 decisions 7-8): starts from the
-     * asserted classification when present (its caveat strings preserved verbatim), and fails
-     * closed on inferred evidence — a consistency transition, newly unsatisfiable classes, an
-     * errored inferred section, or any errored category forces {@code potentially_breaking} with a
-     * caveat naming the missing evidence.
+     * The single result-level compatibility block (ADR 0004 decisions 7-8): fails closed on
+     * errored inferred evidence or consistency/satisfiability changes.
      */
     static Map<String, Object> mergedCompatibility(Map<String, Object> assertedCompatibility,
             Map<String, Object> inferred) {
@@ -690,70 +608,11 @@ final class InferredDiffOrchestrator {
     }
 
     /**
-     * As above, additionally failing closed on errored stage deltas: an evaluated stage whose
-     * delta errored (or a wholly errored {@code stage_deltas} section) forces
-     * {@code potentially_breaking} with a caveat naming the stage — a verdict is never computed
-     * over stage evidence that failed to materialize.
+     * As above, additionally failing closed on errored stage deltas.
      */
-    @SuppressWarnings("unchecked")
     static Map<String, Object> mergedCompatibility(Map<String, Object> assertedCompatibility,
             Map<String, Object> inferred, Map<String, Object> stageDeltas) {
-        Map<String, Object> merged = new LinkedHashMap<>();
-        String classification = "non_breaking";
-        List<String> caveats = new ArrayList<>();
-        if (assertedCompatibility != null) {
-            classification = String.valueOf(assertedCompatibility.get("classification"));
-            merged.putAll(assertedCompatibility);
-            Object caveat = assertedCompatibility.get("caveat");
-            if (caveat != null) {
-                // Preserved verbatim; inferred caveats append after it (ADR 0004 decision 7).
-                caveats.add(String.valueOf(caveat));
-            }
-        } else {
-            merged.put("policy_driven", false);
-        }
-
-        List<String> forced = new ArrayList<>();
-        if (inferred.containsKey("error")) {
-            forced.add("the inferred section errored (" + inferred.get("error") + ")");
-        }
-        Object erroredCategories = inferred.get("errored_categories");
-        if (erroredCategories instanceof List<?> errored && !errored.isEmpty()) {
-            forced.add("inferred categories " + errored + " errored");
-        }
-        if (inferred.get("consistency") instanceof Map<?, ?> consistency
-                && Boolean.TRUE.equals(consistency.get("changed"))) {
-            forced.add("the consistency verdict changed");
-        }
-        if (Boolean.TRUE.equals(inferred.get("categories_suppressed"))) {
-            forced.add("member-level inferred categories were suppressed by an inconsistency");
-        }
-        if (inferred.get("satisfiability") instanceof Map<?, ?> satisfiability
-                && satisfiability.get("newly_unsatisfiable") instanceof Map<?, ?> newly
-                && newly.get("count") instanceof Integer count && count > 0) {
-            forced.add(count + " class(es) became unsatisfiable");
-        }
-        if (stageDeltas != null) {
-            if (stageDeltas.containsKey("error")) {
-                forced.add("the policy stage deltas errored (" + stageDeltas.get("error") + ")");
-            } else {
-                for (Map.Entry<String, Object> entry : stageDeltas.entrySet()) {
-                    if (entry.getValue() instanceof Map<?, ?> stage && stage.containsKey("error")) {
-                        forced.add("the '" + entry.getKey() + "' stage delta errored ("
-                                + stage.get("error") + ")");
-                    }
-                }
-            }
-        }
-        if (!forced.isEmpty()) {
-            classification = "potentially_breaking";
-            caveats.add("Inferred evidence forces potentially_breaking: "
-                    + String.join("; ", forced) + ".");
-        }
-        merged.put("classification", classification);
-        if (!caveats.isEmpty()) {
-            merged.put("caveat", String.join(" ", caveats));
-        }
-        return merged;
+        return io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService
+                .mergedCompatibility(assertedCompatibility, inferred, stageDeltas);
     }
 }

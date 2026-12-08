@@ -210,6 +210,96 @@ class HeadlessProjectQcServiceTest {
         assertTrue(result.report().request().requiredStages().contains("rules"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void externalReuseLedgerExemptsEnabledProviderTermsAndFailsClosedWhenDisabled() throws Exception {
+        String reusedIri = "http://purl.obolibrary.org/obo/UBERON_0000955";
+        Files.writeString(temp.resolve("root.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+                        + "@prefix ex: <" + ROOT_IRI + "#> .\n"
+                        + "@prefix obo: <http://purl.obolibrary.org/obo/> .\n"
+                        + "<" + ROOT_IRI + "> a owl:Ontology .\n"
+                        + "ex:Thing a owl:Class ; rdfs:label \"Thing\"@en .\n"
+                        + "obo:UBERON_0000955 a owl:Class ; rdfs:label \"brain\"@en .\n"
+                        + "ex:BrainPart a owl:Class ; rdfs:subClassOf obo:UBERON_0000955 ; rdfs:label \"BrainPart\"@en .\n");
+        writeCrate();
+        Path policy = temp.resolve("project.yaml");
+        String baseYaml = ("version: 2\n"
+                + "project_id: headless-qc-test\n"
+                + "root_ontology: " + ROOT_IRI + "\n"
+                + "project_root: .\n"
+                + "iri_policy:\n"
+                + "  required_namespaces: [" + ROOT_IRI + "#]\n"
+                + "external_terms:\n"
+                + "  providers:\n"
+                + "    - id: ols\n"
+                + "      profile: ols4\n"
+                + "      enabled: __ENABLED__\n"
+                + "      origin_alias: ebi\n"
+                + "      ontologies: [uberon]\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: root.ttl\n"
+                + "  metadata:\n"
+                + "    path: ro-crate-metadata.json\n"
+                + "    format: ro-crate-1.1\n"
+                + "  canonicalization:\n"
+                + "    algorithm: RDFC-1.0\n"
+                + "    hash: SHA-256\n"
+                + "    scope: root-ontology\n"
+                + "    timeout_ms: 120000\n"
+                + "reasoning:\n"
+                + "  reasoner: Structural Reasoner\n"
+                + "  owl_profile: DL\n"
+                + "  timeout_ms: 10000\n"
+                + "validation:\n"
+                + "  required_stages: [governance]\n"
+                + "  fail_on: warning\n");
+        Files.writeString(policy, baseYaml.replace("__ENABLED__", "true"));
+
+        // Without ledger receipt, external UBERON term triggers iri_policy warning and fails gate (fail_on=warn).
+        HeadlessProjectQcService.Result unverified = HeadlessProjectQcService.run(
+                new FilesystemProjectWorkspace(policy), new StructuralReasonerFactory(),
+                25, LocalDate.of(2026, 7, 19));
+        assertEquals(GateStatus.FAIL, unverified.report().gate());
+        assertEquals(QcStageVerdict.WARNING, stage(unverified, "governance").verdict());
+
+        // Record evidence-backed reuse receipt from enabled ols/uberon provider.
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy loaded =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                        policy, null, null, null, true);
+        io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger.recordAcceptance(loaded,
+                new io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger.Entry(
+                        reusedIri, "ols", "uberon",
+                        "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        loaded.digest(), null, "2026-12-08T00:00:00Z"));
+
+        HeadlessProjectQcService.Result verified = HeadlessProjectQcService.run(
+                new FilesystemProjectWorkspace(policy), new StructuralReasonerFactory(),
+                25, LocalDate.of(2026, 7, 19));
+        assertEquals(GateStatus.PASS, verified.report().gate(), verified.output()::toString);
+        assertEquals(QcStageVerdict.PASS, stage(verified, "governance").verdict());
+        List<Map<String, Object>> govChecks = (List<Map<String, Object>>)
+                stage(verified, "governance").details().get("checks");
+        Map<String, Object> iriCheck = govChecks.stream()
+                .filter(c -> "iri_policy".equals(c.get("id"))).findFirst().orElseThrow();
+        assertEquals(0, ((Number) iriCheck.get("count")).intValue());
+        assertEquals(1, iriCheck.get("evidenced_reused_terms"));
+
+        // Disabling the provider in project.yaml must fail closed with external_reuse_ledger error.
+        Files.writeString(policy, baseYaml.replace("__ENABLED__", "false"));
+        HeadlessProjectQcService.Result disabled = HeadlessProjectQcService.run(
+                new FilesystemProjectWorkspace(policy), new StructuralReasonerFactory(),
+                25, LocalDate.of(2026, 7, 19));
+        assertEquals(GateStatus.FAIL, disabled.report().gate());
+        assertEquals(QcStageVerdict.FAIL, stage(disabled, "governance").verdict());
+        List<Map<String, Object>> disabledChecks = (List<Map<String, Object>>)
+                stage(disabled, "governance").details().get("checks");
+        assertTrue(disabledChecks.stream().anyMatch(c -> "external_reuse_ledger".equals(c.get("id"))));
+    }
+
     private static QcStageExecution stage(HeadlessProjectQcService.Result result, String name) {
         return result.report().stages().stream()
                 .map(ProjectQcStageReport::execution)

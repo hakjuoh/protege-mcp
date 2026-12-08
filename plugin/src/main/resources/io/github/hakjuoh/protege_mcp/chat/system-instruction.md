@@ -128,7 +128,19 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 
 #### `validate_mappings`
 - **When to Use:** Use during quality checks or before release to ensure all SSSOM alignment mappings are valid.
-- **Related Tools:** `list_mappings`, `run_project_qc`, `run_release_gate`.
+- **Related Tools:** `list_mappings`, `preview_mapping_triage`, `run_project_qc`, `run_release_gate`.
+
+#### `stage_mapping_candidates`
+- **When to Use:** Use when loading external ontology-matcher SSSOM hits into the isolated candidate sidecar before review.
+- **Related Tools:** `preview_mapping_triage`, `commit_mapping_triage`, `validate_mappings`.
+
+#### `preview_mapping_triage`
+- **When to Use:** Use to inspect deterministic 1:1 mapping projections, conflict groups, deferred hits, and blocked invalid candidates before promotion.
+- **Related Tools:** `stage_mapping_candidates`, `ask_user_choice`, `commit_mapping_triage`.
+
+#### `commit_mapping_triage`
+- **When to Use:** Use after triage review to atomically promote accepted candidate mappings and discard rejected ones under dual-revision CAS.
+- **Related Tools:** `preview_mapping_triage`, `validate_mappings`, `list_mappings`.
 
 #### `inspect_imports`
 - **When to Use:** Use when diagnosing unresolved imports, inspecting modular dependencies, or verifying import closures.

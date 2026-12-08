@@ -416,11 +416,29 @@ public final class OttrTemplateParser {
                                             defLine, 1, null, name, null));
                                 } else {
                                     List<String> paramVars = new ArrayList<>(rawParams.size());
+                                    java.util.Set<String> seenParams = new java.util.LinkedHashSet<>();
+                                    boolean paramError = false;
                                     for (String rp : rawParams) {
-                                        paramVars.add(extractParamVar(rp));
+                                        String pv = extractParamVar(rp);
+                                        if (pv.isEmpty()) {
+                                            diagnostics.add(TemplateDiagnostic.error("malformed_ottr_definition",
+                                                    "Template '" + name + "' parameter '" + rp
+                                                            + "' must name a variable starting with '?'.",
+                                                    defLine, 1, null, name, rp));
+                                            paramError = true;
+                                        } else if (!seenParams.add(pv)) {
+                                            diagnostics.add(TemplateDiagnostic.error("duplicate_ottr_parameter",
+                                                    "Template '" + name + "' declares duplicate parameter '" + pv + "'.",
+                                                    defLine, 1, null, name, pv));
+                                            paramError = true;
+                                        }
+                                        paramVars.add(pv);
                                     }
                                     List<ParsedStatement> bodyStmts = extractBodyStatements(
                                             body, MAX_BODY_STATEMENTS, diagnostics, name, defLine);
+                                    if (!paramError) {
+                                        warnUnusedOttrParameters(name, paramVars, bodyStmts, defLine, diagnostics);
+                                    }
                                     definitions.put(name, new TemplateDefinition(name, paramVars, body, bodyStmts));
                                 }
                             }
@@ -469,6 +487,24 @@ public final class OttrTemplateParser {
                 if (i == nameStart) {
                     i++;
                 }
+            }
+        }
+    }
+
+    private static void warnUnusedOttrParameters(String templateName, List<String> paramVars,
+            List<ParsedStatement> bodyStmts, int defLine, List<TemplateDiagnostic> diagnostics) {
+        java.util.Set<String> usedVars = new java.util.LinkedHashSet<>();
+        for (ParsedStatement stmt : bodyStmts) {
+            Matcher m = PARAM_VAR_PATTERN.matcher(stmt.rawArgs());
+            while (m.find()) {
+                usedVars.add(m.group(1));
+            }
+        }
+        for (String param : paramVars) {
+            if (!param.isEmpty() && !usedVars.contains(param)) {
+                diagnostics.add(TemplateDiagnostic.warning("unused_ottr_parameter",
+                        "OTTR template '" + templateName + "' declares unused parameter '" + param + "'.",
+                        defLine, 1, param, templateName, param));
             }
         }
     }
@@ -771,10 +807,21 @@ public final class OttrTemplateParser {
         String[] paramValues = nonComment.get(1).values();
 
         String templateName = headerValues.length > 0 ? headerValues[0].trim() : "";
+        if (templateName.isEmpty()) {
+            diagnostics.add(TemplateDiagnostic.error("missing_tabular_ottr_template",
+                    "Tabular OTTR Row 1 cell 1 must identify the target template IRI or CURIE.",
+                    nonComment.get(0).lineNumber(), 1, null, null, null));
+        }
         List<TemplateColumn> columns = new ArrayList<>();
+        java.util.Set<String> seenTabParams = new java.util.LinkedHashSet<>();
 
         for (int i = 0; i < paramValues.length; i++) {
             String paramName = paramValues[i].trim();
+            if (!paramName.isEmpty() && !seenTabParams.add(paramName)) {
+                diagnostics.add(TemplateDiagnostic.error("duplicate_ottr_parameter",
+                        "Tabular OTTR declares duplicate parameter '" + paramName + "'.",
+                        nonComment.get(1).lineNumber(), i + 1, paramName, templateName, paramName));
+            }
             TemplateDirective directive;
             if (i == 0 && (paramName.equalsIgnoreCase("?iri") || paramName.equalsIgnoreCase("?id") || paramName.equalsIgnoreCase("?subject"))) {
                 directive = TemplateDirective.id("ID", "%");

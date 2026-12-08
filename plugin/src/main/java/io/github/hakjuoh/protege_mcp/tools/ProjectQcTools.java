@@ -311,11 +311,23 @@ final class ProjectQcTools {
                         string(canonicalization, "hash"), string(canonicalization, "scope"),
                         integer(canonicalization.get("timeout_ms"), 120_000));
 
+        var reuseVerification = io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger
+                .verify(policy);
+        List<Map<String, Object>> projectChecks = new ArrayList<>(
+                ModulePolicyGovernance.moduleChecks(policy, limit));
+        Map<String, Object> reuseFailure = io.github.hakjuoh.protege_mcp.external
+                .ExternalReuseLedger.ledgerFailureRow(reuseVerification, limit, true);
+        if (reuseFailure != null) {
+            projectChecks.add(reuseFailure);
+        }
+
         return new QcRunConfig(stages, required, failOn, profile, limit, timeout,
                 invariants, cqs, null, null, shacl, iriPattern, namespaces,
                 requiredAnnotations, true, governanceRules(root), disabled, severity, true, configuredReasoner,
                 string(root, "root_ontology"), interopConfig,
-                ModulePolicyGovernance.moduleChecks(policy, limit));
+                Collections.unmodifiableList(projectChecks),
+                stringMap(object(root, "prefixes")),
+                reuseVerification.verifiedIris());
     }
 
     /** Keep release/QC evidence reproducible across checkout locations. */

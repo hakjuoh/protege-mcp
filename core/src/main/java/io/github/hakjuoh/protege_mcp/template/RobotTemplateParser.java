@@ -37,6 +37,8 @@ public final class RobotTemplateParser {
     private static final int MAX_CELL_CHARS = 65_536;
     private static final int MAX_SPLIT_VALUES = 1_001;
     private static final Pattern SPLIT_PATTERN = Pattern.compile("SPLIT\\s*=\\s*(\"[^\"]*\"|\\S+)", Pattern.CASE_INSENSITIVE);
+    private static final java.util.Set<String> UNSUPPORTED_ROBOT_DIRECTIVES = java.util.Set.of(
+            "AP", "DOMAIN", "RANGE", "CHARACTERISTIC", "PROPERTY_TYPE", "IP", "SI", "DI");
 
     public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
         return parse(rawBytes, sourcePath, TemplateProfile.ROBOT_1_9);
@@ -167,6 +169,8 @@ public final class RobotTemplateParser {
         int columnCount = Math.max(headerColumnCount, dataColumnCount);
         List<TemplateColumn> columns = new ArrayList<>();
         boolean foundId = false;
+        boolean foundType = false;
+        boolean foundClassType = false;
         Map<String, Integer> headerPositions = new LinkedHashMap<>();
 
         for (int i = 0; i < columnCount; i++) {
@@ -208,6 +212,20 @@ public final class RobotTemplateParser {
                             directiveRow.lineNumber(), i + 1, header, rawDirective, null));
                 }
                 foundId = true;
+            } else if (directive.type() == DirectiveType.ENTITY_TYPE) {
+                if (foundType) {
+                    diagnostics.add(TemplateDiagnostic.error("duplicate_directive_column",
+                            "ROBOT template contains multiple 'TYPE' column directives.",
+                            directiveRow.lineNumber(), i + 1, header, rawDirective, null));
+                }
+                foundType = true;
+            } else if (directive.type() == DirectiveType.CLASS_TYPE) {
+                if (foundClassType) {
+                    diagnostics.add(TemplateDiagnostic.error("duplicate_directive_column",
+                            "ROBOT template contains multiple 'CLASS_TYPE' column directives.",
+                            directiveRow.lineNumber(), i + 1, header, rawDirective, null));
+                }
+                foundClassType = true;
             }
             columns.add(new TemplateColumn(i, header, rawDirective, directive));
         }
@@ -579,6 +597,16 @@ public final class RobotTemplateParser {
             }
             if (expr.isEmpty()) expr = "%";
             return TemplateDirective.typeAssertion(raw, expr, splitDelimiter);
+        }
+
+        int ws = indexOfWhitespace(upper);
+        String keyword = ws > 0 ? upper.substring(0, ws) : upper;
+        if (UNSUPPORTED_ROBOT_DIRECTIVES.contains(keyword)) {
+            diagnostics.add(TemplateDiagnostic.error("unsupported_directive",
+                    "ROBOT directive '" + keyword + "' requires external ROBOT compilation or "
+                            + "explicit OWL property/characteristic axioms via apply_changes.",
+                    rowNum, colNum, header, raw, null));
+            return TemplateDirective.ignore(raw);
         }
 
         diagnostics.add(TemplateDiagnostic.error("unknown_directive",

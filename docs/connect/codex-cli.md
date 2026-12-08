@@ -12,8 +12,11 @@ nav_order: 2
 ## OAuth (recommended)
 
 ```bash
-codex mcp add protege-mcp --url http://127.0.0.1:8123/mcp
+# Task-focused authoring preset (recommended for lower tool-schema overhead)
+codex mcp add protege-mcp --url "http://127.0.0.1:8123/mcp?tool_profile=authoring"
 codex mcp login protege-mcp
+
+# Use ?tool_profile=qc-only or ?tool_profile=read-only (or omit for full) without restarting Protégé.
 ```
 
 `codex mcp login` opens the browser consent flow — approve it and you're connected.

@@ -57,6 +57,7 @@ import io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndexes;
 import io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore;
 import io.github.hakjuoh.protege_mcp.sssom.SssomPolicies;
 import io.github.hakjuoh.protege_mcp.sssom.SssomStoreException;
+import io.github.hakjuoh.protege_mcp.sssom.SssomAlignmentTriageService;
 import io.github.hakjuoh.protege_mcp.sssom.SssomToolService;
 import io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy;
 import io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityReport;
@@ -67,7 +68,8 @@ public final class HeadlessToolService {
 
     private static final ObjectMapper JSON = ContractJson.mapper();
     private static final Set<String> CONFIRMED_MAPPING_MUTATIONS = Set.of(
-            "add_mapping", "remove_mapping", "import_sssom", "export_sssom");
+            "add_mapping", "remove_mapping", "import_sssom", "export_sssom",
+            "stage_mapping_candidates", "commit_mapping_triage");
     private static final Map<String, ToolSchemaValidator.Compiled> INPUT_CONTRACTS =
             HeadlessToolCatalog.definitions().stream().collect(
                     java.util.stream.Collectors.toUnmodifiableMap(
@@ -177,7 +179,8 @@ public final class HeadlessToolService {
                 case "materialize_inferences" -> materializations.preview(args);
                 case "commit_materialization" -> materializations.commit(args);
                 case "list_mappings", "add_mapping", "remove_mapping", "import_sssom",
-                        "export_sssom", "validate_mappings" -> mapping(tool, args);
+                        "export_sssom", "validate_mappings", "stage_mapping_candidates",
+                        "preview_mapping_triage", "commit_mapping_triage" -> mapping(tool, args);
                 case "inspect_ontology_template" -> inspectTemplate(args);
                 case "compile_ontology_template" -> compileTemplate(args);
                 case "run_project_qc" -> runProjectQc(args);
@@ -191,7 +194,7 @@ public final class HeadlessToolService {
                         "get_axioms_for_entity", "sparql_schema", "sparql_validate",
                         "sparql_query", "load_ontology", "run_reasoner",
                         "get_unsatisfiable_classes", "get_explanations",
-                        "validate_ontology", "preview_change_set" -> executeParity(tool, args);
+                        "validate_ontology", "semantic_diff", "preview_change_set" -> executeParity(tool, args);
                 default -> throw new IllegalArgumentException("Unknown headless tool: " + tool);
             };
             result = canonicalResult(tool, rawResult, mutation);
@@ -354,6 +357,7 @@ public final class HeadlessToolService {
                 case "get_unsatisfiable_classes" -> sessionWorkspace.getUnsatisfiableClasses();
                 case "get_explanations" -> sessionWorkspace.getExplanations(args);
                 case "validate_ontology" -> sessionWorkspace.validateOntology(args);
+                case "semantic_diff" -> sessionWorkspace.semanticDiff(args);
                 case "preview_change_set" -> sessionWorkspace.previewChangeSet(args);
                 default -> throw new IllegalArgumentException("Unknown parity tool: " + tool);
             };
@@ -433,11 +437,13 @@ public final class HeadlessToolService {
             }
             Path root = policy.projectRoot().toRealPath();
             Path target = mappingStorePath(policy, args, root);
+            Path candidateTarget = candidateStorePath(policy, args, root, target);
             SssomMappingStore store = new SssomMappingStore(root, target);
+            SssomMappingStore candidateStore = new SssomMappingStore(root, candidateTarget);
             SssomValidationPolicy validation = SssomPolicies.from(policy);
             SssomEntityIndex entities = SssomEntityIndexes.fromOntologies(snapshot.closure());
             SssomMappingStore.MutationGuard guard = mutationGuard(
-                    mappingWorkspace, snapshot, policy, target);
+                    mappingWorkspace, snapshot, policy, target, candidateTarget);
             return switch (tool) {
                 case "list_mappings" -> SssomToolService.list(store, validation, entities,
                         mappingLimit(args), string(args, "cursor"));
@@ -459,6 +465,26 @@ public final class HeadlessToolService {
                         confinedDestination(requiredString(args, "destination"), root),
                         bool(args, "overwrite", false), string(args, "expected_target_digest"),
                         bool(args, "spreadsheet_safe", false), validation, entities, guard);
+                case "stage_mapping_candidates" -> {
+                    String rawSource = string(args, "source");
+                    Path sourcePath = rawSource == null ? null : confinedExistingFile(rawSource, root);
+                    yield SssomAlignmentTriageService.stage(candidateStore,
+                            requiredString(args, "expected_candidate_revision"), sourcePath,
+                            recordList(args.get("records")), initialMetadata(args),
+                            stringMap(args.get("prefix_map"), "prefix_map"),
+                            importMode(requiredString(args, "mode")), validation, entities, guard);
+                }
+                case "preview_mapping_triage" -> SssomAlignmentTriageService.preview(store,
+                        candidateStore, validation, entities,
+                        intArg(args, "limit", SssomAlignmentTriageService.DEFAULT_PREVIEW_LIMIT),
+                        intArg(args, "max_conflicts", SssomAlignmentTriageService.DEFAULT_MAX_CONFLICTS));
+                case "commit_mapping_triage" -> SssomAlignmentTriageService.commit(store,
+                        candidateStore, requiredString(args, "expected_mapping_revision"),
+                        requiredString(args, "expected_candidate_revision"),
+                        stringList(args.get("accept_mapping_ids"), "accept_mapping_ids"),
+                        stringList(args.get("reject_mapping_ids"), "reject_mapping_ids"),
+                        initialMetadata(args), stringMap(args.get("prefix_map"), "prefix_map"),
+                        validation, entities, guard);
                 default -> throw new IllegalArgumentException("Unknown mapping tool " + tool);
             };
         } catch (HeadlessExecutionException typed) {
@@ -488,7 +514,7 @@ public final class HeadlessToolService {
     }
 
     private SssomMappingStore.MutationGuard mutationGuard(FilesystemProjectWorkspace workspace,
-            WorkspaceSnapshot snapshot, ProjectPolicy captured, Path target) {
+            WorkspaceSnapshot snapshot, ProjectPolicy captured, Path target, Path candidateTarget) {
         return () -> {
             if (!workspace.isCurrent(snapshot)) {
                 throw new IOException("ontology project sources changed during the mapping transaction");
@@ -499,7 +525,10 @@ public final class HeadlessToolService {
                     || current.projectRoot() == null
                     || !captured.projectRoot().toRealPath().equals(current.projectRoot().toRealPath());
             if (!changed && current.version() >= 2) {
-                changed = !target.equals(mappingStorePath(current, Map.of(), current.projectRoot()));
+                Path nextTarget = mappingStorePath(current, Map.of(), current.projectRoot());
+                changed = !target.equals(nextTarget)
+                        || !candidateTarget.equals(candidateStorePath(
+                                current, Map.of(), current.projectRoot(), nextTarget));
             }
             if (changed) {
                 throw new IOException("mapping policy identity changed during the transaction");
@@ -525,6 +554,22 @@ public final class HeadlessToolService {
             throw new IllegalArgumentException("policy v1 mapping operations require explicit path");
         }
         return confinedDestination(explicit, root);
+    }
+
+    private static Path candidateStorePath(ProjectPolicy policy, Map<String, Object> args,
+            Path root, Path canonicalTarget) throws IOException {
+        String explicit = string(args, "candidates_path");
+        String defaultRel = SssomAlignmentTriageService.configuredCandidateRelativePath(
+                policy, root.toRealPath().relativize(canonicalTarget));
+        Path derived = confinedDestination(defaultRel, root);
+        if (policy.version() >= 2) {
+            if (explicit != null && !derived.equals(confinedDestination(explicit, root))) {
+                throw new IllegalArgumentException(
+                        "policy v2 candidate mapping path cannot be overridden");
+            }
+            return derived;
+        }
+        return explicit != null ? confinedDestination(explicit, root) : derived;
     }
 
     private static Path confinedExistingFile(String configured, Path root) throws IOException {
@@ -561,12 +606,43 @@ public final class HeadlessToolService {
     }
 
     private static int mappingLimit(Map<String, Object> args) {
-        Object value = args.get("limit");
-        if (value == null) return SssomToolService.DEFAULT_PAGE_SIZE;
+        return intArg(args, "limit", SssomToolService.DEFAULT_PAGE_SIZE);
+    }
+
+    private static int intArg(Map<String, Object> args, String key, int defaultValue) {
+        Object value = args.get(key);
+        if (value == null) return defaultValue;
         if (!(value instanceof Number number) || number.doubleValue() != number.intValue()) {
-            throw new IllegalArgumentException("limit must be an integer");
+            throw new IllegalArgumentException(key + " must be an integer");
         }
         return number.intValue();
+    }
+
+    private static List<Map<String, String>> recordList(Object raw) {
+        if (raw == null) return null;
+        if (!(raw instanceof List<?> items) || items.isEmpty() || items.size() > 5_000) {
+            throw new IllegalArgumentException("records must be a non-empty array of at most 5000 rows");
+        }
+        List<Map<String, String>> result = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            result.add(stringMap(items.get(i), "records[" + i + "]"));
+        }
+        return result;
+    }
+
+    private static List<String> stringList(Object raw, String field) {
+        if (raw == null) return List.of();
+        if (!(raw instanceof List<?> items) || items.size() > 5_000) {
+            throw new IllegalArgumentException(field + " must be an array of at most 5000 strings");
+        }
+        List<String> result = new ArrayList<>(items.size());
+        for (Object item : items) {
+            if (!(item instanceof String text) || text.isBlank() || text.length() > 65_536) {
+                throw new IllegalArgumentException(field + " entries must be bounded non-blank strings");
+            }
+            result.add(text);
+        }
+        return result;
     }
 
     private static Map<String, Object> initialMetadata(Map<String, Object> args) {
@@ -619,8 +695,8 @@ public final class HeadlessToolService {
                     .map(finding -> finding.toJson()).toList());
             details.put("findings_truncated", failure.findings().size() > 25);
         }
-        boolean retryable = Set.of("mapping_revision_conflict", "project_lock_unavailable",
-                "cursor_revision_conflict").contains(failure.code());
+        boolean retryable = Set.of("mapping_revision_conflict", "candidate_revision_conflict",
+                "project_lock_unavailable", "cursor_revision_conflict").contains(failure.code());
         return new HeadlessExecutionException(failure.code(), failure.getMessage(),
                 details, retryable, failure);
     }

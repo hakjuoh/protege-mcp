@@ -6,11 +6,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Strict input/output JSON Schemas shared by the six 0.8 SSSOM tools. */
+import io.github.hakjuoh.protege_mcp.sssom.SssomAlignmentTriageService;
+
+/** Strict input/output JSON Schemas shared by all SSSOM mapping and triage tools. */
 public final class SssomToolSchemas {
 
     public static final Set<String> NAMES = Set.of("list_mappings", "add_mapping",
-            "remove_mapping", "import_sssom", "export_sssom", "validate_mappings");
+            "remove_mapping", "import_sssom", "export_sssom", "validate_mappings",
+            "stage_mapping_candidates", "preview_mapping_triage", "commit_mapping_triage");
 
     private SssomToolSchemas() {
     }
@@ -58,6 +61,41 @@ public final class SssomToolSchemas {
                 properties.put("confirm", Map.of("type", "boolean", "const", true));
                 required.addAll(List.of("expected_mapping_revision", "destination", "confirm"));
             }
+            case "stage_mapping_candidates" -> {
+                properties.put("candidates_path", path(
+                        "Explicit candidate store path for policy v1/no-policy projects."));
+                properties.put("expected_candidate_revision", digest());
+                properties.put("source", path("Project-confined external-matcher SSSOM 1.0 TSV source."));
+                properties.put("records", Map.of("type", "array", "items", stringMap(128),
+                        "minItems", 1, "maxItems", 5_000));
+                properties.put("mapping_set_id", string(1, 4096));
+                properties.put("license", string(1, 4096));
+                properties.put("prefix_map", stringMap(128));
+                properties.put("mode", Map.of("type", "string",
+                        "enum", List.of("replace", "merge")));
+                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                required.addAll(List.of("expected_candidate_revision", "mode", "confirm"));
+            }
+            case "preview_mapping_triage" -> {
+                properties.put("candidates_path", path(
+                        "Explicit candidate store path for policy v1/no-policy projects."));
+                properties.put("limit", integer(1, SssomAlignmentTriageService.MAX_PREVIEW_LIMIT));
+                properties.put("max_conflicts", integer(1, SssomAlignmentTriageService.MAX_CONFLICTS));
+            }
+            case "commit_mapping_triage" -> {
+                properties.put("candidates_path", path(
+                        "Explicit candidate store path for policy v1/no-policy projects."));
+                properties.put("expected_mapping_revision", digest());
+                properties.put("expected_candidate_revision", digest());
+                properties.put("accept_mapping_ids", array(string(1, 65_536), 5_000));
+                properties.put("reject_mapping_ids", array(string(1, 65_536), 5_000));
+                properties.put("mapping_set_id", string(1, 4096));
+                properties.put("license", string(1, 4096));
+                properties.put("prefix_map", stringMap(128));
+                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                required.addAll(List.of("expected_mapping_revision",
+                        "expected_candidate_revision", "confirm"));
+            }
             default -> throw new IllegalArgumentException("unknown mapping tool " + name);
         }
         return object(properties, required);
@@ -92,6 +130,74 @@ public final class SssomToolSchemas {
             properties.put("lossless", Map.of("type", "boolean"));
             required.addAll(List.of("committed", "path", "mapping_revision", "sha256", "bytes",
                     "spreadsheet_safe", "lossless"));
+            return object(properties, required);
+        }
+        if ("stage_mapping_candidates".equals(name)) {
+            properties.put("committed", Map.of("type", "boolean"));
+            properties.put("path", path("Staged candidate store."));
+            properties.put("previous_candidate_revision", digest());
+            properties.put("candidate_revision", digest());
+            properties.put("record_count", integer(0, 100_000));
+            properties.put("bytes", integer(0, 67_108_864));
+            properties.put("backup_path", path("Verified previous candidate backup."));
+            properties.put("mode", Map.of("type", "string", "enum", List.of("replace", "merge")));
+            properties.put("source_records", integer(0, 100_000));
+            validationProperties(properties, required);
+            required.addAll(0, List.of("committed", "path", "previous_candidate_revision",
+                    "candidate_revision", "record_count", "bytes", "mode", "source_records"));
+            return object(properties, required);
+        }
+        if ("preview_mapping_triage".equals(name)) {
+            properties.put("mapping_path", path("Canonical store."));
+            properties.put("candidates_path", path("Staged candidate store."));
+            properties.put("mapping_exists", Map.of("type", "boolean"));
+            properties.put("candidates_exists", Map.of("type", "boolean"));
+            properties.put("mapping_revision", digest());
+            properties.put("candidate_revision", digest());
+            properties.put("canonical_valid", Map.of("type", "boolean"));
+            properties.put("candidate_valid", Map.of("type", "boolean"));
+            properties.put("total_candidates", integer(0, 100_000));
+            properties.put("recommended_accept_count", integer(0, 100_000));
+            properties.put("conflict_group_count", integer(0, 100_000));
+            properties.put("deferred_count", integer(0, 100_000));
+            properties.put("blocked_invalid_count", integer(0, 100_000));
+            properties.put("recommended_accept", array(triageSummarySchema(false),
+                    SssomAlignmentTriageService.MAX_PREVIEW_LIMIT));
+            properties.put("conflict_groups", array(conflictGroupSchema(),
+                    SssomAlignmentTriageService.MAX_CONFLICTS));
+            properties.put("deferred", array(deferredEntrySchema(),
+                    SssomAlignmentTriageService.MAX_PREVIEW_LIMIT));
+            properties.put("blocked_invalid", array(blockedEntrySchema(),
+                    SssomAlignmentTriageService.MAX_PREVIEW_LIMIT));
+            properties.put("truncated", Map.of("type", "boolean"));
+            required.addAll(List.of("mapping_path", "candidates_path", "mapping_exists",
+                    "candidates_exists", "mapping_revision", "candidate_revision",
+                    "canonical_valid", "candidate_valid", "total_candidates",
+                    "recommended_accept_count", "conflict_group_count", "deferred_count",
+                    "blocked_invalid_count", "recommended_accept", "conflict_groups",
+                    "deferred", "blocked_invalid", "truncated"));
+            return object(properties, required);
+        }
+        if ("commit_mapping_triage".equals(name)) {
+            properties.put("committed", Map.of("type", "boolean"));
+            properties.put("mapping_path", path("Canonical store."));
+            properties.put("candidates_path", path("Staged candidate store."));
+            properties.put("previous_mapping_revision", digest());
+            properties.put("mapping_revision", digest());
+            properties.put("previous_candidate_revision", digest());
+            properties.put("candidate_revision", digest());
+            properties.put("promoted_count", integer(0, 100_000));
+            properties.put("rejected_count", integer(0, 100_000));
+            properties.put("remaining_candidate_count", integer(0, 100_000));
+            properties.put("canonical_record_count", integer(0, 100_000));
+            properties.put("mapping_backup_path", path("Verified previous canonical backup."));
+            properties.put("candidate_backup_path", path("Verified previous candidate backup."));
+            validationProperties(properties, required);
+            required.addAll(0, List.of("committed", "mapping_path", "candidates_path",
+                    "previous_mapping_revision", "mapping_revision",
+                    "previous_candidate_revision", "candidate_revision",
+                    "promoted_count", "rejected_count", "remaining_candidate_count",
+                    "canonical_record_count"));
             return object(properties, required);
         }
         mutationProperties(properties, required);
@@ -144,6 +250,77 @@ public final class SssomToolSchemas {
         properties.put("cells", stringMap(128));
         return object(properties, List.of("mapping_id", "subject_id", "predicate_id",
                 "object_id", "cells"));
+    }
+
+    private static Map<String, Object> triageSummarySchema(boolean includeDecision) {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("mapping_id", string(1, 65_536));
+        properties.put("subject_id", string(0, 65_536));
+        properties.put("predicate_id", string(0, 65_536));
+        properties.put("object_id", string(0, 65_536));
+        properties.put("confidence", string(1, 128));
+        properties.put("specificity_rank", integer(0, 10));
+        properties.put("deprecation_score", integer(0, 2));
+        List<String> required = new ArrayList<>(List.of("mapping_id", "subject_id",
+                "predicate_id", "object_id", "specificity_rank", "deprecation_score"));
+        if (includeDecision) {
+            properties.put("recommended", Map.of("type", "boolean"));
+            properties.put("status", Map.of("type", "string",
+                    "enum", List.of("recommended", "deferred")));
+            properties.put("reason", string(1, 128));
+            required.addAll(List.of("recommended", "status", "reason"));
+        }
+        return object(properties, required);
+    }
+
+    private static Map<String, Object> conflictGroupSchema() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("group_id", string(1, 128));
+        properties.put("subject_ids", array(string(0, 65_536), 5_000));
+        properties.put("object_ids", array(string(0, 65_536), 5_000));
+        properties.put("winner_mapping_id", string(1, 65_536));
+        properties.put("candidates", array(triageSummarySchema(true), 5_000));
+        properties.put("ask_user_choice_prompt", askUserChoicePromptSchema());
+        return object(properties, List.of("group_id", "subject_ids", "object_ids",
+                "candidates", "ask_user_choice_prompt"));
+    }
+
+    private static Map<String, Object> askUserChoicePromptSchema() {
+        Map<String, Object> optionProps = new LinkedHashMap<>();
+        optionProps.put("id", string(1, 65_536));
+        optionProps.put("label", string(1, 512));
+        optionProps.put("description", string(1, 1024));
+        Map<String, Object> optionSchema = object(optionProps, List.of("id", "label"));
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("question", string(1, 1024));
+        properties.put("options", Map.of("type", "array", "items", optionSchema,
+                "minItems", 2, "maxItems", 10));
+        properties.put("default_option", string(1, 65_536));
+        return object(properties, List.of("question", "options", "default_option"));
+    }
+
+    private static Map<String, Object> deferredEntrySchema() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("mapping_id", string(1, 65_536));
+        properties.put("subject_id", string(0, 65_536));
+        properties.put("predicate_id", string(0, 65_536));
+        properties.put("object_id", string(0, 65_536));
+        properties.put("reason", string(1, 128));
+        properties.put("superseded_by", string(1, 65_536));
+        return object(properties, List.of("mapping_id", "subject_id", "predicate_id",
+                "object_id", "reason"));
+    }
+
+    private static Map<String, Object> blockedEntrySchema() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("mapping_id", string(1, 65_536));
+        properties.put("subject_id", string(0, 65_536));
+        properties.put("predicate_id", string(0, 65_536));
+        properties.put("object_id", string(0, 65_536));
+        properties.put("reasons", array(string(1, 128), 64));
+        properties.put("findings", array(findingSchema(), 2_000));
+        return object(properties, List.of("mapping_id", "subject_id", "predicate_id",
+                "object_id", "reasons", "findings"));
     }
 
     private static Map<String, Object> findingSchema() {

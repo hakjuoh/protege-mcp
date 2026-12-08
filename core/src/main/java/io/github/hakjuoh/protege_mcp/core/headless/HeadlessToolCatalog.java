@@ -124,6 +124,12 @@ public final class HeadlessToolCatalog {
                 "Atomically export the canonical mapping store with no-clobber and target-digest checks."));
         definitions.add(mappingDefinition("validate_mappings",
                 "Validate the canonical mapping store and page through deterministic findings."));
+        definitions.add(mappingDefinition("stage_mapping_candidates",
+                "Stage external-matcher SSSOM candidates in an isolated project-confined sidecar without mutating canonical mappings."));
+        definitions.add(mappingDefinition("preview_mapping_triage",
+                "Compute a read-only deterministic 1:1 triage projection and bounded conflict prompts across canonical and staged mappings."));
+        definitions.add(mappingDefinition("commit_mapping_triage",
+                "Atomically promote accepted staged candidates and discard rejected candidates under dual-revision CAS and project locking."));
         definitions.add(templateDefinition("inspect_ontology_template"));
         definitions.add(templateDefinition("compile_ontology_template"));
         definitions.add(definition("run_project_qc",

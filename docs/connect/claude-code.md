@@ -13,7 +13,12 @@ you can connect with nothing to copy.
 ## OAuth (recommended)
 
 ```bash
-claude mcp add --transport http protege-mcp http://127.0.0.1:8123/mcp
+# Task-focused authoring preset (recommended for ontology editing, lower schema token overhead)
+claude mcp add --transport http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+
+# Or QC-only / full presets without restarting Protégé:
+# claude mcp add --transport http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=qc-only"
+# claude mcp add --transport http protege-mcp http://127.0.0.1:8123/mcp
 ```
 
 The first time a tool from `protege-mcp` is used, Claude Code opens a browser consent page — click

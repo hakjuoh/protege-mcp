@@ -1,6 +1,6 @@
 # Protégé MCP — Current Design
 
-> Architecture snapshot for release 0.8.3. User-facing installation and operation are documented at
+> Architecture snapshot for release 0.8.4. User-facing installation and operation are documented at
 > <https://hakjuoh.github.io/protege-mcp/>. Historical feature delivery is recorded in
 > [`CHANGELOG.md`](CHANGELOG.md); unimplemented work is tracked in [`PLAN.md`](PLAN.md).
 
@@ -12,7 +12,7 @@ in-Protégé Ontology Assistant and a headless CLI for reproducible project vali
 
 The design has three execution surfaces:
 
-- The **live plugin** serves 110 MCP tools and 13 prompts over authenticated Streamable HTTP. Reads and writes
+- The **live plugin** serves 113 MCP tools and 14 prompts over authenticated Streamable HTTP. Reads and writes
   operate on the active `OWLModelManager`; ontology changes are visible immediately and join Protégé's Undo
   stack, except for the explicit document-format prefix-map operations described in section 7.3.
 - The **Ontology Assistant** drives an installed `claude`, `codex`, `agy`, or `opencode` CLI back through the live plugin's MCP
@@ -30,11 +30,11 @@ The Java 17 Maven reactor has three modules:
 
 | Module | Artifact | Responsibility |
 | --- | --- | --- |
-| `core` | `protege-mcp-core-0.8.3.jar` | Protégé-free contracts, policy, authorization metadata, audit primitives, OWL/QC/diff/release services, and headless workspace abstractions |
-| `plugin` | `protege-mcp-0.8.3.jar` | OSGi bundle: Protégé lifecycle/UI adapters, live tools/prompts, HTTP/OAuth server, shared broker, and Ontology Assistant |
-| `cli` | `protege-mcp-cli-0.8.3-all.jar` | Executable shaded CLI with OWLAPI, HermiT, headless workspace, release commands, and bounded stdio MCP server |
+| `core` | `protege-mcp-core-0.8.4.jar` | Protégé-free contracts, policy, authorization metadata, audit primitives, OWL/QC/diff/release services, and headless workspace abstractions |
+| `plugin` | `protege-mcp-0.8.4.jar` | OSGi bundle: Protégé lifecycle/UI adapters, live tools/prompts, HTTP/OAuth server, shared broker, and Ontology Assistant |
+| `cli` | `protege-mcp-cli-0.8.4-all.jar` | Executable shaded CLI with OWLAPI, HermiT, headless workspace, release commands, and bounded stdio MCP server |
 
-The current bundle version **`0.8.3`** and MCP server identity `SERVER_VERSION=0.8.3` are checked by
+The current bundle version **`0.8.4`** and MCP server identity `SERVER_VERSION=0.8.4` are checked by
 `scripts/check-version-consistency.sh` together with the POMs, plugin descriptor, CLI, and documentation.
 
 The dependency direction is:
@@ -313,7 +313,7 @@ one identity as interchangeable with another.
 
 ## 9. Tool and prompt surface
 
-The plugin catalog contains **110 tools and 13 prompts**. The authoritative metadata is the validated resource:
+The plugin catalog contains **113 tools and 14 prompts**. The authoritative metadata is the validated resource:
 
 `plugin/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
 
@@ -377,16 +377,16 @@ The executable CLI supports:
 - Full project `validate` with JSON, Markdown, JUnit, or SARIF output.
 - Deterministic `imports lock` generation.
 - Verified `release` gate/preparation.
-- Asserted ontology or verified release-manifest `diff`.
-- Deterministic `template inspect` and `template compile` plan export.
+- Asserted or inferred (`--mode asserted|inferred|both`) ontology or verified release-manifest `diff`.
+- Deterministic `template inspect` and `template compile` plan export (with static ROBOT/OTTR and ABox ETL boundary diagnostics).
 - `serve --transport stdio --project FILE [--tool-profile full|authoring|qc-only|read-only]`.
 
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains thirty-six tools (twenty core project/release/template tools plus sixteen
-core-backed read, grounding, SPARQL, reasoner, validation, session load, and isolated change-set preview
-parity tools, filtered by `--tool-profile`):
+The stdio surface contains forty tools (twenty core project/release/template tools plus twenty
+core-backed read, grounding, SPARQL, reasoner, validation, `semantic_diff`, session load, isolated change-set
+preview, and SSSOM triage parity tools, dynamically narrowable per session within server/OAuth ceilings):
 
 - `get_headless_capabilities`
 - `validate_project_policy`
@@ -400,6 +400,9 @@ parity tools, filtered by `--tool-profile`):
 - `import_sssom`
 - `export_sssom`
 - `validate_mappings`
+- `stage_mapping_candidates`
+- `preview_mapping_triage`
+- `commit_mapping_triage`
 - `run_project_qc`
 - `verify_import_lock`
 - `write_import_lock`
@@ -423,6 +426,7 @@ parity tools, filtered by `--tool-profile`):
 - `get_unsatisfiable_classes`
 - `get_explanations`
 - `validate_ontology`
+- `semantic_diff`
 - `preview_change_set`
 
 It reports the live-only tools that are unavailable. The policy/project is fixed at startup; requests are
@@ -504,8 +508,8 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the thirty-six project, release, template, and core parity
-  tools above, not the live 110-tool Swing/editor/Undo surface or its ephemeral job ids.
+- The headless stdio server intentionally exposes only the forty project, release, template, triage, and core parity
+  tools above, not the live 113-tool Swing/editor/Undo surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 
 Future work on these boundaries belongs in [`PLAN.md`](PLAN.md); completed behavior should update this design

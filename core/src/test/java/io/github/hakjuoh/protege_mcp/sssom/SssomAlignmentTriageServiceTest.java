@@ -1,0 +1,422 @@
+package io.github.hakjuoh.protege_mcp.sssom;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
+
+import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
+import io.github.hakjuoh.protege_mcp.core.headless.HeadlessExecutionException;
+import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
+
+class SssomAlignmentTriageServiceTest {
+
+    private static final String NS = "https://example.org/";
+
+    @TempDir
+    Path temporary;
+
+    @Test
+    void stagingPreservesInvalidCandidatesAndPreviewIsPermutationInvariant() throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("perm")).toRealPath();
+        Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
+        Path candidatesPath = project.resolve(
+                SssomAlignmentTriageService.deriveSiblingPath(Path.of(".protege-mcp/mappings.sssom.tsv")));
+        assertEquals(project.resolve(".protege-mcp/mapping-candidates.sssom.tsv"), candidatesPath);
+
+        SssomMappingStore canonicalStore = new SssomMappingStore(project, canonicalPath);
+        SssomMappingStore candidateStore = new SssomMappingStore(project, candidatesPath);
+        SssomValidationPolicy policy = strictPolicy();
+        SssomEntityIndex entities = new SssomEntityIndex(
+                Set.of(NS + "A", NS + "B1", NS + "B2", NS + "C", NS + "D", NS + "E",
+                        NS + "Dep", NS + "Fresh", NS + "X", NS + "Y", NS + "W1", NS + "W2", NS + "Z"),
+                Set.of(NS + "Dep"));
+
+        List<Map<String, String>> rows = List.of(
+                // Group 1: confidence beats everything
+                row("ex:id-low", NS + "A", "owl:equivalentClass", NS + "B2", "0.70"),
+                row("ex:id-high", NS + "A", "skos:closeMatch", NS + "B1", "0.95"),
+                // Group 2 (tie confidence=0.80): specificity rank 4 (exactMatch) > 3 (closeMatch)
+                row("ex:id-close", NS + "C", "skos:closeMatch", NS + "E", "0.80"),
+                row("ex:id-exact", NS + "C", "skos:exactMatch", NS + "D", "0.80"),
+                // Group 3 (tie confidence & specificity): deprecation score 2 (no Dep) > 1 (Dep)
+                row("ex:id-dep", NS + "Dep", "skos:exactMatch", NS + "X", "0.85"),
+                row("ex:id-fresh", NS + "Fresh", "skos:exactMatch", NS + "X", "0.85"),
+                // Group 4 (tie conf, spec, dep=2, different objects lexicographically on same subject)
+                row("ex:id-lex-2", NS + "Y", "skos:exactMatch", NS + "W2", "0.60"),
+                row("ex:id-lex-1", NS + "Y", "skos:exactMatch", NS + "W1", "0.60"),
+                // Invalid: self-mapping & negated row preserved in staging without failing stage
+                row("ex:id-self", NS + "X", "skos:exactMatch", NS + "X", "0.99"),
+                negatedRow("ex:id-neg", NS + "C", "skos:exactMatch", NS + "Z", "0.99"));
+
+        // Stage original order -> preview
+        Files.createDirectories(candidatesPath.getParent());
+        String emptyCandRev = candidateStore.read(policy, entities).mappingRevision();
+        Map<String, Object> metadata = Map.of("mapping_set_id", NS + "set",
+                "license", "https://creativecommons.org/licenses/by/4.0/");
+        Map<String, Object> staged = SssomAlignmentTriageService.stage(candidateStore, emptyCandRev,
+                null, rows, metadata, Map.of("ex", NS),
+                SssomMappingStore.ImportMode.REPLACE, policy, entities,
+                SssomMappingStore.MutationGuard.none());
+        assertSchema("stage_mapping_candidates", staged);
+        assertEquals(true, staged.get("committed"));
+        assertFalse(Files.exists(canonicalPath));
+
+        Map<String, Object> preview1 = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 50, 20);
+        assertSchema("preview_mapping_triage", preview1);
+
+        // Shuffle rows and restage cleanly -> identical recommendation and conflict sets
+        List<Map<String, String>> shuffled = new ArrayList<>(rows);
+        Collections.reverse(shuffled);
+        String revAfterFirst = (String) staged.get("candidate_revision");
+        Map<String, Object> restaged = SssomAlignmentTriageService.stage(candidateStore,
+                revAfterFirst, null, shuffled, metadata, Map.of("ex", NS),
+                SssomMappingStore.ImportMode.REPLACE, policy, entities,
+                SssomMappingStore.MutationGuard.none());
+        assertSchema("stage_mapping_candidates", restaged);
+
+        Map<String, Object> preview2 = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 50, 20);
+        assertEquals(preview1.get("recommended_accept"), preview2.get("recommended_accept"));
+        assertEquals(preview1.get("conflict_groups"), preview2.get("conflict_groups"));
+        assertEquals(preview1.get("deferred"), preview2.get("deferred"));
+        assertEquals(preview1.get("blocked_invalid"), preview2.get("blocked_invalid"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> recommended = (List<Map<String, Object>>) preview1.get("recommended_accept");
+        List<String> recommendedIds = recommended.stream()
+                .map(item -> String.valueOf(item.get("mapping_id"))).toList();
+        assertEquals(List.of("ex:id-high", "ex:id-fresh", "ex:id-exact", "ex:id-lex-1"), recommendedIds);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) preview1.get("conflict_groups");
+        assertEquals(4, groups.size());
+        Map<String, Object> prompt = (Map<String, Object>) groups.get(0).get("ask_user_choice_prompt");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> options = (List<Map<String, Object>>) prompt.get("options");
+        assertTrue(options.size() >= 3 && options.size() <= 10);
+        assertEquals("ex:id-high", prompt.get("default_option"));
+        assertEquals("defer", options.get(options.size() - 1).get("id"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> blocked = (List<Map<String, Object>>) preview1.get("blocked_invalid");
+        Set<String> blockedIds = blocked.stream()
+                .map(item -> String.valueOf(item.get("mapping_id")))
+                .collect(java.util.stream.Collectors.toSet());
+        assertEquals(Set.of("ex:id-self", "ex:id-neg"), blockedIds);
+    }
+
+    @Test
+    void commitEnforcesDualCasAndAtomicallyPromotesAndCleanlyRetainsDeferred() throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("commit")).toRealPath();
+        Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
+        Path candidatesPath = project.resolve(".protege-mcp/mapping-candidates.sssom.tsv");
+        Files.createDirectories(canonicalPath.getParent());
+
+        SssomMappingStore canonicalStore = new SssomMappingStore(project, canonicalPath);
+        SssomMappingStore candidateStore = new SssomMappingStore(project, candidatesPath);
+        SssomValidationPolicy policy = strictPolicy();
+        SssomEntityIndex entities = new SssomEntityIndex(
+                Set.of(NS + "A", NS + "B", NS + "C", NS + "D", NS + "E"), Set.of());
+
+        String canonicalRev = canonicalStore.read(policy, entities).mappingRevision();
+        String candRev = candidateStore.read(policy, entities).mappingRevision();
+        Map<String, Object> metadata = Map.of("mapping_set_id", NS + "set",
+                "license", "https://creativecommons.org/licenses/by/4.0/");
+        Map<String, Object> staged = SssomAlignmentTriageService.stage(candidateStore, candRev,
+                null,
+                List.of(
+                        row("ex:c1", NS + "A", "skos:exactMatch", NS + "B", "0.95"),
+                        row("ex:c2", NS + "A", "skos:exactMatch", NS + "C", "0.80"),
+                        row("ex:c3", NS + "D", "skos:closeMatch", NS + "E", "0.90")),
+                metadata, Map.of("ex", NS),
+                SssomMappingStore.ImportMode.REPLACE, policy, entities,
+                SssomMappingStore.MutationGuard.none());
+        String stagedRev = (String) staged.get("candidate_revision");
+
+        // Stale mapping revision or candidate revision rejected cleanly without mutation
+        SssomStoreException staleCand = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.commit(canonicalStore, candidateStore,
+                        canonicalRev, candRev, List.of("ex:c1"), List.of(),
+                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("candidate_revision_conflict", staleCand.code());
+        assertTrue(staleCand.effectsPrevented());
+
+        SssomStoreException staleCanonical = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.commit(canonicalStore, candidateStore,
+                        "sha256:" + "0".repeat(64), stagedRev, List.of("ex:c1"), List.of(),
+                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("mapping_revision_conflict", staleCanonical.code());
+        assertTrue(staleCanonical.effectsPrevented());
+
+        // Attempting to promote two conflicting exactMatch rows fails validation BEFORE writes
+        SssomStoreException invalidPromote = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.commit(canonicalStore, candidateStore,
+                        canonicalRev, stagedRev, List.of("ex:c1", "ex:c2"), List.of(),
+                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("mapping_validation_failed", invalidPromote.code());
+        assertFalse(Files.exists(canonicalPath));
+
+        // Promote c1, reject c2, leave c3 staged
+        Map<String, Object> committed = SssomAlignmentTriageService.commit(canonicalStore,
+                candidateStore, canonicalRev, stagedRev,
+                List.of("ex:c1"), List.of("ex:c2"), Map.of(), Map.of(), policy, entities,
+                SssomMappingStore.MutationGuard.none());
+        assertSchema("commit_mapping_triage", committed);
+        assertEquals(true, committed.get("committed"));
+        assertEquals(1, committed.get("promoted_count"));
+        assertEquals(1, committed.get("rejected_count"));
+        assertEquals(1, committed.get("remaining_candidate_count"));
+        assertEquals(1, committed.get("canonical_record_count"));
+        assertNotEquals(canonicalRev, committed.get("mapping_revision"));
+        assertNotEquals(stagedRev, committed.get("candidate_revision"));
+        assertEquals(1, canonicalStore.read(policy, entities).recordCount());
+        assertEquals(1, candidateStore.read(policy, entities).recordCount());
+        assertEquals("ex:c3", candidateStore.read(policy, entities)
+                .validation().document().records().get(0).mappingId());
+    }
+
+    @Test
+    void directionalCycleConflictsAppearInConflictGroupsAndPolicyCandidatePathWorks() throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("policy-path")).toRealPath();
+        writeMinimalV2ProjectAssets(project);
+        Path policyFile = project.resolve(".protege-mcp/project.yaml");
+        Files.createDirectories(policyFile.getParent());
+        Files.writeString(policyFile, "version: 2\n"
+                + "project_id: triage-test\n"
+                + "root_ontology: https://example.org/root\n"
+                + "project_root: .\n"
+                + "prefixes:\n"
+                + "  ex: https://example.org/\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: root.ttl\n"
+                + "  metadata:\n"
+                + "    path: ro-crate-metadata.json\n"
+                + "    format: ro-crate-1.1\n"
+                + "  canonicalization:\n"
+                + "    algorithm: RDFC-1.0\n"
+                + "    hash: SHA-256\n"
+                + "    scope: root-ontology\n"
+                + "    timeout_ms: 120000\n"
+                + "mappings:\n"
+                + "  path: .protege-mcp/mappings.sssom.tsv\n"
+                + "  candidates_path: .protege-mcp/external-hits.sssom.tsv\n"
+                + "validation:\n"
+                + "  required_stages: [structural]\n");
+        ProjectPolicy loaded = ProjectPolicyLoader.load(policyFile, project.resolve("root.ttl"));
+        assertTrue(loaded.valid(), () -> String.valueOf(loaded.issues()));
+        assertEquals(".protege-mcp/external-hits.sssom.tsv",
+                SssomAlignmentTriageService.configuredCandidateRelativePath(
+                        loaded, Path.of(".protege-mcp/mappings.sssom.tsv")));
+
+        Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
+        Path candidatesPath = project.resolve(".protege-mcp/external-hits.sssom.tsv");
+        SssomMappingStore canonicalStore = new SssomMappingStore(project, canonicalPath);
+        SssomMappingStore candidateStore = new SssomMappingStore(project, candidatesPath);
+        SssomValidationPolicy policy = strictPolicy();
+        SssomEntityIndex entities = new SssomEntityIndex(Set.of(NS + "A", NS + "B"), Set.of());
+
+        String emptyCandRev = candidateStore.read(policy, entities).mappingRevision();
+        SssomAlignmentTriageService.stage(candidateStore, emptyCandRev, null,
+                List.of(
+                        row("ex:edge1", NS + "A", "skos:broadMatch", NS + "B", "0.90"),
+                        row("ex:edge2", NS + "B", "skos:broadMatch", NS + "A", "0.70")),
+                Map.of("mapping_set_id", NS + "set",
+                        "license", "https://creativecommons.org/licenses/by/4.0/"),
+                Map.of("ex", NS),
+                SssomMappingStore.ImportMode.REPLACE, policy, entities,
+                SssomMappingStore.MutationGuard.none());
+
+        Map<String, Object> preview = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 50, 20);
+        assertEquals(1, preview.get("recommended_accept_count"));
+        assertEquals(1, preview.get("conflict_group_count"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> deferred = (List<Map<String, Object>>) preview.get("deferred");
+        assertEquals("competing_directional_cycle", deferred.get(0).get("reason"));
+    }
+
+    @Test
+    void headlessToolServiceExecutesTriageAndRejectsPolicyV2Override() throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("headless")).toRealPath();
+        writeMinimalV2ProjectAssets(project);
+        Path policyFile = project.resolve(".protege-mcp/project.yaml");
+        Files.createDirectories(policyFile.getParent());
+        Files.writeString(policyFile, "version: 2\n"
+                + "project_id: triage-test\n"
+                + "root_ontology: https://example.org/root\n"
+                + "project_root: .\n"
+                + "prefixes:\n"
+                + "  ex: https://example.org/\n"
+                + "  skos: http://www.w3.org/2004/02/skos/core#\n"
+                + "  semapv: https://w3id.org/semapv/vocab/\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: root.ttl\n"
+                + "  metadata:\n"
+                + "    path: ro-crate-metadata.json\n"
+                + "    format: ro-crate-1.1\n"
+                + "  canonicalization:\n"
+                + "    algorithm: RDFC-1.0\n"
+                + "    hash: SHA-256\n"
+                + "    scope: root-ontology\n"
+                + "    timeout_ms: 120000\n"
+                + "mappings:\n"
+                + "  path: .protege-mcp/mappings.sssom.tsv\n"
+                + "validation:\n"
+                + "  required_stages: [structural]\n");
+
+        Path matcherTsv = project.resolve("matcher.tsv");
+        Files.writeString(matcherTsv,
+                "#mapping_set_id: https://example.org/matcher\n"
+                        + "#license: https://creativecommons.org/licenses/by/4.0/\n"
+                        + "#curie_map:\n"
+                        + "#  ex: https://example.org/\n"
+                        + "#  skos: http://www.w3.org/2004/02/skos/core#\n"
+                        + "#  semapv: https://w3id.org/semapv/vocab/\n"
+                        + "mapping_id\tsubject_id\tpredicate_id\tobject_id\tmapping_justification\tconfidence\n"
+                        + "ex:m1\tex:A\tskos:exactMatch\tex:B\tsemapv:LexicalMatching\t0.92\n");
+
+        String oldHome = System.getProperty("user.home");
+        System.setProperty("user.home", temporary.resolve("home").toString());
+        try {
+            HeadlessToolService service = new HeadlessToolService(
+                    policyFile, new StructuralReasonerFactory(), Clock.systemUTC());
+            Map<String, Object> initial = service.execute("preview_mapping_triage", Map.of(),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 65_536, 262_144);
+            assertEquals(false, initial.get("candidates_exists"));
+            assertTrue(String.valueOf(initial.get("candidates_path"))
+                    .endsWith(".protege-mcp/mapping-candidates.sssom.tsv"));
+            String candRev = (String) initial.get("candidate_revision");
+            String mapRev = (String) initial.get("mapping_revision");
+
+            HeadlessExecutionException overridden = assertThrows(HeadlessExecutionException.class,
+                    () -> service.execute("stage_mapping_candidates", Map.of(
+                            "candidates_path", ".protege-mcp/override.tsv",
+                            "expected_candidate_revision", candRev,
+                            "source", "matcher.tsv",
+                            "mode", "replace",
+                            "confirm", true),
+                            HeadlessToolService.DEFAULT_CAPABILITIES, 65_536, 262_144));
+            assertEquals("invalid_request", overridden.code());
+            assertTrue(overridden.getMessage().contains("cannot be overridden"));
+
+            Map<String, Object> staged = service.execute("stage_mapping_candidates", Map.of(
+                    "expected_candidate_revision", candRev,
+                    "source", "matcher.tsv",
+                    "mode", "replace",
+                    "confirm", true),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 65_536, 262_144);
+            assertEquals(true, staged.get("committed"));
+            String nextCandRev = (String) staged.get("candidate_revision");
+
+            Map<String, Object> preview = service.execute("preview_mapping_triage", Map.of(),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 65_536, 262_144);
+            assertEquals(1, preview.get("recommended_accept_count"));
+
+            // Ensure release bundle does not leak or include staged candidate file
+            Map<String, Object> release = service.execute("prepare_release", Map.of(
+                    "dry_run", true,
+                    "created_at", "2026-12-08T00:00:00Z"),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 65_536, 262_144);
+            assertFalse(String.valueOf(release).contains("mapping-candidates.sssom.tsv"));
+
+            Map<String, Object> committed = service.execute("commit_mapping_triage", Map.of(
+                    "expected_mapping_revision", mapRev,
+                    "expected_candidate_revision", nextCandRev,
+                    "accept_mapping_ids", List.of("ex:m1"),
+                    "confirm", true),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 65_536, 262_144);
+            assertEquals(1, committed.get("promoted_count"));
+            assertEquals(0, committed.get("remaining_candidate_count"));
+            assertEquals(1, committed.get("canonical_record_count"));
+        } finally {
+            if (oldHome == null) System.clearProperty("user.home");
+            else System.setProperty("user.home", oldHome);
+        }
+    }
+
+    private static void writeMinimalV2ProjectAssets(Path dir) throws Exception {
+        Files.writeString(dir.resolve("root.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+                        + "@prefix ex: <https://example.org/> .\n"
+                        + "<https://example.org/root> a owl:Ontology .\n"
+                        + "ex:A a owl:Class ; rdfs:label \"A\"@en .\n"
+                        + "ex:B a owl:Class ; rdfs:label \"B\"@en .\n");
+        Files.writeString(dir.resolve("ro-crate-metadata.json"),
+                "{\"@context\":\"https://w3id.org/ro/crate/1.1/context\",\"@graph\":["
+                        + "{\"@id\":\"ro-crate-metadata.json\",\"@type\":\"CreativeWork\","
+                        + "\"about\":{\"@id\":\"./\"},"
+                        + "\"conformsTo\":{\"@id\":\"https://w3id.org/ro/crate/1.1\"}},"
+                        + "{\"@id\":\"./\",\"@type\":\"Dataset\","
+                        + "\"name\":\"Triage test\",\"description\":\"Triage test\","
+                        + "\"datePublished\":\"2026-07-19\",\"license\":\"https://opensource.org/licenses/MIT\","
+                        + "\"identifier\":\"triage-test\","
+                        + "\"conformsTo\":[{\"@id\":\"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\"}],"
+                        + "\"mainEntity\":{\"@id\":\"root.ttl\"},\"hasPart\":{\"@id\":\"root.ttl\"}},"
+                        + "{\"@id\":\"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\","
+                        + "\"@type\":\"CreativeWork\",\"name\":\"Project profile\"},"
+                        + "{\"@id\":\"root.ttl\",\"@type\":\"File\",\"encodingFormat\":\"text/turtle\","
+                        + "\"about\":{\"@id\":\"https://example.org/root\"}},"
+                        + "{\"@id\":\"https://example.org/root\",\"@type\":\"Dataset\","
+                        + "\"conformsTo\":{\"@id\":\"https://www.w3.org/TR/owl2-overview/\"}}]}");
+    }
+
+    private static SssomValidationPolicy strictPolicy() {
+        return new SssomValidationPolicy(
+                Set.of(), Set.of(), Set.of(), false,
+                Set.of("missing_source", "missing_target"),
+                Map.of("skos:broadMatch", "error", "skos:narrowMatch", "error"),
+                List.of(), Map.of("ex", NS), false);
+    }
+
+    private static Map<String, String> row(String id, String subject, String predicate,
+            String object, String confidence) {
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put("mapping_id", id);
+        map.put("subject_id", subject);
+        map.put("predicate_id", predicate);
+        map.put("object_id", object);
+        map.put("mapping_justification", "semapv:LexicalMatching");
+        map.put("confidence", confidence);
+        return map;
+    }
+
+    private static Map<String, String> negatedRow(String id, String subject, String predicate,
+            String object, String confidence) {
+        Map<String, String> map = row(id, subject, predicate, object, confidence);
+        map.put("predicate_modifier", "Not");
+        return map;
+    }
+
+    private static void assertSchema(String tool, Map<String, Object> payload) {
+        ToolSchemaValidator.validateInput(SssomToolSchemas.input(tool, true), tool + " input");
+        ToolSchemaValidator.validateTypedOutput(SssomToolSchemas.output(tool), tool + " output");
+        List<String> errors = ToolSchemaValidator.compile(SssomToolSchemas.output(tool))
+                .violations(payload);
+        assertTrue(errors.isEmpty(), () -> tool + " schema errors: " + errors);
+    }
+}

@@ -1,0 +1,105 @@
+package io.github.hakjuoh.protege_mcp.server;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.InitializeChannels;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiatedProfile;
+
+/**
+ * Tracks negotiated per-session {@link ToolProfile} ceilings on the live HTTP MCP transport and
+ * propagates the pending session negotiation cleanly from HTTP {@code initialize} validation into
+ * SDK session creation (ADR 0011 Decision #6).
+ */
+public final class SessionToolProfileRegistry {
+
+    private static final int MAX_TRACKED_SESSIONS = 4096;
+
+    private final ToolProfile serverCeiling;
+    private final Set<String> registeredTools;
+    private final Map<String, NegotiatedProfile> sessions = Collections.synchronizedMap(
+            new LinkedHashMap<>(128, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, NegotiatedProfile> eldest) {
+                    return size() > MAX_TRACKED_SESSIONS;
+                }
+            });
+    private final ThreadLocal<NegotiatedProfile> pendingInitialization = new ThreadLocal<>();
+
+    public SessionToolProfileRegistry(ToolProfile serverCeiling, Set<String> registeredTools) {
+        this.serverCeiling = serverCeiling == null ? ToolProfile.FULL : serverCeiling;
+        // Retain the full unfiltered transport catalog so negotiate() detects when a requested
+        // profile includes tools excluded by the server/OAuth ceiling (e.g. authoring vs qc-only).
+        this.registeredTools = Collections.unmodifiableSet(new java.util.LinkedHashSet<>(
+                Objects.requireNonNull(registeredTools, "registeredTools")));
+    }
+
+    public ToolProfile serverCeiling() {
+        return serverCeiling;
+    }
+
+    public Set<String> registeredTools() {
+        return registeredTools;
+    }
+
+    public void bind(String sessionId, NegotiatedProfile profile) {
+        if (sessionId != null && !sessionId.isBlank() && profile != null) {
+            sessions.put(sessionId, profile);
+        }
+    }
+
+    public NegotiatedProfile get(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return null;
+        }
+        return sessions.get(sessionId);
+    }
+
+    public void remove(String sessionId) {
+        if (sessionId != null && !sessionId.isBlank()) {
+            sessions.remove(sessionId);
+        }
+    }
+
+    public void setPendingForRequest(NegotiatedProfile profile) {
+        if (profile == null) {
+            pendingInitialization.remove();
+        } else {
+            pendingInitialization.set(profile);
+        }
+    }
+
+    public NegotiatedProfile consumePendingForRequest() {
+        NegotiatedProfile pending = pendingInitialization.get();
+        pendingInitialization.remove();
+        return pending;
+    }
+
+    public void clearPendingForRequest() {
+        pendingInitialization.remove();
+    }
+
+    /**
+     * Resolve the active profile for a {@code tools/call} invocation. Uses the session binding when
+     * present; otherwise enforces the server ceiling and any {@code profile:<id>} OAuth scopes on
+     * {@code principal}.
+     */
+    public NegotiatedProfile effectiveForCall(String sessionId, AuthenticatedPrincipal principal) {
+        NegotiatedProfile bound = get(sessionId);
+        if (bound != null) {
+            return bound;
+        }
+        return ToolProfileNegotiator.negotiate(
+                serverCeiling,
+                principal == null ? Set.of() : principal.capabilities(),
+                registeredTools,
+                java.util.List.of(),
+                java.util.List.of(),
+                InitializeChannels.none());
+    }
+}

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "id": "CQ-1",
+      "text": "Does Zone 101 transitively contain Sensor A as a subsystem?",
+      "query_lang": "sparql",
+      "query": "PREFIX ex: <https://example.org/eval/cq4oe#>\nASK { ex:zone101 ex:hasSubsystem ex:sensorA }",
+      "include_inferred": true,
+      "expected": {
+        "kind": "nonEmpty"
+      }
+    },
+    {
+      "id": "CQ-2",
+      "text": "Are TemperatureSensor and Actuator discovered as subclasses of Device via prefixed Manchester DL query?",
+      "query_lang": "dl",
+      "query": "ex:Device",
+      "include_inferred": true,
+      "expected": {
+        "kind": "count",
+        "op": ">=",
+        "value": 3
+      }
+    },
+    {
+      "id": "CQ-3",
+      "text": "Which devices observe an ObservableProperty via inverse property reasoning?",
+      "query_lang": "sparql",
+      "query": "PREFIX ex: <https://example.org/eval/cq4oe#>\nSELECT ?s WHERE { ex:ambientTemp ex:observedBy ?s }",
+      "include_inferred": true,
+      "expected": {
+        "kind": "count",
+        "op": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

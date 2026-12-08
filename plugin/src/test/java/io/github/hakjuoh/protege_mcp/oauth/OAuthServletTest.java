@@ -2362,4 +2362,38 @@ class OAuthServletTest {
         assertEquals(400, missingCookie.status);
         assertNull(missingCookie.redirect);
     }
+
+    @Test
+    void profileScopesRenderConsentAndRejectInvalidProfileScopesFailClosed() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = store.registerClient(
+                java.util.List.of("http://127.0.0.1/cb"), "Profile Test Client");
+        OAuthServlet oauth = servlet(store);
+
+        FakeResponse validResp = new FakeResponse();
+        oauth.doGet(new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("scope", "profile:qc-only")
+                .param("code_challenge", s256("v-prof"))
+                .param("code_challenge_method", "S256"), validResp);
+        assertEquals(200, validResp.status);
+        assertTrue(validResp.body().contains("profile:qc-only"), validResp.body());
+        assertTrue(validResp.body().contains("Restrict session MCP tool profile ceiling"),
+                validResp.body());
+        assertFalse(validResp.body().contains("High-privilege access"));
+
+        FakeResponse invalidResp = new FakeResponse();
+        oauth.doGet(new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("scope", "profile:not-a-profile")
+                .param("state", "st-1")
+                .param("code_challenge", s256("v-prof"))
+                .param("code_challenge_method", "S256"), invalidResp);
+        assertNotNull(invalidResp.redirect);
+        assertTrue(invalidResp.redirect.contains("error=invalid_scope"), invalidResp.redirect);
+    }
 }

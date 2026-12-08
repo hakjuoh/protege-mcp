@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.hakjuoh</groupId>
         <artifactId>protege-mcp-parent</artifactId>
-        <version>0.8.3</version>
+        <version>0.8.4</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>protege-mcp-cli</artifactId>
@@ -351,6 +351,26 @@
                                 <argument>${maven.multiModuleProjectDirectory}/LICENSES</argument>
                                 <argument>${maven.multiModuleProjectDirectory}/docs/headless-relinking.md</argument>
                                 <argument>${hermit.version}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- Verify spawned stdio subprocess evaluation cleanly against the shaded CLI artifact. -->
+                        <id>smoke-shaded-offline-eval</id>
+                        <phase>verify</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <argument>${project.build.directory}/${project.build.finalName}-all.jar</argument>
+                                <argument>io.github.hakjuoh.protege_mcp.cli.OfflineEvaluationHarness</argument>
+                                <argument>--fixtures</argument>
+                                <argument>${maven.multiModuleProjectDirectory}/evaluation/fixtures</argument>
+                                <argument>--cli-jar</argument>
+                                <argument>${project.build.directory}/${project.build.finalName}-all.jar</argument>
+                                <argument>--out</argument>
+                                <argument>${project.build.directory}/offline-eval-smoke.json</argument>
                             </arguments>
                         </configuration>
                     </execution>

@@ -218,3 +218,105 @@ Findings are deterministically ordered and paged against one mapping revision.
 ```json
 { "limit": 100 }
 ```
+
+---
+
+## `stage_mapping_candidates`
+
+Stage external-matcher SSSOM candidates in an isolated project-confined sidecar (`mappings.candidates_path`, defaulting to `.protege-mcp/mapping-candidates.sssom.tsv` or a sibling alongside custom canonical paths). Invalid rows stay isolated for inspection and never mutate the canonical mapping store or release bundles.
+
+*Persistence (atomic candidate-sidecar mutation gated by `expected_candidate_revision` and `confirm=true`).*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `expected_candidate_revision` | SHA-256 revision | yes | — | Candidate-store revision returned by `preview_mapping_triage` or `stage_mapping_candidates`. |
+| `source` | string | one of `source` or `records` | — | Project-confined external matcher SSSOM 1.0 TSV source file. |
+| `records` | object array (1–5000) | one of `source` or `records` | — | Inline SSSOM candidate row cell objects. |
+| `mode` | `replace` \| `merge` | yes | — | Replace or merge the isolated candidate store. |
+| `mapping_set_id`, `license`, `prefix_map` | string / object | on empty inline stage | — | Metadata and CURIE prefixes for inline staging. |
+| `path`, `candidates_path`, `policy_path` | string | conditional | sibling derived | Custom canonical/candidate paths (policy v1 / no policy only). |
+| `confirm` | boolean | yes | — | Must be `true`. |
+
+**Returns**
+
+- `committed`: `true` when the atomic candidate write completed.
+- `path`: project-confined candidate store file path.
+- `previous_candidate_revision`: SHA-256 revision replaced by this staging operation.
+- `candidate_revision`: new SHA-256 revision of the candidate store.
+- `record_count`: total rows stored in the candidate store after staging.
+- `bytes`: canonical byte length of the candidate store.
+- `backup_path`: optional verified backup path when replacing an existing file.
+- `mode`: applied staging mode (`replace` or `merge`).
+- `source_records`: row count read from `source` or inline `records`.
+- `valid`, `error_count`, `warning_count`, `findings_truncated`: isolated validation summary (invalid rows remain isolated here without blocking inspection).
+
+**Example**
+
+```json
+{ "expected_candidate_revision": "<rev>", "source": "matcher_candidates.tsv", "mode": "replace", "confirm": true }
+```
+
+## `preview_mapping_triage`
+
+Read-only deterministic 1:1 triage projection over canonical and staged SSSOM stores. Ranks eligible candidates by confidence, predicate specificity, endpoint deprecation score, canonical triple, `mapping_id`, and canonical row SHA-256, then returns `recommended_accept`, bounded `conflict_groups` (with ready-to-use `ask_user_choice_prompt` payloads), `deferred`, and `blocked_invalid`.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path`, `candidates_path`, `policy_path` | string | conditional | — | Path selection as described above. |
+| `limit` | integer (1–200) | no | `50` | Maximum items per `recommended_accept`, `deferred`, and `blocked_invalid` list. |
+| `max_conflicts` | integer (1–50) | no | `20` | Maximum conflict groups returned. |
+
+**Returns**
+
+- `mapping_path`, `candidates_path`: resolved canonical and candidate store paths.
+- `mapping_exists`, `candidates_exists`: whether each store exists on disk.
+- `mapping_revision`, `candidate_revision`: latest SHA-256 revisions for dual-CAS commits.
+- `canonical_valid`, `candidate_valid`: validation status of each store.
+- `total_candidates`: total staged rows evaluated.
+- `recommended_accept_count`, `conflict_group_count`, `deferred_count`, `blocked_invalid_count`: projection partition counts.
+- `recommended_accept`, `conflict_groups`, `deferred`, `blocked_invalid`: bounded deterministic 1:1 winners, disambiguation groups with `ask_user_choice_prompt`, competing/already-canonical candidates, and fail-closed blocked rows.
+- `truncated`: whether any returned list hit `limit` or `max_conflicts`.
+
+**Example**
+
+```json
+{ "limit": 50, "max_conflicts": 20 }
+```
+
+## `commit_mapping_triage`
+
+Atomically promote `accept_mapping_ids` into the canonical SSSOM store and discard `reject_mapping_ids` from the candidate store under one `ProjectFileLock` holding both `expected_mapping_revision` and `expected_candidate_revision`. Rejects stale revisions or invalid canonical outcomes before any write, and rolls back canonical writes if the candidate update fails.
+
+*Persistence (atomic dual-store CAS mutation gated by both revisions and `confirm=true`).*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `expected_mapping_revision` | SHA-256 revision | yes | — | Latest canonical store revision. |
+| `expected_candidate_revision` | SHA-256 revision | yes | — | Latest staged candidate store revision. |
+| `accept_mapping_ids` | string array | at least one accept/reject | `[]` | Staged `mapping_id`s to validate and promote. |
+| `reject_mapping_ids` | string array | at least one accept/reject | `[]` | Staged `mapping_id`s to discard without promoting. |
+| `mapping_set_id`, `license`, `prefix_map` | string / object | conditional | — | Optional metadata when initializing an absent canonical store. |
+| `path`, `candidates_path`, `policy_path` | string | conditional | — | Path selection as described above. |
+| `confirm` | boolean | yes | — | Must be `true`. |
+
+**Returns**
+
+- `committed`: `true` when both canonical promotion and candidate dequeue succeeded atomically.
+- `mapping_path`, `candidates_path`: updated store paths.
+- `previous_mapping_revision`, `mapping_revision`: canonical SHA-256 revisions before and after promotion.
+- `previous_candidate_revision`, `candidate_revision`: candidate SHA-256 revisions before and after promotion.
+- `promoted_count`, `rejected_count`, `remaining_candidate_count`, `canonical_record_count`: exact mutation and post-commit store counts.
+- `mapping_backup_path`, `candidate_backup_path`: optional backup paths when replacing existing files.
+- `valid`, `error_count`, `warning_count`, `findings_truncated`: post-commit canonical SSSOM validation summary.
+
+**Example**
+
+```json
+{ "expected_mapping_revision": "<map_rev>", "expected_candidate_revision": "<cand_rev>", "accept_mapping_ids": ["ex:m1"], "reject_mapping_ids": ["ex:m2"], "confirm": true }
+```

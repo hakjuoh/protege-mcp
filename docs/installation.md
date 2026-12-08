@@ -30,8 +30,10 @@ every published MCP SDK version is Java 17 bytecode.
 > **Protégé's own downloads bundle Java 11.** Protégé itself only needs Java 11, so every desktop
 > installer ships an 11 runtime. On that bundled JVM the plugin **silently fails to load** — the whole
 > OSGi bundle fails to resolve, so it never appears in *any* view, tab, or menu. This is not a
-> "hidden view" you can add from a menu; you must point Protégé at a Java 17+ JDK first (below). If it
-> already looks like the plugin is missing, see [Troubleshooting](troubleshooting.html).
+> "hidden view" you can add from a menu; you must point Protégé at a Java 17+ JDK first (below). When
+> the bundle starts on an environment issue (bad `PROTEGE_JAVA_HOME`, duplicate plugin JARs, or port
+> conflict), `protege.log` and the **MCP Server** view report actionable `jvm.conf` / `PROTEGE_JAVA_HOME`
+> remediation. If it already looks like the plugin is missing, see [Troubleshooting](troubleshooting.html).
 
 ## Point Protégé at Java 17
 {: #java-17 }

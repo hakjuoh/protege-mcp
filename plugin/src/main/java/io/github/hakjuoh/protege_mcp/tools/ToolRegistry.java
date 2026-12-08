@@ -13,6 +13,7 @@ import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.CapabilityAuthorizer;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.Legacy072ToolContracts;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
@@ -20,6 +21,7 @@ import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.ToolError;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.github.hakjuoh.protege_mcp.server.McpAccessException;
+import io.github.hakjuoh.protege_mcp.server.SessionToolProfileRegistry;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
@@ -42,18 +44,25 @@ public final class ToolRegistry {
     private final Map<String, RegisteredDefinition> registeredDefinitions = new LinkedHashMap<>();
     private final WorkspaceAudit audit;
     private final PrincipalExecutionGate executions;
+    private final SessionToolProfileRegistry sessionProfiles;
 
     public ToolRegistry() {
-        this(null, null);
+        this(null, null, null);
     }
 
     ToolRegistry(WorkspaceAudit audit) {
-        this(audit, null);
+        this(audit, null, null);
     }
 
     ToolRegistry(WorkspaceAudit audit, PrincipalExecutionGate executions) {
+        this(audit, executions, null);
+    }
+
+    ToolRegistry(WorkspaceAudit audit, PrincipalExecutionGate executions,
+            SessionToolProfileRegistry sessionProfiles) {
         this.audit = audit;
         this.executions = executions;
+        this.sessionProfiles = sessionProfiles;
     }
 
     /**
@@ -151,6 +160,8 @@ public final class ToolRegistry {
                                     principal == null ? null : principal.capabilities(), required);
                     PrincipalExecutionGate.Lease lease = null;
                     try {
+                        requireProfileAllowed(sessionProfiles, principal,
+                                exchange == null ? null : exchange.sessionId(), name);
                         requireAuthorized(principal, name, authorizationRequired);
                         if (request != null) {
                             List<String> inputViolations = inputContract.violations(arguments);
@@ -396,6 +407,42 @@ public final class ToolRegistry {
         while (deepest.getCause() != null) deepest = deepest.getCause();
         String message = deepest.getMessage();
         return message == null || message.isBlank() ? String.valueOf(failure.getMessage()) : message;
+    }
+
+    private static void requireProfileAllowed(SessionToolProfileRegistry sessionProfiles,
+            AuthenticatedPrincipal principal, String sessionId, String tool) {
+        if (sessionProfiles != null) {
+            ToolProfileNegotiator.NegotiatedProfile effective =
+                    sessionProfiles.effectiveForCall(sessionId, principal);
+            if (!effective.allows(tool)) {
+                throw new ToolArgException("tool_profile_denied",
+                        "Tool '" + tool + "' is excluded by active tool profile '"
+                                + effective.effectiveId() + "'.",
+                        Map.of("tool", tool,
+                                "tool_profile", effective.effectiveId(),
+                                "effects_prevented", true), false);
+            }
+            return;
+        }
+        if (principal == null || principal.capabilities().isEmpty()) {
+            return;
+        }
+        Set<ToolProfile> oauthProfiles =
+                ToolProfileNegotiator.parseOAuthProfileScopes(principal.capabilities());
+        if (oauthProfiles.isEmpty()) {
+            return;
+        }
+        ToolProfileNegotiator.NegotiatedProfile effective = ToolProfileNegotiator.negotiate(
+                ToolProfile.FULL, principal.capabilities(), ToolCapabilityCatalog.names(),
+                List.of(), List.of(), ToolProfileNegotiator.InitializeChannels.none());
+        if (!effective.allows(tool)) {
+            throw new ToolArgException("tool_profile_denied",
+                    "Tool '" + tool + "' is excluded by OAuth profile scope '"
+                            + effective.effectiveId() + "'.",
+                    Map.of("tool", tool,
+                            "tool_profile", effective.effectiveId(),
+                            "effects_prevented", true), false);
+        }
     }
 
     private static void requireAuthorized(AuthenticatedPrincipal principal, String tool,

@@ -790,6 +790,62 @@ class ReuseAcceptanceToolsTest {
     }
 
     @Test
+    void reuseReceiptWritesExternalReuseLedgerWithoutTouchingMappingsOrOntology(
+            @TempDir Path temporary) throws Exception {
+        Path project = temporary.resolve("reuse-ledger");
+        Files.createDirectories(project);
+        ProjectPolicyFixtures.writePolicy(project.resolve(".protege-mcp/project.yaml"),
+                policyText(false)
+                        + "iri_policy:\n  required_namespaces: [https://example.org/local/]\n"
+                        + "external_terms:\n  providers:\n    - id: fake\n      profile: ols4\n"
+                        + "      enabled: true\n      origin_alias: ebi\n      ontologies: [efo]\n");
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        OWLDataFactory data = manager.getOWLDataFactory();
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(data.getOWLClass(IRI.create(EXISTING))));
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(data.getOWLClass(IRI.create(EXTERNAL))));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.over(ontology));
+        McpServerController controller = new McpServerController(access);
+        ToolContext context = new ToolContext(access, controller, null, new NoopGateway());
+        Fixture fixture = new Fixture(project, manager, ontology, context);
+
+        Issued issued = issue(fixture, new ReuseOperation.ReuseIri(EXTERNAL));
+        CallToolResult accepted = call(context, arguments(issued.id, issued.fingerprint));
+
+        assertFalse(Boolean.TRUE.equals(accepted.isError()), accepted::toString);
+        assertEquals(false, structured(accepted).get("committed"));
+        assertFalse(Files.exists(project.resolve(".protege-mcp/mappings.sssom.tsv")));
+        Path ledger = project.resolve(".protege-mcp/external-reuse.json");
+        assertTrue(Files.isRegularFile(ledger));
+
+        var policy = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                project.resolve(".protege-mcp/project.yaml"), null, null, null, true);
+        var verification = io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger.verify(policy);
+        assertTrue(verification.valid(), verification::toString);
+        assertEquals(java.util.Set.of(EXTERNAL), verification.verifiedIris());
+
+        ToolRegistry govRegistry = new ToolRegistry();
+        GovernanceTools.register(govRegistry, context);
+        CallToolResult gov = govRegistry.build().stream()
+                .filter(spec -> "validate_governance".equals(spec.tool().name()))
+                .findFirst().orElseThrow()
+                .callHandler().apply(ToolTestExchange.localAdmin(),
+                        new CallToolRequest("validate_governance", Map.of(
+                                "required_namespaces", List.of("https://example.org/"),
+                                "check_ownership", false)));
+        assertFalse(Boolean.TRUE.equals(gov.isError()), gov::toString);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> govChecks = (List<Map<String, Object>>)
+                structured(gov).get("checks");
+        Map<String, Object> iriCheck = govChecks.stream()
+                .filter(row -> "iri_policy".equals(row.get("id")))
+                .findFirst().orElseThrow();
+        assertEquals(0, ((Number) iriCheck.get("count")).intValue());
+        assertEquals(1, iriCheck.get("evidenced_reused_terms"));
+    }
+
+    @Test
     void auditDistinguishesReusePartialAndPreventedAcceptance(@TempDir Path temporary)
             throws Exception {
         String previousHome = System.getProperty("user.home");

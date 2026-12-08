@@ -382,6 +382,29 @@ public final class Prompts {
                             + "reasoner findings with get_explanations before committing via "
                             + "commit_change_set.";
                 });
+
+        prompts.prompt("triage_mappings",
+                args -> {
+                    String source = str(args, "source", "<staged candidate store or source TSV>");
+                    String mode = str(args, "mode", "replace");
+                    return "Triage external SSSOM alignment candidates into the governed canonical "
+                            + "mapping store without auto-promoting ambiguous or conflicting hits.\n\n"
+                            + "1. Inspect current revisions first by calling preview_mapping_triage "
+                            + "(which returns mapping_revision and candidate_revision without writing).\n"
+                            + "2. If staging a new external matcher TSV or batch (source=\"" + source
+                            + "\"), call stage_mapping_candidates(expected_candidate_revision, source, "
+                            + "mode=\"" + mode + "\", confirm=true); invalid rows stay isolated in "
+                            + "the candidate sidecar and never mutate the canonical store.\n"
+                            + "3. Re-run preview_mapping_triage to examine recommended_accept (deterministic "
+                            + "1:1 ranking), conflict_groups, deferred, and blocked_invalid.\n"
+                            + "4. For each competing conflict group in conflict_groups (or ambiguous tie), "
+                            + "present its ask_user_choice_prompt options via ask_user_choice so the "
+                            + "curator selects a winner or defers the group.\n"
+                            + "5. Promote accepted mapping_ids and discard rejected mapping_ids in one "
+                            + "atomic dual-CAS call using commit_mapping_triage(expected_mapping_revision, "
+                            + "expected_candidate_revision, accept_mapping_ids, reject_mapping_ids, "
+                            + "confirm=true), then verify with validate_mappings.";
+                });
     }
 
     // ------------------------------------------------------------------ helpers

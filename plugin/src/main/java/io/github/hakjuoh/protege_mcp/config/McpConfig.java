@@ -78,6 +78,8 @@ public final class McpConfig {
     public static final String KEY_CHAT_REASONING_EFFORT_CODEX = "chatReasoningEffortCodex";
     /** Whether Assistant turn principals may request the bounded project/ontology write profile. */
     public static final String KEY_CHAT_ALLOW_WRITES = "chatAllowWrites";
+    /** Preferred per-turn MCP tool profile preset for the Ontology Assistant. */
+    public static final String KEY_CHAT_TOOL_PROFILE = "chatToolProfile";
     /** Whether Assistant turns may query project-approved external terminology providers. */
     public static final String KEY_CHAT_ALLOW_EXTERNAL_TERMS = "chatAllowExternalTerms";
 
@@ -239,9 +241,49 @@ public final class McpConfig {
         return requireOAuthDialog;
     }
 
-    /** Selected MCP tool profile filtering exposed tools at server start. */
+    /** Selected MCP tool profile ceiling filtering exposed tools at server start. */
     public ToolProfile getToolProfile() {
         return toolProfile;
+    }
+
+    /** Clamp {@code requested} so it never exceeds {@code ceiling} under set-inclusion semantics. */
+    public static ToolProfile clampProfileToCeiling(ToolProfile requested, ToolProfile ceiling) {
+        ToolProfile effectiveCeiling = ceiling == null ? ToolProfile.FULL : ceiling;
+        ToolProfile target = requested == null ? effectiveCeiling : requested;
+        if (effectiveCeiling == ToolProfile.FULL || target == effectiveCeiling) {
+            return target;
+        }
+        java.util.Set<String> allTools = io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog.names();
+        java.util.Set<String> ceilingTools = io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
+                .allowedToolsFor(effectiveCeiling, allTools);
+        java.util.Set<String> targetTools = io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
+                .allowedToolsFor(target, allTools);
+        return ceilingTools.containsAll(targetTools) ? target : effectiveCeiling;
+    }
+
+    /**
+     * Recommended default workflow preset for the Ontology Assistant when no explicit preset is
+     * stored, preferring {@link ToolProfile#AUTHORING} when edits are permitted rather than exposing
+     * the full 110-tool catalog.
+     */
+    public static ToolProfile defaultAssistantToolProfile(boolean assistantWrites,
+            boolean serverReadOnly, ToolProfile serverCeiling) {
+        ToolProfile preferred = (assistantWrites && !serverReadOnly)
+                ? ToolProfile.AUTHORING : ToolProfile.READ_ONLY;
+        return clampProfileToCeiling(preferred, serverCeiling);
+    }
+
+    /** Append {@code ?tool_profile=<id>} to an MCP endpoint URL when {@code profile} is supplied. */
+    public static String appendToolProfileParam(String endpointUrl, ToolProfile profile) {
+        if (endpointUrl == null || endpointUrl.isBlank() || profile == null) {
+            return endpointUrl;
+        }
+        if (endpointUrl.contains("tool_profile=")) {
+            return endpointUrl;
+        }
+        return endpointUrl + (endpointUrl.contains("?") ? "&" : "?")
+                + io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.QUERY_PARAM
+                + "=" + profile.id();
     }
 
     public String getToken() {

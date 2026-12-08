@@ -177,8 +177,7 @@ public final class PolicyGovernanceService {
                 String languageTag = normalizeLanguage(literal.getLang());
                 languages.merge(languageTag, 1, Integer::sum);
                 IRI datatypeIri = literal.getDatatype().getIRI();
-                if (!datatypeIri.equals(OWL2Datatype.XSD_STRING.getIRI())
-                        && !datatypeIri.equals(OWLRDFVocabulary.RDF_LANG_STRING.getIRI())) {
+                if (!isSupportedDefinitionDatatype(literal, datatypeIri)) {
                     datatype.add(entity, "unsupported datatype " + datatypeIri);
                 }
             }
@@ -193,6 +192,17 @@ public final class PolicyGovernanceService {
         findings.add(placeholder);
         findings.add(datatype);
         if (!rules.definitionLanguages.isEmpty()) findings.add(language);
+    }
+
+    private static boolean isSupportedDefinitionDatatype(OWLLiteral literal, IRI datatypeIri) {
+        if (OWL2Datatype.XSD_STRING.getIRI().equals(datatypeIri)
+                || OWLRDFVocabulary.RDF_LANG_STRING.getIRI().equals(datatypeIri)) {
+            return true;
+        }
+        // OWLAPI 4 parses Turtle/RDF-XML language-tagged literals ("..."@en) with rdf:PlainLiteral.
+        return OWLRDFVocabulary.RDF_PLAIN_LITERAL.getIRI().equals(datatypeIri)
+                && literal.hasLang()
+                && !normalizeLanguage(literal.getLang()).isEmpty();
     }
 
     private static void checkLifecycle(OWLOntology active, List<OWLEntity> targets,

@@ -46,6 +46,8 @@ final class QcRunConfig {
     final String requiredOntologyIri;
     final QcInteroperabilityConfig interoperability;
     final List<Map<String, Object>> projectGovernanceChecks;
+    final Map<String, String> policyPrefixes;
+    final Set<String> evidencedExternalIris;
     /**
      * Capture the loaded import graph in the snapshot hop even outside project mode — needed when a
      * request-level {@code lock_mode=verify|required} must verify against the SAME-hop closure a
@@ -79,6 +81,43 @@ final class QcRunConfig {
             boolean projectMode, String requiredReasoner, String requiredOntologyIri,
             QcInteroperabilityConfig interoperability,
             List<Map<String, Object>> projectGovernanceChecks) {
+        this(stages, requiredStages, failOn, profileName, limit, timeout, invariants, policyCqs,
+                shaclShapes, shaclShapesPath, shaclPaths, iriPattern, requiredNamespaces,
+                requiredAnnotations, checkOwnership, policyGovernance, disabledStructural,
+                structuralSeverity, projectMode, requiredReasoner, requiredOntologyIri,
+                interoperability, projectGovernanceChecks, Map.of());
+    }
+
+    QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
+            int limit, int timeout, List<Invariants.Invariant> invariants,
+            List<CompetencyQuestion> policyCqs, String shaclShapes, String shaclShapesPath,
+            List<Path> shaclPaths, Pattern iriPattern, List<String> requiredNamespaces,
+            List<String> requiredAnnotations, boolean checkOwnership,
+            PolicyGovernance.Rules policyGovernance,
+            Set<String> disabledStructural, Map<String, String> structuralSeverity,
+            boolean projectMode, String requiredReasoner, String requiredOntologyIri,
+            QcInteroperabilityConfig interoperability,
+            List<Map<String, Object>> projectGovernanceChecks,
+            Map<String, String> policyPrefixes) {
+        this(stages, requiredStages, failOn, profileName, limit, timeout, invariants, policyCqs,
+                shaclShapes, shaclShapesPath, shaclPaths, iriPattern, requiredNamespaces,
+                requiredAnnotations, checkOwnership, policyGovernance, disabledStructural,
+                structuralSeverity, projectMode, requiredReasoner, requiredOntologyIri,
+                interoperability, projectGovernanceChecks, policyPrefixes, Set.of());
+    }
+
+    QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
+            int limit, int timeout, List<Invariants.Invariant> invariants,
+            List<CompetencyQuestion> policyCqs, String shaclShapes, String shaclShapesPath,
+            List<Path> shaclPaths, Pattern iriPattern, List<String> requiredNamespaces,
+            List<String> requiredAnnotations, boolean checkOwnership,
+            PolicyGovernance.Rules policyGovernance,
+            Set<String> disabledStructural, Map<String, String> structuralSeverity,
+            boolean projectMode, String requiredReasoner, String requiredOntologyIri,
+            QcInteroperabilityConfig interoperability,
+            List<Map<String, Object>> projectGovernanceChecks,
+            Map<String, String> policyPrefixes,
+            Set<String> evidencedExternalIris) {
         this.stages = Collections.unmodifiableSet(new LinkedHashSet<>(stages));
         this.requiredStages = Collections.unmodifiableSet(new LinkedHashSet<>(requiredStages));
         this.failOn = failOn;
@@ -103,6 +142,10 @@ final class QcRunConfig {
         this.requiredOntologyIri = requiredOntologyIri;
         this.interoperability = interoperability;
         this.projectGovernanceChecks = List.copyOf(projectGovernanceChecks);
+        this.policyPrefixes = policyPrefixes == null ? Map.of()
+                : Collections.unmodifiableMap(new LinkedHashMap<>(policyPrefixes));
+        this.evidencedExternalIris = evidencedExternalIris == null ? Set.of()
+                : Collections.unmodifiableSet(new LinkedHashSet<>(evidencedExternalIris));
         this.captureImportReport = false;
     }
 
@@ -131,6 +174,8 @@ final class QcRunConfig {
         this.requiredOntologyIri = base.requiredOntologyIri;
         this.interoperability = base.interoperability;
         this.projectGovernanceChecks = base.projectGovernanceChecks;
+        this.policyPrefixes = base.policyPrefixes;
+        this.evidencedExternalIris = base.evidencedExternalIris;
         this.captureImportReport = captureImportReport;
     }
 
@@ -140,7 +185,8 @@ final class QcRunConfig {
                 timeoutMs, invariants, policyCqs, shaclShapes, shaclShapesPath, shaclPaths, iriPattern,
                 requiredNamespaces, requiredAnnotations, checkOwnership, policyGovernance,
                 disabledStructural, structuralSeverity, projectMode, requiredReasoner,
-                requiredOntologyIri, interoperability, projectGovernanceChecks);
+                requiredOntologyIri, interoperability, projectGovernanceChecks, policyPrefixes,
+                evidencedExternalIris);
         return captureImportReport ? new QcRunConfig(config, true) : config;
     }
 

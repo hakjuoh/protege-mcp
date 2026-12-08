@@ -31,7 +31,7 @@ public final class SssomValidator {
             "rdf:type", "oboInOwl:hasDbXref", "sssom:superClassOf",
             "semapv:crossSpeciesExactMatch", "semapv:crossSpeciesCloseMatch",
             "semapv:crossSpeciesBroadMatch", "semapv:crossSpeciesNarrowMatch");
-    private static final Set<String> EXACT = Set.of(
+    static final Set<String> EXACT = Set.of(
             "skos:exactMatch", "owl:equivalentClass", "owl:equivalentProperty", "owl:sameAs",
             "semapv:crossSpeciesExactMatch");
     private static final Set<String> OPAQUE_IRI_SCHEMES = Set.of(
@@ -50,7 +50,7 @@ public final class SssomValidator {
             "rdfs:Literal", "rdfs:Datatype", "rdf:Property");
     private static final Set<String> CARDINALITIES = Set.of(
             "1:1", "1:n", "n:1", "1:0", "0:1", "n:n");
-    private static final String NO_TERM_FOUND = "https://w3id.org/sssom/NoTermFound";
+    static final String NO_TERM_FOUND = "https://w3id.org/sssom/NoTermFound";
     private static final String LITERAL_KEY = "literal:";
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
     private static final String LINKML = "https://w3id.org/linkml/";
@@ -114,7 +114,7 @@ public final class SssomValidator {
         return new Report(canonical, ordered, findings.truncated);
     }
 
-    private static void validateRecord(SssomDocument document, Set<String> rowDefinedColumns,
+    static void validateRecord(SssomDocument document, Set<String> rowDefinedColumns,
             MappingRecord record,
             SssomValidationPolicy rules,
             SssomEntityIndex entities, Map<String, String> prefixes, List<Edge> directional,
@@ -592,7 +592,7 @@ public final class SssomValidator {
         }
     }
 
-    private static void validateIdCollisions(Map<String, List<MappingRecord>> byId,
+    static void validateIdCollisions(Map<String, List<MappingRecord>> byId,
             Findings findings) {
         byId.forEach((id, records) -> {
             MappingRecord first = records.get(0);
@@ -603,7 +603,7 @@ public final class SssomValidator {
         });
     }
 
-    private static void validateExactConflicts(SssomDocument document,
+    static void validateExactConflicts(SssomDocument document,
             Set<String> rowDefinedColumns, Map<String, String> prefixes, Findings findings) {
         Map<String, Set<String>> objectsBySubject = new LinkedHashMap<>();
         Map<String, String> firstId = new LinkedHashMap<>();
@@ -627,7 +627,7 @@ public final class SssomValidator {
         });
     }
 
-    private static void validateManyToOne(SssomDocument document, Set<String> rowDefinedColumns,
+    static void validateManyToOne(SssomDocument document, Set<String> rowDefinedColumns,
             SssomValidationPolicy rules, Map<String, String> prefixes, Findings findings) {
         for (PreparedRule prepared : prepare(rules.manyToOneRules(), prefixes)) {
             Map<String, Set<String>> subjectsByObject = new LinkedHashMap<>();
@@ -666,7 +666,7 @@ public final class SssomValidator {
                     effective(document, rowDefinedColumns, record, "object_source"), prefixes);
     }
 
-    private static void validateCycles(List<Edge> edges, SssomValidationPolicy rules,
+    static void validateCycles(List<Edge> edges, SssomValidationPolicy rules,
             Findings findings) {
         Map<String, Set<String>> graph = new LinkedHashMap<>();
         Map<String, Set<String>> reverse = new LinkedHashMap<>();
@@ -709,7 +709,7 @@ public final class SssomValidator {
         }
     }
 
-    private static String cycleSeverity(List<Edge> edges, SssomValidationPolicy rules) {
+    static String cycleSeverity(List<Edge> edges, SssomValidationPolicy rules) {
         boolean warning = false;
         for (Edge edge : edges) {
             String configured = rules.directionalCyclePolicy()
@@ -756,7 +756,7 @@ public final class SssomValidator {
         }
     }
 
-    private static Map<String, String> prefixes(SssomDocument document,
+    static Map<String, String> prefixes(SssomDocument document,
             SssomValidationPolicy rules, Findings findings) {
         Map<String, String> result = new LinkedHashMap<>(SssomParser.BUILTIN_PREFIXES);
         rules.approvedPrefixes().forEach((prefix, iri) -> mergePrefix(
@@ -776,7 +776,7 @@ public final class SssomValidator {
         }
     }
 
-    private static String expand(String value, Map<String, String> prefixes, boolean mappingId) {
+    static String expand(String value, Map<String, String> prefixes, boolean mappingId) {
         if (value == null || value.isBlank()) return null;
         String trimmed = value.trim();
         if ("sssom:NoTermFound".equals(trimmed)) return NO_TERM_FOUND;
@@ -804,7 +804,7 @@ public final class SssomValidator {
         return null;
     }
 
-    private static String predicate(String raw, Map<String, String> prefixes) {
+    static String predicate(String raw, Map<String, String> prefixes) {
         if (raw == null || raw.isBlank()) return null;
         String trimmed = raw.trim();
         return expand(trimmed, prefixes, false);
@@ -825,7 +825,7 @@ public final class SssomValidator {
         return false;
     }
 
-    private static String compactPredicate(String raw, String expanded) {
+    static String compactPredicate(String raw, String expanded) {
         if (raw != null && BASE_PREDICATES.contains(raw.trim())) return raw.trim();
         if (expanded == null) return raw;
         for (Map.Entry<String, String> prefix : STANDARD_PREFIXES.entrySet()) {
@@ -915,7 +915,7 @@ public final class SssomValidator {
         return expected.isEmpty() || expected.contains(normalize(actual, prefixes));
     }
 
-    private static String endpointKey(SssomDocument document, Set<String> rowDefinedColumns,
+    static String endpointKey(SssomDocument document, Set<String> rowDefinedColumns,
             MappingRecord record, boolean subject, Map<String, String> prefixes) {
         String side = subject ? "subject" : "object";
         String type = effective(document, rowDefinedColumns, record, side + "_type");
@@ -927,11 +927,11 @@ public final class SssomValidator {
         return "rdfs literal".equalsIgnoreCase(type) || "rdfs:Literal".equals(type);
     }
 
-    private static boolean specialEndpoint(String key) {
+    static boolean specialEndpoint(String key) {
         return key == null || key.startsWith(LITERAL_KEY) || NO_TERM_FOUND.equals(key);
     }
 
-    private static boolean negated(MappingRecord record) {
+    static boolean negated(MappingRecord record) {
         return "Not".equals(record.value("predicate_modifier").trim());
     }
 
@@ -973,7 +973,7 @@ public final class SssomValidator {
         }
     }
 
-    private record Edge(String from, String to, String predicate, String mappingId) { }
+    record Edge(String from, String to, String predicate, String mappingId) { }
 
     private record PreparedRule(String predicate, Set<String> subjectOntologies, Set<String> subjectProviders,
             Set<String> targetOntologies) { }
@@ -990,7 +990,7 @@ public final class SssomValidator {
         }
     }
 
-    private static final class Findings {
+    static final class Findings {
         final List<SssomFinding> values = new ArrayList<>();
         boolean truncated;
 
@@ -1008,6 +1008,10 @@ public final class SssomValidator {
                 return;
             }
             values.add(new SssomFinding(severity, code, id, column, message));
+        }
+
+        boolean hasErrors() {
+            return truncated || values.stream().anyMatch(finding -> "error".equals(finding.severity()));
         }
     }
 }

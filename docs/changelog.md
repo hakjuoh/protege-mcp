@@ -21,6 +21,24 @@ each section is also published as the body of its
 
 ---
 
+## [0.8.4] - 2026-12-08
+
+### Added
+- Added dynamic per-session `tool-profile` negotiation (`ToolProfileNegotiator`) across HTTP (`?tool_profile=`, `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`, `capabilities.experimental["protege-mcp/tool-profile"]`), OAuth `profile:*` scopes (`profile:full`, `profile:authoring`, `profile:qc-only`, `profile:read-only`), and headless `stdio` without restarting Protégé Desktop, strictly failing closed on unknown profiles, conflicting channels, post-initialize session mismatches (`session_profile_mismatch`), or requests exceeding server/OAuth ceilings (`tool_profile_exceeds_ceiling`).
+- Added task-focused tool-profile preset selectors and copied-command snippets in **MCP Server** view, Ontology Assistant, `Settings ▸ MCP`, and `docs/connect/` guides, plus proactive Java 17+ / `PROTEGE_JAVA_HOME` & OSGi bundle startup diagnostics (`StartupEnvironmentDiagnostics`).
+- Added external-matcher SSSOM alignment triage (`stage_mapping_candidates`, `preview_mapping_triage`, `commit_mapping_triage` + the `triage_mappings` workflow prompt), expanding the live server surface to **113 tools and 14 prompts** and isolating unvetted candidate rows in `mappings.candidates_path` with permutation-invariant 1:1 conflict-group ranking, ready-to-use `ask_user_choice_prompt` disambiguation payloads, and single-lock dual-revision CAS promotion with rollback.
+- Expanded headless `stdio` parity from 36 to **40 tools** by adding `semantic_diff` (with `asserted`, `inferred`, and `both` modes) alongside the three SSSOM triage tools, and extended `protege-mcp-cli diff` with `--mode asserted|inferred|both`, `--include-imports`, `--policy`, `--limit`, and `--timeout-ms`.
+- Added static template boundary diagnostics in `RobotTemplateParser`, `OttrTemplateParser`, and `TemplateCompiler` (`COMPILER_VERSION=0.8.4`): `unsupported_directive` with `apply_changes`/ROBOT remediation hints, `duplicate_directive_column`, `duplicate_ottr_parameter`, `unused_ottr_parameter`, `missing_tabular_ottr_template`, `unused_template_column`, and `abox_etl_recommended` bulk ABox threshold guidance alongside external ETL hand-off recipes in `docs/tools/templates.md`.
+- Added a self-contained offline MCP evaluation suite under `evaluation/` (`OfflineEvaluationHarness` and `./evaluation/run-offline-eval.sh`) with synthetic `ontoaxiom`, `cq4oe`, and `obo_uberon` tracks over `protege-mcp-cli serve --transport stdio`.
+
+### Changed
+- Aligned `iri_policy.required_namespaces` governance checks with evidence-backed `external_terms` `reuse_iri` acceptances (via `ExternalReuseLedger`) so approved reused external terms no longer emit spurious namespace warnings.
+- Allowed valid language-tagged definitions (`rdf:PlainLiteral` / `rdf:langString`, e.g. `rdfs:comment "..."@en`) alongside `xsd:string` when `annotations.definitions.required_languages` is omitted.
+- Wired `project.yaml` `prefixes:` and active-ontology prefix mappings into `HeadlessEntitySupport` / `HeadlessDlQueryService` so `query_lang="dl"` Manchester class expressions resolve project CURIEs reliably.
+
+### Fixed
+- Preserved structured JSON diagnostic output on stdout for `protege-mcp-cli validate --format json` and `release` when `imports.lock.json` verification fails before stage execution.
+
 ## [0.8.3] - 2026-12-08
 
 ### Added

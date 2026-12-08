@@ -286,9 +286,12 @@ def run(base_url: str, token: str, report_path: pathlib.Path,
         "preview_ontology_template",
         "ask_user_choice",
         "close_ontology",
+        "stage_mapping_candidates",
+        "preview_mapping_triage",
+        "commit_mapping_triage",
     }
-    require(len(advertised_tools) == 110,
-            f"packaged server advertised {len(advertised_tools)} tools instead of 110")
+    require(len(advertised_tools) == 113,
+            f"packaged server advertised {len(advertised_tools)} tools instead of 113")
     require(required_names.issubset(advertised_names),
             f"packaged server omitted 0.8 tools: {sorted(required_names - advertised_names)}")
 

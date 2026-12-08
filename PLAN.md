@@ -1,6 +1,6 @@
-# Protégé MCP Post-0.8.3 Roadmap
+# Protégé MCP Roadmap
 
-> Status: roadmap for remaining post-0.8.3 tracks (`M8C` shipped in 0.8.2; `0.8.3` shipped in 0.8.3).
+> Status: roadmap for deferred future tracks (`M6B`, `M9`); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, and `§4` shipped in 0.8.4.
 > Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
@@ -132,7 +132,97 @@ environment are go/no-go inputs.
 - Documentation never claims atomicity, shared authorization, or shared audit with a separate platform MCP
   server.
 
-## 4. Decisions required before future implementation
+## 4. Positioning-driven UX, interoperability, and evaluation improvements
+
+While headless agent-only runtimes (such as `open-ontologies`) optimize for standalone execution without
+Protégé or the JVM, Protégé MCP's core strength is governed, human-in-the-loop engineering over live
+`OWLModelManager` + OWLAPI reasoners + standardized CI/release gates. The tracks below close the remaining
+practical gaps without violating section 1 boundaries.
+
+### 4.1 Per-session tool profiles and low-friction onboarding
+
+Extend the 0.8.3 server-wide `tool-profile` (`full`, `authoring`, `qc-only`, `read-only`) so smaller or
+general-purpose MCP clients incur lower tool-schema overhead and fewer tool-selection errors:
+
+- Support per-session or per-client `tool-profile` negotiation without requiring a Protégé MCP server restart,
+  strictly bounded by the active OAuth / server capability grant, to reduce per-turn tool-schema token and
+  latency overhead across both live authoring and headless QC sessions.
+- Surface recommended workflow presets in the in-app Ontology Assistant and client connection recipes
+  ([`docs/connect/`](docs/connect/index.md)) so clients default to task-appropriate subsets rather than the
+  full 110-tool surface.
+- Improve Java 17+ / `PROTEGE_JAVA_HOME` startup and bundle-load diagnostics so desktop installation
+  failures report actionable remediation rather than silent OSGi load skips.
+
+### 4.2 External-matcher SSSOM alignment triage workflow
+
+Keep automated ontology-matching generation algorithms (such as `open-ontologies`, LogMap, AgentMap, or
+OntoAligner) outside `core`, and make Protégé MCP the governed human-in-the-loop adjudication workbench for
+their SSSOM outputs:
+
+- Stage externally imported SSSOM candidates separately from accepted governed mappings so unreviewed
+  matches cannot silently enter release artifacts.
+- Provide a deterministic 1:1 conflict and stable-matching projection preview alongside `validate_mappings`
+  cycle, `exactMatch` collision, and entity-existence checks.
+- Add a guided `triage_mappings` workflow prompt using bounded `ask_user_choice` review before committing
+  accepted mappings under revision CAS.
+
+### 4.3 Reproducible MCP ontology-engineering evaluation harness
+
+Complement [`performance/`](performance/) (latency and memory regression budgets) with a versioned,
+offline-capable evaluation harness over `protege-mcp-cli serve --transport stdio`:
+
+- Measure raw-OWL vs. structured-MCP task accuracy/F1, entity error rate (EER), logical inconsistency rate
+  (LIR), QC gate pass rate, and tool-schema/call token efficiency across `tool-profile` settings (`full`,
+  `authoring`, `qc-only`).
+- Run deterministically against repeatable public fixtures (`OntoAxiom`, `CQ4OE`, and OBO/Uberon constraint
+  suites) and emit machine-readable JSON summaries without network dependencies.
+
+### 4.4 Deterministic tabular ingestion boundary
+
+Preserve section 1 non-goals (no general RDF triple-store or arbitrary database ETL engine inside Protégé
+MCP) while strengthening deterministic ROBOT/OTTR tabular template authoring diagnostics and documenting
+clean hand-off recipes with external ABox ETL pipelines.
+
+### 4.5 Empirical workflow, governance, and headless CLI hardening
+
+Close the concrete interoperability, governance, and headless-parity gaps surfaced during post-0.8.3
+benchmarking:
+
+- **`iri_policy` vs. external-term `reuse_iri` interoperability**: Reconcile `iri_policy.required_namespaces`
+  with policy-approved, evidence-backed `reuse_iri` external terms (`propose_term_reuse` /
+  `accept_reuse_proposal`) so reusing authoritative external IRIs does not trigger spurious `iri_policy`
+  governance warnings in `run_project_qc`, while continuing to enforce namespace ownership on newly minted
+  local terms.
+- **Definition literal datatype handling (`annotation.definition.datatype`)**: Accept valid language-tagged
+  definitions (e.g., `rdfs:comment "..."@en`, which OWLAPI Turtle parsing can represent as `rdf:PlainLiteral`
+  when `annotations.definitions.required_languages` is unset) alongside plain `xsd:string` literals, aligning
+  runtime behavior with the rule's own diagnostic guidance.
+- **Headless `semantic_diff` parity (`stdio` and CLI)**: Expose `semantic_diff` (`asserted`, `inferred`,
+  `both`) on `protege-mcp-cli serve --transport stdio` (including `qc-only` and `full` profiles under
+  project-root confinement) and support `--mode asserted|inferred|both` in `protege-mcp-cli diff` so CI and
+  headless agents can detect subtle inferred subsumption drift directly.
+- **Structured JSON error contract on CLI import-lock failures**: Ensure `protege-mcp-cli validate --format
+  json` and `release` always emit structured machine-readable JSON findings/errors rather than raw non-JSON
+  text when `imports.lock.json` verification fails closed.
+- **Project-policy prefix resolution in `query_lang="dl"` CQs**: Bind `project.yaml` `prefixes:` and
+  ontology prefix declarations into the Manchester OWL class-expression parser (`HeadlessEntitySupport` /
+  `HeadlessDlQueryService`) so `query_lang="dl"` competency questions resolve declared CURIEs as well as local
+  short forms.
+
+### 4.6 Completion conditions
+
+- Per-session `tool-profile` negotiation never widens OAuth or server-wide capability grants; unknown profile
+  names fail closed.
+- Staged SSSOM candidates never mutate accepted governed mappings or release manifests until explicit
+  revision-checked commit.
+- The evaluation harness runs offline against checked-in fixtures and produces deterministic machine-readable
+  summaries.
+- Evidence-backed `reuse_iri` external terms pass `iri_policy` without spurious warnings, language-tagged
+  definitions (`rdf:PlainLiteral` / `rdf:langString`) are accepted alongside `xsd:string`, headless `stdio`
+  and `protege-mcp-cli diff` support `inferred`/`both` `semantic_diff`, CLI import-lock failures emit valid
+  JSON under `--format json`, and `query_lang="dl"` resolves policy-declared CURIE prefixes.
+
+## 5. Decisions required before future implementation
 
 Before a deferred track begins, create its applicable ADRs:
 
@@ -141,8 +231,10 @@ Before a deferred track begins, create its applicable ADRs:
 3. Mapping of ontology/release identity to repository, named graph, and vendor project coordinates (`M9`).
 4. Whether the first reverse-flow slice stops at immutable `pull_snapshot` or includes governed local apply (`M9`).
 5. Target-platform approval evidence and promote/rollback integration, limited to official maintainable APIs (`M9`).
+6. *(Completed in [ADR 0011](docs/adr/0.8.4-per-session-profiles-sssom-triage-and-empirical-hardening.md) / `0.8.4`)* Per-session `tool-profile` negotiation semantics and precedence relative to server-wide defaults and OAuth capability scopes (`§4.1`).
+7. *(Completed in [ADR 0011](docs/adr/0.8.4-per-session-profiles-sssom-triage-and-empirical-hardening.md) / `0.8.4`)* Staged vs. accepted SSSOM candidate storage, revision-CAS, and deterministic 1:1 projection tie-breaking rules (`§4.2`).
 
-## 5. Testing and definition of done
+## 6. Testing and definition of done
 
 - Unit and property tests cover state machines, canonical fingerprints, authorization, redaction, bounds,
   ordering, and fail-closed aggregation.

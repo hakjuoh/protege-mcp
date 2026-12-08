@@ -7,6 +7,9 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -17,16 +20,34 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.InitializeChannels;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiatedProfile;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiationException;
+import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
-import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpSchema.ClientCapabilities;
+import io.modelcontextprotocol.spec.McpSchema.Implementation;
+import io.modelcontextprotocol.spec.McpSchema.JSONRPCMessage;
+import io.modelcontextprotocol.spec.McpSchema.JSONRPCRequest;
+import io.modelcontextprotocol.spec.McpSchema.JSONRPCResponse;
+import io.modelcontextprotocol.spec.McpSchema.ListToolsResult;
+import io.modelcontextprotocol.spec.McpSchema.LoggingLevel;
+import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
+import io.modelcontextprotocol.spec.McpSchema.Tool;
+import io.modelcontextprotocol.spec.McpServerSession;
+import io.modelcontextprotocol.spec.McpServerTransport;
+import io.modelcontextprotocol.spec.McpServerTransportProvider;
+import reactor.core.publisher.Mono;
 
 /** Lifecycle and byte bounds around the SDK's newline-delimited stdio transport. */
 final class HeadlessStdioServer {
@@ -55,8 +76,13 @@ final class HeadlessStdioServer {
         BoundedLineOutputStream boundedOutput = new BoundedLineOutputStream(
                 output, MAX_OUTBOUND_MESSAGE_BYTES, boundedInput::abort);
         JsonSchemaValidator schemaValidator = new DefaultJsonSchemaValidator(objectMapper);
-        StdioServerTransportProvider transport = new StdioServerTransportProvider(
+        StdioServerTransportProvider rawTransport = new StdioServerTransportProvider(
                 jsonMapper, boundedInput, boundedOutput);
+        ToolProfile ceiling = toolProfile == null ? ToolProfile.FULL : toolProfile;
+        AtomicReference<ToolProfile> sessionProfile = new AtomicReference<>(ceiling);
+        Set<String> catalogTools = HeadlessToolCatalog.supportedNames();
+        McpServerTransportProvider transport = new ProfileFilteringStdioTransportProvider(
+                rawTransport, ceiling, capabilities, catalogTools, sessionProfile);
         McpSyncServer server = McpServer.sync(transport)
                 .serverInfo("protege-mcp-headless", Main.VERSION)
                 .capabilities(ServerCapabilities.builder().tools(false).build())
@@ -68,7 +94,7 @@ final class HeadlessStdioServer {
                 .validateToolInputs(true)
                 .jsonMapper(jsonMapper)
                 .jsonSchemaValidator(schemaValidator)
-                .tools(HeadlessToolRegistry.build(service, capabilities, toolProfile,
+                .tools(HeadlessToolRegistry.build(service, capabilities, ceiling, sessionProfile::get,
                         MAX_INBOUND_MESSAGE_BYTES, MAX_OUTBOUND_MESSAGE_BYTES))
                 .build();
         try {
@@ -91,6 +117,225 @@ final class HeadlessStdioServer {
             } catch (RuntimeException closeFailure) {
                 server.close();
             }
+        }
+    }
+
+    private static final class ProfileFilteringStdioTransportProvider
+            implements McpServerTransportProvider {
+
+        private static final int JSONRPC_INVALID_PARAMS = -32602;
+
+        private final StdioServerTransportProvider delegate;
+        private final ToolProfile ceiling;
+        private final Set<String> grantedCapabilities;
+        private final Set<String> registeredToolNames;
+        private final AtomicReference<ToolProfile> sessionProfile;
+
+        ProfileFilteringStdioTransportProvider(StdioServerTransportProvider delegate,
+                ToolProfile ceiling, Set<String> grantedCapabilities,
+                Set<String> registeredToolNames, AtomicReference<ToolProfile> sessionProfile) {
+            this.delegate = delegate;
+            this.ceiling = ceiling;
+            this.grantedCapabilities = grantedCapabilities == null ? Set.of() : grantedCapabilities;
+            this.registeredToolNames = registeredToolNames;
+            this.sessionProfile = sessionProfile;
+        }
+
+        @Override
+        public void setSessionFactory(McpServerSession.Factory sessionFactory) {
+            delegate.setSessionFactory(transport -> {
+                McpServerTransport filteredTransport = new FilteringStdioTransport(
+                        transport, sessionProfile);
+                McpServerSession delegateSession = sessionFactory.create(filteredTransport);
+                return new ProfileNegotiatingStdioSession(
+                        delegateSession, filteredTransport, ceiling, grantedCapabilities,
+                        registeredToolNames, sessionProfile);
+            });
+        }
+
+        @Override
+        public Mono<Void> notifyClients(String method, Object params) {
+            return delegate.notifyClients(method, params);
+        }
+
+        @Override
+        public Mono<Void> notifyClient(String sessionId, String method, Object params) {
+            return delegate.notifyClient(sessionId, method, params);
+        }
+
+        @Override
+        public Mono<Void> closeGracefully() {
+            return delegate.closeGracefully();
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
+        }
+
+        @Override
+        public List<String> protocolVersions() {
+            return delegate.protocolVersions();
+        }
+    }
+
+    private static final class ProfileNegotiatingStdioSession extends McpServerSession {
+
+        private final McpServerSession delegate;
+        private final McpServerTransport transport;
+        private final ToolProfile ceiling;
+        private final Set<String> grantedCapabilities;
+        private final Set<String> registeredToolNames;
+        private final AtomicReference<ToolProfile> sessionProfile;
+
+        ProfileNegotiatingStdioSession(McpServerSession delegate, McpServerTransport transport,
+                ToolProfile ceiling, Set<String> grantedCapabilities,
+                Set<String> registeredToolNames, AtomicReference<ToolProfile> sessionProfile) {
+            super(delegate.getId(), Duration.ofSeconds(30), transport, null, Map.of(), Map.of());
+            this.delegate = delegate;
+            this.transport = transport;
+            this.ceiling = ceiling;
+            this.grantedCapabilities = grantedCapabilities;
+            this.registeredToolNames = registeredToolNames;
+            this.sessionProfile = sessionProfile;
+        }
+
+        @Override
+        public String getId() {
+            return delegate.getId();
+        }
+
+        @Override
+        public void init(ClientCapabilities capabilities, Implementation clientInfo) {
+            delegate.init(capabilities, clientInfo);
+        }
+
+        @Override
+        public void setMinLoggingLevel(LoggingLevel level) {
+            delegate.setMinLoggingLevel(level);
+        }
+
+        @Override
+        public boolean isNotificationForLevelAllowed(LoggingLevel level) {
+            return delegate.isNotificationForLevelAllowed(level);
+        }
+
+        @Override
+        public <T> Mono<T> sendRequest(String method, Object requestParams, TypeRef<T> typeRef) {
+            return delegate.sendRequest(method, requestParams, typeRef);
+        }
+
+        @Override
+        public Mono<Void> sendNotification(String method) {
+            return delegate.sendNotification(method);
+        }
+
+        @Override
+        public Mono<Void> sendNotification(String method, Object params) {
+            return delegate.sendNotification(method, params);
+        }
+
+        @Override
+        public Mono<Void> handle(JSONRPCMessage message) {
+            if (message instanceof JSONRPCRequest request) {
+                if ("initialize".equals(request.method())) {
+                    try {
+                        NegotiatedProfile negotiated = ToolProfileNegotiator.negotiate(
+                                ceiling,
+                                grantedCapabilities,
+                                registeredToolNames,
+                                List.of(),
+                                List.of(),
+                                InitializeChannels.fromInitializeParams(request.params()));
+                        sessionProfile.set(negotiated.requestedProfile() == null
+                                ? ceiling : negotiated.requestedProfile());
+                    } catch (NegotiationException rejected) {
+                        return transport.sendMessage(JSONRPCResponse.error(
+                                request.id(),
+                                new JSONRPCResponse.JSONRPCError(
+                                        ProfileFilteringStdioTransportProvider.JSONRPC_INVALID_PARAMS,
+                                        rejected.getMessage(),
+                                        Map.of("error", rejected.errorCode(),
+                                                "detail", rejected.getMessage()))));
+                    }
+                } else if ("tools/call".equals(request.method())
+                        && request.params() instanceof Map<?, ?> params
+                        && params.get("name") instanceof String toolName) {
+                    ToolProfile active = sessionProfile.get();
+                    if (active != null && !active.allows(toolName)) {
+                        String msg = "Tool '" + toolName + "' is excluded by active tool profile '"
+                                + active.id() + "'.";
+                        return transport.sendMessage(JSONRPCResponse.error(
+                                request.id(),
+                                new JSONRPCResponse.JSONRPCError(
+                                        ProfileFilteringStdioTransportProvider.JSONRPC_INVALID_PARAMS,
+                                        msg,
+                                        Map.of("error", "tool_profile_denied",
+                                                "tool", toolName,
+                                                "tool_profile", active.id()))));
+                    }
+                }
+            }
+            return delegate.handle(message);
+        }
+
+        @Override
+        public Mono<Void> closeGracefully() {
+            return delegate.closeGracefully();
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
+        }
+    }
+
+    private static final class FilteringStdioTransport implements McpServerTransport {
+
+        private final McpServerTransport delegate;
+        private final AtomicReference<ToolProfile> sessionProfile;
+
+        FilteringStdioTransport(McpServerTransport delegate,
+                AtomicReference<ToolProfile> sessionProfile) {
+            this.delegate = delegate;
+            this.sessionProfile = sessionProfile;
+        }
+
+        @Override
+        public Mono<Void> sendMessage(JSONRPCMessage message) {
+            if (message instanceof JSONRPCResponse response
+                    && response.result() instanceof ListToolsResult listTools) {
+                ToolProfile active = sessionProfile.get();
+                List<Tool> filtered = listTools.tools().stream()
+                        .filter(tool -> active.allows(tool.name()))
+                        .toList();
+                return delegate.sendMessage(new JSONRPCResponse(
+                        response.jsonrpc(),
+                        response.id(),
+                        new ListToolsResult(filtered, listTools.nextCursor(), listTools.meta()),
+                        response.error()));
+            }
+            return delegate.sendMessage(message);
+        }
+
+        @Override
+        public <T> T unmarshalFrom(Object data, TypeRef<T> typeRef) {
+            return delegate.unmarshalFrom(data, typeRef);
+        }
+
+        @Override
+        public List<String> protocolVersions() {
+            return delegate.protocolVersions();
+        }
+
+        @Override
+        public Mono<Void> closeGracefully() {
+            return delegate.closeGracefully();
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
         }
     }
 

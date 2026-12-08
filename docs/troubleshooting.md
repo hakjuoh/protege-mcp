@@ -80,7 +80,10 @@ The **MCP Server** view, **Ontology Assistant** tab, and settings tabs will now 
 ## The banner shows Java 17, but the view still isn't there
 
 - Make sure there is exactly **one** `io.github.hakjuoh.protege-mcp-*.jar` / `protege-mcp-*.jar` in the plugins
-  folder — the bundle is a **singleton**, and two copies conflict. Delete the old one.
+  folder — the bundle is a **singleton**, and two copies conflict. Starting `0.8.4`, the plugin's
+  startup check also logs explicit duplicate-JAR and `PROTEGE_JAVA_HOME` / `jvm.conf` warnings in
+  `protege.log` and surfaces actionable remediation in the **MCP Server** status line when startup
+  fails. Delete the old jar copy and restart.
 - The status view lives under **Window ▸ Views ▸ Miscellaneous views ▸ MCP Server**; it can also be
   added to any tab.
 - **Fully quit** and relaunch Protégé (closing the window is not enough).

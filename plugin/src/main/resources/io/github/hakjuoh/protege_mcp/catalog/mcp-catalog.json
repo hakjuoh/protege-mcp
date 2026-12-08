@@ -4947,6 +4947,83 @@
       "additionalProperties" : false
     }
   }, {
+    "name" : "stage_mapping_candidates",
+    "description" : "Stage external-matcher SSSOM alignment candidates into an isolated project-confined sidecar without mutating the canonical mapping store. Preserves validation findings for triage and uses candidate-revision CAS plus explicit confirmation.",
+    "annotations" : {
+      "title" : "Stage Mapping Candidates",
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : true
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "policy_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "candidates_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "expected_candidate_revision" : { "type" : "string", "pattern" : "^sha256:[0-9a-f]{64}$" },
+        "source" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "records" : { "type" : "array", "items" : { "type" : "object", "maxProperties" : 128, "additionalProperties" : { "type" : "string", "minLength" : 0, "maxLength" : 65536 } }, "minItems" : 1, "maxItems" : 5000 },
+        "mapping_set_id" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "license" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "prefix_map" : { "type" : "object", "maxProperties" : 128, "additionalProperties" : { "type" : "string", "minLength" : 0, "maxLength" : 65536 } },
+        "mode" : { "type" : "string", "enum" : [ "replace", "merge" ] },
+        "confirm" : { "type" : "boolean", "const" : true }
+      },
+      "required" : [ "expected_candidate_revision", "mode", "confirm" ],
+      "additionalProperties" : false
+    }
+  }, {
+    "name" : "preview_mapping_triage",
+    "description" : "Compute a read-only deterministic 1:1 triage projection across canonical and staged SSSOM stores, separating recommended non-conflicting hits, bounded conflict groups ready for ask_user_choice disambiguation, deferred hits, and blocked invalid candidates.",
+    "annotations" : {
+      "title" : "Preview Mapping Triage",
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : true
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "policy_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "candidates_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "limit" : { "type" : "integer", "minimum" : 1, "maximum" : 200 },
+        "max_conflicts" : { "type" : "integer", "minimum" : 1, "maximum" : 50 }
+      },
+      "additionalProperties" : false
+    }
+  }, {
+    "name" : "commit_mapping_triage",
+    "description" : "Atomically promote accepted staged candidates into the canonical SSSOM store and discard rejected candidates under dual-revision CAS, full pre-commit validation, and project locking.",
+    "annotations" : {
+      "title" : "Commit Mapping Triage",
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : true
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "policy_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "candidates_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "expected_mapping_revision" : { "type" : "string", "pattern" : "^sha256:[0-9a-f]{64}$" },
+        "expected_candidate_revision" : { "type" : "string", "pattern" : "^sha256:[0-9a-f]{64}$" },
+        "accept_mapping_ids" : { "type" : "array", "items" : { "type" : "string", "minLength" : 1, "maxLength" : 65536 }, "maxItems" : 5000 },
+        "reject_mapping_ids" : { "type" : "array", "items" : { "type" : "string", "minLength" : 1, "maxLength" : 65536 }, "maxItems" : 5000 },
+        "mapping_set_id" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "license" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "prefix_map" : { "type" : "object", "maxProperties" : 128, "additionalProperties" : { "type" : "string", "minLength" : 0, "maxLength" : 65536 } },
+        "confirm" : { "type" : "boolean", "const" : true }
+      },
+      "required" : [ "expected_mapping_revision", "expected_candidate_revision", "confirm" ],
+      "additionalProperties" : false
+    }
+  }, {
     "name" : "search_external_terms",
     "description" : "Search one project-enabled external terminology provider. Before policy setup, provider repair, and each actual provider query, emit a concise user-visible progress message naming the next action; visibly report exact provider errors and never hide retries in reasoning-only output. Call get_project_policy first. If the requested provider is absent and the saved project coordinates plus owner binding are known, call write_project_policy once with patch.external_terms.providers, then validate_project_policy once before retrying this search. Each provider row uses id (not provider_id), profile, enabled, origin_alias, and credential_id when profile=ontoportal; the providers array is replaced as a whole, so preserve existing rows. BioPortal and ArgoPortal/AgroPortal use ontoportal; EMBL-EBI OLS uses ols4. Never invent endpoints, aliases, credentials, or provider ids, and never inspect local source files to guess the schema. Results are bounded evidence only and never cause automatic reuse or ontology mutation. Continue with the opaque next_cursor without resubmitting search fields.",
     "annotations" : {
@@ -5356,6 +5433,18 @@
     }, {
       "name" : "scope",
       "description" : "Inspection scope hint: active (default) or imports_closure.",
+      "required" : false
+    } ]
+  }, {
+    "name" : "triage_mappings",
+    "description" : "Stage external matcher SSSOM candidates safely, preview deterministic 1:1 conflict groups, disambiguate via ask_user_choice, and atomically commit approved mappings via commit_mapping_triage.",
+    "arguments" : [ {
+      "name" : "source",
+      "description" : "Optional project-confined external matcher SSSOM 1.0 TSV path to stage.",
+      "required" : false
+    }, {
+      "name" : "mode",
+      "description" : "Staging mode hint when source is provided: replace (default) or merge.",
       "required" : false
     } ]
   } ]

@@ -1,0 +1,69 @@
+{
+  "track": "ontoaxiom",
+  "tasks": [
+    {
+      "id": "OA-01",
+      "kind": "sparql_entailment",
+      "label": "Asserted SubClassOf MargheritaPizza -> Pizza",
+      "subject": "https://example.org/eval/ontoaxiom#MargheritaPizza",
+      "object": "https://example.org/eval/ontoaxiom#Pizza",
+      "sparql": "PREFIX ex: <https://example.org/eval/ontoaxiom#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ASK { ex:MargheritaPizza rdfs:subClassOf ex:Pizza }",
+      "include_inferred": true,
+      "gold_entailed": true,
+      "expects_entity_exists": true
+    },
+    {
+      "id": "OA-02",
+      "kind": "sparql_entailment",
+      "label": "Inferred SubClassOf MargheritaPizza -> CheesyPizza",
+      "subject": "https://example.org/eval/ontoaxiom#MargheritaPizza",
+      "object": "https://example.org/eval/ontoaxiom#CheesyPizza",
+      "sparql": "PREFIX ex: <https://example.org/eval/ontoaxiom#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ASK { ex:MargheritaPizza rdfs:subClassOf ex:CheesyPizza }",
+      "include_inferred": true,
+      "gold_entailed": true,
+      "expects_entity_exists": true
+    },
+    {
+      "id": "OA-03",
+      "kind": "sparql_entailment",
+      "label": "Inferred SubClassOf MargheritaPizza -> VegetarianPizza",
+      "subject": "https://example.org/eval/ontoaxiom#MargheritaPizza",
+      "object": "https://example.org/eval/ontoaxiom#VegetarianPizza",
+      "sparql": "PREFIX ex: <https://example.org/eval/ontoaxiom#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ASK { ex:MargheritaPizza rdfs:subClassOf ex:VegetarianPizza }",
+      "include_inferred": true,
+      "gold_entailed": true,
+      "expects_entity_exists": true
+    },
+    {
+      "id": "OA-04",
+      "kind": "sparql_entailment",
+      "label": "Negative SubClassOf SpicyMeatPizza -> VegetarianPizza",
+      "subject": "https://example.org/eval/ontoaxiom#SpicyMeatPizza",
+      "object": "https://example.org/eval/ontoaxiom#VegetarianPizza",
+      "sparql": "PREFIX ex: <https://example.org/eval/ontoaxiom#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ASK { ex:SpicyMeatPizza rdfs:subClassOf ex:VegetarianPizza }",
+      "include_inferred": true,
+      "gold_entailed": false,
+      "expects_entity_exists": true
+    },
+    {
+      "id": "OA-05",
+      "kind": "entity_grounding",
+      "label": "Phantom entity hallucination guard GhostAnchovyPizza",
+      "entity": "https://example.org/eval/ontoaxiom#GhostAnchovyPizza",
+      "gold_exists": false
+    },
+    {
+      "id": "OA-06",
+      "kind": "consistency_guard",
+      "label": "Reject SpicyMeatPizza SubClassOf VegetarianPizza making SpicyMeatPizza unsatisfiable",
+      "change": {
+        "op": "add",
+        "axiom_type": "subclass_of",
+        "sub": "https://example.org/eval/ontoaxiom#SpicyMeatPizza",
+        "super": "https://example.org/eval/ontoaxiom#VegetarianPizza"
+      },
+      "qc_conflict_sparql": "PREFIX ex: <https://example.org/eval/ontoaxiom#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ASK { ex:SpicyMeatPizza rdfs:subClassOf [ a <http://www.w3.org/2002/07/owl#Restriction> ; <http://www.w3.org/2002/07/owl#onProperty> ex:hasTopping ; <http://www.w3.org/2002/07/owl#someValuesFrom> ex:PepperoniTopping ] . ex:PepperoniTopping rdfs:subClassOf ex:MeatTopping . }",
+      "gold_consistent": false
+    }
+  ]
+}

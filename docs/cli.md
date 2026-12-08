@@ -21,7 +21,7 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar validate-policy --project .
 java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege-mcp/project.yaml [--format json|markdown|junit|sarif] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar imports lock --project .protege-mcp/project.yaml [--dry-run] [--output FILE] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--check] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
@@ -79,19 +79,11 @@ change, staged tampering, or a rename failure cannot expose a partially written 
 a project-relative manifest, including a manifest inside the directory being replaced; all of its artifact
 paths, sizes, and hashes are verified before comparison.
 
-`diff` privately loads both ontology documents and prints the same asserted semantic categories used by
-the plugin's `semantic_diff` core: headers/imports, entities, rename candidates, annotation changes,
-asserted axiom groups, and conservative compatibility classification. The comparison is asserted-only,
-so the CLI never fetches an `owl:imports` target while loading either document: every declared import is
-satisfied by one shared private empty placeholder instead (a single temporary file per document, however
-many imports are declared — some OWLAPI parsers cannot tolerate a wholly missing import), its axioms are
-never loaded, and it is reported in the top-level `left_unresolved_imports` and
-`right_unresolved_imports` arrays. This keeps the command deterministic, prevents network access, and
-makes the deliberately omitted imports closure visible in its output.
+`diff` privately loads both ontology documents and prints the structural/semantic categories shared with `semantic_diff`: headers/imports, entities, rename candidates, annotation changes, asserted axiom groups, conservative compatibility classification, and — with `--mode inferred` or `--mode both` — HermiT inferred subsumption/equivalence/module-ownership/stage deltas. When `--include-imports` is omitted, comparisons are asserted on the root document and never fetch an `owl:imports` target (every declared import is satisfied by one shared private empty placeholder and reported in `left_unresolved_imports` and `right_unresolved_imports`); with `--include-imports`, imports resolve strictly against confined local files without network access.
 
-`--check` turns `diff` into a CI gate: it exits `1` when the two ontologies are not identical
-(`identical: false`) and `0` otherwise. Without `--check`, `diff` always exits `0` regardless of the
-outcome, preserving the released behavior.
+`--check` turns `diff` into a CI gate: it exits `1` when the compared ontologies differ under the active `--mode` and `0` otherwise. Without `--check`, `diff` always exits `0` regardless of differences.
+
+Under `--format json`, `validate` and `release` emit structured JSON diagnostics on stdout (for example `imports_lock_verification_failed` / `imports_lock_missing` / `imports_lock_stale`) even when import-lock verification fails before normal stage completion.
 
 `template inspect` parses a tabular ROBOT (1.9) TSV/CSV or OTTR (1.0) template file, resolves prefixes
 against the project policy or declared template directives, and reports source columns, row/entity counts,
@@ -104,7 +96,7 @@ and `--dry-run` is not set, writes the operations artifact to disk with atomic s
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**36 tools** under the default
+only the project-confined headless operations that share completed core services (**40 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -119,6 +111,9 @@ only the project-confined headless operations that share completed core services
 - `import_sssom`
 - `export_sssom`
 - `validate_mappings`
+- `stage_mapping_candidates`
+- `preview_mapping_triage`
+- `commit_mapping_triage`
 - `inspect_ontology_template`
 - `compile_ontology_template`
 - `run_project_qc`
@@ -142,9 +137,10 @@ only the project-confined headless operations that share completed core services
 - `get_unsatisfiable_classes`
 - `get_explanations`
 - `validate_ontology`
+- `semantic_diff`
 - `preview_change_set` (isolated private snapshot preview only; live/disk state is never mutated)
 
-Call `get_headless_capabilities` to inspect the effective capability profile, active `--tool-profile`, protocol limits,
+Call `get_headless_capabilities` to inspect the effective capability profile, active `tool_profile` (negotiated per session via `initialize._meta.tool_profile` or `capabilities.experimental["protege-mcp/tool-profile"]` within `--tool-profile` ceiling), protocol limits,
 the supported set, and the exact live Protégé tool names that are unavailable in headless mode. GUI state, Swing widgets,
 dialogs, live Protégé window switching, and live Undo/commit tools (`commit_change_set`, `apply_changes`, `save_ontology`,
 `close_ontology`, etc.) are never simulated headlessly and remain omitted from `tools/list`.
@@ -166,7 +162,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the thirty-six supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the forty supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,

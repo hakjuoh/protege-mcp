@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -43,10 +44,21 @@ final class HeadlessToolRegistry {
     static List<SyncToolSpecification> build(HeadlessToolService service,
             Set<String> grantedCapabilities, ToolProfile toolProfile,
             int maxInboundBytes, int maxOutboundBytes) {
+        ToolProfile effectiveProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
+        return build(service, grantedCapabilities, effectiveProfile, () -> effectiveProfile,
+                maxInboundBytes, maxOutboundBytes);
+    }
+
+    static List<SyncToolSpecification> build(HeadlessToolService service,
+            Set<String> grantedCapabilities, ToolProfile ceilingProfile,
+            Supplier<ToolProfile> activeSessionProfile,
+            int maxInboundBytes, int maxOutboundBytes) {
         if (service == null || grantedCapabilities == null || grantedCapabilities.isEmpty()) {
             throw new IllegalArgumentException("headless service and capabilities are required");
         }
-        ToolProfile effectiveProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
+        ToolProfile effectiveProfile = ceilingProfile == null ? ToolProfile.FULL : ceilingProfile;
+        Supplier<ToolProfile> sessionProfileSupplier = activeSessionProfile == null
+                ? () -> effectiveProfile : activeSessionProfile;
         grantedCapabilities.forEach(Capability::fromValue);
         Set<String> granted = Set.copyOf(grantedCapabilities);
         List<SyncToolSpecification> specifications = new ArrayList<>();
@@ -66,6 +78,19 @@ final class HeadlessToolRegistry {
                     .build();
             specifications.add(SyncToolSpecification.builder().tool(tool)
                     .callHandler((exchange, request) -> {
+                        ToolProfile currentProfile = sessionProfileSupplier.get();
+                        if (currentProfile == null) {
+                            currentProfile = effectiveProfile;
+                        }
+                        if (!currentProfile.allows(definition.name())) {
+                            return error("tool_profile_denied",
+                                    "Tool '" + definition.name()
+                                            + "' is excluded by active tool profile '"
+                                            + currentProfile.id() + "'.",
+                                    false, Map.of("tool", definition.name(),
+                                            "tool_profile", currentProfile.id(),
+                                            "effects_prevented", true));
+                        }
                         List<String> missing = CapabilityAuthorizer.missing(
                                 granted, definition.requiredCapabilities());
                         if (!missing.isEmpty()) {
@@ -88,7 +113,7 @@ final class HeadlessToolRegistry {
                         try {
                             Map<String, Object> result = service.execute(definition.name(),
                                     request == null ? Map.of() : request.arguments(), granted,
-                                    effectiveProfile, maxInboundBytes, maxOutboundBytes);
+                                    currentProfile, maxInboundBytes, maxOutboundBytes);
                             validateResultContract(definition.name(), outputContract, result,
                                     definition.requiredCapabilities().stream().anyMatch(capability ->
                                             capability.equals(Capability.ONTOLOGY_CURATE.value())

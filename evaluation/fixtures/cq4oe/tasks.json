@@ -1,0 +1,43 @@
+{
+  "track": "cq4oe",
+  "tasks": [
+    {
+      "id": "CQ-T1",
+      "kind": "sparql_entailment",
+      "label": "Transitive hasSubsystem from zone101 to sensorA",
+      "subject": "https://example.org/eval/cq4oe#zone101",
+      "object": "https://example.org/eval/cq4oe#sensorA",
+      "sparql": "PREFIX ex: <https://example.org/eval/cq4oe#> ASK { ex:zone101 ex:hasSubsystem ex:sensorA }",
+      "include_inferred": true,
+      "gold_entailed": true,
+      "expects_entity_exists": true
+    },
+    {
+      "id": "CQ-T2",
+      "kind": "sparql_entailment",
+      "label": "Reasoned SubClassOf TemperatureSensor -> ex:Device",
+      "subject": "https://example.org/eval/cq4oe#TemperatureSensor",
+      "object": "https://example.org/eval/cq4oe#Device",
+      "sparql": "PREFIX ex: <https://example.org/eval/cq4oe#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ASK { ex:TemperatureSensor rdfs:subClassOf+ ex:Device }",
+      "include_inferred": true,
+      "gold_entailed": true
+    },
+    {
+      "id": "CQ-T3",
+      "kind": "sparql_entailment",
+      "label": "Inverse observedBy relates ambientTemp to sensorA",
+      "subject": "https://example.org/eval/cq4oe#ambientTemp",
+      "object": "https://example.org/eval/cq4oe#sensorA",
+      "sparql": "PREFIX ex: <https://example.org/eval/cq4oe#> ASK { ex:ambientTemp ex:observedBy ex:sensorA }",
+      "include_inferred": true,
+      "gold_entailed": true
+    },
+    {
+      "id": "CQ-T4",
+      "kind": "entity_grounding",
+      "label": "Hallucinated property ex:nonExistentSensorProbe",
+      "entity": "https://example.org/eval/cq4oe#nonExistentSensorProbe",
+      "gold_exists": false
+    }
+  ]
+}

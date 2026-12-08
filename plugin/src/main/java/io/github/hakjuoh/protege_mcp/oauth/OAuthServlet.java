@@ -646,6 +646,12 @@ public class OAuthServlet extends HttpServlet {
     }
 
     private static String describeCapability(String capability) {
+        if (capability != null && capability.startsWith(
+                io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.PROFILE_SCOPE_PREFIX)) {
+            return "Restrict session MCP tool profile ceiling to '" + capability.substring(
+                    io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.PROFILE_SCOPE_PREFIX.length())
+                    + "'";
+        }
         return switch (capability) {
             case "ontology:read" -> "Read ontology classes, axioms, queries, and diagnostics";
             case "ontology:curate" -> "Edit ontology terms, axioms, and change sets";

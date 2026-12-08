@@ -157,6 +157,66 @@ class MappingToolsTest {
         assertEquals(1, ((Number) imported.get("record_count")).intValue());
         assertEquals("replace", imported.get("mode"));
         assertEquals(1, ((Number) imported.get("source_records")).intValue());
+
+        // Stage candidate hits into isolated sidecar -> preview -> commit_mapping_triage
+        Map<String, Object> initialTriage = structured(call(context, "preview_mapping_triage", Map.of()));
+        assertEquals(false, initialTriage.get("candidates_exists"));
+        String candRev = String.valueOf(initialTriage.get("candidate_revision"));
+        String currentMapRev = String.valueOf(imported.get("mapping_revision"));
+
+        CallToolResult unconfirmedStage = call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "records", List.of(Map.of(
+                        "mapping_id", "https://example.org/m-new",
+                        "subject_id", ONTOLOGY + "#A",
+                        "predicate_id", "skos:exactMatch",
+                        "object_id", ONTOLOGY + "#C",
+                        "mapping_justification", "semapv:LexicalMatching",
+                        "confidence", "0.95")),
+                "mode", "replace"));
+        assertEquals(Boolean.TRUE, unconfirmedStage.isError());
+        assertEquals("invalid_request", structured(unconfirmedStage).get("code"));
+
+        Map<String, Object> staged = structured(call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "records", List.of(
+                        Map.of(
+                                "mapping_id", "https://example.org/m-conflict",
+                                "subject_id", ONTOLOGY + "#A",
+                                "predicate_id", "skos:exactMatch",
+                                "object_id", ONTOLOGY + "#C",
+                                "mapping_justification", "semapv:LexicalMatching",
+                                "confidence", "0.95"),
+                        Map.of(
+                                "mapping_id", "https://example.org/m-promote",
+                                "subject_id", ONTOLOGY + "#D",
+                                "predicate_id", "skos:exactMatch",
+                                "object_id", ONTOLOGY + "#E",
+                                "mapping_justification", "semapv:LexicalMatching",
+                                "confidence", "0.85")),
+                "mapping_set_id", "https://example.org/candidates",
+                "license", "https://creativecommons.org/licenses/by/4.0/",
+                "mode", "replace",
+                "confirm", true)));
+        assertEquals(true, staged.get("committed"));
+        String nextCandRev = String.valueOf(staged.get("candidate_revision"));
+        assertTrue(Files.isRegularFile(project.resolve(".protege-mcp/mapping-candidates.sssom.tsv")));
+
+        Map<String, Object> previewed = structured(call(context, "preview_mapping_triage", Map.of()));
+        assertEquals(1, ((Number) previewed.get("recommended_accept_count")).intValue());
+        assertEquals(1, ((Number) previewed.get("blocked_invalid_count")).intValue());
+
+        Map<String, Object> promoted = structured(call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", currentMapRev,
+                "expected_candidate_revision", nextCandRev,
+                "accept_mapping_ids", List.of("https://example.org/m-promote"),
+                "reject_mapping_ids", List.of("https://example.org/m-conflict"),
+                "confirm", true)));
+        assertEquals(true, promoted.get("committed"));
+        assertEquals(1, ((Number) promoted.get("promoted_count")).intValue());
+        assertEquals(1, ((Number) promoted.get("rejected_count")).intValue());
+        assertEquals(0, ((Number) promoted.get("remaining_candidate_count")).intValue());
+        assertEquals(2, ((Number) promoted.get("canonical_record_count")).intValue());
     }
 
     @Test

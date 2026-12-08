@@ -25,7 +25,7 @@ class TemplateCompilerTest {
 
         assertNotNull(result);
         assertTrue(result.success());
-        assertEquals("0.8.3", result.compilerVersion());
+        assertEquals("0.8.4", result.compilerVersion());
         assertEquals(2, result.rowCount());
         assertEquals(2, result.generatedEntityCount());
         assertTrue(result.generatedEntities().contains("http://example.org/anatomy#Heart"));
@@ -512,5 +512,25 @@ class TemplateCompilerTest {
         assertTrue(conflictRes.diagnostics().stream()
                 .anyMatch(d -> "conflicting_entity_type".equals(d.code())),
                 () -> conflictRes.diagnostics().toString());
+    }
+
+    @Test
+    void emitsUnusedColumnAndBulkAboxEtlBoundaryWarningsWithoutBreakingValidModules() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("ID\tKind\tTypeCls\tEmptyNotes\n");
+        sb.append("ID\tTYPE\tTI %\tA rdfs:comment\n");
+        for (int i = 0; i < 60; i++) {
+            sb.append("ex:ind").append(i).append("\tindividual\tex:SampleClass\t\n");
+        }
+        TemplateCompiler.Result aboxResult = TemplateCompiler.compile(
+                RobotTemplateParser.parse(sb.toString(), "templates/bulk-abox.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertTrue(aboxResult.success(), () -> aboxResult.diagnostics().toString());
+        assertTrue(aboxResult.diagnostics().stream().anyMatch(d ->
+                d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.WARNING
+                        && "unused_template_column".equals(d.code())));
+        assertTrue(aboxResult.diagnostics().stream().anyMatch(d ->
+                d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.WARNING
+                        && "abox_etl_recommended".equals(d.code())));
     }
 }

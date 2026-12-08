@@ -173,8 +173,8 @@ public final class SssomMappingStore {
                             "SSSOM import source could not be read as bounded version 1.0 TSV",
                             true, false, List.of(), invalid);
                 }
-                Mutation mutation = mutateLocked(expectedRevision, policy, entities,
-                        checkedGuard, mode == ImportMode.REPLACE, null,
+                Mutation mutation = mutateLocked(expectedRevision, "mapping_revision_conflict",
+                        policy, entities, checkedGuard, mode == ImportMode.REPLACE, null, true,
                         (current, exists) -> mode == ImportMode.REPLACE
                                 ? incoming : merge(current, incoming));
                 return new FileImport(mutation, incoming.records().size());
@@ -182,6 +182,190 @@ public final class SssomMappingStore {
         } catch (ProjectFileLock.UnavailableException held) {
             throw new SssomStoreException("mapping_revision_conflict",
                     "another mapping transaction is in progress; re-read mapping_revision", true,
+                    false, List.of(), held);
+        }
+    }
+
+    /** Stage an external candidate SSSOM TSV file without requiring validation errors to be resolved yet. */
+    FileImport stageFile(String expectedRevision, Path source, ImportMode mode,
+            SssomValidationPolicy policy, SssomEntityIndex entities, MutationGuard guard)
+            throws IOException {
+        if (source == null || mode == null) {
+            throw new IllegalArgumentException("staging source and mode are required");
+        }
+        requireRevision(expectedRevision, "expected_candidate_revision");
+        MutationGuard checkedGuard = guard == null ? MutationGuard.none() : guard;
+        try {
+            return ProjectFileLock.withLock(stateRoot, projectRoot, () -> {
+                checkGuard(checkedGuard);
+                Path confinedSource = confined(source, projectRoot);
+                if (!Files.isRegularFile(confinedSource, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new SssomStoreException("mapping_import_source_invalid",
+                            "SSSOM staging source must be a project-confined regular file", true);
+                }
+                final SssomDocument incoming;
+                try {
+                    incoming = SssomParser.readStable(confinedSource).document();
+                } catch (IOException invalid) {
+                    throw new SssomStoreException("sssom_import_invalid",
+                            "SSSOM staging source could not be read as bounded version 1.0 TSV",
+                            true, false, List.of(), invalid);
+                }
+                Mutation mutation = mutateLocked(expectedRevision, "candidate_revision_conflict",
+                        policy, entities, checkedGuard, true, null, false,
+                        (current, exists) -> mode == ImportMode.REPLACE
+                                ? incoming : merge(current, incoming));
+                return new FileImport(mutation, incoming.records().size());
+            });
+        } catch (ProjectFileLock.UnavailableException held) {
+            throw new SssomStoreException("candidate_revision_conflict",
+                    "another mapping transaction is in progress; re-read candidate_revision", true,
+                    false, List.of(), held);
+        }
+    }
+
+    /** Stage an in-memory candidate SSSOM document while preserving validation findings for triage. */
+    FileImport stageDocument(String expectedRevision, SssomDocument incoming, ImportMode mode,
+            SssomValidationPolicy policy, SssomEntityIndex entities, MutationGuard guard)
+            throws IOException {
+        if (incoming == null || mode == null) {
+            throw new IllegalArgumentException("staging document and mode are required");
+        }
+        requireRevision(expectedRevision, "expected_candidate_revision");
+        MutationGuard checkedGuard = guard == null ? MutationGuard.none() : guard;
+        try {
+            return ProjectFileLock.withLock(stateRoot, projectRoot, () -> {
+                checkGuard(checkedGuard);
+                Mutation mutation = mutateLocked(expectedRevision, "candidate_revision_conflict",
+                        policy, entities, checkedGuard, true, null, false,
+                        (current, exists) -> mode == ImportMode.REPLACE
+                                ? incoming : merge(current, incoming));
+                return new FileImport(mutation, incoming.records().size());
+            });
+        } catch (ProjectFileLock.UnavailableException held) {
+            throw new SssomStoreException("candidate_revision_conflict",
+                    "another mapping transaction is in progress; re-read candidate_revision", true,
+                    false, List.of(), held);
+        }
+    }
+
+    /** Atomically commit promoted canonical mappings and remove triaged candidates under one project lock. */
+    static DualCommitResult commitDual(SssomMappingStore canonicalStore,
+            SssomMappingStore candidateStore, String expectedMappingRevision,
+            String expectedCandidateRevision, SssomValidationPolicy policy,
+            SssomEntityIndex entities, MutationGuard guard, DualPlanner planner)
+            throws IOException {
+        if (canonicalStore == null || candidateStore == null || planner == null) {
+            throw new IllegalArgumentException("canonical store, candidate store, and planner are required");
+        }
+        if (!canonicalStore.projectRoot.equals(candidateStore.projectRoot)) {
+            throw new IllegalArgumentException("canonical and candidate stores must share a project root");
+        }
+        if (sameLocation(canonicalStore.target, candidateStore.target)) {
+            throw new SssomStoreException("mapping_candidates_path_collision",
+                    "canonical and candidate stores must not point to the same file", true);
+        }
+        requireRevision(expectedMappingRevision, "expected_mapping_revision");
+        requireRevision(expectedCandidateRevision, "expected_candidate_revision");
+        MutationGuard checkedGuard = guard == null ? MutationGuard.none() : guard;
+        try {
+            return ProjectFileLock.withLock(canonicalStore.stateRoot, canonicalStore.projectRoot, () -> {
+                checkGuard(checkedGuard);
+                Loaded canonicalCurrent = canonicalStore.load(
+                        canonicalStore.target, policy, entities);
+                Loaded candidateCurrent = candidateStore.load(
+                        candidateStore.target, policy, entities);
+                if (!canonicalCurrent.snapshot.mappingRevision.equals(expectedMappingRevision)) {
+                    throw new SssomStoreException("mapping_revision_conflict",
+                            "Expected mapping revision does not match the current canonical store", true);
+                }
+                if (!candidateCurrent.snapshot.mappingRevision.equals(expectedCandidateRevision)) {
+                    throw new SssomStoreException("candidate_revision_conflict",
+                            "Expected candidate revision does not match the current staged candidate store",
+                            true);
+                }
+                if (!canonicalCurrent.report.valid()) {
+                    throw validationFailure(canonicalCurrent.report);
+                }
+                DualPlan plan = planner.plan(canonicalCurrent.report.document(),
+                        canonicalCurrent.baseline.exists,
+                        candidateCurrent.report.document(),
+                        candidateCurrent.baseline.exists,
+                        policy, entities);
+                ensureDocumentBounds(plan.nextCanonical());
+                SssomValidator.Report canonicalReport = SssomValidator.validate(
+                        plan.nextCanonical(), policy, entities);
+                if (!canonicalReport.valid()) throw validationFailure(canonicalReport);
+                ensureDocumentBounds(plan.nextStaged());
+                SssomValidator.Report candidateReport = SssomValidator.validate(
+                        plan.nextStaged(), policy, entities);
+                byte[] canonicalBytes = SssomParser.render(canonicalReport.document());
+                byte[] candidateBytes = SssomParser.render(candidateReport.document());
+                boolean canonicalChanged = !canonicalCurrent.baseline.exists
+                        || !Arrays.equals(canonicalBytes, canonicalCurrent.rawBytes);
+                boolean stagedChanged = !candidateCurrent.baseline.exists
+                        || !Arrays.equals(candidateBytes, candidateCurrent.rawBytes);
+                if (!canonicalChanged && !stagedChanged) {
+                    return new DualCommitResult(false,
+                            canonicalStore.target, expectedMappingRevision, expectedMappingRevision,
+                            canonicalReport.document().records().size(), canonicalBytes.length, null,
+                            canonicalReport,
+                            candidateStore.target, expectedCandidateRevision, expectedCandidateRevision,
+                            candidateReport.document().records().size(), candidateBytes.length, null,
+                            candidateReport,
+                            plan.promotedCount(), plan.rejectedCount());
+                }
+                if (canonicalChanged) canonicalStore.ensureParent(canonicalStore.target);
+                if (stagedChanged) candidateStore.ensureParent(candidateStore.target);
+                checkGuard(checkedGuard);
+                WriteResult canonicalWritten = canonicalChanged
+                        ? canonicalStore.install(canonicalStore.target, canonicalCurrent.baseline,
+                                canonicalBytes, policy, entities, checkedGuard, true)
+                        : new WriteResult(false, expectedMappingRevision, null);
+                WriteResult candidateWritten = new WriteResult(false, expectedCandidateRevision, null);
+                if (stagedChanged) {
+                    try {
+                        candidateWritten = candidateStore.install(candidateStore.target,
+                                candidateCurrent.baseline, candidateBytes,
+                                policy, entities, checkedGuard, false);
+                    } catch (IOException | RuntimeException stagedFailure) {
+                        boolean recovered = !canonicalChanged;
+                        if (canonicalChanged) {
+                            try {
+                                DirectoryIdentity parent = canonicalStore.directoryIdentity(
+                                        canonicalStore.target.getParent());
+                                recovered = canonicalStore.recover(canonicalStore.target,
+                                        canonicalCurrent.baseline, canonicalWritten.installedSha256,
+                                        null, canonicalWritten.backupPath, parent);
+                            } catch (IOException | RuntimeException ignored) {
+                                recovered = false;
+                            }
+                        }
+                        List<SssomFinding> findings = stagedFailure instanceof SssomStoreException typed
+                                ? typed.findings() : List.of();
+                        throw new SssomStoreException("mapping_triage_commit_failed",
+                                recovered
+                                ? "staged candidate store update failed and canonical store promotion was rolled back"
+                                : "staged candidate store update failed and canonical rollback could not be proven",
+                                recovered, !recovered, findings, stagedFailure);
+                    }
+                }
+                String nextMappingRevision = canonicalChanged
+                        ? sha256(canonicalBytes) : expectedMappingRevision;
+                String nextCandidateRevision = stagedChanged
+                        ? sha256(candidateBytes) : expectedCandidateRevision;
+                return new DualCommitResult(true,
+                        canonicalStore.target, expectedMappingRevision, nextMappingRevision,
+                        canonicalReport.document().records().size(), canonicalBytes.length,
+                        canonicalWritten.backupPath, canonicalReport,
+                        candidateStore.target, expectedCandidateRevision, nextCandidateRevision,
+                        candidateReport.document().records().size(), candidateBytes.length,
+                        candidateWritten.backupPath, candidateReport,
+                        plan.promotedCount(), plan.rejectedCount());
+            });
+        } catch (ProjectFileLock.UnavailableException held) {
+            throw new SssomStoreException("mapping_revision_conflict",
+                    "another mapping transaction is in progress; re-read revisions", true,
                     false, List.of(), held);
         }
     }
@@ -264,12 +448,13 @@ public final class SssomMappingStore {
     private Mutation mutate(String expectedRevision, SssomValidationPolicy policy,
             SssomEntityIndex entities, MutationGuard guard, boolean allowInvalidCurrent,
             Boolean expectedExists, Candidate candidate) throws IOException {
-        requireRevision(expectedRevision);
+        requireRevision(expectedRevision, "expected_mapping_revision");
         MutationGuard checkedGuard = guard == null ? MutationGuard.none() : guard;
         try {
             return ProjectFileLock.withLock(stateRoot, projectRoot,
-                    () -> mutateLocked(expectedRevision, policy, entities, checkedGuard,
-                            allowInvalidCurrent, expectedExists, candidate));
+                    () -> mutateLocked(expectedRevision, "mapping_revision_conflict",
+                            policy, entities, checkedGuard,
+                            allowInvalidCurrent, expectedExists, true, candidate));
         } catch (ProjectFileLock.UnavailableException held) {
             throw new SssomStoreException("mapping_revision_conflict",
                     "another mapping transaction is in progress; re-read mapping_revision", true,
@@ -277,14 +462,15 @@ public final class SssomMappingStore {
         }
     }
 
-    private Mutation mutateLocked(String expectedRevision, SssomValidationPolicy policy,
-            SssomEntityIndex entities, MutationGuard guard, boolean allowInvalidCurrent,
-            Boolean expectedExists, Candidate candidate) throws IOException {
+    private Mutation mutateLocked(String expectedRevision, String revisionConflictCode,
+            SssomValidationPolicy policy, SssomEntityIndex entities, MutationGuard guard,
+            boolean allowInvalidCurrent, Boolean expectedExists,
+            boolean requireValidCandidate, Candidate candidate) throws IOException {
         checkGuard(guard);
         Loaded current = load(target, policy, entities);
         if (!current.snapshot.mappingRevision.equals(expectedRevision)) {
-            throw new SssomStoreException("mapping_revision_conflict",
-                    "Expected mapping revision does not match the current canonical store", true);
+            throw new SssomStoreException(revisionConflictCode,
+                    "Expected mapping revision does not match the current store", true);
         }
         if (expectedExists != null && expectedExists.booleanValue() != current.baseline.exists) {
             throw new SssomStoreException("mapping_existence_conflict",
@@ -297,7 +483,7 @@ public final class SssomMappingStore {
                 current.baseline.exists);
         ensureDocumentBounds(proposed);
         SssomValidator.Report report = SssomValidator.validate(proposed, policy, entities);
-        if (!report.valid()) throw validationFailure(report);
+        if (requireValidCandidate && !report.valid()) throw validationFailure(report);
         byte[] bytes = SssomParser.render(report.document());
         if (current.baseline.exists && Arrays.equals(bytes, current.rawBytes)) {
             return new Mutation(false, target, expectedRevision, expectedRevision,
@@ -306,7 +492,7 @@ public final class SssomMappingStore {
         ensureParent(target);
         checkGuard(guard);
         WriteResult written = install(target, current.baseline, bytes,
-                policy, entities, guard, true);
+                policy, entities, guard, requireValidCandidate);
         return new Mutation(written.committed, target, expectedRevision,
                 sha256(bytes), report.document().records().size(), bytes.length,
                 written.backupPath, report);
@@ -700,9 +886,13 @@ public final class SssomMappingStore {
     }
 
     private static void requireRevision(String revision) {
+        requireRevision(revision, "expected_mapping_revision");
+    }
+
+    private static void requireRevision(String revision, String fieldName) {
         if (revision == null || !REVISION.matcher(revision).matches()) {
             throw new IllegalArgumentException(
-                    "expected_mapping_revision must be sha256:<64 lowercase hex>");
+                    fieldName + " must be sha256:<64 lowercase hex>");
         }
     }
 
@@ -999,6 +1189,27 @@ public final class SssomMappingStore {
     public record Export(Path path, boolean committed, String mappingRevision,
             String sha256, long bytes,
             Path backupPath, boolean spreadsheetSafe, boolean lossless) {
+    }
+
+    record DualPlan(SssomDocument nextCanonical, SssomDocument nextStaged,
+            int promotedCount, int rejectedCount) {
+    }
+
+    record DualCommitResult(boolean committed,
+            Path canonicalPath, String previousMappingRevision, String mappingRevision,
+            int canonicalRecordCount, long canonicalBytes, Path canonicalBackupPath,
+            SssomValidator.Report canonicalReport,
+            Path candidatePath, String previousCandidateRevision, String candidateRevision,
+            int remainingCandidateCount, long candidateBytes, Path candidateBackupPath,
+            SssomValidator.Report candidateReport,
+            int promotedCount, int rejectedCount) {
+    }
+
+    @FunctionalInterface
+    interface DualPlanner {
+        DualPlan plan(SssomDocument canonical, boolean canonicalExists,
+                SssomDocument staged, boolean stagedExists,
+                SssomValidationPolicy policy, SssomEntityIndex entities) throws IOException;
     }
 
     @FunctionalInterface

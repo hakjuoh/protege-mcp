@@ -28,9 +28,21 @@ final class SuiteSnapshot {
 
     static SuiteSnapshot capture(OWLModelManager modelManager, boolean needInferred,
             List<CompetencyQuestion> dlQuestions, int limit) {
+        return capture(modelManager, Map.of(), needInferred, dlQuestions, limit);
+    }
+
+    static SuiteSnapshot capture(OWLModelManager modelManager, Map<String, String> extraPrefixes,
+            boolean needInferred, List<CompetencyQuestion> dlQuestions, int limit) {
         OWLOntology active = modelManager.getActiveOntology();
-        SuiteSnapshot snapshot = captureIsolated(active, active.getImportsClosure(),
-                SparqlTools.prefixMap(modelManager, active));
+        Map<String, String> prefixes = new LinkedHashMap<>(SparqlTools.prefixMap(modelManager, active));
+        if (extraPrefixes != null) {
+            extraPrefixes.forEach((k, v) -> {
+                if (k != null && !k.isBlank() && v != null && !v.isBlank()) {
+                    prefixes.put(k.endsWith(":") ? k : k + ":", v);
+                }
+            });
+        }
+        SuiteSnapshot snapshot = captureIsolated(active, active.getImportsClosure(), prefixes);
         boolean needDl = dlQuestions != null && !dlQuestions.isEmpty();
         if (needInferred) {
             try {
@@ -65,7 +77,8 @@ final class SuiteSnapshot {
                             }
                             try {
                                 precomputed.put(cq.query, HeadlessDlQueryService.execute(
-                                        active, active.getImportsClosure(), reasoner, cq.query, limit));
+                                        active, active.getImportsClosure(),
+                                        snapshot.shared().prefixes(), reasoner, cq.query, limit));
                             } catch (RuntimeException e) {
                                 errors.put(cq.query, e.getMessage() == null
                                         ? e.getClass().getSimpleName() : e.getMessage());

@@ -182,7 +182,7 @@ public final class SssomToolService {
         return result;
     }
 
-    private static void putValidation(Map<String, Object> result, SssomValidator.Report report) {
+    static void putValidation(Map<String, Object> result, SssomValidator.Report report) {
         result.put("valid", report.valid());
         result.put("error_count", report.errorCount());
         result.put("warning_count", report.warningCount());
@@ -199,7 +199,7 @@ public final class SssomToolService {
         return result;
     }
 
-    private static Map<String, Object> findingJson(SssomFinding finding) {
+    static Map<String, Object> findingJson(SssomFinding finding) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("severity", finding.severity());
         result.put("code", finding.code());

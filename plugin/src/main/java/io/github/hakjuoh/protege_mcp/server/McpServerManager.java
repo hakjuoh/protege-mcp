@@ -29,7 +29,7 @@ import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 public final class McpServerManager {
 
     public static final String SERVER_NAME = "protege-mcp";
-    public static final String SERVER_VERSION = "0.8.3";
+    public static final String SERVER_VERSION = "0.8.4";
 
     private static final String MCP_ENDPOINT = "/mcp";
 
@@ -63,6 +63,11 @@ public final class McpServerManager {
 
     /** Build the transport + sync server and register all tool specifications. */
     public void build(List<SyncToolSpecification> tools) {
+        build(tools, null);
+    }
+
+    public void build(List<SyncToolSpecification> tools,
+            SessionToolProfileRegistry sessionProfiles) {
         // Construct the JSON mapper AND the JSON-schema validator explicitly. The SDK otherwise
         // resolves both via java.util.ServiceLoader (McpJsonDefaults), which fails under Protégé's
         // OSGi classloading ("No JsonSchemaValidatorSupplier available"). The server's build() runs
@@ -84,7 +89,10 @@ public final class McpServerManager {
                 })
                 .build();
 
-        this.server = McpServer.sync(transport)
+        io.modelcontextprotocol.spec.McpStreamableServerTransportProvider serverTransport =
+                sessionProfiles == null ? this.transport
+                        : new ProfileFilteringTransportProvider(this.transport, sessionProfiles);
+        this.server = McpServer.sync(serverTransport)
                 .serverInfo(SERVER_NAME, SERVER_VERSION)
                 .capabilities(ServerCapabilities.builder().tools(false).prompts(false).build())
                 .instructions(INSTRUCTIONS)

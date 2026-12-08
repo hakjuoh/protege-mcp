@@ -150,11 +150,15 @@ public final class McpServerController implements ManagedServer {
                 context.registerInteractivePromptGateway(gateway);
             }
             this.toolContext = context;
+            io.github.hakjuoh.protege_mcp.core.auth.ToolProfile ceiling = config.getToolProfile();
+            SessionToolProfileRegistry sessionProfiles = new SessionToolProfileRegistry(
+                    ceiling,
+                    io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog.names());
             List<SyncToolSpecification> tools = ToolCatalog.buildAll(
-                    context, config.getToolProfile());
+                    context, ceiling, sessionProfiles);
 
             serverManager = new McpServerManager();
-            serverManager.build(tools);
+            serverManager.build(tools, sessionProfiles);
 
             ObjectMapper objectMapper = new ObjectMapper();
             // Persist OAuth clients + tokens to the preferences store so a client that connected once
@@ -181,6 +185,7 @@ public final class McpServerController implements ManagedServer {
             // mode the filter additionally accepts this window's broker secret, which the broker's
             // proxy attaches after IT authenticated the client.
             httpServer.addFilter(new AccessTokenFilter(oauthStore, this::getBrokerSecret), "/mcp/*");
+            httpServer.addFilter(new SessionToolProfileFilter(sessionProfiles), "/mcp/*");
             httpServer.addFilter(new SseHeaderFlushFilter(), "/mcp/*");
             httpServer.addServlet(serverManager.getTransportServlet(), "/mcp/*", true);
             if (asBrokerBackend) {
@@ -216,7 +221,8 @@ public final class McpServerController implements ManagedServer {
             }
             log.info("protege-mcp: MCP server listening on {}", getEndpointUrl());
         } catch (Exception e) {
-            lastError = e.getMessage();
+            lastError = io.github.hakjuoh.protege_mcp.config.StartupEnvironmentDiagnostics
+                    .formatStartupFailure(e);
             boundPort = 0;
             log.error("protege-mcp: failed to start MCP server", e);
             safeStopInternals();
@@ -407,6 +413,14 @@ public final class McpServerController implements ManagedServer {
      */
     public AssistantCredential issueAssistantCredential(String provider, String chatIdentity,
             boolean allowWrites, boolean allowExternalTerms) {
+        return issueAssistantCredential(provider, chatIdentity, allowWrites, allowExternalTerms,
+                null);
+    }
+
+    /** Mint one non-persisted, non-refreshable credential bounded to an optional session tool profile. */
+    public AssistantCredential issueAssistantCredential(String provider, String chatIdentity,
+            boolean allowWrites, boolean allowExternalTerms,
+            io.github.hakjuoh.protege_mcp.core.auth.ToolProfile profile) {
         OAuthStore store = oauthStore;
         if (!running || store == null) {
             throw new IllegalStateException("MCP server is not running");
@@ -418,10 +432,15 @@ public final class McpServerController implements ManagedServer {
             throw new IllegalArgumentException("invalid Assistant chat identity");
         }
         String clientId = assistantClientId(chatIdentity);
-        Set<String> capabilities = assistantCapabilities(
-                allowWrites && !isReadOnly(), allowExternalTerms);
+        Set<String> capabilities = new LinkedHashSet<>(assistantCapabilities(
+                allowWrites && !isReadOnly(), allowExternalTerms));
+        if (profile != null) {
+            capabilities.add(io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
+                    .PROFILE_SCOPE_PREFIX + profile.id());
+        }
         AuthenticatedPrincipal principal = new AuthenticatedPrincipal(1, "assistant:" + provider,
-                clientId, "Ontology Assistant (" + provider + ")", capabilities,
+                clientId, "Ontology Assistant (" + provider + ")",
+                Collections.unmodifiableSet(capabilities),
                 "assistant-grant-" + UUID.randomUUID());
         OAuthStore.EphemeralToken issued = store.issueEphemeralToken(
                 principal, ASSISTANT_TOKEN_TTL_MS);
@@ -505,6 +524,19 @@ public final class McpServerController implements ManagedServer {
     public boolean isUnrestrictedNoPolicyPathsAllowed() {
         return McpConfig.prefs().getBoolean(
                 McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, true);
+    }
+
+    /** Live read - configured server-wide MCP tool profile ceiling. */
+    public io.github.hakjuoh.protege_mcp.core.auth.ToolProfile getConfiguredToolProfile() {
+        return McpConfig.load().getToolProfile();
+    }
+
+    /** Record an actionable startup failure when startup fails outside {@code startInternal}. */
+    public void recordStartupFailure(Throwable failure) {
+        if (!running && failure != null) {
+            this.lastError = io.github.hakjuoh.protege_mcp.config.StartupEnvironmentDiagnostics
+                    .formatStartupFailure(failure);
+        }
     }
 
     public String getLastError() {

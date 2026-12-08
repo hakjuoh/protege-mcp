@@ -231,8 +231,10 @@ public class McpPreferencesPanel extends PreferencesPanel {
                         + "local Host, Fetch Metadata, anti-framing, and cookie-bound CSRF checks). "
                         + "Disable the compatibility switch to require a project policy before any "
                         + "caller-selected local path or document URL. "
-                        + "Tool profile (full [default], authoring, qc-only, read-only) filters the "
-                        + "advertised MCP tool surface on the next server start.");
+                        + "Tool profile (full [default], authoring, qc-only, read-only) sets the "
+                        + "server-wide ceiling on the next server start; individual sessions may "
+                        + "narrow within that ceiling via ?tool_profile=, X-Protege-Tool-Profile, "
+                        + "or MCP initialize metadata without restarting.");
 
         JPanel container = new JPanel(new BorderLayout());
         container.add(panel, BorderLayout.NORTH);

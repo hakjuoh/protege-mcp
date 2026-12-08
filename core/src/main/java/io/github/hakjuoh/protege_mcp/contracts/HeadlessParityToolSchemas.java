@@ -7,9 +7,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Shared input/output contracts for the 16 {@code core}-backed tools added to headless stdio in
- * 0.8.3 (bringing {@code HeadlessToolCatalog} to 36 tools with exact {@code mcp-catalog.json}
- * input parity and strict typed output schemas).
+ * Shared input/output contracts for the {@code core}-backed tools added to headless stdio in
+ * 0.8.3 and extended in 0.8.4 (bringing {@code HeadlessToolCatalog} to 40 tools with exact
+ * {@code mcp-catalog.json} input parity and strict typed output schemas, including
+ * {@code semantic_diff}).
  */
 public final class HeadlessParityToolSchemas {
 
@@ -29,6 +30,7 @@ public final class HeadlessParityToolSchemas {
             "get_unsatisfiable_classes",
             "get_explanations",
             "validate_ontology",
+            "semantic_diff",
             "preview_change_set");
 
     public static final Set<String> NAMES = Set.copyOf(ORDERED_NAMES);
@@ -102,6 +104,10 @@ public final class HeadlessParityToolSchemas {
                     "Audit the active ontology for modelling-quality issues, optional OWL 2 profile "
                             + "conformance (check_profile/owl_profile), recommended_next_step, and "
                             + "batch_remediation_hint.";
+            case "semantic_diff" ->
+                    "Classify an asserted, inferred, or combined semantic diff between two ontologies "
+                            + "(loaded session ontologies or a project-confined right_document), with "
+                            + "optional policy module_ownership and stage_deltas in inferred/both mode.";
             case "preview_change_set" ->
                     "Normalize structured operations, apply them only to an isolated private "
                             + "snapshot, compute asserted impact, and run policy/default preflight "
@@ -190,6 +196,20 @@ public final class HeadlessParityToolSchemas {
                     "owl_profile", str("Target OWL 2 profile (DL, EL, QL, RL)."),
                     "limit", integer("Max offenders/examples per check (default 25)."),
                     "timeout_ms", integer("Time budget in ms (default 60000).")),
+                    List.of());
+            case "semantic_diff" -> object(Map.of(
+                    "left", str("Loaded ontology IRI/version (default active)."),
+                    "right", str("Loaded ontology IRI/version to compare."),
+                    "right_document", str("Project-confined local/file document to load privately."),
+                    "include_imports", bool("Include each side's loaded imports closure (default false)."),
+                    "mode", enumStr("asserted (default), inferred, or both.",
+                            List.of("asserted", "inferred", "both")),
+                    "reasoner", str("Reasoner name or id for mode=inferred|both (bundled HermiT)."),
+                    "timeout_ms", integer("Inferred diff budget in ms (default 120000)."),
+                    "policy_path", str("Project-confined policy file for mode=inferred|both deltas."),
+                    "limit", integer("Maximum samples per category (default 50)."),
+                    "network", enumStr("Network control (always deny in stdio).",
+                            List.of("deny", "allow"))),
                     List.of());
             case "preview_change_set" -> object(Map.of(
                     "operations", Map.of("type", "array", "items", operationInput(),
@@ -462,6 +482,7 @@ public final class HeadlessParityToolSchemas {
                     "reasoner_note", strType()),
                     List.of("scope", "total_issues", "checks", "recommended_next_step",
                             "reasoner_note"));
+            case "semantic_diff" -> semanticDiffOutput();
             case "preview_change_set" -> object(Map.ofEntries(
                     Map.entry("change_set_id", strType()),
                     Map.entry("committable", boolType()),
@@ -512,6 +533,57 @@ public final class HeadlessParityToolSchemas {
                             "snapshot_consistent", "live_mutated"));
             default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
         };
+    }
+
+    private static Map<String, Object> semanticDiffOutput() {
+        Map<String, Object> axiomRow = object(Map.of(
+                "axiom", strType(),
+                "affected_iris", arr(strType())),
+                List.of("axiom", "affected_iris"));
+        Map<String, Object> axiomDelta = object(Map.of(
+                "count", intType(),
+                "groups", Map.of("type", "object", "additionalProperties", arr(axiomRow)),
+                "truncated", boolType()),
+                List.of("count", "groups", "truncated"));
+        Map<String, Object> assertedAxioms = object(Map.of(
+                "added", axiomDelta,
+                "removed", axiomDelta),
+                List.of("added", "removed"));
+        Map<String, Object> inferredSection = object(Map.ofEntries(
+                Map.entry("entailment_set", strType()),
+                Map.entry("excluded_categories", arr(strType())),
+                Map.entry("consistency", openJsonObject()),
+                Map.entry("categories_suppressed", boolType()),
+                Map.entry("errored_categories", arr(strType())),
+                Map.entry("satisfiability", openJsonObject()),
+                Map.entry("subsumption", openJsonObject()),
+                Map.entry("equivalence", openJsonObject()),
+                Map.entry("types", openJsonObject()),
+                Map.entry("disjointness", openJsonObject()),
+                Map.entry("error", strType())),
+                List.of("entailment_set"));
+        Map<String, Object> stageDeltaMap = Map.of(
+                "type", "object",
+                "additionalProperties", jsonValue(4));
+        return object(Map.ofEntries(
+                Map.entry("mode", strType()),
+                Map.entry("include_imports", boolType()),
+                Map.entry("right_document_unresolved_imports", Map.of("anyOf", List.of(
+                        arr(strType()), Map.of("type", "null")))),
+                Map.entry("ontology_id", openJsonObject()),
+                Map.entry("imports", openJsonObject()),
+                Map.entry("ontology_annotations", openJsonObject()),
+                Map.entry("entities", openJsonObject()),
+                Map.entry("rename_candidates", arr(openJsonObject())),
+                Map.entry("annotation_changes", arr(openJsonObject())),
+                Map.entry("asserted_axioms", assertedAxioms),
+                Map.entry("identical", boolType()),
+                Map.entry("inferred", inferredSection),
+                Map.entry("reasoner", openJsonObject()),
+                Map.entry("module_ownership", openJsonObject()),
+                Map.entry("stage_deltas", stageDeltaMap),
+                Map.entry("compatibility", openJsonObject())),
+                List.of("mode", "include_imports", "compatibility"));
     }
 
     private static Map<String, Object> explanationInput() {

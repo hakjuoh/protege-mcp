@@ -1162,8 +1162,8 @@ public final class ProjectPolicyLoader {
 
         Map<String, Object> mappings = object(policy, "mappings");
         String mappingPath = string(mappings, "path");
-        Path resolvedMapping = resolveAsset(mappingPath, projectRoot, false, false,
-                "mappings.path", issues);
+        Path resolvedMapping = mappingPath == null ? null
+                : resolveAsset(mappingPath, projectRoot, false, false, "mappings.path", issues);
         if (resolvedMapping != null && conflictsWithReservedPath(resolvedMapping, policyPath, assets)) {
             issues.add(error("mapping_path_collision", "mappings.path",
                     "Mapping output must be a dedicated sidecar and cannot reuse the policy or another "
@@ -1173,6 +1173,44 @@ public final class ProjectPolicyLoader {
         if (resolvedMapping != null && Files.exists(resolvedMapping)
                 && requireRegularFile(resolvedMapping, "mappings.path", issues)) {
             assets.put("mapping_store", List.of(resolvedMapping));
+        }
+        String candidatesPath = string(mappings, "candidates_path");
+        Path resolvedCandidates = null;
+        if (candidatesPath != null) {
+            resolvedCandidates = resolveAsset(candidatesPath, projectRoot, false, false,
+                    "mappings.candidates_path", issues);
+            if (resolvedCandidates != null && (conflictsWithReservedPath(resolvedCandidates,
+                    policyPath, assets) || (resolvedMapping != null
+                    && resolvedCandidates.toAbsolutePath().normalize()
+                            .equals(resolvedMapping.toAbsolutePath().normalize())))) {
+                issues.add(error("mapping_candidates_path_collision", "mappings.candidates_path",
+                        "Candidate mapping store must be a dedicated sidecar separate from the "
+                                + "canonical mapping store and other declared project assets."));
+            } else if (resolvedCandidates != null && Files.exists(resolvedCandidates)) {
+                requireRegularFile(resolvedCandidates, "mappings.candidates_path", issues);
+            }
+        }
+        Map<String, Object> externalTerms = object(policy, "external_terms");
+        String receiptsPath = string(externalTerms, "receipts_path");
+        if (receiptsPath != null) {
+            Path resolvedReceipts = resolveAsset(receiptsPath, projectRoot, false, false,
+                    "external_terms.receipts_path", issues);
+            Path normReceipts = resolvedReceipts == null ? null
+                    : resolvedReceipts.toAbsolutePath().normalize();
+            boolean collidesWithMapping = normReceipts != null
+                    && ((resolvedMapping != null
+                            && normReceipts.equals(resolvedMapping.toAbsolutePath().normalize()))
+                    || (resolvedCandidates != null
+                            && normReceipts.equals(resolvedCandidates.toAbsolutePath().normalize())));
+            if (resolvedReceipts != null
+                    && (collidesWithMapping
+                            || conflictsWithReservedPath(resolvedReceipts, policyPath, assets))) {
+                issues.add(error("external_reuse_path_collision", "external_terms.receipts_path",
+                        "External-reuse receipts path must be a dedicated sidecar and cannot reuse "
+                                + "the policy or another declared project asset path."));
+            } else if (resolvedReceipts != null && Files.exists(resolvedReceipts)) {
+                requireRegularFile(resolvedReceipts, "external_terms.receipts_path", issues);
+            }
         }
         validateTermReferenceList(strings(mappings.get("allowed_predicates")),
                 object(policy, "prefixes"), "mappings.allowed_predicates", issues);

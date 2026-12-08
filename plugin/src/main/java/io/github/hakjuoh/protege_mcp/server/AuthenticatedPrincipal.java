@@ -60,17 +60,59 @@ public record AuthenticatedPrincipal(int version, String type, String clientId, 
     public static Set<String> capabilitiesForScope(String scope) {
         if (scope == null || scope.isBlank()) return LOCAL_ADMIN;
         Set<String> resolved = new LinkedHashSet<>();
+        Set<String> profileTokens = new LinkedHashSet<>();
+        Set<io.github.hakjuoh.protege_mcp.core.auth.ToolProfile> parsedProfiles = new LinkedHashSet<>();
         boolean legacyFull = false;
+        boolean hasExplicitCapability = false;
         for (String token : scope.trim().split("\\s+")) {
             if (LEGACY_FULL_SCOPE.equals(token)) {
                 legacyFull = true;
             } else if (READ_SCOPE.equals(token)) {
+                hasExplicitCapability = true;
                 resolved.add(Capability.ONTOLOGY_READ.value());
             } else {
-                resolved.add(Capability.fromValue(token).value());
+                var parsedProfile = io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
+                        .parseProfileScopeToken(token);
+                if (parsedProfile.isPresent()) {
+                    io.github.hakjuoh.protege_mcp.core.auth.ToolProfile profile = parsedProfile.get();
+                    parsedProfiles.add(profile);
+                    profileTokens.add(io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
+                            .PROFILE_SCOPE_PREFIX + profile.id());
+                } else {
+                    hasExplicitCapability = true;
+                    resolved.add(Capability.fromValue(token).value());
+                }
             }
         }
-        return legacyFull ? LOCAL_ADMIN : Collections.unmodifiableSet(resolved);
+        if (legacyFull) {
+            if (profileTokens.isEmpty()) {
+                return LOCAL_ADMIN;
+            }
+            Set<String> combined = new LinkedHashSet<>(LOCAL_ADMIN);
+            combined.addAll(profileTokens);
+            return Collections.unmodifiableSet(combined);
+        }
+        if (hasExplicitCapability) {
+            resolved.addAll(profileTokens);
+            return Collections.unmodifiableSet(resolved);
+        }
+        Set<String> baseline = null;
+        for (io.github.hakjuoh.protege_mcp.core.auth.ToolProfile profile : parsedProfiles) {
+            Set<String> caps = profile == io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.FULL
+                    ? LOCAL_ADMIN
+                    : io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
+                            .baselineCapabilitiesForProfile(profile);
+            if (baseline == null) {
+                baseline = new LinkedHashSet<>(caps);
+            } else {
+                baseline.retainAll(caps);
+            }
+        }
+        if (baseline == null) {
+            baseline = new LinkedHashSet<>();
+        }
+        baseline.addAll(profileTokens);
+        return Collections.unmodifiableSet(baseline);
     }
 
     public static Set<String> supportedScopes() {
@@ -78,6 +120,8 @@ public record AuthenticatedPrincipal(int version, String type, String clientId, 
         scopes.add(LEGACY_FULL_SCOPE);
         scopes.add(READ_SCOPE);
         scopes.addAll(Capability.valuesSet());
+        scopes.addAll(io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
+                .oauthProfileScopeStrings());
         return Collections.unmodifiableSet(scopes);
     }
 

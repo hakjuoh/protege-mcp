@@ -77,10 +77,10 @@ class ToolProfileCatalogTest {
                 .map(s -> s.tool().name()).collect(Collectors.toSet());
 
         assertEquals(McpCatalog.get().toolNames(), full);
-        assertEquals(110, full.size());
-        assertEquals(79, authoring.size());
-        assertEquals(45, qcOnly.size());
-        assertEquals(51, readOnly.size());
+        assertEquals(113, full.size());
+        assertEquals(82, authoring.size());
+        assertEquals(46, qcOnly.size());
+        assertEquals(52, readOnly.size());
 
         assertTrue(full.contains("close_ontology"));
         assertFalse(authoring.contains("close_ontology"));
@@ -123,6 +123,20 @@ class ToolProfileCatalogTest {
 
         prefs.putString(McpConfig.KEY_TOOL_PROFILE, "not-a-profile");
         assertThrows(IllegalArgumentException.class, McpConfig::load);
+    }
+
+    @Test
+    void assistantDefaultPresetClampsToServerCeilingAndFormatsQueryParam() {
+        assertEquals(ToolProfile.AUTHORING,
+                McpConfig.defaultAssistantToolProfile(true, false, ToolProfile.FULL));
+        assertEquals(ToolProfile.READ_ONLY,
+                McpConfig.defaultAssistantToolProfile(false, false, ToolProfile.FULL));
+        assertEquals(ToolProfile.QC_ONLY,
+                McpConfig.defaultAssistantToolProfile(true, false, ToolProfile.QC_ONLY));
+        assertEquals(ToolProfile.AUTHORING,
+                McpConfig.clampProfileToCeiling(ToolProfile.QC_ONLY, ToolProfile.AUTHORING));
+        assertEquals("http://127.0.0.1:8123/mcp?tool_profile=qc-only",
+                McpConfig.appendToolProfileParam("http://127.0.0.1:8123/mcp", ToolProfile.QC_ONLY));
     }
 
     @Test

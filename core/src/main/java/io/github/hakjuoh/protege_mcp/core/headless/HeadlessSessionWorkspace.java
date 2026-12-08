@@ -278,85 +278,14 @@ final class HeadlessSessionWorkspace {
         boolean force = bool(args, "force", false);
 
         Path targetFile = authorizeLocalSource(sourceRaw);
-        OWLOntologyManager scratch = OWLManager.createOWLOntologyManager();
-        OWLOntology parsedRoot;
-        List<String> resolvedImports = new ArrayList<>();
-        List<String> unresolvedImports = new ArrayList<>();
-        List<Map<String, Object>> unresolvedDetails = new ArrayList<>();
-        List<String> blockedIris = new ArrayList<>();
+        ScratchLoaded loaded = loadIsolatedDocument(targetFile, reload);
 
-        try {
-            byte[] rootBytes = SecureProjectFileReader.capture(
-                    projectRoot, targetFile, MAX_DOCUMENT_BYTES).bytes();
-            Map<String, Path> catalogMappings = collectCatalogMappings(projectRoot, targetFile);
-            for (var m : catalogMappings.entrySet()) {
-                scratch.getIRIMappers().add(new SimpleIRIMapper(
-                        IRI.create(m.getKey()), IRI.create(m.getValue().toUri())));
-            }
-            for (var e : documentPaths.entrySet()) {
-                if (reload && targetFile.equals(e.getValue())) {
-                    continue;
-                }
-                if (!e.getKey().getOntologyID().isAnonymous()
-                        && e.getKey().getOntologyID().getOntologyIRI().isPresent()
-                        && e.getValue() != null) {
-                    scratch.getIRIMappers().add(new SimpleIRIMapper(
-                            e.getKey().getOntologyID().getOntologyIRI().get(),
-                            IRI.create(e.getValue().toUri())));
-                }
-            }
-            OWLOntologyLoaderConfiguration cfg = new OWLOntologyLoaderConfiguration()
-                    .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
-                    .setFollowRedirects(false);
-            IRI blockedOfflineSentinel = IRI.create(
-                    projectRoot.resolve(".protege-mcp-blocked-" + UUID.randomUUID() + ".ofn").toUri());
-            scratch.getIRIMappers().add(iri -> {
-                if (!catalogMappings.containsKey(iri.toString()) && isRemoteScheme(iri.toString())) {
-                    blockedIris.add(iri.toString());
-                    return blockedOfflineSentinel;
-                }
-                return null;
-            });
-            parsedRoot = scratch.loadOntologyFromOntologyDocument(
-                    new StreamDocumentSource(new ByteArrayInputStream(rootBytes),
-                            IRI.create(targetFile.toUri())),
-                    cfg);
-            for (OWLImportsDeclaration decl : parsedRoot.getImportsDeclarations()) {
-                String declIri = decl.getIRI().toString();
-                OWLOntology imp = scratch.getImportedOntology(decl);
-                boolean placeholder = imp == null
-                        || blockedOfflineSentinel.equals(scratch.getOntologyDocumentIRI(imp));
-                if (placeholder) {
-                    if (imp != null && scratch.contains(imp)) {
-                        scratch.removeOntology(imp);
-                    }
-                    if (!unresolvedImports.contains(declIri)) {
-                        unresolvedImports.add(declIri);
-                        String reason = isRemoteScheme(declIri) ? "network_denied" : "missing";
-                        unresolvedDetails.add(Map.of(
-                                "iri", declIri,
-                                "reason", reason,
-                                "detail", "network_denied".equals(reason)
-                                        ? "Remote import blocked under offline --no-network stdio mode."
-                                        : "Import could not be resolved locally within project root."));
-                    }
-                } else if (!resolvedImports.contains(declIri)) {
-                    resolvedImports.add(declIri);
-                }
-            }
-        } catch (OWLOntologyCreationException e) {
-            throw failure("parse_failed", OwlParsingErrors.conciseMessage(e), false);
-        } catch (RuntimeException e) {
-            throw failure("parse_failed",
-                    "Could not parse '" + sourceRaw + "': " + e.getMessage(), false);
-        }
-
-        if ("error".equals(missingMode) && !unresolvedImports.isEmpty()) {
+        if ("error".equals(missingMode) && !loaded.unresolvedImports().isEmpty()) {
             Map<String, Object> errorDetails = new LinkedHashMap<>();
-            errorDetails.put("unresolved_imports", unresolvedImports);
-            errorDetails.put("unresolved_import_details", unresolvedDetails);
+            errorDetails.put("unresolved_imports", loaded.unresolvedImports());
+            errorDetails.put("unresolved_import_details", loaded.unresolvedDetails());
             errorDetails.put("effects_prevented", true);
-            List<String> uniqueBlocked = new ArrayList<>(new LinkedHashSet<>(blockedIris));
+            List<String> uniqueBlocked = new ArrayList<>(new LinkedHashSet<>(loaded.blockedIris()));
             if (!uniqueBlocked.isEmpty()) {
                 errorDetails.put("catalog_stub", Map.of(
                         "recommended_tool", "write_catalog",
@@ -365,9 +294,16 @@ final class HeadlessSessionWorkspace {
             }
             throw new HeadlessExecutionException("missing_imports",
                     "Missing or network-blocked imports prevent loading '" + sourceRaw + "': "
-                            + String.join(", ", unresolvedImports),
+                            + String.join(", ", loaded.unresolvedImports()),
                     errorDetails, false, null);
         }
+
+        OWLOntologyManager scratch = loaded.scratch();
+        OWLOntology parsedRoot = loaded.parsedRoot();
+        List<String> resolvedImports = loaded.resolvedImports();
+        List<String> unresolvedImports = loaded.unresolvedImports();
+        List<Map<String, Object>> unresolvedDetails = loaded.unresolvedDetails();
+        List<String> blockedIris = loaded.blockedIris();
 
         Map<String, Object> lockVerification = null;
         if (!"ignore".equals(lockMode)) {
@@ -481,6 +417,235 @@ final class HeadlessSessionWorkspace {
                 : "Loaded into the headless session in memory without altering project.yaml or disk files.";
         out.put("note", note);
         return out;
+    }
+
+    Map<String, Object> semanticDiff(Map<String, Object> args) throws IOException {
+        ensureLoaded();
+        String networkMode = optEnum(args, "network", "deny", Set.of("deny", "allow"));
+        if ("allow".equals(networkMode)) {
+            throw failure("network_denied",
+                    "Headless stdio runs strictly offline (--no-network); network='allow' is prohibited.",
+                    false);
+        }
+        String leftRef = optText(args, "left");
+        String rightRef = optText(args, "right");
+        String rightDocument = optText(args, "right_document");
+        if (rightRef != null && rightDocument != null) {
+            throw failure("invalid_request",
+                    "Pass either right OR right_document to compare, not both.", false);
+        }
+        if (rightRef == null && rightDocument == null) {
+            throw failure("invalid_request",
+                    "Pass right (loaded ontology IRI/version) or right_document (local file).",
+                    false);
+        }
+        boolean includeImports = bool(args, "include_imports", false);
+        String modeRaw = optText(args, "mode");
+        final String mode;
+        try {
+            mode = io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService
+                    .normalizeMode(modeRaw);
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
+        String reasonerRef = optText(args, "reasoner");
+        int timeoutRaw = integer(args, "timeout_ms", 120_000, Integer.MIN_VALUE, 3_600_000);
+        int timeoutMs = timeoutRaw <= 0 ? 120_000 : timeoutRaw;
+        int limit = integer(args, "limit", 50, 0, 10_000);
+        String policyArg = optText(args, "policy_path");
+
+        if ("asserted".equals(mode) && policyArg != null) {
+            throw failure("invalid_request",
+                    "policy_path drives the module_ownership and stage_deltas categories of "
+                            + "mode=inferred|both; mode=asserted does not evaluate it, so the "
+                            + "request is refused rather than silently ignored.",
+                    false);
+        }
+        if (!"asserted".equals(mode) && reasonerRef != null) {
+            validateHeadlessReasoner(reasonerRef);
+        }
+
+        ProjectPolicy diffPolicy = policyArg == null ? null : resolvePolicyForDiff(policyArg);
+
+        OWLOntology left = leftRef == null ? activeOntology : findLoadedOntology(leftRef);
+        if (left == null) {
+            throw failure("not_found", "No loaded session ontology matches left='" + leftRef + "'.",
+                    false);
+        }
+
+        OWLOntology right;
+        List<String> unresolvedRight = List.of();
+        boolean rightIsDoc = rightDocument != null;
+        if (rightDocument != null) {
+            Path rightPath = authorizeLocalSource(rightDocument);
+            ScratchLoaded loaded = loadIsolatedDocument(rightPath, false);
+            right = loaded.parsedRoot();
+            unresolvedRight = loaded.unresolvedImports();
+        } else {
+            right = findLoadedOntology(rightRef);
+            if (right == null) {
+                throw failure("not_found",
+                        "No loaded session ontology matches right='" + rightRef + "'.", false);
+            }
+        }
+
+        try {
+            return io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService.evaluate(
+                    left, right, includeImports, mode,
+                    "asserted".equals(mode) ? null : reasonerFactory,
+                    diffPolicy, unresolvedRight, rightIsDoc, timeoutMs, limit);
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
+    }
+
+    private record ScratchLoaded(
+            OWLOntologyManager scratch,
+            OWLOntology parsedRoot,
+            List<String> resolvedImports,
+            List<String> unresolvedImports,
+            List<Map<String, Object>> unresolvedDetails,
+            List<String> blockedIris) {
+    }
+
+    private ScratchLoaded loadIsolatedDocument(Path targetFile, boolean skipSamePathMapping)
+            throws IOException {
+        OWLOntologyManager scratch = OWLManager.createOWLOntologyManager();
+        List<String> resolvedImports = new ArrayList<>();
+        List<String> unresolvedImports = new ArrayList<>();
+        List<Map<String, Object>> unresolvedDetails = new ArrayList<>();
+        List<String> blockedIris = new ArrayList<>();
+        OWLOntology parsedRoot;
+        try {
+            byte[] rootBytes = SecureProjectFileReader.capture(
+                    projectRoot, targetFile, MAX_DOCUMENT_BYTES).bytes();
+            Map<String, Path> catalogMappings = collectCatalogMappings(projectRoot, targetFile);
+            for (var m : catalogMappings.entrySet()) {
+                scratch.getIRIMappers().add(new SimpleIRIMapper(
+                        IRI.create(m.getKey()), IRI.create(m.getValue().toUri())));
+            }
+            for (var e : documentPaths.entrySet()) {
+                if (skipSamePathMapping && targetFile.equals(e.getValue())) {
+                    continue;
+                }
+                if (!e.getKey().getOntologyID().isAnonymous()
+                        && e.getKey().getOntologyID().getOntologyIRI().isPresent()
+                        && e.getValue() != null) {
+                    scratch.getIRIMappers().add(new SimpleIRIMapper(
+                            e.getKey().getOntologyID().getOntologyIRI().get(),
+                            IRI.create(e.getValue().toUri())));
+                }
+            }
+            OWLOntologyLoaderConfiguration cfg = new OWLOntologyLoaderConfiguration()
+                    .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
+                    .setFollowRedirects(false);
+            IRI blockedOfflineSentinel = IRI.create(
+                    projectRoot.resolve(".protege-mcp-blocked-" + UUID.randomUUID() + ".ofn").toUri());
+            scratch.getIRIMappers().add(iri -> {
+                if (!catalogMappings.containsKey(iri.toString()) && isRemoteScheme(iri.toString())) {
+                    blockedIris.add(iri.toString());
+                    return blockedOfflineSentinel;
+                }
+                return null;
+            });
+            parsedRoot = scratch.loadOntologyFromOntologyDocument(
+                    new StreamDocumentSource(new ByteArrayInputStream(rootBytes),
+                            IRI.create(targetFile.toUri())),
+                    cfg);
+            for (OWLImportsDeclaration decl : parsedRoot.getImportsDeclarations()) {
+                String declIri = decl.getIRI().toString();
+                OWLOntology imp = scratch.getImportedOntology(decl);
+                boolean placeholder = imp == null
+                        || blockedOfflineSentinel.equals(scratch.getOntologyDocumentIRI(imp));
+                if (placeholder) {
+                    if (imp != null && scratch.contains(imp)) {
+                        scratch.removeOntology(imp);
+                    }
+                    if (!unresolvedImports.contains(declIri)) {
+                        unresolvedImports.add(declIri);
+                        String reason = isRemoteScheme(declIri) ? "network_denied" : "missing";
+                        unresolvedDetails.add(Map.of(
+                                "iri", declIri,
+                                "reason", reason,
+                                "detail", "network_denied".equals(reason)
+                                        ? "Remote import blocked under offline --no-network stdio mode."
+                                        : "Import could not be resolved locally within project root."));
+                    }
+                } else if (!resolvedImports.contains(declIri)) {
+                    resolvedImports.add(declIri);
+                }
+            }
+            return new ScratchLoaded(scratch, parsedRoot, resolvedImports, unresolvedImports,
+                    unresolvedDetails, blockedIris);
+        } catch (OWLOntologyCreationException e) {
+            throw failure("parse_failed", OwlParsingErrors.conciseMessage(e), false);
+        } catch (RuntimeException e) {
+            throw failure("parse_failed",
+                    "Could not parse '" + targetFile + "': " + e.getMessage(), false);
+        }
+    }
+
+    private OWLOntology findLoadedOntology(String ref) {
+        String trimmed = ref.trim();
+        for (OWLOntology candidate : manager.getOntologies()) {
+            OWLOntologyID id = candidate.getOntologyID();
+            String ont = id.getOntologyIRI().isPresent()
+                    ? id.getOntologyIRI().get().toString() : null;
+            String ver = id.getVersionIRI().isPresent()
+                    ? id.getVersionIRI().get().toString() : null;
+            if (trimmed.equals(ont) || trimmed.equals(ver)
+                    || (ont != null && ver != null && trimmed.equals(ont + " @ " + ver))) {
+                return candidate;
+            }
+            Path doc = documentPaths.get(candidate);
+            if (doc != null && (trimmed.equals(doc.toString())
+                    || (projectRoot != null && doc.startsWith(projectRoot)
+                            && trimmed.equals(projectRoot.relativize(doc).toString()
+                                    .replace('\\', '/')))
+                    || (doc.getFileName() != null
+                            && trimmed.equals(doc.getFileName().toString())))) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private void validateHeadlessReasoner(String requested) {
+        String currentName = reasonerName();
+        String currentId = reasonerFactory.getClass().getName();
+        var res = io.github.hakjuoh.protege_mcp.policy.ReasonerNames.resolve(
+                requested, List.of(new io.github.hakjuoh.protege_mcp.policy.ReasonerNames.Candidate(
+                        currentName, currentId)));
+        if (!res.unique()) {
+            throw failure("invalid_request",
+                    "Unknown headless reasoner '" + requested + "'; only '" + currentName
+                            + "' [" + currentId + "] is available in headless mode.",
+                    false);
+        }
+    }
+
+    private ProjectPolicy resolvePolicyForDiff(String raw) throws IOException {
+        final Path candidate;
+        try {
+            Path p = Path.of(raw);
+            candidate = p.isAbsolute() ? p.normalize() : projectRoot.resolve(p).normalize();
+        } catch (InvalidPathException e) {
+            throw failure("invalid_request", "Invalid policy_path '" + raw + "'.", false);
+        }
+        if (Files.isSymbolicLink(candidate)) {
+            throw failure("path_outside_project", "Invalid policy_path '" + raw + "'.", false);
+        }
+        if (!candidate.startsWith(projectRoot)) {
+            throw failure("path_outside_project", "policy_path escapes project_root.", false);
+        }
+        if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+            Path real = candidate.toRealPath();
+            if (!real.startsWith(projectRoot)) {
+                throw failure("path_outside_project", "policy_path escapes project_root.", false);
+            }
+            return ProjectPolicyLoader.load(real, null, null, null, true);
+        }
+        return ProjectPolicyLoader.load(candidate, null, null, null, true);
     }
 
     Map<String, Object> runReasoner(Map<String, Object> args) throws IOException {
@@ -948,10 +1113,29 @@ final class HeadlessSessionWorkspace {
             executions.add(HeadlessQcStageService.profile(isolatedRoot, profileName, 25));
         }
         if (stages.contains("governance")) {
-            executions.add(GovernanceQcService.evaluate(
-                    isolatedRoot, closure, null, List.of(), List.of(), true,
-                    PolicyGovernanceService.Rules.empty(), LocalDate.now(clock), List.of(), 25,
-                    GovernanceQcService.Presentation.canonical()).execution());
+            if (loadedPolicy != null && loadedPolicy.loaded() && loadedPolicy.valid()) {
+                io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig gov =
+                        io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
+                                .fromPolicy(loadedPolicy);
+                var reuseVerification = io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger
+                        .verify(loadedPolicy);
+                List<Map<String, Object>> projectChecks = new ArrayList<>();
+                Map<String, Object> reuseFailure = io.github.hakjuoh.protege_mcp.external
+                        .ExternalReuseLedger.ledgerFailureRow(reuseVerification, 25, true);
+                if (reuseFailure != null) {
+                    projectChecks.add(reuseFailure);
+                }
+                executions.add(GovernanceQcService.evaluate(
+                        isolatedRoot, closure, gov.iriPattern(), gov.requiredNamespaces(),
+                        gov.requiredAnnotations(), true, gov.rules(), LocalDate.now(clock),
+                        projectChecks, reuseVerification.verifiedIris(), 25,
+                        GovernanceQcService.Presentation.canonical()).execution());
+            } else {
+                executions.add(GovernanceQcService.evaluate(
+                        isolatedRoot, closure, null, List.of(), List.of(), true,
+                        PolicyGovernanceService.Rules.empty(), LocalDate.now(clock), List.of(), 25,
+                        GovernanceQcService.Presentation.canonical()).execution());
+            }
         }
         if (stages.contains("structural")) {
             executions.add(StructuralQcService.evaluate(

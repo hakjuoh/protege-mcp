@@ -145,12 +145,27 @@ caller-selected project files. Advanced clients may request one or more exact ca
 | `external-terms:read` | Query only `search_external_terms`, `inspect_external_term`, and `propose_term_reuse`; also requires `ontology:read`, `filesystem:project:read`, and an enabled policy provider whose alias resolves to an exact owner-bound HTTPS origin. It does not imply `network:access`. |
 | `network:access` | Permit a network-capable request only when request and project policy also allow it. |
 | `server:admin` | Server administration operations. |
+| `profile:full`, `profile:authoring`, `profile:qc-only`, `profile:read-only` | Restrict the session's `tool-profile` ceiling (`profile:*` alone implies that profile's baseline capabilities; combine with `mcp` or explicit capabilities as needed). |
 
 Capabilities compose literally: requesting `ontology:read filesystem:project:read` grants both; one does
-not silently imply another. Every one of the 110 tools declares its required capabilities centrally and is
+not silently imply another. Every tool declares its required capabilities centrally and is
 checked before its handler runs, identically through the shared broker and a standalone window. The global
-Protégé read-only/confirm-write settings and project path/network policy remain additional hard ceilings.
+Protégé read-only/confirm-write settings, server `Tool profile` ceiling, and project path/network policy remain additional hard ceilings.
 Unknown scopes are rejected before consent and token issuance.
+
+### Per-session workflow presets (no restart required)
+
+You can narrow a client's active MCP tool surface per session without changing the server-wide
+setting or restarting Protégé (constrained by the active OAuth token and **Settings ▸ MCP** server
+`Tool profile` ceiling):
+
+- **Query parameter**: append `?tool_profile=authoring`, `?tool_profile=qc-only`, or `?tool_profile=read-only` to your MCP endpoint URL (also selectable from the **MCP Server** view's **Preset** dropdown before clicking **Copy URL** / **Copy connect command**, and built into the **Ontology Assistant** toolbar preset which defaults to `authoring`).
+- **HTTP header**: send `X-Protege-Tool-Profile: authoring|qc-only|read-only|full`.
+- **MCP `initialize` metadata** (HTTP and headless `stdio`): set `params._meta.tool_profile` or `params.capabilities.experimental["protege-mcp/tool-profile"]`.
+
+All supplied channels must agree and remain within the server and OAuth `profile:<id>` ceiling
+(requests that widen, mix incomparable presets like `qc-only` on an `authoring` server, or specify
+unknown profiles fail closed).
 
 This parity requires the current broker protocol. During a mixed-version restart, a broker older than
 `0.6.0` cannot forward scoped principal metadata, so its already-authenticated requests temporarily use the

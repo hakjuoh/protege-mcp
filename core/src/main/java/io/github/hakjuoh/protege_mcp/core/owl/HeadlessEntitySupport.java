@@ -67,7 +67,7 @@ public final class HeadlessEntitySupport {
     private static final String SKOS_ALT_LABEL =
             "http://www.w3.org/2004/02/skos/core#altLabel";
     private static final Pattern CURIE_PATTERN =
-            Pattern.compile("(?<![\\w:<\"'])([A-Za-z_][\\w.-]*):([A-Za-z_][\\w.-]*)");
+            Pattern.compile("(?<![\\w:<\"'])([A-Za-z_][\\w.-]*):([\\w][\\w.-]*)");
 
     private HeadlessEntitySupport() {
     }
@@ -242,20 +242,25 @@ public final class HeadlessEntitySupport {
 
     /** Extract merged prefix map from an ontology's format plus standard Semantic Web prefixes. */
     public static Map<String, String> prefixes(OWLOntology active) {
+        return prefixes(active, Map.of());
+    }
+
+    /**
+     * Extract merged prefix map combining ontology format prefixes, explicit caller/policy prefixes
+     * (with normalized prefix keys), and standard Semantic Web fallbacks.
+     */
+    public static Map<String, String> prefixes(OWLOntology active,
+            Map<String, String> extraPrefixes) {
         Map<String, String> map = new TreeMap<>();
         if (active != null) {
             OWLOntologyManager mgr = active.getOWLOntologyManager();
             OWLDocumentFormat fmt = mgr.getOntologyFormat(active);
             if (fmt instanceof PrefixDocumentFormat pf) {
-                pf.getPrefixName2PrefixMap().forEach((k, v) -> {
-                    if (k != null && v != null) {
-                        String key = k.endsWith(":") ? k.substring(0, k.length() - 1) : k;
-                        if (!key.isEmpty()) {
-                            map.put(key, v);
-                        }
-                    }
-                });
+                pf.getPrefixName2PrefixMap().forEach((k, v) -> putNormalizedPrefix(map, k, v));
             }
+        }
+        if (extraPrefixes != null) {
+            extraPrefixes.forEach((k, v) -> putNormalizedPrefix(map, k, v));
         }
         map.putIfAbsent("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#");
         map.putIfAbsent("rdfs", "http://www.w3.org/2000/01/rdf-schema#");
@@ -263,6 +268,18 @@ public final class HeadlessEntitySupport {
         map.putIfAbsent("xsd", "http://www.w3.org/2001/XMLSchema#");
         map.putIfAbsent("skos", "http://www.w3.org/2004/02/skos/core#");
         return map;
+    }
+
+    private static void putNormalizedPrefix(Map<String, String> target, String rawKey,
+            String namespace) {
+        if (rawKey == null || namespace == null || namespace.isBlank()) {
+            return;
+        }
+        String key = rawKey.endsWith(":") ? rawKey.substring(0, rawKey.length() - 1) : rawKey;
+        key = key.trim();
+        if (!key.isEmpty()) {
+            target.put(key, namespace);
+        }
     }
 
     /** Resolve an IRI or CURIE reference against prefix map, returning null if not IRI/CURIE. */
@@ -422,12 +439,21 @@ public final class HeadlessEntitySupport {
     /** Parse a named class or Manchester OWL class expression cleanly with optional strict ambiguity check. */
     public static OWLClassExpression parseClassExpression(OWLOntology active, Set<OWLOntology> closure,
             String ref, boolean strict) {
+        return parseClassExpression(active, closure, Map.of(), ref, strict);
+    }
+
+    /**
+     * Parse a named class or Manchester OWL class expression using ontology format prefixes merged
+     * with explicit policy/caller {@code extraPrefixes}.
+     */
+    public static OWLClassExpression parseClassExpression(OWLOntology active, Set<OWLOntology> closure,
+            Map<String, String> extraPrefixes, String ref, boolean strict) {
         if (ref == null || ref.isBlank()) {
             throw new ResolutionException("invalid_request", "Class expression must not be blank.",
                     Map.of(), false);
         }
         String trimmed = ref.trim();
-        Map<String, String> prefixes = prefixes(active);
+        Map<String, String> prefixes = prefixes(active, extraPrefixes);
         OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
         IRI explicit = expandIriOrCurie(trimmed, prefixes);
         if (explicit != null) {
@@ -452,7 +478,7 @@ public final class HeadlessEntitySupport {
         try {
             ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
             parser.setDefaultOntology(active);
-            parser.setOWLEntityChecker(entityChecker(active, closure, strict));
+            parser.setOWLEntityChecker(entityChecker(active, closure, prefixes, strict));
             parser.setStringToParse(expandCuriesInText(trimmed, prefixes));
             return parser.parseClassExpression();
         } catch (ResolutionException rethrow) {
@@ -1016,8 +1042,12 @@ public final class HeadlessEntitySupport {
 
     private static OWLEntityChecker entityChecker(OWLOntology active, Set<OWLOntology> closure,
             boolean strict) {
+        return entityChecker(active, closure, prefixes(active), strict);
+    }
+
+    private static OWLEntityChecker entityChecker(OWLOntology active, Set<OWLOntology> closure,
+            Map<String, String> prefixes, boolean strict) {
         OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
-        Map<String, String> prefixes = prefixes(active);
         return new OWLEntityChecker() {
             @Override
             public OWLClass getOWLClass(String name) {
