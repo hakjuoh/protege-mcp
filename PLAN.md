@@ -1,7 +1,7 @@
 # Protégé MCP Post-0.8.2 Roadmap
 
-> Status: roadmap for work after 0.8.2 (M8C shipped in 0.8.2). Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md),
-> the user manual, and [`DESIGN.md`](DESIGN.md).
+> Status: roadmap for 0.8.3 and post-0.8.3 tracks (`M8C` shipped in 0.8.2). Shipped behavior belongs in
+> [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
 
@@ -81,7 +81,121 @@ references, warnings, and source-located errors without changing the live ontolo
 - Documentation distinguishes supported ROBOT Template behavior, supported OTTR behavior, extensions, and
   known incompatibilities, with end-to-end examples for both interactive authoring and CI.
 
-## 3. M6B — Governed term lifecycle
+## 3. 0.8.3 — Agentic workflow hardening, precision grounding, and evaluation-driven extensions
+
+Empirical evaluation of Protégé MCP `v0.8.2` against 2026 ontology-engineering benchmarks (OntoAxiom axiom-review /
+multi-step workflow tasks and Uberon definition/existential-axiom EER/LIR & Talukder ODP remediation) established
+strong accuracy, zero-hallucination
+grounding, and 100% QC-gate compliance, while exposing six concrete operational friction points and four
+literature-backed capability extensions. Version `0.8.3` targets these directly without weakening fail-closed
+guarantees.
+
+### 3.1 Precision grounding and validation completeness
+
+1. **Ambiguous label rejection (`ambiguous_entity`) in `strict=true` writes** (`EntityResolver`, `ChangePlanner`,
+   `PreviewTools`, `WriteTools`):
+   - When a caller passes a display name or label that resolves to `>= 2` distinct entities across the active ontology
+     closure (e.g., duplicate `rdfs:label` terms in OBO/Uberon), `strict=true` operations must fail closed with
+     `error_code=ambiguous_entity` and a bounded candidate list (`iri`, `label`, `ontology_iri`, `deprecated`)
+     instead of picking a winner heuristically.
+2. **OWL 2 profile visibility in `validate_ontology`** (`ValidationTools`, `QcSuiteTools`):
+   - Add an optional `check_profile` (`boolean`, default `false`) parameter and optional `owl_profile` (`DL`, `EL`,
+     `QL`, `RL`; defaults to active policy or `DL`) to `validate_ontology` so callers can inspect bounded OWL 2
+     profile violations alongside the 11 structural checks in a single call.
+   - Include a structured `recommended_next_step` pointer to `run_project_qc` (when a project policy exists) or
+     `run_qc_suite` so structural `total_issues == 0` is never mistaken for full profile/reasoner/governance pass.
+3. **Offline import redirect ergonomics** (`OntologyDocumentLoader`, `OntologyNetworkSupport`, `CatalogTools`):
+   - Preserve fail-closed SSRF and redirect blocking by default. When `network="deny"` is combined with
+     `missing_imports="warn"` or `"silent"`, record blocked remote/redirected imports in `unresolved_imports` with an
+     explicit `reason` (`network_denied` or `redirect_blocked`) instead of aborting the root document load.
+   - Keep `missing_imports="error"` and `lock_mode="required"` strictly fail-closed. Whenever a load fails due to
+     blocked imports, return the complete deduplicated list of blocked import IRIs and a ready-to-use `write_catalog`
+     stub recommendation in one response.
+
+### 3.2 Agentic throughput, batching UX, and workspace lifecycle
+
+4. **Batch remediation scaffolds and MCP tool profiles** (`ValidationTools`, `ToolCatalog`, `ToolRegistry`,
+   `HeadlessToolRegistry`):
+   - When `validate_ontology` detects high-volume mechanical findings (e.g., `undeclared_entity`, `missing_label`,
+     `self_subclass`), include grouped counts and a bounded, non-mutating `batch_remediation_hint` encouraging
+     `create_terms` / `create_properties` / `apply_changes` batch calls (20–50 operations) rather than per-entity calls.
+   - Add selectable MCP tool profiles (`full` [default], `authoring`, `qc-only`, `read-only`) configurable via server
+     settings and `protege-mcp-cli serve --tool-profile <name>` to cut per-turn JSON schema token overhead for
+     task-scoped agents.
+5. **Explicit document reload and workspace unload** (`OntologyDocumentTools`, `OntologyDocumentLoader`):
+   - Add `reload` (`boolean`, default `false`) and `force` (`boolean`, default `false`) to `load_ontology` so
+     loading a document with the same `(ontologyIRI, versionIRI)` as an already-open ontology can explicitly refresh
+     from disk (refusing when the in-memory ontology has unsaved dirty edits unless `force=true`).
+   - Add provisional tool `close_ontology` (subject to a contract check) to unload a specified or active ontology
+     from the workspace cleanly, refusing to discard unsaved dirty edits unless `force=true`.
+6. **Concurrent audit-logger resilience** (`WorkspaceAudit`, `AuditTools`):
+   - Serialize audit-log append and rotation writes under an owner lock with bounded internal retry/backpressure so
+     concurrent read batches (e.g., parallel `sparql_query` calls) never fail spuriously with
+     `audit_failed_before_execution`, while preserving fail-closed rejection on genuine disk or permission errors.
+
+### 3.3 Headless CLI parity for automated agentic and benchmark workflows
+
+7. **Core read, grounding, SPARQL, reasoner, and preview tools in `protege-mcp-cli serve --transport stdio`**
+   (`HeadlessToolRegistry`, `HeadlessStdioServer`):
+   - Expose shared `core`-backed implementations of `load_ontology`, `get_active_ontology`, `summarize_ontology`,
+     `get_ontology_context`, `search_entities`, `get_entity`, `get_entity_context`, `get_axioms_for_entity`,
+     `sparql_schema`, `sparql_validate`, `sparql_query`, `run_reasoner`, `get_unsatisfiable_classes`,
+     `get_explanations`, `preview_change_set`, and `validate_ontology` over a project-confined `OWLOntologyManager`.
+   - Preserve `--no-network`, fail-closed policy enforcement, bounded outputs, and exact JSON schema parity with the
+     live Protégé plugin so CI agents and evaluation harnesses can run full closed-loop workflows headlessly.
+
+### 3.4 Evaluation- and literature-driven extensions
+
+8. **`author_definition_qc` built-in MCP prompt** (definition authoring & logical-axiom alignment; *Feng et al.*, `arXiv:2611.12095`):
+   - Add an MCP prompt codifying the zero-EER/zero-LIR closed-loop authoring workflow: `get_entity_context` →
+     `search_entities` (grounding implied classes/properties) → draft definition + existential axioms →
+     `preview_change_set(strict=true, gates=["reasoner"])` → `get_explanations` repair loop → `commit_change_set`.
+9. **Relational density and documentation coverage metrics** (`summarize_ontology` / `validate_ontology`;
+   structural quality & documentation coverage assessment; *WiseOWL*, `arXiv:2604.12025`):
+   - Extend `summarize_ontology` (and optionally `validate_ontology` summary blocks) with bounded structural
+     observability metrics over owned entities: non-taxonomic vs. `subClassOf` axiom ratio, preferred-label and
+     definition coverage rates, and lightweight hierarchy-balance statistics (max/mean depth, branching factor, and
+     isolated-class ratio).
+10. **`audit_axioms_aba` built-in MCP prompt** (axiom completeness & Axiom-by-Axiom auditing; *OntoAxiom*, `arXiv:2512.05594`):
+    - Add a guided Axiom-by-Axiom (AbA) review prompt for systematically auditing sibling `disjoint_classes`, property
+      `domain`/`range`, and `sub_object_property_of` gaps using `sparql_schema` +
+      `preview_change_set(strict=true, gates=["reasoner"])`.
+11. **CQ provenance metadata and `query_lang: "dl"` execution** (`CompetencyQuestion`, `CqRunner`, `docs/cq.md`;
+    CQ provenance traceability & DL query verification; *CQ4OE*, `arXiv:2609.26029`):
+    - Extend `cq:competencyQuestion` (and `sidecar-manifest` / `robot-sparql-dir` metadata) with optional,
+      backwards-compatible provenance fields (`source_doc`, `stakeholder`, `related_entities`).
+    - Implement the reserved `query_lang: "dl"` reasoner-backed execution path in `CqRunner` /
+      `run_competency_questions` (failing closed with an explicit error when no compatible reasoner is selected).
+
+### 3.5 Delivery order
+
+1. **Phase 1 — Core safety & reliability**: `ambiguous_entity` rejection in `strict=true`, concurrent audit-logger
+   serialization, and `network="deny"` + `missing_imports="warn"` / `"silent"` redirect reporting.
+2. **Phase 2 — Workflow throughput & workspace lifecycle**: `validate_ontology` `check_profile` + batch remediation
+   hints, `load_ontology(reload=true)` + `close_ontology`, and selectable MCP tool profiles (`full`, `authoring`,
+   `qc-only`, `read-only`).
+3. **Phase 3 — Headless CLI parity**: expose the 16 `core`-backed read/grounding/SPARQL/reasoner/preview tools in
+   `protege-mcp-cli serve --transport stdio` with snapshot contract parity.
+4. **Phase 4 — Literature-driven extensions**: `author_definition_qc` and `audit_axioms_aba` prompts,
+   `summarize_ontology` relational/documentation metrics, and CQ provenance + `query_lang: "dl"`.
+
+### 3.6 Completion conditions
+
+- `strict=true` operations reject duplicate-label matches with `ambiguous_entity` and apply nothing.
+- `validate_ontology(check_profile=true)` reports OWL 2 profile violations and surfaces `recommended_next_step`.
+- `load_ontology(network="deny", missing_imports="warn")` opens the root document with explicit blocked-import reasons
+  while `missing_imports="error"` and `lock_mode="required"` still fail closed.
+- `load_ontology(reload=true)` and `close_ontology` refuse to drop dirty edits unless `force=true`, leaving the Undo
+  stack and workspace consistent.
+- Concurrent read/query stress tests complete with zero transient `audit_failed_before_execution` errors.
+- Tool profiles (`authoring`, `qc-only`, `read-only`) expose exact documented tool subsets in both live and headless
+  servers, passing compatibility snapshot checks.
+- `protege-mcp-cli serve --transport stdio` executes end-to-end offline grounding, SPARQL, reasoner, and
+  `preview_change_set` workflows without Protégé Desktop GUI.
+- `cq:competencyQuestion` preserves backwards compatibility for existing literals while round-tripping optional
+  provenance fields and executing `query_lang: "dl"` queries against a live/headless reasoner.
+
+## 4. M6B — Governed term lifecycle
 
 Use the released external-term and mapping contracts to add a policy-defined term lifecycle:
 
@@ -110,14 +224,14 @@ Required completion conditions:
 - Lifecycle state, policy changes, authorization, audit, migration behavior, and user documentation have
   stable public contracts and compatibility coverage.
 
-## 4. M9 — External platform interoperability
+## 5. M9 — External platform interoperability
 
 M9 turns the documented manual exchange boundary in
 [`docs/commercial-platforms.md`](docs/commercial-platforms.md) into a governed delivery surface. It does
 not make Protégé MCP a triple-store server, reproduce a vendor authoring UI, or claim distributed
 transactions with another MCP server.
 
-### 4.1 Adapter contracts
+### 5.1 Adapter contracts
 
 Place vendor-neutral contracts outside the ontology-engineering core:
 
@@ -143,7 +257,7 @@ Configuration stores endpoint aliases, target coordinates, profile, and secret r
 pull, publish, replace, and administration need separate capabilities; the local-admin compatibility profile
 does not automatically gain remote-write access.
 
-### 4.2 Governed publication
+### 5.2 Governed publication
 
 The first workflow publishes a verified release artifact rather than issuing arbitrary remote triple edits:
 
@@ -164,7 +278,7 @@ with delete-then-add.
 `pull_snapshot` remains read-only. Applying a remote snapshot to the live Protégé workspace still requires
 local grounding, change-set preview, project QC, an exact expected revision, and explicit commit.
 
-### 4.3 Delivery order
+### 5.3 Delivery order
 
 1. Repeatable verified file/bundle exchange and read-back fixtures.
 2. A vendor-neutral RDF repository profile with create/stage/read-back behavior.
@@ -179,7 +293,7 @@ local grounding, change-set preview, project QC, an exact expected revision, and
 Product ordering is not an endorsement. Edition, API stability, licensing, and access to an isolated test
 environment are go/no-go inputs.
 
-### 4.4 Completion conditions
+### 5.4 Completion conditions
 
 - Contract tests prove that no adapter can mutate before plan, authorization/confirmation, local digest
   recheck, and remote-drift recheck succeed.
@@ -192,17 +306,19 @@ environment are go/no-go inputs.
 - Documentation never claims atomicity, shared authorization, or shared audit with a separate platform MCP
   server.
 
-## 5. Decisions required before future implementation
+## 6. Decisions required before future implementation
 
 Before a deferred track begins, create its applicable ADRs:
 
-1. Governed-lifecycle state representation, transition authority, and audit/provenance model.
-2. Minimum remote concurrency primitive for a writable target profile.
-3. Mapping of ontology/release identity to repository, named graph, and vendor project coordinates.
-4. Whether the first reverse-flow slice stops at immutable `pull_snapshot` or includes governed local apply.
-5. Target-platform approval evidence and promote/rollback integration, limited to official maintainable APIs.
+1. `0.8.3` tool-profile subset definitions (`authoring`, `qc-only`, `read-only`), `close_ontology` / `reload`
+   dirty-state semantics, and headless `stdio` session/preview-mutation boundaries.
+2. Governed-lifecycle state representation, transition authority, and audit/provenance model (`M6B`).
+3. Minimum remote concurrency primitive for a writable target profile (`M9`).
+4. Mapping of ontology/release identity to repository, named graph, and vendor project coordinates (`M9`).
+5. Whether the first reverse-flow slice stops at immutable `pull_snapshot` or includes governed local apply (`M9`).
+6. Target-platform approval evidence and promote/rollback integration, limited to official maintainable APIs (`M9`).
 
-## 6. Testing and definition of done
+## 7. Testing and definition of done
 
 - Unit and property tests cover state machines, canonical fingerprints, authorization, redaction, bounds,
   ordering, and fail-closed aggregation.
