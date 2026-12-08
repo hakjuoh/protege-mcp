@@ -22,6 +22,6 @@
 cq:competencyQuestion
     a owl:AnnotationProperty ;
     rdfs:label "competency question"@en ;
-    skos:definition "An ontology-level annotation holding one competency question as a JSON object in an xsd:string literal — fields: id, text, type, query_lang, query, include_inferred, expected, tags — as read and written by the Protégé MCP competency-question tools. An annotation whose literal is not such a JSON object is skipped on load."@en ;
+    skos:definition "An ontology-level annotation holding one competency question as a JSON object in an xsd:string literal — fields: id, text, type, query_lang, query, include_inferred, expected, tags, source_doc, stakeholder, related_entities — as read and written by the Protégé MCP competency-question tools. An annotation whose literal is not such a JSON object is skipped on load."@en ;
     rdfs:range xsd:string ;
     rdfs:isDefinedBy <https://hakjuoh.github.io/protege-mcp/cq> .

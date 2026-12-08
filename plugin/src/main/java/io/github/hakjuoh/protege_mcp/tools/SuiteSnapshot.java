@@ -1,12 +1,16 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
+import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
+import io.github.hakjuoh.protege_mcp.core.qc.HeadlessDlQueryService;
 import io.github.hakjuoh.protege_mcp.core.qc.QuerySnapshot;
 
 /** Source-compatible plugin adapter for the shared asserted/inferred query snapshot. */
@@ -19,16 +23,75 @@ final class SuiteSnapshot {
     }
 
     static SuiteSnapshot capture(OWLModelManager modelManager, boolean needInferred) {
+        return capture(modelManager, needInferred, List.of(), 1000);
+    }
+
+    static SuiteSnapshot capture(OWLModelManager modelManager, boolean needInferred,
+            List<CompetencyQuestion> dlQuestions, int limit) {
         OWLOntology active = modelManager.getActiveOntology();
         SuiteSnapshot snapshot = captureIsolated(active, active.getImportsClosure(),
                 SparqlTools.prefixMap(modelManager, active));
-        if (!needInferred) return snapshot;
-        try {
-            return snapshot.withInferences(SparqlTools.requireReasoner(modelManager));
-        } catch (RuntimeException error) {
-            return snapshot.withInferenceError(error.getMessage() == null
-                    ? error.getClass().getSimpleName() : error.getMessage());
+        boolean needDl = dlQuestions != null && !dlQuestions.isEmpty();
+        if (needInferred) {
+            try {
+                snapshot = snapshot.withInferences(SparqlTools.requireReasoner(modelManager));
+            } catch (RuntimeException error) {
+                snapshot = snapshot.withInferenceError(error.getMessage() == null
+                        ? error.getClass().getSimpleName() : error.getMessage());
+            }
         }
+        if (needDl) {
+            try {
+                OWLReasoner reasoner = SparqlTools.requireReasoner(modelManager);
+                if (!HeadlessDlQueryService.isCompatibleReasoner(reasoner)) {
+                    snapshot = snapshot.withDlError("Selected reasoner '"
+                            + reasoner.getReasonerName() + "' is not a compatible DL reasoner "
+                            + "for query_lang='dl' competency questions; select a DL reasoner "
+                            + "(e.g. HermiT) and run_reasoner first.");
+                } else if (!reasoner.isConsistent()) {
+                    snapshot = snapshot.withDlError("Ontology is inconsistent; query_lang='dl' "
+                            + "competency questions cannot execute soundly.");
+                } else {
+                    String swrl = ReasonerTools.swrlIgnoredWarning(active.getImportsClosure(),
+                            reasoner.getReasonerName(), reasoner.getClass().getName());
+                    if (swrl != null) {
+                        snapshot = snapshot.withDlError(swrl);
+                    } else {
+                        Map<String, Object> precomputed = new LinkedHashMap<>();
+                        Map<String, String> errors = new LinkedHashMap<>();
+                        for (CompetencyQuestion cq : dlQuestions) {
+                            if (precomputed.containsKey(cq.query) || errors.containsKey(cq.query)) {
+                                continue;
+                            }
+                            try {
+                                precomputed.put(cq.query, HeadlessDlQueryService.execute(
+                                        active, active.getImportsClosure(), reasoner, cq.query, limit));
+                            } catch (RuntimeException e) {
+                                errors.put(cq.query, e.getMessage() == null
+                                        ? e.getClass().getSimpleName() : e.getMessage());
+                            }
+                        }
+                        snapshot = snapshot.withDlRunner((query, reqLimit, timeoutMs) -> {
+                            String err = errors.get(query);
+                            if (err != null) {
+                                throw new IllegalArgumentException(err);
+                            }
+                            @SuppressWarnings("unchecked")
+                            Map<String, Object> hit = (Map<String, Object>) precomputed.get(query);
+                            if (hit == null) {
+                                throw new IllegalStateException(
+                                        "No DL result was captured for query '" + query + "'.");
+                            }
+                            return hit;
+                        });
+                    }
+                }
+            } catch (RuntimeException error) {
+                snapshot = snapshot.withDlError(error.getMessage() == null
+                        ? error.getClass().getSimpleName() : error.getMessage());
+            }
+        }
+        return snapshot;
     }
 
     static SuiteSnapshot captureIsolated(OWLOntology active, Set<OWLOntology> closure,
@@ -50,6 +113,18 @@ final class SuiteSnapshot {
 
     SuiteSnapshot withInferenceError(String error) {
         return new SuiteSnapshot(shared.withInferenceError(error));
+    }
+
+    SuiteSnapshot withDlRunner(QuerySnapshot.DlQueryRunner runner) {
+        return new SuiteSnapshot(shared.withDlRunner(runner));
+    }
+
+    SuiteSnapshot withDlReasonerFactory(OWLReasonerFactory factory, String reasonerName) {
+        return new SuiteSnapshot(shared.withDlReasonerFactory(factory, reasonerName));
+    }
+
+    SuiteSnapshot withDlError(String error) {
+        return new SuiteSnapshot(shared.withDlError(error));
     }
 
     OWLOntology assertedOntology() {

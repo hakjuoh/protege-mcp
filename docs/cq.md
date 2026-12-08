@@ -60,11 +60,14 @@ a `sidecar-manifest` entry uses:
 | `id` | string | yes | Stable id *within this store* (e.g. `CQ-1`). Not globally unique. |
 | `text` | string | no | The natural-language competency question. |
 | `type` | string | no | Optional category, e.g. `Scoping` \| `Validating`. |
-| `query_lang` | string | no | Defaults to `sparql` (the only supported value; a DL path is reserved). |
-| `query` | string | yes | Executable SPARQL 1.1 `SELECT` or `ASK`. |
-| `include_inferred` | boolean | no | Run over inferred triples too (default `true`). |
+| `query_lang` | string | no | Defaults to `sparql`; also accepts `dl` (reasoner-evaluated Manchester OWL class expression). |
+| `query` | string | yes | Executable SPARQL 1.1 `SELECT` or `ASK` query (`sparql`), or a Manchester OWL class expression (`dl`). |
+| `include_inferred` | boolean | no | Run over inferred triples / classified reasoner too (default `true`). |
 | `expected` | object | no | Pass condition (default `{"kind":"nonEmpty"}`), one of: `{"kind":"nonEmpty"}`, `{"kind":"empty"}`, `{"kind":"count","op":">=","value":N}` (`op` ∈ `>=`, `<=`, `==`, `>`, `<`), `{"kind":"exactRows","rows":[…]}`. `exactRows` compares an order- and duplicate-insensitive row set; use query-level aggregation when multiplicity matters. On load a compact string is also accepted (`"nonEmpty"` \| `"empty"` \| `"count >= 3"`); the plugin always writes the object form. |
 | `tags` | array | no | Free-form tags. |
+| `source_doc` | string | no | Optional provenance document or specification section reference (e.g. `docs/spec.md#sec-3`). |
+| `stakeholder` | string | no | Optional domain stakeholder or working group responsible for the requirement. |
+| `related_entities` | array | no | Optional list of entity IRIs, CURIEs, or labels covered by the CQ. |
 
 An annotation whose literal does not parse as a JSON object describing a valid CQ — a non-empty
 `id`, a `query`, a supported `query_lang`, a well-formed `expected` — is **skipped on load**

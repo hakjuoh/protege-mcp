@@ -283,4 +283,58 @@ class CqStoreTest {
         assertTrue(new RobotSparqlDirStore().remove(c, "subclasses-exist"));
         assertTrue(new RobotSparqlDirStore().load(c).ok.isEmpty());
     }
+
+    @Test
+    void provenanceFieldsAndDlQueryLangRoundTripAcrossAllThreeStores(@TempDir File dir)
+            throws Exception {
+        OWLModelManager mm = saved(dir);
+        CqContext c = CqContext.of(mm);
+
+        for (CqStore store : List.of(
+                new RobotSparqlDirStore(),
+                new SidecarManifestStore(),
+                new OntologyAnnotationsStore())) {
+            CompetencyQuestion dl = new CompetencyQuestion();
+            dl.id = "CQ-DL-" + store.conventionId();
+            dl.text = "Finds subclasses of Animal";
+            dl.queryLang = "dl";
+            dl.query = "Animal";
+            dl.includeInferred = true;
+            dl.expected = Expectation.nonEmpty();
+            dl.sourceDoc = "docs/spec.md#s2";
+            dl.stakeholder = "Curator Lead";
+            dl.relatedEntities = new ArrayList<>(Arrays.asList("Animal", "Dog"));
+
+            store.upsert(c, dl);
+            List<CompetencyQuestion> loadedList = store.load(c).ok;
+            CompetencyQuestion roundTripped = loadedList.stream()
+                    .filter(q -> dl.id.equals(q.id)).findFirst().orElseThrow();
+            assertEquals("dl", roundTripped.queryLang);
+            assertEquals("docs/spec.md#s2", roundTripped.sourceDoc);
+            assertEquals("Curator Lead", roundTripped.stakeholder);
+            assertEquals(List.of("Animal", "Dog"), roundTripped.relatedEntities);
+            assertEquals("docs/spec.md#s2", roundTripped.toReportJson().get("source_doc"));
+            assertEquals("Curator Lead", roundTripped.toReportJson().get("stakeholder"));
+            assertEquals(List.of("Animal", "Dog"),
+                    roundTripped.toReportJson().get("related_entities"));
+        }
+    }
+
+    @Test
+    void legacyCqWithoutProvenanceOmitsOptionalFields(@TempDir File dir) throws Exception {
+        CqContext c = ctx(dir);
+        CompetencyQuestion legacy = cq("CQ-LEGACY", Expectation.nonEmpty());
+        assertFalse(legacy.toStorageJson().containsKey("source_doc"));
+        assertFalse(legacy.toStorageJson().containsKey("stakeholder"));
+        assertFalse(legacy.toStorageJson().containsKey("related_entities"));
+        String rq = RobotSparqlDirStore.render(legacy);
+        assertFalse(rq.contains("source_doc:"));
+        assertFalse(rq.contains("stakeholder:"));
+        assertFalse(rq.contains("query_lang:"));
+        new SidecarManifestStore().upsert(c, legacy);
+        CompetencyQuestion loaded = new SidecarManifestStore().load(c).ok.get(0);
+        assertEquals(null, loaded.sourceDoc);
+        assertEquals(null, loaded.stakeholder);
+        assertTrue(loaded.relatedEntities.isEmpty());
+    }
 }

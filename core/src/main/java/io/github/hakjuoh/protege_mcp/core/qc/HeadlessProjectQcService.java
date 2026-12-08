@@ -111,6 +111,7 @@ public final class HeadlessProjectQcService {
 
         boolean needInferences = invariants.stream().anyMatch(Invariant::includeInferred)
                 || questions.stream().anyMatch(Question::includeInferred);
+        boolean needDl = questions.stream().anyMatch(Question::isDl);
         boolean needQueries = config.stages.contains("invariants")
                 || config.stages.contains("cqs") || config.stages.contains("shacl");
         QuerySnapshot queries = null;
@@ -124,7 +125,7 @@ public final class HeadlessProjectQcService {
         }
 
         HeadlessQcStageService.ReasoningOutcome reasoning = null;
-        if (config.stages.contains("reasoner") || needInferences) {
+        if (config.stages.contains("reasoner") || needInferences || needDl) {
             boolean materialize = needInferences && queries != null;
             reasoning = HeadlessQcStageService.reason(root, reasonerFactory,
                     config.requiredReasoner, config.timeoutMs, limit,
@@ -137,6 +138,24 @@ public final class HeadlessProjectQcService {
             swrlError = QcStageExecution.error("reasoner",
                     String.valueOf(reasoning.execution().details().get("warning")),
                     reasoning.execution().details());
+        }
+        if (needDl && queries != null) {
+            if (reasoning == null || reasoning.execution().verdict().executionError()) {
+                queries = queries.withDlError(reasoning == null
+                        ? "No compatible OWL DL reasoner is available to evaluate query_lang='dl'."
+                        : reasoning.execution().message());
+            } else if (swrlError != null) {
+                queries = queries.withDlError(swrlError.message());
+            } else {
+                Map<String, Object> details = reasoning.execution().details() == null
+                        ? Map.of() : reasoning.execution().details();
+                boolean consistent = Boolean.TRUE.equals(details.get("consistent"));
+                String reasonerName = details.get("reasoner") instanceof String s ? s : null;
+                queries = consistent
+                        ? queries.withDlReasonerFactory(reasonerFactory, reasonerName)
+                        : queries.withDlError("The isolated ontology is inconsistent; query_lang='dl' "
+                                + "competency questions cannot execute soundly.");
+            }
         }
 
         ImportGraphAnalysisService.Report imports = ImportGraphAnalysisService.analyze(root);

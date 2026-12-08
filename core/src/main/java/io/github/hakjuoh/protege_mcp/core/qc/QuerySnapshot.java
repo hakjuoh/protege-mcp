@@ -5,6 +5,7 @@ import java.util.Set;
 
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
+import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
 
@@ -17,19 +18,28 @@ import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
  */
 public final class QuerySnapshot {
 
+    @FunctionalInterface
+    public interface DlQueryRunner {
+        Map<String, Object> execute(String query, int limit, long timeoutMs);
+    }
+
     private final RdfQueryService.Snapshot asserted;
     private final RdfQueryService.Snapshot inferred;
     private final String inferredError;
     private final String sourceClosureFingerprint;
+    private final DlQueryRunner dlRunner;
+    private final String dlError;
 
     private QuerySnapshot(RdfQueryService.Snapshot asserted,
             RdfQueryService.Snapshot inferred, String inferredError,
-            String sourceClosureFingerprint) {
+            String sourceClosureFingerprint, DlQueryRunner dlRunner, String dlError) {
         this.asserted = java.util.Objects.requireNonNull(asserted, "asserted");
         this.inferred = inferred;
         this.inferredError = inferredError;
         this.sourceClosureFingerprint = java.util.Objects.requireNonNull(
                 sourceClosureFingerprint, "sourceClosureFingerprint");
+        this.dlRunner = dlRunner;
+        this.dlError = dlError;
     }
 
     public static QuerySnapshot capture(OWLOntology active, Set<OWLOntology> closure,
@@ -38,18 +48,42 @@ public final class QuerySnapshot {
             throw new IllegalArgumentException("closure must contain the active ontology");
         }
         return new QuerySnapshot(RdfQueryService.snapshot(active.getOntologyID(), closure,
-                prefixes, null, false), null, null, WorkspaceFingerprints.closure(closure));
+                prefixes, null, false), null, null, WorkspaceFingerprints.closure(closure),
+                null, null);
     }
 
     public QuerySnapshot withInferences(OWLReasoner reasoner) {
         RdfQueryService.Snapshot materialized = RdfQueryService.snapshot(
                 asserted.ontology().getOntologyID(), Set.of(asserted.ontology()),
                 asserted.prefixes(), reasoner, true);
-        return new QuerySnapshot(asserted, materialized, null, sourceClosureFingerprint);
+        return new QuerySnapshot(asserted, materialized, null, sourceClosureFingerprint,
+                dlRunner, dlError);
     }
 
     public QuerySnapshot withInferenceError(String error) {
-        return new QuerySnapshot(asserted, null, error, sourceClosureFingerprint);
+        return new QuerySnapshot(asserted, null, error, sourceClosureFingerprint,
+                dlRunner, dlError);
+    }
+
+    public QuerySnapshot withDlRunner(DlQueryRunner runner) {
+        return new QuerySnapshot(asserted, inferred, inferredError, sourceClosureFingerprint,
+                java.util.Objects.requireNonNull(runner, "runner"), null);
+    }
+
+    public QuerySnapshot withDlReasonerFactory(OWLReasonerFactory factory, String reasonerName) {
+        if (factory == null || !HeadlessDlQueryService.isCompatibleFactory(factory, reasonerName)) {
+            return withDlError("No compatible OWL DL reasoner is selected"
+                    + (reasonerName == null || reasonerName.isBlank()
+                            ? "." : " (selected: '" + reasonerName + "').")
+                    + " Select a compatible DL reasoner (e.g. HermiT) and classify first.");
+        }
+        return withDlRunner((query, limit, timeoutMs) -> HeadlessDlQueryService.executeWithFactory(
+                asserted.ontology(), factory, query, limit, timeoutMs));
+    }
+
+    public QuerySnapshot withDlError(String error) {
+        return new QuerySnapshot(asserted, inferred, inferredError, sourceClosureFingerprint,
+                null, error);
     }
 
     boolean capturedFrom(OWLOntology root) {
@@ -75,6 +109,23 @@ public final class QuerySnapshot {
 
     public String inferredNote() {
         return inferred == null ? null : inferred.note();
+    }
+
+    public boolean dlAvailable() {
+        return dlRunner != null;
+    }
+
+    public String dlError() {
+        return dlError;
+    }
+
+    public Map<String, Object> executeDl(String query, int limit, long timeoutMs) {
+        if (dlRunner == null) {
+            throw new IllegalStateException(dlError != null && !dlError.isBlank()
+                    ? dlError
+                    : "No compatible OWL DL reasoner is selected or classified to execute query_lang='dl'.");
+        }
+        return dlRunner.execute(query, limit, timeoutMs);
     }
 
     public Map<String, Object> execute(String query, boolean includeInferred,

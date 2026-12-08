@@ -336,4 +336,83 @@ class CompetencyQuestionToolsCoverageTest {
         m.addAxiom(o, df.getOWLDeclarationAxiom(dog));
         m.addAxiom(o, df.getOWLSubClassOfAxiom(dog, animal));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void buildPreservesProvenanceAndDlRunFailsClosedWithoutCompatibleReasoner(@TempDir File dir)
+            throws Exception {
+        OWLModelManager noReasonerMm = saved(dir);
+        addSubclass();
+        CqContext c = CqContext.of(noReasonerMm);
+        RobotSparqlDirStore store = new RobotSparqlDirStore();
+
+        CompetencyQuestion cq = build(Map.of(
+                "text", "All subtypes of Animal",
+                "query_lang", "dl",
+                "source_doc", "requirements.md#r1",
+                "stakeholder", "Zoology Panel",
+                "related_entities", List.of("Animal", "Dog")),
+                "Animal", store, c);
+        assertEquals("dl", cq.queryLang);
+        assertEquals("requirements.md#r1", cq.sourceDoc);
+        assertEquals("Zoology Panel", cq.stakeholder);
+        assertEquals(List.of("Animal", "Dog"), cq.relatedEntities);
+        store.upsert(c, cq);
+
+        // No reasoner selected -> fail_on=any fails closed with explicit error.
+        OWLModelManager noneSelected = FakeModelManager.withNoReasonerSelected(o);
+        Map<String, Object> runNoReasoner = runCq(
+                new ToolContext(HeadlessAccess.over(noneSelected), null),
+                args("fail_on", "any"));
+        assertEquals(1, runNoReasoner.get("failed"));
+        assertEquals("fail", runNoReasoner.get("gate"));
+        List<Map<String, Object>> failedRows =
+                (List<Map<String, Object>>) runNoReasoner.get("questions");
+        assertTrue(failedRows.get(0).get("error") != null);
+        assertEquals("dl", failedRows.get(0).get("query_lang"));
+        assertEquals("requirements.md#r1", failedRows.get(0).get("source_doc"));
+
+        // With HermiT active reasoner -> passes!
+        org.semanticweb.owlapi.reasoner.OWLReasoner hermit =
+                new org.semanticweb.HermiT.ReasonerFactory().createReasoner(o);
+        try {
+            OWLModelManager withHermit = withHermitReasoner(o, hermit);
+            Map<String, Object> runHermit = runCq(
+                    new ToolContext(HeadlessAccess.over(withHermit), null),
+                    args("fail_on", "any"));
+            assertEquals(1, runHermit.get("passed"));
+            assertEquals(0, runHermit.get("failed"));
+            assertEquals("pass", runHermit.get("gate"));
+        } finally {
+            hermit.dispose();
+        }
+    }
+
+    private static OWLModelManager withHermitReasoner(OWLOntology ont,
+            org.semanticweb.owlapi.reasoner.OWLReasoner reasoner) {
+        org.protege.editor.owl.model.inference.OWLReasonerManager rm =
+                (org.protege.editor.owl.model.inference.OWLReasonerManager)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                CompetencyQuestionToolsCoverageTest.class.getClassLoader(),
+                                new Class<?>[] {
+                                        org.protege.editor.owl.model.inference.OWLReasonerManager.class
+                                },
+                                (proxy, method, args) -> switch (method.getName()) {
+                                    case "getReasonerStatus" ->
+                                            org.protege.editor.owl.model.inference.ReasonerStatus.INITIALIZED;
+                                    case "getCurrentReasonerName" -> "HermiT";
+                                    case "getCurrentReasonerFactoryId" ->
+                                            "org.semanticweb.HermiT.ReasonerFactory";
+                                    default -> null;
+                                });
+        OWLModelManager base = FakeModelManager.over(ont);
+        return (OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                CompetencyQuestionToolsCoverageTest.class.getClassLoader(),
+                new Class<?>[] { OWLModelManager.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getOWLReasonerManager" -> rm;
+                    case "getReasoner" -> reasoner;
+                    default -> method.invoke(base, args);
+                });
+    }
 }

@@ -93,6 +93,9 @@ public final class CompetencyQuestionTools {
         cq.includeInferred = Tools.optBool(a, "include_inferred", true);
         cq.expected = Expectation.fromObject(a.get("expected"));
         cq.tags = Tools.stringList(a, "tags");
+        cq.sourceDoc = Tools.optString(a, "source_doc");
+        cq.stakeholder = Tools.optString(a, "stakeholder");
+        cq.relatedEntities = Tools.stringList(a, "related_entities");
         cq.id = Tools.optString(a, "id");
         if (cq.id == null) {
             cq.id = nextId(store, c);
@@ -220,7 +223,7 @@ public final class CompetencyQuestionTools {
         String failOn = CqRunner.normalizeFailOn(Tools.optString(a, "fail_on"));
         final int rowLimit = limit;
         // Compute #1: load matching CQs + build one shared snapshot at a single instant.
-        RunLoad load = ctx.access().compute(mm -> loadForRun(mm, ids, convention));
+        RunLoad load = ctx.access().compute(mm -> loadForRun(mm, ids, convention, rowLimit));
         if (load.cqs.isEmpty()) {
             return Tools.json()
                     .put("total", 0)
@@ -238,7 +241,8 @@ public final class CompetencyQuestionTools {
         return Tools.ok(result);
     }
 
-    private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention) {
+    private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention,
+            int rowLimit) {
         CqContext c = CqContext.of(mm);
         List<CompetencyQuestion> cqs = new ArrayList<>();
         List<Map<String, Object>> skipped = new ArrayList<>();
@@ -260,8 +264,15 @@ public final class CompetencyQuestionTools {
             }
         }
         boolean needInferred = cqs.stream().anyMatch(cq -> cq.includeInferred);
-        SuiteSnapshot snapshot = SuiteSnapshot.capture(mm, needInferred);
+        List<CompetencyQuestion> dlCqs = cqs.stream()
+                .filter(cq -> "dl".equalsIgnoreCase(cq.queryLang)).toList();
+        SuiteSnapshot snapshot = SuiteSnapshot.capture(mm, needInferred, dlCqs, rowLimit);
         return new RunLoad(cqs, snapshot, skipped);
+    }
+
+    @SuppressWarnings("unused")
+    private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention) {
+        return loadForRun(mm, ids, convention, 1000);
     }
 
     // ================================================================== helpers

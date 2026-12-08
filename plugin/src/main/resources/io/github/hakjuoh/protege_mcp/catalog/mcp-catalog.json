@@ -4067,7 +4067,7 @@
     }
   }, {
     "name" : "add_competency_question",
-    "description" : "Add or update (by id) a competency question — a SPARQL query plus an expected result that run_competency_questions later re-checks. Give the 'query' (SELECT or ASK) and, recommended, the natural-language 'text'. 'expected' is the pass condition: nonEmpty (default) | empty | 'count OP N' (OP one of >=,<=,==,>,<); EXACT_ROWS is authored directly in a sidecar-manifest. 'convention' chooses the store (robot-sparql-dir = the default *.rq writer for ROBOT/CI interop | sidecar-manifest = a full-fidelity JSON file | ontology-annotations = stored inside the ontology, the fallback when it is unsaved); omit it to follow an existing store. This writes a file (or an ontology annotation) and echoes where.",
+    "description" : "Add or update (by id) a competency question — a SPARQL or Manchester DL query plus an expected result that run_competency_questions later re-checks. Give the 'query' (SPARQL SELECT/ASK or Manchester OWL class expression) and, recommended, the natural-language 'text'. 'expected' is the pass condition: nonEmpty (default) | empty | 'count OP N' (OP one of >=,<=,==,>,<); EXACT_ROWS is authored directly in a sidecar-manifest. Optional provenance metadata ('source_doc', 'stakeholder', 'related_entities') is preserved across stores. 'convention' chooses the store (robot-sparql-dir = the default *.rq writer for ROBOT/CI interop | sidecar-manifest = a full-fidelity JSON file | ontology-annotations = stored inside the ontology, the fallback when it is unsaved); omit it to follow an existing store. This writes a file (or an ontology annotation) and echoes where.",
     "annotations" : {
       "title" : "Add Competency Question",
       "readOnlyHint" : false,
@@ -4084,7 +4084,7 @@
         },
         "query" : {
           "type" : "string",
-          "description" : "Executable SPARQL 1.1 query — SELECT or ASK."
+          "description" : "Executable SPARQL 1.1 query (SELECT or ASK) when query_lang='sparql', or a Manchester OWL class expression when query_lang='dl'."
         },
         "text" : {
           "type" : "string",
@@ -4096,7 +4096,7 @@
         },
         "query_lang" : {
           "type" : "string",
-          "description" : "Query language — only 'sparql' is supported (default sparql)."
+          "description" : "Query language: 'sparql' (default) or 'dl' (reasoner-evaluated Manchester OWL class expression)."
         },
         "include_inferred" : {
           "type" : "boolean",
@@ -4112,6 +4112,21 @@
             "type" : "string"
           },
           "description" : "Optional tags."
+        },
+        "source_doc" : {
+          "type" : "string",
+          "description" : "Optional provenance reference (e.g. specification section, ADR, or document URI/citation)."
+        },
+        "stakeholder" : {
+          "type" : "string",
+          "description" : "Optional stakeholder, domain expert, or requesting role."
+        },
+        "related_entities" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          },
+          "description" : "Optional list of entity IRIs, CURIEs, or labels linked to this requirement."
         },
         "convention" : {
           "type" : "string",

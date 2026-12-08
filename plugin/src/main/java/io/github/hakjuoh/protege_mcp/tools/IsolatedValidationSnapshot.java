@@ -156,6 +156,17 @@ final class IsolatedValidationSnapshot {
         return withQueries(queries.withInferenceError(error));
     }
 
+    /** Attach a detached DL reasoner factory for {@code query_lang="dl"} checks. */
+    IsolatedValidationSnapshot withDlReasonerFactory(
+            org.semanticweb.owlapi.reasoner.OWLReasonerFactory factory, String reasonerName) {
+        return withQueries(queries.withDlReasonerFactory(factory, reasonerName));
+    }
+
+    /** Attach a fail-closed DL unavailability or inconsistency diagnostic. */
+    IsolatedValidationSnapshot withDlError(String error) {
+        return withQueries(queries.withDlError(error));
+    }
+
     /** Apply an exact cached axiom delta only to this private copy and rebuild its query snapshot. */
     IsolatedValidationSnapshot withChanges(List<NormalizedChange> changes) {
         if (changes == null || changes.isEmpty()) {

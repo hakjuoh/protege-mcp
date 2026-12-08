@@ -50,7 +50,8 @@ final class CqRunner {
     static CompetencyQuestionService.Question shared(CompetencyQuestion question) {
         return new CompetencyQuestionService.Question(question.id, question.text,
                 shared(question.expected), question.convention, question.query,
-                question.includeInferred);
+                question.includeInferred, question.queryLang, question.sourceDoc,
+                question.stakeholder, question.relatedEntities);
     }
 
     private static CompetencyQuestionService.Expectation shared(Expectation expected) {
@@ -63,9 +64,15 @@ final class CqRunner {
         CompetencyQuestion out = new CompetencyQuestion();
         out.id = question.id();
         out.text = question.text();
+        out.queryLang = question.queryLang();
         out.query = question.query();
         out.includeInferred = question.includeInferred();
         out.convention = question.convention();
+        out.sourceDoc = question.sourceDoc();
+        out.stakeholder = question.stakeholder();
+        if (question.relatedEntities() != null) {
+            out.relatedEntities.addAll(question.relatedEntities());
+        }
         CompetencyQuestionService.Expectation expected = question.expected();
         out.expected = switch (expected.kind()) {
             case NON_EMPTY -> Expectation.nonEmpty();

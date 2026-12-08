@@ -343,6 +343,7 @@ public final class QcSuiteTools {
         IsolatedReasonerSpec reasonerSpec;
         String reasonerCaptureError;
         boolean needInferred;
+        boolean needDl;
         List<Map<String, Object>> missingImports = Collections.emptyList();
         ImportTools.ImportReport importReport;
         ModelRevision modelRevision;
@@ -360,6 +361,8 @@ public final class QcSuiteTools {
         p1.needInferred = (config.policyCqs != null
                 && config.policyCqs.stream().anyMatch(cq -> cq.includeInferred))
                 || config.invariants.stream().anyMatch(i -> i.includeInferred);
+        p1.needDl = config.policyCqs != null
+                && config.policyCqs.stream().anyMatch(cq -> "dl".equalsIgnoreCase(cq.queryLang));
         if (config.stages.contains(CQS)) {
             // Project mode with a resolved policy CQ asset supplies policyCqs directly. Project mode
             // with the ontology-annotations convention leaves policyCqs null but MUST read only the
@@ -371,8 +374,11 @@ public final class QcSuiteTools {
             if (p1.cqs.stream().anyMatch(cq -> cq.includeInferred)) {
                 p1.needInferred = true;
             }
+            if (p1.cqs.stream().anyMatch(cq -> "dl".equalsIgnoreCase(cq.queryLang))) {
+                p1.needDl = true;
+            }
         }
-        if (config.stages.contains(REASONER) || p1.needInferred || config.projectMode) {
+        if (config.stages.contains(REASONER) || p1.needInferred || p1.needDl || config.projectMode) {
             // A successful manager capture with no current factory is Protégé's None selection, not
             // a capture error: nothing is selected, so the stage skips. Every lookup/capture exception
             // is an error — a damaged live registry must never be reinterpreted as a deliberate None
@@ -484,7 +490,7 @@ public final class QcSuiteTools {
      */
     private static ReasoningOutcome runIsolatedReasoner(Phase1 p1, QcRunConfig config) {
         boolean stageRequested = config.stages.contains(REASONER);
-        boolean reasoningNeeded = stageRequested || p1.needInferred;
+        boolean reasoningNeeded = stageRequested || p1.needInferred || p1.needDl;
         if (!reasoningNeeded) {
             return new ReasoningOutcome(null, p1.validationSnapshot);
         }
@@ -584,6 +590,17 @@ public final class QcSuiteTools {
                     p1.reasonerSpec.metadata(reasoner));
             String swrl = ReasonerTools.swrlIgnoredWarning(snapshot.closure(),
                     p1.reasonerSpec.reasonerName(), p1.reasonerSpec.reasonerId());
+            if (p1.needDl) {
+                if (!consistent) {
+                    snapshot = snapshot.withDlError("The isolated ontology is inconsistent; "
+                            + "query_lang='dl' competency questions cannot execute soundly.");
+                } else if (swrl != null) {
+                    snapshot = snapshot.withDlError(swrl);
+                } else {
+                    snapshot = snapshot.withDlReasonerFactory(
+                            p1.reasonerSpec.configuredFactory(), p1.reasonerSpec.reasonerName());
+                }
+            }
             if (swrl != null) {
                 summary.put("warning", swrl);
                 if (config.projectMode) {
@@ -635,6 +652,9 @@ public final class QcSuiteTools {
             String reason) {
         IsolatedValidationSnapshot snapshot = p1.needInferred
                 ? p1.validationSnapshot.withInferenceError(reason) : p1.validationSnapshot;
+        if (p1.needDl) {
+            snapshot = snapshot.withDlError(reason);
+        }
         QcStageResult stage = stageRequested
                 ? (p1.reasonerSpec == null && p1.reasonerCaptureError == null
                         ? QcStageResult.skipped(REASONER, reason)

@@ -40,9 +40,25 @@ public final class CompetencyQuestionService {
     }
 
     public record Question(String id, String text, Expectation expected, String convention,
-            String query, boolean includeInferred) {
+            String query, boolean includeInferred, String queryLang,
+            String sourceDoc, String stakeholder, List<String> relatedEntities) {
         public Question {
             if (expected == null) throw new IllegalArgumentException("expected must not be null");
+            queryLang = (queryLang == null || queryLang.isBlank())
+                    ? "sparql" : queryLang.trim().toLowerCase(Locale.ROOT);
+            sourceDoc = (sourceDoc == null || sourceDoc.isBlank()) ? null : sourceDoc.trim();
+            stakeholder = (stakeholder == null || stakeholder.isBlank()) ? null : stakeholder.trim();
+            relatedEntities = relatedEntities == null ? List.of() : List.copyOf(relatedEntities);
+        }
+
+        public Question(String id, String text, Expectation expected, String convention,
+                String query, boolean includeInferred) {
+            this(id, text, expected, convention, query, includeInferred, "sparql",
+                    null, null, List.of());
+        }
+
+        public boolean isDl() {
+            return "dl".equals(queryLang);
         }
     }
 
@@ -115,6 +131,37 @@ public final class CompetencyQuestionService {
     public static Map<String, Object> judge(QuerySnapshot snapshot, Question question,
             int limit, long timeoutMs) {
         List<String> caveats = new ArrayList<>();
+        long start = System.nanoTime();
+        if (question.isDl()) {
+            if (!snapshot.dlAvailable()) {
+                String dlReason = snapshot.dlError() != null && !snapshot.dlError().isBlank()
+                        ? snapshot.dlError()
+                        : "No compatible OWL DL reasoner is selected or classified to execute query_lang='dl'.";
+                Map<String, Object> result = base(question, caveats);
+                result.put("pass", false);
+                result.put("error", dlReason);
+                result.put("ms", millis(start));
+                return result;
+            }
+            final Map<String, Object> dlExec;
+            try {
+                dlExec = snapshot.executeDl(question.query, limit, timeoutMs);
+            } catch (RuntimeException error) {
+                Map<String, Object> result = base(question, caveats);
+                result.put("pass", false);
+                result.put("error", message(error));
+                result.put("ms", millis(start));
+                return result;
+            }
+            Judged judged = judgeExecution(question.expected, dlExec, limit);
+            caveats.addAll(judged.caveats);
+            Map<String, Object> result = base(question, caveats);
+            result.put("pass", judged.pass);
+            if (judged.error != null) result.put("error", judged.error);
+            result.put("actual_summary", judged.summary);
+            result.put("ms", millis(start));
+            return result;
+        }
         boolean includeInferred = question.includeInferred;
         if (includeInferred && !snapshot.inferredAvailable()) {
             caveats.add("include_inferred requested but no inferred snapshot was available ("
@@ -123,7 +170,6 @@ public final class CompetencyQuestionService {
                     + "); ran over the asserted triples only");
             includeInferred = false;
         }
-        long start = System.nanoTime();
         final Map<String, Object> execution;
         try {
             execution = snapshot.execute(question.query, includeInferred, limit, timeoutMs);
@@ -151,8 +197,14 @@ public final class CompetencyQuestionService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", question.id);
         if (question.text != null) result.put("text", question.text);
+        if (question.isDl()) result.put("query_lang", question.queryLang);
         result.put("expected", question.expected.describe());
         result.put("convention", question.convention);
+        if (question.sourceDoc != null) result.put("source_doc", question.sourceDoc);
+        if (question.stakeholder != null) result.put("stakeholder", question.stakeholder);
+        if (!question.relatedEntities.isEmpty()) {
+            result.put("related_entities", question.relatedEntities);
+        }
         if (!caveats.isEmpty()) result.put("caveats", caveats);
         return result;
     }

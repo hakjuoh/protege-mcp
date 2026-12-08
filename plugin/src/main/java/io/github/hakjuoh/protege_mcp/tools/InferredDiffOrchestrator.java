@@ -526,9 +526,13 @@ final class InferredDiffOrchestrator {
         SuiteSnapshot snapshot = snapshots[index];
         if (snapshot == null) {
             snapshot = SuiteSnapshot.captureIsolated(flattened, java.util.Set.of(flattened),
-                    captured.prefixes()).withInferenceError("semantic_diff stage deltas evaluate "
+                    captured.prefixes())
+                    .withInferenceError("semantic_diff stage deltas evaluate "
                             + "each side's asserted graph; an inference-dependent check cannot run "
-                            + "soundly here and fails closed");
+                            + "soundly here and fails closed")
+                    .withDlError("semantic_diff stage deltas evaluate "
+                            + "each side's asserted graph; query_lang='dl' checks cannot run "
+                            + "soundly here and fail closed");
             snapshots[index] = snapshot;
         }
         long remainingMs = Math.max(1L,

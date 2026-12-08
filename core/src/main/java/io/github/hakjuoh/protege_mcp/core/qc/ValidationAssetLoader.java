@@ -212,6 +212,10 @@ public final class ValidationAssetLoader {
                 "CQ file exceeds " + MAX_QUERY_BYTES + " bytes");
         String id = stem(path);
         String text = null;
+        String queryLang = "sparql";
+        String sourceDoc = null;
+        String stakeholder = null;
+        List<String> relatedEntities = new ArrayList<>();
         Expectation expected = expectationNonEmpty();
         boolean includeInferred = true;
         StringBuilder query = new StringBuilder();
@@ -226,6 +230,15 @@ public final class ValidationAssetLoader {
                 switch (key) {
                     case "id" -> { if (!value.isEmpty()) id = value; }
                     case "text" -> text = value;
+                    case "query_lang" -> { if (!value.isEmpty()) queryLang = value; }
+                    case "source_doc" -> { if (!value.isEmpty()) sourceDoc = value; }
+                    case "stakeholder" -> { if (!value.isEmpty()) stakeholder = value; }
+                    case "related_entities" -> {
+                        for (String item : value.split(",")) {
+                            String trimmedItem = item.trim();
+                            if (!trimmedItem.isEmpty()) relatedEntities.add(trimmedItem);
+                        }
+                    }
                     case "expected" -> expected = expectationFromHeader(value);
                     case "include_inferred" -> includeInferred = Boolean.parseBoolean(value);
                     default -> { }
@@ -234,7 +247,12 @@ public final class ValidationAssetLoader {
                 query.append(line).append('\n');
             }
         }
-        return question(id, text, expected, ROBOT, query.toString().trim(), includeInferred);
+        return question(id, text, expectationOrDefault(expected), ROBOT, query.toString().trim(),
+                includeInferred, queryLang, sourceDoc, stakeholder, relatedEntities);
+    }
+
+    private static Expectation expectationOrDefault(Expectation expected) {
+        return expected == null ? expectationNonEmpty() : expected;
     }
 
     private static List<Question> manifestQuestions(Path path) {
@@ -321,29 +339,40 @@ public final class ValidationAssetLoader {
         String query = nullableString(map.get("query"));
         boolean inferred = map.get("include_inferred") == null
                 || Boolean.parseBoolean(String.valueOf(map.get("include_inferred")));
-        if (id == null || id.trim().isEmpty()) {
-            throw new AssetException("A competency question needs a non-empty 'id'.");
-        }
-        if (query == null || query.trim().isEmpty()) {
-            throw new AssetException("Competency question '" + id + "' has no 'query'.");
-        }
-        if (!"sparql".equals(queryLanguage.toLowerCase(Locale.ROOT))) {
-            throw new AssetException("query_lang '" + queryLanguage + "' is not supported "
-                    + "(only 'sparql'; a DL path is reserved for a later release).");
-        }
-        return new Question(id, text, expectationFromObject(map.get("expected")),
-                convention, query, inferred);
+        String sourceDoc = nullableString(map.get("source_doc"));
+        String stakeholder = nullableString(map.get("stakeholder"));
+        List<String> relatedEntities = stringList(map.get("related_entities"));
+        return question(id, text, expectationFromObject(map.get("expected")),
+                convention, query, inferred, queryLanguage, sourceDoc, stakeholder, relatedEntities);
     }
 
     private static Question question(String id, String text, Expectation expected,
-            String convention, String query, boolean inferred) {
+            String convention, String query, boolean inferred, String queryLanguage,
+            String sourceDoc, String stakeholder, List<String> relatedEntities) {
         if (id == null || id.trim().isEmpty()) {
             throw new AssetException("A competency question needs a non-empty 'id'.");
         }
         if (query == null || query.trim().isEmpty()) {
             throw new AssetException("Competency question '" + id + "' has no 'query'.");
         }
-        return new Question(id, text, expected, convention, query, inferred);
+        String normalizedLang = (queryLanguage == null || queryLanguage.isBlank())
+                ? "sparql" : queryLanguage.trim().toLowerCase(Locale.ROOT);
+        if (!"sparql".equals(normalizedLang) && !"dl".equals(normalizedLang)) {
+            throw new AssetException("query_lang '" + queryLanguage + "' is not supported "
+                    + "(use 'sparql' or 'dl').");
+        }
+        return new Question(id, text, expected, convention, query, inferred, normalizedLang,
+                sourceDoc, stakeholder, relatedEntities);
+    }
+
+    private static List<String> stringList(Object raw) {
+        if (!(raw instanceof List<?> items)) return List.of();
+        List<String> out = new ArrayList<>();
+        for (Object item : items) {
+            String value = nullableString(item);
+            if (value != null && !value.isBlank()) out.add(value.trim());
+        }
+        return List.copyOf(out);
     }
 
     private static Expectation expectationFromObject(Object value) {

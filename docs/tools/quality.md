@@ -511,30 +511,33 @@ Validate the active ontology's imports-closure RDF against a **SHACL shapes grap
 
 ## `add_competency_question`
 
-Add or update (by id) a **competency question** — a SPARQL query plus an expected result that
-`run_competency_questions` later re-checks (a requirement test for the ontology). CQs are stored in one of
-three conventions; omit `convention` to follow an existing store, else it defaults to `robot-sparql-dir`
-(or `ontology-annotations` when the ontology is unsaved). This writes a file (or an ontology annotation
-under the [`cq:competencyQuestion`](../cq.html#competencyQuestion) property — see the
-[CQ vocabulary](../cq.html)) and echoes where. Gated by the write-consent preferences.
+Add or update (by id) a **competency question** — a SPARQL query or reasoner-evaluated Manchester OWL
+DL class expression plus an expected result that `run_competency_questions` later re-checks (a requirement
+test for the ontology). CQs are stored in one of three conventions; omit `convention` to follow an existing
+store, else it defaults to `robot-sparql-dir` (or `ontology-annotations` when the ontology is unsaved). This
+writes a file (or an ontology annotation under the [`cq:competencyQuestion`](../cq.html#competencyQuestion)
+property — see the [CQ vocabulary](../cq.html)) and echoes where. Gated by the write-consent preferences.
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `query` | string | yes | — | Executable SPARQL 1.1 query — `SELECT` or `ASK`. |
+| `query` | string | yes | — | Executable SPARQL 1.1 query (`SELECT` or `ASK`) when `query_lang="sparql"`, or a Manchester OWL class expression when `query_lang="dl"`. |
 | `id` | string | no | `CQ-N` | Stable id within the store (auto-minted if omitted). |
 | `text` | string | no | — | The natural-language competency question (recommended). |
 | `type` | string | no | — | Optional category, e.g. `Scoping` \| `Validating`. |
-| `query_lang` | string | no | `sparql` | Only `sparql` is supported. |
-| `include_inferred` | boolean | no | true | Run over inferred triples when the suite runs. |
+| `query_lang` | string | no | `sparql` | Query language: `sparql` (default) or `dl` (reasoner-evaluated Manchester OWL class expression). |
+| `include_inferred` | boolean | no | true | Run over inferred triples (`sparql`), or use inferred reasoner evaluation (`dl`). |
 | `expected` | string | no | `nonEmpty` | Pass condition: `nonEmpty` \| `empty` \| `count OP N` (`OP` ∈ `>=,<=,==,>,<`). `exactRows` is authored in a `sidecar-manifest` and compares an order- and duplicate-insensitive row set. |
 | `tags` | array | no | — | Optional tags. |
+| `source_doc` | string | no | — | Optional provenance pointer identifying the requirements document or specification section this CQ comes from. |
+| `stakeholder` | string | no | — | Optional authoring stakeholder, domain expert, or working group responsible for the requirement. |
+| `related_entities` | array | no | — | Optional list of entity IRIs/CURIEs/labels covered by this CQ (for impact and coverage traceability). |
 | `convention` | string | no | *(auto)* | `robot-sparql-dir` \| `sidecar-manifest` \| `ontology-annotations`. |
 
 **Returns**
 
-- `added`: object, the stored CQ (id, query, expected, convention, …).
+- `added`: object, the stored CQ (`id`, `query`, `query_lang`, `expected`, `convention`, optional `source_doc`, `stakeholder`, `related_entities`, …).
 - `convention`: string, the store written to.
 - `target`: string, the file path (or "the active ontology (annotations)") written.
 
@@ -548,7 +551,8 @@ under the [`cq:competencyQuestion`](../cq.html#competencyQuestion) property — 
 
 ## `list_competency_questions`
 
-List every competency question found across all storage conventions, each tagged with its `convention`.
+List every competency question found across all storage conventions, each tagged with its `convention`
+(and any optional provenance fields `source_doc`, `stakeholder`, `related_entities`).
 Reports `conventions_found` and any `skipped` entries that could not be parsed (malformed input is
 isolated, never fatal). *Read-only; no arguments.*
 
@@ -580,10 +584,13 @@ one store; otherwise the single store holding it is used. Gated by the write-con
 ## `run_competency_questions`
 
 Re-run the competency-question suite against the active ontology — a **regression check** for curation
-edits. Each CQ's query runs over a shared point-in-time snapshot (asserted triples, plus the reasoner's
-inferences for CQs with `include_inferred=true` when a classified reasoner is available), judged by its
-expected result. Filter with `ids` or `convention`; `fail_on=any` makes the overall `gate` fail if any CQ
-fails. Mandatory caveats (open-world `empty`, truncated results/inferences) are surfaced, never silent.
+edits. Each `sparql` CQ runs over a shared point-in-time snapshot (asserted triples, plus the reasoner's
+inferences for CQs with `include_inferred=true` when a classified reasoner is available), while each `dl`
+CQ evaluates a Manchester OWL class expression against an active, consistent non-structural OWL reasoner
+(failing closed with an `error` when no compatible reasoner is available or the ontology is inconsistent,
+never falling back to asserted triples). Filter with `ids` or `convention`; `fail_on=any` makes the
+overall `gate` fail if any CQ fails. Mandatory caveats (open-world `empty`, truncated results/inferences)
+are surfaced, never silent.
 
 *Read-only.*
 
@@ -601,7 +608,7 @@ fails. Mandatory caveats (open-world `empty`, truncated results/inferences) are 
 
 - `total` / `passed` / `failed`: integers.
 - `gate`: string, `"pass"` or `"fail"` (honours `fail_on`).
-- `questions`: array, per-CQ `{id, text?, expected, convention, pass, actual_summary, ms, caveats?}` (or
+- `questions`: array, per-CQ `{id, text?, query_lang, expected, convention, pass, actual_summary, ms, caveats?, source_doc?, stakeholder?, related_entities?}` (or
   `error` when the query could not run).
 - `skipped`: array of `{source, reason}` for CQ entries that could not be loaded.
 

@@ -169,10 +169,22 @@ final class RobotSparqlDirStore implements CqStore {
         if (cq.type != null) {
             sb.append("# type: ").append(oneLine(cq.type)).append('\n');
         }
+        if (cq.queryLang != null && !"sparql".equalsIgnoreCase(cq.queryLang)) {
+            sb.append("# query_lang: ").append(oneLine(cq.queryLang)).append('\n');
+        }
         sb.append("# expected: ").append(cq.expected.toHeaderString()).append('\n');
         sb.append("# include_inferred: ").append(cq.includeInferred).append('\n');
         if (cq.tags != null && !cq.tags.isEmpty()) {
             sb.append("# tags: ").append(String.join(", ", cq.tags)).append('\n');
+        }
+        if (cq.sourceDoc != null && !cq.sourceDoc.isBlank()) {
+            sb.append("# source_doc: ").append(oneLine(cq.sourceDoc)).append('\n');
+        }
+        if (cq.stakeholder != null && !cq.stakeholder.isBlank()) {
+            sb.append("# stakeholder: ").append(oneLine(cq.stakeholder)).append('\n');
+        }
+        if (cq.relatedEntities != null && !cq.relatedEntities.isEmpty()) {
+            sb.append("# related_entities: ").append(String.join(", ", cq.relatedEntities)).append('\n');
         }
         sb.append('\n').append(cq.query.trim()).append('\n');
         return sb.toString();
@@ -235,6 +247,11 @@ final class RobotSparqlDirStore implements CqStore {
             case "type":
                 cq.type = value;
                 break;
+            case "query_lang":
+                if (!value.isEmpty()) {
+                    cq.queryLang = value;
+                }
+                break;
             case "expected":
                 cq.expected = Expectation.fromHeaderString(value);
                 break;
@@ -245,6 +262,23 @@ final class RobotSparqlDirStore implements CqStore {
                 for (String t : value.split(",")) {
                     if (!t.trim().isEmpty()) {
                         cq.tags.add(t.trim());
+                    }
+                }
+                break;
+            case "source_doc":
+                if (!value.isEmpty()) {
+                    cq.sourceDoc = value;
+                }
+                break;
+            case "stakeholder":
+                if (!value.isEmpty()) {
+                    cq.stakeholder = value;
+                }
+                break;
+            case "related_entities":
+                for (String r : value.split(",")) {
+                    if (!r.trim().isEmpty()) {
+                        cq.relatedEntities.add(r.trim());
                     }
                 }
                 break;
