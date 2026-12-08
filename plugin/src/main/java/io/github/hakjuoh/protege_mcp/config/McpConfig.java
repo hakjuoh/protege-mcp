@@ -40,6 +40,8 @@ public final class McpConfig {
     public static final String KEY_BROKER_LINGER_SECONDS = "brokerLingerSeconds";
     public static final String KEY_READ_ONLY = "readOnly";
     public static final String KEY_CONFIRM_WRITES = "confirmWrites";
+    /** Opt-in in-Protégé confirmation dialog for OAuth consent (default false). */
+    public static final String KEY_REQUIRE_OAUTH_DIALOG = "requireOAuthDialog";
     /** Selectable advertised MCP tool profile ({@code full}, {@code authoring}, {@code qc-only}, {@code read-only}). */
     public static final String KEY_TOOL_PROFILE = "toolProfile";
     /** Keep the pre-policy direct-path behavior for local-admin sessions (default true). */
@@ -98,12 +100,13 @@ public final class McpConfig {
     private final int brokerLingerSeconds;
     private final boolean readOnly;
     private final boolean confirmWrites;
+    private final boolean requireOAuthDialog;
     private final ToolProfile toolProfile;
     private final String token;
 
     private McpConfig(int port, String bindAddress, boolean autoStart, boolean sharedBroker,
             int brokerLingerSeconds, boolean readOnly, boolean confirmWrites,
-            ToolProfile toolProfile, String token) {
+            boolean requireOAuthDialog, ToolProfile toolProfile, String token) {
         this.port = port;
         this.bindAddress = bindAddress;
         this.autoStart = autoStart;
@@ -111,6 +114,7 @@ public final class McpConfig {
         this.brokerLingerSeconds = brokerLingerSeconds;
         this.readOnly = readOnly;
         this.confirmWrites = confirmWrites;
+        this.requireOAuthDialog = requireOAuthDialog;
         this.toolProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
         this.token = token;
     }
@@ -142,6 +146,7 @@ public final class McpConfig {
                 p.getInt(KEY_BROKER_LINGER_SECONDS, DEFAULT_BROKER_LINGER_SECONDS));
         boolean readOnly = p.getBoolean(KEY_READ_ONLY, false);
         boolean confirmWrites = p.getBoolean(KEY_CONFIRM_WRITES, false);
+        boolean requireOAuthDialog = p.getBoolean(KEY_REQUIRE_OAUTH_DIALOG, false);
         ToolProfile toolProfile = ToolProfile.fromConfig(p.getString(KEY_TOOL_PROFILE, ""));
         String token = p.getString(KEY_TOKEN, "");
         if (token == null || token.trim().isEmpty()) {
@@ -149,7 +154,7 @@ public final class McpConfig {
             p.putString(KEY_TOKEN, token);
         }
         return new McpConfig(port, bindAddress, autoStart, sharedBroker, brokerLingerSeconds,
-                readOnly, confirmWrites, toolProfile, token);
+                readOnly, confirmWrites, requireOAuthDialog, toolProfile, token);
     }
 
     /** Clamp a stored/typed linger into {@code 0..}{@value #MAX_BROKER_LINGER_SECONDS} seconds. */
@@ -227,6 +232,11 @@ public final class McpConfig {
 
     public boolean isConfirmWrites() {
         return confirmWrites;
+    }
+
+    /** Whether OAuth consent also requires an in-Protégé confirmation dialog (default false). */
+    public boolean isRequireOAuthDialog() {
+        return requireOAuthDialog;
     }
 
     /** Selected MCP tool profile filtering exposed tools at server start. */

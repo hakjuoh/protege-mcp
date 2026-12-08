@@ -108,6 +108,15 @@ class McpConfigSeamTest {
         assertTrue(cfg.isAutoStart());
         assertFalse(cfg.isReadOnly());
         assertFalse(cfg.isConfirmWrites());
+        assertFalse(cfg.isRequireOAuthDialog());
+    }
+
+    @Test
+    void loadReadsRequireOAuthDialogWhenEnabled() {
+        FakePrefsHandler h = newHandler();
+        h.store.put(McpConfig.KEY_REQUIRE_OAUTH_DIALOG, Boolean.TRUE);
+        McpConfig cfg = McpConfig.load(proxyFor(h));
+        assertTrue(cfg.isRequireOAuthDialog());
     }
 
     @Test

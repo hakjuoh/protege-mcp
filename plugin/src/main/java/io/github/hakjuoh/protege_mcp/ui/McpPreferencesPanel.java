@@ -53,6 +53,7 @@ public class McpPreferencesPanel extends PreferencesPanel {
     private JCheckBox autoStartCheck;
     private JCheckBox readOnlyCheck;
     private JCheckBox confirmWritesCheck;
+    private JCheckBox requireOAuthDialogCheck;
     private JCheckBox unrestrictedNoPolicyPathsCheck;
     private JComboBox<String> toolProfileCombo;
 
@@ -164,6 +165,9 @@ public class McpPreferencesPanel extends PreferencesPanel {
                 p.getBoolean(McpConfig.KEY_READ_ONLY, false));
         confirmWritesCheck = new JCheckBox("Confirm each write with a dialog",
                 p.getBoolean(McpConfig.KEY_CONFIRM_WRITES, false));
+        requireOAuthDialogCheck = new JCheckBox(
+                "Require in-Protégé confirmation dialog for OAuth consent",
+                p.getBoolean(McpConfig.KEY_REQUIRE_OAUTH_DIALOG, false));
         unrestrictedNoPolicyPathsCheck = new JCheckBox(
                 "Allow unrestricted local-admin paths when no project policy is loaded",
                 p.getBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, true));
@@ -217,12 +221,16 @@ public class McpPreferencesPanel extends PreferencesPanel {
         panel.addGroup("Safety");
         panel.addGroupComponent(readOnlyCheck);
         panel.addGroupComponent(confirmWritesCheck);
+        panel.addGroupComponent(requireOAuthDialogCheck);
         panel.addGroupComponent(unrestrictedNoPolicyPathsCheck);
         panel.addGroupComponent(PreferencesRows.labelled("Tool profile:", toolProfileCombo));
         panel.addHelpText(
-                "Read-only, confirmation, and the no-policy path compatibility switch apply "
-                        + "immediately, without a restart. Disable the compatibility switch to require "
-                        + "a project policy before any caller-selected local path or document URL. "
+                "Read-only, write confirmation, OAuth dialog confirmation, and the no-policy path "
+                        + "compatibility switch apply immediately, without a restart. By default, OAuth "
+                        + "consent is completed in the browser alone (protected by same-machine origin, "
+                        + "local Host, Fetch Metadata, anti-framing, and cookie-bound CSRF checks). "
+                        + "Disable the compatibility switch to require a project policy before any "
+                        + "caller-selected local path or document URL. "
                         + "Tool profile (full [default], authoring, qc-only, read-only) filters the "
                         + "advertised MCP tool surface on the next server start.");
 
@@ -303,6 +311,7 @@ public class McpPreferencesPanel extends PreferencesPanel {
         p.putBoolean(McpConfig.KEY_AUTOSTART, autoStartCheck.isSelected());
         p.putBoolean(McpConfig.KEY_READ_ONLY, readOnlyCheck.isSelected());
         p.putBoolean(McpConfig.KEY_CONFIRM_WRITES, confirmWritesCheck.isSelected());
+        p.putBoolean(McpConfig.KEY_REQUIRE_OAUTH_DIALOG, requireOAuthDialogCheck.isSelected());
         p.putBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS,
                 unrestrictedNoPolicyPathsCheck.isSelected());
         String selectedProfile = String.valueOf(toolProfileCombo.getSelectedItem());

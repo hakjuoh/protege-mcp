@@ -34,9 +34,11 @@ public class McpServerHook extends EditorKitHook {
         OntologyAccess access = new OntologyAccess(editorKit);
         // Inject the Swing write-confirmation dialog from here (the composition root) so the tools and
         // server layers stay free of Swing/AWT.
+        SwingOAuthConsentApprover swingConsentApprover =
+                new SwingOAuthConsentApprover(editorKit::getWorkspace);
         controller = new McpServerController(access,
                 new SwingWriteConfirmer(editorKit::getWorkspace),
-                new SwingOAuthConsentApprover(editorKit::getWorkspace));
+                req -> !McpConfig.load().isRequireOAuthDialog() || swingConsentApprover.approve(req));
         McpServerRegistry.register(editorKit, controller);
 
         if (McpConfig.load().isAutoStart()) {

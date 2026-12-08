@@ -8,6 +8,8 @@ import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -43,6 +45,7 @@ public class OAuthServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
     public static final ConsentApprover DENY_ALL = request -> false;
+    static final String CONSENT_COOKIE_NAME = "protege_mcp_consent";
     private static final int DEFAULT_MAX_REGISTRATIONS_PER_MINUTE = 60;
 
     private final transient OAuthStore store;
@@ -105,15 +108,22 @@ public class OAuthServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        if (!OAuthSupport.requireLocalOrigin(req, resp, mapper)
-                || !OAuthSupport.requireSameOriginIfPresent(req, resp, mapper)) {
+        if (!OAuthSupport.requireLocalOrigin(req, resp, mapper)) {
             return;
         }
         String path = req.getPathInfo();
+        if ("/authorize".equals(path)) {
+            if (!OAuthSupport.requireBrowserSameOriginConsent(req, resp, mapper)) {
+                return;
+            }
+            handleAuthorizeDecision(req, resp);
+            return;
+        }
+        if (!OAuthSupport.requireSameOriginIfPresent(req, resp, mapper)) {
+            return;
+        }
         if ("/register".equals(path)) {
             handleRegister(req, resp);
-        } else if ("/authorize".equals(path)) {
-            handleAuthorizeDecision(req, resp);
         } else if ("/token".equals(path)) {
             handleToken(req, resp);
         } else if ("/revoke".equals(path)) {
@@ -266,6 +276,8 @@ public class OAuthServlet extends HttpServlet {
         }
         long expiresAt = System.currentTimeMillis() + AUTHORIZATION_TRANSACTION_TTL_MS;
         String csrfToken;
+        String consentCookieToken = randomToken();
+        String consentCookieHash = sha256Base64Url(consentCookieToken);
         synchronized (pendingAuthorizations) {
             long now = System.currentTimeMillis();
             pendingAuthorizations.entrySet().removeIf(entry -> entry.getValue().expiresAt < now);
@@ -275,13 +287,18 @@ public class OAuthServlet extends HttpServlet {
             }
             csrfToken = randomToken();
             pendingAuthorizations.put(csrfToken, AuthorizationTransaction.from(
-                    req, expiresAt, pendingStaleReregistration, suggestedName, displayName));
+                    req, expiresAt, pendingStaleReregistration, suggestedName, displayName,
+                    consentCookieHash));
         }
+        resp.addHeader("Set-Cookie", CONSENT_COOKIE_NAME + "=" + consentCookieToken
+                + "; HttpOnly; SameSite=Strict; Path=/oauth/authorize; Max-Age=300");
         consentPage(resp, req, displayName, csrfToken);
     }
 
     private void handleAuthorizeDecision(HttpServletRequest req, HttpServletResponse resp)
             throws IOException {
+        resp.addHeader("Set-Cookie", CONSENT_COOKIE_NAME
+                + "=; HttpOnly; SameSite=Strict; Path=/oauth/authorize; Max-Age=0");
         String csrfToken = req.getParameter("csrf_token");
         if (!bounded(csrfToken, MAX_CSRF_TOKEN_LENGTH)) {
             errorPage(resp, "The authorization form is missing, expired or was modified.");
@@ -292,6 +309,15 @@ public class OAuthServlet extends HttpServlet {
         if (transaction == null || transaction.expiresAt < System.currentTimeMillis()
                 || !transaction.matches(req)) {
             errorPage(resp, "The authorization form is missing, expired or was modified.");
+            return;
+        }
+        String cookieVal = extractConsentCookie(req.getHeader("Cookie"));
+        if (cookieVal == null || cookieVal.isBlank() || !bounded(cookieVal, MAX_CSRF_TOKEN_LENGTH)
+                || transaction.consentCookieHash == null
+                || !MessageDigest.isEqual(
+                        sha256Base64Url(cookieVal).getBytes(StandardCharsets.UTF_8),
+                        transaction.consentCookieHash.getBytes(StandardCharsets.UTF_8))) {
+            errorPage(resp, "The authorization session cookie is missing, expired or does not match.");
             return;
         }
 
@@ -690,6 +716,34 @@ public class OAuthServlet extends HttpServlet {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    private static String sha256Base64Url(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    private static String extractConsentCookie(String cookieHeader) {
+        if (cookieHeader == null || cookieHeader.isBlank()) {
+            return null;
+        }
+        String[] parts = cookieHeader.split(";");
+        for (String part : parts) {
+            int eq = part.indexOf('=');
+            if (eq <= 0) {
+                continue;
+            }
+            String name = part.substring(0, eq).trim();
+            if (CONSENT_COOKIE_NAME.equals(name)) {
+                return part.substring(eq + 1).trim();
+            }
+        }
+        return null;
+    }
+
     private static boolean validRedirectUri(String redirectUri) {
         return validLoopbackRedirect(redirectUri) || isAllowlistedClientRedirect(redirectUri);
     }
@@ -734,15 +788,18 @@ public class OAuthServlet extends HttpServlet {
 
     private record AuthorizationTransaction(String clientId, String redirectUri, String responseType,
             String codeChallenge, String codeChallengeMethod, String state, String scope, String resource,
-            long expiresAt, boolean pendingStaleReregistration, String suggestedName, String displayName) {
+            long expiresAt, boolean pendingStaleReregistration, String suggestedName, String displayName,
+            String consentCookieHash) {
 
         static AuthorizationTransaction from(HttpServletRequest req, long expiresAt,
-                boolean pendingStaleReregistration, String suggestedName, String displayName) {
+                boolean pendingStaleReregistration, String suggestedName, String displayName,
+                String consentCookieHash) {
             return new AuthorizationTransaction(req.getParameter("client_id"),
                     req.getParameter("redirect_uri"), req.getParameter("response_type"),
                     req.getParameter("code_challenge"), req.getParameter("code_challenge_method"),
                     req.getParameter("state"), req.getParameter("scope"), req.getParameter("resource"),
-                    expiresAt, pendingStaleReregistration, suggestedName, displayName);
+                    expiresAt, pendingStaleReregistration, suggestedName, displayName,
+                    consentCookieHash);
         }
 
         boolean matches(HttpServletRequest req) {

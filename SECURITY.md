@@ -32,12 +32,14 @@ frame what is and isn't in-scope:
   every `/mcp` request with a bearer token (OAuth 2.1 + PKCE `S256`, or a static fallback token). Since
   0.5.0 a bind-address preference can expose a non-loopback interface; it is opt-in, warned about in the
   UI, and OAuth **authorization** stays restricted to **same-machine** clients with a validated local
-  `Host` header (DNS-rebinding protection), `Origin` / `Sec-Fetch-Site` checks, and anti-framing
-  headers (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`). Every OAuth
-  consent approval requires an **out-of-band confirmation dialog** in the active Protégé window
-  (failing closed when headless or dismissed), and the consent page discloses all resolved capabilities
-  (including a read-only downgrade option for high-privilege grants). Refresh tokens have finite
-  lifetimes, are rotated on every use, and reuse of a rotated refresh token revokes the grant family.
+  `Host` header (DNS-rebinding protection), mandatory same-origin `Origin` and Fetch Metadata checks,
+  single-use `HttpOnly; SameSite=Strict` consent-cookie CSRF binding, and anti-framing
+  headers (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`). By default,
+  approving in the browser completes authorization in one step; an opt-in **Require in-Protégé
+  confirmation dialog for OAuth consent** preference is available in **Settings ▸ MCP** (failing closed
+  when enabled in headless environments or dismissed), and the consent page discloses all resolved
+  capabilities (including a read-only downgrade option for high-privilege grants). Refresh tokens have
+  finite lifetimes, are rotated on every use, and reuse of a rotated refresh token revokes the grant family.
 - **Broker (0.5.0).** By default the configured port is owned by a small standalone **broker** process
   shared by every Protégé window and instance. It terminates auth exactly as above and proxies `/mcp`
   (and `/instances/{id}/mcp`) traffic strictly to `/mcp` paths on per-window backends that stay on

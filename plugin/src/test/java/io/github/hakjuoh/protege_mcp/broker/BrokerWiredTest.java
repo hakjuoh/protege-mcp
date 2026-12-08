@@ -1338,6 +1338,7 @@ class BrokerWiredTest {
         String marker = "name=\"csrf_token\" value=\"";
         int idx = get.body().indexOf(marker) + marker.length();
         String csrf = get.body().substring(idx, get.body().indexOf('"', idx));
+        String consentCookie = extractConsentCookie(get);
 
         String form = "client_id=" + enc(clientId)
                 + "&redirect_uri=" + enc(redirectUri)
@@ -1350,6 +1351,11 @@ class BrokerWiredTest {
         HttpResponse<String> post = http.send(HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + brokerPort + "/oauth/authorize"))
                 .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Origin", "http://127.0.0.1:" + brokerPort)
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Cookie", consentCookie)
                 .POST(HttpRequest.BodyPublishers.ofString(form))
                 .build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(302, post.statusCode(), post.body());
@@ -1432,6 +1438,7 @@ class BrokerWiredTest {
         String marker = "name=\"csrf_token\" value=\"";
         int idx = get.body().indexOf(marker) + marker.length();
         String csrf = get.body().substring(idx, get.body().indexOf('"', idx));
+        String consentCookie = extractConsentCookie(get);
 
         String form = "client_id=" + enc(clientId)
                 + "&redirect_uri=" + enc(redirectUri)
@@ -1444,9 +1451,25 @@ class BrokerWiredTest {
         HttpResponse<String> post = http.send(HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + brokerPort + "/oauth/authorize"))
                 .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Origin", "http://127.0.0.1:" + brokerPort)
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Cookie", consentCookie)
                 .POST(HttpRequest.BodyPublishers.ofString(form))
                 .build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(302, post.statusCode(), post.body());
         return post.headers().firstValue("Location").orElseThrow();
+    }
+
+    private static String extractConsentCookie(HttpResponse<String> get) {
+        for (String header : get.headers().allValues("set-cookie")) {
+            int semi = header.indexOf(';');
+            String pair = semi >= 0 ? header.substring(0, semi).trim() : header.trim();
+            if (pair.startsWith("protege_mcp_consent=")) {
+                return pair;
+            }
+        }
+        throw new AssertionError("Missing protege_mcp_consent Set-Cookie header");
     }
 }

@@ -175,6 +175,42 @@ final class OAuthSupport {
         return true;
     }
 
+    /**
+     * Strict browser-only same-origin guard for {@code POST /oauth/authorize}: requires a matching
+     * {@code Origin} header (rejecting missing or {@code null} origins) and enforces Fetch
+     * Metadata headers ({@code Sec-Fetch-Site: same-origin}, {@code Sec-Fetch-Mode: navigate},
+     * {@code Sec-Fetch-Dest: document}) when present.
+     */
+    static boolean requireBrowserSameOriginConsent(HttpServletRequest req, HttpServletResponse resp,
+            ObjectMapper mapper) throws IOException {
+        String origin = req.getHeader("Origin");
+        if (origin == null || origin.isBlank() || "null".equalsIgnoreCase(origin.trim())
+                || !baseUrl(req).equalsIgnoreCase(origin.trim())) {
+            writeError(resp, HttpServletResponse.SC_FORBIDDEN, "access_denied",
+                    "Cross-origin or missing-Origin OAuth consent requests are forbidden", mapper);
+            return false;
+        }
+        String fetchSite = req.getHeader("Sec-Fetch-Site");
+        if (fetchSite != null && !"same-origin".equalsIgnoreCase(fetchSite.trim())) {
+            writeError(resp, HttpServletResponse.SC_FORBIDDEN, "access_denied",
+                    "Cross-site OAuth consent requests are forbidden", mapper);
+            return false;
+        }
+        String fetchMode = req.getHeader("Sec-Fetch-Mode");
+        if (fetchMode != null && !"navigate".equalsIgnoreCase(fetchMode.trim())) {
+            writeError(resp, HttpServletResponse.SC_FORBIDDEN, "access_denied",
+                    "Non-navigation OAuth consent requests are forbidden", mapper);
+            return false;
+        }
+        String fetchDest = req.getHeader("Sec-Fetch-Dest");
+        if (fetchDest != null && !"document".equalsIgnoreCase(fetchDest.trim())) {
+            writeError(resp, HttpServletResponse.SC_FORBIDDEN, "access_denied",
+                    "Non-document OAuth consent requests are forbidden", mapper);
+            return false;
+        }
+        return true;
+    }
+
     /** The issuer/base origin the client actually used (e.g. {@code http://127.0.0.1:8123}). */
     static String baseUrl(HttpServletRequest req) {
         String host = req.getHeader("Host");

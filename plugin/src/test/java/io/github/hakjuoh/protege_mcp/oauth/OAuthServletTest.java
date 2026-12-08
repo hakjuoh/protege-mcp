@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -216,8 +217,20 @@ class OAuthServletTest {
         String contentType;
         String redirect;
         final Map<String, String> headers = new LinkedHashMap<>();
+        final List<String> setCookies = new ArrayList<>();
         final StringWriter buffer = new StringWriter();
         final PrintWriter writer = new PrintWriter(buffer);
+
+        String consentCookiePair() {
+            for (String header : setCookies) {
+                int semi = header.indexOf(';');
+                String pair = semi >= 0 ? header.substring(0, semi).trim() : header.trim();
+                if (pair.startsWith("protege_mcp_consent=")) {
+                    return pair;
+                }
+            }
+            return null;
+        }
 
         String body() {
             writer.flush();
@@ -279,7 +292,12 @@ class OAuthServletTest {
         @Override public void sendRedirect(String location, int sc, boolean clearBuffer) { throw new UnsupportedOperationException(); }
         @Override public void setDateHeader(String name, long date) { throw new UnsupportedOperationException(); }
         @Override public void addDateHeader(String name, long date) { throw new UnsupportedOperationException(); }
-        @Override public void addHeader(String name, String value) { throw new UnsupportedOperationException(); }
+        @Override public void addHeader(String name, String value) {
+            headers.put(name, value);
+            if ("Set-Cookie".equalsIgnoreCase(name) && value != null) {
+                setCookies.add(value);
+            }
+        }
         @Override public void setIntHeader(String name, int value) { throw new UnsupportedOperationException(); }
         @Override public void addIntHeader(String name, int value) { throw new UnsupportedOperationException(); }
         @Override public String getHeader(String name) {
@@ -343,7 +361,14 @@ class OAuthServletTest {
         tokenStart += marker.length();
         String csrfToken = consent.body().substring(tokenStart,
                 consent.body().indexOf('"', tokenStart));
+        String consentCookie = consent.consentCookiePair();
+        assertNotNull(consentCookie, "consent GET must set protege_mcp_consent cookie");
         FakeRequest post = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Cookie", consentCookie)
                 .param("client_id", client.clientId)
                 .param("redirect_uri", "http://127.0.0.1/cb")
                 .param("response_type", "code")
@@ -1098,6 +1123,10 @@ class OAuthServletTest {
         OAuthStore.Client c = register(store, "http://127.0.0.1/cb");
         OAuthServlet oauth = servlet(store);
         FakeRequest req = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
                 .param("client_id", c.clientId)
                 .param("redirect_uri", "http://127.0.0.1/cb")
                 .param("decision", "allow")
@@ -1210,6 +1239,10 @@ class OAuthServletTest {
     @Test
     void authorizeDecisionUnknownClientRendersErrorPage() throws IOException {
         FakeRequest req = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
                 .param("client_id", "mcpc_missing")
                 .param("redirect_uri", "http://evil/cb")
                 .param("decision", "allow");
@@ -1225,6 +1258,10 @@ class OAuthServletTest {
         OAuthStore store = emptyStore();
         OAuthStore.Client c = register(store, "http://127.0.0.1/cb");
         FakeRequest req = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
                 .param("client_id", c.clientId)
                 .param("redirect_uri", "http://127.0.0.1/OTHER")
                 .param("decision", "allow");
@@ -1739,7 +1776,13 @@ class OAuthServletTest {
         int start = consent.body().indexOf(marker) + marker.length();
         String csrf = consent.body().substring(start, consent.body().indexOf('"', start));
 
+        String consentCookie = consent.consentCookiePair();
         FakeRequest post = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Cookie", consentCookie)
                 .param("client_id", c.clientId)
                 .param("redirect_uri", "http://127.0.0.1:59999/cb")
                 .param("response_type", "code")
@@ -1896,6 +1939,11 @@ class OAuthServletTest {
         int start = switchResp.body().indexOf(marker) + marker.length();
         String csrf = switchResp.body().substring(start, switchResp.body().indexOf('"', start));
         FakeRequest postAllow = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Cookie", switchResp.consentCookiePair())
                 .param("client_id", "mcpc_stale-agy")
                 .param("redirect_uri", "http://127.0.0.1:43210/cb")
                 .param("response_type", "code")
@@ -1938,6 +1986,11 @@ class OAuthServletTest {
         int start = html.indexOf(marker) + marker.length();
         String csrf = html.substring(start, html.indexOf('"', start));
         FakeRequest postReq = new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Cookie", getResp.consentCookiePair())
                 .param("client_id", client.clientId)
                 .param("redirect_uri", "http://127.0.0.1/cb")
                 .param("response_type", "code")
@@ -2004,6 +2057,11 @@ class OAuthServletTest {
             String csrf = getResp.body().substring(start, getResp.body().indexOf('"', start));
 
             FakeRequest postReq = new FakeRequest().path("/authorize")
+                    .header("Origin", "http://127.0.0.1:8123")
+                    .header("Sec-Fetch-Site", "same-origin")
+                    .header("Sec-Fetch-Mode", "navigate")
+                    .header("Sec-Fetch-Dest", "document")
+                    .header("Cookie", getResp.consentCookiePair())
                     .param("client_id", client.clientId)
                     .param("redirect_uri", "http://127.0.0.1/cb")
                     .param("response_type", "code")
@@ -2107,6 +2165,9 @@ class OAuthServletTest {
         FakeRequest allowPost = new FakeRequest().path("/authorize")
                 .header("Origin", "http://127.0.0.1:8123")
                 .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Cookie", getResp.consentCookiePair())
                 .param("client_id", client.clientId)
                 .param("redirect_uri", "http://127.0.0.1/cb")
                 .param("response_type", "code")
@@ -2119,6 +2180,8 @@ class OAuthServletTest {
         assertNotNull(allowResp.redirect);
         assertTrue(allowResp.redirect.contains("code="));
         assertEquals("no-referrer", allowResp.headers.get("Referrer-Policy"));
+        assertTrue(allowResp.setCookies.stream().anyMatch(c -> c.contains("protege_mcp_consent=;") && c.contains("Max-Age=0")),
+                "POST /authorize must clear the single-use consent cookie");
 
         // 3. POST /authorize with Origin: null is still rejected with 403.
         FakeRequest nullOriginPost = new FakeRequest().path("/authorize")
@@ -2134,7 +2197,7 @@ class OAuthServletTest {
         FakeResponse nullOriginResp = new FakeResponse();
         oauth.doPost(nullOriginPost, nullOriginResp);
         assertEquals(403, nullOriginResp.status);
-        assertTrue(nullOriginResp.body().contains("Cross-origin OAuth requests are forbidden"));
+        assertTrue(nullOriginResp.body().contains("Cross-origin or missing-Origin OAuth consent requests are forbidden"));
 
         // 4. POST /authorize with same-origin Origin and decision=deny redirects with Referrer-Policy: no-referrer.
         FakeRequest denyGet = new FakeRequest().path("/authorize")
@@ -2151,6 +2214,9 @@ class OAuthServletTest {
         FakeRequest denyPost = new FakeRequest().path("/authorize")
                 .header("Origin", "http://127.0.0.1:8123")
                 .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Cookie", denyGetResp.consentCookiePair())
                 .param("client_id", client.clientId)
                 .param("redirect_uri", "http://127.0.0.1/cb")
                 .param("response_type", "code")
@@ -2195,5 +2261,105 @@ class OAuthServletTest {
         oauth.doPost(new FakeRequest().path("/register")
                 .jsonBody("{\"redirect_uris\":[\"http://127.0.0.1/cb\"]}"), limited);
         assertEquals(429, limited.status);
+    }
+
+    @Test
+    void consentPostRequiresOriginFetchMetadataAndBoundCookie() throws IOException {
+        OAuthStore store = emptyStore();
+        OAuthStore.Client client = register(store, "http://127.0.0.1/cb");
+        OAuthServlet oauth = servlet(store);
+
+        FakeRequest getReq = new FakeRequest().path("/authorize")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-hardened"))
+                .param("code_challenge_method", "S256");
+        FakeResponse getResp = new FakeResponse();
+        oauth.doGet(getReq, getResp);
+        assertEquals(200, getResp.status);
+        String marker = "name=\"csrf_token\" value=\"";
+        int start = getResp.body().indexOf(marker) + marker.length();
+        String csrf = getResp.body().substring(start, getResp.body().indexOf('"', start));
+        String cookie = getResp.consentCookiePair();
+
+        // Missing Origin -> 403
+        FakeResponse missingOrigin = new FakeResponse();
+        oauth.doPost(new FakeRequest().path("/authorize")
+                .header("Cookie", cookie)
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-hardened"))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", csrf)
+                .param("decision", "allow"), missingOrigin);
+        assertEquals(403, missingOrigin.status);
+
+        // Sec-Fetch-Site: none / same-site / cross-site -> 403
+        for (String site : List.of("none", "same-site", "cross-site")) {
+            FakeResponse badSite = new FakeResponse();
+            oauth.doPost(new FakeRequest().path("/authorize")
+                    .header("Origin", "http://127.0.0.1:8123")
+                    .header("Sec-Fetch-Site", site)
+                    .header("Cookie", cookie)
+                    .param("client_id", client.clientId)
+                    .param("redirect_uri", "http://127.0.0.1/cb")
+                    .param("response_type", "code")
+                    .param("code_challenge", s256("v-hardened"))
+                    .param("code_challenge_method", "S256")
+                    .param("csrf_token", csrf)
+                    .param("decision", "allow"), badSite);
+            assertEquals(403, badSite.status, "Sec-Fetch-Site=" + site + " must be rejected");
+        }
+
+        // Sec-Fetch-Mode: cors or Sec-Fetch-Dest: empty -> 403
+        FakeResponse badMode = new FakeResponse();
+        oauth.doPost(new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "cors")
+                .header("Cookie", cookie)
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-hardened"))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", csrf)
+                .param("decision", "allow"), badMode);
+        assertEquals(403, badMode.status);
+
+        FakeResponse badDest = new FakeResponse();
+        oauth.doPost(new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "empty")
+                .header("Cookie", cookie)
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-hardened"))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", csrf)
+                .param("decision", "allow"), badDest);
+        assertEquals(403, badDest.status);
+
+        // Missing or wrong protege_mcp_consent cookie -> 400 and no auth code minted
+        FakeResponse missingCookie = new FakeResponse();
+        oauth.doPost(new FakeRequest().path("/authorize")
+                .header("Origin", "http://127.0.0.1:8123")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document")
+                .param("client_id", client.clientId)
+                .param("redirect_uri", "http://127.0.0.1/cb")
+                .param("response_type", "code")
+                .param("code_challenge", s256("v-hardened"))
+                .param("code_challenge_method", "S256")
+                .param("csrf_token", csrf)
+                .param("decision", "allow"), missingCookie);
+        assertEquals(400, missingCookie.status);
+        assertNull(missingCookie.redirect);
     }
 }
