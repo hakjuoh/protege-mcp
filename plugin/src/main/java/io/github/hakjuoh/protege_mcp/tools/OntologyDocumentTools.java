@@ -51,6 +51,8 @@ public final class OntologyDocumentTools {
                     Map<String, Object> a = Tools.args(req);
                     String source = Tools.reqString(a, "source");
                     boolean keepActive = Tools.optBool(a, "keep_active", false);
+                    boolean reload = Tools.optBool(a, "reload", false);
+                    boolean force = Tools.optBool(a, "force", false);
                     int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
                     MissingImportsMode missingImports =
                             MissingImportsMode.parse(Tools.optString(a, "missing_imports"));
@@ -68,7 +70,17 @@ public final class OntologyDocumentTools {
                             missingImports,
                             accessRules.importNetworkRule(),
                             lockMode,
-                            accessRules);
+                            accessRules,
+                            reload,
+                            force);
+                });
+        tools.tool(
+                "close_ontology",
+                (ex, req) -> {
+                    Map<String, Object> a = Tools.args(req);
+                    String ontologyIri = Tools.optString(a, "ontology_iri");
+                    boolean force = Tools.optBool(a, "force", false);
+                    return OntologyDocumentLoader.doClose(ctx, ex, ontologyIri, force);
                 });
         tools.tool(
                 "merge_ontology_document",
@@ -381,6 +393,7 @@ public final class OntologyDocumentTools {
         // WARN and SILENT both let OWLAPI finish parsing; ERROR makes an unresolved import abort
         // before any change can be applied to the live active ontology.
         List<String> unresolvedImports = new ArrayList<>();
+        List<OntologyNetworkSupport.BlockedImport> blockedImports = new ArrayList<>();
         manager.addMissingImportListener(
                 event -> unresolvedImports.add(event.getImportedOntologyURI().toString()));
         OWLOntologyLoaderConfiguration config =
@@ -403,7 +416,8 @@ public final class OntologyDocumentTools {
                             config);
             OntologyNetworkSupport.finishUnsupportedImports(
                     sourceOntology, fallback, unresolvedImports, missingImports, normalized);
-            blocker.failIfBlocked(normalized, unresolvedImports);
+            blocker.resolveBlocked(normalized, unresolvedImports, missingImports, false,
+                    blockedImports);
             ImportTools.ImportReport imports = ImportTools.analyze(sourceOntology);
             return new LoadedOntology(
                     normalized,
@@ -413,7 +427,8 @@ public final class OntologyDocumentTools {
                     new LinkedHashSet<>(sourceOntology.getAnnotations()),
                     unresolvedImports,
                     imports,
-                    missingImports);
+                    missingImports,
+                    blockedImports);
         } catch (UnloadableImportException e) {
             throw strictImportFailure(normalized, e);
         } catch (OWLOntologyCreationException e) {
@@ -621,6 +636,17 @@ public final class OntologyDocumentTools {
                 .put("resolved_imports", loaded.resolvedImports)
                 .put("unresolved_imports", loaded.missingImports.reported(loaded.unresolvedImports))
                 .putIfNotNull("import_lock_verification", lockVerification);
+        List<Map<String, Object>> importDetails = OntologyNetworkSupport.importFailureDetails(
+                loaded.unresolvedImports, loaded.blockedImports, loaded.missingImports);
+        if (!importDetails.isEmpty()) {
+            json.put("unresolved_import_details", importDetails);
+        }
+        if (!loaded.blockedImports.isEmpty()) {
+            json.put("catalog_stub", OntologyNetworkSupport.writeCatalogGuidance(
+                    loaded.blockedImports.stream()
+                            .map(OntologyNetworkSupport.BlockedImport::iri)
+                            .toList()));
+        }
         if (preview) {
             if (!replaceActive) {
                 json.put("already_present_axioms", alreadyPresent);
@@ -664,6 +690,7 @@ public final class OntologyDocumentTools {
 
         final List<Map<String, Object>> resolvedImports;
         final MissingImportsMode missingImports;
+        final List<OntologyNetworkSupport.BlockedImport> blockedImports;
 
         LoadedOntology(
                 String source,
@@ -674,6 +701,20 @@ public final class OntologyDocumentTools {
                 List<String> unresolvedImports,
                 ImportTools.ImportReport importReport,
                 MissingImportsMode missingImports) {
+            this(source, ontologyId, axioms, importsDeclarations, annotations, unresolvedImports,
+                    importReport, missingImports, List.of());
+        }
+
+        LoadedOntology(
+                String source,
+                OWLOntologyID ontologyId,
+                Set<OWLAxiom> axioms,
+                Set<OWLImportsDeclaration> importsDeclarations,
+                Set<OWLAnnotation> annotations,
+                List<String> unresolvedImports,
+                ImportTools.ImportReport importReport,
+                MissingImportsMode missingImports,
+                List<OntologyNetworkSupport.BlockedImport> blockedImports) {
             this.source = source;
             this.ontologyId = ontologyId;
             this.axioms = axioms;
@@ -683,6 +724,7 @@ public final class OntologyDocumentTools {
             this.importReport = importReport;
             this.resolvedImports = importReport.resolvedImports;
             this.missingImports = missingImports;
+            this.blockedImports = blockedImports == null ? List.of() : List.copyOf(blockedImports);
         }
 
         /**
@@ -706,6 +748,7 @@ public final class OntologyDocumentTools {
             this.importReport = null;
             this.resolvedImports = resolvedImports;
             this.missingImports = missingImports;
+            this.blockedImports = List.of();
         }
     }
 }

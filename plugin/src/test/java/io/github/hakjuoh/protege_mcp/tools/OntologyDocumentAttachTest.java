@@ -137,7 +137,7 @@ class OntologyDocumentAttachTest {
         attach.invoke(null, modelManager, loaded, false);
     }
 
-    private static OWLModelManager workspaceModel(OWLOntologyManager manager,
+    static OWLModelManager workspaceModel(OWLOntologyManager manager,
             AtomicReference<OWLOntology> active) {
         InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
             case "getOWLOntologyManager" -> manager;

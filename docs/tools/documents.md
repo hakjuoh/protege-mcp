@@ -28,7 +28,7 @@ and canonicalized; nested `jar:` document/import sources are refused.
 
 Loads an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and makes the loaded ontology active. Unlike `merge_ontology_document`, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to `raw.githubusercontent.com` URLs automatically, and the document is fetched off the UI thread so a slow remote fetch does not freeze Protégé. A sibling `catalog-v001.xml` next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open.
 
-Missing imports use the backward-compatible `warn` mode by default: parsing succeeds and the missing IRIs are returned. Set `missing_imports=error` for a strict project/release load; any missing import aborts before the parsed ontology is attached to the workspace. File/http documents already loaded in the workspace are reused as resolution hints, while a sibling catalog remains the reproducible project source of truth; untitled in-memory ontologies cannot satisfy a strict document load. `silent` is available only as an explicit interactive choice and continues without returning the missing IRIs. Reach for this tool to open an ontology, or (with `keep_active=true`) to bring an imported document into the workspace without changing your current edit target.
+Missing imports use the backward-compatible `warn` mode by default: parsing succeeds and the missing IRIs are returned. Set `missing_imports=error` for a strict project/release load; any missing import aborts before the parsed ontology is attached to the workspace. File/http documents already loaded in the workspace are reused as resolution hints, while a sibling catalog remains the reproducible project source of truth; untitled in-memory ontologies cannot satisfy a strict document load. `silent` is available only as an explicit interactive choice and continues without returning the missing IRIs. When `network=deny` (or policy denies network) coincides with `missing_imports=warn` or `silent`, remote or redirect-blocked imports from a local document are recorded in `unresolved_import_details` with `reason` (`network_denied` or `redirect_blocked`) alongside `catalog_stub` guidance for `write_catalog` instead of aborting the local load; `missing_imports=error` and `lock_mode=required` stay strictly fail-closed. Pass `reload=true` to refresh an already-open ontology cleanly from disk (with unsaved dirty edits rejected by `dirty_ontology` unless `force=true`), or pass `keep_active=true` to bring an imported document into the workspace without changing your current edit target.
 
 *Mutating (not undoable)* — a load is not an `applyChange` edit, so it does NOT join the shared undo stack and `undo_change` cannot revert it. It is still gated by the read-only / confirm-each-write preference switch.
 
@@ -42,6 +42,8 @@ Missing imports use the backward-compatible `warn` mode by default: parsing succ
 | `missing_imports` | string | no | `warn` | `warn` reports and continues; `error` fails before changing the workspace; `silent` continues without reporting missing IRIs. |
 | `network` | string | no | — | Request-level network control, composed most-restrictive-wins with the project policy: `deny` refuses every remote fetch this load would need (the root document and each import) with an explicit error attributed to `request network=deny`; `allow` abstains and never overrides a policy deny, an invalid policy, a missing `network:access` capability, or a restricted no-policy state. |
 | `lock_mode` | string | no | `ignore` | Verify the TO-BE-LOADED closure's coordinates and SHA-256 hashes BEFORE the workspace is mutated. The lockfile resolves against the loaded document (beside-document `imports.lock.json`; the policy-declared lockfile when the loaded document is the project's resolved root artifact). `verify` skips cleanly with a note when no lockfile exists; `required` refuses the load in that state. A mismatch refuses the load and changes nothing. |
+| `reload` | boolean | no | `false` | When `true` and an ontology matching the loaded `OWLOntologyID` (or document IRI when anonymous) is already open, unload the stale in-memory copy and replace it cleanly from the source document. |
+| `force` | boolean | no | `false` | When `true` with `reload=true`, discard unsaved in-memory edits on the reloaded ontology without saving; dirty ontologies fail with `dirty_ontology` otherwise. |
 
 **Returns**
 
@@ -50,6 +52,9 @@ Missing imports use the backward-compatible `warn` mode by default: parsing succ
 - `loaded_axioms`: number — axiom count of the loaded primary ontology.
 - `active_ontology`: string — label of the ontology that is active after the load.
 - `kept_active`: boolean — whether the prior active ontology was retained as the edit target.
+- `reloaded`: boolean — whether an existing loaded ontology was replaced in place (`reload=true`).
+- `forced`: boolean — whether `force=true` was supplied.
+- `dirty_discarded`: boolean — whether unsaved in-memory edits were discarded during a forced reload.
 - `document_iri`: string (optional) — the primary ontology's document IRI, when known.
 - `active`: object — counts for the now-active ontology: `{axioms, logical_axioms, direct_imports, ontology_annotations}`.
 - `added_ontologies`: number — ontologies moved into the workspace by this load.
@@ -58,6 +63,8 @@ Missing imports use the backward-compatible `warn` mode by default: parsing succ
 - `missing_imports_mode`: string — effective `warn`, `error`, or `silent` policy (`error` only returns an error result when an import is missing).
 - `resolved_imports`: array of import-edge objects identifying every declaration resolved while loading, including source/target ontology and document IRIs, depth, and local/remote source type.
 - `unresolved_imports`: array of strings — import IRIs that could not load; empty in explicit `silent` mode.
+- `unresolved_import_details`: array of objects (optional) — per-import records `{iri, reason, ...}` for missing (`"missing"`) or blocked (`"network_denied"` / `"redirect_blocked"`) imports when network blocking occurs under `warn`/`silent`.
+- `catalog_stub`: object (optional) — generated when remote/redirected imports were blocked under `warn`/`silent`, containing `{tool: "write_catalog", mappings, catalog_xml}` to help create offline local mappings.
 - `import_lock_verification`: object (only with `lock_mode=verify|required`) — the pre-load lock comparison: on a match `{valid, path, sha256, entry_count, errors, missing_entries, extra_entries, mismatched_entries, lockfile_source}` (plus `lockfile_note` when `lockfile_source` is `beside_document`, stating that a non-policy-pinned lockfile attests accident-safety, not tamper-evidence); when `verify` found no lockfile, `{verified: false, skipped: true, path?, lockfile_source, note}`.
 - `note`: string — reminder that loading is not on the undo stack.
 
@@ -71,6 +78,41 @@ On invalid input (unreadable source, parse failure) the call fails with an error
   "keep_active": true,
   "connection_timeout_ms": 30000,
   "missing_imports": "error"
+}
+```
+
+## `close_ontology`
+
+Unloads a loaded ontology from the Protégé workspace cleanly without restarting Protégé. Targets the active ontology unless `ontology_iri` is supplied. Dirty-state and last-ontology guards apply fail-closed: unsaved edits fail with `dirty_ontology` unless `force=true`, and closing the sole remaining open ontology fails with `last_ontology_open` (use `load_ontology(reload=true)` instead to refresh a single open ontology in place).
+
+*Mutating (not undoable)* — closing an ontology is a workspace lifecycle change and does not join the shared undo stack (`undo_change` cannot revert it); gated by the read-only / confirm-each-write preferences.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `ontology_iri` | string | no | active ontology | Ontology IRI or version IRI of the loaded ontology to close (see `list_ontologies`). |
+| `force` | boolean | no | `false` | When `true`, discard unsaved in-memory edits without saving. |
+
+**Returns**
+
+- `closed`: boolean — `true` when the ontology was unloaded.
+- `closed_ontology_iri`: string — label/IRI of the closed ontology.
+- `active_ontology_iri`: string — label/IRI of the active ontology remaining in the workspace.
+- `remaining_count`: integer — number of loaded ontologies remaining in the workspace.
+- `was_active`: boolean — whether the closed ontology had been the active edit target.
+- `forced`: boolean — whether `force=true` was supplied.
+- `dirty_discarded`: boolean — whether unsaved in-memory edits were discarded (`dirty && force`).
+- `note`: string — reminder that closing is not on the undo stack.
+
+If `ontology_iri` does not match any open ontology (`not_found`), the target has unsaved edits without `force=true` (`dirty_ontology`), or only one ontology is open (`last_ontology_open`), a structured error is returned before changing workspace state.
+
+**Example**
+
+```json
+{
+  "ontology_iri": "https://example.org/scratch-module",
+  "force": false
 }
 ```
 

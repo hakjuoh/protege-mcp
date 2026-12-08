@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,10 +25,24 @@ final class OntologyNetworkSupport {
 
     private OntologyNetworkSupport() {}
 
+    record BlockedImport(String iri, String reason, String detail, boolean securityGate) {
+
+        Map<String, Object> toMap() {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("iri", iri);
+            map.put("reason", reason);
+            if (detail != null && !detail.isBlank()) {
+                map.put("detail", detail);
+            }
+            return Collections.unmodifiableMap(map);
+        }
+    }
+
     /**
      * Lowest-priority import mapper that replaces only otherwise-unmapped forbidden remote imports
      * with one private empty document, records them, and then fails the whole policy-aware load
-     * with an explicit error. Workspace and sibling-catalog mappers are added later and therefore
+     * with an explicit error (unless the caller allowed missing imports under warn/silent offline
+     * loading). Workspace and sibling-catalog mappers are added later and therefore
      * win, so an HTTP ontology IRI mapped to a local locked file remains an offline load.
      */
     static final class NetworkImportBlocker implements AutoCloseable {
@@ -37,7 +52,7 @@ final class OntologyNetworkSupport {
         private final IRI placeholderIri;
         private final int timeoutMs;
         private final List<Path> fetchedTempFiles = new ArrayList<>();
-        private final Map<String, String> blocked = new LinkedHashMap<>();
+        private final Map<String, BlockedImport> blocked = new LinkedHashMap<>();
         private String catalogRefusal;
         private final OWLOntologyIRIMapper mapper;
 
@@ -64,12 +79,10 @@ final class OntologyNetworkSupport {
                             try {
                                 return IRI.create(rule.authorizeFileImport(uri).toUri());
                             } catch (IllegalArgumentException | ToolArgException denied) {
-                                blocked.putIfAbsent(
-                                        logical.toString(),
-                                        "the local import path is outside the authorized project"
-                                            + " filesystem ("
-                                                + denied.getMessage()
-                                                + ")");
+                                String msg = "the local import path is outside the authorized project"
+                                        + " filesystem (" + denied.getMessage() + ")";
+                                blocked.putIfAbsent(logical.toString(),
+                                        new BlockedImport(logical.toString(), "catalog_blocked", msg, true));
                                 return placeholderIri;
                             }
                         }
@@ -86,7 +99,11 @@ final class OntologyNetworkSupport {
                             }
                             return null;
                         }
-                        blocked.putIfAbsent(logical.toString(), rule.destinationDenial(uri));
+                        boolean invalidPolicy =
+                                DirectAccessPolicy.DenialSource.INVALID_POLICY == rule.denialSource();
+                        blocked.putIfAbsent(logical.toString(),
+                                new BlockedImport(logical.toString(), "network_denied",
+                                        rule.destinationDenial(uri), invalidPolicy));
                         return placeholderIri;
                     };
             manager.getIRIMappers().add(mapper);
@@ -121,39 +138,109 @@ final class OntologyNetworkSupport {
                 fetchedTempFiles.add(tempFile);
                 return IRI.create(tempFile.toUri());
             } catch (IOException | RuntimeException e) {
-                blocked.putIfAbsent(logical, e.getMessage());
+                boolean redirected = isRedirectFailure(e);
+                blocked.putIfAbsent(logical, new BlockedImport(
+                        logical,
+                        redirected ? "redirect_blocked" : "network_denied",
+                        e.getMessage(),
+                        false));
                 return placeholderIri;
             }
         }
 
+        private static boolean isRedirectFailure(Throwable error) {
+            Throwable cur = error;
+            while (cur != null) {
+                if (cur instanceof PinnedOntologyHttpFetcher.RedirectBlockedException) {
+                    return true;
+                }
+                cur = cur.getCause();
+            }
+            return false;
+        }
+
         void failIfBlocked(String source, Collection<String> unresolvedImports) {
-            if (!blocked.isEmpty()) {
-                Map.Entry<String, String> firstEntry = blocked.entrySet().iterator().next();
-                String first = firstEntry.getKey();
+            resolveBlocked(source, unresolvedImports, MissingImportsMode.ERROR, false, false,
+                    new ArrayList<>());
+        }
+
+        void resolveBlocked(
+                String source,
+                Collection<String> unresolvedImports,
+                MissingImportsMode missingImports,
+                boolean lockRequired,
+                List<BlockedImport> recordedBlocked) {
+            resolveBlocked(source, unresolvedImports, missingImports, lockRequired, true,
+                    recordedBlocked);
+        }
+
+        void resolveBlocked(
+                String source,
+                Collection<String> unresolvedImports,
+                MissingImportsMode missingImports,
+                boolean lockRequired,
+                boolean tolerateBlocked,
+                List<BlockedImport> recordedBlocked) {
+            removePlaceholderOntologies();
+            boolean hasSecurityGate = blocked.values().stream().anyMatch(BlockedImport::securityGate);
+            if (!blocked.isEmpty()
+                    && (!tolerateBlocked
+                            || hasSecurityGate
+                            || lockRequired
+                            || missingImports == null
+                            || missingImports == MissingImportsMode.ERROR)) {
+                BlockedImport firstEntry = blocked.values().iterator().next();
+                String first = firstEntry.iri();
                 String reason =
                         first.regionMatches(true, 0, "jar:", 0, 4)
                                 ? "nested jar: import sources are refused because they obscure the"
                                       + " filesystem/host boundary"
-                                : firstEntry.getValue() != null
-                                        ? firstEntry.getValue()
+                                : firstEntry.detail() != null
+                                        ? firstEntry.detail()
                                         : denialAttribution();
                 boolean requestDenied =
                         DirectAccessPolicy.DenialSource.REQUEST == rule.denialSource();
-                throw new ToolArgException(
-                        "Could not load ontology document '"
-                                + source
-                                + "': remote import '"
-                                + first
-                                + "' was required, but "
-                                + reason
-                                + ". "
-                                + (requestDenied
-                                        // A request-caused refusal must not tell the caller to loosen
-                                        // reviewed policy; the caller's own argument is the denial.
-                                        ? "Provide a local workspace/catalog mapping or drop the"
-                                              + " request's network=deny argument."
-                                        : "Provide a local workspace/catalog mapping or change the"
-                                              + " reviewed policy."));
+                List<String> allBlocked = List.copyOf(blocked.keySet());
+                StringBuilder msg = new StringBuilder();
+                msg.append("Could not load ontology document '")
+                        .append(source)
+                        .append("': remote import '")
+                        .append(first)
+                        .append("' was required, but ")
+                        .append(reason)
+                        .append(". ");
+                if (allBlocked.size() > 1) {
+                    msg.append("All blocked imports: ")
+                            .append(String.join(", ", allBlocked))
+                            .append(". ");
+                }
+                msg.append(requestDenied
+                        // A request-caused refusal must not tell the caller to loosen reviewed policy;
+                        // the caller's own argument is the denial.
+                        ? "Provide a local workspace/catalog mapping or drop the request's"
+                                + " network=deny argument."
+                        : "Provide a local workspace/catalog mapping or change the reviewed"
+                                + " policy.");
+                Map<String, Object> stub = writeCatalogGuidance(allBlocked);
+                if (!hasSecurityGate) {
+                    msg.append(" Suggested write_catalog XML stub:\n")
+                            .append(stub.get("catalog_xml"));
+                }
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("blocked_imports",
+                        blocked.values().stream().map(BlockedImport::toMap).toList());
+                if (!hasSecurityGate) {
+                    details.put("write_catalog_stub", stub);
+                }
+                throw new ToolArgException("invalid_request", msg.toString(), details, false);
+            }
+            if (!blocked.isEmpty()) {
+                for (BlockedImport entry : blocked.values()) {
+                    recordedBlocked.add(entry);
+                    if (unresolvedImports != null && !unresolvedImports.contains(entry.iri())) {
+                        unresolvedImports.add(entry.iri());
+                    }
+                }
             }
             if (catalogRefusal == null) {
                 return;
@@ -245,7 +332,8 @@ final class OntologyNetworkSupport {
 
         /** Record a blocked resolution so {@link #failIfBlocked} can explain a failed load. */
         void recordBlocked(String logical, String reason) {
-            blocked.putIfAbsent(logical, reason);
+            blocked.putIfAbsent(logical,
+                    new BlockedImport(logical, "catalog_blocked", reason, true));
         }
 
         /**
@@ -335,21 +423,29 @@ final class OntologyNetworkSupport {
             }
             blocked.putIfAbsent(
                     logical.toString(),
-                    "the workspace/catalog mapping target '"
-                            + mapped
-                            + "' is outside the authorized filesystem/network policy"
-                            + (detail == null ? "" : " (" + detail + ")"));
+                    new BlockedImport(
+                            logical.toString(),
+                            "catalog_blocked",
+                            "the workspace/catalog mapping target '"
+                                    + mapped
+                                    + "' is outside the authorized filesystem/network policy"
+                                    + (detail == null ? "" : " (" + detail + ")"),
+                            true));
             return placeholderIri;
         }
 
-        @Override
-        public void close() {
+        private void removePlaceholderOntologies() {
             manager.getIRIMappers().remove(mapper);
             for (OWLOntology ontology : new ArrayList<>(manager.getOntologies())) {
                 if (placeholderIri.equals(manager.getOntologyDocumentIRI(ontology))) {
                     manager.removeOntology(ontology);
                 }
             }
+        }
+
+        @Override
+        public void close() {
+            removePlaceholderOntologies();
             try {
                 Files.deleteIfExists(placeholder);
             } catch (IOException ignored) {
@@ -364,6 +460,92 @@ final class OntologyNetworkSupport {
             }
             fetchedTempFiles.clear();
         }
+    }
+
+    static List<Map<String, Object>> importFailureDetails(
+            List<String> unresolvedImports,
+            List<BlockedImport> blockedImports,
+            MissingImportsMode mode) {
+        Map<String, BlockedImport> byIri = new LinkedHashMap<>();
+        if (blockedImports != null) {
+            for (BlockedImport blocked : blockedImports) {
+                byIri.putIfAbsent(blocked.iri(), blocked);
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (mode == MissingImportsMode.SILENT) {
+            for (BlockedImport blocked : byIri.values()) {
+                out.add(blocked.toMap());
+            }
+            return out;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        if (unresolvedImports != null) {
+            for (String iri : unresolvedImports) {
+                if (!seen.add(iri)) {
+                    continue;
+                }
+                BlockedImport blocked = byIri.get(iri);
+                if (blocked != null) {
+                    out.add(blocked.toMap());
+                } else {
+                    out.add(Map.of("iri", iri, "reason", "missing"));
+                }
+            }
+        }
+        for (BlockedImport blocked : byIri.values()) {
+            if (seen.add(blocked.iri())) {
+                out.add(blocked.toMap());
+            }
+        }
+        return out;
+    }
+
+    static Map<String, Object> writeCatalogGuidance(Collection<String> iris) {
+        List<Map<String, String>> mappings = new ArrayList<>();
+        StringBuilder xml = new StringBuilder();
+        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        xml.append("<catalog prefer=\"public\" xmlns=\"urn:oasis:names:tc:entity:xmlns:xml:catalog\">\n");
+        int index = 1;
+        for (String iri : iris) {
+            if (iri == null || iri.isBlank()) {
+                continue;
+            }
+            String stub = "imports/" + stubFilename(iri, index++);
+            mappings.add(Map.of("name", iri, "uri", stub));
+            xml.append("  <uri name=\"")
+                    .append(escapeXml(iri))
+                    .append("\" uri=\"")
+                    .append(escapeXml(stub))
+                    .append("\"/>\n");
+        }
+        xml.append("</catalog>");
+        Map<String, Object> guidance = new LinkedHashMap<>();
+        guidance.put("tool", "write_catalog");
+        guidance.put("mappings", Collections.unmodifiableList(mappings));
+        guidance.put("catalog_xml", xml.toString());
+        return Collections.unmodifiableMap(guidance);
+    }
+
+    private static String stubFilename(String iri, int index) {
+        int hash = iri.lastIndexOf('#');
+        int slash = iri.lastIndexOf('/');
+        int cut = Math.max(hash, slash);
+        String candidate = (cut >= 0 && cut < iri.length() - 1) ? iri.substring(cut + 1) : "";
+        candidate = candidate.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (candidate.isBlank()) {
+            candidate = "import-" + index + ".owl";
+        } else if (!candidate.contains(".")) {
+            candidate = candidate + ".owl";
+        }
+        return candidate;
+    }
+
+    private static String escapeXml(String s) {
+        return s.replace("&", "&amp;")
+                .replace("\"", "&quot;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
     }
 
     /**

@@ -163,8 +163,12 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 - **Related Tools:** `create_ontology`, `save_ontology`, `get_ontology_context`.
 
 #### `load_ontology`
-- **When to Use:** Use when opening an additional ontology module or dependency without replacing the current session.
-- **Related Tools:** `create_ontology`, `list_ontologies`, `set_active_ontology`, `save_ontology`.
+- **When to Use:** Use when opening an additional ontology module or dependency without replacing the current session (or pass `reload=true` to refresh an already-open document from disk).
+- **Related Tools:** `close_ontology`, `create_ontology`, `list_ontologies`, `set_active_ontology`, `save_ontology`.
+
+#### `close_ontology`
+- **When to Use:** Use when unloading a temporary, conflicting, or no-longer-needed ontology from the workspace (pass `force=true` only when explicitly discarding unsaved edits).
+- **Related Tools:** `load_ontology`, `list_ontologies`, `set_active_ontology`, `save_ontology`.
 
 #### `create_ontology`
 - **When to Use:** Use when bootstrapping a new ontology project or creating a new module.

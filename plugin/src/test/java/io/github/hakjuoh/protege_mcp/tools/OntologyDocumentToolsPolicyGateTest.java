@@ -47,12 +47,17 @@ class OntologyDocumentToolsPolicyGateTest {
 
         for (Method loader : loaders()) {
             Throwable denied = assertThrows(Throwable.class,
-                    () -> invoke(loader, root.toString(), 1_000, MissingImportsMode.WARN,
+                    () -> invoke(loader, root.toString(), 1_000, MissingImportsMode.ERROR,
                             List.of(), rules.importNetworkRule()));
             assertInstanceOf(ToolArgException.class, denied);
             assertTrue(denied.getMessage().contains("imports.network=deny"), denied.getMessage());
             assertTrue(denied.getMessage().contains("network-must-not-be-used.invalid"),
                     denied.getMessage());
+
+            Object warned = assertDoesNotThrow(() -> invoke(loader, root.toString(), 1_000,
+                    MissingImportsMode.WARN, List.of(), rules.importNetworkRule()));
+            assertTrue(String.valueOf(unresolvedImports(warned))
+                    .contains("https://network-must-not-be-used.invalid/import.ttl"));
         }
     }
 
@@ -545,7 +550,7 @@ class OntologyDocumentToolsPolicyGateTest {
 
         for (Method loader : loaders()) {
             Throwable denied = assertThrows(Throwable.class,
-                    () -> invoke(loader, root.toString(), 1_000, MissingImportsMode.WARN,
+                    () -> invoke(loader, root.toString(), 1_000, MissingImportsMode.ERROR,
                             List.of(), rules.importNetworkRule()));
             assertInstanceOf(ToolArgException.class, denied);
             assertTrue(denied.getMessage().contains("request network=deny"), denied.getMessage());
@@ -554,6 +559,11 @@ class OntologyDocumentToolsPolicyGateTest {
                     denied.getMessage());
             assertTrue(denied.getMessage().contains("network-must-not-be-used.invalid"),
                     denied.getMessage());
+
+            Object warned = assertDoesNotThrow(() -> invoke(loader, root.toString(), 1_000,
+                    MissingImportsMode.WARN, List.of(), rules.importNetworkRule()));
+            assertTrue(unresolvedImports(warned).contains(
+                    "https://network-must-not-be-used.invalid/import.ttl"));
         }
 
         // network=allow is a no-op: the open policy keeps resolving nothing-to-fetch loads.
@@ -837,6 +847,13 @@ class OntologyDocumentToolsPolicyGateTest {
             out.add(method);
         }
         return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> unresolvedImports(Object loaded) throws Exception {
+        java.lang.reflect.Field field = loaded.getClass().getDeclaredField("unresolvedImports");
+        field.setAccessible(true);
+        return (List<String>) field.get(loaded);
     }
 
     private static Object invoke(Method method, Object... args) throws Throwable {

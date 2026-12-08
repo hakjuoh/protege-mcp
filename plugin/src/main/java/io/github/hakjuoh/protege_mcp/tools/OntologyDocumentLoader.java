@@ -23,10 +23,13 @@ import org.semanticweb.owlapi.util.SimpleIRIMapper;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /** Loads an ontology document off the EDT and attaches its complete import closure to Protégé. */
 public final class OntologyDocumentLoader {
@@ -61,7 +64,9 @@ public final class OntologyDocumentLoader {
                 UI_FETCH_TIMEOUT_MS,
                 MissingImportsMode.WARN,
                 workspaceMappings == null ? List.of() : workspaceMappings,
-                importRule);
+                importRule,
+                false,
+                false);
     }
 
     /** Return an already-loaded non-anonymous ontology matching {@code id}, or {@code null}. */
@@ -147,12 +152,28 @@ public final class OntologyDocumentLoader {
             DirectAccessPolicy.NetworkRule networkRule,
             LockMode lockMode,
             DirectAccessPolicy.Rules accessRules) {
+        return doLoad(ctx, exchange, source, timeoutMs, keepActive, missingImports, networkRule,
+                lockMode, accessRules, false, false);
+    }
+
+    static CallToolResult doLoad(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String source,
+            int timeoutMs,
+            boolean keepActive,
+            MissingImportsMode missingImports,
+            DirectAccessPolicy.NetworkRule networkRule,
+            LockMode lockMode,
+            DirectAccessPolicy.Rules accessRules,
+            boolean reload,
+            boolean force) {
         String normalized = OntologyImportResolver.normalizeSource(source);
         CallToolResult denied =
                 WriteTools.checkWriteAllowed(
                         ctx,
                         exchange,
-                        "load "
+                        (reload ? "reload " : "load ")
                                 + normalized
                                 + (keepActive ? " into the workspace" : " and make it active"));
         if (denied != null) {
@@ -164,8 +185,8 @@ public final class OntologyDocumentLoader {
         // This mirrors Protégé's own OntologyLoader, minus its interactive modal dialogs.
         List<OntologyImportMapping> workspaceMappings =
                 ctx.access().compute(OntologyDocumentTools::workspaceImportMappings);
-        LoadedDocument doc =
-                fetch(normalized, timeoutMs, missingImports, workspaceMappings, networkRule);
+        LoadedDocument doc = fetch(normalized, timeoutMs, missingImports, workspaceMappings,
+                networkRule, lockMode == LockMode.REQUIRED, true);
         // Verify the TO-BE-LOADED closure BEFORE the workspace-mutating attach hop: a lock_mode
         // mismatch (or required with no lockfile) refuses the load while the parsed closure still
         // lives only in the throwaway manager (ADR 0005 decision 4).
@@ -179,7 +200,8 @@ public final class OntologyDocumentLoader {
                         : null;
         // Only cheap model wiring (move the parsed closure in, switch active, refresh) runs on EDT.
         return ctx.access()
-                .compute(mm -> attach(mm, doc, keepActive, lockVerification), LOAD_TIMEOUT_MS);
+                .compute(mm -> attach(ctx, mm, doc, keepActive, reload, force, lockVerification),
+                        LOAD_TIMEOUT_MS);
     }
 
     /**
@@ -239,8 +261,21 @@ public final class OntologyDocumentLoader {
             MissingImportsMode missingImports,
             List<OntologyImportMapping> workspaceMappings,
             DirectAccessPolicy.NetworkRule networkRule) {
+        return fetch(normalized, timeoutMs, missingImports, workspaceMappings, networkRule,
+                false, true);
+    }
+
+    private static LoadedDocument fetch(
+            String normalized,
+            int timeoutMs,
+            MissingImportsMode missingImports,
+            List<OntologyImportMapping> workspaceMappings,
+            DirectAccessPolicy.NetworkRule networkRule,
+            boolean lockRequired,
+            boolean tolerateBlockedNetwork) {
         OWLOntologyManager manager = OwlManagers.createConcurrent();
         List<String> unresolvedImports = new ArrayList<>();
+        List<OntologyNetworkSupport.BlockedImport> blockedImports = new ArrayList<>();
         manager.addMissingImportListener(
                 event -> unresolvedImports.add(event.getImportedOntologyURI().toString()));
         OWLOntologyLoaderConfiguration config =
@@ -264,7 +299,8 @@ public final class OntologyDocumentLoader {
                             config);
             OntologyNetworkSupport.finishUnsupportedImports(
                     primary, fallback, unresolvedImports, missingImports, normalized);
-            blocker.failIfBlocked(normalized, unresolvedImports);
+            blocker.resolveBlocked(normalized, unresolvedImports, missingImports, lockRequired,
+                    tolerateBlockedNetwork, blockedImports);
             return new LoadedDocument(
                     normalized,
                     manager,
@@ -272,7 +308,8 @@ public final class OntologyDocumentLoader {
                     manager.getOntologyDocumentIRI(primary),
                     unresolvedImports,
                     resolvedImportEdges(manager),
-                    missingImports);
+                    missingImports,
+                    blockedImports);
         } catch (UnloadableImportException e) {
             throw strictImportFailure(normalized, e);
         } catch (OWLOntologyCreationException e) {
@@ -300,15 +337,39 @@ public final class OntologyDocumentLoader {
             LoadedDocument doc,
             boolean keepActive,
             Map<String, Object> lockVerification) {
+        return attach(null, mm, doc, keepActive, false, false, lockVerification);
+    }
+
+    private static CallToolResult attach(
+            ToolContext ctx,
+            OWLModelManager mm,
+            LoadedDocument doc,
+            boolean keepActive,
+            boolean reload,
+            boolean force,
+            Map<String, Object> lockVerification) {
         OWLOntology prevActive = mm.getActiveOntology();
         OWLOntologyManager target = mm.getOWLOntologyManager();
         OWLOntologyID primaryId = doc.primary.getOntologyID();
-        OWLOntology primaryManaged = null;
-        int moved = 0;
-        int alreadyLoaded = 0;
+
+        OWLOntology stalePrimary = reload ? findReloadTarget(mm, primaryId, doc.documentIri) : null;
+        boolean dirtyDiscarded = false;
+        if (stalePrimary != null) {
+            boolean dirty = isDirty(mm, stalePrimary);
+            if (dirty && !force) {
+                String label = OntologyImportResolver.ontologyLabel(stalePrimary.getOntologyID());
+                throw new ToolArgException("dirty_ontology",
+                        "Loaded ontology '" + label + "' has unsaved edits; save it or pass "
+                                + "force=true to discard unsaved edits and reload from disk.",
+                        Map.of("ontology_iri", label, "dirty", true, "reload", true), false);
+            }
+            dirtyDiscarded = dirty;
+        }
+
         for (ResolvedImport edge : doc.resolvedEdges) {
             OWLOntology existing = target.getImportedOntology(edge.declaration);
-            if (existing != null && !existing.getOntologyID().equals(edge.targetId)) {
+            if (existing != null && !existing.equals(stalePrimary)
+                    && !existing.getOntologyID().equals(edge.targetId)) {
                 throw new ToolArgException(
                         "Could not attach the loaded import closure: import '"
                                 + edge.declaration.getIRI()
@@ -319,6 +380,46 @@ public final class OntologyDocumentLoader {
                                 + ".");
             }
         }
+
+        boolean reloaded = false;
+        boolean wasStaleActive = stalePrimary != null && stalePrimary.equals(prevActive);
+        OWLOntology placeholder = null;
+        if (stalePrimary != null) {
+            if (stalePrimary.equals(mm.getActiveOntology())) {
+                OWLOntology temporaryActive = firstOtherOntology(mm, stalePrimary);
+                if (temporaryActive == null) {
+                    try {
+                        placeholder = target.createOntology(
+                                IRI.create("urn:protege-mcp:reload-placeholder:" + UUID.randomUUID()));
+                        temporaryActive = placeholder;
+                    } catch (OWLOntologyCreationException e) {
+                        throw new ToolArgException("reload_failed",
+                                "Could not allocate temporary workspace placeholder for reload: "
+                                        + e.getMessage(),
+                                Map.of(), false);
+                    }
+                }
+                mm.setActiveOntology(temporaryActive);
+            }
+            if (!mm.removeOntology(stalePrimary)) {
+                if (wasStaleActive) {
+                    mm.setActiveOntology(stalePrimary);
+                }
+                removePlaceholderQuietly(mm, target, placeholder);
+                throw new ToolArgException("reload_failed",
+                        "Protégé refused to unload '"
+                                + OntologyImportResolver.ontologyLabel(stalePrimary.getOntologyID())
+                                + "' before reloading.",
+                        Map.of("ontology_iri",
+                                OntologyImportResolver.ontologyLabel(stalePrimary.getOntologyID())),
+                        false);
+            }
+            reloaded = true;
+        }
+
+        OWLOntology primaryManaged = null;
+        int moved = 0;
+        int alreadyLoaded = 0;
         List<OWLOntology> movedOntologies = new ArrayList<>();
         // Snapshot the closure before moving (MOVE removes ontologies from the loading manager).
         for (OWLOntology parsed : new ArrayList<>(doc.manager.getOntologies())) {
@@ -333,6 +434,7 @@ public final class OntologyDocumentLoader {
                 try {
                     target.copyOntology(parsed, OntologyCopy.MOVE);
                 } catch (OWLOntologyCreationException e) {
+                    removePlaceholderQuietly(mm, target, placeholder);
                     throw new ToolArgException(
                             "Could not add the loaded ontology to the workspace: "
                                     + (e.getMessage() == null
@@ -372,6 +474,7 @@ public final class OntologyDocumentLoader {
                     }
                 }
             }
+            removePlaceholderQuietly(mm, target, placeholder);
             throw failure;
         }
 
@@ -381,6 +484,7 @@ public final class OntologyDocumentLoader {
         // firing ACTIVE_ONTOLOGY_CHANGED while keeping the active ontology is not enough.
         mm.setActiveOntology(primaryManaged);
         mm.fireEvent(EventType.ONTOLOGY_LOADED);
+        removePlaceholderQuietly(mm, target, placeholder);
         // Register the primary logical -> document IRI mapping so later direct loads/save find it.
         if (!primaryId.isAnonymous()
                 && doc.documentIri != null
@@ -388,18 +492,20 @@ public final class OntologyDocumentLoader {
             addSimpleMapperIfNeeded(
                     target, primaryId.getDefaultDocumentIRI().get(), doc.documentIri);
         }
-        // keep_active: switch BACK to the caller's prior edit target. This SECOND real
-        // setActiveOntology recomputes the closure for prevActive, now including the just-loaded
-        // document, so its
-        // imported terms resolve by name (search_entities / Manchester) with no manual round-trip.
+        // keep_active: switch BACK to the caller's prior edit target unless prevActive itself was reloaded.
         boolean keptActive =
                 keepActive
                         && prevActive != null
+                        && !wasStaleActive
                         && !prevActive.equals(primaryManaged)
                         && mm.getOntologies().contains(prevActive);
         OWLOntology finalActive = keptActive ? prevActive : primaryManaged;
         if (keptActive) {
             mm.setActiveOntology(prevActive);
+            mm.fireEvent(EventType.ACTIVE_ONTOLOGY_CHANGED);
+        }
+        if (ctx != null && (reloaded || moved > 0)) {
+            invalidateCaches(ctx);
         }
         Map<String, Object> active = new LinkedHashMap<>();
         active.put("axioms", finalActive.getAxiomCount());
@@ -407,7 +513,23 @@ public final class OntologyDocumentLoader {
         active.put("direct_imports", finalActive.getImportsDeclarations().size());
         active.put("ontology_annotations", finalActive.getAnnotations().size());
         ImportTools.ImportReport workspaceImports = ImportTools.analyze(primaryManaged);
-        return Tools.json()
+        List<Map<String, Object>> importDetails = OntologyNetworkSupport.importFailureDetails(
+                doc.unresolvedImports, doc.blockedImports, doc.missingImports);
+        String baseNote = reloaded
+                ? "Reloaded from disk into the workspace. Reloading is not on the undo stack "
+                        + "(undo_change cannot revert it)."
+                : (keptActive
+                        ? "Loaded into the workspace; active ontology unchanged. Loading is"
+                                + " not on the undo stack (undo_change cannot revert it)."
+                        : "Loading is not on the undo stack (undo_change cannot revert it).");
+        if (dirtyDiscarded) {
+            baseNote += " Unsaved in-memory edits were discarded because force=true.";
+        }
+        if (!doc.blockedImports.isEmpty()) {
+            baseNote += " Network-blocked imports were left unresolved; use write_catalog"
+                    + " to map local offline files.";
+        }
+        Tools.Json result = Tools.json()
                 .put("loaded_document", doc.normalized)
                 .put(
                         "loaded_ontology",
@@ -417,6 +539,9 @@ public final class OntologyDocumentLoader {
                         "active_ontology",
                         OntologyImportResolver.ontologyLabel(finalActive.getOntologyID()))
                 .put("kept_active", keptActive)
+                .put("reloaded", reloaded)
+                .put("forced", force)
+                .put("dirty_discarded", dirtyDiscarded)
                 .putIfNotNull(
                         "document_iri", doc.documentIri == null ? null : doc.documentIri.toString())
                 .put("active", active)
@@ -426,15 +551,179 @@ public final class OntologyDocumentLoader {
                 .put("missing_imports_mode", doc.missingImports.value())
                 .put("resolved_imports", workspaceImports.resolvedImports)
                 .put("unresolved_imports", doc.missingImports.reported(doc.unresolvedImports))
-                .putIfNotNull("import_lock_verification", lockVerification)
-                .put(
-                        "note",
-                        keptActive
-                                ? "Loaded into the workspace; active ontology unchanged. Loading is"
-                                        + " not on the undo stack (undo_change cannot revert it)."
-                                : "Loading is not on the undo stack (undo_change cannot revert"
-                                        + " it).")
-                .result();
+                .putIfNotNull("import_lock_verification", lockVerification);
+        if (!importDetails.isEmpty()) {
+            result.put("unresolved_import_details", importDetails);
+        }
+        if (!doc.blockedImports.isEmpty()) {
+            result.put("catalog_stub", OntologyNetworkSupport.writeCatalogGuidance(
+                    doc.blockedImports.stream()
+                            .map(OntologyNetworkSupport.BlockedImport::iri)
+                            .toList()));
+        }
+        return result.put("note", baseNote).result();
+    }
+
+    /** Close a loaded ontology from the workspace cleanly with dirty-state and last-ontology guards. */
+    static CallToolResult doClose(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String ontologyRef,
+            boolean force) {
+        String label = ontologyRef == null || ontologyRef.isBlank() ? "active ontology" : ontologyRef.trim();
+        CallToolResult denied = WriteTools.checkWriteAllowed(
+                ctx, exchange, (force ? "force close " : "close ") + label);
+        if (denied != null) {
+            return denied;
+        }
+        return ctx.access().compute(mm -> {
+            OWLOntology currentActive = mm.getActiveOntology();
+            OWLOntology target = (ontologyRef == null || ontologyRef.isBlank())
+                    ? currentActive
+                    : OntologyDocumentTools.findLoadedOntology(mm, ontologyRef.trim());
+            if (target == null) {
+                throw new ToolArgException("not_found",
+                        "No loaded ontology matches '" + ontologyRef.trim()
+                                + "'. See list_ontologies for the loaded ontology ids.",
+                        Map.of("ontology_iri", ontologyRef.trim()), false);
+            }
+            String closedIri = OntologyImportResolver.ontologyLabel(target.getOntologyID());
+            boolean dirty = isDirty(mm, target);
+            if (dirty && !force) {
+                throw new ToolArgException("dirty_ontology",
+                        "Ontology '" + closedIri + "' has unsaved edits; save it or pass "
+                                + "force=true to discard unsaved changes.",
+                        Map.of("ontology_iri", closedIri, "dirty", true), false);
+            }
+            Set<OWLOntology> open = mm.getOntologies();
+            if (open.size() <= 1) {
+                throw new ToolArgException("last_ontology_open",
+                        "Cannot close '" + closedIri + "' because it is the only open ontology "
+                                + "in Protégé. Load or create another ontology first, or use "
+                                + "load_ontology(reload=true) to refresh it in place.",
+                        Map.of("ontology_iri", closedIri, "remaining_count", open.size()), false);
+            }
+            boolean wasActive = target.equals(currentActive);
+            OWLOntology fallback = wasActive ? selectFallbackActive(mm, open, target) : currentActive;
+            if (wasActive) {
+                mm.setActiveOntology(fallback);
+            }
+            if (!mm.removeOntology(target)) {
+                if (wasActive && currentActive != null) {
+                    mm.setActiveOntology(currentActive);
+                }
+                throw new ToolArgException("close_failed",
+                        "Protégé refused to remove ontology '" + closedIri + "' from the workspace.",
+                        Map.of("ontology_iri", closedIri), false);
+            }
+            if (wasActive) {
+                mm.fireEvent(EventType.ACTIVE_ONTOLOGY_CHANGED);
+            } else {
+                mm.fireEvent(EventType.ONTOLOGY_LOADED);
+            }
+            invalidateCaches(ctx);
+            OWLOntology finalActive = mm.getActiveOntology() != null ? mm.getActiveOntology() : fallback;
+            String activeIri = OntologyImportResolver.ontologyLabel(finalActive.getOntologyID());
+            int remainingCount = mm.getOntologies().size();
+            String note = dirty && force
+                    ? "Closed ontology and discarded unsaved edits (force=true). Closing is not on "
+                            + "the undo stack (undo_change cannot revert it)."
+                    : "Closed ontology from the workspace. Closing is not on the undo stack "
+                            + "(undo_change cannot revert it).";
+            return Tools.json()
+                    .put("closed", true)
+                    .put("closed_ontology_iri", closedIri)
+                    .put("active_ontology_iri", activeIri)
+                    .put("remaining_count", remainingCount)
+                    .put("was_active", wasActive)
+                    .put("forced", force)
+                    .put("dirty_discarded", dirty && force)
+                    .put("note", note)
+                    .result();
+        }, LOAD_TIMEOUT_MS);
+    }
+
+    private static OWLOntology findReloadTarget(
+            OWLModelManager mm, OWLOntologyID primaryId, IRI documentIri) {
+        OWLOntology exact = primaryId.isAnonymous() ? null : managedById(mm, primaryId);
+        if (exact != null) {
+            return exact;
+        }
+        if (documentIri == null) {
+            return null;
+        }
+        OWLOntologyManager mgr = mm.getOWLOntologyManager();
+        for (OWLOntology candidate : mm.getOntologies()) {
+            IRI existingDoc = mgr.getOntologyDocumentIRI(candidate);
+            if (!documentIri.equals(existingDoc)) {
+                continue;
+            }
+            OWLOntologyID cid = candidate.getOntologyID();
+            if (primaryId.isAnonymous() && cid.isAnonymous()) {
+                return candidate;
+            }
+            if (!primaryId.isAnonymous() && !cid.isAnonymous()
+                    && primaryId.getOntologyIRI().equals(cid.getOntologyIRI())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static OWLOntology firstOtherOntology(OWLModelManager mm, OWLOntology excluded) {
+        for (OWLOntology candidate : mm.getOntologies()) {
+            if (!candidate.equals(excluded)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static OWLOntology selectFallbackActive(
+            OWLModelManager mm, Set<OWLOntology> open, OWLOntology closing) {
+        List<OWLOntology> remaining = new ArrayList<>();
+        for (OWLOntology ont : open) {
+            if (!ont.equals(closing)) {
+                remaining.add(ont);
+            }
+        }
+        Set<OWLOntology> importedByRemaining = new LinkedHashSet<>();
+        OWLOntologyManager mgr = mm.getOWLOntologyManager();
+        for (OWLOntology ont : remaining) {
+            importedByRemaining.addAll(mgr.getDirectImports(ont));
+        }
+        remaining.sort(Comparator
+                .comparing((OWLOntology ont) -> importedByRemaining.contains(ont))
+                .thenComparing(ont -> OntologyImportResolver.ontologyLabel(ont.getOntologyID())));
+        return remaining.get(0);
+    }
+
+    private static boolean isDirty(OWLModelManager mm, OWLOntology target) {
+        Set<OWLOntology> dirty = mm.getDirtyOntologies();
+        return dirty != null && dirty.contains(target);
+    }
+
+    private static void removePlaceholderQuietly(
+            OWLModelManager mm, OWLOntologyManager mgr, OWLOntology placeholder) {
+        if (placeholder == null) {
+            return;
+        }
+        try {
+            if (!mm.removeOntology(placeholder) && mgr.contains(placeholder)) {
+                mgr.removeOntology(placeholder);
+            }
+        } catch (RuntimeException ignored) {
+            // Cleanup after active swap must never obscure the primary outcome.
+        }
+    }
+
+    private static void invalidateCaches(ToolContext ctx) {
+        if (ctx == null) {
+            return;
+        }
+        ctx.sparqlCache().invalidate();
+        ctx.entitySearchCache().clear();
+        ctx.revisions().invalidate();
     }
 
     /** The managed ontology in Protégé with the given id, or null if none is loaded. */
@@ -585,6 +874,7 @@ public final class OntologyDocumentLoader {
         final List<String> unresolvedImports;
         final List<ResolvedImport> resolvedEdges;
         final MissingImportsMode missingImports;
+        final List<OntologyNetworkSupport.BlockedImport> blockedImports;
 
         LoadedDocument(
                 String normalized,
@@ -594,6 +884,19 @@ public final class OntologyDocumentLoader {
                 List<String> unresolvedImports,
                 List<ResolvedImport> resolvedEdges,
                 MissingImportsMode missingImports) {
+            this(normalized, manager, primary, documentIri, unresolvedImports, resolvedEdges,
+                    missingImports, List.of());
+        }
+
+        LoadedDocument(
+                String normalized,
+                OWLOntologyManager manager,
+                OWLOntology primary,
+                IRI documentIri,
+                List<String> unresolvedImports,
+                List<ResolvedImport> resolvedEdges,
+                MissingImportsMode missingImports,
+                List<OntologyNetworkSupport.BlockedImport> blockedImports) {
             this.normalized = normalized;
             this.manager = manager;
             this.primary = primary;
@@ -601,6 +904,7 @@ public final class OntologyDocumentLoader {
             this.unresolvedImports = unresolvedImports;
             this.resolvedEdges = resolvedEdges;
             this.missingImports = missingImports;
+            this.blockedImports = blockedImports == null ? List.of() : List.copyOf(blockedImports);
         }
 
         public OWLOntology primary() {

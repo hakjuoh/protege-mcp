@@ -97,7 +97,7 @@ final class PinnedOntologyHttpFetcher {
         try (Response response = client.newCall(request).execute()) {
             int code = response.code();
             if (code >= 300 && code < 400) {
-                throw new IOException(
+                throw new RedirectBlockedException(
                         "Unchecked HTTP redirect (" + code + ") from '" + uri + "' is not permitted");
             }
             if (code < 200 || code >= 300) {
@@ -133,5 +133,11 @@ final class PinnedOntologyHttpFetcher {
             out.write(buffer, 0, read);
         }
         return out.toByteArray();
+    }
+
+    static final class RedirectBlockedException extends IOException {
+        RedirectBlockedException(String message) {
+            super(message);
+        }
     }
 }

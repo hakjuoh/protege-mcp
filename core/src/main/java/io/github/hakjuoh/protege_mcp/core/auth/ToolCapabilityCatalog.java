@@ -130,7 +130,7 @@ public final class ToolCapabilityCatalog {
         declare(map, admin,
                 "set_ontology_id", "add_import", "set_prefix", "remove_prefix", "remove_import",
                 "add_ontology_annotation", "remove_ontology_annotation", "set_active_ontology",
-                "create_ontology", "extract_module", "set_reasoner");
+                "create_ontology", "close_ontology", "extract_module", "set_reasoner");
         declare(map, adminProjectRead, "load_ontology", "merge_ontology_document");
         declare(map, adminProjectWrite, "save_ontology", "write_catalog",
                 "write_project_policy_template", "write_project_policy");

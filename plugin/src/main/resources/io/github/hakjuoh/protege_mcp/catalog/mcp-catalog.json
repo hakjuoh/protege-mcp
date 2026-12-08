@@ -2445,9 +2445,80 @@
           "type" : "string",
           "description" : "Optional import-lock verification of the to-be-loaded closure BEFORE any workspace change: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document — beside-document imports.lock.json, or the policy-declared lockfile when loading the project's root artifact — skipping cleanly with a note when it does not exist), or required (additionally refuse the load when no lockfile exists). A mismatch refuses the load and changes nothing; the result labels the lockfile_source.",
           "enum" : [ "ignore", "verify", "required" ]
+        },
+        "reload" : {
+          "type" : "boolean",
+          "description" : "When true and an ontology matching the loaded OWLOntologyID is already open, unload the stale in-memory copy and replace it cleanly from the source document (default false)."
+        },
+        "force" : {
+          "type" : "boolean",
+          "description" : "When true with reload=true, discard unsaved in-memory edits on the reloaded ontology without saving (default false; dirty ontologies refuse with dirty_ontology otherwise)."
         }
       },
       "required" : [ "source" ],
+      "additionalProperties" : false
+    }
+  }, {
+    "name" : "close_ontology",
+    "description" : "Unload a loaded ontology from the Protégé workspace cleanly. Targets the active ontology unless ontology_iri is provided. Refuses with dirty_ontology when the target has unsaved edits unless force=true, and refuses with last_ontology_open if it is the sole remaining ontology in Protégé.",
+    "annotations" : {
+      "title" : "Close Ontology",
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "ontology_iri" : {
+          "type" : "string",
+          "description" : "Ontology IRI or version IRI to close (default: active ontology)."
+        },
+        "force" : {
+          "type" : "boolean",
+          "description" : "When true, discard unsaved dirty edits without saving (default false)."
+        }
+      },
+      "additionalProperties" : false
+    },
+    "output_schema" : {
+      "type" : "object",
+      "properties" : {
+        "closed" : {
+          "type" : "boolean",
+          "description" : "Whether the ontology was closed."
+        },
+        "closed_ontology_iri" : {
+          "type" : "string",
+          "description" : "Label/IRI of the closed ontology."
+        },
+        "active_ontology_iri" : {
+          "type" : "string",
+          "description" : "Label/IRI of the active ontology remaining in the workspace."
+        },
+        "remaining_count" : {
+          "type" : "integer",
+          "description" : "Number of loaded ontologies remaining in the workspace."
+        },
+        "was_active" : {
+          "type" : "boolean",
+          "description" : "Whether the closed ontology had been the active ontology."
+        },
+        "forced" : {
+          "type" : "boolean",
+          "description" : "Whether force=true was passed."
+        },
+        "dirty_discarded" : {
+          "type" : "boolean",
+          "description" : "Whether unsaved in-memory edits were discarded."
+        },
+        "note" : {
+          "type" : "string",
+          "description" : "Lifecycle note regarding the undo stack and dirty-state handling."
+        }
+      },
+      "required" : [ "closed", "closed_ontology_iri", "active_ontology_iri", "remaining_count", "was_active", "forced", "dirty_discarded", "note" ],
       "additionalProperties" : false
     }
   }, {

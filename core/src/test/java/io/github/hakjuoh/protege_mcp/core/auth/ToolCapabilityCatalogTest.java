@@ -12,7 +12,7 @@ class ToolCapabilityCatalogTest {
 
     @Test
     void completeCatalogUsesOnlyPublicCapabilitiesAndOneSharedImplicationRule() {
-        assertEquals(109, ToolCapabilityCatalog.names().size());
+        assertEquals(110, ToolCapabilityCatalog.names().size());
         for (String name : ToolCapabilityCatalog.names()) {
             Set<String> required = ToolCapabilityCatalog.required(name);
             assertFalse(required.isEmpty(), name);
@@ -66,5 +66,7 @@ class ToolCapabilityCatalogTest {
         assertEquals(jobRead, ToolCapabilityCatalog.required("cancel_job"));
         assertEquals(jobRead, ToolCapabilityCatalog.required("list_jobs"));
         assertEquals(jobExport, ToolCapabilityCatalog.required("export_job_artifact"));
+        assertEquals(Set.of(Capability.ONTOLOGY_ADMIN.value()),
+                ToolCapabilityCatalog.required("close_ontology"));
     }
 }
