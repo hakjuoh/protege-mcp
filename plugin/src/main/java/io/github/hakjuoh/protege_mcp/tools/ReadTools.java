@@ -8,18 +8,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLEntity;
-import org.semanticweb.owlapi.model.OWLImportsDeclaration;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 
 import com.google.common.base.Optional;
 
+import io.github.hakjuoh.protege_mcp.core.owl.OntologySummaryService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSignature;
 
 /** Read-only tools: list/inspect ontologies, classes, entities and their axioms. All return JSON. */
@@ -60,24 +59,10 @@ public final class ReadTools {
 
         tools.tool("get_active_ontology",
                 (ex, req) -> ctx.access().compute(mm -> {
-                    OWLOntology o = mm.getActiveOntology();
-                    OWLOntologyID id = o.getOntologyID();
-                    List<String> imports = new ArrayList<>();
-                    for (OWLImportsDeclaration d : o.getImportsDeclarations()) {
-                        imports.add(d.getIRI().toString());
-                    }
-                    return Tools.json()
-                            .put("ontology_iri", id.getOntologyIRI().isPresent()
-                                    ? id.getOntologyIRI().get().toString() : null)
-                            .put("version_iri", id.getVersionIRI().isPresent()
-                                    ? id.getVersionIRI().get().toString() : null)
-                            .put("anonymous", id.isAnonymous())
-                            .put("axioms", o.getAxiomCount())
-                            .put("logical_axioms", o.getLogicalAxiomCount())
-                            .put("direct_imports", imports)
-                            .put("write_protection", ctx.controller().isReadOnly()
-                                    ? "read-only (plugin setting)" : "writable")
-                            .result();
+                    String writeProtection = ctx.controller().isReadOnly()
+                            ? "read-only (plugin setting)" : "writable";
+                    return Tools.ok(OntologySummaryService.activeOntologySummary(
+                            mm.getActiveOntology(), writeProtection));
                 }));
 
         tools.tool("summarize_ontology",
@@ -220,73 +205,7 @@ public final class ReadTools {
 
     private static io.modelcontextprotocol.spec.McpSchema.CallToolResult summarize(OWLOntology active,
             boolean includeImports, int limit) {
-        Set<OWLOntology> scope = includeImports
-                ? active.getImportsClosure()
-                : Collections.singleton(active);
-        Set<OWLAxiom> axioms = new LinkedHashSet<>();
-        Set<OWLEntity> signature = new LinkedHashSet<>();
-        int ontologyAnnotations = 0;
-        int importDeclarations = 0;
-        for (OWLOntology o : scope) {
-            axioms.addAll(o.getAxioms());
-            // Not o.getSignature(): OWLAPI 4's cached signature can hold loaded-import entities even for
-            // an active-only scope, which would contradict the active-only axiom counts in this response.
-            signature.addAll(OwlDocumentSignature.of(o));
-            ontologyAnnotations += o.getAnnotations().size();
-            importDeclarations += o.getImportsDeclarations().size();
-        }
-
-        Map<String, Integer> entityTypes = new TreeMap<>();
-        for (OWLEntity e : signature) {
-            increment(entityTypes, e.getEntityType().getName());
-        }
-
-        Map<String, Integer> axiomTypes = new TreeMap<>();
-        for (OWLAxiom ax : axioms) {
-            increment(axiomTypes, ax.getAxiomType().getName());
-        }
-
-        // Apply the limit to the axiom-type rows (the largest map), reporting how many were dropped.
-        Map<String, Integer> axiomTypesShown = new LinkedHashMap<>();
-        int max = Math.max(0, limit);
-        int shown = 0;
-        for (Map.Entry<String, Integer> entry : axiomTypes.entrySet()) {
-            if (shown >= max) {
-                break;
-            }
-            axiomTypesShown.put(entry.getKey(), entry.getValue());
-            shown++;
-        }
-
-        Tools.Json json = Tools.json()
-                .put("scope", includeImports ? "imports_closure" : "active")
-                .put("ontologies", scope.size())
-                .put("axioms", axioms.size())
-                .put("logical_axioms", logicalAxiomCount(axioms))
-                .put("ontology_annotations", ontologyAnnotations)
-                .put("import_declarations", importDeclarations)
-                .put("signature_entities", signature.size())
-                .put("entity_types", entityTypes)
-                .put("axiom_types", axiomTypesShown);
-        if (axiomTypes.size() > axiomTypesShown.size()) {
-            json.put("axiom_types_truncated", axiomTypes.size() - axiomTypesShown.size());
-        }
-        return json.result();
-    }
-
-    private static int logicalAxiomCount(Set<OWLAxiom> axioms) {
-        int count = 0;
-        for (OWLAxiom ax : axioms) {
-            if (ax.isLogicalAxiom()) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private static void increment(Map<String, Integer> counts, String key) {
-        Integer old = counts.get(key);
-        counts.put(key, old == null ? 1 : old + 1);
+        return Tools.ok(OntologySummaryService.summarize(active, includeImports, limit));
     }
 
     /** The active ontology's signature, narrowed to one entity kind (used for match-all queries). */

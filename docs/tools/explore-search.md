@@ -69,7 +69,7 @@ None.
 
 ## `summarize_ontology`
 
-Produces a signature-and-axiom overview of the active ontology: counts of entities by type, ontology annotations, import declarations, and axiom-type counts. Set `include_imports=true` to summarize the whole imports closure instead of just the active ontology. Reach for it to size up an ontology's shape before diving into individual entities. Acts over the imports closure when `include_imports` is set.
+Produces a signature-and-axiom overview of the active ontology: counts of entities by type, ontology annotations, import declarations, axiom-type counts, and normalized structural quality metrics (`relational_density`, `documentation_coverage`, and `hierarchy_balance`). Set `include_imports=true` to summarize the whole imports closure instead of just the active ontology. Reach for it to size up an ontology's shape before diving into individual entities. Acts over the imports closure when `include_imports` is set.
 
 *Read-only.*
 
@@ -94,6 +94,9 @@ Produces a signature-and-axiom overview of the active ontology: counts of entiti
 - `entity_types`: object — a map of entity-type name to count (sorted).
 - `axiom_types`: object — a map of axiom-type name to count, capped at `limit` rows.
 - `axiom_types_truncated`: integer — present only when the axiom-type map was capped; how many rows were omitted.
+- `relational_density`: object — taxonomic vs non-taxonomic axiom breakdown: `{sub_class_of_axioms, named_taxonomic_sub_class_of_axioms, restriction_sub_class_of_axioms, non_taxonomic_logical_axioms, object_property_axioms, data_property_axioms, ratio, non_taxonomic_to_taxonomic_ratio}`.
+- `documentation_coverage`: object — label/definition annotation coverage over owned entities: `{owned_entities, definable_entities, preferred_label_count, preferred_label_rate, definition_count, definition_rate}`.
+- `hierarchy_balance`: object — asserted named class tree metrics (cycle-safe, zero-safe): `{class_count, root_class_count, leaf_class_count, max_depth, mean_depth, mean_branching_factor, max_branching_factor, isolated_class_count, isolated_class_ratio}`.
 
 **Example**
 

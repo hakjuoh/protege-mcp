@@ -94,12 +94,11 @@ class ReadToolsTest {
     }
 
     private static int callLogicalAxiomCount(Set<OWLAxiom> axioms) throws Exception {
-        return (int) priv("logicalAxiomCount", Set.class).invoke(null, axioms);
+        return io.github.hakjuoh.protege_mcp.core.owl.OntologySummaryService.logicalAxiomCount(axioms);
     }
 
-    @SuppressWarnings("unchecked")
     private static void callIncrement(Map<String, Integer> counts, String key) throws Exception {
-        priv("increment", Map.class, String.class).invoke(null, counts, key);
+        io.github.hakjuoh.protege_mcp.core.owl.OntologySummaryService.increment(counts, key);
     }
 
     private static String callOntologyLabel(OWLOntology o) throws Exception {
@@ -600,6 +599,34 @@ class ReadToolsTest {
                 "the all-kinds signature is documented as the active ontology's — no import leak");
         assertFalse(callSearch(FakeModelManager.over(root), "*", null).contains(importedOnly),
                 "a match-all search with no type filter lists only the active ontology's entities");
+    }
+
+    @Test
+    void summarizeReportsRelationalDensityDocumentationCoverageAndHierarchyBalance()
+            throws Exception {
+        OWLOntology o = populated();
+        Map<String, Object> body = structured(callSummarize(o, false, 80));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> density = (Map<String, Object>) body.get("relational_density");
+        assertNotNull(density);
+        assertEquals(1, density.get("sub_class_of_axioms"));
+        assertEquals(1, density.get("named_taxonomic_sub_class_of_axioms"));
+        assertEquals(0, density.get("restriction_sub_class_of_axioms"));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> coverage = (Map<String, Object>) body.get("documentation_coverage");
+        assertNotNull(coverage);
+        assertEquals(1, coverage.get("preferred_label_count"));
+        assertEquals(0, coverage.get("definition_count"));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> balance = (Map<String, Object>) body.get("hierarchy_balance");
+        assertNotNull(balance);
+        assertEquals(2, balance.get("class_count"));
+        assertEquals(1, balance.get("root_class_count"));
+        assertEquals(1, balance.get("leaf_class_count"));
+        assertEquals(2, balance.get("max_depth"));
     }
 
     // ------------------------------------------------------------------ helpers
