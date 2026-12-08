@@ -38,6 +38,19 @@ public final class OntologyDocumentLoader {
 
     private OntologyDocumentLoader() {}
 
+    /** Structured result of loading a local ontology document for the Project Explorer UI. */
+    public sealed interface UiLoadAttempt
+            permits UiLoadAttempt.Loaded, UiLoadAttempt.BlockedRemoteImports {
+        record Loaded(LoadedDocument document) implements UiLoadAttempt {}
+
+        record BlockedRemoteImports(
+                Path documentPath,
+                String primaryOntologyIri,
+                List<String> blockedImportIris,
+                ProjectPolicy governingPolicy,
+                String failureMessage) implements UiLoadAttempt {}
+    }
+
     /** Snapshot the workspace's active IRI mappings (must be called on EDT / model thread). */
     public static List<OntologyImportMapping> workspaceImportMappings(OWLModelManager mm) {
         return OntologyDocumentTools.workspaceImportMappings(mm);
@@ -67,6 +80,64 @@ public final class OntologyDocumentLoader {
                 importRule,
                 false,
                 false);
+    }
+
+    /**
+     * Attempt to load a local ontology file for the UI. Returns {@link UiLoadAttempt.BlockedRemoteImports}
+     * instead of throwing when the only failure is policy/redirect-blocked remote HTTP(S) imports.
+     */
+    public static UiLoadAttempt tryFetchLocalForUi(
+            Path file, List<OntologyImportMapping> workspaceMappings, ProjectPolicy policy) {
+        Path normalized = file.toAbsolutePath().normalize();
+        ProjectPolicy effectivePolicy = policy != null
+                ? policy
+                : io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                        null, normalized, null, List.of());
+        DirectAccessPolicy.NetworkRule importRule =
+                new DirectAccessPolicy.Rules(
+                                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), false)
+                        .importNetworkRule()
+                        .withUiLocalDocumentRoot(normalized.getParent());
+        return fetchForUiProbe(
+                normalized,
+                effectivePolicy,
+                workspaceMappings == null ? List.of() : workspaceMappings,
+                importRule);
+    }
+
+    /**
+     * Fetch and parse a local ontology file for the UI without performing remote network requests,
+     * tolerating unresolved/blocked remote HTTP(S) imports while still resolving local workspace
+     * and {@code catalog-v001.xml} mappings and enforcing filesystem/invalid-policy security gates.
+     */
+    public static LoadedDocument fetchLocalForUiToleratingFailedRemoteImports(
+            Path file, List<OntologyImportMapping> workspaceMappings, ProjectPolicy policy) {
+        Path normalized = file.toAbsolutePath().normalize();
+        ProjectPolicy effectivePolicy = policy != null
+                ? policy
+                : io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                        null, normalized, null, List.of());
+        DirectAccessPolicy.Rules rules = new DirectAccessPolicy.Rules(
+                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), false);
+        DirectAccessPolicy.NetworkRule localOnlyRule =
+                effectivePolicy.loaded() && !effectivePolicy.valid()
+                        ? rules.importNetworkRule().withUiLocalDocumentRoot(normalized.getParent())
+                        : new DirectAccessPolicy.NetworkRule(
+                                        false,
+                                        Set.of(),
+                                        false,
+                                        true,
+                                        rules,
+                                        DirectAccessPolicy.DenialSource.POLICY)
+                                .withUiLocalDocumentRoot(normalized.getParent());
+        return fetch(
+                normalized.toString(),
+                UI_FETCH_TIMEOUT_MS,
+                MissingImportsMode.WARN,
+                workspaceMappings == null ? List.of() : workspaceMappings,
+                localOnlyRule,
+                false,
+                true);
     }
 
     /** Return an already-loaded non-anonymous ontology matching {@code id}, or {@code null}. */
@@ -310,6 +381,100 @@ public final class OntologyDocumentLoader {
                     resolvedImportEdges(manager),
                     missingImports,
                     blockedImports);
+        } catch (UnloadableImportException e) {
+            throw strictImportFailure(normalized, e);
+        } catch (OWLOntologyCreationException e) {
+            throw new ToolArgException(
+                    "Could not load ontology document '"
+                            + normalized
+                            + "': "
+                            + OwlParsingErrors.conciseMessage(e));
+        }
+    }
+
+    private static UiLoadAttempt fetchForUiProbe(
+            Path normalizedPath,
+            ProjectPolicy effectivePolicy,
+            List<OntologyImportMapping> workspaceMappings,
+            DirectAccessPolicy.NetworkRule networkRule) {
+        String normalized = normalizedPath.toString();
+        OWLOntologyManager manager = OwlManagers.createConcurrent();
+        List<String> unresolvedImports = new ArrayList<>();
+        List<OntologyNetworkSupport.BlockedImport> blockedImports = new ArrayList<>();
+        manager.addMissingImportListener(
+                event -> unresolvedImports.add(event.getImportedOntologyURI().toString()));
+        OWLOntologyLoaderConfiguration config =
+                new OWLOntologyLoaderConfiguration()
+                        .setMissingImportHandlingStrategy(MissingImportsMode.WARN.strategy())
+                        .setFollowRedirects(networkRule.followRedirects())
+                        .setConnectionTimeout(UI_FETCH_TIMEOUT_MS);
+        try (OntologyNetworkSupport.NetworkImportBlocker blocker =
+                        OntologyNetworkSupport.NetworkImportBlocker.install(
+                                manager, networkRule, UI_FETCH_TIMEOUT_MS);
+                OntologyNetworkSupport.UnsupportedImportFallback fallback =
+                        OntologyNetworkSupport.UnsupportedImportFallback.install(manager)) {
+            OntologyImportResolver.addWorkspaceImportMappers(manager, workspaceMappings, blocker);
+            OntologyImportResolver.addFolderCatalogMapper(manager, normalized, blocker);
+            OWLOntology primary =
+                    manager.loadOntologyFromOntologyDocument(
+                            OntologyImportResolver.documentSource(
+                                    normalized, UI_FETCH_TIMEOUT_MS, networkRule),
+                            config);
+            OntologyNetworkSupport.finishUnsupportedImports(
+                    primary, fallback, unresolvedImports, MissingImportsMode.WARN, normalized);
+            if (!blocker.hasBlocked() && !blocker.hasCatalogRefusal()) {
+                blocker.resolveBlocked(normalized, unresolvedImports, MissingImportsMode.WARN,
+                        false, false, blockedImports);
+                return new UiLoadAttempt.Loaded(new LoadedDocument(
+                        normalized,
+                        manager,
+                        primary,
+                        manager.getOntologyDocumentIRI(primary),
+                        unresolvedImports,
+                        resolvedImportEdges(manager),
+                        MissingImportsMode.WARN,
+                        blockedImports));
+            }
+            if (!blocker.hasCatalogRefusal() && !blocker.hasSecurityGate()) {
+                List<OntologyNetworkSupport.BlockedImport> entries = blocker.blockedEntries();
+                boolean allPromptable = !entries.isEmpty() && entries.stream().allMatch(entry ->
+                        (("network_denied".equals(entry.reason()) && entry.detail() == null)
+                                        || "redirect_blocked".equals(entry.reason()))
+                                && UiOntologyImportResolver.isPromptableRemoteImportIri(entry.iri()));
+                if (allPromptable) {
+                    String primaryOntologyIri = primary.getOntologyID().getOntologyIRI().isPresent()
+                            ? primary.getOntologyID().getOntologyIRI().get().toString()
+                            : null;
+                    List<String> blockedIris = entries.stream()
+                            .map(OntologyNetworkSupport.BlockedImport::iri)
+                            .toList();
+                    String failureMessage;
+                    try {
+                        blocker.resolveBlocked(normalized, unresolvedImports,
+                                MissingImportsMode.WARN, false, false, blockedImports);
+                        failureMessage = "Remote imports blocked.";
+                    } catch (ToolArgException failure) {
+                        failureMessage = failure.getMessage();
+                    }
+                    return new UiLoadAttempt.BlockedRemoteImports(
+                            normalizedPath,
+                            primaryOntologyIri,
+                            blockedIris,
+                            effectivePolicy,
+                            failureMessage);
+                }
+            }
+            blocker.resolveBlocked(normalized, unresolvedImports, MissingImportsMode.WARN,
+                    false, false, blockedImports);
+            return new UiLoadAttempt.Loaded(new LoadedDocument(
+                    normalized,
+                    manager,
+                    primary,
+                    manager.getOntologyDocumentIRI(primary),
+                    unresolvedImports,
+                    resolvedImportEdges(manager),
+                    MissingImportsMode.WARN,
+                    blockedImports));
         } catch (UnloadableImportException e) {
             throw strictImportFailure(normalized, e);
         } catch (OWLOntologyCreationException e) {
@@ -875,6 +1040,10 @@ public final class OntologyDocumentLoader {
         final List<ResolvedImport> resolvedEdges;
         final MissingImportsMode missingImports;
         final List<OntologyNetworkSupport.BlockedImport> blockedImports;
+
+        public int resolvedImportCount() {
+            return resolvedEdges == null ? 0 : resolvedEdges.size();
+        }
 
         LoadedDocument(
                 String normalized,

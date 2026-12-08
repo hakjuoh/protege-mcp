@@ -19,9 +19,11 @@ import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.McpServerRegistry;
 import io.github.hakjuoh.protege_mcp.tools.OntologyDocumentLoader;
 import io.github.hakjuoh.protege_mcp.tools.OntologyImportMapping;
+import io.github.hakjuoh.protege_mcp.tools.PinnedOntologyHttpFetcher;
 import io.github.hakjuoh.protege_mcp.tools.SidecarPaths;
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyRegistrySync;
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyMembershipService;
+import io.github.hakjuoh.protege_mcp.tools.UiOntologyImportResolver;
 import io.github.hakjuoh.protege_mcp.tools.WriteTools;
 import io.github.hakjuoh.protege_mcp.ui.ChatIcons.Glyph;
 import io.github.hakjuoh.protege_mcp.ui.ChatTranscriptPane.Kind;
@@ -34,6 +36,8 @@ import org.protege.editor.owl.ui.OWLIcons;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -85,6 +89,7 @@ import javax.swing.Timer;
 public class ChatView extends AbstractOWLViewComponent {
 
     private static final long serialVersionUID = 1L;
+    private static final Logger log = LoggerFactory.getLogger(ChatView.class);
 
     private static final String INTRO =
             "Ask about the active ontology, or ask for edits. The assistant runs your local CLI and"
@@ -119,8 +124,49 @@ public class ChatView extends AbstractOWLViewComponent {
     private final AtomicLong policySelectionEpoch = new AtomicLong();
     private final java.util.Set<Path> openingOntologyPaths =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final int MAX_IMPORT_RESOLUTION_ROUNDS = 4;
+    private static final int MAX_REDIRECT_HOST_APPROVALS = 5;
+    private static final int REMOTE_IMPORT_TIMEOUT_MS = 15_000;
+
+    record RemoteImportPrompt(
+            Path documentPath,
+            List<String> importIris,
+            List<String> exactHosts,
+            List<String> wildcardHosts,
+            boolean policyLoaded,
+            String redirectFromUri,
+            String redirectToUri) {
+        List<String> hosts() {
+            return exactHosts;
+        }
+
+        boolean hasDistinctWildcardOption() {
+            return wildcardHosts != null && !wildcardHosts.isEmpty()
+                    && !wildcardHosts.equals(exactHosts);
+        }
+    }
+
+    @FunctionalInterface
+    interface RemoteImportDownloader {
+        UiOntologyImportResolver.BatchDownloadResult download(
+                Path documentPath,
+                ProjectPolicy updatedPolicy,
+                List<String> remoteImportIris,
+                int timeoutMs,
+                UiOntologyImportResolver.DownloadProgressListener progressListener,
+                java.util.function.BooleanSupplier cancelled) throws IOException;
+    }
+
     OWLModelManager testModelManager;
     java.util.function.BiPredicate<Path, String> duplicateOntologySwitchPrompter;
+    java.util.function.BiPredicate<Path, List<UiOntologyImportResolver.LocalImportMatch>>
+            localImportCatalogPrompter;
+    java.util.function.Function<RemoteImportPrompt, List<String>> remoteImportAccessPrompter;
+    java.util.function.BiPredicate<Path, List<UiOntologyImportResolver.FailedImport>>
+            openWithoutFailedImportsPrompter;
+    java.util.function.Function<Path, OpenProgressHandle>
+            openProgressFactory;
+    RemoteImportDownloader remoteImportDownloader;
     java.util.function.BiConsumer<Path, String> openOntologyErrorReporter;
     java.util.function.Consumer<Path> policyEditorOpener;
 
@@ -893,58 +939,19 @@ public class ChatView extends AbstractOWLViewComponent {
             if (!openingOntologyPaths.add(path)) {
                 return;
             }
+            log.info("protege-mcp: opening project ontology {}", path);
             List<OntologyImportMapping> workspaceMappings =
                     OntologyDocumentLoader.workspaceImportMappings(mm);
             List<String> installedReasoners = getInstalledReasoners(mm);
+            String selectedReasoner = currentReasonerName(mm);
             PolicyBadgeSnapshot snapshot = policySnapshot;
             ProjectPolicy snapshotPolicy = snapshot != null && isCurrentPolicySnapshot(snapshot)
                     ? snapshot.policy() : null;
-            opener.execute(() -> {
-                boolean handedOffToEdt = false;
-                try {
-                    ProjectPolicy governing = snapshotPolicy != null
-                            ? snapshotPolicy
-                            : ProjectPolicyLoader.load(null, path, null, installedReasoners);
-                    OntologyDocumentLoader.LoadedDocument loaded =
-                            OntologyDocumentLoader.fetchLocalForUi(
-                                    path, workspaceMappings, governing);
-                    SwingUtilities.invokeLater(() -> {
-                        try {
-                            if (disposed || modelManager() != mm) {
-                                return;
-                            }
-                            OWLOntology existing = OntologyDocumentLoader.findAlreadyLoaded(
-                                    mm, loaded.primaryOntologyId());
-                            if (existing != null) {
-                                handleAlreadyLoadedOntology(mm, path, existing);
-                                return;
-                            }
-                            OntologyDocumentLoader.attachForUi(mm, loaded);
-                            requestPolicyRefresh();
-                        } catch (Exception failure) {
-                            reportOpenOntologyError(path, failure.getMessage());
-                        } finally {
-                            openingOntologyPaths.remove(path);
-                        }
-                    });
-                    handedOffToEdt = true;
-                } catch (Throwable failure) {
-                    SwingUtilities.invokeLater(() -> {
-                        try {
-                            if (!disposed) {
-                                reportOpenOntologyError(path, failure.getMessage());
-                            }
-                        } finally {
-                            openingOntologyPaths.remove(path);
-                        }
-                    });
-                    handedOffToEdt = true;
-                } finally {
-                    if (!handedOffToEdt) {
-                        openingOntologyPaths.remove(path);
-                    }
-                }
-            });
+            OpenProgressHandle progress = createOpenProgress(path);
+            progress.update("Loading " + path.getFileName() + "…", -1, -1);
+            attemptOpenOntology(
+                    mm, opener, path, workspaceMappings, installedReasoners,
+                    selectedReasoner, snapshotPolicy, progress, 0);
             return;
         }
         if (file.kind() == ProjectWorkspaceSnapshot.FileKind.POLICY) {
@@ -968,6 +975,570 @@ public class ChatView extends AbstractOWLViewComponent {
                     "Could not open file:\n" + file.path() + "\n\n" + failure.getMessage(),
                     "Open Project File", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private OpenProgressHandle createOpenProgress(Path path) {
+        if (openProgressFactory != null) {
+            OpenProgressHandle custom = openProgressFactory.apply(path);
+            return custom != null ? custom : OntologyOpenProgressDialog.NO_OP;
+        }
+        if (java.awt.GraphicsEnvironment.isHeadless() || !isDisplayable()) {
+            return OntologyOpenProgressDialog.NO_OP;
+        }
+        return new OntologyOpenProgressDialog(this, path);
+    }
+
+    private void finishOpenWithErrorOnEdt(
+            Path path,
+            OpenProgressHandle progress,
+            Throwable failure) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                progress.close();
+                if (failure instanceof java.util.concurrent.CancellationException) {
+                    log.info("protege-mcp: cancelled opening ontology {}", path);
+                } else {
+                    log.error("protege-mcp: failed to open ontology {}: {}",
+                            path, failure.getMessage());
+                    if (!disposed) {
+                        reportOpenOntologyError(path, failure.getMessage());
+                    }
+                }
+            } finally {
+                openingOntologyPaths.remove(path);
+            }
+        });
+    }
+
+    private void attemptOpenOntology(
+            OWLModelManager mm,
+            ExecutorService opener,
+            Path path,
+            List<OntologyImportMapping> workspaceMappings,
+            List<String> installedReasoners,
+            String selectedReasoner,
+            ProjectPolicy currentPolicy,
+            OpenProgressHandle progress,
+            int round) {
+        if (disposed || opener.isShutdown() || modelManager() != mm || progress.isCancelled()) {
+            progress.close();
+            openingOntologyPaths.remove(path);
+            return;
+        }
+        opener.execute(() -> {
+            boolean handedOff = false;
+            try {
+                if (progress.isCancelled()) {
+                    return;
+                }
+                progress.update("Loading " + path.getFileName() + "…", -1, -1);
+                ProjectPolicy governing = currentPolicy != null
+                        ? currentPolicy
+                        : ProjectPolicyLoader.load(null, path, null, installedReasoners);
+                OntologyDocumentLoader.UiLoadAttempt attempt =
+                        OntologyDocumentLoader.tryFetchLocalForUi(
+                                path, workspaceMappings, governing);
+                if (progress.isCancelled()) {
+                    return;
+                }
+                if (attempt instanceof OntologyDocumentLoader.UiLoadAttempt.Loaded loadedResult) {
+                    OntologyDocumentLoader.LoadedDocument loaded = loadedResult.document();
+                    SwingUtilities.invokeLater(() -> {
+                        try {
+                            progress.close();
+                            if (disposed || modelManager() != mm || progress.isCancelled()) {
+                                return;
+                            }
+                            OWLOntology existing = OntologyDocumentLoader.findAlreadyLoaded(
+                                    mm, loaded.primaryOntologyId());
+                            if (existing != null) {
+                                handleAlreadyLoadedOntology(mm, path, existing);
+                                return;
+                            }
+                            OntologyDocumentLoader.attachForUi(mm, loaded);
+                            log.info("protege-mcp: opened ontology {} (resolved imports: {}, unresolved imports: {})",
+                                    path, loaded.resolvedImportCount(), loaded.unresolvedImports().size());
+                            if (!loaded.unresolvedImports().isEmpty()) {
+                                log.warn("protege-mcp: opened {} with unresolved import(s): {}",
+                                        path, String.join(", ", loaded.unresolvedImports()));
+                            }
+                            requestPolicyRefresh();
+                        } catch (Exception failure) {
+                            reportOpenOntologyError(path, failure.getMessage());
+                        } finally {
+                            openingOntologyPaths.remove(path);
+                        }
+                    });
+                    handedOff = true;
+                    return;
+                }
+                OntologyDocumentLoader.UiLoadAttempt.BlockedRemoteImports blocked =
+                        (OntologyDocumentLoader.UiLoadAttempt.BlockedRemoteImports) attempt;
+                log.info("protege-mcp: {} has {} unmapped remote import(s): {}",
+                        path,
+                        blocked.blockedImportIris().size(),
+                        String.join(", ", blocked.blockedImportIris()));
+                if (round >= MAX_IMPORT_RESOLUTION_ROUNDS) {
+                    SwingUtilities.invokeLater(() -> {
+                        try {
+                            progress.close();
+                            if (!disposed) {
+                                reportOpenOntologyError(path, blocked.failureMessage());
+                            }
+                        } finally {
+                            openingOntologyPaths.remove(path);
+                        }
+                    });
+                    handedOff = true;
+                    return;
+                }
+
+                progress.update("Checking local project files for matching imports…", -1, -1);
+                List<UiOntologyImportResolver.LocalImportMatch> localMatches =
+                        UiOntologyImportResolver.findLocalMatches(
+                                path, blocked.governingPolicy(), blocked.blockedImportIris());
+                if (progress.isCancelled()) {
+                    return;
+                }
+                if (!localMatches.isEmpty()) {
+                    SwingUtilities.invokeLater(() -> handleLocalImportMatchesOnEdt(
+                            mm, opener, path, workspaceMappings, installedReasoners,
+                            selectedReasoner, blocked.governingPolicy(), localMatches,
+                            progress, round));
+                    handedOff = true;
+                    return;
+                }
+
+                List<String> exactHosts =
+                        UiOntologyImportResolver.extractNormalizedHosts(blocked.blockedImportIris());
+                List<String> wildcardHosts =
+                        UiOntologyImportResolver.wildcardHostPatterns(exactHosts);
+                RemoteImportPrompt prompt = new RemoteImportPrompt(
+                        path,
+                        blocked.blockedImportIris(),
+                        exactHosts,
+                        wildcardHosts,
+                        blocked.governingPolicy() != null && blocked.governingPolicy().loaded(),
+                        null,
+                        null);
+                SwingUtilities.invokeLater(() -> handleRemoteImportPromptOnEdt(
+                        mm, opener, path, workspaceMappings, installedReasoners,
+                        selectedReasoner, blocked.primaryOntologyIri(), blocked.governingPolicy(),
+                        blocked.blockedImportIris(), prompt, progress, round, 0));
+                handedOff = true;
+            } catch (Throwable failure) {
+                finishOpenWithErrorOnEdt(path, progress, failure);
+                handedOff = true;
+            } finally {
+                if (!handedOff) {
+                    progress.close();
+                    openingOntologyPaths.remove(path);
+                }
+            }
+        });
+    }
+
+    private void handleLocalImportMatchesOnEdt(
+            OWLModelManager mm,
+            ExecutorService opener,
+            Path path,
+            List<OntologyImportMapping> workspaceMappings,
+            List<String> installedReasoners,
+            String selectedReasoner,
+            ProjectPolicy governingPolicy,
+            List<UiOntologyImportResolver.LocalImportMatch> localMatches,
+            OpenProgressHandle progress,
+            int round) {
+        boolean handedOff = false;
+        try {
+            progress.hideForPrompt();
+            if (disposed || modelManager() != mm || opener.isShutdown() || progress.isCancelled()) {
+                return;
+            }
+            boolean approved = localImportCatalogPrompter != null
+                    ? localImportCatalogPrompter.test(path, localMatches)
+                    : BoundedDialogs.showConfirmDialog(
+                            this,
+                            formatLocalImportCatalogPrompt(path, localMatches),
+                            "Add Local Imports to Catalog",
+                            JOptionPane.YES_NO_OPTION,
+                            JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+            if (!approved || progress.isCancelled()) {
+                log.info("protege-mcp: user {} local catalog addition for {}",
+                        progress.isCancelled() ? "cancelled" : "declined", path);
+                return;
+            }
+            log.info("protege-mcp: user approved adding {} local import(s) to catalog for {}",
+                    localMatches.size(), path);
+            progress.update("Adding local import(s) to catalog-v001.xml…", -1, -1);
+            opener.execute(() -> {
+                boolean nextHandedOff = false;
+                try {
+                    UiOntologyImportResolver.mergeLocalMatchesIntoCatalog(path, localMatches);
+                    SwingUtilities.invokeLater(this::requestPolicyRefresh);
+                    attemptOpenOntology(
+                            mm, opener, path, workspaceMappings, installedReasoners,
+                            selectedReasoner, governingPolicy, progress, round + 1);
+                    nextHandedOff = true;
+                } catch (Throwable failure) {
+                    finishOpenWithErrorOnEdt(path, progress, failure);
+                    nextHandedOff = true;
+                } finally {
+                    if (!nextHandedOff) {
+                        progress.close();
+                        openingOntologyPaths.remove(path);
+                    }
+                }
+            });
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                progress.close();
+                openingOntologyPaths.remove(path);
+            }
+        }
+    }
+
+    private void handleRemoteImportPromptOnEdt(
+            OWLModelManager mm,
+            ExecutorService opener,
+            Path path,
+            List<OntologyImportMapping> workspaceMappings,
+            List<String> installedReasoners,
+            String selectedReasoner,
+            String primaryOntologyIri,
+            ProjectPolicy governingPolicy,
+            List<String> remoteImportIris,
+            RemoteImportPrompt prompt,
+            OpenProgressHandle progress,
+            int round,
+            int redirectApprovals) {
+        boolean handedOff = false;
+        try {
+            progress.hideForPrompt();
+            if (disposed || modelManager() != mm || opener.isShutdown() || progress.isCancelled()) {
+                return;
+            }
+            List<String> chosenPatterns = promptRemoteHostSelection(prompt);
+            if (chosenPatterns == null || chosenPatterns.isEmpty() || progress.isCancelled()) {
+                log.info("protege-mcp: user {} {} prompt for {}",
+                        progress.isCancelled() ? "cancelled" : "declined",
+                        prompt.redirectToUri() != null ? "redirect host" : "external import",
+                        path);
+                return;
+            }
+            log.info("protege-mcp: user approved host pattern(s) {} for {}",
+                    chosenPatterns, path);
+            progress.update("Updating .protege-mcp/project.yaml…", -1, -1);
+            opener.execute(() -> runApprovedRemoteDownload(
+                    mm, opener, path, workspaceMappings, installedReasoners,
+                    selectedReasoner, primaryOntologyIri, governingPolicy,
+                    remoteImportIris, chosenPatterns, progress, round, redirectApprovals));
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                progress.close();
+                openingOntologyPaths.remove(path);
+            }
+        }
+    }
+
+    private void runApprovedRemoteDownload(
+            OWLModelManager mm,
+            ExecutorService opener,
+            Path path,
+            List<OntologyImportMapping> workspaceMappings,
+            List<String> installedReasoners,
+            String selectedReasoner,
+            String primaryOntologyIri,
+            ProjectPolicy governingPolicy,
+            List<String> remoteImportIris,
+            List<String> chosenPatterns,
+            OpenProgressHandle progress,
+            int round,
+            int redirectApprovals) {
+        boolean nextHandedOff = false;
+        try {
+            if (progress.isCancelled()) {
+                return;
+            }
+            progress.update("Updating .protege-mcp/project.yaml…", -1, -1);
+            UiOntologyImportResolver.PolicyUpdateResult policyUpdate =
+                    UiOntologyImportResolver.allowHostPatternsInPolicy(
+                            path,
+                            primaryOntologyIri,
+                            governingPolicy,
+                            chosenPatterns,
+                            installedReasoners,
+                            selectedReasoner);
+            SwingUtilities.invokeLater(this::requestPolicyRefresh);
+            if (progress.isCancelled()) {
+                return;
+            }
+            progress.update("Connecting to external import host(s)…", 0, remoteImportIris.size());
+            RemoteImportDownloader downloader = remoteImportDownloader != null
+                    ? remoteImportDownloader
+                    : UiOntologyImportResolver::downloadAndCatalogRemoteImportsBestEffort;
+            final UiOntologyImportResolver.BatchDownloadResult result;
+            try {
+                result = downloader.download(
+                        path,
+                        policyUpdate.policy(),
+                        remoteImportIris,
+                        REMOTE_IMPORT_TIMEOUT_MS,
+                        (completed, total, msg) -> progress.update(msg, completed, total),
+                        progress::isCancelled);
+            } catch (PinnedOntologyHttpFetcher.UnapprovedRedirectHostException redirectEx) {
+                SwingUtilities.invokeLater(this::requestPolicyRefresh);
+                if (progress.isCancelled()) {
+                    return;
+                }
+                log.warn("protege-mcp: import redirect {} -> {} requires host approval for '{}'",
+                        redirectEx.sourceUri(), redirectEx.targetUri(), redirectEx.targetHost());
+                if (redirectApprovals >= MAX_REDIRECT_HOST_APPROVALS) {
+                    throw redirectEx;
+                }
+                List<String> redirectExact = List.of(redirectEx.targetHost());
+                List<String> redirectWildcard =
+                        UiOntologyImportResolver.wildcardHostPatterns(redirectExact);
+                RemoteImportPrompt redirectPrompt = new RemoteImportPrompt(
+                        path,
+                        remoteImportIris,
+                        redirectExact,
+                        redirectWildcard,
+                        true,
+                        redirectEx.sourceUri().toString(),
+                        redirectEx.targetUri().toString());
+                SwingUtilities.invokeLater(() -> handleRemoteImportPromptOnEdt(
+                        mm, opener, path, workspaceMappings, installedReasoners,
+                        selectedReasoner, primaryOntologyIri, policyUpdate.policy(),
+                        remoteImportIris, redirectPrompt, progress, round, redirectApprovals + 1));
+                nextHandedOff = true;
+                return;
+            }
+            if (result.catalogPath() != null) {
+                SwingUtilities.invokeLater(this::requestPolicyRefresh);
+            }
+            if (progress.isCancelled()) {
+                return;
+            }
+            if (result.hasFailures()) {
+                log.warn("protege-mcp: remote import download for {} finished: {} succeeded, {} failed",
+                        path, result.downloads().size(), result.failures().size());
+                SwingUtilities.invokeLater(() -> handleFailedRemoteDownloadsOnEdt(
+                        mm, opener, path, workspaceMappings, policyUpdate.policy(),
+                        result, progress));
+                nextHandedOff = true;
+                return;
+            }
+            attemptOpenOntology(
+                    mm, opener, path, workspaceMappings, installedReasoners,
+                    selectedReasoner, policyUpdate.policy(), progress, round + 1);
+            nextHandedOff = true;
+        } catch (Throwable failure) {
+            finishOpenWithErrorOnEdt(path, progress, failure);
+            nextHandedOff = true;
+        } finally {
+            if (!nextHandedOff) {
+                progress.close();
+                openingOntologyPaths.remove(path);
+            }
+        }
+    }
+
+    private void handleFailedRemoteDownloadsOnEdt(
+            OWLModelManager mm,
+            ExecutorService opener,
+            Path path,
+            List<OntologyImportMapping> workspaceMappings,
+            ProjectPolicy policy,
+            UiOntologyImportResolver.BatchDownloadResult result,
+            OpenProgressHandle progress) {
+        boolean handedOff = false;
+        try {
+            progress.hideForPrompt();
+            if (disposed || modelManager() != mm || opener.isShutdown() || progress.isCancelled()) {
+                return;
+            }
+            boolean openAnyway = openWithoutFailedImportsPrompter != null
+                    ? openWithoutFailedImportsPrompter.test(path, result.failures())
+                    : promptOpenWithoutFailedImports(path, result);
+            if (!openAnyway || progress.isCancelled()) {
+                log.info("protege-mcp: user {} opening {} without failed imports",
+                        progress.isCancelled() ? "cancelled" : "declined", path);
+                return;
+            }
+            log.info("protege-mcp: user chose to open {} without {} failed import(s)",
+                    path, result.failures().size());
+            progress.update(
+                    "Opening " + path.getFileName() + " without failed import(s)…", -1, -1);
+            opener.execute(() -> {
+                boolean nextHandedOff = false;
+                try {
+                    OntologyDocumentLoader.LoadedDocument loaded =
+                            OntologyDocumentLoader.fetchLocalForUiToleratingFailedRemoteImports(
+                                    path, workspaceMappings, policy);
+                    SwingUtilities.invokeLater(() -> {
+                        try {
+                            progress.close();
+                            if (disposed || modelManager() != mm || progress.isCancelled()) {
+                                return;
+                            }
+                            OWLOntology existing = OntologyDocumentLoader.findAlreadyLoaded(
+                                    mm, loaded.primaryOntologyId());
+                            if (existing != null) {
+                                handleAlreadyLoadedOntology(mm, path, existing);
+                                return;
+                            }
+                            OntologyDocumentLoader.attachForUi(mm, loaded);
+                            log.info("protege-mcp: opened ontology {} (resolved imports: {}, unresolved imports: {})",
+                                    path, loaded.resolvedImportCount(), loaded.unresolvedImports().size());
+                            if (!loaded.unresolvedImports().isEmpty()) {
+                                log.warn("protege-mcp: opened {} with unresolved import(s): {}",
+                                        path, String.join(", ", loaded.unresolvedImports()));
+                            }
+                            requestPolicyRefresh();
+                        } catch (Exception failure) {
+                            reportOpenOntologyError(path, failure.getMessage());
+                        } finally {
+                            openingOntologyPaths.remove(path);
+                        }
+                    });
+                    nextHandedOff = true;
+                } catch (Throwable failure) {
+                    finishOpenWithErrorOnEdt(path, progress, failure);
+                    nextHandedOff = true;
+                } finally {
+                    if (!nextHandedOff) {
+                        progress.close();
+                        openingOntologyPaths.remove(path);
+                    }
+                }
+            });
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                progress.close();
+                openingOntologyPaths.remove(path);
+            }
+        }
+    }
+
+    private boolean promptOpenWithoutFailedImports(
+            Path path, UiOntologyImportResolver.BatchDownloadResult result) {
+        Object[] options = new Object[] {"Open Without Failed Import(s)", "Cancel"};
+        return BoundedDialogs.showOptionDialog(
+                this,
+                formatFailedRemoteDownloadsPrompt(path, result),
+                "External Imports Failed",
+                JOptionPane.WARNING_MESSAGE,
+                options,
+                options[0]) == 0;
+    }
+
+    static String formatFailedRemoteDownloadsPrompt(
+            Path documentPath, UiOntologyImportResolver.BatchDownloadResult result) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Ontology:\n").append(documentPath);
+        if (!result.downloads().isEmpty()) {
+            sb.append("\n\nDownloaded and added to catalog-v001.xml (")
+                    .append(result.downloads().size())
+                    .append("):");
+            for (UiOntologyImportResolver.DownloadedImport ok : result.downloads()) {
+                sb.append("\n- ").append(ok.importIri());
+            }
+        }
+        sb.append("\n\nFailed to download or parse (")
+                .append(result.failures().size())
+                .append("):");
+        for (UiOntologyImportResolver.FailedImport failure : result.failures()) {
+            sb.append("\n- ").append(failure.importIri())
+                    .append("\n  Reason: ").append(failure.error());
+        }
+        sb.append("\n\nOpen the ontology without the failed import(s)?");
+        return sb.toString();
+    }
+
+    private List<String> promptRemoteHostSelection(RemoteImportPrompt prompt) {
+        if (remoteImportAccessPrompter != null) {
+            return remoteImportAccessPrompter.apply(prompt);
+        }
+        String message = formatRemoteImportAccessPrompt(prompt);
+        String title = prompt.redirectToUri() != null
+                ? "External Ontology Redirect"
+                : "External Ontology Imports";
+        if (prompt.hasDistinctWildcardOption()) {
+            String exactLabel = prompt.exactHosts().size() == 1
+                    ? "Allow " + prompt.exactHosts().get(0)
+                    : "Allow Exact Host(s)";
+            String wildcardLabel = prompt.wildcardHosts().size() == 1
+                    ? "Allow " + prompt.wildcardHosts().get(0)
+                    : "Allow Wildcard Domain(s)";
+            Object[] options = new Object[] {exactLabel, wildcardLabel, "Cancel"};
+            int choice = BoundedDialogs.showOptionDialog(
+                    this, message, title, JOptionPane.WARNING_MESSAGE, options, exactLabel);
+            if (choice == 0) {
+                return prompt.exactHosts();
+            }
+            if (choice == 1) {
+                return prompt.wildcardHosts();
+            }
+            return null;
+        }
+        String allowLabel = "Allow " + String.join(", ", prompt.exactHosts());
+        Object[] options = new Object[] {allowLabel, "Cancel"};
+        int choice = BoundedDialogs.showOptionDialog(
+                this, message, title, JOptionPane.WARNING_MESSAGE, options, allowLabel);
+        return choice == 0 ? prompt.exactHosts() : null;
+    }
+
+    static String formatLocalImportCatalogPrompt(
+            Path documentPath, List<UiOntologyImportResolver.LocalImportMatch> matches) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Ontology:\n").append(documentPath)
+                .append("\n\nThe following required import(s) were not in catalog-v001.xml, "
+                        + "but matching local file(s) were found:\n");
+        Path baseDir = documentPath.getParent();
+        for (UiOntologyImportResolver.LocalImportMatch match : matches) {
+            String displayPath = baseDir != null && match.localFile().startsWith(baseDir)
+                    ? baseDir.relativize(match.localFile()).toString()
+                    : match.localFile().toString();
+            sb.append("\n- ").append(match.importIri())
+                    .append("\n  -> ").append(displayPath);
+        }
+        sb.append("\n\nAdd these mapping(s) to catalog-v001.xml and open the ontology?");
+        return sb.toString();
+    }
+
+    static String formatRemoteImportAccessPrompt(RemoteImportPrompt prompt) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Ontology:\n").append(prompt.documentPath());
+        if (prompt.redirectToUri() != null) {
+            sb.append("\n\nAn approved remote import redirected to an unapproved host:")
+                    .append("\nFrom: ").append(prompt.redirectFromUri())
+                    .append("\nTo: ").append(prompt.redirectToUri())
+                    .append("\n\nChoose how to extend .protege-mcp/project.yaml (network.allowed_hosts):")
+                    .append("\n- Exact host: ").append(String.join(", ", prompt.exactHosts()));
+            if (prompt.hasDistinctWildcardOption()) {
+                sb.append("\n- Wildcard domain: ").append(String.join(", ", prompt.wildcardHosts()));
+            }
+            return sb.toString();
+        }
+        sb.append("\n\nThis ontology requires external remote import(s) that were not "
+                + "found locally:\n");
+        for (String iri : prompt.importIris()) {
+            sb.append("\n- ").append(iri);
+        }
+        sb.append("\n\nChoose which host(s) to allow in .protege-mcp/project.yaml:")
+                .append("\n- Exact host(s): ").append(String.join(", ", prompt.exactHosts()));
+        if (prompt.hasDistinctWildcardOption()) {
+            sb.append("\n- Wildcard domain(s): ").append(String.join(", ", prompt.wildcardHosts()));
+        }
+        sb.append("\n\nThis will ")
+                .append(prompt.policyLoaded() ? "update" : "create")
+                .append(" .protege-mcp/project.yaml (imports.network: allow, network.allowed_hosts), "
+                        + "download the import(s) into imports/, and add them to catalog-v001.xml.");
+        return sb.toString();
     }
 
     private void handleAlreadyLoadedOntology(OWLModelManager mm, Path requestedPath,
@@ -1445,6 +2016,9 @@ public class ChatView extends AbstractOWLViewComponent {
      * so a slower load for a previously active ontology can never overwrite the current badge.
      */
     private void requestPolicyRefresh() {
+        if (getOWLWorkspace() == null) {
+            return;
+        }
         OWLModelManager mm = getOWLModelManager();
         if (mm == null || policyStatusBadge == null || policyLoader == null
                 || policyLoader.isShutdown()) {
@@ -1757,6 +2331,18 @@ public class ChatView extends AbstractOWLViewComponent {
         } catch (RuntimeException ignored) {
         }
         return reasoners;
+    }
+
+    static String currentReasonerName(OWLModelManager mm) {
+        if (mm == null) {
+            return null;
+        }
+        try {
+            return mm.getOWLReasonerManager() != null
+                    ? mm.getOWLReasonerManager().getCurrentReasonerName() : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     static String formatOntologyLabel(OWLModelManager mm, OWLOntology o) {

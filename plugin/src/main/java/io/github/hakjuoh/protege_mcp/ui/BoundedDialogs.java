@@ -102,4 +102,45 @@ final class BoundedDialogs {
         Object value = pane.getValue();
         return value instanceof Integer selected ? selected : JOptionPane.CLOSED_OPTION;
     }
+
+    static JOptionPane createOptionPane(
+            Component owner,
+            String message,
+            String title,
+            int messageType,
+            Object[] options,
+            Object initialValue) {
+        return new JOptionPane(
+                createMessageScrollPane(owner, message, title),
+                messageType,
+                JOptionPane.DEFAULT_OPTION,
+                null,
+                options,
+                initialValue);
+    }
+
+    static int showOptionDialog(
+            Component owner,
+            String message,
+            String title,
+            int messageType,
+            Object[] options,
+            Object initialValue) {
+        JOptionPane pane = createOptionPane(
+                owner, message, title, messageType, options, initialValue);
+        JDialog dialog = pane.createDialog(owner, title);
+        dialog.setResizable(true);
+        dialog.setVisible(true);
+        dialog.dispose();
+        Object selected = pane.getValue();
+        if (selected == null || options == null) {
+            return JOptionPane.CLOSED_OPTION;
+        }
+        for (int i = 0; i < options.length; i++) {
+            if (options[i] != null && options[i].equals(selected)) {
+                return i;
+            }
+        }
+        return JOptionPane.CLOSED_OPTION;
+    }
 }

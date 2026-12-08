@@ -209,13 +209,16 @@
         },
         "allowed_hosts": {
           "type": "array",
-          "description": "Each entry is an RFC 1123 hostname containing at least one letter (digits, dots, and hyphens allowed; underscores are intentionally rejected), a strict IPv4 address (all-numeric dotted entries are validated as IPv4, so 127.0.0.999 is rejected), or a textual IPv6 address per the RFC 3986 IPv6address grammar, which includes every IPv4-mapped and IPv4-embedded tail form.",
+          "description": "Each entry is an RFC 1123 hostname containing at least one letter (digits, dots, and hyphens allowed; underscores are intentionally rejected), a subdomain wildcard such as *.example.org, the global wildcard *, a strict IPv4 address (all-numeric dotted entries are validated as IPv4, so 127.0.0.999 is rejected), or a textual IPv6 address per the RFC 3986 IPv6address grammar, which includes every IPv4-mapped and IPv4-embedded tail form.",
           "items": {
             "type": "string",
             "minLength": 1,
             "oneOf": [
               {
                 "pattern": "^(?=.{1,253}$)(?=.*[A-Za-z])[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.?$"
+              },
+              {
+                "pattern": "^(?:\\*|(?=.{5,255}$)\\*\\.(?=.*[A-Za-z])[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+\\.?)$"
               },
               {
                 "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"

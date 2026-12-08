@@ -354,6 +354,22 @@ final class OntologyNetworkSupport {
             return rule.denialSource();
         }
 
+        boolean hasBlocked() {
+            return !blocked.isEmpty();
+        }
+
+        boolean hasCatalogRefusal() {
+            return catalogRefusal != null;
+        }
+
+        boolean hasSecurityGate() {
+            return blocked.values().stream().anyMatch(BlockedImport::securityGate);
+        }
+
+        List<BlockedImport> blockedEntries() {
+            return List.copyOf(blocked.values());
+        }
+
         /**
          * Whether the network rule RESTRICTS remote access — i.e. it is not fully open to any host.
          * Only then does the strict folder-catalog gate apply: when the rule already permits

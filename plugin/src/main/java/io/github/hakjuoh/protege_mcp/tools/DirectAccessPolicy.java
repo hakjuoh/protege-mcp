@@ -447,7 +447,7 @@ final class DirectAccessPolicy {
                         && rule.denialSource() == DenialSource.CAPABILITY
                         && isPolicyPermittingNetwork(importFetch)) {
                     if (!rule.allowedHosts().isEmpty()
-                            && (host == null || !rule.allowedHosts().contains(host))) {
+                            && (host == null || !rule.matchesAllowedHost(host))) {
                         throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
                                 + "' is not present in network.allowed_hosts.");
                     }
@@ -466,7 +466,7 @@ final class DirectAccessPolicy {
                 } else {
                     if (requestNetworkDeny && rule.denialSource() == DenialSource.CAPABILITY) {
                         if (!rule.allowedHosts().isEmpty()
-                                && (host == null || !rule.allowedHosts().contains(host))) {
+                                && (host == null || !rule.matchesAllowedHost(host))) {
                             throw new ToolArgException("Network host '"
                                     + (host == null ? "(none)" : host)
                                     + "' is not present in network.allowed_hosts.");
@@ -492,7 +492,7 @@ final class DirectAccessPolicy {
                         // A request deny composed over an allowlisted-allow policy: keep the released
                         // per-host verdict for a host the allowlist would refuse anyway; a host inside
                         // the allowlist is denied only by the caller's own request.
-                        if (host == null || !rule.allowedHosts().contains(host)) {
+                        if (host == null || !rule.matchesAllowedHost(host)) {
                             throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
                                     + "' is not present in network.allowed_hosts.");
                         }
@@ -515,7 +515,7 @@ final class DirectAccessPolicy {
                 }
             }
             if (!rule.allowedHosts().isEmpty()
-                    && (host == null || !rule.allowedHosts().contains(host))) {
+                    && (host == null || !rule.matchesAllowedHost(host))) {
                 throw new ToolArgException("Network host '" + (host == null ? "(none)" : host)
                         + "' is not present in network.allowed_hosts.");
             }
@@ -788,11 +788,15 @@ final class DirectAccessPolicy {
                     filesystemRules, denialSource, addressResolver, importFetch, root);
         }
 
+        boolean matchesAllowedHost(String host) {
+            return hostMatchesAllowlist(allowedHosts, host);
+        }
+
         private boolean permitsHost(String host) {
             if (host == null) {
                 return false;
             }
-            if (!allowedHosts.isEmpty() && !allowedHosts.contains(host)) {
+            if (!allowedHosts.isEmpty() && !matchesAllowedHost(host)) {
                 return false;
             }
             if (allowed) {
@@ -827,7 +831,7 @@ final class DirectAccessPolicy {
             }
             String host = normalizedHost(uri);
             if (!permitsHost(host)) {
-                if (!allowedHosts.isEmpty() && (host == null || !allowedHosts.contains(host))) {
+                if (!allowedHosts.isEmpty() && (host == null || !matchesAllowedHost(host))) {
                     throw new ToolArgException("Network host '" + host + "' is outside network.allowed_hosts.");
                 }
                 throw new ToolArgException("Remote network access to '" + uri + "' is not permitted.");
@@ -1036,6 +1040,33 @@ final class DirectAccessPolicy {
     private static String normalizedHost(URI uri) {
         String host = uri == null ? null : uri.getHost();
         return host == null ? null : stripTrailingDot(host.toLowerCase(Locale.ROOT));
+    }
+
+    static boolean hostMatchesAllowlist(Set<String> allowedHosts, String host) {
+        if (allowedHosts == null || allowedHosts.isEmpty() || host == null || host.isBlank()) {
+            return false;
+        }
+        String normalizedHost = stripTrailingDot(host.toLowerCase(Locale.ROOT));
+        for (String raw : allowedHosts) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String entry = stripTrailingDot(raw.toLowerCase(Locale.ROOT));
+            if ("*".equals(entry)) {
+                return true;
+            }
+            if (entry.startsWith("*.")) {
+                String base = entry.substring(2);
+                if (!base.isBlank()
+                        && base.indexOf('*') < 0
+                        && (normalizedHost.equals(base) || normalizedHost.endsWith("." + base))) {
+                    return true;
+                }
+            } else if (entry.equals(normalizedHost)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String stripTrailingDot(String value) {

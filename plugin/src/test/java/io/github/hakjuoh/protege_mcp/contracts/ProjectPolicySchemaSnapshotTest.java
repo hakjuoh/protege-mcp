@@ -25,7 +25,7 @@ class ProjectPolicySchemaSnapshotTest {
 
     @Test
     void versionThreeSchemaMatchesTheReviewedWorkspaceBaseline() throws Exception {
-        assertEquals("e27271ee8c9f6597fed6eefdffba2dbefd9b26d2749a16e65a12e0b8578a5292",
+        assertEquals("d633900ac729a433d609d7dde7d304d755a1880d7a913f485f7961e00548cc6e",
                 digest("/schema/project-policy-v3.schema.json"));
     }
 

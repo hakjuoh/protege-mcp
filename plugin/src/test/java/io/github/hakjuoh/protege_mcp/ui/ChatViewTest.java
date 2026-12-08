@@ -555,6 +555,387 @@ class ChatViewTest {
                 ChatView.formatOpenOntologyError(path, null));
     }
 
+    @Test
+    void openProjectFileCase1CatalogResolvesWithoutPrompting(@TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path importsDir = java.nio.file.Files.createDirectories(dir.resolve("imports"));
+        java.nio.file.Files.writeString(importsDir.resolve("geo.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<http://www.opengis.net/ont/geosparql> a owl:Ontology .\n");
+        java.nio.file.Files.writeString(dir.resolve("catalog-v001.xml"), """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+                  <uri name="http://www.opengis.net/ont/geosparql#" uri="imports/geo.ttl"/>
+                </catalog>
+                """);
+        java.nio.file.Path root = java.nio.file.Files.writeString(dir.resolve("era.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<http://data.europa.eu/949/> a owl:Ontology ;\n"
+                        + "    owl:imports <http://www.opengis.net/ont/geosparql#> .\n");
+
+        OpenHarness harness = new OpenHarness();
+        try {
+            harness.view.localImportCatalogPrompter = (p, m) -> {
+                throw new AssertionError("local catalog prompt must not fire in Case 1");
+            };
+            harness.view.remoteImportAccessPrompter = p -> {
+                throw new AssertionError("remote access prompt must not fire in Case 1");
+            };
+
+            openOntologyFile(harness.view, root);
+            assertTrue(waitUntil(() -> "http://data.europa.eu/949/".equals(harness.activeIri())),
+                    "ontology must open directly when catalog-v001.xml resolves imports");
+            org.junit.jupiter.api.Assertions.assertNull(harness.errorRef.get());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void openProjectFileCase2LocalMatchDeclineAndApprove(@TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path importsDir = java.nio.file.Files.createDirectories(dir.resolve("imports"));
+        java.nio.file.Files.writeString(importsDir.resolve("geo.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<http://www.opengis.net/ont/geosparql> a owl:Ontology .\n");
+        java.nio.file.Path root = java.nio.file.Files.writeString(dir.resolve("era.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<http://data.europa.eu/949/> a owl:Ontology ;\n"
+                        + "    owl:imports <http://www.opengis.net/ont/geosparql#> .\n");
+
+        OpenHarness harness = new OpenHarness();
+        try {
+            java.util.concurrent.CountDownLatch declinedLatch =
+                    new java.util.concurrent.CountDownLatch(1);
+            harness.view.localImportCatalogPrompter = (p, matches) -> {
+                declinedLatch.countDown();
+                return false;
+            };
+            harness.view.remoteImportAccessPrompter = p -> {
+                throw new AssertionError("remote prompt must not fire when local match exists");
+            };
+
+            openOntologyFile(harness.view, root);
+            assertTrue(declinedLatch.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(waitUntil(() -> harness.openingPaths.isEmpty()),
+                    "openingOntologyPaths must be cleared after decline");
+            assertFalse(java.nio.file.Files.exists(dir.resolve("catalog-v001.xml")),
+                    "declining Case 2 must not write catalog-v001.xml");
+            org.junit.jupiter.api.Assertions.assertNull(harness.errorRef.get());
+
+            java.util.concurrent.CountDownLatch approvedLatch =
+                    new java.util.concurrent.CountDownLatch(1);
+            harness.view.localImportCatalogPrompter = (p, matches) -> {
+                approvedLatch.countDown();
+                return true;
+            };
+            openOntologyFile(harness.view, root);
+            assertTrue(approvedLatch.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(waitUntil(() -> "http://data.europa.eu/949/".equals(harness.activeIri())),
+                    "approving Case 2 must update catalog-v001.xml and open ontology");
+            assertTrue(java.nio.file.Files.isRegularFile(dir.resolve("catalog-v001.xml")));
+            org.junit.jupiter.api.Assertions.assertNull(harness.errorRef.get());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void openProjectFileCase3RemoteDeclineDownloadFailureAndApprove(@TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path root = java.nio.file.Files.writeString(dir.resolve("era.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<http://data.europa.eu/949/> a owl:Ontology ;\n"
+                        + "    owl:imports <http://www.opengis.net/ont/geosparql#> .\n");
+
+        OpenHarness harness = new OpenHarness();
+        try {
+            // 1. Decline -> no files written, no error dialog
+            java.util.concurrent.CountDownLatch declined =
+                    new java.util.concurrent.CountDownLatch(1);
+            harness.view.remoteImportAccessPrompter = prompt -> {
+                assertEquals(List.of("www.opengis.net"), prompt.exactHosts());
+                assertEquals(List.of("*.opengis.net"), prompt.wildcardHosts());
+                assertTrue(prompt.hasDistinctWildcardOption());
+                declined.countDown();
+                return null;
+            };
+            openOntologyFile(harness.view, root);
+            assertTrue(declined.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(waitUntil(() -> harness.openingPaths.isEmpty()));
+            assertFalse(java.nio.file.Files.exists(dir.resolve(".protege-mcp/project.yaml")));
+            assertFalse(java.nio.file.Files.exists(dir.resolve("catalog-v001.xml")));
+            org.junit.jupiter.api.Assertions.assertNull(harness.errorRef.get());
+
+            // 2. Approve exact host, download fails -> project.yaml kept, catalog not created, error shown
+            harness.view.remoteImportAccessPrompter = ChatView.RemoteImportPrompt::exactHosts;
+            harness.view.remoteImportDownloader = (docPath, policy, iris, timeout, listener, cancelled) -> {
+                throw new java.io.IOException("HTTP 503 fetching geosparql");
+            };
+            openOntologyFile(harness.view, root);
+            assertTrue(waitUntil(() -> harness.errorRef.get() != null));
+            assertTrue(harness.errorRef.get().contains("HTTP 503"), harness.errorRef.get());
+            assertTrue(java.nio.file.Files.isRegularFile(dir.resolve(".protege-mcp/project.yaml")),
+                    "project.yaml must remain after download failure");
+            assertFalse(java.nio.file.Files.exists(dir.resolve("catalog-v001.xml")));
+
+            // 3. Approve exact host -> hits UnapprovedRedirectHostException -> prompt wildcard -> succeeds
+            harness.errorRef.set(null);
+            java.util.concurrent.atomic.AtomicInteger promptCount =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            harness.view.remoteImportAccessPrompter = prompt -> {
+                int step = promptCount.incrementAndGet();
+                if (step == 1) {
+                    return prompt.exactHosts();
+                }
+                assertEquals(List.of("defs.opengis.net"), prompt.exactHosts());
+                assertEquals(List.of("*.opengis.net"), prompt.wildcardHosts());
+                return prompt.wildcardHosts();
+            };
+            harness.view.remoteImportDownloader = (docPath, policy, iris, timeout, listener, cancelled) -> {
+                @SuppressWarnings("unchecked")
+                List<String> allowed = (List<String>)
+                        ((java.util.Map<?, ?>) policy.effective().get("network")).get("allowed_hosts");
+                if (!allowed.contains("*.opengis.net")) {
+                    throw new io.github.hakjuoh.protege_mcp.tools.PinnedOntologyHttpFetcher
+                            .UnapprovedRedirectHostException(
+                            java.net.URI.create("http://www.opengis.net/ont/geosparql#"),
+                            java.net.URI.create("https://defs.opengis.net/ont/geosparql.ttl"),
+                            "defs.opengis.net",
+                            "HTTP redirect to unapproved host 'defs.opengis.net' is not permitted");
+                }
+                java.nio.file.Path importsDir = java.nio.file.Files.createDirectories(
+                        docPath.getParent().resolve("imports"));
+                java.nio.file.Path geoFile = java.nio.file.Files.writeString(
+                        importsDir.resolve("geosparql.ttl"),
+                        "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                                + "<http://www.opengis.net/ont/geosparql> a owl:Ontology .\n");
+                java.nio.file.Path cat = io.github.hakjuoh.protege_mcp.tools.UiOntologyImportResolver
+                        .mergeCatalogEntries(docPath,
+                                java.util.Map.of("http://www.opengis.net/ont/geosparql#", geoFile));
+                return new io.github.hakjuoh.protege_mcp.tools.UiOntologyImportResolver
+                        .BatchDownloadResult(cat, List.of(), List.of());
+            };
+            openOntologyFile(harness.view, root);
+            assertTrue(waitUntil(() -> "http://data.europa.eu/949/".equals(harness.activeIri())),
+                    "approving redirect wildcard in Case 3 must download and open ontology");
+            assertEquals(2, promptCount.get());
+            assertTrue(java.nio.file.Files.isRegularFile(dir.resolve("catalog-v001.xml")));
+            org.junit.jupiter.api.Assertions.assertNull(harness.errorRef.get());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void openProjectFileCase3PartialDownloadFailurePromptsOpenWithoutFailedImports(
+            @TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path root = java.nio.file.Files.writeString(dir.resolve("music.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<http://purl.org/ontology/mo/> a owl:Ontology ;\n"
+                        + "    owl:imports <http://www.w3.org/2006/time> ,\n"
+                        + "                <http://purl.org/NET/c4dm/keys.owl> .\n");
+
+        OpenHarness harness = new OpenHarness();
+        try {
+            harness.view.remoteImportAccessPrompter = ChatView.RemoteImportPrompt::exactHosts;
+            harness.view.remoteImportDownloader = (docPath, policy, iris, timeout, listener, cancelled) -> {
+                java.nio.file.Path importsDir = java.nio.file.Files.createDirectories(
+                        docPath.getParent().resolve("imports"));
+                java.nio.file.Path timeFile = java.nio.file.Files.writeString(
+                        importsDir.resolve("time.ttl"),
+                        "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                                + "<http://www.w3.org/2006/time> a owl:Ontology .\n");
+                java.nio.file.Path cat = io.github.hakjuoh.protege_mcp.tools.UiOntologyImportResolver
+                        .mergeCatalogEntries(docPath,
+                                java.util.Map.of("http://www.w3.org/2006/time", timeFile));
+                return new io.github.hakjuoh.protege_mcp.tools.UiOntologyImportResolver
+                        .BatchDownloadResult(
+                        cat,
+                        List.of(new io.github.hakjuoh.protege_mcp.tools.UiOntologyImportResolver
+                                .DownloadedImport("http://www.w3.org/2006/time", timeFile,
+                                "http://www.w3.org/2006/time", null)),
+                        List.of(new io.github.hakjuoh.protege_mcp.tools.UiOntologyImportResolver
+                                .FailedImport("http://purl.org/NET/c4dm/keys.owl", "HTTP 404")));
+            };
+
+            // 1. Decline opening without failed imports -> aborts cleanly without error dialog
+            java.util.concurrent.CountDownLatch declined =
+                    new java.util.concurrent.CountDownLatch(1);
+            harness.view.openWithoutFailedImportsPrompter = (p, failures) -> {
+                assertEquals(1, failures.size());
+                declined.countDown();
+                return false;
+            };
+            openOntologyFile(harness.view, root);
+            assertTrue(declined.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(waitUntil(() -> harness.openingPaths.isEmpty()));
+            assertEquals("https://example.org/bootstrap", harness.activeIri());
+            org.junit.jupiter.api.Assertions.assertNull(harness.errorRef.get());
+
+            // 2. Approve opening without failed imports -> attaches ontology cleanly
+            harness.view.openWithoutFailedImportsPrompter = (p, failures) -> true;
+            openOntologyFile(harness.view, root);
+            assertTrue(waitUntil(() -> "http://purl.org/ontology/mo/".equals(harness.activeIri())),
+                    "approving Open Without Failed Import(s) must attach the ontology");
+            org.junit.jupiter.api.Assertions.assertNull(harness.errorRef.get());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void openProjectFileReportsProgressHidesForPromptAndSupportsCancel(@TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path root = java.nio.file.Files.writeString(dir.resolve("music.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<http://purl.org/ontology/mo/> a owl:Ontology ;\n"
+                        + "    owl:imports <http://www.w3.org/2006/time> .\n");
+
+        OpenHarness harness = new OpenHarness();
+        try {
+            List<String> events = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+            java.util.concurrent.atomic.AtomicBoolean cancelledFlag =
+                    new java.util.concurrent.atomic.AtomicBoolean();
+            java.util.concurrent.CountDownLatch closedLatch =
+                    new java.util.concurrent.CountDownLatch(1);
+            harness.view.openProgressFactory = p -> new OpenProgressHandle() {
+                @Override
+                public void update(String status, int completed, int total) {
+                    events.add("update:" + completed + "/" + total + ":" + status);
+                }
+
+                @Override
+                public void hideForPrompt() {
+                    events.add("hideForPrompt");
+                }
+
+                @Override
+                public boolean isCancelled() {
+                    return cancelledFlag.get();
+                }
+
+                @Override
+                public void close() {
+                    events.add("close");
+                    closedLatch.countDown();
+                }
+            };
+
+            harness.view.remoteImportAccessPrompter = ChatView.RemoteImportPrompt::exactHosts;
+            harness.view.remoteImportDownloader = (docPath, policy, iris, timeout, listener, cancel) -> {
+                if (listener != null) {
+                    listener.onProgress(0, 1, "Downloading import 1 of 1:\n" + iris.get(0));
+                }
+                cancelledFlag.set(true);
+                throw new java.util.concurrent.CancellationException("cancelled by user");
+            };
+
+            openOntologyFile(harness.view, root);
+            assertTrue(closedLatch.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(waitUntil(() -> harness.openingPaths.isEmpty()));
+            assertTrue(events.contains("hideForPrompt"));
+            assertTrue(events.stream().anyMatch(e -> e.startsWith("update:0/1:Downloading import")));
+            assertTrue(events.contains("close"));
+            org.junit.jupiter.api.Assertions.assertNull(harness.errorRef.get(),
+                    "user cancellation must not trigger an error dialog");
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void openProjectFileBlocksLoopbackImportWithoutPrompting(@TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path root = java.nio.file.Files.writeString(dir.resolve("evil.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/evil> a owl:Ontology ;\n"
+                        + "    owl:imports <http://127.0.0.1:9/evil.ttl> .\n");
+
+        OpenHarness harness = new OpenHarness();
+        try {
+            harness.view.localImportCatalogPrompter = (p, m) -> {
+                throw new AssertionError("local prompt must not fire for loopback");
+            };
+            harness.view.remoteImportAccessPrompter = p -> {
+                throw new AssertionError("remote prompt must not fire for loopback");
+            };
+            openOntologyFile(harness.view, root);
+            assertTrue(waitUntil(() -> harness.errorRef.get() != null));
+            assertTrue(harness.errorRef.get().contains("127.0.0.1:9/evil.ttl"),
+                    harness.errorRef.get());
+        } finally {
+            harness.close();
+        }
+    }
+
+    private static void openOntologyFile(ChatView view, java.nio.file.Path file) throws Exception {
+        onEdt(() -> {
+            view.openProjectFile(new ProjectWorkspaceSnapshot.ProjectFile(
+                    file, file.getFileName(),
+                    ProjectWorkspaceSnapshot.FileKind.ONTOLOGY, true, false, null, List.of()));
+            return null;
+        });
+    }
+
+    private static boolean waitUntil(java.util.function.BooleanSupplier condition)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 10_000L;
+        while (!condition.getAsBoolean() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        return condition.getAsBoolean();
+    }
+
+    private static final class OpenHarness {
+        final org.semanticweb.owlapi.model.OWLOntologyManager manager =
+                org.semanticweb.owlapi.apibinding.OWLManager.createConcurrentOWLOntologyManager();
+        final AtomicReference<org.semanticweb.owlapi.model.OWLOntology> active;
+        final ChatView view;
+        final java.util.concurrent.ExecutorService loader =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
+        final java.util.Set<java.nio.file.Path> openingPaths =
+                java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final AtomicReference<String> errorRef = new AtomicReference<>();
+
+        OpenHarness() throws Exception {
+            org.semanticweb.owlapi.model.OWLOntology bootstrap = manager.createOntology(
+                    org.semanticweb.owlapi.model.IRI.create("https://example.org/bootstrap"));
+            this.active = new AtomicReference<>(bootstrap);
+            org.protege.editor.owl.model.OWLModelManager mm =
+                    (org.protege.editor.owl.model.OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                            ChatViewTest.class.getClassLoader(),
+                            new Class<?>[] {org.protege.editor.owl.model.OWLModelManager.class},
+                            (proxy, method, args) -> switch (method.getName()) {
+                                case "getOWLOntologyManager" -> manager;
+                                case "getOntologies" -> manager.getOntologies();
+                                case "getActiveOntology" -> active.get();
+                                case "setActiveOntology" -> {
+                                    active.set((org.semanticweb.owlapi.model.OWLOntology) args[0]);
+                                    yield null;
+                                }
+                                case "fireEvent" -> null;
+                                default -> throw new UnsupportedOperationException(method.getName());
+                            });
+            this.view = bareInstance();
+            setField(view, "policyLoader", loader);
+            setField(view, "policyRefreshGeneration", new java.util.concurrent.atomic.AtomicLong());
+            setField(view, "policySelectionEpoch", new java.util.concurrent.atomic.AtomicLong());
+            setField(view, "openingOntologyPaths", openingPaths);
+            setField(view, "testModelManager", mm);
+            view.openOntologyErrorReporter = (reqPath, msg) -> errorRef.set(msg);
+        }
+
+        String activeIri() {
+            var opt = active.get().getOntologyID().getOntologyIRI();
+            return opt.isPresent() ? opt.get().toString() : null;
+        }
+
+        void close() {
+            loader.shutdownNow();
+        }
+    }
+
     private static void setField(ChatView view, String name, Object value) throws Exception {
         Field field = ChatView.class.getDeclaredField(name);
         field.setAccessible(true);

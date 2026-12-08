@@ -376,6 +376,51 @@ class DirectAccessPolicyTest {
                 () -> loopbackListed.authorizeNetwork(URI.create("http://127.0.0.1/o.ttl"), false));
     }
 
+    @Test
+    void wildcardAllowedHostsMatchSubdomainsAndStarRespectsAddressPolicy(@TempDir Path temp)
+            throws Exception {
+        ProjectPolicy wildcard = v3Policy(temp.resolve("wildcard"), false, "allow", "[\"*.opengis.net\"]");
+        DirectAccessPolicy.Rules rules = new DirectAccessPolicy.Rules(wildcard,
+                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)))
+                .withAddressResolver(host -> new java.net.InetAddress[] {
+                        java.net.InetAddress.getByAddress(host, new byte[] {93, (byte) 184, (byte) 216, 34})
+                });
+        rules.authorizeNetwork(URI.create("https://www.opengis.net/ont/geosparql#"), false);
+        rules.authorizeNetwork(URI.create("https://defs.opengis.net/ont/geosparql"), false);
+        rules.authorizeNetwork(URI.create("https://opengis.net/ont/geosparql"), false);
+        assertThrows(ToolArgException.class,
+                () -> rules.authorizeNetwork(URI.create("https://evilopengis.net/o.ttl"), false));
+        assertThrows(ToolArgException.class,
+                () -> rules.authorizeNetwork(URI.create("https://example.org/o.ttl"), false));
+
+        ProjectPolicy star = v3Policy(temp.resolve("star"), false, "allow", "[\"*\"]");
+        DirectAccessPolicy.Rules starRules = new DirectAccessPolicy.Rules(star,
+                principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)))
+                .withAddressResolver(host -> "127.0.0.1".equals(host)
+                        ? new java.net.InetAddress[] { java.net.InetAddress.getByAddress(host, new byte[] {127, 0, 0, 1}) }
+                        : new java.net.InetAddress[] { java.net.InetAddress.getByAddress(host, new byte[] {93, (byte) 184, (byte) 216, 34}) });
+        starRules.authorizeNetwork(URI.create("https://any.example.org/o.ttl"), false);
+        assertThrows(ToolArgException.class,
+                () -> starRules.authorizeNetwork(URI.create("http://127.0.0.1/o.ttl"), false));
+        assertThrows(ToolArgException.class,
+                () -> starRules.authorizeNetwork(URI.create("http://localhost/o.ttl"), false));
+    }
+
+    private static ProjectPolicy v3Policy(Path project, boolean external, String network,
+            String hosts) throws Exception {
+        Path path = project.resolve(".protege-mcp/project.yaml");
+        ProjectPolicyFixtures.writePolicy(path,
+                ProjectPolicyFixtures.minimalPolicy("access", "https://example.org/access")
+                                .replace("version: 1", "version: 3")
+                        + "filesystem:\n  allow_external_paths: " + external + "\n"
+                        + "network:\n  default: " + network + "\n  allowed_hosts: " + hosts + "\n"
+                        + "imports:\n  network: deny\n"
+                        + "validation:\n  required_stages: [structural]\n");
+        ProjectPolicy policy = ProjectPolicyLoader.load(path, null);
+        assertTrue(policy.valid(), () -> policy.issues().toString());
+        return policy;
+    }
+
     private static ProjectPolicy policy(Path project, boolean external, String network,
             String hosts) throws Exception {
         Path path = project.resolve(".protege-mcp/project.yaml");
