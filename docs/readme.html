@@ -26,7 +26,7 @@ host are Java 17 bytecode, and the OSGi manifest declares
 <ul>
     <li>A <b>MCP Server</b> view (start / stop, the bound URL and bearer token) and a
         <b>Settings &gt; MCP</b> tab.</li>
-    <li><b>109 tools</b> across explore / search, edit, curation, governance, documents, rules, history, reasoning, templates, asynchronous jobs, SPARQL, SHACL, project QC, impact analysis, release preparation, and audit export - every model
+    <li><b>110 tools</b> across explore / search, edit, curation, governance, documents, rules, history, reasoning, templates, asynchronous jobs, SPARQL, SHACL, project QC, impact analysis, release preparation, and audit export - every model
         edit goes through <code>OWLModelManager.applyChanges</code>, so it appears in the GUI and joins
         the shared <b>undo stack</b> (document open/save use Prot&#233;g&#233;'s own load/save APIs).</li>
     <li>One <b>shared MCP endpoint</b> for every Prot&#233;g&#233; window and instance - a small broker
@@ -51,6 +51,32 @@ host are Java 17 bytecode, and the OSGi manifest declares
 </p>
 
 <h3>Version information</h3>
+
+<h4>v0.8.3</h4>
+<ul>
+    <li>Expanded the live public surface to <b>110 tools and 13 prompts</b>: added <code>close_ontology</code>
+        and <code>load_ontology(reload=true, force=...)</code> workspace lifecycle controls with dirty-state
+        protection, selectable MCP tool profiles (<code>full</code>, <code>authoring</code>,
+        <code>qc-only</code>, <code>read-only</code>), and the <code>author_definition_qc</code> and
+        <code>audit_axioms_aba</code> guided workflow prompts.</li>
+    <li>Hardened strict entity resolution (bounded <code>ambiguous_entity</code> candidate reports), serialized
+        concurrent <code>WorkspaceAudit</code> writes/rotations cleanly, and allowed
+        <code>load_ontology(network="deny", missing_imports="warn"|"silent")</code> to report blocked imports
+        with <code>write_catalog</code> stub guidance while keeping strict modes fail-closed.</li>
+    <li>Added <code>validate_ontology</code> <code>check_profile</code>/<code>owl_profile</code>,
+        <code>recommended_next_step</code>, and <code>batch_remediation_hint</code> scaffolds;
+        <code>summarize_ontology</code> relational density, documentation coverage, and hierarchy balance
+        metrics; and reasoner-backed <code>query_lang="dl"</code> competency questions with optional
+        <code>source_doc</code>, <code>stakeholder</code>, and <code>related_entities</code> provenance.</li>
+    <li>Expanded the headless stdio server in <code>protege-mcp-cli</code> from 20 to <b>36 tools</b> with
+        core-backed read, grounding, SPARQL, reasoner, <code>validate_ontology</code>,
+        <code>load_ontology</code>, and isolated <code>preview_change_set</code> parity plus
+        <code>--tool-profile</code> filtering.</li>
+    <li>Streamlined OAuth consent to a single-step browser approval by default (with single-use
+        <code>HttpOnly; SameSite=Strict</code> consent-cookie CSRF binding and mandatory same-origin
+        <code>Origin</code> / Fetch Metadata checks), moving the in-Prot&#233;g&#233; confirmation dialog
+        to an opt-in <b>Settings &#9656; MCP</b> preference.</li>
+</ul>
 
 <h4>v0.8.2</h4>
 <ul>

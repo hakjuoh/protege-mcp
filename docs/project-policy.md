@@ -493,6 +493,11 @@ bringing the live surface to 109 tools + 11 prompts. The headless surface adds
 `inspect_ontology_template` and `compile_ontology_template`, bringing it from 18 tools to 20. Immutable
 0.8.2 snapshots protect both adapters' contracts.
 
+Version 0.8.3 adds `close_ontology` (plus `load_ontology` reload/dirty-state controls, `validate_ontology`
+profile/guidance/batch hints, `summarize_ontology` structural metrics, and `cq:competencyQuestion` DL/provenance
+support), two workflow prompts (`author_definition_qc`, `audit_axioms_aba`), and selectable tool profiles,
+bringing the live surface to 110 tools + 13 prompts and expanding the headless stdio surface to 36 tools.
+
 Maintainers can generate a new historical baseline with:
 
 ```bash

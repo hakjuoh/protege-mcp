@@ -23,7 +23,7 @@ import io.github.hakjuoh.protege_mcp.core.owl.EntityGrounding;
 public final class TemplateCompiler {
 
     public static final int DEFAULT_MAX_OPERATIONS = 10_000;
-    public static final String COMPILER_VERSION = "0.8.2";
+    public static final String COMPILER_VERSION = "0.8.3";
     private static final int MAX_VALUE_CHARS = 65_536;
     private static final int MAX_SPLIT_VALUES = 1_000;
 

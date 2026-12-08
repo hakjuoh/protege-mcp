@@ -132,7 +132,7 @@ caller-selected project files. Advanced clients may request one or more exact ca
 | `server:admin` | Server administration operations. |
 
 Capabilities compose literally: requesting `ontology:read filesystem:project:read` grants both; one does
-not silently imply another. Every one of the 109 tools declares its required capabilities centrally and is
+not silently imply another. Every one of the 110 tools declares its required capabilities centrally and is
 checked before its handler runs, identically through the shared broker and a standalone window. The global
 Protégé read-only/confirm-write settings and project path/network policy remain additional hard ceilings.
 Unknown scopes are rejected before consent and token issuance.
@@ -162,10 +162,7 @@ A heartbeat-stale or unregistered process whose OS PID is still alive, and any e
 by a heartbeat, stays in a revocation-only quarantine and prevents compaction until the PID exits.
 Quarantined endpoints are never eligible for MCP routing, and an internal version-takeover shutdown is
 refused while any remain. Aggregate broker registration is capped at 32 processes with 128 windows each;
-retired endpoints have a separate 4,096-entry fail-closed bound. The
-**browser consent step works from
-this machine only** — a remote peer gets a `403` pointing at the static bearer token — whatever the
-bind address. Endpoints are plain HTTP on loopback
+retired endpoints have a separate 4,096-entry fail-closed bound. The **browser consent step works from this machine only** — a remote peer gets a `403` pointing at the static bearer token — whatever the bind address. By default, approving in the browser completes authorization in one step (protected by a single-use `HttpOnly; SameSite=Strict` consent cookie, mandatory same-origin `Origin` and Fetch Metadata checks, local `Host` validation, and `frame-ancestors 'none'` / `X-Frame-Options: DENY` headers); an optional **Require in-Protégé confirmation dialog for OAuth consent** setting is available under **Settings ▸ MCP** if you also want an in-app confirmation prompt. Endpoints are plain HTTP on loopback
 ([RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) exempts loopback redirects from HTTPS).
 
 ### Static bearer token

@@ -79,6 +79,7 @@ class PublicContractSnapshotTest {
     private static final String V080_BASELINE = "0.8.0";
     private static final String V081_BASELINE = "0.8.1";
     private static final String V082_BASELINE = "0.8.2";
+    private static final String V083_BASELINE = "0.8.3";
     private static final String UPDATE_PROPERTY = "protege.contract.snapshot.update";
     private static final String OVERWRITE_PROPERTY = "protege.contract.snapshot.overwrite";
     private static final Pattern RELEASE = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+");
@@ -99,12 +100,15 @@ class PublicContractSnapshotTest {
             "set_reasoner",
             // search_entities keeps the same arguments while documenting additive synonym,
             // explanation, collision, and review-only result fields.
-            "search_entities");
+            "search_entities",
+            // add_competency_question retains existing SPARQL behavior and optional args while
+            // documenting additive query_lang='dl' and optional provenance arguments.
+            "add_competency_question");
     /** Reviewed additive 0.8 guidance; the immutable 0.7.2 snapshot itself is never rewritten. */
     private static final Set<String> INTENTIONAL_TOOL_DESCRIPTION_CHANGES_SINCE_V072 = Set.of(
-            "add_axiom", "add_subclass_of", "apply_changes", "commit_change_set",
-            "create_properties", "create_terms", "get_project_policy", "preview_change_set",
-            "remove_axiom", "validate_project_policy", "run_project_qc",
+            "add_axiom", "add_competency_question", "add_subclass_of", "apply_changes",
+            "commit_change_set", "create_properties", "create_terms", "get_project_policy",
+            "preview_change_set", "remove_axiom", "validate_project_policy", "run_project_qc",
             // The template now creates the matching interoperability metadata and validates the
             // saved active ontology immediately instead of advertising an intentionally invalid file.
             "write_project_policy_template");
@@ -129,7 +133,9 @@ class PublicContractSnapshotTest {
             "set_reasoner.reasoner",
             // Both starter labels now describe their actual behavior: they use the saved active
             // ontology and only pin a reasoner when the installed selection is unambiguous.
-            "write_project_policy_template.profile");
+            "write_project_policy_template.profile",
+            // query and query_lang retain 'sparql' defaults while documenting query_lang='dl'.
+            "add_competency_question.query", "add_competency_question.query_lang");
     /** Explicit review point for a future release that intentionally rewrites workflow guidance. */
     private static final Set<String> INTENTIONAL_PROMPT_TEXT_CHANGES_SINCE_V050 = Set.of(
             "audit_ontology", "add_subclass_safely", "model_domain", "refactor_entity_safely",
@@ -154,6 +160,8 @@ class PublicContractSnapshotTest {
     private static Map<String, Object> v081Prompts;
     private static Map<String, Object> v082Tools;
     private static Map<String, Object> v082Prompts;
+    private static Map<String, Object> v083Tools;
+    private static Map<String, Object> v083Prompts;
 
     @BeforeAll
     static void captureAndOptionallyWrite() throws IOException {
@@ -180,6 +188,10 @@ class PublicContractSnapshotTest {
         if (Files.exists(toolSnapshot(V082_BASELINE))) {
             v082Tools = read(toolSnapshot(V082_BASELINE));
             v082Prompts = read(promptSnapshot(V082_BASELINE));
+        }
+        if (Files.exists(toolSnapshot(V083_BASELINE))) {
+            v083Tools = read(toolSnapshot(V083_BASELINE));
+            v083Prompts = read(promptSnapshot(V083_BASELINE));
         }
     }
 
@@ -303,21 +315,35 @@ class PublicContractSnapshotTest {
     }
 
     @Test
-    void v082GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
+    void v082GoldensFreezeThePreviousReleaseSurface() throws IOException {
         assertNotNull(v082Tools, "0.8.2 tools golden snapshot must exist");
         assertNotNull(v082Prompts, "0.8.2 prompts golden snapshot must exist");
         assertEquals(109, entries(v082Tools, "tools").size(),
-                "0.8.2 release candidate exposes 109 tools");
+                "0.8.2 published 109 tools");
         assertEquals(11, entries(v082Prompts, "prompts").size(),
                 "0.8.2 retains 11 prompts");
-        assertEquals(node(v082Tools.get("tools")), node(currentTools.get("tools")),
-                "the live tool contract drifted from the 0.8.2 golden");
-        assertEquals(node(v082Prompts.get("prompts")), node(currentPrompts.get("prompts")),
-                "the live prompt contract drifted from the 0.8.2 golden");
         assertEquals(canonical(v082Tools), Files.readString(toolSnapshot(V082_BASELINE)));
         assertEquals(canonical(v082Prompts), Files.readString(promptSnapshot(V082_BASELINE)));
         assertUnique(entries(v082Tools, "tools"));
         assertUnique(entries(v082Prompts, "prompts"));
+    }
+
+    @Test
+    void v083GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
+        assertNotNull(v083Tools, "0.8.3 tools golden snapshot must exist");
+        assertNotNull(v083Prompts, "0.8.3 prompts golden snapshot must exist");
+        assertEquals(110, entries(v083Tools, "tools").size(),
+                "0.8.3 release candidate exposes 110 tools");
+        assertEquals(13, entries(v083Prompts, "prompts").size(),
+                "0.8.3 exposes 13 prompts");
+        assertEquals(node(v083Tools.get("tools")), node(currentTools.get("tools")),
+                "the live tool contract drifted from the 0.8.3 golden");
+        assertEquals(node(v083Prompts.get("prompts")), node(currentPrompts.get("prompts")),
+                "the live prompt contract drifted from the 0.8.3 golden");
+        assertEquals(canonical(v083Tools), Files.readString(toolSnapshot(V083_BASELINE)));
+        assertEquals(canonical(v083Prompts), Files.readString(promptSnapshot(V083_BASELINE)));
+        assertUnique(entries(v083Tools, "tools"));
+        assertUnique(entries(v083Prompts, "prompts"));
     }
 
     @Test
@@ -352,6 +378,9 @@ class PublicContractSnapshotTest {
         String projectQc = string(current.get("run_project_qc"), "description");
         assertTrue(projectQc.contains("v2 provider evidence"), projectQc);
         assertTrue(projectQc.contains("provider_evidence_unavailable"), projectQc);
+        String addCq = string(current.get("add_competency_question"), "description");
+        assertTrue(addCq.contains("Manchester DL"), addCq);
+        assertTrue(addCq.contains("source_doc"), addCq);
     }
 
     @Test

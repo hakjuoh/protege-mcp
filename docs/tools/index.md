@@ -8,11 +8,11 @@ permalink: /tools/
 # Tools
 {: .no_toc }
 
-All **109 tools** the MCP server exposes, grouped by task. Each category page documents every tool with
+All **110 tools** the MCP server exposes, grouped by task. Each category page documents every tool with
 its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version 0.8.2 adds deterministic ROBOT (1.9) and OTTR (1.0) template compilation and change-set preview tools alongside interactive `ask_user_choice` prompts for the Ontology Assistant. The server
+Version 0.8.3 adds workspace lifecycle unloading (`close_ontology` and `load_ontology(reload=true, force=...)` dirty-state protection), selectable MCP tool profiles (`full`, `authoring`, `qc-only`, `read-only`), 36-tool headless CLI stdio parity, `validate_ontology` profile/guidance/batch hints, `summarize_ontology` relational-density / documentation-coverage / hierarchy-balance metrics, `query_lang: "dl"` reasoner-backed competency questions with provenance fields, and two literature-grounded workflow prompts (`author_definition_qc`, `audit_axioms_aba`). The server
 uses the latest Java MCP SDK and MCP 2025-11-25 tool contract: standard boolean annotations classify
 read-only, destructive, idempotent, and open-world behavior, while each tool and input-property
 description carries its exact workflow, argument mapping, and recovery guidance.
@@ -22,6 +22,27 @@ description carries its exact workflow, argument mapping, and recovery guidance.
 
 1. TOC
 {:toc}
+
+---
+
+## New tool in 0.8.3
+
+| Task | New tool | What it adds |
+| --- | --- | --- |
+| Workspace lifecycle | [`close_ontology`](documents.html#close_ontology) | Unload an open ontology from the Protégé workspace cleanly, enforcing fail-closed `dirty_ontology` (overridable with `force=true`) and `last_ontology_open` guards. |
+
+---
+
+## Tool profiles
+
+Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and the headless stdio server (`protege-mcp-cli serve --transport stdio --tool-profile <name>`) can filter advertised and callable tools to a named workflow subset. Unknown profile names fail closed on startup:
+
+| Profile | Scope & mutability | Intended use |
+| --- | --- | --- |
+| `full` *(default)* | Complete registered tool surface (110 live tools; 36 headless stdio tools). | General interactive authoring and administration. |
+| `authoring` | Navigation, grounding, safe editing, templates, reasoning, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/SWRL/policy-authoring/release tools. | Day-to-day ontology curation with smaller schema overhead. |
+| `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/import-lock/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
+| `read-only` | All `qc-only` tools plus stateless `preview_changes`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice`. | Read-only exploration and review sessions. |
 
 ---
 
@@ -161,7 +182,7 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 `remove_ontology_annotation`
 
 ### [Documents](documents.html)
-`load_ontology` · `set_active_ontology` · `merge_ontology_document` · `create_ontology` ·
+`load_ontology` · `close_ontology` · `set_active_ontology` · `merge_ontology_document` · `create_ontology` ·
 `inspect_imports` · `write_import_lock` · `verify_import_lock` · `validate_catalog` ·
 `write_catalog` · `extract_module`
 
@@ -196,4 +217,4 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 - [**Axiom types**](axiom-types.html) — the structured `axiom_type` operand catalog used by
   `add_axiom`, `remove_axiom`, `preview_changes`, `apply_changes`, `explain_entailment`, and
   `get_explanations`.
-- [**Prompts**](../prompts/) — 11 guided workflows that compose the tools into safe, repeatable tasks.
+- [**Prompts**](../prompts/) — 13 guided workflows that compose the tools into safe, repeatable tasks.

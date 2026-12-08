@@ -21,6 +21,27 @@ each section is also published as the body of its
 
 ---
 
+## [0.8.3] - 2026-12-08
+
+### Added
+- Added workspace lifecycle unloading via `close_ontology(ontology_iri?, force?)` and `load_ontology(reload=true, force=...)` with fail-closed `dirty_ontology` and `last_ontology_open` guards, expanding the live server surface to 110 tools.
+- Added selectable MCP tool profiles (`full` [default], `authoring`, `qc-only`, `read-only`) in server settings (`Settings ▸ MCP`, `McpConfig`) and `protege-mcp-cli serve --tool-profile`, filtering both `tools/list` and `tools/call` across live and headless stdio servers.
+- Expanded the headless stdio server (`protege-mcp-cli serve --transport stdio`) from 20 to 36 tools by exposing 16 core-backed parity tools (`load_ontology`, `get_active_ontology`, `summarize_ontology`, `get_ontology_context`, `search_entities`, `get_entity`, `get_entity_context`, `get_axioms_for_entity`, `sparql_schema`, `sparql_validate`, `sparql_query`, `run_reasoner`, `get_unsatisfiable_classes`, `get_explanations`, `validate_ontology`, and isolated `preview_change_set`) with project confinement, `--no-network`, and schema parity.
+- Added two built-in MCP workflow prompts — `author_definition_qc` and `audit_axioms_aba` — expanding the live prompt catalog from 11 to 13 prompts.
+- Added `validate_ontology` `check_profile` / `owl_profile`, `recommended_next_step`, and `batch_remediation_hint` scaffolds to connect structural validation directly to OWL 2 profile conformance, policy/suite QC, and batched remediation.
+- Added `summarize_ontology` `relational_density`, `documentation_coverage`, and cycle-/zero-safe `hierarchy_balance` metrics across both live and headless runtimes.
+- Added `query_lang: "dl"` reasoner-evaluated Manchester OWL class expression execution (failing closed without a compatible non-structural classified reasoner or consistent ontology) plus optional backwards-compatible provenance fields (`source_doc`, `stakeholder`, `related_entities`) on `cq:competencyQuestion` across ROBOT SPARQL directories, sidecar manifests, ontology annotations, and `add_competency_question` / `list_competency_questions` / `run_competency_questions`.
+
+### Changed
+- Added `strict=true` option to `preview_changes` and upgraded `EntityResolver`, `ChangePlanner`, `PreviewTools`, and `WriteTools` to surface `ambiguous_entity` errors with bounded candidate metadata (up to 25 candidates with IRIs, labels, source ontology IRIs, and deprecation flags) on ambiguous display-name matches.
+- Allowed `load_ontology(network="deny", missing_imports="warn"|"silent")` on local documents to record blocked remote/redirected imports in `unresolved_imports` / `unresolved_import_details` (`reason`: `network_denied` or `redirect_blocked`) with `catalog_stub` (`write_catalog`) guidance instead of aborting local loads, while keeping `missing_imports="error"` and `lock_mode="required"` strictly fail-closed.
+
+### Fixed
+- Serialized `WorkspaceAudit` concurrent append/rotation streams with bounded retry/backpressure so parallel reads no longer trip spurious `audit_failed_before_execution` failures.
+
+### Security
+- Streamlined OAuth consent to a single-step browser approval by default (removing the redundant in-Protégé Swing dialog unless opted in via **Settings ▸ MCP ▸ Require in-Protégé confirmation dialog for OAuth consent**, `requireOAuthDialog`), while hardening `POST /oauth/authorize` with a single-use `HttpOnly; SameSite=Strict` consent-cookie CSRF binding and mandatory same-origin `Origin` and Fetch Metadata (`Sec-Fetch-Site`, `Sec-Fetch-Mode`, `Sec-Fetch-Dest`) enforcement.
+
 ## [0.8.2] - 2026-12-07
 
 ### Added

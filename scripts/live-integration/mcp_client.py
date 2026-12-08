@@ -285,9 +285,10 @@ def run(base_url: str, token: str, report_path: pathlib.Path,
         "compile_ontology_template",
         "preview_ontology_template",
         "ask_user_choice",
+        "close_ontology",
     }
-    require(len(advertised_tools) == 109,
-            f"packaged server advertised {len(advertised_tools)} tools instead of 109")
+    require(len(advertised_tools) == 110,
+            f"packaged server advertised {len(advertised_tools)} tools instead of 110")
     require(required_names.issubset(advertised_names),
             f"packaged server omitted 0.8 tools: {sorted(required_names - advertised_names)}")
 

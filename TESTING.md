@@ -1,6 +1,6 @@
 # Testing & method-level coverage
 
-Tested source version: **`0.8.2`**.
+Tested source version: **`0.8.3`**.
 
 This document describes the headless unit-test suite added to make the codebase safe to refactor
 aggressively. Every pure/decision-making seam that can run without a live Protégé/OSGi/GUI runtime is
@@ -24,14 +24,14 @@ mvn -o test -Dtest=OAuthStoreTest      # a single class
   `Preferences` is isolated from the real user preference tree: a full `mvn verify` cannot read or write
   the settings a running Protégé owns. Tests take their node from `TestPreferences.cleared()`.
 
-At the time of writing: **4,760 JUnit tests** (3,954 plugin, 76 standalone-CLI,
-and 730 core tests), with zero failures/errors and three intentionally skipped opt-in performance tests,
+At the time of writing: **4,804 JUnit tests** (3,979 plugin, 80 standalone-CLI,
+and 745 core tests), with zero failures/errors and three intentionally skipped opt-in performance tests,
 across `tools`, `prompts`, `contracts`, `oauth`, `server`, `chat`, `config`, the
 pure helpers of `ui`, the headless CLI, and the extractable `ro_crate` interoperability package. Coverage is
 measured by **JaCoCo** (`mvn verify`). The plugin's `tools`/`server`/`oauth` layers, the core contract
 and headless service/catalog boundary, and the CLI headless registry each have explicit regression floors; the
 EDT/subprocess-bound `ui`/`chat` surfaces are intentionally not gated. The current whole-module reports
-are core 81.08% line / 62.93% branch, plugin 76.72% / 64.77%, and CLI 75.05% / 64.04%.
+are core 80.23% line / 61.86% branch, plugin 77.13% / 65.01%, and CLI 75.57% / 64.81%.
 
 Historical correction: the `v0.5.0` tag's copy of this page still said 2,044, but that tag's verified
 release commit records the actual clean run as **2,488 tests**. The count above comes from the current
@@ -56,14 +56,15 @@ boundary rather than indicating an unnoticed partial load.
 ## Public-contract and policy-schema harnesses
 
 - `PublicContractSnapshotTest` pins the immutable 0.5.0 baseline (66 tool registrations and 11
-  prompt registrations); the current 109-tool runtime surface is checked against it, allowing only
-  reviewed additive drift. Four later baselines freeze whole surfaces: 0.7.2 with all 85 tools and 11
+  prompt registrations); the current 110-tool, 13-prompt runtime surface is checked against it, allowing only
+  reviewed additive drift. Five later baselines freeze whole surfaces: 0.7.2 with all 85 tools and 11
   prompts before the 0.8 additions, 0.8.0 with 104 tools and 11 prompts, 0.8.1 with all 105 tools and 11
-  prompts (adding `write_project_policy`), and 0.8.2 with all 109 tools and 11 prompts (adding
+  prompts (adding `write_project_policy`), 0.8.2 with 109 tools and 11 prompts (adding
   `inspect_ontology_template`, `compile_ontology_template`, `preview_ontology_template`, and
-  `ask_user_choice`), which the live contract must match exactly. `HeadlessContractSnapshotTest`
-  separately freezes the eight-tool 0.7.2 stdio surface, the eighteen-tool 0.8.0–0.8.1 surface, and
-  the twenty-tool 0.8.2 surface (adding `inspect_ontology_template` and `compile_ontology_template`). The tool goldens combine
+  `ask_user_choice`), and 0.8.3 with all 110 tools and 13 prompts (adding `close_ontology`,
+  `author_definition_qc`, and `audit_axioms_aba`), which the live contract must match exactly.
+  `HeadlessContractSnapshotTest` separately freezes the eight-tool 0.7.2 stdio golden and verifies
+  backwards-compatible typed output/error contracts across the expanded 36-tool stdio surface. The tool goldens combine
   all MCP registration metadata and input schemas with
   the manual's documented result fields; prompt goldens also render every template with deterministic
   sentinel arguments. Compatibility checks allow additive optional surface while rejecting

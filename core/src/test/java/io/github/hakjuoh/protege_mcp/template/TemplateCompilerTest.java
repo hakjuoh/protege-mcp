@@ -25,7 +25,7 @@ class TemplateCompilerTest {
 
         assertNotNull(result);
         assertTrue(result.success());
-        assertEquals("0.8.2", result.compilerVersion());
+        assertEquals("0.8.3", result.compilerVersion());
         assertEquals(2, result.rowCount());
         assertEquals(2, result.generatedEntityCount());
         assertTrue(result.generatedEntities().contains("http://example.org/anatomy#Heart"));

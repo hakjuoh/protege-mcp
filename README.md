@@ -17,8 +17,8 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
 | [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (ports, OAuth vs. token) + Claude Code, Codex CLI, VS Code, Claude Desktop recipes. |
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
-| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 109 tools by category. |
-| [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 11 guided workflows available to MCP clients. |
+| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 110 tools by category. |
+| [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 13 guided workflows available to MCP clients. |
 | [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy v1/v2/v3 discovery and validation, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](https://hakjuoh.github.io/protege-mcp/interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
 | [Commercial platforms](https://hakjuoh.github.io/protege-mcp/commercial-platforms.html) | The supported exchange boundary, product-specific caveats, and requirements for future connectors. |
@@ -29,8 +29,13 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 
 ## Highlights
 
-- **109 structured tools + 11 guided prompts** over the live, active ontology — explore, edit, curate,
+- **110 structured tools + 13 guided prompts** over the live, active ontology — explore, edit, curate,
   govern, extract modules, run SWRL rules, SPARQL and SHACL, compile templates, and reason.
+- **0.8.3 release capabilities** — `close_ontology` & `load_ontology(reload=true, force=...)` workspace
+  lifecycle controls, selectable MCP tool profiles (`full`, `authoring`, `qc-only`, `read-only`), 36-tool
+  headless stdio parity (`serve --transport stdio --tool-profile`), `validate_ontology` profile/guidance/batch
+  hints, `summarize_ontology` structural quality metrics, reasoner-backed `query_lang="dl"` CQs with
+  provenance fields, and `author_definition_qc` / `audit_axioms_aba` workflow prompts.
 - **0.8.2 release capabilities** — deterministic ROBOT (1.9 TSV/CSV) and OTTR (1.0 stOTTR/tabular subset)
   template inspection, compilation, and change-set preview; interactive Ontology Assistant approvals,
   target-scoped temporary grants, and `ask_user_choice` prompts; and an in-Protégé Project Policy Editor.
@@ -40,7 +45,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   with request-scoped filesystem capabilities, policy network/import controls block unapproved fetches,
   locked-import checksums are automatic gates, and verified rollback rejects a failing delta before it
   reaches the live ontology.
-- **Least-privilege OAuth** — all 109 tools declare and enforce ontology, release, filesystem, network,
+- **Least-privilege OAuth** — all 110 tools declare and enforce ontology, release, filesystem, network,
   and server capabilities from the propagated principal. Explicit `read` grants cannot mutate, release,
   or open caller-selected files; existing `mcp` grants and the static token retain the documented local-admin
   compatibility profile.
