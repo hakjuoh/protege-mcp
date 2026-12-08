@@ -34,12 +34,13 @@ public final class PreviewTools {
                         return Tools.error("Provide at least one operation in 'operations' "
                                 + "(each: axiom_type + operands, optional op=add|remove).");
                     }
-                    return ctx.access().compute(mm -> preview(mm, operations));
+                    boolean strict = Tools.optBool(a, "strict", false);
+                    return ctx.access().compute(mm -> preview(mm, operations, strict));
                 });
     }
 
     private static io.modelcontextprotocol.spec.McpSchema.CallToolResult preview(OWLModelManager mm,
-            List<Map<String, Object>> operations) {
+            List<Map<String, Object>> operations, boolean strict) {
         OWLOntology active = mm.getActiveOntology();
         Set<OWLOntology> closure = active.getImportsClosure();
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -63,7 +64,7 @@ public final class PreviewTools {
                 continue;
             }
             try {
-                OWLAxiom ax = Axioms.build(mm, item);
+                OWLAxiom ax = Axioms.build(mm, item, strict);
                 row.put("axiom", Tools.axiomJson(mm, ax));
                 boolean present = active.containsAxiom(ax);
                 if ("remove".equals(op)) {
@@ -91,6 +92,9 @@ public final class PreviewTools {
                     }
                 }
             } catch (RuntimeException e) {
+                if (e instanceof ToolArgException tae && "ambiguous_entity".equals(tae.code())) {
+                    throw tae;
+                }
                 String msg = e.getMessage();
                 row.put("error", msg == null ? e.getClass().getSimpleName() : msg);
                 errors++;

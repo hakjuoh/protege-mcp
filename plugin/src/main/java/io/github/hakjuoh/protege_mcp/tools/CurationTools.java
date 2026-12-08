@@ -78,12 +78,13 @@ public final class CurationTools {
                         OWLOntology ont = mm.getActiveOntology();
                         List<OWLOntologyChange> changes = new ArrayList<>();
                         OWLClass cls = (OWLClass) WriteTools.createEntity(mm, "class", a, changes);
-                        List<OWLClassExpression> parents = classExprs(mm, a, "parents", "parent");
-                        List<OWLClassExpression> equivalents = classExprs(mm, a, "equivalent_to", null);
-                        OWLAnnotationProperty defProp = definitionProperty(mm, a);
+                        List<OWLClassExpression> parents = classExprs(mm, a, "parents", "parent", strict);
+                        List<OWLClassExpression> equivalents =
+                                classExprs(mm, a, "equivalent_to", null, strict);
+                        OWLAnnotationProperty defProp = definitionProperty(mm, a, strict);
                         String defText = Tools.optString(a, "definition");
                         String defLang = Tools.optString(a, "definition_lang");
-                        Set<OWLAnnotation> extra = Tools.annotationSet(mm, a, "annotations");
+                        Set<OWLAnnotation> extra = Tools.annotationSet(mm, a, "annotations", strict);
                         changes.addAll(termAxioms(df, ont, cls, parents, equivalents,
                                 defProp, defText, defLang, extra));
                         return applyCuration(mm, ont, changes, strict, cls, Tools.json());
@@ -146,8 +147,9 @@ public final class CurationTools {
                         List<OWLOntologyChange> changes = new ArrayList<>();
                         OWLEntity prop = WriteTools.createEntity(mm, type + "_property", a, changes);
                         changes.addAll("data".equals(type)
-                                ? dataPropertyAxioms(mm, df, ont, (OWLDataProperty) prop, a)
-                                : objectPropertyAxioms(mm, df, ont, (OWLObjectProperty) prop, a));
+                                ? dataPropertyAxioms(mm, df, ont, (OWLDataProperty) prop, a, strict)
+                                : objectPropertyAxioms(mm, df, ont, (OWLObjectProperty) prop, a,
+                                        strict));
                         return applyCuration(mm, ont, changes, strict, prop, Tools.json());
                     });
                 });
@@ -304,21 +306,21 @@ public final class CurationTools {
 
     /** Object-property axioms from the create_property operands (resolution needs the model manager). */
     private static List<OWLOntologyChange> objectPropertyAxioms(OWLModelManager mm, OWLDataFactory df,
-            OWLOntology ont, OWLObjectProperty prop, Map<String, Object> a) {
+            OWLOntology ont, OWLObjectProperty prop, Map<String, Object> a, boolean strict) {
         CurationChanges changes = new CurationChanges();
         String domain = Tools.optString(a, "domain");
         if (domain != null) {
             add(changes, ont, df.getOWLObjectPropertyDomainAxiom(prop,
-                    Tools.resolveClassExpression(mm, domain)));
+                    Tools.resolveClassExpression(mm, domain, strict)));
         }
         String range = Tools.optString(a, "range");
         if (range != null) {
             add(changes, ont, df.getOWLObjectPropertyRangeAxiom(prop,
-                    Tools.resolveClassExpression(mm, range)));
+                    Tools.resolveClassExpression(mm, range, strict)));
         }
         for (String sup : Tools.stringList(a, "super_properties")) {
             add(changes, ont, df.getOWLSubObjectPropertyOfAxiom(prop,
-                    Tools.resolveObjectProperty(mm, sup)));
+                    Tools.resolveObjectProperty(mm, sup, strict)));
         }
         for (String ch : Tools.stringList(a, "characteristics")) {
             add(changes, ont, objectCharacteristicAxiom(df, ch, prop));
@@ -326,31 +328,31 @@ public final class CurationTools {
         String inverse = Tools.optString(a, "inverse_of");
         if (inverse != null) {
             add(changes, ont, df.getOWLInverseObjectPropertiesAxiom(prop,
-                    Tools.resolveObjectProperty(mm, inverse)));
+                    Tools.resolveObjectProperty(mm, inverse, strict)));
         }
-        addAnnotationAxioms(changes, df, ont, prop, definitionProperty(mm, a),
+        addAnnotationAxioms(changes, df, ont, prop, definitionProperty(mm, a, strict),
                 Tools.optString(a, "definition"), Tools.optString(a, "definition_lang"),
-                Tools.annotationSet(mm, a, "annotations"));
+                Tools.annotationSet(mm, a, "annotations", strict));
         return changes;
     }
 
     /** Data-property axioms from the create_property operands (resolution needs the model manager). */
     private static List<OWLOntologyChange> dataPropertyAxioms(OWLModelManager mm, OWLDataFactory df,
-            OWLOntology ont, OWLDataProperty prop, Map<String, Object> a) {
+            OWLOntology ont, OWLDataProperty prop, Map<String, Object> a, boolean strict) {
         CurationChanges changes = new CurationChanges();
         String domain = Tools.optString(a, "domain");
         if (domain != null) {
             add(changes, ont, df.getOWLDataPropertyDomainAxiom(prop,
-                    Tools.resolveClassExpression(mm, domain)));
+                    Tools.resolveClassExpression(mm, domain, strict)));
         }
         String range = Tools.optString(a, "range");
         if (range != null) {
-            OWLDataRange dr = Tools.resolveDataRange(mm, range);
+            OWLDataRange dr = Tools.resolveDataRange(mm, range, strict);
             add(changes, ont, df.getOWLDataPropertyRangeAxiom(prop, dr));
         }
         for (String sup : Tools.stringList(a, "super_properties")) {
             add(changes, ont, df.getOWLSubDataPropertyOfAxiom(prop,
-                    Tools.resolveDataProperty(mm, sup)));
+                    Tools.resolveDataProperty(mm, sup, strict)));
         }
         for (String ch : Tools.stringList(a, "characteristics")) {
             add(changes, ont, dataCharacteristicAxiom(df, ch, prop));
@@ -359,9 +361,9 @@ public final class CurationTools {
             throw new ToolArgException("inverse_of applies to object properties only; a data property "
                     + "has no inverse.");
         }
-        addAnnotationAxioms(changes, df, ont, prop, definitionProperty(mm, a),
+        addAnnotationAxioms(changes, df, ont, prop, definitionProperty(mm, a, strict),
                 Tools.optString(a, "definition"), Tools.optString(a, "definition_lang"),
-                Tools.annotationSet(mm, a, "annotations"));
+                Tools.annotationSet(mm, a, "annotations", strict));
         return changes;
     }
 
@@ -587,19 +589,20 @@ public final class CurationTools {
      */
     static Object createTermsBatch(OWLModelManager mm, List<Map<String, Object>> termSpecs,
             boolean strict, String defaultNamespace, String defaultDefProp) {
-        BuiltBatch batch = buildTermsBatch(mm, termSpecs, defaultNamespace, defaultDefProp);
+        BuiltBatch batch = buildTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp);
         return applyBatchCurationData(mm, mm.getActiveOntology(), new ArrayList<>(batch.changes), strict,
                 batch.createdSet, batch.created);
     }
 
     static ChangePlanner.Plan planTerms(OWLModelManager mm, List<Map<String, Object>> termSpecs,
             boolean strict, String defaultNamespace, String defaultDefProp) {
-        return planBatchCuration(mm, buildTermsBatch(mm, termSpecs, defaultNamespace, defaultDefProp),
+        return planBatchCuration(mm,
+                buildTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp),
                 strict, "terms");
     }
 
     private static BuiltBatch buildTermsBatch(OWLModelManager mm, List<Map<String, Object>> termSpecs,
-            String defaultNamespace, String defaultDefProp) {
+            boolean strict, String defaultNamespace, String defaultDefProp) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         CurationChanges changes = new CurationChanges();
@@ -610,10 +613,10 @@ public final class CurationTools {
                     withDefaults(termSpecs.get(i), defaultNamespace, defaultDefProp);
             try {
                 OWLClass cls = (OWLClass) WriteTools.createEntity(mm, "class", spec, changes);
-                List<OWLClassExpression> parents = classExprs(mm, spec, "parents", "parent");
+                List<OWLClassExpression> parents = classExprs(mm, spec, "parents", "parent", strict);
                 List<OWLClassExpression> equivalents =
-                        classExprs(mm, spec, "equivalent_to", null);
-                OWLAnnotationProperty defProp = definitionProperty(mm, spec);
+                        classExprs(mm, spec, "equivalent_to", null, strict);
+                OWLAnnotationProperty defProp = definitionProperty(mm, spec, strict);
                 if (!createdSet.add(cls)) {
                     // Two specs resolving to the same IRI would otherwise silently merge
                     // into one class (accumulating both labels/definitions) yet be
@@ -625,9 +628,15 @@ public final class CurationTools {
                 changes.addAll(termAxioms(df, ont, cls, parents, equivalents, defProp,
                         Tools.optString(spec, "definition"),
                         Tools.optString(spec, "definition_lang"),
-                        Tools.annotationSet(mm, spec, "annotations")));
+                        Tools.annotationSet(mm, spec, "annotations", strict)));
                 created.add(cls);
             } catch (ToolArgException e) {
+                if ("ambiguous_entity".equals(e.code())) {
+                    throw new ToolArgException(e.code(),
+                            "terms[" + i + "]" + termLabel(spec) + ": " + e.getMessage()
+                                    + " Nothing was applied.",
+                            e.details(), false);
+                }
                 throw new ToolArgException("terms[" + i + "]" + termLabel(spec) + ": "
                         + e.getMessage() + " Nothing was applied.");
             }
@@ -638,19 +647,20 @@ public final class CurationTools {
     /** The create_properties batch body; see {@link #createTermsBatch}. */
     static Object createPropertiesBatch(OWLModelManager mm, List<Map<String, Object>> specs,
             boolean strict, String defNs, String defDef, String defType) {
-        BuiltBatch batch = buildPropertiesBatch(mm, specs, defNs, defDef, defType);
+        BuiltBatch batch = buildPropertiesBatch(mm, specs, strict, defNs, defDef, defType);
         return applyBatchCurationData(mm, mm.getActiveOntology(), new ArrayList<>(batch.changes), strict,
                 batch.createdSet, batch.created);
     }
 
     static ChangePlanner.Plan planProperties(OWLModelManager mm, List<Map<String, Object>> specs,
             boolean strict, String defNs, String defDef, String defType) {
-        return planBatchCuration(mm, buildPropertiesBatch(mm, specs, defNs, defDef, defType), strict,
+        return planBatchCuration(mm,
+                buildPropertiesBatch(mm, specs, strict, defNs, defDef, defType), strict,
                 "properties");
     }
 
     private static BuiltBatch buildPropertiesBatch(OWLModelManager mm, List<Map<String, Object>> specs,
-            String defNs, String defDef, String defType) {
+            boolean strict, String defNs, String defDef, String defType) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         CurationChanges changes = new CurationChanges();
@@ -667,10 +677,16 @@ public final class CurationTools {
                             + "distinct IRI.");
                 }
                 changes.addAll("data".equals(type)
-                        ? dataPropertyAxioms(mm, df, ont, (OWLDataProperty) prop, spec)
-                        : objectPropertyAxioms(mm, df, ont, (OWLObjectProperty) prop, spec));
+                        ? dataPropertyAxioms(mm, df, ont, (OWLDataProperty) prop, spec, strict)
+                        : objectPropertyAxioms(mm, df, ont, (OWLObjectProperty) prop, spec, strict));
                 created.add(prop);
             } catch (ToolArgException e) {
+                if ("ambiguous_entity".equals(e.code())) {
+                    throw new ToolArgException(e.code(),
+                            "properties[" + i + "]" + termLabel(spec) + ": " + e.getMessage()
+                                    + " Nothing was applied.",
+                            e.details(), false);
+                }
                 throw new ToolArgException("properties[" + i + "]" + termLabel(spec) + ": "
                         + e.getMessage() + " Nothing was applied.");
             }
@@ -809,7 +825,7 @@ public final class CurationTools {
 
     /** Resolve the class expressions named by {@code key} (and an optional singular {@code singularKey}). */
     private static List<OWLClassExpression> classExprs(OWLModelManager mm, Map<String, Object> a,
-            String key, String singularKey) {
+            String key, String singularKey, boolean strict) {
         List<String> refs = new ArrayList<>(Tools.stringList(a, key));
         if (singularKey != null) {
             String single = Tools.optString(a, singularKey);
@@ -819,15 +835,18 @@ public final class CurationTools {
         }
         List<OWLClassExpression> out = new ArrayList<>();
         for (String ref : refs) {
-            out.add(Tools.resolveClassExpression(mm, ref));
+            out.add(Tools.resolveClassExpression(mm, ref, strict));
         }
         return out;
     }
 
     /** The definition annotation property: the named 'definition_property', or rdfs:comment by default. */
-    private static OWLAnnotationProperty definitionProperty(OWLModelManager mm, Map<String, Object> a) {
+    private static OWLAnnotationProperty definitionProperty(OWLModelManager mm, Map<String, Object> a,
+            boolean strict) {
         String ref = Tools.optString(a, "definition_property");
-        return ref == null ? mm.getOWLDataFactory().getRDFSComment() : Tools.annotationProperty(mm, ref);
+        return ref == null
+                ? mm.getOWLDataFactory().getRDFSComment()
+                : Tools.annotationProperty(mm, ref, strict);
     }
 
     private static String propertyType(Map<String, Object> a) {

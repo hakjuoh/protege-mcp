@@ -65,7 +65,7 @@ final class ChangePlanner {
                 if (!"add".equals(op) && !"remove".equals(op)) {
                     throw new ToolArgException("Unsupported op '" + op + "'. Use add or remove.");
                 }
-                OWLAxiom axiom = Axioms.build(mm, item);
+                OWLAxiom axiom = Axioms.build(mm, item, strict);
                 // PRE-simulation resolution identity: rebase compares this per-request signature
                 // against a later re-plan, so a no-op absorbed by final-set semantics still proves
                 // the operand resolved to the same axiom.
@@ -91,6 +91,9 @@ final class ChangePlanner {
                     row.put("effect", "remove");
                 }
             } catch (RuntimeException e) {
+                if (e instanceof ToolArgException tae && "ambiguous_entity".equals(tae.code())) {
+                    throw tae;
+                }
                 String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 row.put("error", message);
                 errors.add("operation " + i + ": " + message);

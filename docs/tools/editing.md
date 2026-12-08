@@ -28,6 +28,7 @@ Dry-runs a batch of axiom add/remove operations **without applying anything** �
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `operations` | array | yes | — | Axiom changes to preview; each item is an `add_axiom`/`remove_axiom` operand set (`axiom_type` + operands) plus optional `op` = `add` (default) or `remove`. |
+| `strict` | boolean | no | `false` | If true, refuse unrecognized entity references (which would mint a brand-new entity) and ambiguous display-name matches (`ambiguous_entity` with bounded candidate IRIs/labels/ontologies/deprecation flags). |
 
 **Returns**
 
@@ -137,7 +138,7 @@ pass runs).
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `operations` | object array | yes | — | Same structured operations accepted by `preview_changes`/`apply_changes`, capped at 2,000 per preview. |
-| `strict` | boolean | no | false | Reject operations that would mint an unrecognized entity. |
+| `strict` | boolean | no | false | Reject operations that would mint an unrecognized entity or resolve an ambiguous display label (`ambiguous_entity` with bounded candidate metadata). |
 | `policy_path` | string | no | discovered | Explicit project policy. |
 | `gates` | string array | no | reasoner (when selected), profile, governance, structural | No-policy QC stages. Explicitly listed stages become **required**: a listed stage that cannot run makes the preview uncommittable. |
 | `include_impact` | string | no | asserted | `asserted` or `none`; inferred impact is handled by `semantic_diff`. |

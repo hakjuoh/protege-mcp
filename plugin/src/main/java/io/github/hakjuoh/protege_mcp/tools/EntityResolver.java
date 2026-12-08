@@ -2,9 +2,12 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -110,8 +113,45 @@ public final class EntityResolver {
 
     /** Resolve a single entity by IRI (preferred) or by Protégé display rendering. Null if none. */
     public static OWLEntity findEntity(OWLModelManager mm, String ref) {
+        return findEntity(mm, ref, false);
+    }
+
+    public static OWLEntity findEntity(OWLModelManager mm, String ref, boolean strict) {
+        if (strict && iriFor(mm, ref) == null) {
+            requireUnambiguous(mm, ref, null, null);
+        }
         Set<OWLEntity> es = findEntities(mm, ref);
         return es.isEmpty() ? null : es.iterator().next();
+    }
+
+    /** Check display-name / short-form ambiguity when {@code strict=true} and throw structured error. */
+    static void requireUnambiguous(OWLModelManager mm, String ref,
+            Class<? extends OWLEntity> expectedType, String typeLabel) {
+        if (mm == null || ref == null || iriFor(mm, ref) != null) {
+            return;
+        }
+        OWLOntology active = mm.getActiveOntology();
+        if (active == null) {
+            return;
+        }
+        Collection<OWLEntity> finderMatches = new LinkedHashSet<>();
+        OWLEntityFinder finder = mm.getOWLEntityFinder();
+        if (finder != null) {
+            try {
+                Set<OWLEntity> direct = finder.getOWLEntities(ref);
+                if (direct != null) {
+                    finderMatches.addAll(direct);
+                }
+            } catch (RuntimeException unsupportedInFakeOrOfflineFinder) {
+                // FakeModelManager or restricted finders may not implement getOWLEntities(String).
+            }
+        }
+        io.github.hakjuoh.protege_mcp.core.owl.EntityResolutionSupport.checkAmbiguity(
+                active.getImportsClosure(), active, ref, expectedType, typeLabel, finderMatches)
+                .ifPresent(report -> {
+                    throw new ToolArgException("ambiguous_entity", report.message(),
+                            report.details(), false);
+                });
     }
 
     /** All entities matching {@code ref} (IRI may be "punned" across several entity types). */
@@ -130,7 +170,15 @@ public final class EntityResolver {
 
     private static <T extends OWLEntity> T resolve(OWLModelManager mm, String ref, Class<T> cls,
             Function<IRI, T> mint, String typeLabel) {
-        OWLEntity e = findEntity(mm, ref);
+        return resolve(mm, ref, cls, mint, typeLabel, false);
+    }
+
+    private static <T extends OWLEntity> T resolve(OWLModelManager mm, String ref, Class<T> cls,
+            Function<IRI, T> mint, String typeLabel, boolean strict) {
+        if (strict && iriFor(mm, ref) == null) {
+            requireUnambiguous(mm, ref, cls, typeLabel);
+        }
+        OWLEntity e = findEntity(mm, ref, false);
         if (cls.isInstance(e)) {
             return cls.cast(e);
         }
@@ -147,8 +195,12 @@ public final class EntityResolver {
     }
 
     public static OWLClass resolveClass(OWLModelManager mm, String ref) {
+        return resolveClass(mm, ref, false);
+    }
+
+    public static OWLClass resolveClass(OWLModelManager mm, String ref, boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        return resolve(mm, ref, OWLClass.class, df::getOWLClass, "class");
+        return resolve(mm, ref, OWLClass.class, df::getOWLClass, "class", strict);
     }
 
     /**
@@ -160,18 +212,33 @@ public final class EntityResolver {
      * Must run on the EDT (the checker touches Protégé renderers/entity finders).
      */
     public static OWLClassExpression resolveClassExpression(OWLModelManager mm, String ref) {
-        OWLEntity e = findEntity(mm, ref);
+        return resolveClassExpression(mm, ref, false);
+    }
+
+    public static OWLClassExpression resolveClassExpression(OWLModelManager mm, String ref,
+            boolean strict) {
+        OWLEntity e = findEntity(mm, ref, strict);
         if (e instanceof OWLClass) {
             return (OWLClass) e;
+        }
+        if (strict) {
+            OWLClassExpression strictParsed = tryManchesterClassExpression(mm, ref, true);
+            if (strictParsed != null) {
+                return strictParsed;
+            }
         }
         try {
             return mm.getOWLExpressionCheckerFactory().getOWLClassExpressionChecker().createObject(ref);
         } catch (OWLExpressionParserException | RuntimeException parseError) {
+            ToolArgException ambig = findAmbiguityException(parseError);
+            if (ambig != null) {
+                throw ambig;
+            }
             // Fallback: the OWL API Manchester parser natively accepts full <IRI> tokens that Protégé's
             // class-expression checker rejects, while still resolving short names via a Protégé entity
             // checker — so a compound expression can reference terms by full IRI, e.g.
             // "<http://…/Identifier> and (<http://…/designates> some <http://…/Agent>)".
-            OWLClassExpression viaApi = tryManchesterClassExpression(mm, ref);
+            OWLClassExpression viaApi = tryManchesterClassExpression(mm, ref, strict);
             if (viaApi != null) {
                 return viaApi;
             }
@@ -192,32 +259,53 @@ public final class EntityResolver {
     /** Parse {@code ref} with the OWL API Manchester parser (full-IRI-, CURIE- and fragment-aware); null
      * if it cannot. */
     static OWLClassExpression tryManchesterClassExpression(OWLModelManager mm, String ref) {
+        return tryManchesterClassExpression(mm, ref, false);
+    }
+
+    static OWLClassExpression tryManchesterClassExpression(OWLModelManager mm, String ref,
+            boolean strict) {
+        AtomicReference<ToolArgException> ambiguity = new AtomicReference<>();
         try {
             ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
-            parser.setOWLEntityChecker(prefixAwareChecker(mm));
+            parser.setOWLEntityChecker(prefixAwareChecker(mm, strict, ambiguity));
             parser.setDefaultOntology(mm.getActiveOntology());
             parser.setStringToParse(expandCuriesForManchester(mm, ref));
-            return parser.parseClassExpression();
-        } catch (RuntimeException ignored) {
+            OWLClassExpression parsed = parser.parseClassExpression();
+            if (ambiguity.get() != null) {
+                throw ambiguity.get();
+            }
+            return parsed;
+        } catch (RuntimeException e) {
+            if (ambiguity.get() != null) {
+                throw ambiguity.get();
+            }
+            ToolArgException ambig = findAmbiguityException(e);
+            if (ambig != null) {
+                throw ambig;
+            }
             return null;
         }
     }
 
-    /**
-     * A Manchester entity checker that resolves a token first as a registered-prefix CURIE or full IRI
-     * (via {@link #iriFor}, looked up in the signature), then as an unambiguous bare IRI local name
-     * (fragment), and finally delegates to Protégé's rendering/label checker. This lets COMPOUND
-     * Manchester expressions accept {@code ex:X} CURIEs and bare fragments — matching what
-     * single-entity operands (sub, chain items, create_* parents) already accept — while quoted-label,
-     * single-word-label and {@code <IRI>} forms keep working through the delegate. Returns null for
-     * unknowns (never mints inside a compound), preserving the "typo → parse error" behaviour.
-     */
     static OWLEntityChecker prefixAwareChecker(OWLModelManager mm) {
+        return prefixAwareChecker(mm, false, new AtomicReference<>());
+    }
+
+    static OWLEntityChecker prefixAwareChecker(OWLModelManager mm, boolean strict,
+            AtomicReference<ToolArgException> ambiguity) {
         OWLEntityChecker delegate = new ProtegeOWLEntityChecker(mm.getOWLEntityFinder());
         return new OWLEntityChecker() {
-            private <T extends OWLEntity> T lookup(String name, Class<T> cls) {
+            private <T extends OWLEntity> T lookup(String name, Class<T> cls, String typeLabel) {
                 if (name == null) {
                     return null;
+                }
+                if (strict && iriFor(mm, name) == null) {
+                    try {
+                        requireUnambiguous(mm, name, cls, typeLabel);
+                    } catch (ToolArgException ambig) {
+                        ambiguity.compareAndSet(null, ambig);
+                        throw ambig;
+                    }
                 }
                 try {
                     IRI iri = iriFor(mm, name);   // CURIE→IRI, or an absolute IRI; null for a bare name/label
@@ -254,38 +342,50 @@ public final class EntityResolver {
 
             @Override
             public OWLClass getOWLClass(String name) {
-                return viaDelegate(lookup(name, OWLClass.class), () -> delegate.getOWLClass(name));
+                return viaDelegate(lookup(name, OWLClass.class, "class"),
+                        () -> delegate.getOWLClass(name));
             }
 
             @Override
             public OWLObjectProperty getOWLObjectProperty(String name) {
-                return viaDelegate(lookup(name, OWLObjectProperty.class),
+                return viaDelegate(lookup(name, OWLObjectProperty.class, "object property"),
                         () -> delegate.getOWLObjectProperty(name));
             }
 
             @Override
             public OWLDataProperty getOWLDataProperty(String name) {
-                return viaDelegate(lookup(name, OWLDataProperty.class),
+                return viaDelegate(lookup(name, OWLDataProperty.class, "data property"),
                         () -> delegate.getOWLDataProperty(name));
             }
 
             @Override
             public OWLNamedIndividual getOWLIndividual(String name) {
-                return viaDelegate(lookup(name, OWLNamedIndividual.class),
+                return viaDelegate(lookup(name, OWLNamedIndividual.class, "individual"),
                         () -> delegate.getOWLIndividual(name));
             }
 
             @Override
             public OWLDatatype getOWLDatatype(String name) {
-                return viaDelegate(lookup(name, OWLDatatype.class), () -> delegate.getOWLDatatype(name));
+                return viaDelegate(lookup(name, OWLDatatype.class, "datatype"),
+                        () -> delegate.getOWLDatatype(name));
             }
 
             @Override
             public OWLAnnotationProperty getOWLAnnotationProperty(String name) {
-                return viaDelegate(lookup(name, OWLAnnotationProperty.class),
+                return viaDelegate(lookup(name, OWLAnnotationProperty.class, "annotation property"),
                         () -> delegate.getOWLAnnotationProperty(name));
             }
         };
+    }
+
+    private static ToolArgException findAmbiguityException(Throwable t) {
+        while (t != null) {
+            if (t instanceof ToolArgException tae && "ambiguous_entity".equals(tae.code())) {
+                return tae;
+            }
+            t = t.getCause();
+        }
+        return null;
     }
 
     /** Return {@code resolved} if non-null, else the delegate's answer — treating a delegate that throws
@@ -344,29 +444,56 @@ public final class EntityResolver {
     }
 
     public static OWLNamedIndividual resolveIndividual(OWLModelManager mm, String ref) {
+        return resolveIndividual(mm, ref, false);
+    }
+
+    public static OWLNamedIndividual resolveIndividual(OWLModelManager mm, String ref,
+            boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        return resolve(mm, ref, OWLNamedIndividual.class, df::getOWLNamedIndividual, "individual");
+        return resolve(mm, ref, OWLNamedIndividual.class, df::getOWLNamedIndividual, "individual",
+                strict);
     }
 
     public static OWLObjectProperty resolveObjectProperty(OWLModelManager mm, String ref) {
+        return resolveObjectProperty(mm, ref, false);
+    }
+
+    public static OWLObjectProperty resolveObjectProperty(OWLModelManager mm, String ref,
+            boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        return resolve(mm, ref, OWLObjectProperty.class, df::getOWLObjectProperty, "object property");
+        return resolve(mm, ref, OWLObjectProperty.class, df::getOWLObjectProperty,
+                "object property", strict);
     }
 
     public static OWLDataProperty resolveDataProperty(OWLModelManager mm, String ref) {
+        return resolveDataProperty(mm, ref, false);
+    }
+
+    public static OWLDataProperty resolveDataProperty(OWLModelManager mm, String ref,
+            boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        return resolve(mm, ref, OWLDataProperty.class, df::getOWLDataProperty, "data property");
+        return resolve(mm, ref, OWLDataProperty.class, df::getOWLDataProperty, "data property",
+                strict);
     }
 
     public static OWLAnnotationProperty resolveAnnotationProperty(OWLModelManager mm, String ref) {
+        return resolveAnnotationProperty(mm, ref, false);
+    }
+
+    public static OWLAnnotationProperty resolveAnnotationProperty(OWLModelManager mm, String ref,
+            boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
         return resolve(mm, ref, OWLAnnotationProperty.class, df::getOWLAnnotationProperty,
-                "annotation property");
+                "annotation property", strict);
     }
 
     public static OWLDatatype resolveDatatype(OWLModelManager mm, String ref) {
+        return resolveDatatype(mm, ref, false);
+    }
+
+    public static OWLDatatype resolveDatatype(OWLModelManager mm, String ref, boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        return resolve(mm, ref, OWLDatatype.class, df::getOWLDatatype, "datatype");
+        return resolve(mm, ref, OWLDatatype.class, df::getOWLDatatype, "datatype", strict);
     }
 
     /**
@@ -378,17 +505,33 @@ public final class EntityResolver {
      * renderers/entity finders).
      */
     public static OWLDataRange resolveDataRange(OWLModelManager mm, String ref) {
-        OWLEntity e = findEntity(mm, ref);
+        return resolveDataRange(mm, ref, false);
+    }
+
+    public static OWLDataRange resolveDataRange(OWLModelManager mm, String ref, boolean strict) {
+        OWLEntity e = findEntity(mm, ref, strict);
         if (e instanceof OWLDatatype) {
             return (OWLDatatype) e;
         }
+        AtomicReference<ToolArgException> ambiguity = new AtomicReference<>();
         try {
             ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
-            parser.setOWLEntityChecker(prefixAwareChecker(mm));
+            parser.setOWLEntityChecker(prefixAwareChecker(mm, strict, ambiguity));
             parser.setDefaultOntology(mm.getActiveOntology());
             parser.setStringToParse(expandCuriesForManchester(mm, ref));
-            return parser.parseDataRange();
+            OWLDataRange parsed = parser.parseDataRange();
+            if (ambiguity.get() != null) {
+                throw ambiguity.get();
+            }
+            return parsed;
         } catch (RuntimeException parseError) {
+            if (ambiguity.get() != null) {
+                throw ambiguity.get();
+            }
+            ToolArgException ambig = findAmbiguityException(parseError);
+            if (ambig != null) {
+                throw ambig;
+            }
             if (e != null) {
                 throw new ToolArgException("'" + ref + "' is a " + e.getEntityType().getName()
                         + ", not a data range.");
@@ -405,7 +548,11 @@ public final class EntityResolver {
 
     /** Resolve {@code ref} to a bare IRI: an existing entity's IRI, or an absolute IRI string. */
     public static IRI iriRef(OWLModelManager mm, String ref) {
-        OWLEntity e = findEntity(mm, ref);
+        return iriRef(mm, ref, false);
+    }
+
+    public static IRI iriRef(OWLModelManager mm, String ref, boolean strict) {
+        OWLEntity e = findEntity(mm, ref, strict);
         if (e != null) {
             return e.getIRI();
         }

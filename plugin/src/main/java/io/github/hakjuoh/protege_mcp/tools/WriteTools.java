@@ -102,8 +102,8 @@ public final class WriteTools {
                                 OWLOntology ont = mm.getActiveOntology();
                                 OWLAxiom ax =
                                         df.getOWLSubClassOfAxiom(
-                                                Tools.resolveClassExpression(mm, child),
-                                                Tools.resolveClassExpression(mm, parent));
+                                                Tools.resolveClassExpression(mm, child, strict),
+                                                Tools.resolveClassExpression(mm, parent, strict));
                                 return applyAxiom(mm, ont, ax, strict);
                             });
                 });
@@ -120,16 +120,16 @@ public final class WriteTools {
                             mm -> {
                                 OWLDataFactory df = mm.getOWLDataFactory();
                                 OWLOntology ont = mm.getActiveOntology();
-                                IRI subject = Tools.annotationSubject(mm, entityRef);
+                                IRI subject = Tools.annotationSubject(mm, entityRef, strict);
                                 OWLAnnotationProperty prop =
                                         Tools.annotationProperty(
-                                                mm, Tools.optString(a, "property"));
+                                                mm, Tools.optString(a, "property"), strict);
                                 OWLAxiom ax =
                                         df.getOWLAnnotationAssertionAxiom(
                                                 prop,
                                                 subject,
-                                                Tools.annotationValue(mm, a),
-                                                Tools.annotationSet(mm, a, "annotations"));
+                                                Tools.annotationValue(mm, a, strict),
+                                                Tools.annotationSet(mm, a, "annotations", strict));
                                 return applyAxiom(mm, ont, ax, strict);
                             });
                 });
@@ -144,7 +144,7 @@ public final class WriteTools {
                             "add_axiom " + Tools.optString(a, "axiom_type"),
                             mm -> {
                                 OWLOntology ont = mm.getActiveOntology();
-                                OWLAxiom ax = Axioms.build(mm, a);
+                                OWLAxiom ax = Axioms.build(mm, a, strict);
                                 return applyAxiom(mm, ont, ax, strict);
                             });
                 });

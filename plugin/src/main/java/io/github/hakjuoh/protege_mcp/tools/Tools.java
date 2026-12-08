@@ -140,6 +140,10 @@ public final class Tools {
         return EntityResolver.findEntity(mm, ref);
     }
 
+    public static OWLEntity findEntity(OWLModelManager mm, String ref, boolean strict) {
+        return EntityResolver.findEntity(mm, ref, strict);
+    }
+
     /** All entities matching {@code ref} (IRI may be "punned" across several entity types). */
     public static Set<OWLEntity> findEntities(OWLModelManager mm, String ref) {
         return EntityResolver.findEntities(mm, ref);
@@ -149,12 +153,21 @@ public final class Tools {
         return EntityResolver.resolveClass(mm, ref);
     }
 
+    public static OWLClass resolveClass(OWLModelManager mm, String ref, boolean strict) {
+        return EntityResolver.resolveClass(mm, ref, strict);
+    }
+
     /**
      * Resolve {@code ref} to a class expression (existing class, minted from a full IRI, or Manchester
      * syntax). See {@link EntityResolver#resolveClassExpression}. Must run on the EDT.
      */
     public static OWLClassExpression resolveClassExpression(OWLModelManager mm, String ref) {
         return EntityResolver.resolveClassExpression(mm, ref);
+    }
+
+    public static OWLClassExpression resolveClassExpression(OWLModelManager mm, String ref,
+            boolean strict) {
+        return EntityResolver.resolveClassExpression(mm, ref, strict);
     }
 
     /** Parse {@code ref} with the OWL API Manchester parser (full-IRI aware); null if it cannot. */
@@ -166,20 +179,44 @@ public final class Tools {
         return EntityResolver.resolveIndividual(mm, ref);
     }
 
+    public static OWLNamedIndividual resolveIndividual(OWLModelManager mm, String ref,
+            boolean strict) {
+        return EntityResolver.resolveIndividual(mm, ref, strict);
+    }
+
     public static OWLObjectProperty resolveObjectProperty(OWLModelManager mm, String ref) {
         return EntityResolver.resolveObjectProperty(mm, ref);
+    }
+
+    public static OWLObjectProperty resolveObjectProperty(OWLModelManager mm, String ref,
+            boolean strict) {
+        return EntityResolver.resolveObjectProperty(mm, ref, strict);
     }
 
     public static OWLDataProperty resolveDataProperty(OWLModelManager mm, String ref) {
         return EntityResolver.resolveDataProperty(mm, ref);
     }
 
+    public static OWLDataProperty resolveDataProperty(OWLModelManager mm, String ref,
+            boolean strict) {
+        return EntityResolver.resolveDataProperty(mm, ref, strict);
+    }
+
     public static OWLAnnotationProperty resolveAnnotationProperty(OWLModelManager mm, String ref) {
         return EntityResolver.resolveAnnotationProperty(mm, ref);
     }
 
+    public static OWLAnnotationProperty resolveAnnotationProperty(OWLModelManager mm, String ref,
+            boolean strict) {
+        return EntityResolver.resolveAnnotationProperty(mm, ref, strict);
+    }
+
     public static OWLDatatype resolveDatatype(OWLModelManager mm, String ref) {
         return EntityResolver.resolveDatatype(mm, ref);
+    }
+
+    public static OWLDatatype resolveDatatype(OWLModelManager mm, String ref, boolean strict) {
+        return EntityResolver.resolveDatatype(mm, ref, strict);
     }
 
     /**
@@ -190,9 +227,17 @@ public final class Tools {
         return EntityResolver.resolveDataRange(mm, ref);
     }
 
+    public static OWLDataRange resolveDataRange(OWLModelManager mm, String ref, boolean strict) {
+        return EntityResolver.resolveDataRange(mm, ref, strict);
+    }
+
     /** Resolve {@code ref} to a bare IRI: an existing entity's IRI, or an absolute IRI string. */
     public static IRI iriRef(OWLModelManager mm, String ref) {
         return EntityResolver.iriRef(mm, ref);
+    }
+
+    public static IRI iriRef(OWLModelManager mm, String ref, boolean strict) {
+        return EntityResolver.iriRef(mm, ref, strict);
     }
 
     // ------------------------------------------------------------------ annotations
@@ -202,14 +247,28 @@ public final class Tools {
         return AnnotationBuilder.annotationSubject(mm, ref);
     }
 
+    public static IRI annotationSubject(OWLModelManager mm, String ref, boolean strict) {
+        return AnnotationBuilder.annotationSubject(mm, ref, strict);
+    }
+
     /** Resolve an annotation property; {@code null}/'rdfs:label' → label, 'rdfs:comment' → comment. */
     public static OWLAnnotationProperty annotationProperty(OWLModelManager mm, String ref) {
         return AnnotationBuilder.annotationProperty(mm, ref);
     }
 
+    public static OWLAnnotationProperty annotationProperty(OWLModelManager mm, String ref,
+            boolean strict) {
+        return AnnotationBuilder.annotationProperty(mm, ref, strict);
+    }
+
     /** Build an annotation value from {@code a}. See {@link AnnotationBuilder#annotationValue}. */
     public static OWLAnnotationValue annotationValue(OWLModelManager mm, Map<String, Object> a) {
         return AnnotationBuilder.annotationValue(mm, a);
+    }
+
+    public static OWLAnnotationValue annotationValue(OWLModelManager mm, Map<String, Object> a,
+            boolean strict) {
+        return AnnotationBuilder.annotationValue(mm, a, strict);
     }
 
     /** Build a single annotation from a map {@code {property, value | value_iri, lang, datatype}}. */
@@ -220,6 +279,11 @@ public final class Tools {
     /** Build the (possibly empty) set of axiom/ontology annotations from the {@code key} array operand. */
     public static Set<OWLAnnotation> annotationSet(OWLModelManager mm, Map<String, Object> a, String key) {
         return AnnotationBuilder.annotationSet(mm, a, key);
+    }
+
+    public static Set<OWLAnnotation> annotationSet(OWLModelManager mm, Map<String, Object> a,
+            String key, boolean strict) {
+        return AnnotationBuilder.annotationSet(mm, a, key, strict);
     }
 
     // ------------------------------------------------------------------ rendering

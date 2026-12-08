@@ -1162,6 +1162,10 @@
             "additionalProperties" : false
           },
           "description" : "Axiom changes to preview; each item is an add_axiom/remove_axiom operand set plus optional op=add|remove."
+        },
+        "strict" : {
+          "type" : "boolean",
+          "description" : "Reject ambiguous unqualified display-name references before previewing. Default false."
         }
       },
       "required" : [ "operations" ],

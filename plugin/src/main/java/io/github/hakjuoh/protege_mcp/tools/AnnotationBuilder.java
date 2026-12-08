@@ -25,7 +25,11 @@ public final class AnnotationBuilder {
     /** Resolve the subject of an annotation assertion: an existing entity's IRI, a registered-prefix
      *  CURIE, or an absolute IRI. */
     public static IRI annotationSubject(OWLModelManager mm, String ref) {
-        OWLEntity e = EntityResolver.findEntity(mm, ref);
+        return annotationSubject(mm, ref, false);
+    }
+
+    public static IRI annotationSubject(OWLModelManager mm, String ref, boolean strict) {
+        OWLEntity e = EntityResolver.findEntity(mm, ref, strict);
         if (e != null) {
             return e.getIRI();
         }
@@ -40,6 +44,11 @@ public final class AnnotationBuilder {
 
     /** Resolve an annotation property; {@code null}/'rdfs:label' → label, 'rdfs:comment' → comment. */
     public static OWLAnnotationProperty annotationProperty(OWLModelManager mm, String ref) {
+        return annotationProperty(mm, ref, false);
+    }
+
+    public static OWLAnnotationProperty annotationProperty(OWLModelManager mm, String ref,
+            boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
         if (ref == null || "rdfs:label".equalsIgnoreCase(ref) || "label".equalsIgnoreCase(ref)) {
             return df.getRDFSLabel();
@@ -47,7 +56,7 @@ public final class AnnotationBuilder {
         if ("rdfs:comment".equalsIgnoreCase(ref) || "comment".equalsIgnoreCase(ref)) {
             return df.getRDFSComment();
         }
-        return EntityResolver.resolveAnnotationProperty(mm, ref);
+        return EntityResolver.resolveAnnotationProperty(mm, ref, strict);
     }
 
     /**
@@ -55,16 +64,21 @@ public final class AnnotationBuilder {
      * {@code value} as a literal, typed by {@code datatype} or tagged by {@code lang} if present.
      */
     public static OWLAnnotationValue annotationValue(OWLModelManager mm, Map<String, Object> a) {
+        return annotationValue(mm, a, false);
+    }
+
+    public static OWLAnnotationValue annotationValue(OWLModelManager mm, Map<String, Object> a,
+            boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
         String iriValue = ToolArgs.optString(a, "value_iri");
         if (iriValue != null) {
-            return EntityResolver.iriRef(mm, iriValue);
+            return EntityResolver.iriRef(mm, iriValue, strict);
         }
         String value = ToolArgs.reqString(a, "value");
         String datatype = ToolArgs.optString(a, "datatype");
         String lang = ToolArgs.optString(a, "lang");
         if (datatype != null) {
-            return df.getOWLLiteral(value, EntityResolver.resolveDatatype(mm, datatype));
+            return df.getOWLLiteral(value, EntityResolver.resolveDatatype(mm, datatype, strict));
         }
         if (lang != null) {
             return df.getOWLLiteral(value, lang);
@@ -74,16 +88,26 @@ public final class AnnotationBuilder {
 
     /** Build a single annotation from a map {@code {property, value | value_iri, lang, datatype}}. */
     public static OWLAnnotation buildAnnotation(OWLModelManager mm, Map<String, Object> a) {
+        return buildAnnotation(mm, a, false);
+    }
+
+    public static OWLAnnotation buildAnnotation(OWLModelManager mm, Map<String, Object> a,
+            boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        return df.getOWLAnnotation(annotationProperty(mm, ToolArgs.optString(a, "property")),
-                annotationValue(mm, a));
+        return df.getOWLAnnotation(annotationProperty(mm, ToolArgs.optString(a, "property"), strict),
+                annotationValue(mm, a, strict));
     }
 
     /** Build the (possibly empty) set of axiom/ontology annotations from the {@code key} array operand. */
     public static Set<OWLAnnotation> annotationSet(OWLModelManager mm, Map<String, Object> a, String key) {
+        return annotationSet(mm, a, key, false);
+    }
+
+    public static Set<OWLAnnotation> annotationSet(OWLModelManager mm, Map<String, Object> a,
+            String key, boolean strict) {
         Set<OWLAnnotation> set = new LinkedHashSet<>();
         for (Map<String, Object> item : ToolArgs.objList(a, key)) {
-            set.add(buildAnnotation(mm, item));
+            set.add(buildAnnotation(mm, item, strict));
         }
         return set;
     }

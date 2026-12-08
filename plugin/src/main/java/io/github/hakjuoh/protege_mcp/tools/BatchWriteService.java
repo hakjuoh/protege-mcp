@@ -94,7 +94,7 @@ final class BatchWriteService {
                 continue;
             }
             try {
-                OWLAxiom ax = Axioms.build(mm, item);
+                OWLAxiom ax = Axioms.build(mm, item, strict);
                 row.put("axiom", Tools.axiomJson(mm, ax));
                 // Present == in the ontology now, plus/minus what earlier ops in this batch plan.
                 boolean present =
@@ -141,6 +141,9 @@ final class BatchWriteService {
                     }
                 }
             } catch (RuntimeException e) {
+                if (e instanceof ToolArgException tae && "ambiguous_entity".equals(tae.code())) {
+                    throw tae;
+                }
                 String msg = e.getMessage();
                 row.put("error", msg == null ? e.getClass().getSimpleName() : msg);
                 errors++;
