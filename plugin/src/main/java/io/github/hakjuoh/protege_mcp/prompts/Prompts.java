@@ -317,6 +317,71 @@ public final class Prompts {
                             + "there are locally-loaded imports — write_catalog so the module re-opens "
                             + "offline.";
                 });
+
+        prompts.prompt("author_definition_qc",
+                args -> {
+                    String entity = str(args, "entity", "the target class or property");
+                    String genus = str(args, "genus", "");
+                    String diff = str(args, "differentiae", "");
+                    String ns = str(args, "namespace", "");
+                    return ""
+                            + "Author a grounded Aristotelian (genus + differentia) textual definition "
+                            + "and matching OWL formalization for " + entity + ", then verify with QC.\n\n"
+                            + "1. Inspect the existing neighbourhood and annotation conventions: call "
+                            + "get_ontology_context, get_entity_context for \"" + entity + "\", and "
+                            + "get_axioms_for_entity"
+                            + (genus.isEmpty() ? "." : ", plus get_entity_context on genus \"" + genus + "\".")
+                            + " Also call get_project_policy to check required definition annotation "
+                            + "properties (such as IAO_0000115 or skos:definition) and label conventions.\n"
+                            + "2. Check sibling subclasses under "
+                            + (genus.isEmpty() ? "the parent genus class" : "\"" + genus + "\"")
+                            + " so the distinguishing differentia"
+                            + (diff.isEmpty() ? "" : " (" + diff + ")")
+                            + " cleanly differentiates \"" + entity + "\" from siblings without circular "
+                            + "phrasing, disjunctive catch-alls, or negative-only definitions.\n"
+                            + "3. Draft one crisp definition of the form \"A <genus> that <differentiae>.\" "
+                            + "alongside minimal candidate OWL axioms (SubClassOf / EquivalentClasses "
+                            + "restrictions using declared vocabulary; search_entities first if unsure).\n"
+                            + "4. Dry-run and check alignment BEFORE writing: call preview_change_set "
+                            + "(strict=true, gates=[\"reasoner\"]) — or preview_changes with strict=true — "
+                            + "and if any unsatisfiable class or inconsistency appears, run get_explanations "
+                            + "in a repair loop before continuing. Also run validate_ontology and "
+                            + "validate_governance"
+                            + (ns.isEmpty() ? " (passing required_annotations=[\"label\",\"definition\"]). "
+                                    : " with required_namespaces=[\"" + ns + "\"] and "
+                                            + "required_annotations=[\"label\",\"definition\"]. ")
+                            + "If competency questions cover this term, run run_competency_questions.\n"
+                            + "5. Present the candidate definition, axioms, and QC findings clearly; "
+                            + "wait for confirmation before applying with commit_change_set / apply_changes / "
+                            + "add_annotation.";
+                });
+
+        prompts.prompt("audit_axioms_aba",
+                args -> {
+                    String focus = str(args, "focus", "the active ontology");
+                    String scope = str(args, "scope", "active");
+                    return ""
+                            + "Run a guided Axiom-by-Axiom (AbA) review around " + focus
+                            + " (scope=" + scope + ") to surface missing constraints and high-risk "
+                            + "axioms before committing.\n\n"
+                            + "1. Inspect active ontology vocabulary and structure: call "
+                            + "get_ontology_context, summarize_ontology, sparql_schema, and "
+                            + "validate_ontology (check_profile=true). If a specific entity or module is "
+                            + "targeted (\"" + focus + "\"), also call get_entity_context and "
+                            + "get_axioms_for_entity.\n"
+                            + "2. Systematically audit axiom gaps axiom-by-axiom (AbA): check sibling "
+                            + "disjoint_classes mutual-exclusivity gaps, missing or over-broad object/data "
+                            + "property domain and range axioms, missing sub_object_property_of hierarchy "
+                            + "links, and high-risk quantifier or equivalence over-commitments ('some' vs "
+                            + "'only', broad EquivalentClasses).\n"
+                            + "3. Verify candidate entailments and potential conflicts with execute_dl_query "
+                            + "and get_explanations, and put ambiguous domain choices to the user via "
+                            + "ask_user_choice.\n"
+                            + "4. Dry-run accepted candidate axioms in bounded batches via "
+                            + "preview_change_set (strict=true, gates=[\"reasoner\"]), repairing any "
+                            + "reasoner findings with get_explanations before committing via "
+                            + "commit_change_set.";
+                });
     }
 
     // ------------------------------------------------------------------ helpers

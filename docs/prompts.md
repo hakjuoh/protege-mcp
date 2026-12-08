@@ -241,3 +241,46 @@ Runs the full quality gate over the active ontology — reasoner, OWL 2 profile,
 4. In that no-policy fallback, call `validate_governance` with the project's `owl_profile`, `required_annotations=["label","definition"]` and (when known) `required_namespaces` — policy violations are reported per check.
 5. If the active ontology has a saved document, call `diff_ontologies` with `right_document=` that file to summarise exactly what changed since the last save.
 6. Summarise every gate and finding by severity with a clear ship / do-not-ship verdict. Nothing is saved until you approve; after approval, `save_ontology` (`all=true` if several ontologies are dirty) and — when there are locally-loaded imports — `write_catalog` so the module re-opens offline.
+
+---
+
+## `author_definition_qc`
+
+Drafts a non-circular Aristotelian (genus + differentia) definition paired with matching OWL class axioms, and verifies with `preview_change_set(strict=true, gates=["reasoner"])`, a `get_explanations` repair loop, governance, QC, and competency-question alignment before committing.
+
+**Arguments**
+
+| Name | Required | Description |
+| --- | --- | --- |
+| `entity` | no | Target class or property IRI or display name (optional). |
+| `genus` | no | Parent genus class or super-property (optional). |
+| `differentiae` | no | Distinguishing features in plain words (optional). |
+| `namespace` | no | Required project term namespace for governance checks (optional). |
+
+**Workflow**
+
+1. Call `get_ontology_context`, `get_entity_context` on the target `entity` (and `genus` if given), `get_axioms_for_entity`, and `get_project_policy` to check required definition annotation properties (e.g. `IAO_0000115` or `skos:definition`) and label conventions.
+2. Inspect sibling subclasses under the parent genus class so the distinguishing differentiae separate the target from siblings without circularity, disjunctive catch-alls, or negative-only phrasing.
+3. Draft `"A <genus> that <differentiae>."` alongside minimal candidate OWL axioms (`SubClassOf` / `EquivalentClasses` restrictions grounded via `search_entities`).
+4. Dry-run and check alignment before writing with `preview_change_set(strict=true, gates=["reasoner"])` (or `preview_changes` with `strict=true`), running `get_explanations` in a repair loop on any unsatisfiable class or inconsistency, plus `validate_ontology`, `validate_governance` (`required_annotations=["label","definition"]` plus optional `required_namespaces`), and `run_competency_questions` when CQs cover the term.
+5. Present the candidate definition, candidate axioms, and QC findings clearly and wait for approval before writing with `commit_change_set` / `apply_changes` / `add_annotation`.
+
+---
+
+## `audit_axioms_aba`
+
+Runs a guided Axiom-by-Axiom (AbA) review of sibling `disjoint_classes`, property `domain`/`range`, `sub_object_property_of` gaps, and high-risk axioms using `sparql_schema` and `preview_change_set(strict=true, gates=["reasoner"])`.
+
+**Arguments**
+
+| Name | Required | Description |
+| --- | --- | --- |
+| `focus` | no | Target entity, axiom group, or module focus (optional). |
+| `scope` | no | Inspection scope hint: `active` (default) or `imports_closure`. |
+
+**Workflow**
+
+1. Gather vocabulary and diagnostics with `get_ontology_context`, `summarize_ontology`, `sparql_schema`, and `validate_ontology` (`check_profile=true`), plus `get_entity_context` and `get_axioms_for_entity` when a specific focus term or module is targeted.
+2. Audit axiom gaps axiom-by-axiom (AbA): sibling `disjoint_classes` mutual-exclusivity gaps, missing or over-broad object/data property `domain` and `range` axioms, missing `sub_object_property_of` hierarchy links, and high-risk quantifier or equivalence over-commitments (`some` vs `only`, broad `EquivalentClasses`).
+3. Verify candidate entailments and potential conflicts via `execute_dl_query` and `get_explanations`, and put ambiguous domain choices to the user via `ask_user_choice`.
+4. Dry-run accepted candidate axioms in bounded batches with `preview_change_set(strict=true, gates=["reasoner"])`, repairing any reasoner findings with `get_explanations` before committing via `commit_change_set`.

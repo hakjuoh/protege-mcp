@@ -31,7 +31,7 @@ class McpCatalogTest {
 
         assertTrue(catalog.toolNames().containsAll(Legacy072ToolContracts.liveToolNames()),
                 "the current catalog must retain every frozen 0.7.2 tool");
-        assertEquals(11, catalog.promptNames().size());
+        assertEquals(13, catalog.promptNames().size());
         assertEquals(catalog.toolNames(), registeredTools,
                 "every JSON tool definition must have exactly one handler registration");
         assertEquals(catalog.promptNames(), registeredPrompts,

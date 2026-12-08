@@ -5326,5 +5326,37 @@
       "description" : "The project's required term namespace, for the governance IRI policy.",
       "required" : false
     } ]
+  }, {
+    "name" : "author_definition_qc",
+    "description" : "Draft a non-circular Aristotelian (genus + differentia) definition paired with matching OWL class axioms, and verify with preview_change_set(strict=true, gates=[\"reasoner\"]), get_explanations repair loop, governance, QC, and competency-question alignment before committing.",
+    "arguments" : [ {
+      "name" : "entity",
+      "description" : "Target class or property IRI or display name (optional).",
+      "required" : false
+    }, {
+      "name" : "genus",
+      "description" : "Parent genus class or super-property (optional).",
+      "required" : false
+    }, {
+      "name" : "differentiae",
+      "description" : "Distinguishing features in plain words (optional).",
+      "required" : false
+    }, {
+      "name" : "namespace",
+      "description" : "Required project term namespace for governance checks (optional).",
+      "required" : false
+    } ]
+  }, {
+    "name" : "audit_axioms_aba",
+    "description" : "Run a guided Axiom-by-Axiom (AbA) review of sibling disjoint_classes, property domain/range, sub_object_property_of gaps, and high-risk axioms using sparql_schema and preview_change_set(strict=true, gates=[\"reasoner\"]).",
+    "arguments" : [ {
+      "name" : "focus",
+      "description" : "Target entity, axiom group, or module focus (optional).",
+      "required" : false
+    }, {
+      "name" : "scope",
+      "description" : "Inspection scope hint: active (default) or imports_closure.",
+      "required" : false
+    } ]
   } ]
 }

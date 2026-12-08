@@ -111,13 +111,15 @@ class PromptsTest {
             "author_swrl_rule",
             "refactor_entity_safely",
             "bootstrap_ontology",
-            "release_readiness_check");
+            "release_readiness_check",
+            "author_definition_qc",
+            "audit_axioms_aba");
 
     // ------------------------------------------------------------------ register(): structure
 
     @Test
-    void registerContributesExactlyElevenPrompts() {
-        assertEquals(11, all().size(), "expected 11 built-in prompts");
+    void registerContributesExpectedPromptCount() {
+        assertEquals(EXPECTED_NAMES.size(), all().size(), "expected 13 built-in prompts");
     }
 
     @Test
@@ -711,5 +713,47 @@ class PromptsTest {
         String a = textOf(render(spec, args));
         String b = textOf(render(spec, args));
         assertEquals(a, b, "rendering is a pure function of its arguments");
+    }
+
+    @Test
+    void authorDefinitionQcSupportsFallbackAndExplicitArguments() {
+        SyncPromptSpecification spec = specNamed("author_definition_qc");
+        assertEquals(4, spec.prompt().arguments().size());
+        String def = textOf(render(spec, Map.of()));
+        assertTrue(def.contains("get_entity_context"));
+        assertTrue(def.contains("validate_governance"));
+        assertTrue(def.contains("gates=[\"reasoner\"]"));
+        assertTrue(def.contains("get_explanations"));
+
+        String tailored = textOf(render(spec, Map.of(
+                "entity", "Mammal",
+                "genus", "Vertebrate",
+                "differentiae", "has hair and mammary glands",
+                "namespace", "http://example.org/bio#")));
+        assertTrue(tailored.contains("\"Mammal\""));
+        assertTrue(tailored.contains("\"Vertebrate\""));
+        assertTrue(tailored.contains("has hair and mammary glands"));
+        assertTrue(tailored.contains("http://example.org/bio#"));
+    }
+
+    @Test
+    void auditAxiomsAbaGuidesAssumptionChallengesAndExpertChoices() {
+        SyncPromptSpecification spec = specNamed("audit_axioms_aba");
+        assertEquals(2, spec.prompt().arguments().size());
+        String def = textOf(render(spec, Map.of()));
+        assertTrue(def.contains("Axiom-by-Axiom"));
+        assertTrue(def.contains("sparql_schema"));
+        assertTrue(def.contains("disjoint_classes"));
+        assertTrue(def.contains("sub_object_property_of"));
+        assertTrue(def.contains("gates=[\"reasoner\"]"));
+        assertTrue(def.contains("get_explanations"));
+        assertTrue(def.contains("ask_user_choice"));
+        assertTrue(def.contains("execute_dl_query"));
+
+        String tailored = textOf(render(spec, Map.of(
+                "focus", "Pizza",
+                "scope", "imports_closure")));
+        assertTrue(tailored.contains("\"Pizza\""));
+        assertTrue(tailored.contains("scope=imports_closure"));
     }
 }
