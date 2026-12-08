@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import java.util.List;
 
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 
 /** Aggregates every tool specification the server exposes. */
@@ -54,12 +55,18 @@ public final class ToolCatalog {
             AuditTools::register,
             AskUserChoiceTools::register);
 
+    /** Build the full tool catalog (delegates to {@link ToolProfile#FULL}). */
     public static List<SyncToolSpecification> buildAll(ToolContext ctx) {
+        return buildAll(ctx, ToolProfile.FULL);
+    }
+
+    /** Build the registered tool specifications filtered by {@code profile}. */
+    public static List<SyncToolSpecification> buildAll(ToolContext ctx, ToolProfile profile) {
         ToolRegistry registry = new ToolRegistry(ctx == null ? null : ctx.audit(),
                 ctx == null ? null : ctx.executions());
         for (ToolProvider provider : PROVIDERS) {
             provider.register(registry, ctx);
         }
-        return registry.buildComplete();
+        return registry.buildComplete(profile);
     }
 }

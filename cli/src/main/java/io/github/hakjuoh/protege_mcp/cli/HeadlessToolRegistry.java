@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.CapabilityAuthorizer;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessExecutionException;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
@@ -35,13 +36,24 @@ final class HeadlessToolRegistry {
 
     static List<SyncToolSpecification> build(HeadlessToolService service,
             Set<String> grantedCapabilities, int maxInboundBytes, int maxOutboundBytes) {
+        return build(service, grantedCapabilities, ToolProfile.FULL, maxInboundBytes,
+                maxOutboundBytes);
+    }
+
+    static List<SyncToolSpecification> build(HeadlessToolService service,
+            Set<String> grantedCapabilities, ToolProfile toolProfile,
+            int maxInboundBytes, int maxOutboundBytes) {
         if (service == null || grantedCapabilities == null || grantedCapabilities.isEmpty()) {
             throw new IllegalArgumentException("headless service and capabilities are required");
         }
+        ToolProfile effectiveProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
         grantedCapabilities.forEach(Capability::fromValue);
         Set<String> granted = Set.copyOf(grantedCapabilities);
         List<SyncToolSpecification> specifications = new ArrayList<>();
         for (HeadlessToolCatalog.Definition definition : HeadlessToolCatalog.definitions()) {
+            if (!effectiveProfile.allows(definition.name())) {
+                continue;
+            }
             ToolSchemaValidator.Compiled outputContract =
                     ToolSchemaValidator.compile(definition.outputSchema());
             Tool tool = Tool.builder(definition.name(), definition.inputSchema())
@@ -76,7 +88,7 @@ final class HeadlessToolRegistry {
                         try {
                             Map<String, Object> result = service.execute(definition.name(),
                                     request == null ? Map.of() : request.arguments(), granted,
-                                    maxInboundBytes, maxOutboundBytes);
+                                    effectiveProfile, maxInboundBytes, maxOutboundBytes);
                             validateResultContract(definition.name(), outputContract, result,
                                     definition.requiredCapabilities().stream().anyMatch(capability ->
                                             capability.equals(Capability.ONTOLOGY_CURATE.value())

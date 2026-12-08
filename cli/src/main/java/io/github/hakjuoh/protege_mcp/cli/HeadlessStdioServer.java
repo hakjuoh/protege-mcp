@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
@@ -38,6 +39,12 @@ final class HeadlessStdioServer {
 
     static int serve(InputStream input, OutputStream output, HeadlessToolService service,
             Set<String> capabilities) throws IOException, InterruptedException {
+        return serve(input, output, service, capabilities, ToolProfile.FULL);
+    }
+
+    static int serve(InputStream input, OutputStream output, HeadlessToolService service,
+            Set<String> capabilities, ToolProfile toolProfile)
+            throws IOException, InterruptedException {
         ObjectMapper objectMapper = JsonMapper.builder()
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -61,7 +68,7 @@ final class HeadlessStdioServer {
                 .validateToolInputs(true)
                 .jsonMapper(jsonMapper)
                 .jsonSchemaValidator(schemaValidator)
-                .tools(HeadlessToolRegistry.build(service, capabilities,
+                .tools(HeadlessToolRegistry.build(service, capabilities, toolProfile,
                         MAX_INBOUND_MESSAGE_BYTES, MAX_OUTBOUND_MESSAGE_BYTES))
                 .build();
         try {

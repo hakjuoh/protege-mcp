@@ -24,6 +24,7 @@ import org.protege.editor.core.prefs.Preferences;
 import org.protege.editor.core.ui.preferences.PreferencesPanel;
 
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.server.EmbeddedHttpServer;
 import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
 
@@ -53,6 +54,7 @@ public class McpPreferencesPanel extends PreferencesPanel {
     private JCheckBox readOnlyCheck;
     private JCheckBox confirmWritesCheck;
     private JCheckBox unrestrictedNoPolicyPathsCheck;
+    private JComboBox<String> toolProfileCombo;
 
     private TerminologyRegistriesPanel terminologyRegistriesPanel;
     private boolean initialScrollPositioned;
@@ -165,6 +167,15 @@ public class McpPreferencesPanel extends PreferencesPanel {
         unrestrictedNoPolicyPathsCheck = new JCheckBox(
                 "Allow unrestricted local-admin paths when no project policy is loaded",
                 p.getBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, true));
+        toolProfileCombo = new JComboBox<>(new String[] {
+                ToolProfile.FULL.id(),
+                ToolProfile.AUTHORING.id(),
+                ToolProfile.QC_ONLY.id(),
+                ToolProfile.READ_ONLY.id()
+        });
+        toolProfileCombo.setEditable(false);
+        toolProfileCombo.setSelectedItem(
+                ToolProfile.fromConfig(p.getString(McpConfig.KEY_TOOL_PROFILE, "")).id());
 
         ResponsivePreferencesLayoutPanel panel = new ResponsivePreferencesLayoutPanel();
         panel.addGroup("Connection");
@@ -207,10 +218,13 @@ public class McpPreferencesPanel extends PreferencesPanel {
         panel.addGroupComponent(readOnlyCheck);
         panel.addGroupComponent(confirmWritesCheck);
         panel.addGroupComponent(unrestrictedNoPolicyPathsCheck);
+        panel.addGroupComponent(PreferencesRows.labelled("Tool profile:", toolProfileCombo));
         panel.addHelpText(
                 "Read-only, confirmation, and the no-policy path compatibility switch apply "
                         + "immediately, without a restart. Disable the compatibility switch to require "
-                        + "a project policy before any caller-selected local path or document URL.");
+                        + "a project policy before any caller-selected local path or document URL. "
+                        + "Tool profile (full [default], authoring, qc-only, read-only) filters the "
+                        + "advertised MCP tool surface on the next server start.");
 
         JPanel container = new JPanel(new BorderLayout());
         container.add(panel, BorderLayout.NORTH);
@@ -291,6 +305,8 @@ public class McpPreferencesPanel extends PreferencesPanel {
         p.putBoolean(McpConfig.KEY_CONFIRM_WRITES, confirmWritesCheck.isSelected());
         p.putBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS,
                 unrestrictedNoPolicyPathsCheck.isSelected());
+        String selectedProfile = String.valueOf(toolProfileCombo.getSelectedItem());
+        p.putString(McpConfig.KEY_TOOL_PROFILE, ToolProfile.parse(selectedProfile).id());
     }
 
     @Override

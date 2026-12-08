@@ -35,6 +35,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
 import io.github.hakjuoh.protege_mcp.contracts.GateStatus;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.diff.SemanticDiffService;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessReleaseResults;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
@@ -756,7 +757,9 @@ public final class Main {
     // ===================================================================== stdio MCP
 
     private static int serve(String[] args, InputStream in, PrintStream out) throws Exception {
-        Options opts = parse(args, Set.of("--transport", "--project", "--capabilities"), Set.of());
+        Options opts = parse(args,
+                Set.of("--transport", "--project", "--capabilities", "--tool-profile"),
+                Set.of());
         String transport = required(opts, "--transport");
         if (!"stdio".equals(transport)) {
             throw new IllegalArgumentException("unsupported --transport '" + transport
@@ -766,9 +769,12 @@ public final class Main {
         Set<String> capabilities = opts.values.containsKey("--capabilities")
                 ? parseCapabilities(opts.values.get("--capabilities"))
                 : HeadlessToolService.DEFAULT_CAPABILITIES;
+        ToolProfile toolProfile = opts.values.containsKey("--tool-profile")
+                ? ToolProfile.parse(opts.values.get("--tool-profile"))
+                : ToolProfile.FULL;
         HeadlessToolService service = new HeadlessToolService(policyPath,
                 new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
-        return HeadlessStdioServer.serve(in, out, service, capabilities);
+        return HeadlessStdioServer.serve(in, out, service, capabilities, toolProfile);
     }
 
     private static Set<String> parseCapabilities(String value) {
@@ -1014,11 +1020,11 @@ public final class Main {
                 "  protege-mcp-cli diff --left LEFT --right RIGHT [--check] [--no-network]",
                 "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]",
                 "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]",
-                "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...]",
+                "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE]",
                 "      LEFT/RIGHT is an ontology document or a release manifest.json (resolved to its",
                 "      primary ontology artifact after sha256 + containment verification).",
                 "      stdio is always offline and project-confined; CAP values are exact public",
-                "      capabilities. The default enables the complete supported headless subset.",
+                "      capabilities, and PROFILE is full (default), authoring, qc-only, or read-only.",
                 "",
                 "Exit codes: 0 passed; 1 validation/gate failed; 2 configuration/usage error; "
                 + "3 execution/infrastructure error.");

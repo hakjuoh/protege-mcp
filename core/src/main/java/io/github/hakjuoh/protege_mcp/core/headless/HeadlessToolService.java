@@ -36,6 +36,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplatePlanExport;
 import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
 import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditEvent;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditExportService;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditFacts;
@@ -111,6 +112,23 @@ public final class HeadlessToolService {
     public synchronized Map<String, Object> execute(String tool, Map<String, Object> arguments,
             Set<String> effectiveCapabilities, int maxInboundBytes, int maxOutboundBytes)
             throws IOException {
+        return execute(tool, arguments, effectiveCapabilities, ToolProfile.FULL, maxInboundBytes,
+                maxOutboundBytes);
+    }
+
+    /** Execute one headless tool under an explicit {@link ToolProfile} and capability grant set. */
+    public synchronized Map<String, Object> execute(String tool, Map<String, Object> arguments,
+            Set<String> effectiveCapabilities, ToolProfile toolProfile,
+            int maxInboundBytes, int maxOutboundBytes) throws IOException {
+        ToolProfile activeProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
+        if (!activeProfile.allows(tool)) {
+            throw new HeadlessExecutionException("unknown_tool",
+                    "Tool '" + tool + "' is not exposed under tool profile '"
+                            + activeProfile.id() + "'.",
+                    Map.of("tool", tool, "tool_profile", activeProfile.id(),
+                            "effects_prevented", true),
+                    false, null);
+        }
         Map<String, Object> args = arguments == null ? Map.of() : arguments;
         Set<String> capabilities = effectiveCapabilities == null ? Set.of()
                 : Set.copyOf(effectiveCapabilities);
@@ -147,7 +165,7 @@ public final class HeadlessToolService {
         final Map<String, Object> result;
         try {
             Map<String, Object> rawResult = switch (tool) {
-                case HeadlessToolCatalog.SURFACE_TOOL -> surface(capabilities,
+                case HeadlessToolCatalog.SURFACE_TOOL -> surface(capabilities, activeProfile,
                         maxInboundBytes, maxOutboundBytes);
                 case "validate_project_policy" -> policyResult(loadPolicy());
                 case "get_reasoner_capabilities" -> reasonerCapabilities();
@@ -279,7 +297,7 @@ public final class HeadlessToolService {
     }
 
     private Map<String, Object> surface(Set<String> effectiveCapabilities,
-            int maxInboundBytes, int maxOutboundBytes) {
+            ToolProfile toolProfile, int maxInboundBytes, int maxOutboundBytes) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("transport", "stdio");
         result.put("policy_path", policyPath.toString());
@@ -288,11 +306,15 @@ public final class HeadlessToolService {
         result.put("external_paths", "deny");
         result.put("gui", false);
         result.put("undo", false);
+        result.put("tool_profile", toolProfile.id());
         result.put("effective_capabilities", effectiveCapabilities.stream().sorted().toList());
         result.put("max_inbound_message_bytes", maxInboundBytes);
         result.put("max_outbound_message_bytes", maxOutboundBytes);
         List<Map<String, Object>> supported = new ArrayList<>();
         for (HeadlessToolCatalog.Definition definition : HeadlessToolCatalog.definitions()) {
+            if (!toolProfile.allows(definition.name())) {
+                continue;
+            }
             supported.add(Map.of("name", definition.name(), "required_capabilities",
                     definition.requiredCapabilities().stream().sorted().toList()));
         }

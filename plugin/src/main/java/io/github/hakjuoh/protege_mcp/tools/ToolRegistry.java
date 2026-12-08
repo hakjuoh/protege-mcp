@@ -12,6 +12,7 @@ import io.github.hakjuoh.protege_mcp.catalog.McpCatalog;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.CapabilityAuthorizer;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.Legacy072ToolContracts;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
@@ -339,6 +340,10 @@ public final class ToolRegistry {
     }
 
     List<SyncToolSpecification> buildComplete() {
+        return buildComplete(ToolProfile.FULL);
+    }
+
+    List<SyncToolSpecification> buildComplete(ToolProfile profile) {
         Set<String> catalog = McpCatalog.get().toolNames();
         if (!ToolCapabilityCatalog.names().equals(catalog)) {
             throw new IllegalStateException("Built-in capability declarations do not match the MCP "
@@ -361,7 +366,13 @@ public final class ToolRegistry {
                         + "' does not match the MCP catalog/capability declaration.");
             }
         }
-        return specs;
+        ToolProfile activeProfile = profile == null ? ToolProfile.FULL : profile;
+        if (activeProfile == ToolProfile.FULL) {
+            return specs;
+        }
+        return specs.stream()
+                .filter(spec -> activeProfile.allows(spec.tool().name()))
+                .toList();
     }
 
     public static Set<String> requiredCapabilities(String toolName) {

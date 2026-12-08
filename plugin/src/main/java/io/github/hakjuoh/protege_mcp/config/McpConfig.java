@@ -6,6 +6,8 @@ import java.util.Base64;
 import org.protege.editor.core.prefs.Preferences;
 import org.protege.editor.core.prefs.PreferencesManager;
 
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+
 /**
  * Immutable snapshot of the plugin's settings, read from (and persisted to) the Protégé
  * {@link Preferences} store. A fresh snapshot is taken each time the server starts.
@@ -38,6 +40,8 @@ public final class McpConfig {
     public static final String KEY_BROKER_LINGER_SECONDS = "brokerLingerSeconds";
     public static final String KEY_READ_ONLY = "readOnly";
     public static final String KEY_CONFIRM_WRITES = "confirmWrites";
+    /** Selectable advertised MCP tool profile ({@code full}, {@code authoring}, {@code qc-only}, {@code read-only}). */
+    public static final String KEY_TOOL_PROFILE = "toolProfile";
     /** Keep the pre-policy direct-path behavior for local-admin sessions (default true). */
     public static final String KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS =
             "allowUnrestrictedNoPolicyPaths";
@@ -94,10 +98,12 @@ public final class McpConfig {
     private final int brokerLingerSeconds;
     private final boolean readOnly;
     private final boolean confirmWrites;
+    private final ToolProfile toolProfile;
     private final String token;
 
     private McpConfig(int port, String bindAddress, boolean autoStart, boolean sharedBroker,
-            int brokerLingerSeconds, boolean readOnly, boolean confirmWrites, String token) {
+            int brokerLingerSeconds, boolean readOnly, boolean confirmWrites,
+            ToolProfile toolProfile, String token) {
         this.port = port;
         this.bindAddress = bindAddress;
         this.autoStart = autoStart;
@@ -105,6 +111,7 @@ public final class McpConfig {
         this.brokerLingerSeconds = brokerLingerSeconds;
         this.readOnly = readOnly;
         this.confirmWrites = confirmWrites;
+        this.toolProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
         this.token = token;
     }
 
@@ -135,13 +142,14 @@ public final class McpConfig {
                 p.getInt(KEY_BROKER_LINGER_SECONDS, DEFAULT_BROKER_LINGER_SECONDS));
         boolean readOnly = p.getBoolean(KEY_READ_ONLY, false);
         boolean confirmWrites = p.getBoolean(KEY_CONFIRM_WRITES, false);
+        ToolProfile toolProfile = ToolProfile.fromConfig(p.getString(KEY_TOOL_PROFILE, ""));
         String token = p.getString(KEY_TOKEN, "");
         if (token == null || token.trim().isEmpty()) {
             token = generateToken();
             p.putString(KEY_TOKEN, token);
         }
         return new McpConfig(port, bindAddress, autoStart, sharedBroker, brokerLingerSeconds,
-                readOnly, confirmWrites, token);
+                readOnly, confirmWrites, toolProfile, token);
     }
 
     /** Clamp a stored/typed linger into {@code 0..}{@value #MAX_BROKER_LINGER_SECONDS} seconds. */
@@ -219,6 +227,11 @@ public final class McpConfig {
 
     public boolean isConfirmWrites() {
         return confirmWrites;
+    }
+
+    /** Selected MCP tool profile filtering exposed tools at server start. */
+    public ToolProfile getToolProfile() {
+        return toolProfile;
     }
 
     public String getToken() {

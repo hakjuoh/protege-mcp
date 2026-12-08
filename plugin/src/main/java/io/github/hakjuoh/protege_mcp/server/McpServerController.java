@@ -150,7 +150,8 @@ public final class McpServerController implements ManagedServer {
                 context.registerInteractivePromptGateway(gateway);
             }
             this.toolContext = context;
-            List<SyncToolSpecification> tools = ToolCatalog.buildAll(context);
+            List<SyncToolSpecification> tools = ToolCatalog.buildAll(
+                    context, config.getToolProfile());
 
             serverManager = new McpServerManager();
             serverManager.build(tools);
