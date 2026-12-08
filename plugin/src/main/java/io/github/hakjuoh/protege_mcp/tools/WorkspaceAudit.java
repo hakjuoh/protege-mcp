@@ -34,6 +34,7 @@ final class WorkspaceAudit {
     }
 
     private final ToolContext context;
+    private final Object ioLock = new Object();
     private final String workspaceId = "ws-" + UUID.randomUUID();
     private Path cachedRoot;
     private AuditSettings cachedSettings;
@@ -54,7 +55,8 @@ final class WorkspaceAudit {
         Ticket ticket = new Ticket(resolved.log(), operation, actor,
                 target(arguments, "ontology_iri", resolved.ontologyIri()),
                 target(arguments, "module_iri", null), mutationExpected, references);
-        ticket.log().append(event(ticket, AuditEvent.Outcome.STARTED, null, null, Map.of(), null));
+        appendSerialized(ticket.log(),
+                event(ticket, AuditEvent.Outcome.STARTED, null, null, Map.of(), null));
         return ticket;
     }
 
@@ -65,7 +67,7 @@ final class WorkspaceAudit {
                 target(arguments, "ontology_iri", resolved.ontologyIri()),
                 target(arguments, "module_iri", null), mutationExpected,
                 AuditFacts.confirmationReferences(arguments));
-        resolved.log().append(event(ticket, AuditEvent.Outcome.DENIED,
+        appendSerialized(resolved.log(), event(ticket, AuditEvent.Outcome.DENIED,
                 mutationExpected ? Boolean.FALSE : null, null,
                 Map.of("required_capabilities", requiredCapabilities.stream().sorted().toList()), null));
     }
@@ -91,7 +93,7 @@ final class WorkspaceAudit {
             summary.put("effects_prevented", prevented);
             summary.put("outcome_unknown", !prevented);
         }
-        ticket.log().append(new AuditEvent(ticket.operation(),
+        appendSerialized(ticket.log(), new AuditEvent(ticket.operation(),
                 failed ? AuditEvent.Outcome.FAILED : AuditEvent.Outcome.SUCCEEDED,
                 ticket.actor(), ticket.targetOntology(), ticket.targetModule(),
                 AuditFacts.gate(content), committed, summary, references,
@@ -101,7 +103,7 @@ final class WorkspaceAudit {
     void failed(Ticket ticket, RuntimeException failure) {
         boolean prevented = effectsPrevented(failure);
         boolean unknown = ticket.mutationExpected() && !prevented;
-        ticket.log().append(event(ticket, AuditEvent.Outcome.FAILED,
+        appendSerialized(ticket.log(), event(ticket, AuditEvent.Outcome.FAILED,
                 ticket.mutationExpected() && prevented ? Boolean.FALSE : null, null,
                 Map.of("failure_type", failure.getClass().getSimpleName(),
                         "effects_prevented", prevented,
@@ -125,7 +127,7 @@ final class WorkspaceAudit {
             summary.put("grant_ref", grantRef);
         }
         List<String> references = grantRef == null ? List.of() : List.of("grant:" + grantRef);
-        resolved.log().append(new AuditEvent(
+        appendSerialized(resolved.log(), new AuditEvent(
                 operation,
                 allowed ? AuditEvent.Outcome.SUCCEEDED : AuditEvent.Outcome.DENIED,
                 actor(principal),
@@ -178,7 +180,7 @@ final class WorkspaceAudit {
                         : job.kind()
                                 == io.github.hakjuoh.protege_mcp.jobs.JobEventKind.TERMINAL
                                 ? AuditEvent.Outcome.SUCCEEDED : AuditEvent.Outcome.STARTED;
-        resolved.log().append(new AuditEvent(
+        appendSerialized(resolved.log(), new AuditEvent(
                 "job." + job.type().id() + "." + job.kind().id(), outcome,
                 new AuditEvent.Actor(job.principalFingerprint(), "Asynchronous job owner",
                         "job", job.requiredCapabilities()),
@@ -187,6 +189,36 @@ final class WorkspaceAudit {
                         ? job.state() == io.github.hakjuoh.protege_mcp.jobs.JobState.SUCCEEDED
                         : null,
                 summary, List.of(), null));
+    }
+
+    private void appendSerialized(AuditLog log, AuditEvent event) {
+        synchronized (ioLock) {
+            int attempt = 0;
+            while (true) {
+                try {
+                    log.append(event);
+                    return;
+                } catch (java.io.UncheckedIOException transientIo) {
+                    if (++attempt >= 4 || !isTransientContention(transientIo)) {
+                        throw transientIo;
+                    }
+                    try {
+                        Thread.sleep(Math.min(40L, 5L * attempt));
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw transientIo;
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean isTransientContention(java.io.UncheckedIOException failure) {
+        String msg = failure.getMessage();
+        Throwable cause = failure.getCause();
+        String causeMsg = cause == null ? null : cause.getMessage();
+        return (msg != null && msg.contains("timed out waiting for audit project lock"))
+                || (causeMsg != null && causeMsg.contains("timed out waiting for audit project lock"));
     }
 
     private static boolean effectsPrevented(Object failure) {
