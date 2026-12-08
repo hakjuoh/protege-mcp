@@ -16,6 +16,7 @@ import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.HeadlessParityToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
 
 /** Public MCP metadata for the deliberately small, project-confined headless subset. */
@@ -165,7 +166,18 @@ public final class HeadlessToolCatalog {
                 objectSchema(Map.of(
                         "dry_run", bool("When true (default), report the target without writing."),
                         "output", path("Optional project-relative output file.")), List.of())));
+        for (String parityTool : HeadlessParityToolSchemas.toolNames()) {
+            definitions.add(parityDefinition(parityTool));
+        }
         return Collections.unmodifiableList(definitions);
+    }
+
+    private static Definition parityDefinition(String name) {
+        return new Definition(name, HeadlessParityToolSchemas.description(name),
+                HeadlessParityToolSchemas.input(name),
+                HeadlessParityToolSchemas.output(name),
+                ToolContractSchemas.errorSchema(),
+                ToolCapabilityCatalog.required(name));
     }
 
     private static Definition definition(String name, String description,

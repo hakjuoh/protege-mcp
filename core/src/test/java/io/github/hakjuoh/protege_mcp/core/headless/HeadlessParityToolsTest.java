@@ -1,0 +1,383 @@
+package io.github.hakjuoh.protege_mcp.core.headless;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
+import org.semanticweb.HermiT.ReasonerFactory;
+
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
+import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
+
+@ResourceLock(Resources.SYSTEM_PROPERTIES)
+class HeadlessParityToolsTest {
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void allSixteenParityToolsExecuteEndToEndWithoutMutatingDisk(@TempDir Path temp)
+            throws Exception {
+        withHome(temp.resolve("home"), () -> {
+            Path project = createSampleProject(temp.resolve("project"));
+            Path policyPath = project.resolve("project.yaml");
+            String ontologyBefore = Files.readString(project.resolve("ontology.ttl"));
+
+            HeadlessToolService service = new HeadlessToolService(
+                    policyPath, new ReasonerFactory(), Clock.systemUTC());
+
+            Map<String, Object> active = exec(service, "get_active_ontology", Map.of());
+            assertEquals("https://example.org/ontology", active.get("ontology_iri"));
+            assertTrue(String.valueOf(active.get("write_protection")).contains("read-only"));
+
+            Map<String, Object> summary = exec(service, "summarize_ontology",
+                    Map.of("include_imports", false));
+            assertNotNull(summary.get("relational_density"));
+            assertNotNull(summary.get("documentation_coverage"));
+            assertNotNull(summary.get("hierarchy_balance"));
+
+            Map<String, Object> ctx = exec(service, "get_ontology_context", Map.of("limit", 25));
+            assertNotNull(ctx.get("prefixes"));
+            assertNotNull(ctx.get("root_classes"));
+
+            Map<String, Object> search = exec(service, "search_entities",
+                    Map.of("query", "Dog", "type", "class"));
+            assertEquals(1, search.get("count"));
+
+            Map<String, Object> entity = exec(service, "get_entity", Map.of("entity", "Dog"));
+            assertEquals(1, entity.get("count"));
+            List<Map<String, Object>> entityMatches = (List<Map<String, Object>>) entity.get("matches");
+            assertEquals("https://example.org/ontology#Dog", entityMatches.get(0).get("iri"));
+
+            Map<String, Object> ectx = exec(service, "get_entity_context", Map.of("entity", "Dog"));
+            List<Map<String, Object>> entities = (List<Map<String, Object>>) ectx.get("entities");
+            assertTrue(String.valueOf(entities.get(0).get("super_classes")).contains("Mammal"));
+
+            Map<String, Object> axioms = exec(service, "get_axioms_for_entity",
+                    Map.of("entity", "Dog"));
+            assertTrue(((Number) ((Map<String, Object>) axioms.get("axioms")).get("count"))
+                    .intValue() >= 2);
+
+            Map<String, Object> schema = exec(service, "sparql_schema", Map.of("limit", 20));
+            assertNotNull(schema.get("prefix_lines"));
+
+            Map<String, Object> validateQ = exec(service, "sparql_validate", Map.of(
+                    "query", "SELECT ?c WHERE { ?c a <http://www.w3.org/2002/07/owl#Class> }",
+                    "dry_run", true));
+            assertEquals(true, validateQ.get("executable"));
+
+            HeadlessExecutionException beforeReason = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "sparql_query", Map.of(
+                            "query", "SELECT ?s WHERE { ?s <http://www.w3.org/2000/01/rdf-schema#subClassOf> ?o }",
+                            "include_inferred", true)));
+            assertEquals("reasoner_not_classified", beforeReason.code());
+
+            Map<String, Object> reasoned = exec(service, "run_reasoner", Map.of());
+            assertEquals(false, reasoned.get("inconsistent"));
+            assertEquals(1, reasoned.get("unsatisfiable_count"));
+
+            Map<String, Object> unsat = exec(service, "get_unsatisfiable_classes", Map.of());
+            assertEquals(false, unsat.get("coherent"));
+            assertTrue(((List<?>) unsat.get("items")).toString().contains("Impossible"));
+
+            Map<String, Object> inferredSparql = exec(service, "sparql_query", Map.of(
+                    "query", "PREFIX ex: <https://example.org/ontology#> ASK { ex:fido a ex:Animal }",
+                    "include_inferred", false));
+            assertEquals("ASK", inferredSparql.get("query_type"));
+            assertEquals(false, inferredSparql.get("boolean"));
+            Map<String, Object> inferredSelect = exec(service, "sparql_query", Map.of(
+                    "query", "PREFIX ex: <https://example.org/ontology#> ASK { ex:fido a ex:Animal }",
+                    "include_inferred", true));
+            assertEquals(true, inferredSelect.get("boolean"));
+
+            Map<String, Object> expl = exec(service, "get_explanations", Map.of(
+                    "axiom_type", "subclass_of",
+                    "sub", "Dog",
+                    "super", "Animal",
+                    "max", 2));
+            assertEquals(true, expl.get("entailed"));
+            assertFalse(((List<?>) expl.get("justifications")).isEmpty());
+
+            Map<String, Object> validated = exec(service, "validate_ontology", Map.of(
+                    "check_profile", true,
+                    "owl_profile", "DL",
+                    "with_reasoner", true));
+            assertNotNull(validated.get("profile"));
+            assertNotNull(validated.get("recommended_next_step"));
+            assertNotNull(validated.get("reasoner"));
+
+            final Map<String, Object> previewOk;
+            try {
+                previewOk = exec(service, "preview_change_set", Map.of(
+                        "strict", true,
+                        "operations", List.of(Map.of(
+                                "op", "add",
+                                "axiom_type", "subclass_of",
+                                "sub", "https://example.org/ontology#Puppy",
+                                "super", "https://example.org/ontology#Dog")),
+                        "gates", List.of("structural", "governance")));
+            } catch (HeadlessExecutionException unexpected) {
+                throw new AssertionError("preview_change_set failed: code=" + unexpected.code()
+                        + " details=" + unexpected.details() + " causeDetails="
+                        + (unexpected.getCause() instanceof HeadlessExecutionException ce
+                                ? ce.details() : null),
+                        unexpected);
+            }
+            assertEquals(false, previewOk.get("live_mutated"));
+            assertNotNull(previewOk.get("impact"));
+
+            // Strict ambiguity triggers ambiguous_entity cleanly, NOT mutation_outcome_unknown
+            HeadlessExecutionException ambig = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "preview_change_set", Map.of(
+                            "strict", true,
+                            "operations", List.of(Map.of(
+                                    "op", "add",
+                                    "axiom_type", "subclass_of",
+                                    "sub", "Ambiguous",
+                                    "super", "Animal")))));
+            assertEquals("ambiguous_entity", ambig.code());
+            assertEquals(true, ambig.details().get("effects_prevented"));
+
+            assertEquals(ontologyBefore, Files.readString(project.resolve("ontology.ttl")));
+            return null;
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void loadOntologyEnforcesNoNetworkConfinementMissingImportsAndLock(@TempDir Path temp)
+            throws Exception {
+        withHome(temp.resolve("home"), () -> {
+            Path project = createSampleProject(temp.resolve("project"));
+            Path outside = temp.resolve("outside.ttl");
+            Files.writeString(outside, "<https://example.org/outside> a <http://www.w3.org/2002/07/owl#Ontology> .");
+
+            Files.writeString(project.resolve("module.ttl"), """
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    <https://example.org/mod> a owl:Ontology ;
+                      owl:imports <https://remote.example.org/blocked.owl> .
+                    <https://example.org/mod#Term> a owl:Class .
+                    """);
+
+            HeadlessToolService service = new HeadlessToolService(
+                    project.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+
+            HeadlessExecutionException remoteErr = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "load_ontology", Map.of("source", "https://example.org/r.owl")));
+            assertEquals("network_denied", remoteErr.code());
+
+            HeadlessExecutionException allowErr = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "load_ontology", Map.of("source", "ontology.ttl", "network", "allow")));
+            assertEquals("network_denied", allowErr.code());
+
+            HeadlessExecutionException outsideErr = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "load_ontology", Map.of("source", outside.toString())));
+            assertEquals("path_outside_project", outsideErr.code());
+
+            HeadlessExecutionException strictMissing = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "load_ontology", Map.of(
+                            "source", "module.ttl", "missing_imports", "error")));
+            assertEquals("missing_imports", strictMissing.code());
+            assertEquals(true, strictMissing.details().get("effects_prevented"));
+
+            Map<String, Object> warnLoaded = exec(service, "load_ontology", Map.of(
+                    "source", "module.ttl", "missing_imports", "warn"));
+            assertTrue(((List<?>) warnLoaded.get("unresolved_imports"))
+                    .contains("https://remote.example.org/blocked.owl"));
+            assertNotNull(warnLoaded.get("catalog_stub"));
+
+            // Reload same document with updated axiom on disk
+            Files.writeString(project.resolve("module.ttl"), """
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    <https://example.org/mod> a owl:Ontology ;
+                      owl:imports <https://remote.example.org/blocked.owl> .
+                    <https://example.org/mod#Term> a owl:Class .
+                    <https://example.org/mod#Term2> a owl:Class .
+                    """);
+            Map<String, Object> reloaded = exec(service, "load_ontology", Map.of(
+                    "source", "module.ttl", "missing_imports", "silent", "reload", true));
+            assertEquals(true, reloaded.get("reloaded"));
+            assertTrue(((List<?>) reloaded.get("unresolved_imports")).isEmpty());
+
+            // lock_mode=required refuses without lockfile
+            HeadlessExecutionException missingLock = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "load_ontology", Map.of(
+                            "source", "ontology.ttl", "lock_mode", "required")));
+            assertEquals("import_lock_failed", missingLock.code());
+
+            // Generate valid lockfile, then lock_mode=required succeeds
+            ImportLockService.generate(
+                    new FilesystemProjectWorkspace(project.resolve("project.yaml")), null, false);
+            Map<String, Object> lockVerified = exec(service, "load_ontology", Map.of(
+                    "source", "ontology.ttl", "lock_mode", "required", "reload", true));
+            assertEquals(true, ((Map<String, Object>) lockVerified.get("import_lock_verification"))
+                    .get("valid"));
+            return null;
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void toolProfilesFilterParityExecutionAndCapabilitiesSurface(@TempDir Path temp)
+            throws Exception {
+        withHome(temp.resolve("home"), () -> {
+            Path project = createSampleProject(temp.resolve("project"));
+            HeadlessToolService service = new HeadlessToolService(
+                    project.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+
+            Map<String, Object> cap = service.execute(HeadlessToolCatalog.SURFACE_TOOL, Map.of(),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.READ_ONLY, 4096, 65536);
+            List<Map<String, Object>> supported = (List<Map<String, Object>>) cap.get("supported_tools");
+            List<String> names = supported.stream().map(m -> String.valueOf(m.get("name"))).toList();
+            assertTrue(names.contains("summarize_ontology"));
+            assertFalse(names.contains("preview_change_set"));
+            assertFalse(names.contains("load_ontology"));
+
+            HeadlessExecutionException denied = assertThrows(HeadlessExecutionException.class,
+                    () -> service.execute("preview_change_set", Map.of("operations", List.of()),
+                            HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.READ_ONLY,
+                            4096, 65536));
+            assertEquals("unknown_tool", denied.code());
+
+            // 13. Offline remote-import edge cases: missing_imports=error returns catalog_stub,
+            // missing_imports=silent still reports network_denied details, and gates=[cqs] fails closed.
+            Files.writeString(project.resolve("remote-import.ttl"), """
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    <https://example.org/remote-import> a owl:Ontology ;
+                      owl:imports <https://example.org/blocked-upper.owl> .
+                    """);
+            HeadlessExecutionException missingErr = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "load_ontology", Map.of(
+                            "source", "remote-import.ttl",
+                            "missing_imports", "error")));
+            assertEquals("missing_imports", missingErr.code());
+            assertTrue(missingErr.details().containsKey("catalog_stub"));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> stub = (Map<String, Object>) missingErr.details().get("catalog_stub");
+            assertEquals(List.of("https://example.org/blocked-upper.owl"),
+                    stub.get("blocked_import_iris"));
+
+            Map<String, Object> silentBlocked = exec(service, "load_ontology", Map.of(
+                    "source", "remote-import.ttl",
+                    "missing_imports", "silent",
+                    "keep_active", true));
+            assertEquals(List.of(), silentBlocked.get("unresolved_imports"));
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> silentDetails =
+                    (List<Map<String, Object>>) silentBlocked.get("unresolved_import_details");
+            assertEquals(1, silentDetails.size());
+            assertEquals("network_denied", silentDetails.get(0).get("reason"));
+
+            HeadlessExecutionException cqsGateErr = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "preview_change_set", Map.of(
+                            "operations", List.of(Map.of(
+                                    "op", "add",
+                                    "axiom_type", "subclass_of",
+                                    "sub", "Puppy",
+                                    "super", "Dog")),
+                            "gates", List.of("cqs"))));
+            assertEquals("invalid_request", cqsGateErr.code());
+            return null;
+        });
+    }
+
+    private static Map<String, Object> exec(HeadlessToolService service, String tool,
+            Map<String, Object> args) throws Exception {
+        return service.execute(tool, args, HeadlessToolService.DEFAULT_CAPABILITIES,
+                ToolProfile.FULL, 65_536, 1_048_576);
+    }
+
+    private static Path createSampleProject(Path root) throws Exception {
+        Files.createDirectories(root);
+        Files.writeString(root.resolve("ontology.ttl"), """
+                @prefix : <https://example.org/ontology#> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+                @prefix obo: <http://purl.obolibrary.org/obo/> .
+
+                <https://example.org/ontology> a owl:Ontology .
+                :Animal a owl:Class ;
+                  rdfs:label "Animal" ;
+                  obo:IAO_0000115 "Living organism." .
+                :Mammal a owl:Class ;
+                  rdfs:subClassOf :Animal ;
+                  rdfs:label "Mammal" .
+                :Dog a owl:Class ;
+                  rdfs:subClassOf :Mammal ;
+                  rdfs:label "Dog" ;
+                  skos:prefLabel "Dog" .
+                :fido a :Dog .
+                :Puppy a owl:Class .
+                :Impossible a owl:Class ;
+                  owl:equivalentClass [ a owl:Class ;
+                    owl:intersectionOf ( :Animal [ a owl:Class ; owl:complementOf :Animal ] ) ] .
+                :AmbiguousOne a owl:Class ; rdfs:label "Ambiguous" .
+                :AmbiguousTwo a owl:Class ; rdfs:label "Ambiguous" .
+                """);
+        Files.writeString(root.resolve("ro-crate-metadata.json"), """
+                {"@context":"https://w3id.org/ro/crate/1.1/context","@graph":[
+                  {"@id":"ro-crate-metadata.json","@type":"CreativeWork","about":{"@id":"./"},"conformsTo":{"@id":"https://w3id.org/ro/crate/1.1"}},
+                  {"@id":"./","@type":"Dataset","name":"Headless parity test","description":"Parity fixture.","datePublished":"2026-12-01","license":{"@id":"https://www.apache.org/licenses/LICENSE-2.0"},"identifier":"parity-test","conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"},"mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
+                  {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/","@type":"CreativeWork","name":"Ontology project profile"},
+                  {"@id":"ontology.ttl","@type":"File","encodingFormat":"text/turtle","about":{"@id":"https://example.org/ontology"}},
+                  {"@id":"https://example.org/ontology","@type":"Dataset","conformsTo":{"@id":"https://www.w3.org/TR/owl2-overview/"}}
+                ]}
+                """);
+        Files.writeString(root.resolve("project.yaml"), """
+                version: 2
+                project_id: parity-test
+                root_ontology: https://example.org/ontology
+                project_root: .
+                prefixes:
+                  ex: https://example.org/ontology#
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  additional_profiles: []
+                  root_artifact: ontology.ttl
+                  metadata:
+                    path: ro-crate-metadata.json
+                    format: ro-crate-1.1
+                  canonicalization:
+                    algorithm: RDFC-1.0
+                    hash: SHA-256
+                    scope: root-ontology
+                    timeout_ms: 120000
+                reasoning:
+                  owl_profile: DL
+                validation:
+                  required_stages: [structural, governance]
+                """);
+        return root;
+    }
+
+    private static <T> T withHome(Path home, ThrowingSupplier<T> body) throws Exception {
+        String previous = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", home.toString());
+            return body.get();
+        } finally {
+            if (previous == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previous);
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingSupplier<T> {
+        T get() throws Exception;
+    }
+}

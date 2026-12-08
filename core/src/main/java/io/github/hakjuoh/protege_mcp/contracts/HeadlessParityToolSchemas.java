@@ -1,0 +1,738 @@
+package io.github.hakjuoh.protege_mcp.contracts;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Shared input/output contracts for the 16 {@code core}-backed tools added to headless stdio in
+ * 0.8.3 (bringing {@code HeadlessToolCatalog} to 36 tools with exact {@code mcp-catalog.json}
+ * input parity and strict typed output schemas).
+ */
+public final class HeadlessParityToolSchemas {
+
+    private static final List<String> ORDERED_NAMES = List.of(
+            "load_ontology",
+            "get_active_ontology",
+            "summarize_ontology",
+            "get_ontology_context",
+            "search_entities",
+            "get_entity",
+            "get_entity_context",
+            "get_axioms_for_entity",
+            "sparql_schema",
+            "sparql_validate",
+            "sparql_query",
+            "run_reasoner",
+            "get_unsatisfiable_classes",
+            "get_explanations",
+            "validate_ontology",
+            "preview_change_set");
+
+    public static final Set<String> NAMES = Set.copyOf(ORDERED_NAMES);
+
+    private static final String AXIOM_TYPES_DESC =
+            "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, "
+                    + "object_property_assertion, data_property_assertion, "
+                    + "negative_object_property_assertion, negative_data_property_assertion, "
+                    + "same_individual, different_individuals, sub_object_property_of, "
+                    + "sub_data_property_of, sub_property_chain_of, equivalent_object_properties, "
+                    + "disjoint_object_properties, equivalent_data_properties, "
+                    + "disjoint_data_properties, inverse_object_properties, "
+                    + "transitive_object_property, functional_object_property, "
+                    + "inverse_functional_object_property, symmetric_object_property, "
+                    + "asymmetric_object_property, reflexive_object_property, "
+                    + "irreflexive_object_property, functional_data_property, has_key, "
+                    + "object_property_domain, object_property_range, data_property_domain, "
+                    + "data_property_range, annotation_assertion, sub_annotation_property_of, "
+                    + "annotation_property_domain, annotation_property_range, declaration, "
+                    + "datatype_definition";
+
+    private HeadlessParityToolSchemas() {
+    }
+
+    public static String description(String name) {
+        return switch (name) {
+            case "load_ontology" -> "Load an OWL ontology document from a project-confined local path "
+                    + "into the headless stdio session workspace (always offline; supports reload "
+                    + "and force dirty-state protection, missing_imports, and lock_mode).";
+            case "get_active_ontology" ->
+                    "Details of the active ontology: IRI, axiom counts and direct imports.";
+            case "summarize_ontology" ->
+                    "Summarize the active ontology: signature counts, ontology annotations, imports "
+                            + "and axiom-type counts, plus relational density, documentation "
+                            + "coverage, and hierarchy balance metrics. Set include_imports=true to "
+                            + "summarize the imports closure.";
+            case "get_ontology_context" ->
+                    "Orientation overview of the active ontology in one call: id, signature counts, "
+                            + "imports, ontology annotations, asserted root classes, sampled "
+                            + "properties, reasoner state, and prefixes.";
+            case "search_entities" ->
+                    "Search entities by name/IRI fragment across the loaded ontologies with lexical "
+                            + "ranking and pagination.";
+            case "get_entity" ->
+                    "Look up an entity by IRI or display name; returns its type(s), IRI and "
+                            + "rendering (pun-aware).";
+            case "get_entity_context" ->
+                    "An entity card for one term: its type(s), annotations, deprecation status, and "
+                            + "asserted neighbourhood.";
+            case "get_axioms_for_entity" ->
+                    "Axioms that reference the given entity, paginated over active ontology or "
+                            + "imports closure.";
+            case "sparql_schema" ->
+                    "Discover the queryable vocabulary for authoring a SPARQL query over the active "
+                            + "ontology or its imports closure.";
+            case "sparql_validate" ->
+                    "Check a SPARQL query before running it: syntax, query form, projected "
+                            + "variables, executability, unknown_terms, and optional dry_run sample.";
+            case "sparql_query" ->
+                    "Run a SPARQL 1.1 read query (SELECT, ASK, CONSTRUCT, DESCRIBE) over the "
+                            + "active closure (or materialized inferences with include_inferred=true).";
+            case "run_reasoner" ->
+                    "Run the bundled headless OWL reasoner (classify) and wait for completion.";
+            case "get_unsatisfiable_classes" ->
+                    "List unsatisfiable (equivalent to owl:Nothing) classes from the classified "
+                            + "headless reasoner.";
+            case "get_explanations" ->
+                    "Explain why a structured axiom is entailed with minimal justifications (or "
+                            + "structural context for unsupported axiom types).";
+            case "validate_ontology" ->
+                    "Audit the active ontology for modelling-quality issues, optional OWL 2 profile "
+                            + "conformance (check_profile/owl_profile), recommended_next_step, and "
+                            + "batch_remediation_hint.";
+            case "preview_change_set" ->
+                    "Normalize structured operations, apply them only to an isolated private "
+                            + "snapshot, compute asserted impact, and run policy/default preflight "
+                            + "QC without mutating session state or disk artifacts.";
+            default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
+        };
+    }
+
+    public static Map<String, Object> input(String name) {
+        return switch (name) {
+            case "load_ontology" -> object(Map.ofEntries(
+                    Map.entry("source", str("Project-confined local path or file: IRI.")),
+                    Map.entry("keep_active", bool("Keep current active ontology unchanged (default false).")),
+                    Map.entry("connection_timeout_ms", integer("Connection timeout in ms (default 15000).")),
+                    Map.entry("missing_imports", enumStr(
+                            "Missing-import policy: warn (default; report and continue), "
+                                    + "error (fail without changing session state), or silent.",
+                            List.of("warn", "error", "silent"))),
+                    Map.entry("network", enumStr("Network control (always deny in stdio).",
+                            List.of("deny", "allow"))),
+                    Map.entry("lock_mode", enumStr("Optional pre-load import-lock check.",
+                            List.of("ignore", "verify", "required"))),
+                    Map.entry("reload", bool("Reload if already open (default false).")),
+                    Map.entry("force", bool("Discard unsaved dirty edits when reloading (default false)."))),
+                    List.of("source"));
+            case "get_active_ontology" -> object(Map.of(), List.of());
+            case "summarize_ontology" -> object(Map.of(
+                    "include_imports", bool("Also summarize imports closure (default false)."),
+                    "limit", integer("Max axiom-type rows (default 80).")),
+                    List.of());
+            case "get_ontology_context" -> object(Map.of(
+                    "limit", integer("Max items per sampled list (default 50).")),
+                    List.of());
+            case "search_entities" -> object(Map.of(
+                    "query", Map.of("type", "string", "description", "Search text ('*' wildcard)."),
+                    "type", str("Entity type filter (default 'all')."),
+                    "limit", integer("Max results per page (default 50)."),
+                    "offset", integer("0-based starting offset (default 0).")),
+                    List.of("query"));
+            case "get_entity" -> object(Map.of(
+                    "entity", str("Entity IRI or display name.")),
+                    List.of("entity"));
+            case "get_entity_context" -> object(Map.of(
+                    "entity", str("Entity IRI or display name."),
+                    "include_imports", bool("Include imports closure (default true)."),
+                    "limit", integer("Max items per neighbourhood list (default 50).")),
+                    List.of("entity"));
+            case "get_axioms_for_entity" -> object(Map.of(
+                    "entity", str("Entity IRI or display name."),
+                    "include_imports", bool("Also search imports closure (default false)."),
+                    "limit", integer("Max axioms per page (default 100)."),
+                    "offset", integer("0-based starting offset (default 0).")),
+                    List.of("entity"));
+            case "sparql_schema" -> object(Map.of(
+                    "keyword", str("Case-insensitive label/IRI filter."),
+                    "limit", integer("Max items per list (default 100)."),
+                    "include_imports", bool("Include imports closure (default true)."),
+                    "include_individuals", bool("Include named individuals (default true)."),
+                    "include_examples", bool("Include example queries (default true)."),
+                    "timeout_ms", integer("Time budget in ms (default 120000).")),
+                    List.of());
+            case "sparql_validate" -> object(Map.of(
+                    "query", Map.of("type", "string", "description", "The SPARQL query to check."),
+                    "dry_run", bool("Also run with a small LIMIT (default false)."),
+                    "sample_limit", integer("Rows/triples for dry_run (default 5)."),
+                    "timeout_ms", integer("Time budget in ms (default 120000).")),
+                    List.of("query"));
+            case "sparql_query" -> object(Map.of(
+                    "query", Map.of("type", "string",
+                            "description", "SPARQL 1.1 SELECT, ASK, CONSTRUCT, or DESCRIBE query."),
+                    "include_inferred", bool("Query materialized reasoner inferences (default false)."),
+                    "limit", integer("Max rows/triples (default 1000)."),
+                    "timeout_ms", integer("Time budget in ms (default 120000).")),
+                    List.of("query"));
+            case "run_reasoner" -> object(Map.of(
+                    "timeout_ms", integer("Max wait in ms (default 60000).")),
+                    List.of());
+            case "get_unsatisfiable_classes" -> object(Map.of(), List.of());
+            case "get_explanations" -> explanationInput();
+            case "validate_ontology" -> object(Map.of(
+                    "include_imports", bool("Audit imports closure too (default false)."),
+                    "checks", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "description", "Subset of check ids."),
+                    "with_reasoner", bool("Include classified reasoner verdict (default false)."),
+                    "check_profile", bool("Also check OWL 2 profile conformance (default false)."),
+                    "owl_profile", str("Target OWL 2 profile (DL, EL, QL, RL)."),
+                    "limit", integer("Max offenders/examples per check (default 25)."),
+                    "timeout_ms", integer("Time budget in ms (default 60000).")),
+                    List.of());
+            case "preview_change_set" -> object(Map.of(
+                    "operations", Map.of("type", "array", "items", operationInput(),
+                            "description", "Structured axiom change operations to preview."),
+                    "strict", bool("Reject ambiguous display names or unknown terms (default false)."),
+                    "policy_path", str("Optional fixed project policy path."),
+                    "gates", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "description", "Optional no-policy QC stages."),
+                    "timeout_ms", Map.of("type", "integer", "minimum", 1, "maximum", 3_600_000,
+                            "description", "Preflight time budget in ms."),
+                    "include_impact", str("asserted (default) or none."),
+                    "ttl_seconds", Map.of("type", "integer", "minimum", 1, "maximum", 3_600,
+                            "description", "Preview lifetime in seconds (default 900)."),
+                    "lock_mode", enumStr("Optional import-lock check.",
+                            List.of("ignore", "verify", "required"))),
+                    List.of("operations"));
+            default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
+        };
+    }
+
+    public static Map<String, Object> output(String name) {
+        return switch (name) {
+            case "load_ontology" -> object(Map.ofEntries(
+                    Map.entry("loaded_document", str("Loaded source path/IRI.")),
+                    Map.entry("loaded_ontology", str("Loaded ontology label/IRI.")),
+                    Map.entry("loaded_axioms", intType()),
+                    Map.entry("active_ontology", str("Active ontology label/IRI.")),
+                    Map.entry("kept_active", boolType()),
+                    Map.entry("reloaded", boolType()),
+                    Map.entry("forced", boolType()),
+                    Map.entry("dirty_discarded", boolType()),
+                    Map.entry("document_iri", nullableStr()),
+                    Map.entry("active", object(Map.of(
+                            "axioms", intType(),
+                            "logical_axioms", intType(),
+                            "direct_imports", intType(),
+                            "ontology_annotations", intType()),
+                            List.of("axioms", "logical_axioms", "direct_imports",
+                                    "ontology_annotations"))),
+                    Map.entry("added_ontologies", intType()),
+                    Map.entry("already_loaded", intType()),
+                    Map.entry("workspace_ontologies", intType()),
+                    Map.entry("missing_imports_mode", strType()),
+                    Map.entry("resolved_imports", arr(strType())),
+                    Map.entry("unresolved_imports", arr(strType())),
+                    Map.entry("import_lock_verification", openJsonObject()),
+                    Map.entry("unresolved_import_details", arr(object(Map.of(
+                            "iri", strType(),
+                            "reason", strType(),
+                            "detail", strType()),
+                            List.of("iri", "reason", "detail")))),
+                    Map.entry("catalog_stub", openJsonObject()),
+                    Map.entry("note", strType())),
+                    List.of("loaded_document", "loaded_ontology", "loaded_axioms",
+                            "active_ontology", "kept_active", "reloaded", "forced",
+                            "dirty_discarded", "active", "added_ontologies", "already_loaded",
+                            "workspace_ontologies", "missing_imports_mode", "resolved_imports",
+                            "unresolved_imports", "note"));
+            case "get_active_ontology" -> object(Map.of(
+                    "ontology_iri", nullableStr(),
+                    "version_iri", nullableStr(),
+                    "anonymous", boolType(),
+                    "axioms", intType(),
+                    "logical_axioms", intType(),
+                    "direct_imports", arr(strType()),
+                    "write_protection", strType()),
+                    List.of("ontology_iri", "version_iri", "anonymous", "axioms",
+                            "logical_axioms", "direct_imports", "write_protection"));
+            case "summarize_ontology" -> object(Map.ofEntries(
+                    Map.entry("scope", strType()),
+                    Map.entry("ontologies", intType()),
+                    Map.entry("axioms", intType()),
+                    Map.entry("logical_axioms", intType()),
+                    Map.entry("ontology_annotations", intType()),
+                    Map.entry("import_declarations", intType()),
+                    Map.entry("signature_entities", intType()),
+                    Map.entry("entity_types", intMap()),
+                    Map.entry("axiom_types", intMap()),
+                    Map.entry("axiom_types_truncated", intType()),
+                    Map.entry("relational_density", object(Map.of(
+                            "sub_class_of_axioms", intType(),
+                            "named_taxonomic_sub_class_of_axioms", intType(),
+                            "restriction_sub_class_of_axioms", intType(),
+                            "non_taxonomic_logical_axioms", intType(),
+                            "object_property_axioms", intType(),
+                            "data_property_axioms", intType(),
+                            "ratio", numType(),
+                            "non_taxonomic_to_taxonomic_ratio", numType()),
+                            List.of("sub_class_of_axioms", "named_taxonomic_sub_class_of_axioms",
+                                    "restriction_sub_class_of_axioms",
+                                    "non_taxonomic_logical_axioms", "object_property_axioms",
+                                    "data_property_axioms", "ratio",
+                                    "non_taxonomic_to_taxonomic_ratio"))),
+                    Map.entry("documentation_coverage", object(Map.of(
+                            "owned_entities", intType(),
+                            "definable_entities", intType(),
+                            "preferred_label_count", intType(),
+                            "preferred_label_rate", numType(),
+                            "definition_count", intType(),
+                            "definition_rate", numType()),
+                            List.of("owned_entities", "definable_entities",
+                                    "preferred_label_count", "preferred_label_rate",
+                                    "definition_count", "definition_rate"))),
+                    Map.entry("hierarchy_balance", object(Map.of(
+                            "class_count", intType(),
+                            "root_class_count", intType(),
+                            "leaf_class_count", intType(),
+                            "max_depth", intType(),
+                            "mean_depth", numType(),
+                            "mean_branching_factor", numType(),
+                            "max_branching_factor", intType(),
+                            "isolated_class_count", intType(),
+                            "isolated_class_ratio", numType()),
+                            List.of("class_count", "root_class_count", "leaf_class_count",
+                                    "max_depth", "mean_depth", "mean_branching_factor",
+                                    "max_branching_factor", "isolated_class_count",
+                                    "isolated_class_ratio")))),
+                    List.of("scope", "ontologies", "axioms", "logical_axioms",
+                            "ontology_annotations", "import_declarations", "signature_entities",
+                            "entity_types", "axiom_types", "relational_density",
+                            "documentation_coverage", "hierarchy_balance"));
+            case "get_ontology_context" -> object(Map.ofEntries(
+                    Map.entry("active_ontology", object(Map.of(
+                            "ontology_iri", nullableStr(),
+                            "version_iri", nullableStr(),
+                            "anonymous", boolType(),
+                            "document_path", nullableStr(),
+                            "saved_to_disk", boolType()),
+                            List.of("ontology_iri", "version_iri", "anonymous",
+                                    "document_path", "saved_to_disk"))),
+                    Map.entry("counts", intMap()),
+                    Map.entry("imports", arr(strType())),
+                    Map.entry("ontology_annotations", arr(annotationSchema())),
+                    Map.entry("root_classes", entityListSchema()),
+                    Map.entry("object_properties", entityListSchema()),
+                    Map.entry("data_properties", entityListSchema()),
+                    Map.entry("reasoner", openJsonObject()),
+                    Map.entry("prefixes", strMap()),
+                    Map.entry("write_protection", strType()),
+                    Map.entry("note", strType())),
+                    List.of("active_ontology", "counts", "imports", "ontology_annotations",
+                            "root_classes", "object_properties", "data_properties",
+                            "reasoner", "prefixes", "write_protection", "note"));
+            case "search_entities" -> object(Map.of(
+                    "query", strType(),
+                    "type", strType(),
+                    "count", intType(),
+                    "offset", intType(),
+                    "returned", intType(),
+                    "items", arr(openJsonObject()),
+                    "next_offset", intType(),
+                    "would_mint", boolType(),
+                    "best_match", nullableStr(),
+                    "mint_blocked_by_collision", boolType()),
+                    List.of("query", "type", "count", "offset", "returned", "items",
+                            "would_mint", "best_match", "mint_blocked_by_collision"));
+            case "get_entity" -> object(Map.of(
+                    "query", strType(),
+                    "count", intType(),
+                    "matches", arr(entityJsonSchema()),
+                    "note", strType()),
+                    List.of("query", "count", "matches"));
+            case "get_entity_context" -> object(Map.of(
+                    "query", strType(),
+                    "count", intType(),
+                    "include_imports", boolType(),
+                    "entities", arr(openJsonObject())),
+                    List.of("query", "count", "include_imports", "entities"));
+            case "get_axioms_for_entity" -> object(Map.of(
+                    "entity", entityJsonSchema(),
+                    "include_imports", boolType(),
+                    "axioms", object(Map.of(
+                            "count", intType(),
+                            "offset", intType(),
+                            "returned", intType(),
+                            "items", arr(axiomJsonSchema()),
+                            "next_offset", intType()),
+                            List.of("count", "offset", "returned", "items"))),
+                    List.of("entity", "include_imports", "axioms"));
+            case "sparql_schema" -> object(Map.ofEntries(
+                    Map.entry("active_ontology", object(Map.of(
+                            "ontology_iri", nullableStr(),
+                            "version_iri", nullableStr(),
+                            "scope", strType()),
+                            List.of("ontology_iri", "version_iri", "scope"))),
+                    Map.entry("counts", intMap()),
+                    Map.entry("matched", intMap()),
+                    Map.entry("prefixes", strMap()),
+                    Map.entry("prefix_lines", strType()),
+                    Map.entry("classes", arr(openJsonObject())),
+                    Map.entry("object_properties", arr(openJsonObject())),
+                    Map.entry("data_properties", arr(openJsonObject())),
+                    Map.entry("individuals", arr(openJsonObject())),
+                    Map.entry("datatypes", arr(openJsonObject())),
+                    Map.entry("examples", arr(object(Map.of(
+                            "title", strType(),
+                            "query", strType()), List.of("title", "query")))),
+                    Map.entry("truncated", intMap()),
+                    Map.entry("note", strType())),
+                    List.of("active_ontology", "counts", "prefixes", "prefix_lines",
+                            "classes", "object_properties", "data_properties",
+                            "datatypes", "note"));
+            case "sparql_validate" -> object(Map.ofEntries(
+                    Map.entry("valid", boolType()),
+                    Map.entry("query_type", strType()),
+                    Map.entry("executable", boolType()),
+                    Map.entry("vars", arr(strType())),
+                    Map.entry("uses_service", boolType()),
+                    Map.entry("parse_error", strType()),
+                    Map.entry("unknown_terms", arr(openJsonObject())),
+                    Map.entry("issues", arr(strType())),
+                    Map.entry("sample", openJsonObject()),
+                    Map.entry("sample_error", strType()),
+                    Map.entry("note", strType())),
+                    List.of("valid", "query_type", "executable", "vars", "uses_service",
+                            "unknown_terms", "issues", "note"));
+            case "sparql_query" -> object(Map.of(
+                    "query_type", strType(),
+                    "boolean", boolType(),
+                    "vars", arr(strType()),
+                    "count", intType(),
+                    "bindings", arr(openJsonObject()),
+                    "turtle", strType(),
+                    "truncated", boolType(),
+                    "shown", intType()),
+                    List.of("query_type"));
+            case "run_reasoner" -> object(Map.of(
+                    "started", boolType(),
+                    "completed", boolType(),
+                    "classification_failed", boolType(),
+                    "reasoner", strType(),
+                    "status", strType(),
+                    "inconsistent", boolType(),
+                    "unsatisfiable_count", intType(),
+                    "message", strType(),
+                    "warning", strType()),
+                    List.of("started", "completed", "classification_failed",
+                            "reasoner", "status", "inconsistent", "message"));
+            case "get_unsatisfiable_classes" -> object(Map.of(
+                    "count", intType(),
+                    "items", arr(entityJsonSchema()),
+                    "truncated", intType(),
+                    "coherent", boolType()),
+                    List.of("count", "items", "coherent"));
+            case "get_explanations" -> object(Map.of(
+                    "axiom", axiomJsonSchema(),
+                    "entailed", boolType(),
+                    "justification_count", intType(),
+                    "justifications", arr(object(Map.of(
+                            "size", intType(),
+                            "axioms", arr(axiomJsonSchema())),
+                            List.of("size", "axioms"))),
+                    "justification_available", boolType(),
+                    "related_axioms", openJsonObject(),
+                    "note", strType()),
+                    List.of("axiom", "entailed"));
+            case "validate_ontology" -> object(Map.of(
+                    "scope", strType(),
+                    "total_issues", intType(),
+                    "checks", arr(openJsonObject()),
+                    "reasoner", openJsonObject(),
+                    "profile", openJsonObject(),
+                    "recommended_next_step", object(Map.of(
+                            "tool", strType(),
+                            "policy_present", boolType(),
+                            "policy_valid", boolType(),
+                            "reason", strType()),
+                            List.of("tool", "policy_present", "reason")),
+                    "batch_remediation_hint", openJsonObject(),
+                    "reasoner_note", strType()),
+                    List.of("scope", "total_issues", "checks", "recommended_next_step",
+                            "reasoner_note"));
+            case "preview_change_set" -> object(Map.ofEntries(
+                    Map.entry("change_set_id", strType()),
+                    Map.entry("committable", boolType()),
+                    Map.entry("expires_at", strType()),
+                    Map.entry("ttl_seconds", intType()),
+                    Map.entry("active_ontology", object(Map.of(
+                            "iri", nullableStr(),
+                            "version_iri", nullableStr()),
+                            List.of("iri", "version_iri"))),
+                    Map.entry("base_revision", object(Map.of(
+                            "workspace_id", strType(),
+                            "session_revision", intType(),
+                            "semantic_fingerprint", strType(),
+                            "document_fingerprint", strType()),
+                            List.of("workspace_id", "session_revision",
+                                    "semantic_fingerprint", "document_fingerprint"))),
+                    Map.entry("normalized_changes", intType()),
+                    Map.entry("include_impact", strType()),
+                    Map.entry("operations", arr(object(Map.of(
+                            "index", intType(),
+                            "op", strType(),
+                            "axiom", axiomJsonSchema(),
+                            "effect", strType()),
+                            List.of("index", "op", "axiom", "effect")))),
+                    Map.entry("impact", impactSchema()),
+                    Map.entry("summary", object(Map.of(
+                            "requested_operations", intType(),
+                            "normalized_changes", intType(),
+                            "adds", intType(),
+                            "removes", intType(),
+                            "no_ops", intType(),
+                            "errors", intType()),
+                            List.of("requested_operations", "normalized_changes",
+                                    "adds", "removes", "no_ops", "errors"))),
+                    Map.entry("preflight", preflightSchema()),
+                    Map.entry("committable_reasons", arr(strType())),
+                    Map.entry("satisfiability_checked", boolType()),
+                    Map.entry("satisfiability_note", strType()),
+                    Map.entry("policy_loaded", boolType()),
+                    Map.entry("policy_digest", strType()),
+                    Map.entry("preflight_contract_digest", strType()),
+                    Map.entry("snapshot_consistent", boolType()),
+                    Map.entry("live_mutated", boolType())),
+                    List.of("change_set_id", "committable", "expires_at",
+                            "base_revision", "normalized_changes", "include_impact",
+                            "summary", "preflight", "committable_reasons",
+                            "satisfiability_checked", "policy_loaded",
+                            "snapshot_consistent", "live_mutated"));
+            default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
+        };
+    }
+
+    private static Map<String, Object> explanationInput() {
+        Map<String, Object> props = new LinkedHashMap<>(axiomOperandProps());
+        props.put("max", integer("Maximum number of justifications to compute (default 3; 0 = all)."));
+        props.put("timeout_ms", integer("Max wait in ms for the explanation search (default 60000)."));
+        return object(props, List.of("axiom_type"));
+    }
+
+    private static Map<String, Object> operationInput() {
+        Map<String, Object> props = new LinkedHashMap<>(axiomOperandProps());
+        props.put("op", str("add (default) or remove."));
+        return object(props, List.of("axiom_type"));
+    }
+
+    private static Map<String, Object> axiomOperandProps() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("axiom_type", str(AXIOM_TYPES_DESC));
+        props.put("sub", str("subclass_of: subclass — name, IRI or Manchester class expression"));
+        props.put("super", str("subclass_of: superclass — name, IRI or Manchester class expression"));
+        props.put("classes", arr(strType()));
+        props.put("class", str("class_assertion / disjoint_union / has_key: class expression"));
+        props.put("individual", str("class_assertion: individual IRI/name"));
+        props.put("individuals", arr(strType()));
+        props.put("property", str("property IRI/name"));
+        props.put("properties", arr(strType()));
+        props.put("super_property", str("super property IRI/name"));
+        props.put("chain", arr(strType()));
+        props.put("inverse_property", str("inverse object property IRI/name"));
+        props.put("subject", str("subject IRI/name"));
+        props.put("object", str("object individual IRI/name"));
+        props.put("value", str("literal value"));
+        props.put("value_iri", str("IRI-valued annotation"));
+        props.put("lang", str("optional language tag"));
+        props.put("datatype", str("optional datatype IRI/name"));
+        props.put("entity", str("declaration: entity IRI/name"));
+        props.put("entity_type", str("declaration: entity type"));
+        props.put("domain", str("domain class expression or IRI"));
+        props.put("range", str("range class expression, data range, or IRI"));
+        props.put("annotations", arr(object(Map.of(
+                "property", strType(),
+                "value", strType(),
+                "value_iri", strType(),
+                "lang", strType(),
+                "datatype", strType()), List.of())));
+        return props;
+    }
+
+    private static Map<String, Object> entityJsonSchema() {
+        return object(Map.of(
+                "iri", strType(),
+                "display", strType(),
+                "type", strType()),
+                List.of("iri", "display", "type"));
+    }
+
+    private static Map<String, Object> entityListSchema() {
+        return object(Map.of(
+                "count", intType(),
+                "items", arr(entityJsonSchema()),
+                "truncated", intType()),
+                List.of("count", "items"));
+    }
+
+    private static Map<String, Object> axiomJsonSchema() {
+        return object(Map.of(
+                "axiom_type", strType(),
+                "rendering", strType()),
+                List.of("axiom_type", "rendering"));
+    }
+
+    private static Map<String, Object> annotationSchema() {
+        return object(Map.of(
+                "property", strType(),
+                "property_iri", strType(),
+                "value", strType(),
+                "value_iri", strType(),
+                "lang", strType(),
+                "datatype", strType()),
+                List.of("property", "property_iri"));
+    }
+
+    private static Map<String, Object> impactSchema() {
+        return object(Map.of(
+                "added_count", intType(),
+                "removed_count", intType(),
+                "directly_affected", openJsonObject(),
+                "referencing_axioms", openJsonObject(),
+                "downstream", openJsonObject(),
+                "foreign_reaxiomatization_count", intType(),
+                "deprecated_terms_count", intType()),
+                List.of("added_count", "removed_count", "directly_affected",
+                        "referencing_axioms", "downstream"));
+    }
+
+    private static Map<String, Object> preflightSchema() {
+        Map<String, Object> stageSchema = object(Map.ofEntries(
+                Map.entry("stage", strType()),
+                Map.entry("ran", boolType()),
+                Map.entry("verdict", strType()),
+                Map.entry("error", boolType()),
+                Map.entry("findings_summary", openJsonObject()),
+                Map.entry("reason", nullableStr()),
+                Map.entry("required", boolType()),
+                Map.entry("status", strType()),
+                Map.entry("message", nullableStr()),
+                Map.entry("findings", arr(openJsonObject())),
+                Map.entry("details", openJsonObject())),
+                List.of("stage", "ran", "required", "status", "findings", "details"));
+        return object(Map.ofEntries(
+                Map.entry("gate", strType()),
+                Map.entry("policy_loaded", boolType()),
+                Map.entry("policy_version", intType()),
+                Map.entry("policy_digest", nullableStr()),
+                Map.entry("semantic_fingerprint", strType()),
+                Map.entry("rdf_dataset_fingerprint", strType()),
+                Map.entry("rdf_dataset_identity", openJsonObject()),
+                Map.entry("fingerprint_stability", strType()),
+                Map.entry("release_stable", boolType()),
+                Map.entry("fingerprint_warnings", arr(strType())),
+                Map.entry("reasoner", nullableStr()),
+                Map.entry("required_stages", arr(strType())),
+                Map.entry("stages_ran", intType()),
+                Map.entry("stages_skipped", intType()),
+                Map.entry("fail_on", strType()),
+                Map.entry("stages", arr(stageSchema)),
+                Map.entry("findings", arr(openJsonObject())),
+                Map.entry("artifacts", arr(openJsonObject())),
+                Map.entry("snapshot_consistent", boolType()),
+                Map.entry("validation_snapshot", openJsonObject()),
+                Map.entry("details", openJsonObject())),
+                List.of("gate", "policy_loaded", "semantic_fingerprint", "stages", "findings"));
+    }
+
+    private static Map<String, Object> object(Map<String, Object> properties, List<String> required) {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", new LinkedHashMap<>(properties));
+        if (!required.isEmpty()) {
+            schema.put("required", List.copyOf(required));
+        }
+        schema.put("additionalProperties", false);
+        return ImmutableJson.map(schema);
+    }
+
+    private static final Map<String, Object> OPEN_JSON_OBJECT = buildOpenJsonObject(4);
+
+    private static Map<String, Object> openJsonObject() {
+        return OPEN_JSON_OBJECT;
+    }
+
+    private static Map<String, Object> buildOpenJsonObject(int depth) {
+        return ImmutableJson.map(Map.of(
+                "type", "object",
+                "additionalProperties", jsonValue(depth)));
+    }
+
+    private static Map<String, Object> jsonValue(int depth) {
+        List<Map<String, Object>> variants = new ArrayList<>();
+        variants.add(strType());
+        variants.add(intType());
+        variants.add(numType());
+        variants.add(boolType());
+        variants.add(Map.of("type", "null"));
+        if (depth > 0) {
+            Map<String, Object> nested = jsonValue(depth - 1);
+            variants.add(Map.of("type", "object", "additionalProperties", nested));
+            variants.add(Map.of("type", "array", "items", nested));
+        }
+        return Map.of("anyOf", List.copyOf(variants));
+    }
+
+    private static Map<String, Object> strMap() {
+        return Map.of("type", "object", "additionalProperties", strType());
+    }
+
+    private static Map<String, Object> intMap() {
+        return Map.of("type", "object", "additionalProperties", intType());
+    }
+
+    private static Map<String, Object> nullableStr() {
+        return Map.of("anyOf", List.of(strType(), Map.of("type", "null")));
+    }
+
+    private static Map<String, Object> strType() {
+        return Map.of("type", "string");
+    }
+
+    private static Map<String, Object> str(String description) {
+        return Map.of("type", "string", "description", description);
+    }
+
+    private static Map<String, Object> enumStr(String description, List<String> values) {
+        return Map.of("type", "string", "description", description, "enum", values);
+    }
+
+    private static Map<String, Object> boolType() {
+        return Map.of("type", "boolean");
+    }
+
+    private static Map<String, Object> bool(String description) {
+        return Map.of("type", "boolean", "description", description);
+    }
+
+    private static Map<String, Object> intType() {
+        return Map.of("type", "integer");
+    }
+
+    private static Map<String, Object> integer(String description) {
+        return Map.of("type", "integer", "description", description);
+    }
+
+    private static Map<String, Object> numType() {
+        return Map.of("type", "number");
+    }
+
+    public static List<String> toolNames() {
+        return ORDERED_NAMES;
+    }
+
+    private static Map<String, Object> arr(Map<String, Object> items) {
+        return Map.of("type", "array", "items", items);
+    }
+}

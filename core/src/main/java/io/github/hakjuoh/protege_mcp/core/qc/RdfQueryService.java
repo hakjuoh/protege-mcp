@@ -224,7 +224,8 @@ public final class RdfQueryService {
             String name = entry.getKey();
             String namespace = entry.getValue();
             if (name == null || namespace == null || namespace.isEmpty()) continue;
-            prologue.append("PREFIX ").append(name).append(" <")
+            String label = name.endsWith(":") ? name : name + ":";
+            prologue.append("PREFIX ").append(label).append(" <")
                     .append(namespace).append(">\n");
         }
         return prologue.length() == 0 ? query : prologue + query;

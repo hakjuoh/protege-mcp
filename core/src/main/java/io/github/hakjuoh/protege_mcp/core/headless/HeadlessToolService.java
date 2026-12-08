@@ -42,6 +42,7 @@ import io.github.hakjuoh.protege_mcp.core.audit.AuditExportService;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditFacts;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditLog;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditSettings;
+import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
 import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseGateService;
@@ -89,6 +90,7 @@ public final class HeadlessToolService {
     private final String workspaceId = "stdio-" + UUID.randomUUID();
     private FilesystemProjectWorkspace projectWorkspace;
     private final HeadlessMaterializationService materializations;
+    private final HeadlessSessionWorkspace sessionWorkspace;
     private Path cachedAuditRoot;
     private AuditSettings cachedAuditSettings;
     private AuditLog cachedAuditLog;
@@ -102,6 +104,8 @@ public final class HeadlessToolService {
         this.clock = clock.withZone(ZoneOffset.UTC);
         this.materializations = new HeadlessMaterializationService(
                 this.policyPath, reasonerFactory, this.clock, this::workspace);
+        this.sessionWorkspace = new HeadlessSessionWorkspace(
+                this.policyPath, this.workspaceId, reasonerFactory, this.clock, this::workspace);
     }
 
     public Path policyPath() {
@@ -182,6 +186,12 @@ public final class HeadlessToolService {
                 case "run_release_gate" -> release(args, true);
                 case "prepare_release" -> release(args, bool(args, "dry_run", true));
                 case "export_audit_log" -> exportAudit(args);
+                case "get_active_ontology", "summarize_ontology", "get_ontology_context",
+                        "search_entities", "get_entity", "get_entity_context",
+                        "get_axioms_for_entity", "sparql_schema", "sparql_validate",
+                        "sparql_query", "load_ontology", "run_reasoner",
+                        "get_unsatisfiable_classes", "get_explanations",
+                        "validate_ontology", "preview_change_set" -> executeParity(tool, args);
                 default -> throw new IllegalArgumentException("Unknown headless tool: " + tool);
             };
             result = canonicalResult(tool, rawResult, mutation);
@@ -323,6 +333,42 @@ public final class HeadlessToolService {
         result.put("unavailable_reason", "These operations require the live Prot\u00e9g\u00e9 adapter or have "
                 + "no project-confined headless implementation; use the in-Prot\u00e9g\u00e9 MCP server.");
         return result;
+    }
+
+    private Map<String, Object> executeParity(String tool, Map<String, Object> args)
+            throws IOException {
+        try {
+            return switch (tool) {
+                case "get_active_ontology" -> sessionWorkspace.getActiveOntology();
+                case "summarize_ontology" -> sessionWorkspace.summarizeOntology(args);
+                case "get_ontology_context" -> sessionWorkspace.getOntologyContext(args);
+                case "search_entities" -> sessionWorkspace.searchEntities(args);
+                case "get_entity" -> sessionWorkspace.getEntity(args);
+                case "get_entity_context" -> sessionWorkspace.getEntityContext(args);
+                case "get_axioms_for_entity" -> sessionWorkspace.getAxiomsForEntity(args);
+                case "sparql_schema" -> sessionWorkspace.sparqlSchema(args);
+                case "sparql_validate" -> sessionWorkspace.sparqlValidate(args);
+                case "sparql_query" -> sessionWorkspace.sparqlQuery(args);
+                case "load_ontology" -> sessionWorkspace.loadOntology(args);
+                case "run_reasoner" -> sessionWorkspace.runReasoner(args);
+                case "get_unsatisfiable_classes" -> sessionWorkspace.getUnsatisfiableClasses();
+                case "get_explanations" -> sessionWorkspace.getExplanations(args);
+                case "validate_ontology" -> sessionWorkspace.validateOntology(args);
+                case "preview_change_set" -> sessionWorkspace.previewChangeSet(args);
+                default -> throw new IllegalArgumentException("Unknown parity tool: " + tool);
+            };
+        } catch (HeadlessEntitySupport.ResolutionException resolution) {
+            Map<String, Object> details = new LinkedHashMap<>(resolution.details());
+            details.put("effects_prevented", true);
+            throw new HeadlessExecutionException(resolution.code(), resolution.getMessage(),
+                    details, resolution.retryable(), resolution);
+        } catch (RdfQueryService.QueryException queryError) {
+            throw new HeadlessExecutionException("sparql_query_failed",
+                    message(queryError), Map.of("effects_prevented", true), false, queryError);
+        } catch (IllegalArgumentException invalid) {
+            throw new HeadlessExecutionException("invalid_request",
+                    message(invalid), Map.of("effects_prevented", true), false, invalid);
+        }
     }
 
     private Map<String, Object> runProjectQc(Map<String, Object> args) throws IOException {

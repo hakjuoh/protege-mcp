@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Component;
 import java.awt.Container;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,7 +27,9 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 
 import io.github.hakjuoh.protege_mcp.catalog.McpCatalog;
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
+import io.github.hakjuoh.protege_mcp.contracts.HeadlessParityToolSchemas;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
@@ -119,6 +123,25 @@ class ToolProfileCatalogTest {
 
         prefs.putString(McpConfig.KEY_TOOL_PROFILE, "not-a-profile");
         assertThrows(IllegalArgumentException.class, McpConfig::load);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void headlessParityToolsMatchLiveCatalogInputSchemas() {
+        McpCatalog catalog = McpCatalog.get();
+        for (String name : HeadlessParityToolSchemas.NAMES) {
+            Map<String, Object> liveInput = catalog.tool(name).inputSchema();
+            Map<String, Object> headlessInput = HeadlessToolCatalog.definition(name).inputSchema();
+            Map<String, Object> liveProps = (Map<String, Object>) liveInput.getOrDefault("properties", Map.of());
+            Map<String, Object> headlessProps =
+                    (Map<String, Object>) headlessInput.getOrDefault("properties", Map.of());
+            assertEquals(liveProps.keySet(), headlessProps.keySet(),
+                    () -> "Input schema property keys drifted for headless parity tool: " + name);
+            List<String> liveReq = (List<String>) liveInput.getOrDefault("required", List.of());
+            List<String> headlessReq = (List<String>) headlessInput.getOrDefault("required", List.of());
+            assertEquals(liveReq, headlessReq,
+                    () -> "Input schema required fields drifted for headless parity tool: " + name);
+        }
     }
 
     private static JComboBox<?> findProfileCombo(Container root) {

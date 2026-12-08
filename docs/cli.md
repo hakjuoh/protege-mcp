@@ -24,7 +24,7 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-
 java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--check] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
 ```
 
 `validate-policy` prints the resolved path/root, canonical policy digest, `schema_version`, the
@@ -104,7 +104,8 @@ and `--dry-run` is not set, writes the operations artifact to disk with atomic s
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services:
+only the project-confined headless operations that share completed core services (**36 tools** under the default
+`full` tool profile):
 
 - `get_headless_capabilities`
 - `validate_project_policy`
@@ -126,18 +127,35 @@ only the project-confined headless operations that share completed core services
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
+- `load_ontology` (project-confined session workspace; offline only; supports `reload`, `force`, `missing_imports`, `lock_mode`)
+- `get_active_ontology`
+- `summarize_ontology`
+- `get_ontology_context`
+- `search_entities`
+- `get_entity`
+- `get_entity_context`
+- `get_axioms_for_entity`
+- `sparql_schema`
+- `sparql_validate`
+- `sparql_query`
+- `run_reasoner`
+- `get_unsatisfiable_classes`
+- `get_explanations`
+- `validate_ontology`
+- `preview_change_set` (isolated private snapshot preview only; live/disk state is never mutated)
 
-Call `get_headless_capabilities` to inspect the effective capability profile, protocol limits, the supported
-set, and the exact live Protégé tool names that are unavailable in headless mode. GUI state, renderers,
-the active reasoner, confirmation dialogs, and Undo are never simulated. Unavailable tools are omitted from
-`tools/list` instead of being advertised as working stubs.
+Call `get_headless_capabilities` to inspect the effective capability profile, active `--tool-profile`, protocol limits,
+the supported set, and the exact live Protégé tool names that are unavailable in headless mode. GUI state, Swing widgets,
+dialogs, live Protégé window switching, and live Undo/commit tools (`commit_change_set`, `apply_changes`, `save_ontology`,
+`close_ontology`, etc.) are never simulated headlessly and remain omitted from `tools/list`.
 
-The process is always offline and confines every caller-supplied baseline/output path beneath the fixed
-project root. `write_import_lock`, `prepare_release`, and `export_audit_log` default to `dry_run=true`; an explicit false value
-uses the same checksum/drift/atomic-replacement safeguards as their CLI commands. The server serializes
-workspace operations within one session, rejects inbound JSON-RPC lines over 1 MiB and outbound lines over
-8 MiB, and writes only protocol messages to stdout. Startup,
-configuration, and transport failures go to stderr.
+The process is always offline (`network="allow"` fails closed) and confines every caller-supplied document, baseline, and output
+path beneath the fixed project root. `write_import_lock`, `prepare_release`, and `export_audit_log` default to `dry_run=true`;
+an explicit false value uses the same checksum/drift/atomic-replacement safeguards as their CLI commands. `load_ontology` and
+`preview_change_set` operate solely on the in-memory headless session workspace or isolated private snapshots without mutating
+on-disk ontology files. The server serializes workspace operations within one session, rejects inbound JSON-RPC lines over
+1 MiB and outbound lines over 8 MiB, and writes only protocol messages to stdout. Startup, configuration, and transport failures
+go to stderr.
 
 The one-shot `validate` command also runs the same bounded, non-executing SWRL validation over its captured
 offline imports closure. JSON includes the bounded detail page plus summaries for every incompatible rule;
@@ -148,15 +166,17 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the twenty supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the thirty-six supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
-can narrow it further with a comma- or whitespace-separated list of
-exact public scopes, for example:
+can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
+restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,
+`qc-only`, or `read-only`; unknown profile identifiers fail closed), for example:
 
 ```bash
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio \
   --project .protege-mcp/project.yaml \
-  --capabilities ontology:read,filesystem:project:read
+  --capabilities ontology:read,filesystem:project:read \
+  --tool-profile qc-only
 ```
 
 Capabilities never expand the fixed offline/project confinement. A read profile can validate policy, run QC,

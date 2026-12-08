@@ -24,6 +24,7 @@ import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
+import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSignature;
 import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
 
@@ -51,6 +52,47 @@ public final class StructuralQcService {
             "http://purl.obolibrary.org/obo/IAO_"};
 
     private StructuralQcService() {
+    }
+
+    /** Detailed structural check findings formatted for {@code validate_ontology} (live/headless parity). */
+    public record InspectionResult(List<Map<String, Object>> checksJson,
+            List<ValidationSupport.CheckCount> mechanicalCounts, int totalIssues) {
+    }
+
+    /** Run structural checks with bounded offender examples and mechanical counts for batch hints. */
+    public static InspectionResult inspect(OWLOntology active, Set<OWLOntology> closure,
+            boolean includeImports, List<String> requestedChecks, int limit) {
+        Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
+        List<Check> findings = analyze(scope, closure);
+        List<Map<String, Object>> checksJson = new ArrayList<>();
+        List<ValidationSupport.CheckCount> mechanical = new ArrayList<>();
+        int totalIssues = 0;
+        int irisPerGroup = Math.min(Math.max(0, limit), 10);
+        for (Check f : findings) {
+            if (requestedChecks != null && !requestedChecks.isEmpty()
+                    && !requestedChecks.contains(f.id)) {
+                continue;
+            }
+            totalIssues += f.entities.size();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", f.id);
+            row.put("severity", f.severity);
+            row.put("title", f.title);
+            row.put("count", f.entities.size());
+            row.put("suggestion", f.suggestion);
+            row.put("examples", HeadlessEntitySupport.entityList(f.entities, closure, limit));
+            if (!f.details.isEmpty()) {
+                int max = Math.max(0, limit);
+                row.put("details", f.details.size() > max
+                        ? new ArrayList<>(f.details.subList(0, max)) : f.details);
+            }
+            checksJson.add(row);
+            List<String> sampleIris = irisPerGroup <= 0 ? List.of()
+                    : f.entities.stream().limit(irisPerGroup)
+                            .map(e -> e.getIRI().toString()).toList();
+            mechanical.add(new ValidationSupport.CheckCount(f.id, f.entities.size(), sampleIris));
+        }
+        return new InspectionResult(checksJson, mechanical, totalIssues);
     }
 
     public static Result evaluate(OWLOntology root, Set<OWLOntology> closure,
