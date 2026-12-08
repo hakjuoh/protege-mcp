@@ -38,25 +38,38 @@ http://127.0.0.1:8123/mcp
 
 ### Start and configure the server
 
-**Settings ▸ MCP** controls the server:
+**Settings ▸ MCP** is organized into two sub-tabs: **Server** and **Externals**.
 
-| Setting | Default | Meaning |
+#### Server tab
+
+| Group | Setting | Default | Takes effect | Meaning |
+| --- | --- | --- | --- | --- |
+| **Connection** | **Port** | `8123` | Next start | Listen port (`1`–`65535`). Disabled when ephemeral port is checked. |
+| **Connection** | **Use an ephemeral (auto-assigned) port** | off | Next start | Bind an OS-assigned port (stores port `0`). Read the bound URL from the **MCP Server** view. |
+| **Connection** | **Bind address** | `127.0.0.1` | Next start | Interface the endpoint binds — presets `127.0.0.1`, `::1`, and `0.0.0.0`, or any interface address. Non-loopback addresses serve plain unencrypted HTTP on your network (Preferences shows a red warning), and OAuth authorization stays **same-machine only** regardless. |
+| **Connection** | **Share one MCP endpoint… (broker process)** | on | Next start | Keep the configured port on a shared **broker** so one URL serves every window and instance — see [below](#one-endpoint-for-every-window-and-instance-shared-broker). |
+| **Connection** | **Broker idle linger (seconds)** | `15` | Heartbeat (few seconds) | How long the broker outlives the last Protégé instance (`0`–`3600`), so a quick restart reuses the live broker and its port instead of respawning one. |
+| **Startup** | **Start the server automatically when a window opens** | on | Next window | Start the MCP server automatically whenever a Protégé window opens. |
+| **Safety** | **Read-only mode (block all write tools)** | off | Immediately | Reject every mutating tool; only reads and queries succeed. |
+| **Safety** | **Confirm each write with a dialog** | off | Immediately | Pop a confirmation dialog in Protégé before each edit is applied (fails closed). |
+| **Safety** | **Require in-Protégé confirmation dialog for OAuth consent** | off | Immediately | Add an out-of-band confirmation dialog in the active Protégé window on top of browser OAuth approval (fails closed when headless or dismissed). Recommended on shared multi-user machines or when untrusted local processes share loopback access. |
+| **Safety** | **Allow unrestricted local-admin paths when no project policy is loaded** | on | Immediately | Compatibility switch for caller-selected local paths and document URLs when no `.protege-mcp/project.yaml` policy is loaded. Turn off to require a project policy (`path_mode=policy_required`) — see [Project policy](../project-policy.html). |
+| **Safety** | **Tool profile** | `full` | Next start | Filter the advertised and callable MCP tool surface to `full`, `authoring`, `qc-only`, or `read-only` — see [Tool profiles](../tools/#tool-profiles). |
+
+#### Externals tab
+
+| Group | Setting | Meaning |
 | --- | --- | --- |
-| **Port** | `8123` | Listen port. Set to `0` to bind an ephemeral (OS-assigned) port. |
-| **Bind address** | `127.0.0.1` | Interface the endpoint binds — presets `::1` and `0.0.0.0`, any interface address accepted. Anything but loopback is plain unencrypted HTTP on your network (Preferences shows a red warning), and OAuth authorization stays **same-machine only** regardless. |
-| **Share one MCP endpoint…** | on | Keep the configured port on a shared **broker** so one URL serves every window and instance — see [below](#one-endpoint-for-every-window-and-instance-shared-broker). |
-| **Broker idle linger (seconds)** | `15` | How long the broker outlives the last Protégé instance (`0`–`3600`), so a quick restart reuses the live broker and its port instead of respawning one. |
-| **Auto-start** | on | Start the server automatically when Protégé opens an ontology. |
-| **Read-only mode** | off | Reject every mutating tool; only reads/queries succeed. |
-| **Confirm each write** | off | Pop a confirmation dialog in Protégé before each edit is applied. |
+| **Terminology Registries** | Registry origins, aliases, credentials & connection probes | Configure owner-only external ontology registry endpoints (`ols4` and `ontoportal`, including editable BioPortal and AgroPortal presets) and API keys stored under `~/.protege-mcp/providers/` so project policies reference aliases without embedding secrets — see [External terms](../tools/external-terms.html#owner-setup). |
 
 The **MCP Server** view (Window ▸ Views ▸ Miscellaneous views) lets you **start/stop** the server, see
 the **bound URL** and **bearer token**, **regenerate** the token, **revoke** OAuth clients, and copy a
 ready-to-paste connect command.
 
 {: .note }
-> If you set the port to `0`, read the actual bound URL from the **MCP Server** view before configuring
-> a client.
+> If you enable **Use an ephemeral (auto-assigned) port**, read the actual bound URL from the **MCP Server**
+> view before configuring a client. For a clean switch of **Port**, **Bind address**, or **shared broker**
+> settings, close all Protégé windows and reopen.
 
 ### One endpoint for every window and instance (shared broker)
 
@@ -108,11 +121,13 @@ OAuth-capable clients (such as Claude Code) need no token to copy:
 
 1. The client connects and receives a `401` with OAuth **discovery metadata**.
 2. It **registers dynamically** ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)) and opens a
-   **browser consent page** (protected by local `Host`, `Origin`/`Sec-Fetch-Site`, and anti-framing
-   `Content-Security-Policy: frame-ancestors 'none'` / `X-Frame-Options: DENY` checks) that discloses
+   **browser consent page** (protected by local `Host`, mandatory same-origin `Origin` and Fetch Metadata
+   checks, single-use `HttpOnly; SameSite=Strict` consent-cookie CSRF binding, and anti-framing
+   `Content-Security-Policy: frame-ancestors 'none'` / `X-Frame-Options: DENY` headers) that discloses
    every resolved capability and offers a read-only downgrade option for high-privilege grants.
-3. You click **Allow** and confirm the **out-of-band dialog in the active Protégé window** (failing
-   closed if dismissed or headless) — and you're connected.
+3. You click **Allow** in the browser — and you're connected. (If **Require in-Protégé confirmation dialog
+   for OAuth consent** is enabled under **Settings ▸ MCP ▸ Server ▸ Safety**, you also confirm the
+   out-of-band dialog in the active Protégé window, which fails closed if dismissed or headless.)
 
 The consent page shows the requested OAuth scope. The compatibility scope `mcp` (and a scope omitted by
 older clients) keeps the full local-admin profile. A client that explicitly requests `read` receives only
