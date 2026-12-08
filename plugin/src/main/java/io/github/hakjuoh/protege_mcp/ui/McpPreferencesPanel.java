@@ -293,7 +293,7 @@ public class McpPreferencesPanel extends PreferencesPanel {
             try {
                 terminologyRegistriesPanel.applyChanges();
             } catch (ProviderFailure failure) {
-                JOptionPane.showMessageDialog(this,
+                BoundedDialogs.showMessageDialog(this,
                         "Terminology registry settings could not be saved (" + failure.code()
                                 + "). " + failure.getMessage(),
                         "MCP preferences", JOptionPane.ERROR_MESSAGE);

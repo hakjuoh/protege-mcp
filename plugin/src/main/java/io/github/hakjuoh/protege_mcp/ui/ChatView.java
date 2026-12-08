@@ -959,12 +959,12 @@ public class ChatView extends AbstractOWLViewComponent {
             if (canOpenProjectFile(file)) {
                 Desktop.getDesktop().open(file.path().toFile());
             } else {
-                JOptionPane.showMessageDialog(this,
+                BoundedDialogs.showMessageDialog(this,
                         "Opening files is not supported by this desktop environment:\n" + file.path(),
                         "Open Project File", JOptionPane.INFORMATION_MESSAGE);
             }
         } catch (IOException failure) {
-            JOptionPane.showMessageDialog(this,
+            BoundedDialogs.showMessageDialog(this,
                     "Could not open file:\n" + file.path() + "\n\n" + failure.getMessage(),
                     "Open Project File", JOptionPane.ERROR_MESSAGE);
         }
@@ -986,7 +986,7 @@ public class ChatView extends AbstractOWLViewComponent {
                 : (existingIri != null ? existingIri.toString() : "another location");
         boolean shouldSwitch = duplicateOntologySwitchPrompter != null
                 ? duplicateOntologySwitchPrompter.test(requestedPath, existingLocation)
-                : JOptionPane.showConfirmDialog(this,
+                : BoundedDialogs.showConfirmDialog(this,
                         "An ontology with the same IRI is already open from:\n"
                                 + existingLocation + "\n\nSwitch to the open ontology?",
                         "Open Ontology", JOptionPane.YES_NO_OPTION,
@@ -996,14 +996,33 @@ public class ChatView extends AbstractOWLViewComponent {
         }
     }
 
+    static String formatOpenOntologyError(Path path, String message) {
+        String detail = (message == null || message.isBlank()) ? "Unknown error" : message.trim();
+        if (path != null) {
+            String redundantPrefix = "Could not load ontology document '" + path + "': ";
+            if (detail.startsWith(redundantPrefix)) {
+                detail = detail.substring(redundantPrefix.length()).trim();
+            } else {
+                String rawPrefix = "Could not load ontology document '" + path.toString() + "':";
+                if (detail.startsWith(rawPrefix)) {
+                    detail = detail.substring(rawPrefix.length()).trim();
+                }
+            }
+            if (detail.isEmpty()) {
+                detail = "Unknown error";
+            }
+            return "Could not load ontology document:\n" + path + "\n\n" + detail;
+        }
+        return "Could not load ontology document:\n\n" + detail;
+    }
+
     private void reportOpenOntologyError(Path path, String message) {
         if (openOntologyErrorReporter != null) {
             openOntologyErrorReporter.accept(path, message);
             return;
         }
-        JOptionPane.showMessageDialog(this,
-                "Could not load ontology document:\n" + path + "\n\n"
-                        + (message == null ? "Unknown error" : message),
+        BoundedDialogs.showMessageDialog(this,
+                formatOpenOntologyError(path, message),
                 "Open Ontology", JOptionPane.ERROR_MESSAGE);
     }
 
@@ -1059,7 +1078,7 @@ public class ChatView extends AbstractOWLViewComponent {
         try {
             selected = secureProjectSavePath(projectRoot, chooser.getSelectedFile().toPath());
         } catch (IOException | IllegalArgumentException unsafePath) {
-            JOptionPane.showMessageDialog(this,
+            BoundedDialogs.showMessageDialog(this,
                     "This action saves external ontologies inside the current project:\n"
                             + projectRoot.toAbsolutePath().normalize() + "\n\n"
                             + unsafePath.getMessage(),
@@ -1067,7 +1086,7 @@ public class ChatView extends AbstractOWLViewComponent {
             return;
         }
         if (Files.exists(selected)) {
-            int overwrite = JOptionPane.showConfirmDialog(this,
+            int overwrite = BoundedDialogs.showConfirmDialog(this,
                     "Replace existing file?\n" + selected, "Save Ontology",
                     JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
             if (overwrite != JOptionPane.OK_OPTION) return;
@@ -1082,7 +1101,7 @@ public class ChatView extends AbstractOWLViewComponent {
             getOWLModelManager().fireEvent(EventType.ONTOLOGY_SAVED);
             requestPolicyRefresh();
         } catch (Exception failure) {
-            JOptionPane.showMessageDialog(this,
+            BoundedDialogs.showMessageDialog(this,
                     "Could not save ontology into the project:\n" + selected + "\n\n"
                             + failure.getMessage(),
                     "Save Ontology", JOptionPane.ERROR_MESSAGE);
@@ -1260,7 +1279,7 @@ public class ChatView extends AbstractOWLViewComponent {
             if (!disposed) setPolicySyncBusy(false, null);
             return;
         }
-        int choice = JOptionPane.showConfirmDialog(this,
+        int choice = BoundedDialogs.showConfirmDialog(this,
                 formatPolicySyncPreview(preview, preview.target()),
                 preview.policyExists() ? "Synchronize Project Policy"
                         : "Create Project Policy",
@@ -1290,7 +1309,7 @@ public class ChatView extends AbstractOWLViewComponent {
                     String action = result.created() ? "Created" : "Updated";
                     String note = result.omitted().isEmpty() ? ""
                             : "\n\nSkipped:\n • " + String.join("\n • ", result.omitted());
-                    JOptionPane.showMessageDialog(this,
+                    BoundedDialogs.showMessageDialog(this,
                             action + " project policy:\n" + result.path() + note,
                             "Project Policy", JOptionPane.INFORMATION_MESSAGE);
                 });
@@ -1358,7 +1377,7 @@ public class ChatView extends AbstractOWLViewComponent {
 
     private void finishPolicySyncFailure(String message) {
         setPolicySyncBusy(false, null);
-        JOptionPane.showMessageDialog(this,
+        BoundedDialogs.showMessageDialog(this,
                 message == null || message.isBlank() ? "The project policy could not be updated."
                         : message,
                 "Project Policy", JOptionPane.ERROR_MESSAGE);

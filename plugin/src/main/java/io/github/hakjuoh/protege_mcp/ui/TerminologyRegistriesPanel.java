@@ -441,7 +441,7 @@ final class TerminologyRegistriesPanel extends JPanel {
     }
 
     private void error(String message) {
-        JOptionPane.showMessageDialog(this, message, "Terminology registries",
+        BoundedDialogs.showMessageDialog(this, message, "Terminology registries",
                 JOptionPane.ERROR_MESSAGE);
     }
 

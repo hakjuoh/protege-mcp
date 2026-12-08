@@ -411,7 +411,7 @@ public class McpServerView extends AbstractOWLViewComponent {
                         throw new java.io.IOException("the client is no longer registered");
                     }
                 } catch (Exception ex) {
-                    SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this,
+                    SwingUtilities.invokeLater(() -> BoundedDialogs.showMessageDialog(this,
                             "Could not revoke the client: " + ex.getMessage(),
                             "Revoke MCP client", JOptionPane.ERROR_MESSAGE));
                 } finally {

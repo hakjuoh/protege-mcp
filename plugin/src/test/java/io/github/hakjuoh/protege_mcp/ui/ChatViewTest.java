@@ -529,6 +529,32 @@ class ChatViewTest {
         assertTrue(err.getMessage().contains("http://127.0.0.1:9/evil.ttl"), err::getMessage);
     }
 
+    @Test
+    void formatOpenOntologyErrorDeduplicatesPathPrefixAndHandlesBlankMessages() {
+        java.nio.file.Path path = java.nio.file.Path.of(
+                "/Users/example/ontologies/era.ttl");
+        String raw = "Could not load ontology document '" + path
+                + "': remote import 'http://www.opengis.net/ont/geosparql#' was required.\n"
+                + "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<catalog/>";
+        String formatted = ChatView.formatOpenOntologyError(path, raw);
+        assertEquals(
+                "Could not load ontology document:\n" + path + "\n\n"
+                        + "remote import 'http://www.opengis.net/ont/geosparql#' was required.\n"
+                        + "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<catalog/>",
+                formatted);
+
+        assertEquals(
+                "Could not load ontology document:\n" + path + "\n\nParse failed at line 3",
+                ChatView.formatOpenOntologyError(path, "Parse failed at line 3"));
+
+        assertEquals(
+                "Could not load ontology document:\n" + path + "\n\nUnknown error",
+                ChatView.formatOpenOntologyError(path, "   "));
+        assertEquals(
+                "Could not load ontology document:\n" + path + "\n\nUnknown error",
+                ChatView.formatOpenOntologyError(path, null));
+    }
+
     private static void setField(ChatView view, String name, Object value) throws Exception {
         Field field = ChatView.class.getDeclaredField(name);
         field.setAccessible(true);
