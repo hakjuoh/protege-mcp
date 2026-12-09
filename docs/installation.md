@@ -180,5 +180,5 @@ Java 11. Head to [**Troubleshooting**](troubleshooting.html).
 
 ## Next steps
 
-- [Connect an external MCP client](connect/) (Claude Code, Codex CLI, VS Code, Claude Desktop), or
+- [Connect an external MCP client](connect/) (Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google Antigravity & Gemini CLI, OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, Goose), or
 - Open the [Ontology Assistant](ontology-assistant.html) and start chatting.

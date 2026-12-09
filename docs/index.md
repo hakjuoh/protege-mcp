@@ -31,9 +31,11 @@ Two ways to use it:
 <div class="code-example" markdown="1">
 
 **1. As an MCP server for an external client.**
-Point [Claude Code](connect/claude-code.html), [Codex CLI](connect/codex-cli.html),
-[Antigravity](connect/index.html), [OpenCode](connect/index.html),
-[VS Code](connect/vs-code.html), or [Claude Desktop](connect/claude-desktop.html) at
+Point [Claude](connect/claude.html) (Code & Desktop), [Cursor](connect/cursor.html),
+[VS Code & GitHub Copilot](connect/vs-code.html), [OpenAI Codex](connect/codex.html),
+[Google Antigravity & Gemini CLI](connect/google.html), [OpenCode](connect/opencode.html),
+[Windsurf](connect/windsurf.html), [Cline](connect/cline.html), [OpenClaw](connect/openclaw.html),
+[Hermes Agent](connect/hermes.html), or [Goose](connect/goose.html) at
 `http://127.0.0.1:8123/mcp` and it can read and edit your ontology.
 
 **2. As an in-app assistant.**
@@ -95,7 +97,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | Section | What's inside |
 | --- | --- |
 | [Installation](installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
-| [Connecting a client](connect/) | The server model (ports, OAuth vs. bearer token) and per-environment recipes for Claude Code, Codex CLI, Antigravity, OpenCode, VS Code, and Claude Desktop. |
+| [Connecting a client](connect/) | The server model (ports, OAuth vs. bearer token) and grouped OAuth-first recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](ontology-assistant.html) | The in-Protégé chat: what it is, how it works, attachments, privacy, and settings. |
 | [Tools](tools/) | All 113 tools by category. |
 | [Prompts](prompts/) | The 14 guided workflows available to MCP clients. |

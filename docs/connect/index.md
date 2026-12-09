@@ -214,13 +214,35 @@ view at any time (this invalidates the old token).
 
 ## Pick your client
 
-| Client | Transport | Guide |
-| --- | --- | --- |
-| **Claude Code** (`claude`) | HTTP (OAuth or token) | [Claude Code](claude-code.html) |
-| **Codex CLI** (`codex`) | HTTP (OAuth or token) | [Codex CLI](codex-cli.html) |
-| **VS Code** | HTTP (token or env var) | [VS Code](vs-code.html) |
-| **Claude Desktop** | stdio → HTTP via `mcp-remote` | [Claude Desktop](claude-desktop.html) |
+Ordered by popularity, with products from the same vendor grouped on a single page. **OAuth** (click
+**Authenticate** / run `login` → click **Allow** in the browser) is preferred wherever the client
+supports it; static bearer tokens are kept as a fallback.
+
+| Vendor / Client | Products covered | OAuth callback | Guide |
+| --- | --- | --- | --- |
+| **Claude** (Anthropic) | Claude Code (`claude`), Claude Desktop | Loopback (`claude` / `mcp-remote`) | [Claude](claude.html) |
+| **Cursor** | Cursor IDE, Cursor CLI | `cursor://anysphere.cursor-mcp/oauth/callback` (allowlisted) | [Cursor](cursor.html) |
+| **VS Code & GitHub Copilot** (Microsoft / GitHub) | VS Code, GitHub Copilot CLI | `https://vscode.dev/redirect` (allowlisted) / loopback | [VS Code & GitHub Copilot](vs-code.html) |
+| **OpenAI Codex** (OpenAI) | Codex CLI (`codex`), Codex app & IDE extension | Loopback | [OpenAI Codex](codex.html) |
+| **Google** | Antigravity (app & `agy` CLI), Gemini CLI (`gemini`) | `https://antigravity.google/oauth-callback` (allowlisted, copy-paste code) / loopback | [Google (Antigravity & Gemini CLI)](google.html) |
+| **OpenCode** | OpenCode CLI & desktop app (`opencode`) | Loopback | [OpenCode](opencode.html) |
+| **Windsurf** (Cognition) | Windsurf IDE | Loopback | [Windsurf](windsurf.html) |
+| **Cline** | Cline IDE extension & CLI | Loopback (CLI); token fallback for VS Code ext | [Cline](cline.html) |
+| **OpenClaw** | OpenClaw agent gateway (`openclaw`) | Loopback (`127.0.0.1:8989/oauth/callback`) | [OpenClaw](openclaw.html) |
+| **Hermes Agent** (Nous Research) | Hermes Agent (`hermes`) | Loopback | [Hermes Agent](hermes.html) |
+| **Goose** (Block) | Goose desktop app & CLI (`goose`) | Loopback | [Goose](goose.html) |
+
+{: .note }
+> **OAuth `redirect_uri` policy:** Protégé MCP automatically allows all RFC 8252 loopback HTTP
+> callbacks (`http://localhost:<port>/...`, `http://127.0.0.1:<port>/...`,
+> `http://[::1]:<port>/...`) plus an exact-match allowlist for known static non-loopback callbacks
+> (`https://antigravity.google/oauth-callback`, `https://vscode.dev/redirect`,
+> `https://insiders.vscode.dev/redirect`, `https://claude.ai/api/mcp/auth_callback`,
+> `https://claude.com/api/mcp/auth_callback`, and `cursor://anysphere.cursor-mcp/oauth/callback`).
+> For security, dynamic, wildcard, or unallowlisted custom-scheme `redirect_uri`s are intentionally
+> not supported; any client that uses one (and fails with `invalid_redirect_uri`) should use the
+> static bearer token fallback.
 
 {: .tip }
 > Prefer to stay inside Protégé entirely? The [**Ontology Assistant**](../ontology-assistant.html) tab
-> drives your local `claude` / `codex` CLI back into this same server — no client configuration at all.
+> drives your local `claude` / `codex` / `agy` / `opencode` CLI back into this same server — no client configuration at all.

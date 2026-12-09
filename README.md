@@ -15,7 +15,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | Guide | What's inside |
 | --- | --- |
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
-| [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (ports, OAuth vs. token) + Claude Code, Codex CLI, VS Code, Claude Desktop recipes. |
+| [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (ports, OAuth vs. token) + grouped OAuth-first recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
 | [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 113 tools by category. |
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 14 guided workflows available to MCP clients. |
@@ -110,8 +110,9 @@ including per-OS plugin paths, are in the
 
 1. **Settings ▸ MCP** — configure and start the server (default `http://127.0.0.1:8123/mcp`). The **MCP
    Server** view shows the bound URL and bearer token.
-2. Either **[connect an MCP client](https://hakjuoh.github.io/protege-mcp/connect/)** (Claude Code,
-   Codex CLI, Antigravity, OpenCode, VS Code, Claude Desktop) or open the **Ontology Assistant** tab and type a request —
+2. Either **[connect an MCP client](https://hakjuoh.github.io/protege-mcp/connect/)** (Claude,
+   Cursor, VS Code & Copilot, OpenAI Codex, Google Antigravity & Gemini CLI, OpenCode, Windsurf,
+   Cline, OpenClaw, Hermes Agent, Goose) or open the **Ontology Assistant** tab and type a request —
    *"What classes are in this ontology?"*, then *"Create a class FooBar under Thing."*
 
 ## Building from source
