@@ -120,11 +120,12 @@ Adapters own environment mechanics, not validation meaning:
   and publishing with atomic hard-link CREATE_NEW semantics plus optional backup. A project-confined
   cross-process advisory lock serializes mutating CLI/stdio operations; inability to acquire or support the
   lock fails mutation closed rather than falling back to last-writer-wins. Its authenticated owner-only
-  `.protege-mcp-workspace-lock/` directory lives in the canonical, non-shared-writable project root, so
-  different user-home or adapter state roots cannot create independent locks for one project. It contains an
-  immutable project identity and a separate single-link lock inode. Unknown collisions are preserved unchanged
-  and refused. Asset capture excludes only this authenticated root-level coordination directory; nested
-  same-named user directories remain governed assets. It promises no GUI Undo.
+  `.protege-mcp.lock` file (`0600`, single-link inode carrying the immutable project identity) lives in the
+  canonical, non-shared-writable project root during active mutations and is removed automatically on lock
+  release while still held, so different user-home or adapter state roots share one lock coordinate while
+  idle workspaces remain clean. Unknown collisions are preserved unchanged and refused. Asset capture
+  excludes only this authenticated root-level coordination file; nested same-named user files remain
+  governed assets. It promises no GUI Undo.
 - The CLI and stdio MCP layers parse arguments, map exit/protocol errors, and select supported services;
   they do not reimplement QC or release decisions.
 

@@ -1078,6 +1078,42 @@ class FilesystemProjectWorkspaceTest {
     }
 
     @Test
+    void concurrentProcessesRacingAcquireAndDeletePreserveMutualExclusionAndCleanUp()
+            throws Exception {
+        Path counterFile = temp.resolve("counter.txt");
+        Path lockFile = temp.resolve(WorkspaceProjectLock.LOCK_FILENAME);
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+        int iterationsPerProcess = 40;
+
+        Process p1 = new ProcessBuilder(java.toString(), "-cp",
+                System.getProperty("java.class.path"),
+                WorkspaceRecoveryProcess.class.getName(), "lock-hammer",
+                temp.resolve("state-p1").toString(), temp.toString(),
+                counterFile.toString(), Integer.toString(iterationsPerProcess))
+                .redirectErrorStream(true)
+                .start();
+        Process p2 = new ProcessBuilder(java.toString(), "-cp",
+                System.getProperty("java.class.path"),
+                WorkspaceRecoveryProcess.class.getName(), "lock-hammer",
+                temp.resolve("state-p2").toString(), temp.toString(),
+                counterFile.toString(), Integer.toString(iterationsPerProcess))
+                .redirectErrorStream(true)
+                .start();
+
+        assertTrue(p1.waitFor(25, TimeUnit.SECONDS), "process 1 timed out");
+        assertTrue(p2.waitFor(25, TimeUnit.SECONDS), "process 2 timed out");
+        String out1 = new String(p1.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        String out2 = new String(p2.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, p1.exitValue(), "process 1 failed: " + out1);
+        assertEquals(0, p2.exitValue(), "process 2 failed: " + out2);
+        assertEquals(iterationsPerProcess * 2,
+                Integer.parseInt(Files.readString(counterFile).trim()),
+                "read-modify-write counter must match exact total without lost updates");
+        assertFalse(Files.exists(lockFile, LinkOption.NOFOLLOW_LINKS),
+                "lock file must be cleaned up once all processes finish");
+    }
+
+    @Test
     void transactionBeginReportsRecoveryBeforeApplyingTheCallerSizeBound()
             throws Exception {
         writeRoot(IMPORT_IRI);
@@ -1143,7 +1179,7 @@ class FilesystemProjectWorkspaceTest {
     void authoritativeLockRejectsASharedWritableProjectRoot() throws Exception {
         Path shared = Path.of("/tmp").toRealPath();
         org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(shared));
-        Path reserved = shared.resolve(WorkspaceProjectLock.LOCK_DIRECTORY);
+        Path reserved = shared.resolve(WorkspaceProjectLock.LOCK_FILENAME);
         org.junit.jupiter.api.Assumptions.assumeFalse(
                 Files.exists(reserved, LinkOption.NOFOLLOW_LINKS));
         IOException refusal = assertThrows(IOException.class,
@@ -1159,16 +1195,20 @@ class FilesystemProjectWorkspaceTest {
         Path secondState = temp.resolve("state-b");
         assertEquals(WorkspaceProjectLock.path(firstState, temp),
                 WorkspaceProjectLock.path(secondState, temp));
+        Path lockFile = temp.resolve(WorkspaceProjectLock.LOCK_FILENAME);
         try (WorkspaceProjectLock.Handle ignored = WorkspaceProjectLock.acquire(
                 firstState, temp)) {
+            assertTrue(Files.isRegularFile(lockFile, LinkOption.NOFOLLOW_LINKS));
             assertThrows(ProjectFileLock.UnavailableException.class,
                     () -> WorkspaceProjectLock.acquire(secondState, temp));
         }
+        assertFalse(Files.exists(lockFile, LinkOption.NOFOLLOW_LINKS),
+                "lock file must be removed automatically after Handle.close()");
     }
 
     @Test
     void unknownReservedCoordinateIsRejectedWithoutModification() throws Exception {
-        Path collision = temp.resolve(WorkspaceProjectLock.LOCK_DIRECTORY);
+        Path collision = temp.resolve(WorkspaceProjectLock.LOCK_FILENAME);
         byte[] original = "user content\n".getBytes(StandardCharsets.UTF_8);
         Files.write(collision, original);
         Files.setPosixFilePermissions(collision,
@@ -1185,7 +1225,7 @@ class FilesystemProjectWorkspaceTest {
     @Test
     void nestedReservedNameRemainsPartOfAssetIdentity() throws Exception {
         Path assets = temp.resolve("assets");
-        Path nested = assets.resolve("nested").resolve(WorkspaceProjectLock.LOCK_DIRECTORY);
+        Path nested = assets.resolve("nested").resolve(WorkspaceProjectLock.LOCK_FILENAME);
         Files.createDirectories(nested);
         Path governed = nested.resolve("user-data.txt");
         Files.writeString(governed, "first\n");
@@ -1709,10 +1749,8 @@ class FilesystemProjectWorkspaceTest {
         try (WorkspaceSnapshot snapshot = workspace.capture();
                 WorkspaceTransaction transaction = workspace.beginTransaction(snapshot, root, false)) {
             transaction.stageBytes("replacement\n".getBytes(StandardCharsets.UTF_8));
-            Path lockPath = transaction.lockPath();
-            try (FileChannel channel = FileChannel.open(lockPath,
-                    StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                    var lock = channel.lock()) {
+            try (WorkspaceProjectLock.Handle ignored = WorkspaceProjectLock.acquire(
+                    workspace.stateRoot(), temp)) {
                 IOException locked = assertThrows(IOException.class, transaction::commit);
                 assertTrue(locked.getMessage().contains("lock is already held"), locked::getMessage);
             }

@@ -251,13 +251,13 @@ older. After choosing the authoritative target from project history or a verifie
 evidence directories out of the project root while writers remain stopped, then retry the operation. Keep the
 offline copy until the retry and project QC both pass.
 
-The canonical project root reserves the authenticated owner-only `.protege-mcp-workspace-lock/` directory as
-the single cross-process coordinate. The root itself must not be group/other writable. The directory contains
-an immutable project-identity file and a separate `0600`, single-link lock inode; unknown pre-existing content
-is preserved byte-for-byte and refused. Only that authenticated root-level directory is excluded from captured
-asset identities, while nested same-named user directories remain governed. Alternative user homes or adapter
-state directories therefore cannot create independent locks for the same project; pathname/inode replacement
-fails recovery closed.
+The canonical project root reserves the authenticated owner-only `.protege-mcp.lock` file (`0600`,
+single-link inode carrying the immutable project-root identity) as the single cross-process coordinate.
+The root itself must not be group/other writable. The lock file is deleted automatically on close while
+still held so idle workspaces remain clean; unknown pre-existing content is preserved byte-for-byte and
+refused. Only that authenticated root-level file is excluded from captured asset identities, while nested
+same-named user files remain governed. Alternative user homes or adapter state directories therefore
+cannot create independent locks for the same project; pathname/inode replacement fails recovery closed.
 Recommitting in `reject` or `replace` mode is a `noop` only when every exact axiom/provenance pair already
 exists and no alternate-provenance form remains. Explicit `merge` may also be a `noop` when all exact pairs
 exist because alternate forms are intentionally retained.

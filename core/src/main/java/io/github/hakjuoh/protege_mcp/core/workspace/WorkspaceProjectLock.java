@@ -1,16 +1,16 @@
 package io.github.hakjuoh.protege_mcp.core.workspace;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
-import java.nio.file.OpenOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFileAttributes;
@@ -22,12 +22,19 @@ import java.util.UUID;
 
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 
-/** One authoritative advisory process lock shared by every mutation of a project root. */
+/**
+ * One authoritative advisory process lock shared by every mutation of a project root.
+ *
+ * <p>Uses a single owner-only {@code .protege-mcp.lock} file in the canonical project root whose
+ * contents carry the authenticated project-root identity digest. The lock file is deleted on
+ * {@link Handle#close()} while the OS lock is still held so idle workspaces remain clean; acquire
+ * re-verifies the locked inode after {@code tryLock()} and retries transparently if a concurrent
+ * holder unlinked the file right before closing.
+ */
 final class WorkspaceProjectLock {
 
-    static final String LOCK_DIRECTORY = ".protege-mcp-workspace-lock";
-    private static final String IDENTITY_FILENAME = "identity-v1";
-    private static final String LOCK_FILENAME = "lock";
+    static final String LOCK_FILENAME = ".protege-mcp.lock";
+    private static final int MAX_ACQUIRE_ATTEMPTS = 8;
     private static final Set<Path> PROCESS_LOCKS = new HashSet<>();
 
     private WorkspaceProjectLock() {
@@ -35,70 +42,112 @@ final class WorkspaceProjectLock {
 
     static Handle acquire(Path compatibilityStateRoot, Path projectRoot) throws IOException {
         Path root = protectedProjectRoot(compatibilityStateRoot, projectRoot);
-        Path path = root.resolve(LOCK_DIRECTORY).resolve(LOCK_FILENAME);
+        Path path = root.resolve(LOCK_FILENAME);
         synchronized (PROCESS_LOCKS) {
             if (!PROCESS_LOCKS.add(path)) {
                 throw new ProjectFileLock.UnavailableException(
                         "workspace transaction lock is already held");
             }
         }
-        FileChannel channel = null;
         boolean complete = false;
         try {
-            ensureMetadata(root);
-            BasicFileAttributes before = validateMetadata(root);
-            Set<OpenOption> options = Set.of(StandardOpenOption.READ, StandardOpenOption.WRITE,
-                    LinkOption.NOFOLLOW_LINKS);
-            channel = FileChannel.open(path, options);
-            BasicFileAttributes opened = Files.readAttributes(path,
-                    BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!before.fileKey().equals(opened.fileKey())) {
-                throw new IOException("workspace lock pathname detached during acquisition");
+            IOException lastDetach = null;
+            for (int attempt = 0; attempt < MAX_ACQUIRE_ATTEMPTS; attempt++) {
+                FileChannel channel = null;
+                FileLock lock = null;
+                try {
+                    ensureLockFile(root);
+                    BasicFileAttributes before;
+                    try {
+                        before = validateLockFile(root);
+                    } catch (NoSuchFileException unlinkedByClosingHolder) {
+                        lastDetach = unlinkedByClosingHolder;
+                        continue;
+                    }
+                    try {
+                        channel = FileChannel.open(path,
+                                StandardOpenOption.READ, StandardOpenOption.WRITE,
+                                LinkOption.NOFOLLOW_LINKS);
+                    } catch (NoSuchFileException unlinkedByClosingHolder) {
+                        lastDetach = unlinkedByClosingHolder;
+                        continue;
+                    }
+                    BasicFileAttributes opened;
+                    try {
+                        opened = Files.readAttributes(path,
+                                BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    } catch (NoSuchFileException unlinkedByClosingHolder) {
+                        closeQuietly(channel);
+                        lastDetach = unlinkedByClosingHolder;
+                        continue;
+                    }
+                    if (!before.fileKey().equals(opened.fileKey())) {
+                        closeQuietly(channel);
+                        lastDetach = new IOException("workspace lock pathname detached during acquisition");
+                        continue;
+                    }
+                    try {
+                        lock = channel.tryLock();
+                    } catch (OverlappingFileLockException held) {
+                        lock = null;
+                    }
+                    if (lock == null) {
+                        closeQuietly(channel);
+                        throw new ProjectFileLock.UnavailableException(
+                                "workspace transaction lock is already held");
+                    }
+                    BasicFileAttributes locked;
+                    try {
+                        locked = Files.readAttributes(path,
+                                BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    } catch (NoSuchFileException unlinkedByClosingHolder) {
+                        releaseQuietly(lock, channel);
+                        lastDetach = unlinkedByClosingHolder;
+                        continue;
+                    }
+                    if (!before.fileKey().equals(locked.fileKey())) {
+                        releaseQuietly(lock, channel);
+                        lastDetach = new IOException("workspace lock pathname detached during acquisition");
+                        continue;
+                    }
+                    Handle handle = new Handle(channel, lock, root, path, before.fileKey());
+                    complete = true;
+                    return handle;
+                } catch (ProjectFileLock.UnavailableException held) {
+                    throw held;
+                } catch (IOException | RuntimeException failure) {
+                    releaseQuietly(lock, channel);
+                    throw failure;
+                }
             }
-            FileLock lock;
-            try {
-                lock = channel.tryLock();
-            } catch (OverlappingFileLockException held) {
-                lock = null;
-            }
-            if (lock == null) {
-                throw new ProjectFileLock.UnavailableException(
-                        "workspace transaction lock is already held");
-            }
-            BasicFileAttributes locked = Files.readAttributes(path,
-                    BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!before.fileKey().equals(locked.fileKey())) {
-                lock.release();
-                throw new IOException("workspace lock pathname detached during acquisition");
-            }
-            Handle handle = new Handle(channel, lock, root, path, before.fileKey());
-            complete = true;
-            return handle;
-        } catch (IOException | RuntimeException failure) {
-            if (channel != null && channel.isOpen()) channel.close();
-            throw failure;
+            throw lastDetach != null ? lastDetach
+                    : new IOException("workspace lock pathname detached during acquisition");
         } finally {
-            if (!complete) releaseProcessReservation(path);
+            if (!complete) {
+                releaseProcessReservation(path);
+            }
         }
     }
 
     static Path path(Path compatibilityStateRoot, Path projectRoot) throws IOException {
         Path root = protectedProjectRoot(compatibilityStateRoot, projectRoot);
-        return root.resolve(LOCK_DIRECTORY).resolve(LOCK_FILENAME);
+        return root.resolve(LOCK_FILENAME);
     }
 
-    static boolean isReservedMetadataDirectory(Path candidate) throws IOException {
+    static boolean isReservedLockFile(Path candidate) throws IOException {
         if (candidate.getFileName() == null
-                || !LOCK_DIRECTORY.equals(candidate.getFileName().toString())) {
+                || !LOCK_FILENAME.equals(candidate.getFileName().toString())) {
             return false;
         }
         try {
             Path root = candidate.getParent().toRealPath();
-            PosixFileAttributes rootAttributes = validateDirectoryIdentity(root);
-            Path lockPath = candidate.resolve(LOCK_FILENAME);
-            if (!processReserved(lockPath)) {
-                validateFile(lockPath, rootAttributes, lockBytes());
+            if (processReserved(candidate)) {
+                PosixFileAttributes rootAttributes = Files.readAttributes(root,
+                        PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                validateLockAttributes(candidate, rootAttributes, identityBytes(root));
+                return true;
             }
+            validateLockFile(root);
             return true;
         } catch (IOException invalidOrIncomplete) {
             return false;
@@ -126,95 +175,45 @@ final class WorkspaceProjectLock {
         return root;
     }
 
-    private static Path ensureMetadata(Path root) throws IOException {
-        Path directory = root.resolve(LOCK_DIRECTORY);
-        if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
-            validateMetadata(root);
-            return directory.resolve(LOCK_FILENAME);
+    private static void ensureLockFile(Path root) throws IOException {
+        Path lockPath = root.resolve(LOCK_FILENAME);
+        if (Files.exists(lockPath, LinkOption.NOFOLLOW_LINKS)) {
+            return;
         }
-        Path temporary = root.resolve("." + LOCK_DIRECTORY + "-" + UUID.randomUUID());
-        boolean created = false;
+        byte[] content = identityBytes(root);
+        Path temporary = root.resolve("." + LOCK_FILENAME + "-" + UUID.randomUUID());
         try {
-            Files.createDirectory(temporary, PosixFilePermissions.asFileAttribute(
-                    PosixFilePermissions.fromString("rwx------")));
-            created = true;
-            writeNew(temporary.resolve(IDENTITY_FILENAME), identityBytes(root));
-            writeNew(temporary.resolve(LOCK_FILENAME), lockBytes());
-            forceDirectory(temporary);
+            writeNew(temporary, content);
             try {
-                Files.move(temporary, directory, StandardCopyOption.ATOMIC_MOVE);
-                created = false;
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                throw unsupported;
-            } catch (IOException collision) {
-                try {
-                    validateMetadata(root);
-                } catch (IOException invalidWinner) {
-                    collision.addSuppressed(invalidWinner);
-                    throw collision;
-                }
-                // Another process published complete, authenticated metadata first.
+                Files.createLink(lockPath, temporary);
+            } catch (FileAlreadyExistsException raced) {
+                // Another process published the lock file first; caller will validate it.
             }
-        } catch (AtomicMoveNotSupportedException unsupported) {
-            throw new IOException("workspace lock metadata requires atomic directory publication",
-                    unsupported);
         } finally {
-            if (created) cleanupTemporary(temporary);
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException ignored) {
+                // Best-effort temp cleanup.
+            }
         }
-        validateMetadata(root);
         forceDirectory(root);
-        return directory.resolve(LOCK_FILENAME);
     }
 
-    private static BasicFileAttributes validateMetadata(Path root) throws IOException {
-        PosixFileAttributes rootAttributes = validateDirectoryIdentity(root);
-        return validateFile(root.resolve(LOCK_DIRECTORY).resolve(LOCK_FILENAME),
-                rootAttributes, lockBytes());
-    }
-
-    private static PosixFileAttributes validateDirectoryIdentity(Path root)
-            throws IOException {
+    private static BasicFileAttributes validateLockFile(Path root) throws IOException {
         PosixFileAttributes rootAttributes = Files.readAttributes(root,
                 PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        Path directory = root.resolve(LOCK_DIRECTORY);
-        PosixFileAttributes directoryAttributes = Files.readAttributes(directory,
-                PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        if (!directoryAttributes.isDirectory() || directoryAttributes.isSymbolicLink()
-                || !directoryAttributes.owner().equals(rootAttributes.owner())
-                || !directoryAttributes.permissions().equals(
-                        PosixFilePermissions.fromString("rwx------"))) {
-            throw new IOException("workspace lock metadata directory is not trusted");
+        Path lockPath = root.resolve(LOCK_FILENAME);
+        byte[] expected = identityBytes(root);
+        PosixFileAttributes attributes = validateLockAttributes(lockPath, rootAttributes, expected);
+        byte[] actual = Files.readAllBytes(lockPath);
+        if (!java.util.Arrays.equals(expected, actual)) {
+            throw new IOException("workspace lock content does not match project identity: "
+                    + lockPath);
         }
-        validateFile(directory.resolve(IDENTITY_FILENAME), rootAttributes,
-                identityBytes(root));
-        validateLockInode(directory.resolve(LOCK_FILENAME), rootAttributes);
-        return rootAttributes;
+        return attributes;
     }
 
-    private static void validateLockInode(Path path,
-            PosixFileAttributes rootAttributes) throws IOException {
-        PosixFileAttributes attributes = Files.readAttributes(path,
-                PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        if (!attributes.isRegularFile() || attributes.isSymbolicLink()
-                || attributes.fileKey() == null
-                || !attributes.owner().equals(rootAttributes.owner())
-                || !attributes.permissions().equals(
-                        PosixFilePermissions.fromString("rw-------"))
-                || attributes.size() != lockBytes().length) {
-            throw new IOException("workspace lock inode is not trusted: " + path);
-        }
-        Object links;
-        try {
-            links = Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
-        } catch (UnsupportedOperationException unsupported) {
-            throw new IOException("workspace lock hard-link evidence is unavailable", unsupported);
-        }
-        if (!(links instanceof Number count) || count.longValue() != 1L) {
-            throw new IOException("workspace lock inode has unexpected hard links: " + path);
-        }
-    }
-
-    private static BasicFileAttributes validateFile(Path path,
+    private static PosixFileAttributes validateLockAttributes(Path path,
             PosixFileAttributes rootAttributes, byte[] expected) throws IOException {
         PosixFileAttributes attributes = Files.readAttributes(path,
                 PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
@@ -224,7 +223,7 @@ final class WorkspaceProjectLock {
                 || !attributes.permissions().equals(
                         PosixFilePermissions.fromString("rw-------"))
                 || attributes.size() != expected.length) {
-            throw new IOException("workspace lock metadata file is not trusted: " + path);
+            throw new IOException("workspace lock file is not trusted: " + path);
         }
         Object links;
         try {
@@ -232,22 +231,16 @@ final class WorkspaceProjectLock {
         } catch (UnsupportedOperationException unsupported) {
             throw new IOException("workspace lock hard-link evidence is unavailable", unsupported);
         }
-        if (!(links instanceof Number count) || count.longValue() != 1L
-                || !java.util.Arrays.equals(expected, Files.readAllBytes(path))) {
-            throw new IOException("workspace lock metadata content is invalid: " + path);
+        if (!(links instanceof Number number) || number.intValue() != 1) {
+            throw new IOException("workspace lock inode has unexpected link count: " + path);
         }
         return attributes;
     }
 
     private static byte[] identityBytes(Path root) {
-        String digest = ArtifactStore.sha256(
-                root.toString().getBytes(StandardCharsets.UTF_8));
+        String digest = ArtifactStore.sha256(root.toString().getBytes(StandardCharsets.UTF_8));
         return ("protege-mcp-workspace-lock-v1\n" + digest + "\n")
                 .getBytes(StandardCharsets.US_ASCII);
-    }
-
-    private static byte[] lockBytes() {
-        return "protege-mcp-lock-inode-v1\n".getBytes(StandardCharsets.US_ASCII);
     }
 
     private static void writeNew(Path path, byte[] content) throws IOException {
@@ -255,24 +248,11 @@ final class WorkspaceProjectLock {
                 StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             Files.setPosixFilePermissions(path,
                     PosixFilePermissions.fromString("rw-------"));
-            java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(content);
-            while (buffer.hasRemaining()) channel.write(buffer);
-            channel.force(true);
-        }
-    }
-
-    private static void cleanupTemporary(Path temporary) {
-        for (String name : new String[] {IDENTITY_FILENAME, LOCK_FILENAME}) {
-            try {
-                Files.deleteIfExists(temporary.resolve(name));
-            } catch (IOException ignored) {
-                // A failed initialization remains outside the authenticated coordinate.
+            ByteBuffer buffer = ByteBuffer.wrap(content);
+            while (buffer.hasRemaining()) {
+                channel.write(buffer);
             }
-        }
-        try {
-            Files.deleteIfExists(temporary);
-        } catch (IOException ignored) {
-            // The bounded UUID temporary is inert and never accepted as lock metadata.
+            channel.force(true);
         }
     }
 
@@ -282,6 +262,27 @@ final class WorkspaceProjectLock {
         } catch (IOException | UnsupportedOperationException ignored) {
             // Directory forcing is provider-specific; metadata validation still fails closed.
         }
+    }
+
+    private static void closeQuietly(FileChannel channel) {
+        if (channel != null && channel.isOpen()) {
+            try {
+                channel.close();
+            } catch (IOException ignored) {
+                // Best-effort cleanup on retry/failure path.
+            }
+        }
+    }
+
+    private static void releaseQuietly(FileLock lock, FileChannel channel) {
+        if (lock != null && lock.isValid()) {
+            try {
+                lock.release();
+            } catch (IOException ignored) {
+                // Best-effort cleanup on retry/failure path.
+            }
+        }
+        closeQuietly(channel);
     }
 
     private static void releaseProcessReservation(Path path) {
@@ -312,12 +313,29 @@ final class WorkspaceProjectLock {
         public void close() throws IOException {
             try {
                 try {
-                    lock.release();
+                    unlinkIfStillOwned();
                 } finally {
-                    channel.close();
+                    try {
+                        lock.release();
+                    } finally {
+                        channel.close();
+                    }
                 }
             } finally {
                 releaseProcessReservation(lockPath);
+            }
+        }
+
+        private void unlinkIfStillOwned() {
+            try {
+                BasicFileAttributes current = Files.readAttributes(lockPath,
+                        BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (current.isRegularFile() && !current.isSymbolicLink()
+                        && lockFileKey.equals(current.fileKey())) {
+                    Files.deleteIfExists(lockPath);
+                }
+            } catch (IOException ignored) {
+                // Never fail close or delete an unrelated/replaced file.
             }
         }
     }

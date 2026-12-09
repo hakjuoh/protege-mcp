@@ -770,7 +770,7 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
     private static List<Path> directoryEntries(Path root, Path projectRoot) throws IOException {
         List<Path> entries = new ArrayList<>();
         Path reserved = projectRoot == null ? null
-                : projectRoot.toRealPath().resolve(WorkspaceProjectLock.LOCK_DIRECTORY);
+                : projectRoot.toRealPath().resolve(WorkspaceProjectLock.LOCK_FILENAME);
         Files.walkFileTree(root, new SimpleFileVisitor<>() {
             private void add(Path candidate) throws IOException {
                 if (entries.size() >= MAX_DIRECTORY_ENTRIES) {
@@ -783,10 +783,6 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
             @Override
             public FileVisitResult preVisitDirectory(Path directory,
                     BasicFileAttributes attributes) throws IOException {
-                if (directory.equals(reserved)
-                        && WorkspaceProjectLock.isReservedMetadataDirectory(directory)) {
-                    return FileVisitResult.SKIP_SUBTREE;
-                }
                 add(directory);
                 return FileVisitResult.CONTINUE;
             }
@@ -794,6 +790,9 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes)
                     throws IOException {
+                if (file.equals(reserved) && WorkspaceProjectLock.isReservedLockFile(file)) {
+                    return FileVisitResult.CONTINUE;
+                }
                 add(file);
                 return FileVisitResult.CONTINUE;
             }
