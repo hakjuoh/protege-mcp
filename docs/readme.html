@@ -87,10 +87,17 @@ host are Java 17 bytecode, and the OSGi manifest declares
         <code>rdf:langString</code> definitions when <code>required_languages</code> is omitted), added
         ROBOT/OTTR tabular ABox ETL boundary diagnostics, and shipped a reproducible offline stdio
         evaluation suite under <code>evaluation/</code>.</li>
-    <li>Added interactive local/remote <code>owl:imports</code> resolution and progress feedback when
-        opening local ontologies in Project Explorer (supporting <code>*.domain</code> and <code>*</code>
-        <code>network.allowed_hosts</code> wildcards in Policy v3), bounded Swing error/confirmation
-        dialogs, and non-fatal startup environment warning display in the <b>MCP Server</b> view.</li>
+    <li>Added interactive local/remote <code>owl:imports</code> resolution (including parent-relative
+        <code>catalog-v001.xml</code> imports without a loaded policy) and progress feedback when opening
+        local ontologies in Project Explorer while preserving the active workspace tab, supporting
+        <code>*.domain</code> and <code>*</code> <code>network.allowed_hosts</code> wildcards in Policy v3,
+        bounded Swing error/confirmation dialogs, and non-fatal startup environment warning display in the
+        <b>MCP Server</b> view.</li>
+    <li>Added expandable, selectable tool-activity disclosure rows in the Ontology Assistant transcript
+        (targets, status/duration bar, and redacted Input/Result details), Antigravity CLI (<code>agy</code>
+        1.5+) <code>serverUrl</code> auto-detection, directory-derived <code>project_id</code> and parent
+        catalog import detection in <code>write_project_policy_template</code>, and an auto-cleaned
+        owner-only <code>.protege-mcp.lock</code> workspace lock file.</li>
 </ul>
 
 <h4>v0.8.3</h4>

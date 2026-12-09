@@ -78,7 +78,7 @@ requests an ephemeral port.
 
 ```text
 Ontology Assistant view
-  -> Claude Code or Codex CLI subprocess
+  -> Claude Code, Codex, Antigravity, or OpenCode CLI subprocess
   -> this window's MCP backend with a short-lived turn principal
   -> the same tool registry and live ontology path as an external client
 ```

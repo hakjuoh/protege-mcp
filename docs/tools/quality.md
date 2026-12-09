@@ -370,7 +370,7 @@ bindings are deliberately not written because they are owner-local configuration
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `path` | string | no | `.protege-mcp/project.yaml` beside the document | Explicit project-relative or absolute policy path to write. |
-| `project_id` | string | no | derived from the ontology IRI's last segment, else `my-project` | Project identifier written into the template. |
+| `project_id` | string | no | derived from the sanitized `project_root` directory name, falling back to the ontology IRI's last segment, else `my-project` | Project identifier written into the template. |
 | `profile` | string | no | `general` | Comment and optional-stage style: `general` or `obo`. Both use the saved active ontology and include a reasoner only when it is unambiguous. |
 | `version` | integer | no | `3` | Policy schema to emit: `1`, `2`, or `3`. |
 | `overwrite` | boolean | no | `false` | Replace an existing file; otherwise an existing target is refused with `policy_exists`. |
@@ -387,7 +387,9 @@ bindings are deliberately not written because they are owner-local configuration
 - `valid`, `errors`, `warnings`: the immediate validation outcome.
 - `root_artifact`, `metadata_path`, `metadata_created`: the saved ontology artifact and matching
   RO-Crate metadata setup.
-- `validation_hint`: the ordered review and validation guidance.
+- `external_catalog_imports` (optional): local `../` mappings discovered in a sibling `catalog-v001.xml` that resolve outside `project_root`.
+- `recommended_project_root` (optional): common parent directory suggested when `external_catalog_imports` are detected.
+- `validation_hint`: the ordered review and validation guidance (including parent-root guidance when sibling catalog imports point outside `project_root`).
 - `note`: a reminder to review and commit the valid generated file.
 - `error_code`: `policy_exists` when a file already exists and `overwrite` is false, or
   `policy_invalid` when the combined template and existing metadata cannot validate. In both cases

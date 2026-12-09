@@ -185,7 +185,7 @@ class OntologyDocumentAttachTest {
     }
 
     @Test
-    void fetchLocalForUiWithoutPolicyBlocksCatalogTargetOutsideDocumentDirectory(@TempDir Path dir)
+    void fetchLocalForUiWithoutPolicyAllowsParentRelativeCatalogTarget(@TempDir Path dir)
             throws Exception {
         Path projectDir = Files.createDirectories(dir.resolve("project"));
         Path outsideDir = Files.createDirectories(dir.resolve("outside"));
@@ -212,9 +212,12 @@ class OntologyDocumentAttachTest {
                 </rdf:RDF>
                 """);
 
-        ToolArgException err = assertThrows(ToolArgException.class,
-                () -> OntologyDocumentLoader.fetchLocalForUi(root, List.of(), null));
-        assertTrue(err.getMessage().contains("outside the authorized filesystem/network policy"),
-                err::getMessage);
+        OntologyDocumentLoader.LoadedDocument loaded =
+                OntologyDocumentLoader.fetchLocalForUi(root, List.of(), null);
+        assertTrue(loaded.unresolvedImports().isEmpty(),
+                () -> "UI local open without policy should resolve parent-relative catalog imports: "
+                        + loaded.unresolvedImports());
+        assertEquals(2, loaded.primary().getImportsClosure().size(),
+                "UI local open without policy should load both root and parent-relative imported ontology");
     }
 }

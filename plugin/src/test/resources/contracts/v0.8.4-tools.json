@@ -15851,7 +15851,7 @@
       "title" : "Write Project Policy Template"
     },
     "description" : "Generate a commented, immediately valid starter .protege-mcp/project.yaml to review and commit like source code. This scaffolds a NEW policy file: required identity and interoperability fields use the saved active ontology, and matching minimal RO-Crate metadata is created when absent. A reasoner block is emitted only when one installed reasoner is uniquely selectable; otherwise the reasoner stage is omitted with a comment. Asset-referencing optional blocks remain commented out. The result is validated before it returns. The write honors read-only mode and the confirm-write gate, resolves the target under project_root (default beside the active document at .protege-mcp/project.yaml), and lands atomically; overwrite=false refuses an existing file with error_code policy_exists.",
-    "documented_result_fields" : [ "written", "path", "project_id", "profile", "schema_version", "bytes", "sha256", "valid", "errors", "warnings", "root_artifact", "metadata_path", "metadata_created", "validation_hint", "note", "error_code" ],
+    "documented_result_fields" : [ "written", "path", "project_id", "profile", "schema_version", "bytes", "sha256", "valid", "errors", "warnings", "root_artifact", "metadata_path", "metadata_created", "external_catalog_imports", "recommended_project_root", "validation_hint", "note", "error_code" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,

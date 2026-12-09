@@ -83,7 +83,7 @@ file. An **Unavailable** group appears only when an unresolved import or binding
 Loaded ontology rows use the same icon provider as Protégé's active-ontology dropdown; ordinary
 files have no textual type marker, every file included in Policy v3 `workspace.files` is bold, and only
 the current active ontology uses a theme-aware, contrast-checked color and an accessible active-state
-description. Double-click a loaded ontology or its project file to make it active. Right-click a
+description. Double-click a loaded ontology or its project file to make it active — opening an unloaded local ontology from Project Explorer stays on the **Ontology Assistant** tab, resolves parent-relative `catalog-v001.xml` imports when no policy is loaded, and offers interactive local/remote `owl:imports` resolution when needed (added in `0.8.4`). Right-click a
 project file to add or remove `workspace` membership, or right-click an external ontology to save it
 under the project root. The tree follows recursive filesystem changes and ontology save/load events
 without reopening the view. Explorer selections and Protégé's top ontology dropdown both report the new
@@ -155,7 +155,10 @@ would invalidate a project-scoped credential.
    - *"Create a class FooBar under Thing with label 'Foo Bar'."*
 4. Watch the reply **stream** in. Replies render incrementally as **Markdown** while they stream (added
    in `0.5.0`, incremental streaming in `0.8.2`) — headings, bold/italic, lists, quotes, inline code and
-   code blocks, rich Swing **tables** (`0.8.2`), and links (`http(s)` links are clickable). Colors derive
+   code blocks, rich Swing **tables** (`0.8.2`), and links (`http(s)` links are clickable). Tool calls
+   render as clickable, selectable disclosure rows (`▸/▾ ⚙ tool(target) ✓/✗`, added in `0.8.4`) that
+   expand inline to show a status/duration summary bar and redacted, bounded monospace Input and
+   Result/Error details. Colors derive
    from a theme-aware light/dark palette matching Protégé's active Look & Feel, and streaming updates
    preserve your caret selection and scrolled-up viewport. **Stop** cancels mid-turn. **Edit ▸ Undo** reverts any edit it made.
    Styled rendering is lossy to plain select-and-copy, so each reply keeps its **original Markdown**

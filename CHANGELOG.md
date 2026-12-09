@@ -18,16 +18,24 @@ its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the rel
 - Added a self-contained offline MCP evaluation suite under `evaluation/` (`OfflineEvaluationHarness` and `./evaluation/run-offline-eval.sh`) with synthetic `ontoaxiom`, `cq4oe`, and `obo_uberon` tracks over `protege-mcp-cli serve --transport stdio`.
 - Added interactive local and remote `owl:imports` resolution when opening local ontologies from the Project Explorer (`UiOntologyImportResolver`, `OntologyOpenProgressDialog`), including atomic `catalog-v001.xml` sibling mapping, host and `*.domain` wildcard approval prompts (supporting `*.example.org` and `*` in `project-policy-v3.schema.json`), SSRF/DNS-pinned redirect downloads, and an **Open Without Failed Import(s)** fallback.
 - Surfaced non-fatal `StartupEnvironmentDiagnostics` warnings directly in the **MCP Server** view regardless of `autoStart`.
+- Added expandable, selectable styled-text tool activity disclosure rows in the Ontology Assistant transcript (`ToolActivity`, `ChatTranscriptPane`) showing tool targets (file basenames/line ranges or MCP server/tool names), pass/fail status badges, an inline status bar (status, duration, summary), and redacted bounded monospace Input/Result blocks without nested scroll trapping.
+- Improved multi-module starter policy ergonomics in `write_project_policy_template`: derive default `project_id` from the sanitized `project_root` directory name (falling back to the ontology IRI) and inspect sibling `catalog-v001.xml` files for parent-relative (`../`) local imports, returning `external_catalog_imports`, `recommended_project_root`, and an actionable `validation_hint`.
 
 ### Changed
 - Aligned `iri_policy.required_namespaces` governance checks with evidence-backed `external_terms` `reuse_iri` acceptances (via `ExternalReuseLedger`) so approved reused external terms no longer emit spurious namespace warnings.
 - Allowed valid language-tagged definitions (`rdf:PlainLiteral` / `rdf:langString`, e.g. `rdfs:comment "..."@en`) alongside `xsd:string` when `annotations.definitions.required_languages` is omitted.
 - Wired `project.yaml` `prefixes:` and active-ontology prefix mappings into `HeadlessEntitySupport` / `HeadlessDlQueryService` so `query_lang="dl"` Manchester class expressions resolve project CURIEs reliably.
+- Replaced the persistent `.protege-mcp-workspace-lock/` directory with a single owner-only `.protege-mcp.lock` file (`0600`, single-link inode embedding the project-root identity digest) that is automatically removed on `Handle.close()` while preserving strict multi-process mutual exclusion under concurrent acquire-vs-unlink races.
 
 ### Fixed
 - Preserved structured JSON diagnostic output on stdout for `protege-mcp-cli validate --format json` and `release` when `imports.lock.json` verification fails before stage execution.
 - Wrapped and screen-bounded long Swing error and confirmation dialogs (`BoundedDialogs`) across Project Explorer, Ontology Assistant, and MCP views/preferences.
 - Rejected oversized (`> 4 MiB`) sessionless `POST /mcp` requests fail-closed (`413`) in `SessionToolProfileFilter`, preserved full `NegotiatedProfile` scope intersections on headless `stdio`, and avoided creating or validating an absent canonical SSSOM store during reject-only `commit_mapping_triage`.
+- Accepted valid `profile:<id>` capability scopes on ephemeral Ontology Assistant OAuth tokens (`OAuthStore`) so session tool profiles work seamlessly in Assistant turns while remaining fail-closed on unknown scopes.
+- Detected Antigravity CLI (`agy`) version (`>= 1.5`) in `AntigravityCliProvider` to emit `serverUrl` + `disabled: false` for modern releases while retaining legacy `httpUrl` for pre-1.5 releases.
+- Allowed parent-relative `catalog-v001.xml` imports when opening local ontologies from Project Explorer without a loaded project policy (matching Protégé **File ▸ Open** while keeping governed policies and remote MCP calls confined).
+- Preserved the active Protégé workspace tab when opening an unloaded ontology from Project Explorer so `EventType.ONTOLOGY_LOADED` does not switch away from **Ontology Assistant** on first load.
+- Avoided reserving an empty `GridLayout` row in the **MCP Server** view when no startup environment warnings are present.
 
 ## [0.8.3] - 2026-12-08
 
