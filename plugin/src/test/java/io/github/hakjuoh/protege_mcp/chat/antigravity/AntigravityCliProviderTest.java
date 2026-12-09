@@ -100,9 +100,27 @@ class AntigravityCliProviderTest {
     void mcpConfigurationUsesStreamableHttpAndBearerHeader() throws Exception {
         JsonNode root = MAPPER.readTree(AntigravityCliProvider.mcpConfigJson(ENDPOINT));
         JsonNode server = root.path("mcpServers").path("protege");
-        assertEquals(ENDPOINT.url(), server.path("httpUrl").asText());
-        assertFalse(server.has("serverUrl"), "serverUrl would select legacy SSE transport");
+        assertEquals(ENDPOINT.url(), server.path("serverUrl").asText());
+        assertFalse(server.path("disabled").asBoolean(true));
+        assertFalse(server.has("httpUrl"), "httpUrl is ignored by agy 1.5+ and misclassified as stdio");
         assertEquals("Bearer secret-token", server.path("headers").path("Authorization").asText());
+
+        JsonNode legacyRoot = MAPPER.readTree(AntigravityCliProvider.mcpConfigJson(ENDPOINT, false));
+        JsonNode legacyServer = legacyRoot.path("mcpServers").path("protege");
+        assertEquals(ENDPOINT.url(), legacyServer.path("httpUrl").asText());
+        assertFalse(legacyServer.has("serverUrl"), "pre-1.5 agy treated serverUrl as legacy SSE");
+        assertEquals("Bearer secret-token", legacyServer.path("headers").path("Authorization").asText());
+    }
+
+    @Test
+    void versionDetectionSwitchesBetweenLegacyHttpUrlAndModernServerUrl() {
+        assertTrue(AntigravityCliProvider.isServerUrlVersion("1.5.26"));
+        assertTrue(AntigravityCliProvider.isServerUrlVersion("agy 1.5.0"));
+        assertTrue(AntigravityCliProvider.isServerUrlVersion("2.0.1"));
+        assertFalse(AntigravityCliProvider.isServerUrlVersion("1.4.9"));
+        assertFalse(AntigravityCliProvider.isServerUrlVersion("0.9.3"));
+        assertTrue(AntigravityCliProvider.isServerUrlVersion(""));
+        assertTrue(AntigravityCliProvider.isServerUrlVersion(null));
     }
 
     @Test

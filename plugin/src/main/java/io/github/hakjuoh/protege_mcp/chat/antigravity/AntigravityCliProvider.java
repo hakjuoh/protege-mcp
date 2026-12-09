@@ -11,8 +11,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,6 +42,8 @@ public final class AntigravityCliProvider implements ChatProvider {
     public static final String EXECUTABLE = AntigravityClient.EXECUTABLE;
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String HOME_ENV = "HOME";
+    private static final Pattern VERSION_PATTERN = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
+    private static final Map<String, Boolean> SERVER_URL_CACHE = new ConcurrentHashMap<>();
 
     private final ChatClientProfile profile;
     private final ProcessSpawner spawner;
@@ -95,7 +101,7 @@ public final class AntigravityCliProvider implements ChatProvider {
                     + "Preferences ▸ Ontology Assistant.");
         }
 
-        Path home = prepareManagedHome(request);
+        Path home = prepareManagedHome(executable, request);
         Path mcpConfig = home.resolve(".gemini/config/mcp_config.json");
         AntigravityEventParser parser = new AntigravityEventParser(listener);
         try {
@@ -112,7 +118,7 @@ public final class AntigravityCliProvider implements ChatProvider {
         }
     }
 
-    private synchronized Path prepareManagedHome(ChatRequest request) throws IOException {
+    private synchronized Path prepareManagedHome(String executable, ChatRequest request) throws IOException {
         if (managedHome == null) {
             managedHome = CliSupport.createOwnerOnlyTempDirectory("protege-mcp-agy-");
             linkMacKeychains(managedHome, Path.of(System.getProperty("user.home", "")),
@@ -122,10 +128,56 @@ public final class AntigravityCliProvider implements ChatProvider {
             registerDirectoryForExitCleanup(managedHome.resolve(".gemini/antigravity-cli"));
         }
         CliSupport.writeOwnerOnlyFile(managedHome.resolve(".gemini/config/mcp_config.json"),
-                mcpConfigJson(request.endpoint()));
+                mcpConfigJson(request.endpoint(), usesServerUrlForHttpMcp(executable)));
         CliSupport.writeOwnerOnlyFile(
                 managedHome.resolve(".gemini/antigravity-cli/settings.json"), settingsJson(request));
         return managedHome;
+    }
+
+    static boolean usesServerUrlForHttpMcp(String executable) {
+        if (executable == null || executable.isBlank()) {
+            return true;
+        }
+        return SERVER_URL_CACHE.computeIfAbsent(executable, AntigravityCliProvider::probeServerUrlSupport);
+    }
+
+    private static boolean probeServerUrlSupport(String executable) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder(executable, "--version");
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
+            boolean finished = process.waitFor(3, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                return true;
+            }
+            String output = new String(process.getInputStream().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            return isServerUrlVersion(output);
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return true;
+        }
+    }
+
+    /**
+     * Antigravity CLI 1.5+ configures HTTP/Streamable-HTTP MCP servers with {@code serverUrl}
+     * (and misclassifies {@code httpUrl} as empty stdio); older pre-1.5 releases required
+     * {@code httpUrl} because {@code serverUrl} selected legacy SSE.
+     */
+    static boolean isServerUrlVersion(String versionOutput) {
+        if (versionOutput == null || versionOutput.isBlank()) {
+            return true;
+        }
+        Matcher matcher = VERSION_PATTERN.matcher(versionOutput);
+        if (!matcher.find()) {
+            return true;
+        }
+        int major = Integer.parseInt(matcher.group(1));
+        int minor = Integer.parseInt(matcher.group(2));
+        return major > 1 || (major == 1 && minor >= 5);
     }
 
     /**
@@ -204,11 +256,21 @@ public final class AntigravityCliProvider implements ChatProvider {
     }
 
     static String mcpConfigJson(McpEndpoint endpoint) {
+        return mcpConfigJson(endpoint, true);
+    }
+
+    static String mcpConfigJson(McpEndpoint endpoint, boolean useServerUrl) {
         ObjectNode root = MAPPER.createObjectNode();
         ObjectNode server = root.putObject("mcpServers").putObject(McpEndpoint.SERVER_NAME);
-        // Antigravity treats serverUrl as legacy SSE. The embedded MCP endpoint uses Streamable HTTP,
-        // whose distinct configuration key is httpUrl; using serverUrl leaves the CLI connecting forever.
-        server.put("httpUrl", endpoint.url());
+        if (useServerUrl) {
+            // Antigravity CLI 1.5+ (`agy mcp add --type http`) configures HTTP/Streamable-HTTP MCP
+            // servers using `serverUrl` + `disabled: false`; `httpUrl` is misclassified as stdio.
+            server.put("disabled", false);
+            server.put("serverUrl", endpoint.url());
+        } else {
+            // Pre-1.5 Antigravity CLI treated `serverUrl` as legacy SSE and required `httpUrl`.
+            server.put("httpUrl", endpoint.url());
+        }
         server.putObject("headers").put("Authorization", "Bearer " + endpoint.token());
         return json(root);
     }
