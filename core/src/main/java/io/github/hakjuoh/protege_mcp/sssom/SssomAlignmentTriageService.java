@@ -318,6 +318,9 @@ public final class SssomAlignmentTriageService {
             boolean canonicalExists, SssomDocument staged, List<MappingRecord> promoted,
             Map<String, Object> metadataArg, Map<String, String> prefixArg)
             throws SssomStoreException {
+        if (promoted.isEmpty() && !canonicalExists) {
+            return canonical;
+        }
         Map<String, Object> nextMetadata;
         if (!canonicalExists) {
             nextMetadata = new LinkedHashMap<>(staged.metadata());

@@ -220,6 +220,48 @@ class MappingToolsTest {
     }
 
     @Test
+    void triageRejectOnlyLeavesAbsentCanonicalStoreUntouched(@TempDir Path temporary)
+            throws Exception {
+        Path project = temporary.resolve("project");
+        writePolicy(project);
+        ToolContext context = context(project);
+
+        Map<String, Object> initial = structured(call(context, "preview_mapping_triage", Map.of()));
+        assertEquals(false, initial.get("mapping_exists"));
+        String mapRev = String.valueOf(initial.get("mapping_revision"));
+        String candRev = String.valueOf(initial.get("candidate_revision"));
+
+        Map<String, Object> staged = structured(call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "records", List.of(Map.of(
+                        "mapping_id", "https://example.org/m-reject-only",
+                        "subject_id", ONTOLOGY + "#A",
+                        "predicate_id", "skos:exactMatch",
+                        "object_id", ONTOLOGY + "#B",
+                        "mapping_justification", "semapv:LexicalMatching",
+                        "confidence", "0.75")),
+                "mapping_set_id", "https://example.org/candidates",
+                "license", "https://creativecommons.org/licenses/by/4.0/",
+                "mode", "replace",
+                "confirm", true)));
+        String nextCandRev = String.valueOf(staged.get("candidate_revision"));
+
+        Map<String, Object> committed = structured(call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", mapRev,
+                "expected_candidate_revision", nextCandRev,
+                "accept_mapping_ids", List.of(),
+                "reject_mapping_ids", List.of("https://example.org/m-reject-only"),
+                "confirm", true)));
+        assertEquals(true, committed.get("committed"));
+        assertEquals(0, ((Number) committed.get("promoted_count")).intValue());
+        assertEquals(1, ((Number) committed.get("rejected_count")).intValue());
+        assertEquals(0, ((Number) committed.get("remaining_candidate_count")).intValue());
+        assertEquals(0, ((Number) committed.get("canonical_record_count")).intValue());
+        assertEquals(mapRev, committed.get("mapping_revision"));
+        assertFalse(Files.exists(project.resolve(".protege-mcp/mappings.sssom.tsv")));
+    }
+
+    @Test
     void readOnlyAndHumanDeclineAreTypedAsPrevented(@TempDir Path temporary) throws Exception {
         Path project = temporary.resolve("project");
         writePolicy(project);

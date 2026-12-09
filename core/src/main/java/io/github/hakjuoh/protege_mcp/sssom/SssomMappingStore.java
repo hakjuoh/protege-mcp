@@ -292,17 +292,27 @@ public final class SssomMappingStore {
                         candidateCurrent.report.document(),
                         candidateCurrent.baseline.exists,
                         policy, entities);
-                ensureDocumentBounds(plan.nextCanonical());
-                SssomValidator.Report canonicalReport = SssomValidator.validate(
-                        plan.nextCanonical(), policy, entities);
-                if (!canonicalReport.valid()) throw validationFailure(canonicalReport);
+                boolean touchCanonical = canonicalCurrent.baseline.exists || plan.promotedCount() > 0;
+                SssomValidator.Report canonicalReport;
+                byte[] canonicalBytes;
+                boolean canonicalChanged;
+                if (touchCanonical) {
+                    ensureDocumentBounds(plan.nextCanonical());
+                    canonicalReport = SssomValidator.validate(
+                            plan.nextCanonical(), policy, entities);
+                    if (!canonicalReport.valid()) throw validationFailure(canonicalReport);
+                    canonicalBytes = SssomParser.render(canonicalReport.document());
+                    canonicalChanged = !canonicalCurrent.baseline.exists
+                            || !Arrays.equals(canonicalBytes, canonicalCurrent.rawBytes);
+                } else {
+                    canonicalReport = canonicalCurrent.report;
+                    canonicalBytes = canonicalCurrent.rawBytes;
+                    canonicalChanged = false;
+                }
                 ensureDocumentBounds(plan.nextStaged());
                 SssomValidator.Report candidateReport = SssomValidator.validate(
                         plan.nextStaged(), policy, entities);
-                byte[] canonicalBytes = SssomParser.render(canonicalReport.document());
                 byte[] candidateBytes = SssomParser.render(candidateReport.document());
-                boolean canonicalChanged = !canonicalCurrent.baseline.exists
-                        || !Arrays.equals(canonicalBytes, canonicalCurrent.rawBytes);
                 boolean stagedChanged = !candidateCurrent.baseline.exists
                         || !Arrays.equals(candidateBytes, candidateCurrent.rawBytes);
                 if (!canonicalChanged && !stagedChanged) {

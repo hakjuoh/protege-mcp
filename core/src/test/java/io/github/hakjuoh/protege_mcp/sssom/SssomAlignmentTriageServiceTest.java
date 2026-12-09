@@ -419,4 +419,67 @@ class SssomAlignmentTriageServiceTest {
                 .violations(payload);
         assertTrue(errors.isEmpty(), () -> tool + " schema errors: " + errors);
     }
+
+    @Test
+    void rejectOnlyCommitDoesNotCreateOrValidateAbsentCanonicalStore(@TempDir Path temporary)
+            throws Exception {
+        Path project = temporary.resolve("project");
+        Files.createDirectories(project.resolve(".protege-mcp"));
+        Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
+        Path candidatePath = project.resolve(".protege-mcp/mapping-candidates.sssom.tsv");
+        SssomMappingStore canonicalStore = new SssomMappingStore(project, canonicalPath);
+        SssomMappingStore candidateStore = new SssomMappingStore(project, candidatePath);
+        SssomValidationPolicy policy = new SssomValidationPolicy(
+                Set.of("skos:exactMatch"), Set.of(), Set.of("https://creativecommons.org/licenses/by/4.0/"),
+                true, Set.of(), Map.of(), List.of(), Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#"),
+                false);
+        SssomEntityIndex entities = new SssomEntityIndex(
+                Set.of(NS + "A", NS + "B", NS + "C", NS + "D"), Set.of(), true);
+
+        Map<String, Object> initial = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 50, 20);
+        String mapRev = (String) initial.get("mapping_revision");
+        String candRev = (String) initial.get("candidate_revision");
+
+        // Stage candidate rows without mapping_set_id/license (invalid for canonical promotion,
+        // valid to isolate and reject).
+        Map<String, Object> staged = SssomAlignmentTriageService.stage(
+                candidateStore,
+                candRev,
+                null,
+                List.of(
+                        row("ex:m1", NS + "A", "skos:exactMatch", NS + "B", "0.90"),
+                        row("ex:m2", NS + "C", "skos:exactMatch", NS + "D", "0.80")),
+                Map.of(),
+                Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#"),
+                SssomMappingStore.ImportMode.REPLACE,
+                policy,
+                entities,
+                SssomMappingStore.MutationGuard.none());
+        String nextCandRev = (String) staged.get("candidate_revision");
+
+        Map<String, Object> rejected = SssomAlignmentTriageService.commit(
+                canonicalStore,
+                candidateStore,
+                mapRev,
+                nextCandRev,
+                List.of(),
+                List.of("ex:m1"),
+                Map.of(),
+                Map.of(),
+                policy,
+                entities,
+                SssomMappingStore.MutationGuard.none());
+
+        assertSchema("commit_mapping_triage", rejected);
+        assertEquals(true, rejected.get("committed"));
+        assertEquals(0, rejected.get("promoted_count"));
+        assertEquals(1, rejected.get("rejected_count"));
+        assertEquals(1, rejected.get("remaining_candidate_count"));
+        assertEquals(0, rejected.get("canonical_record_count"));
+        assertEquals(mapRev, rejected.get("mapping_revision"));
+        assertEquals(mapRev, rejected.get("previous_mapping_revision"));
+        assertFalse(Files.exists(canonicalPath),
+                "Reject-only triage commit must not materialize an empty canonical file");
+    }
 }
