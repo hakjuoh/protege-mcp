@@ -98,7 +98,7 @@ final class SessionToolProfileFilter implements Filter {
         if ("POST".equalsIgnoreCase(httpReq.getMethod())) {
             long declaredLength = httpReq.getContentLengthLong();
             if (declaredLength > MAX_INSPECTED_BODY_BYTES) {
-                chain.doFilter(httpReq, httpResp);
+                httpResp.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
                 return;
             }
             byte[] body = readUpTo(httpReq, MAX_INSPECTED_BODY_BYTES + 1);

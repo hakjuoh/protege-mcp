@@ -214,4 +214,72 @@ class HeadlessStdioToolProfileNegotiationTest {
                 """);
         return policy;
     }
+
+    @Test
+    void stdioRespectsProfileScopeInGrantedCapabilitiesWhenInitializeOmitsProfile(@TempDir Path temp)
+            throws Exception {
+        Path policy = writeValidMinimalPolicy(temp);
+        PipedInputStream serverInput = new PipedInputStream(64 * 1024);
+        PipedOutputStream clientOutput = new PipedOutputStream(serverInput);
+        PipedInputStream clientInput = new PipedInputStream(64 * 1024);
+        PipedOutputStream serverOutput = new PipedOutputStream(clientInput);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        AtomicInteger exit = new AtomicInteger(-1);
+        HeadlessToolService service = new HeadlessToolService(policy,
+                new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
+        Set<String> scopedCapabilities = new LinkedHashSet<>(HeadlessToolService.DEFAULT_CAPABILITIES);
+        scopedCapabilities.add("profile:qc-only");
+        Thread server = new Thread(() -> {
+            try {
+                exit.set(HeadlessStdioServer.serve(serverInput, serverOutput, service,
+                        scopedCapabilities, ToolProfile.FULL));
+            } catch (Throwable error) {
+                failure.set(error);
+            } finally {
+                try {
+                    serverOutput.close();
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        server.start();
+
+        try (PrintWriter requests = new PrintWriter(
+                new OutputStreamWriter(clientOutput, StandardCharsets.UTF_8), true);
+                BufferedReader responses = new BufferedReader(
+                        new InputStreamReader(clientInput, StandardCharsets.UTF_8))) {
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
+                    + "\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},"
+                    + "\"clientInfo\":{\"name\":\"scope-test\",\"version\":\"1.0\"}}}");
+            JsonNode init = JSON.readTree(responses.readLine());
+            assertTrue(init.has("result"), init::toString);
+            requests.println("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+            JsonNode listed = JSON.readTree(responses.readLine());
+            Set<String> advertised = new LinkedHashSet<>();
+            for (JsonNode tool : listed.path("result").path("tools")) {
+                advertised.add(tool.path("name").asText());
+            }
+            assertTrue(advertised.contains("run_project_qc"));
+            assertFalse(advertised.contains("add_mapping"));
+
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"get_headless_capabilities\",\"arguments\":{}}}");
+            JsonNode caps = JSON.readTree(responses.readLine()).path("result").path("structuredContent");
+            assertEquals("qc-only", caps.path("tool_profile").asText());
+
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"add_mapping\",\"arguments\":{}}}");
+            JsonNode denied = JSON.readTree(responses.readLine());
+            assertEquals(-32602, denied.path("error").path("code").asInt(), denied::toString);
+            assertEquals("tool_profile_denied",
+                    denied.path("error").path("data").path("error").asText());
+        }
+
+        server.join(10_000L);
+        assertFalse(server.isAlive());
+        assertNull(failure.get());
+        assertEquals(0, exit.get());
+    }
 }

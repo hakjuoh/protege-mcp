@@ -406,4 +406,45 @@ final class SessionToolProfileNegotiationTest {
                 });
         return new McpServerController(HeadlessAccess.over(mm), null, req -> true);
     }
+
+    @Test
+    void sessionlessPostWithDeclaredContentLengthExceedingLimitFailsClosedWith413() throws Exception {
+        SessionToolProfileRegistry registry = new SessionToolProfileRegistry(
+                ToolProfile.FULL,
+                io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog.names());
+        SessionToolProfileFilter filter = new SessionToolProfileFilter(registry);
+
+        jakarta.servlet.http.HttpServletRequest request =
+                (jakarta.servlet.http.HttpServletRequest) Proxy.newProxyInstance(
+                        jakarta.servlet.http.HttpServletRequest.class.getClassLoader(),
+                        new Class<?>[] { jakarta.servlet.http.HttpServletRequest.class },
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "getMethod" -> "POST";
+                            case "getContentLengthLong" -> 5L * 1024L * 1024L;
+                            case "getHeader" -> null;
+                            case "getHeaders" -> java.util.Collections.emptyEnumeration();
+                            case "getQueryString" -> null;
+                            case "getAttribute" -> null;
+                            default -> null;
+                        });
+        java.util.concurrent.atomic.AtomicInteger errorStatus =
+                new java.util.concurrent.atomic.AtomicInteger(-1);
+        jakarta.servlet.http.HttpServletResponse response =
+                (jakarta.servlet.http.HttpServletResponse) Proxy.newProxyInstance(
+                        jakarta.servlet.http.HttpServletResponse.class.getClassLoader(),
+                        new Class<?>[] { jakarta.servlet.http.HttpServletResponse.class },
+                        (proxy, method, args) -> {
+                            if ("sendError".equals(method.getName()) && args != null && args.length >= 1) {
+                                errorStatus.set(((Number) args[0]).intValue());
+                            }
+                            return null;
+                        });
+        java.util.concurrent.atomic.AtomicBoolean chainInvoked =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        jakarta.servlet.FilterChain chain = (req, res) -> chainInvoked.set(true);
+
+        filter.doFilter(request, response, chain);
+        assertEquals(413, errorStatus.get());
+        assertFalse(chainInvoked.get(), "Oversized sessionless POST must never bypass filter");
+    }
 }
