@@ -263,18 +263,47 @@ class WriteProjectPolicyTemplateTest {
     }
 
     @Test
-    void projectIdAndRootOntologyDeriveFromTheActiveOntology(@TempDir Path temp) throws Exception {
-        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+    void projectIdDerivesFromProjectDirectoryNameAndRootOntologyFromActiveOntology(@TempDir Path temp)
+            throws Exception {
+        Path projectDir = Files.createDirectories(temp.resolve("iof-biopharma"));
+        ToolContext ctx = ctx(projectDir, ONTOLOGY_IRI);
 
         Map<String, Object> result = structured(call(ctx, Map.of()));
 
-        assertEquals("project", result.get("project_id"), () -> result.toString());
-        String yaml = Files.readString(temp.resolve(POLICY_RELATIVE));
-        assertTrue(yaml.contains("project_id: project"), yaml);
+        assertEquals("iof-biopharma", result.get("project_id"), () -> result.toString());
+        String yaml = Files.readString(projectDir.resolve(POLICY_RELATIVE));
+        assertTrue(yaml.contains("project_id: iof-biopharma"), yaml);
         assertTrue(yaml.contains("root_ontology: " + ONTOLOGY_IRI), yaml);
         assertFalse(yaml.contains("MUST equal your ontology's IRI"), yaml);
         assertTrue(yaml.contains("does not restrict which project or external ontology can be active"),
                 yaml);
+    }
+
+    @Test
+    void detectsSiblingCatalogImportsOutsideProjectRootAndRecommendsParentRoot(@TempDir Path temp)
+            throws Exception {
+        Path repoRoot = Files.createDirectories(temp.resolve("iof-repo"));
+        Path coreDir = Files.createDirectories(repoRoot.resolve("core"));
+        Path biopharmaDir = Files.createDirectories(repoRoot.resolve("biopharma"));
+        Files.writeString(coreDir.resolve("Core.rdf"), "<rdf:RDF/>");
+        Files.writeString(biopharmaDir.resolve("catalog-v001.xml"),
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                        + "<catalog xmlns=\"urn:oasis:names:tc:entity:xmlns:xml:catalog\">\n"
+                        + "  <uri name=\"https://spec.industrialontologies.org/ontology/core/Core/\" uri=\"../core/Core.rdf\"/>\n"
+                        + "</catalog>\n");
+        ToolContext ctx = ctx(biopharmaDir, "https://spec.industrialontologies.org/ontology/biopharma/Material/");
+
+        Map<String, Object> result = structured(call(ctx, Map.of()));
+
+        assertEquals("biopharma", result.get("project_id"), () -> result.toString());
+        assertEquals(List.of("../core/Core.rdf"), result.get("external_catalog_imports"),
+                () -> result.toString());
+        assertEquals(repoRoot.toRealPath().toString(), result.get("recommended_project_root"),
+                () -> result.toString());
+        List<?> hints = (List<?>) result.get("validation_hint");
+        assertTrue(hints.stream().anyMatch(h -> String.valueOf(h).contains("catalog-v001.xml")
+                        && String.valueOf(h).contains("../core/Core.rdf")),
+                () -> "expected catalog boundary hint in " + hints);
     }
 
     @Test

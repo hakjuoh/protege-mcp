@@ -1,15 +1,27 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import java.io.File;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -39,9 +51,6 @@ final class ProjectPolicyScaffold {
             throw new ToolArgException("The active ontology must have an ontology IRI before a "
                     + "valid project policy can be generated.");
         }
-        String projectId = configuredProjectId != null && !configuredProjectId.isBlank()
-                ? configuredProjectId.trim()
-                : ProjectPolicyTemplate.deriveProjectId(ontologyIri);
         Path canonicalTarget = DirectAccessPolicy.canonicalCandidate(
                 target.toAbsolutePath().normalize());
         Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
@@ -50,14 +59,18 @@ final class ProjectPolicyScaffold {
             throw new ToolArgException("The active ontology document is outside the selected "
                     + "policy's project root: " + document);
         }
+        String projectId = configuredProjectId != null && !configuredProjectId.isBlank()
+                ? configuredProjectId.trim()
+                : ProjectPolicyTemplate.deriveProjectId(projectRoot, ontologyIri);
         String rootArtifact = portableRelative(projectRoot.relativize(document));
         String reasoner = reasoner(installedReasoners, selectedReasoner);
         ProjectPolicyTemplate.Template template = ProjectPolicyTemplate.render(profile, projectId,
                 ontologyIri, version, rootArtifact, reasoner);
         byte[] policyBytes = template.yaml().getBytes(StandardCharsets.UTF_8);
         byte[] metadataBytes = metadata(projectId, rootArtifact, ontologyIri);
+        CatalogBoundaryHint catalogBoundary = inspectCatalogBoundary(document.getParent(), projectRoot);
         return new Scaffold(projectRoot, projectId, profile, version, rootArtifact, template,
-                policyBytes, projectRoot.resolve(RO_CRATE_METADATA), metadataBytes);
+                policyBytes, projectRoot.resolve(RO_CRATE_METADATA), metadataBytes, catalogBoundary);
     }
 
     private static String reasoner(List<String> installed, String selected) {
@@ -133,8 +146,115 @@ final class ProjectPolicyScaffold {
         return relative.toString().replace(File.separatorChar, '/');
     }
 
+    /**
+     * Checks a sibling {@code catalog-v001.xml} for local relative {@code ../} import mappings
+     * that resolve outside {@code projectRoot} (common in multi-module repositories such as IOF).
+     */
+    static CatalogBoundaryHint inspectCatalogBoundary(Path documentDir, Path projectRoot) {
+        if (documentDir == null || projectRoot == null) {
+            return CatalogBoundaryHint.NONE;
+        }
+        Path catalog = documentDir.resolve("catalog-v001.xml");
+        if (!Files.isRegularFile(catalog)) {
+            return CatalogBoundaryHint.NONE;
+        }
+        Set<String> externalUris = new LinkedHashSet<>();
+        Path commonRoot = projectRoot.toAbsolutePath().normalize();
+        try (InputStream in = Files.newInputStream(catalog)) {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            Document doc = builder.parse(in);
+            NodeList uris = doc.getElementsByTagName("uri");
+            for (int i = 0; i < uris.getLength(); i++) {
+                if (!(uris.item(i) instanceof Element element)) {
+                    continue;
+                }
+                String rawUri = element.getAttribute("uri");
+                if (rawUri == null || rawUri.isBlank() || rawUri.contains(":")) {
+                    continue;
+                }
+                Path resolved = DirectAccessPolicy.canonicalCandidate(
+                        documentDir.resolve(rawUri).normalize());
+                if (!resolved.startsWith(projectRoot) && Files.isRegularFile(resolved)) {
+                    if (externalUris.size() < 20) {
+                        externalUris.add(rawUri.trim());
+                    }
+                    Path parent = resolved.getParent();
+                    if (parent != null) {
+                        commonRoot = commonAncestor(commonRoot, parent);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            return CatalogBoundaryHint.NONE;
+        }
+        if (externalUris.isEmpty()) {
+            return CatalogBoundaryHint.NONE;
+        }
+        Path recommended = (commonRoot != null && commonRoot.getParent() != null
+                && !commonRoot.equals(projectRoot)) ? commonRoot : null;
+        return new CatalogBoundaryHint(List.copyOf(externalUris), recommended);
+    }
+
+    private static Path commonAncestor(Path a, Path b) {
+        if (a == null || b == null) {
+            return null;
+        }
+        Path normA = a.toAbsolutePath().normalize();
+        Path normB = b.toAbsolutePath().normalize();
+        if (!java.util.Objects.equals(normA.getRoot(), normB.getRoot())) {
+            return null;
+        }
+        int limit = Math.min(normA.getNameCount(), normB.getNameCount());
+        int matched = 0;
+        while (matched < limit && normA.getName(matched).equals(normB.getName(matched))) {
+            matched++;
+        }
+        Path result = normA.getRoot();
+        for (int i = 0; i < matched; i++) {
+            result = result.resolve(normA.getName(i));
+        }
+        return result;
+    }
+
+    record CatalogBoundaryHint(List<String> externalCatalogImports, Path recommendedProjectRoot) {
+        static final CatalogBoundaryHint NONE = new CatalogBoundaryHint(List.of(), null);
+
+        boolean hasExternalImports() {
+            return externalCatalogImports != null && !externalCatalogImports.isEmpty();
+        }
+
+        String guidanceMessage() {
+            if (!hasExternalImports()) {
+                return null;
+            }
+            String sample = externalCatalogImports.get(0);
+            String countText = externalCatalogImports.size() == 1
+                    ? "1 local import"
+                    : externalCatalogImports.size() + " local imports";
+            if (recommendedProjectRoot != null) {
+                Path recommendedPolicy = recommendedProjectRoot.resolve(
+                        ProjectPolicyLoader.DEFAULT_RELATIVE_PATH);
+                return "Sibling catalog-v001.xml maps " + countText + " outside project_root (e.g., '"
+                        + sample + "'). To load sibling/parent local imports with "
+                        + "filesystem.allow_external_paths: false, place the policy at '"
+                        + recommendedPolicy + "' (or set project_root to cover '"
+                        + recommendedProjectRoot + "').";
+            }
+            return "Sibling catalog-v001.xml maps " + countText + " outside project_root (e.g., '"
+                    + sample + "'). Place the policy at a common parent project_root or set "
+                    + "filesystem.allow_external_paths: true to load those local imports.";
+        }
+    }
+
     record Scaffold(Path projectRoot, String projectId, String profile, int version,
             String rootArtifact, ProjectPolicyTemplate.Template template, byte[] policyBytes,
-            Path metadataPath, byte[] metadataBytes) {
+            Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary) {
     }
 }

@@ -175,6 +175,11 @@ public final class ProjectPolicyTools {
             ProjectPolicyScaffold.Scaffold scaffold, byte[] bytes, ProjectPolicy policy,
             List<Map<String, Object>> errors, List<Map<String, Object>> warnings,
             Path metadata, boolean metadataCreated) {
+        List<String> hints = new ArrayList<>(ProjectPolicyTemplate.validationHint(scaffold.template()));
+        ProjectPolicyScaffold.CatalogBoundaryHint catalogBoundary = scaffold.catalogBoundary();
+        if (catalogBoundary != null && catalogBoundary.hasExternalImports()) {
+            hints.add(catalogBoundary.guidanceMessage());
+        }
         Tools.Json result = Tools.json()
                 .put("written", written)
                 .put("path", target.toString())
@@ -190,7 +195,14 @@ public final class ProjectPolicyTools {
                 .put("root_artifact", scaffold.rootArtifact())
                 .put("metadata_path", metadata.toString())
                 .put("metadata_created", metadataCreated)
-                .put("validation_hint", ProjectPolicyTemplate.validationHint(scaffold.template()));
+                .put("validation_hint", hints);
+        if (catalogBoundary != null && catalogBoundary.hasExternalImports()) {
+            result.put("external_catalog_imports", catalogBoundary.externalCatalogImports());
+            if (catalogBoundary.recommendedProjectRoot() != null) {
+                result.put("recommended_project_root",
+                        catalogBoundary.recommendedProjectRoot().toString());
+            }
+        }
         if (policy.digest() != null) {
             result.put("policy_digest", policy.digest());
         }

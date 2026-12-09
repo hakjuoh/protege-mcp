@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import io.github.hakjuoh.protege_mcp.policy.ProjectInteroperability;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -48,6 +49,21 @@ final class ProjectPolicyTemplate {
     }
 
     /**
+     * A project id derived from the project root directory name first (so multi-module folders use
+     * the folder/repository name rather than a single active ontology file), falling back to the
+     * active ontology IRI's last path segment and finally {@code "my-project"}.
+     */
+    static String deriveProjectId(Path projectRoot, String rootOntologyIri) {
+        if (projectRoot != null && projectRoot.getFileName() != null) {
+            String fromDir = sanitizeSlug(projectRoot.getFileName().toString());
+            if (!fromDir.isBlank()) {
+                return fromDir;
+            }
+        }
+        return deriveProjectId(rootOntologyIri);
+    }
+
+    /**
      * A project id derived from the active ontology IRI's last path segment, sanitized to a safe slug;
      * {@code "my-project"} when there is no usable IRI segment.
      */
@@ -55,10 +71,17 @@ final class ProjectPolicyTemplate {
         if (rootOntologyIri == null) {
             return "my-project";
         }
-        String local = WriteTools.localName(rootOntologyIri);
+        String cleaned = sanitizeSlug(WriteTools.localName(rootOntologyIri));
+        return cleaned.isBlank() ? "my-project" : cleaned;
+    }
+
+    private static String sanitizeSlug(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
         StringBuilder slug = new StringBuilder();
-        for (int i = 0; i < local.length(); i++) {
-            char c = local.charAt(i);
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
             slug.append((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
                     || c == '.' || c == '_' || c == '-' ? c : '-');
         }
@@ -69,7 +92,7 @@ final class ProjectPolicyTemplate {
         while (cleaned.endsWith("-")) {
             cleaned = cleaned.substring(0, cleaned.length() - 1);
         }
-        return cleaned.isBlank() ? "my-project" : cleaned;
+        return cleaned;
     }
 
     static Template render(String profile, String projectId, String rootOntologyIri) {
