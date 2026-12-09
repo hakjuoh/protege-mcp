@@ -51,6 +51,7 @@ public class McpServerView extends AbstractOWLViewComponent {
 
     private JLabel statusLabel;
     private JLabel connectionLabel;
+    private JLabel startupWarningLabel;
     private JTextField urlField;
     private JTextField tokenField;
     private JCheckBox showToken;
@@ -78,6 +79,9 @@ public class McpServerView extends AbstractOWLViewComponent {
 
         statusLabel = new JLabel();
         connectionLabel = new JLabel();
+        startupWarningLabel = new JLabel();
+        startupWarningLabel.setForeground(new java.awt.Color(180, 95, 0));
+        startupWarningLabel.setVisible(false);
         readOnlyLabel = new JLabel();
 
         urlField = new JTextField();
@@ -90,6 +94,7 @@ public class McpServerView extends AbstractOWLViewComponent {
 
         form.add(statusLabel);
         form.add(connectionLabel);
+        form.add(startupWarningLabel);
         form.add(labelled("Endpoint URL:", urlField));
         form.add(new JLabel("Auth: OAuth (a browser opens to authorize on first connect)."));
         form.add(labelled("Token (manual fallback):", tokenField));
@@ -228,6 +233,13 @@ public class McpServerView extends AbstractOWLViewComponent {
                 c.getEndpointUrl(), c.isPortFallback(), c.getConfiguredPort());
         setTextIfChanged(connectionLabel, connection.isEmpty() ? " " : connection);
         setToolTipIfChanged(connectionLabel, connection.isEmpty() ? null : connection);
+        String warning = ServerViewText.startupWarningLine(c.getStartupWarnings());
+        setTextIfChanged(startupWarningLabel, warning);
+        setToolTipIfChanged(startupWarningLabel, warning.isEmpty() ? null : warning);
+        boolean showWarning = !warning.isEmpty();
+        if (startupWarningLabel.isVisible() != showWarning) {
+            startupWarningLabel.setVisible(showWarning);
+        }
         // Reuse the frame's brokerUrl snapshot: a second read could see the heartbeat flip the
         // broker state mid-refresh and render a URL contradicting the status line above it.
         setTextIfChanged(urlField, running ? clientFacingUrl(c, brokerUrl) : "");

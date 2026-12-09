@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.ui;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
@@ -109,5 +110,13 @@ final class ServerViewText {
             line += " — configured port " + configuredPort + " was busy; bound an ephemeral port instead";
         }
         return line;
+    }
+
+    /** Non-fatal startup environment warning line for {@link McpServerView}, or empty when clean. */
+    static String startupWarningLine(List<String> warnings) {
+        if (warnings == null || warnings.isEmpty()) {
+            return "";
+        }
+        return "Environment warning: " + String.join(" ", warnings);
     }
 }

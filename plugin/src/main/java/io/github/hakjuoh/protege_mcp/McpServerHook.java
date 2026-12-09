@@ -42,14 +42,16 @@ public class McpServerHook extends EditorKitHook {
                 req -> !McpConfig.load().isRequireOAuthDialog() || swingConsentApprover.approve(req));
         McpServerRegistry.register(editorKit, controller);
 
-        if (McpConfig.load().isAutoStart()) {
-            StartupEnvironmentDiagnostics.Report diagnostics =
-                    StartupEnvironmentDiagnostics.inspect(McpServerHook.class);
-            if (diagnostics.hasWarnings()) {
-                for (String warning : diagnostics.warnings()) {
-                    log.warn("protege-mcp: startup diagnostic: {}", warning);
-                }
+        StartupEnvironmentDiagnostics.Report diagnostics =
+                StartupEnvironmentDiagnostics.inspect(McpServerHook.class);
+        controller.recordStartupWarnings(diagnostics.warnings());
+        if (diagnostics.hasWarnings()) {
+            for (String warning : diagnostics.warnings()) {
+                log.warn("protege-mcp: startup diagnostic: {}", warning);
             }
+        }
+
+        if (McpConfig.load().isAutoStart()) {
             final McpServerController toStart = controller;
             Thread starter = new Thread(() -> {
                 try {

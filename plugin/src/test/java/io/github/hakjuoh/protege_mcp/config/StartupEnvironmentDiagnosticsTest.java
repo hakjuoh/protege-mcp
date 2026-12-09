@@ -74,4 +74,32 @@ class StartupEnvironmentDiagnosticsTest {
                 new BindException("Address already in use"));
         assertTrue(bindErr.contains("Settings"));
     }
+
+    @Test
+    void controllerStoresDefensiveImmutableCopyOfStartupWarnings() throws Exception {
+        var om = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var ont = om.createOntology(org.semanticweb.owlapi.model.IRI.create("https://example.org/diag"));
+        var mm = (org.protege.editor.owl.model.OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                org.protege.editor.owl.model.OWLModelManager.class.getClassLoader(),
+                new Class<?>[] { org.protege.editor.owl.model.OWLModelManager.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getActiveOntology" -> ont;
+                    case "getOntologies" -> java.util.Set.of(ont);
+                    case "getDirtyOntologies" -> java.util.Set.of();
+                    case "getOWLDataFactory" -> om.getOWLDataFactory();
+                    case "getOWLOntologyManager" -> om;
+                    default -> null;
+                });
+        var controller = new io.github.hakjuoh.protege_mcp.server.McpServerController(
+                io.github.hakjuoh.protege_mcp.server.HeadlessAccess.over(mm));
+        assertTrue(controller.getStartupWarnings().isEmpty());
+
+        java.util.List<String> mutable = new java.util.ArrayList<>(List.of("warn-1"));
+        controller.recordStartupWarnings(mutable);
+        mutable.add("warn-2");
+        assertEquals(List.of("warn-1"), controller.getStartupWarnings());
+
+        controller.recordStartupWarnings(null);
+        assertTrue(controller.getStartupWarnings().isEmpty());
+    }
 }

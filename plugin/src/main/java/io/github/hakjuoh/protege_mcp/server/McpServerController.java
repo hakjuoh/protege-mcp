@@ -50,7 +50,9 @@ public final class McpServerController implements ManagedServer {
     private volatile boolean running;
     private volatile int boundPort;
     private volatile int configuredPort;
+    /** Last startup error if start() failed. */
     private volatile String lastError;
+    private volatile List<String> startupWarnings = List.of();
     /** True while running as a broker-managed backend (ephemeral port behind the shared broker). */
     private volatile boolean brokerManaged;
     /** URL host for {@link #getEndpointUrl()}, derived from the bind address at start. */
@@ -541,6 +543,15 @@ public final class McpServerController implements ManagedServer {
 
     public String getLastError() {
         return lastError;
+    }
+
+    /** Record non-fatal startup environment diagnostics for display in the MCP Server view. */
+    public void recordStartupWarnings(List<String> warnings) {
+        this.startupWarnings = warnings == null ? List.of() : List.copyOf(warnings);
+    }
+
+    public List<String> getStartupWarnings() {
+        return startupWarnings;
     }
 
     private volatile InteractivePromptGateway interactivePromptGateway;

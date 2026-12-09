@@ -256,4 +256,14 @@ class ServerViewTextTest {
         assertEquals("claude mcp add --transport http protege \"http://[::1]:8123/mcp?tool_profile=read-only\"",
                 ServerViewText.connectCommand("http://[::1]:8123/mcp", ToolProfile.READ_ONLY));
     }
+
+    @Test
+    void startupWarningLineFormatsNonEmptyWarnings() {
+        assertEquals("", ServerViewText.startupWarningLine(null));
+        assertEquals("", ServerViewText.startupWarningLine(java.util.List.of()));
+        assertEquals("Environment warning: Duplicate JARs.",
+                ServerViewText.startupWarningLine(java.util.List.of("Duplicate JARs.")));
+        assertEquals("Environment warning: First warning. Second warning.",
+                ServerViewText.startupWarningLine(java.util.List.of("First warning.", "Second warning.")));
+    }
 }
