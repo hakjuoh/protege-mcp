@@ -729,6 +729,15 @@ public final class HeadlessEntitySupport {
     /** Full {@code get_entity_context} cards matching live Protégé structure. */
     public static Map<String, Object> entityContext(OWLOntology active, Set<OWLOntology> closure,
             String ref, boolean includeImports, int limit) {
+        return entityContext(active, closure, ref, includeImports, limit,
+                EntityContextService.Options.defaults(), null, null);
+    }
+
+    public static Map<String, Object> entityContext(OWLOntology active, Set<OWLOntology> closure,
+            String ref, boolean includeImports, int limit,
+            EntityContextService.Options options,
+            org.semanticweb.owlapi.reasoner.OWLReasoner reasoner,
+            String reasonerStatus) {
         Set<OWLEntity> found = findEntities(active, closure, ref);
         if (found.isEmpty()) {
             throw new ResolutionException("not_found", "No entity found for '" + ref + "'.",
@@ -737,7 +746,10 @@ public final class HeadlessEntitySupport {
         Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
         List<Map<String, Object>> cards = new ArrayList<>();
         for (OWLEntity entity : found) {
-            cards.add(entityCard(entity, active, scope, closure, limit));
+            Map<String, Object> card = entityCard(entity, active, scope, closure, limit);
+            EntityContextService.enrichCard(card, entity, scope, closure, limit,
+                    options, reasoner, reasonerStatus);
+            cards.add(card);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("query", ref);

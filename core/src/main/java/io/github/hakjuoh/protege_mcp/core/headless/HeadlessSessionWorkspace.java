@@ -211,8 +211,35 @@ final class HeadlessSessionWorkspace {
         String ref = reqNonBlank(args, "entity");
         boolean includeImports = bool(args, "include_imports", true);
         int limit = integer(args, "limit", 50, 0, 1000);
-        return HeadlessEntitySupport.entityContext(
-                activeOntology, activeOntology.getImportsClosure(), ref, includeImports, limit);
+        boolean includeSiblings = bool(args, "include_siblings", false);
+        int depth = integer(args, "depth",
+                io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.DEFAULT_DEPTH,
+                1, io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.MAX_DEPTH);
+        int maxNodes = integer(args, "max_nodes",
+                io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.DEFAULT_MAX_NODES,
+                1, io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.MAX_NODES_CAP);
+        int maxEdges = integer(args, "max_edges",
+                io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.DEFAULT_MAX_EDGES,
+                1, io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.MAX_EDGES_CAP);
+        boolean includeInferred = bool(args, "include_inferred", false);
+        var options = new io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.Options(
+                includeSiblings, depth, maxNodes, maxEdges, includeInferred);
+        org.semanticweb.owlapi.reasoner.OWLReasoner tempReasoner = null;
+        try {
+            if (includeInferred && "INITIALIZED".equals(reasonerStatus) && reasonerFactory != null) {
+                tempReasoner = reasonerFactory.createReasoner(activeOntology);
+            }
+            return HeadlessEntitySupport.entityContext(
+                    activeOntology, activeOntology.getImportsClosure(), ref, includeImports, limit,
+                    options, tempReasoner, reasonerStatus);
+        } finally {
+            if (tempReasoner != null) {
+                try {
+                    tempReasoner.dispose();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
     }
 
     Map<String, Object> getAxiomsForEntity(Map<String, Object> args) throws IOException {

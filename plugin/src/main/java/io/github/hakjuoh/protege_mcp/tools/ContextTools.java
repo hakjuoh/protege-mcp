@@ -60,6 +60,16 @@ public final class ContextTools {
                     String ref = Tools.reqString(a, "entity");
                     boolean includeImports = Tools.optBool(a, "include_imports", true);
                     int limit = Tools.optInt(a, "limit", 50);
+                    boolean includeSiblings = Tools.optBool(a, "include_siblings", false);
+                    int depth = Tools.optInt(a, "depth",
+                            io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.DEFAULT_DEPTH);
+                    int maxNodes = Tools.optInt(a, "max_nodes",
+                            io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.DEFAULT_MAX_NODES);
+                    int maxEdges = Tools.optInt(a, "max_edges",
+                            io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.DEFAULT_MAX_EDGES);
+                    boolean includeInferred = Tools.optBool(a, "include_inferred", false);
+                    var options = new io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.Options(
+                            includeSiblings, depth, maxNodes, maxEdges, includeInferred);
                     return ctx.access().compute(mm -> {
                         Set<OWLEntity> matches = Tools.findEntities(mm, ref);
                         if (matches.isEmpty()) {
@@ -67,12 +77,21 @@ public final class ContextTools {
                                     + "to discover IRIs.");
                         }
                         OWLOntology active = mm.getActiveOntology();
+                        Set<OWLOntology> closure = active.getImportsClosure();
                         Set<OWLOntology> scope = includeImports
-                                ? active.getImportsClosure()
+                                ? closure
                                 : Collections.singleton(active);
+                        var rm = includeInferred ? mm.getOWLReasonerManager() : null;
+                        org.semanticweb.owlapi.reasoner.OWLReasoner reasoner =
+                                rm != null ? rm.getCurrentReasoner() : null;
+                        String status = rm != null && rm.getReasonerStatus() != null
+                                ? rm.getReasonerStatus().name() : "REASONER_NOT_INITIALIZED";
                         List<Map<String, Object>> cards = new ArrayList<>();
                         for (OWLEntity e : matches) {
-                            cards.add(entityCard(mm, e, active, scope, limit));
+                            Map<String, Object> card = entityCard(mm, e, active, scope, limit);
+                            io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.enrichCard(
+                                    card, e, scope, closure, limit, options, reasoner, status);
+                            cards.add(card);
                         }
                         return Tools.json()
                                 .put("query", ref)

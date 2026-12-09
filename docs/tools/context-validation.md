@@ -62,6 +62,11 @@ An "entity card" for one term in a single call: its type(s), labels/annotations,
 | `entity` | string | yes | — | Entity IRI or display name. |
 | `include_imports` | boolean | no | true | Include the imports closure. |
 | `limit` | integer | no | 50 | Max items per neighbourhood list. |
+| `include_siblings` | boolean | no | false | Include sibling classes/properties sharing a direct parent. |
+| `depth` | integer | no | 1 | Multi-hop neighbourhood depth (`1` or `2`). |
+| `max_nodes` | integer | no | 64 | Maximum nodes in expanded neighbourhood (`1`–`256`). |
+| `max_edges` | integer | no | 128 | Maximum edges in expanded neighbourhood (`1`–`512`). |
+| `include_inferred` | boolean | no | false | Include inferred parents/subclasses from the active reasoner. |
 
 **Returns**
 
@@ -70,6 +75,8 @@ An "entity card" for one term in a single call: its type(s), labels/annotations,
 - `include_imports`: boolean, echoing the effective scope.
 - `entities`: array of entity-card objects. Each card has `iri`, `display`, `type`, `deprecated` (boolean), `annotations` (array), `referencing_axioms` (integer), plus type-specific neighbourhood keys — for a class: `super_classes`, `sub_classes`, `equivalent_classes`, `disjoint_classes`, `instances`; for an object property: `domains`, `ranges`, `super_properties`, `sub_properties`, `inverses`, `characteristics` (array of strings); for a data property: `domains`, `ranges`, `super_properties`, `sub_properties`, `functional` (boolean); for an annotation property: `super_properties`, `sub_properties`, `domains`, `ranges` (arrays of IRI strings); for a named individual: `types`, `object_property_values`, `data_property_values`, `same_as`, `different_from`. Neighbour entries are either `{iri, display, type}` or, for anonymous expressions, `{expression, anonymous: true}`; `object_property_values`/`data_property_values` are rows of `{property, values}`.
 - `note`: present only when more than one card is returned ("The IRI is punned across several entity types.").
+- `siblings`: array of `{iri, display, type}` when `include_siblings=true` (with `siblings_truncated` when bounded).
+- `neighborhood`: bounded `{depth, nodes, edges, truncated}` when `depth=2` (or `include_siblings=true`).
 
 If no entity resolves, returns an error object (see the shared error shape) suggesting `search_entities`.
 

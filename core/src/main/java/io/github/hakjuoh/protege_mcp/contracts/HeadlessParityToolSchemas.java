@@ -157,7 +157,15 @@ public final class HeadlessParityToolSchemas {
             case "get_entity_context" -> object(Map.of(
                     "entity", str("Entity IRI or display name."),
                     "include_imports", bool("Include imports closure (default true)."),
-                    "limit", integer("Max items per neighbourhood list (default 50).")),
+                    "limit", integer("Max items per neighbourhood list (default 50)."),
+                    "include_siblings", bool("Include sibling classes sharing an asserted parent (default false)."),
+                    "depth", Map.of("type", "integer", "minimum", 1, "maximum", 2,
+                            "description", "Neighbourhood BFS depth: 1 (default) or 2."),
+                    "max_nodes", Map.of("type", "integer", "minimum", 1, "maximum", 200,
+                            "description", "Max nodes in depth=2 neighbourhood (default 64, max 200)."),
+                    "max_edges", Map.of("type", "integer", "minimum", 1, "maximum", 500,
+                            "description", "Max edges in depth=2 neighbourhood (default 128, max 500)."),
+                    "include_inferred", bool("Include bounded inferred parents/equivalents when classified.")),
                     List.of("entity"));
             case "get_axioms_for_entity" -> object(Map.of(
                     "entity", str("Entity IRI or display name."),
