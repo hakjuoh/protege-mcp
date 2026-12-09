@@ -1,0 +1,69 @@
+{
+  "sssom_version": "1.0",
+  "schema_id": "https://w3id.org/sssom/schema/",
+  "standard_columns": [
+    "mapping_id", "subject_id", "subject_label", "subject_category", "subject_type",
+    "predicate_id", "predicate_label", "predicate_modifier", "object_id",
+    "object_label", "object_category", "object_type", "mapping_justification", "confidence",
+    "author_id", "author_label", "reviewer_id", "reviewer_label", "creator_id",
+    "creator_label", "license", "subject_source", "subject_source_version", "object_source",
+    "object_source_version", "mapping_provider", "mapping_source", "mapping_cardinality",
+    "mapping_tool", "mapping_tool_version", "mapping_date", "publication_date",
+    "curation_rule", "curation_rule_text", "subject_match_field", "object_match_field",
+    "match_string", "subject_preprocessing", "object_preprocessing", "similarity_score",
+    "similarity_measure", "see_also", "issue_tracker_item", "other", "comment"
+  ],
+  "required_columns": [
+    "mapping_id", "predicate_id", "mapping_justification"
+  ],
+  "propagatable_columns": [
+    "subject_type", "subject_source", "subject_source_version",
+    "object_type", "object_source", "object_source_version", "mapping_provider",
+    "mapping_tool", "mapping_tool_version", "mapping_date", "subject_match_field",
+    "object_match_field", "subject_preprocessing", "object_preprocessing"
+  ],
+  "base_predicates": [
+    "skos:exactMatch", "skos:closeMatch", "skos:broadMatch", "skos:narrowMatch",
+    "skos:relatedMatch", "owl:equivalentClass", "owl:equivalentProperty", "owl:sameAs",
+    "owl:differentFrom", "rdfs:subClassOf", "rdfs:subPropertyOf", "rdfs:seeAlso",
+    "rdf:type", "oboInOwl:hasDbXref", "sssom:superClassOf",
+    "semapv:crossSpeciesExactMatch", "semapv:crossSpeciesCloseMatch",
+    "semapv:crossSpeciesBroadMatch", "semapv:crossSpeciesNarrowMatch"
+  ],
+  "justifications": [
+    "semapv:MappingReview", "semapv:ManualMappingCuration", "semapv:LogicalReasoning",
+    "semapv:LexicalMatching", "semapv:CompositeMatching", "semapv:UnspecifiedMatching",
+    "semapv:SemanticSimilarityThresholdMatching", "semapv:LexicalSimilarityThresholdMatching",
+    "semapv:MappingChaining"
+  ],
+  "entity_types": [
+    "owl class", "owl object property", "owl data property", "owl annotation property",
+    "owl named individual", "skos concept", "rdfs resource", "rdfs class",
+    "rdfs literal", "rdfs datatype", "rdf property",
+    "owl:Class", "owl:ObjectProperty", "owl:DatatypeProperty", "owl:AnnotationProperty",
+    "owl:NamedIndividual", "skos:Concept", "rdfs:Resource", "rdfs:Class",
+    "rdfs:Literal", "rdfs:Datatype", "rdf:Property"
+  ],
+  "cardinalities": [
+    "1:1", "1:n", "n:1", "1:0", "0:1", "n:n"
+  ],
+  "builtin_prefixes": {
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "semapv": "https://w3id.org/semapv/vocab/",
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "sssom": "https://w3id.org/sssom/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "linkml": "https://w3id.org/linkml/"
+  },
+  "standard_prefixes": {
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "oboInOwl": "http://www.geneontology.org/formats/oboInOwl#",
+    "sssom": "https://w3id.org/sssom/",
+    "semapv": "https://w3id.org/semapv/vocab/"
+  }
+}

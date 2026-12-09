@@ -4879,6 +4879,51 @@
       "additionalProperties" : false
     }
   }, {
+    "name" : "update_mapping",
+    "description" : "Patch cells or clear optional columns on one existing SSSOM mapping row under exact expected_mapping_revision CAS and explicit confirmation. Never mutates the OWL ontology.",
+    "annotations" : {
+      "title" : "Update Mapping",
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : true
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {},
+      "additionalProperties" : false
+    }
+  }, {
+    "name" : "update_mapping_set_metadata",
+    "description" : "Edit SSSOM mapping-set metadata (mapping_set_title, creator_id, extension_definitions, etc.) and prefix_map entries under exact expected_mapping_revision CAS and explicit confirmation.",
+    "annotations" : {
+      "title" : "Update Mapping Set Metadata",
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : true
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {},
+      "additionalProperties" : false
+    }
+  }, {
+    "name" : "extract_mappings_from_ontology",
+    "description" : "Extract oboInOwl:hasDbXref and skos:*Match annotations from the active ontology (or imports closure) into the isolated SSSOM candidate store under expected_candidate_revision CAS for governed triage.",
+    "annotations" : {
+      "title" : "Extract Mappings From Ontology",
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : true
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {},
+      "additionalProperties" : false
+    }
+  }, {
     "name" : "import_sssom",
     "description" : "Validate and atomically replace or merge the canonical sidecar from a project-confined SSSOM 1.0 TSV file. The operation is all-or-nothing, revision-pinned, explicitly confirmed, and never converts mappings to OWL axioms.",
     "annotations" : {

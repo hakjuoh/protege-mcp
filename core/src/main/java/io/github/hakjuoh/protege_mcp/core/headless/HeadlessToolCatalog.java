@@ -116,8 +116,14 @@ public final class HeadlessToolCatalog {
                 "List the canonical project's SSSOM mappings with revision-bound cursor pagination."));
         definitions.add(mappingDefinition("add_mapping",
                 "Add one SSSOM mapping using an expected mapping revision and explicit confirmation."));
+        definitions.add(mappingDefinition("update_mapping",
+                "Patch cells or clear optional columns on one existing SSSOM mapping under revision CAS and confirmation."));
         definitions.add(mappingDefinition("remove_mapping",
                 "Remove one SSSOM mapping by stable id using an expected revision and confirmation."));
+        definitions.add(mappingDefinition("update_mapping_set_metadata",
+                "Update SSSOM mapping-set metadata keys and prefix_map entries under revision CAS and confirmation."));
+        definitions.add(mappingDefinition("extract_mappings_from_ontology",
+                "Extract oboInOwl:hasDbXref and skos:*Match annotations from the active ontology into the isolated candidate store."));
         definitions.add(mappingDefinition("import_sssom",
                 "Validate and atomically replace or merge a project-confined SSSOM 1.0 TSV file."));
         definitions.add(mappingDefinition("export_sssom",

@@ -142,6 +142,18 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 - **When to Use:** Use after triage review to atomically promote accepted candidate mappings and discard rejected ones under dual-revision CAS.
 - **Related Tools:** `preview_mapping_triage`, `validate_mappings`, `list_mappings`.
 
+#### `update_mapping`
+- **When to Use:** Use to edit an existing SSSOM mapping row under optimistic revision-CAS concurrency.
+- **Related Tools:** `list_mappings`, `add_mapping`, `remove_mapping`, `validate_mappings`.
+
+#### `update_mapping_set_metadata`
+- **When to Use:** Use to update canonical or candidate SSSOM mapping-set metadata (`mapping_set_title`, `prefix_map`, `extension_definitions`, `license`).
+- **Related Tools:** `list_mappings`, `validate_mappings`, `export_sssom`.
+
+#### `extract_mappings_from_ontology`
+- **When to Use:** Use to extract existing `oboInOwl:hasDbXref` and `skos:*Match` annotations from the ontology into the staged SSSOM candidate store.
+- **Related Tools:** `stage_mapping_candidates`, `preview_mapping_triage`, `commit_mapping_triage`.
+
 #### `inspect_imports`
 - **When to Use:** Use when diagnosing unresolved imports, inspecting modular dependencies, or verifying import closures.
 - **Related Tools:** `add_import`, `remove_import`, `write_import_lock`, `verify_import_lock`.

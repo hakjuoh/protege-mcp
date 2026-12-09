@@ -75,6 +75,26 @@ public final class SssomValidator {
     private SssomValidator() {
     }
 
+    static Set<String> basePredicates() {
+        return BASE_PREDICATES;
+    }
+
+    static Set<String> justifications() {
+        return JUSTIFICATIONS;
+    }
+
+    static Set<String> entityTypes() {
+        return ENTITY_TYPES;
+    }
+
+    static Set<String> cardinalities() {
+        return CARDINALITIES;
+    }
+
+    static Map<String, String> standardPrefixes() {
+        return STANDARD_PREFIXES;
+    }
+
     public static Report validate(SssomDocument document, SssomValidationPolicy policy,
             SssomEntityIndex entities) {
         if (document == null) throw new IllegalArgumentException("SSSOM document is required");

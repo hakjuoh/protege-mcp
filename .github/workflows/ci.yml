@@ -44,3 +44,30 @@ jobs:
           name: jacoco-report
           path: plugin/target/site/jacoco/
           if-no-files-found: ignore
+
+  sssom-conformance:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Set up Python and sssom-py oracle
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install sssom-py in isolated venv and build CLI jar
+        run: |
+          python3 -m venv .venv-sssom
+          .venv-sssom/bin/pip install --no-cache-dir sssom
+          mvn -B -pl cli -am package -DskipTests
+
+      - name: Run out-of-process SSSOM 1.0 conformance and round-trip verification
+        run: .venv-sssom/bin/python scripts/ci/verify-sssom-oracle.py

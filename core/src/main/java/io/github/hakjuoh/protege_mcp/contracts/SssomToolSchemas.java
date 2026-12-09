@@ -7,13 +7,16 @@ import java.util.Map;
 import java.util.Set;
 
 import io.github.hakjuoh.protege_mcp.sssom.SssomAlignmentTriageService;
+import io.github.hakjuoh.protege_mcp.sssom.SssomOntologyExtractor;
 
 /** Strict input/output JSON Schemas shared by all SSSOM mapping and triage tools. */
 public final class SssomToolSchemas {
 
     public static final Set<String> NAMES = Set.of("list_mappings", "add_mapping",
-            "remove_mapping", "import_sssom", "export_sssom", "validate_mappings",
-            "stage_mapping_candidates", "preview_mapping_triage", "commit_mapping_triage");
+            "update_mapping", "remove_mapping", "update_mapping_set_metadata",
+            "extract_mappings_from_ontology", "import_sssom", "export_sssom",
+            "validate_mappings", "stage_mapping_candidates", "preview_mapping_triage",
+            "commit_mapping_triage");
 
     private SssomToolSchemas() {
     }
@@ -43,6 +46,38 @@ public final class SssomToolSchemas {
                 properties.put("mapping_id", string(1, 65_536));
                 properties.put("confirm", Map.of("type", "boolean", "const", true));
                 required.addAll(List.of("expected_mapping_revision", "mapping_id", "confirm"));
+            }
+            case "update_mapping" -> {
+                properties.put("expected_mapping_revision", digest());
+                properties.put("mapping_id", string(1, 65_536));
+                properties.put("patch", stringMap(128));
+                properties.put("clear_columns", array(string(1, 128), 64));
+                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                required.addAll(List.of("expected_mapping_revision", "mapping_id", "confirm"));
+            }
+            case "update_mapping_set_metadata" -> {
+                properties.put("expected_mapping_revision", digest());
+                properties.put("metadata", Map.of("type", "object", "maxProperties", 128));
+                properties.put("remove_metadata_keys", array(string(1, 128), 64));
+                properties.put("prefix_map", stringMap(128));
+                properties.put("remove_prefixes", array(string(1, 64), 64));
+                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                required.addAll(List.of("expected_mapping_revision", "confirm"));
+            }
+            case "extract_mappings_from_ontology" -> {
+                properties.put("candidates_path", path(
+                        "Explicit candidate store path for policy v1/no-policy projects."));
+                properties.put("expected_candidate_revision", digest());
+                properties.put("mode", Map.of("type", "string",
+                        "enum", List.of("replace", "merge")));
+                properties.put("include_imports", Map.of("type", "boolean"));
+                properties.put("justification", string(1, 256));
+                properties.put("max_mappings", integer(1, SssomOntologyExtractor.DEFAULT_MAX_MAPPINGS));
+                properties.put("mapping_set_id", string(1, 4096));
+                properties.put("license", string(1, 4096));
+                properties.put("prefix_map", stringMap(128));
+                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                required.addAll(List.of("expected_candidate_revision", "mode", "confirm"));
             }
             case "import_sssom" -> {
                 properties.put("expected_mapping_revision", digest());
@@ -200,11 +235,48 @@ public final class SssomToolSchemas {
                     "canonical_record_count"));
             return object(properties, required);
         }
+        if ("extract_mappings_from_ontology".equals(name)) {
+            properties.put("committed", Map.of("type", "boolean"));
+            properties.put("path", path("Staged candidate store."));
+            properties.put("previous_candidate_revision", digest());
+            properties.put("candidate_revision", digest());
+            properties.put("record_count", integer(0, 100_000));
+            properties.put("bytes", integer(0, 67_108_864));
+            properties.put("backup_path", path("Verified previous candidate backup."));
+            properties.put("mode", Map.of("type", "string", "enum", List.of("replace", "merge")));
+            properties.put("extracted_count", integer(0, SssomOntologyExtractor.DEFAULT_MAX_MAPPINGS));
+            properties.put("skipped_count", integer(0, 100_000));
+            properties.put("truncated", Map.of("type", "boolean"));
+            properties.put("unresolved_prefixes", array(string(1, 128), 256));
+            validationProperties(properties, required);
+            required.addAll(0, List.of("committed", "path", "previous_candidate_revision",
+                    "candidate_revision", "record_count", "bytes", "mode",
+                    "extracted_count", "skipped_count", "truncated", "unresolved_prefixes"));
+            return object(properties, required);
+        }
         mutationProperties(properties, required);
         if ("import_sssom".equals(name)) {
             properties.put("mode", Map.of("type", "string", "enum", List.of("replace", "merge")));
             properties.put("source_records", integer(0, 100_000));
             required.addAll(List.of("mode", "source_records"));
+        } else if ("update_mapping".equals(name)) {
+            properties.put("updated_mapping_id", string(1, 65_536));
+            required.add("updated_mapping_id");
+        } else if ("update_mapping_set_metadata".equals(name)) {
+            Map<String, Object> extDef = object(Map.of(
+                    "slot_name", string(1, 128),
+                    "property", string(1, 4096),
+                    "type_hint", string(1, 4096)),
+                    List.of("slot_name", "property"));
+            properties.put("metadata", Map.of(
+                    "type", "object",
+                    "maxProperties", 128,
+                    "additionalProperties", Map.of("anyOf", List.of(
+                            string(0, 65_536),
+                            array(string(0, 65_536), 128),
+                            array(extDef, 128)))));
+            properties.put("prefix_map", stringMap(128));
+            required.addAll(List.of("metadata", "prefix_map"));
         }
         return object(properties, required);
     }

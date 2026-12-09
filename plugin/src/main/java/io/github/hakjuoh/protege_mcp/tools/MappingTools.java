@@ -36,14 +36,16 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 public final class MappingTools {
 
     private static final Set<String> MUTATIONS = Set.of(
-            "add_mapping", "remove_mapping", "import_sssom", "export_sssom",
+            "add_mapping", "update_mapping", "remove_mapping", "update_mapping_set_metadata",
+            "extract_mappings_from_ontology", "import_sssom", "export_sssom",
             "stage_mapping_candidates", "commit_mapping_triage");
 
     private MappingTools() {
     }
 
     public static void register(ToolRegistry tools, ToolContext context) {
-        for (String name : List.of("list_mappings", "add_mapping", "remove_mapping",
+        for (String name : List.of("list_mappings", "add_mapping", "update_mapping",
+                "remove_mapping", "update_mapping_set_metadata", "extract_mappings_from_ontology",
                 "import_sssom", "export_sssom", "validate_mappings",
                 "stage_mapping_candidates", "preview_mapping_triage",
                 "commit_mapping_triage")) {
@@ -67,7 +69,8 @@ public final class MappingTools {
         Resolved preview = resolveBeforeMutation(context, exchange, args,
                 !"export_sssom".equals(tool), false);
         boolean confirmationMode = context.controller().isConfirmWrites();
-        Path confirmTarget = "stage_mapping_candidates".equals(tool)
+        Path confirmTarget = ("stage_mapping_candidates".equals(tool)
+                || "extract_mappings_from_ontology".equals(tool))
                 ? preview.candidateTarget : preview.target;
         requireMappingWriteAllowed(context, exchange,
                 tool.replace('_', ' ') + " at " + confirmTarget);
@@ -112,10 +115,44 @@ public final class MappingTools {
                         stringMap(args.get("mapping"), "mapping"), initialMetadata(args),
                         stringMap(args.get("prefix_map"), "prefix_map"),
                         resolved.validation, resolved.entities, guard);
+                case "update_mapping" -> SssomToolService.update(store,
+                        Tools.reqString(args, "expected_mapping_revision"),
+                        Tools.reqString(args, "mapping_id"),
+                        stringMap(args.get("patch"), "patch"),
+                        Set.copyOf(stringList(args.get("clear_columns"), "clear_columns")),
+                        resolved.validation, resolved.entities, guard);
                 case "remove_mapping" -> SssomToolService.remove(store,
                         Tools.reqString(args, "expected_mapping_revision"),
                         Tools.reqString(args, "mapping_id"), resolved.validation,
                         resolved.entities, guard);
+                case "update_mapping_set_metadata" -> SssomToolService.updateMetadata(store,
+                        Tools.reqString(args, "expected_mapping_revision"),
+                        objectMap(args.get("metadata"), "metadata"),
+                        Set.copyOf(stringList(args.get("remove_metadata_keys"), "remove_metadata_keys")),
+                        stringMap(args.get("prefix_map"), "prefix_map"),
+                        Set.copyOf(stringList(args.get("remove_prefixes"), "remove_prefixes")),
+                        resolved.validation, resolved.entities, guard);
+                case "extract_mappings_from_ontology" -> {
+                    boolean includeImports = Tools.optBool(args, "include_imports", false);
+                    String justification = Tools.optString(args, "justification");
+                    int maxMappings = intArg(args, "max_mappings",
+                            io.github.hakjuoh.protege_mcp.sssom.SssomOntologyExtractor.DEFAULT_MAX_MAPPINGS);
+                    Map<String, Object> meta = initialMetadata(args);
+                    Map<String, String> extraPrefixes = stringMap(args.get("prefix_map"), "prefix_map");
+                    var extracted = context.access().compute(mm -> {
+                        var active = mm.getActiveOntology();
+                        Map<String, String> prefixes = new java.util.LinkedHashMap<>(
+                                resolved.validation.approvedPrefixes());
+                        prefixes.putAll(SparqlTools.prefixMap(mm, active));
+                        return io.github.hakjuoh.protege_mcp.sssom.SssomOntologyExtractor.extract(
+                                active, active.getImportsClosure(), includeImports, prefixes,
+                                justification, maxMappings, meta, extraPrefixes);
+                    });
+                    yield SssomAlignmentTriageService.stageExtracted(candidateStore,
+                            Tools.reqString(args, "expected_candidate_revision"),
+                            extracted, importMode(Tools.reqString(args, "mode")),
+                            resolved.validation, resolved.entities, guard);
+                }
                 case "import_sssom" -> SssomToolService.importSssom(store,
                         Tools.reqString(args, "expected_mapping_revision"),
                         projectReadPath(resolved, Tools.reqString(args, "source")),
@@ -589,6 +626,22 @@ public final class MappingTools {
         if (mappingSet != null) metadata.put("mapping_set_id", mappingSet);
         if (license != null) metadata.put("license", license);
         return metadata;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> objectMap(Object raw, String field) {
+        if (raw == null) return Map.of();
+        if (!(raw instanceof Map<?, ?> map) || map.size() > 128) {
+            throw new ToolArgException(field + " must be an object with at most 128 entries");
+        }
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        map.forEach((key, value) -> {
+            if (!(key instanceof String name) || name.isBlank()) {
+                throw new ToolArgException(field + " requires non-blank string keys");
+            }
+            result.put(name, value);
+        });
+        return result;
     }
 
     private static Map<String, String> stringMap(Object raw, String field) {

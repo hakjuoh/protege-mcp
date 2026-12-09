@@ -99,6 +99,87 @@ metadata. The write is rejected if the new document has validation errors.
 }
 ```
 
+## `update_mapping`
+
+Patch cells or clear optional columns on one existing mapping row under `expected_mapping_revision` CAS.
+If the prior `mapping_id` was content-derived (`sha256:...`) and `patch` does not supply a custom
+`mapping_id`, the deterministic ID is regenerated.
+
+*Persistence (atomic project-file mutation; not an ontology undo step).*
+
+**Arguments**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `expected_mapping_revision` | SHA-256 revision | yes | Current canonical-store revision. |
+| `mapping_id` | string | yes | Exact stable ID returned by `list_mappings`. |
+| `patch` | string object | no | Column-value updates to apply to the row. |
+| `clear_columns` | string array | no | Optional columns to clear (required columns cannot be cleared). |
+| `path`, `policy_path` | string | conditional | Path selection as described above. |
+| `confirm` | boolean | yes | Must be `true`; normal live confirmation also applies. |
+
+**Returns**
+
+- `committed`, `path`, `previous_mapping_revision`, `mapping_revision`, `record_count`, `bytes`: commit result.
+- `updated_mapping_id`: the target row's prior `mapping_id`.
+- `backup_path`: optional verified backup of the prior canonical store.
+- `valid`, `error_count`, `warning_count`, `findings_truncated`: committed-document validation summary.
+
+## `update_mapping_set_metadata`
+
+Update SSSOM mapping-set metadata (`mapping_set_title`, `creator_id`, `extension_definitions`, etc.)
+and `prefix_map` entries under `expected_mapping_revision` CAS without re-importing the whole file.
+
+*Persistence (atomic project-file mutation; not an ontology undo step).*
+
+**Arguments**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `expected_mapping_revision` | SHA-256 revision | yes | Current canonical-store revision. |
+| `metadata` | object | no | Mapping-set metadata keys to set/update (`curie_map` is forbidden). |
+| `remove_metadata_keys` | string array | no | Optional metadata keys to remove (`mapping_set_id` and `license` cannot be removed). |
+| `prefix_map` | string object | no | Prefix-to-IRI bindings to add/update (built-in SSSOM prefixes cannot be redefined). |
+| `remove_prefixes` | string array | no | Prefix keys to remove from `curie_map`. |
+| `path`, `policy_path` | string | conditional | Path selection as described above. |
+| `confirm` | boolean | yes | Must be `true`; normal live confirmation also applies. |
+
+**Returns**
+
+- `committed`, `path`, `previous_mapping_revision`, `mapping_revision`, `record_count`, `bytes`: commit result.
+- `metadata`, `prefix_map`: committed mapping-set metadata and prefix map.
+- `backup_path`: optional verified backup of the prior canonical store.
+- `valid`, `error_count`, `warning_count`, `findings_truncated`: committed-document validation summary.
+
+## `extract_mappings_from_ontology`
+
+Extract `oboInOwl:hasDbXref` and `skos:*Match` annotations from the active ontology (or imports closure)
+into the isolated SSSOM candidate store (`mapping-candidates.sssom.tsv`) under
+`expected_candidate_revision` CAS so extracted matches flow through `preview_mapping_triage` and
+`commit_mapping_triage`.
+
+*Persistence (atomic candidate-sidecar mutation; never modifies the canonical store or OWL ontology).*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `expected_candidate_revision` | SHA-256 revision | yes | — | Current candidate-store revision. |
+| `mode` | `replace` \| `merge` | yes | — | Replace or merge into the staged candidate store. |
+| `include_imports` | boolean | no | `false` | Scan the imports closure in addition to the active ontology. |
+| `justification` | string | no | `semapv:UnspecifiedMatching` | SEMAPV justification CURIE for extracted rows. |
+| `max_mappings` | integer (1–5000) | no | `5000` | Maximum extracted candidate rows. |
+| `mapping_set_id`, `license`, `prefix_map` | string / object | no | — | Optional metadata/prefixes for the candidate store. |
+| `candidates_path`, `path`, `policy_path` | string | conditional | — | Store path selection. |
+| `confirm` | boolean | yes | — | Must be `true`; normal live confirmation also applies. |
+
+**Returns**
+
+- `committed`, `path`, `previous_candidate_revision`, `candidate_revision`, `record_count`, `bytes`, `mode`: candidate commit result.
+- `extracted_count`, `skipped_count`, `truncated`, `unresolved_prefixes`: extraction diagnostics.
+- `backup_path`: optional verified backup of the prior candidate store.
+- `valid`, `error_count`, `warning_count`, `findings_truncated`: candidate validation summary.
+
 ## `remove_mapping`
 
 Remove exactly one row by its stable `mapping_id`. The expected revision prevents deleting from a state

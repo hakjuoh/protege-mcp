@@ -11,6 +11,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -119,6 +120,30 @@ public final class SssomToolService {
             String mappingId, SssomValidationPolicy policy, SssomEntityIndex entities,
             SssomMappingStore.MutationGuard guard) throws IOException {
         return mutationJson(store.remove(expectedRevision, mappingId, policy, entities, guard));
+    }
+
+    public static Map<String, Object> update(SssomMappingStore store, String expectedRevision,
+            String mappingId, Map<String, String> patchCells, Set<String> clearColumns,
+            SssomValidationPolicy policy, SssomEntityIndex entities,
+            SssomMappingStore.MutationGuard guard) throws IOException {
+        SssomMappingStore.Mutation mutation = store.update(expectedRevision, mappingId,
+                patchCells, clearColumns, policy, entities, guard);
+        Map<String, Object> result = mutationJson(mutation);
+        result.put("updated_mapping_id", mappingId);
+        return result;
+    }
+
+    public static Map<String, Object> updateMetadata(SssomMappingStore store,
+            String expectedRevision, Map<String, Object> setMetadata, Set<String> removeMetadataKeys,
+            Map<String, String> setPrefixMap, Set<String> removePrefixes,
+            SssomValidationPolicy policy, SssomEntityIndex entities,
+            SssomMappingStore.MutationGuard guard) throws IOException {
+        SssomMappingStore.Mutation mutation = store.updateMetadata(expectedRevision, setMetadata,
+                removeMetadataKeys, setPrefixMap, removePrefixes, policy, entities, guard);
+        Map<String, Object> result = mutationJson(mutation);
+        result.put("metadata", mutation.validation().document().metadata());
+        result.put("prefix_map", mutation.validation().document().prefixMap());
+        return result;
     }
 
     public static Map<String, Object> importSssom(SssomMappingStore store,

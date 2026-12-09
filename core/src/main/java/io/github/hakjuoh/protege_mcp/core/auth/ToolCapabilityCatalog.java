@@ -136,7 +136,8 @@ public final class ToolCapabilityCatalog {
         declare(map, adminProjectWrite, "save_ontology", "write_catalog",
                 "write_project_policy_template", "write_project_policy");
         declare(map, adminProjectReadWrite, "write_import_lock");
-        declare(map, curateProjectReadWrite, "add_mapping", "remove_mapping", "import_sssom",
+        declare(map, curateProjectReadWrite, "add_mapping", "update_mapping", "remove_mapping",
+                "update_mapping_set_metadata", "extract_mappings_from_ontology", "import_sssom",
                 "stage_mapping_candidates", "commit_mapping_triage",
                 "accept_reuse_proposal");
         declare(map, materializationCommit, "commit_materialization");

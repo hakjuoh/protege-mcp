@@ -130,6 +130,36 @@ public final class SssomAlignmentTriageService {
         return result;
     }
 
+    /** Stage ontology-extracted candidate mappings into the isolated candidate sidecar. */
+    public static Map<String, Object> stageExtracted(SssomMappingStore candidateStore,
+            String expectedCandidateRevision, SssomOntologyExtractor.ExtractionResult extracted,
+            SssomMappingStore.ImportMode mode, SssomValidationPolicy policy,
+            SssomEntityIndex entities, SssomMappingStore.MutationGuard guard) throws IOException {
+        if (candidateStore == null || extracted == null || mode == null) {
+            throw new IllegalArgumentException("candidateStore, extracted, and mode are required");
+        }
+        SssomMappingStore.FileImport staged = candidateStore.stageDocument(
+                expectedCandidateRevision, extracted.document(), mode, policy, entities, guard);
+        SssomMappingStore.Mutation mutation = staged.mutation();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("committed", mutation.committed());
+        result.put("path", mutation.path().toString());
+        result.put("previous_candidate_revision", mutation.previousRevision());
+        result.put("candidate_revision", mutation.mappingRevision());
+        result.put("record_count", mutation.recordCount());
+        result.put("bytes", mutation.bytes());
+        if (mutation.backupPath() != null) {
+            result.put("backup_path", mutation.backupPath().toString());
+        }
+        result.put("mode", mode.name().toLowerCase(Locale.ROOT));
+        result.put("extracted_count", extracted.extractedCount());
+        result.put("skipped_count", extracted.skippedCount());
+        result.put("truncated", extracted.truncated());
+        result.put("unresolved_prefixes", extracted.unresolvedPrefixes());
+        SssomToolService.putValidation(result, mutation.validation());
+        return result;
+    }
+
     /** Compute a read-only deterministic 1:1 triage projection and bounded conflict prompts. */
     public static Map<String, Object> preview(SssomMappingStore canonicalStore,
             SssomMappingStore candidateStore, SssomValidationPolicy policy,

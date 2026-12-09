@@ -68,7 +68,8 @@ public final class HeadlessToolService {
 
     private static final ObjectMapper JSON = ContractJson.mapper();
     private static final Set<String> CONFIRMED_MAPPING_MUTATIONS = Set.of(
-            "add_mapping", "remove_mapping", "import_sssom", "export_sssom",
+            "add_mapping", "update_mapping", "remove_mapping", "update_mapping_set_metadata",
+            "extract_mappings_from_ontology", "import_sssom", "export_sssom",
             "stage_mapping_candidates", "commit_mapping_triage");
     private static final Map<String, ToolSchemaValidator.Compiled> INPUT_CONTRACTS =
             HeadlessToolCatalog.definitions().stream().collect(
@@ -178,9 +179,11 @@ public final class HeadlessToolService {
                 case "validate_rules" -> validateRules(args);
                 case "materialize_inferences" -> materializations.preview(args);
                 case "commit_materialization" -> materializations.commit(args);
-                case "list_mappings", "add_mapping", "remove_mapping", "import_sssom",
-                        "export_sssom", "validate_mappings", "stage_mapping_candidates",
-                        "preview_mapping_triage", "commit_mapping_triage" -> mapping(tool, args);
+                case "list_mappings", "add_mapping", "update_mapping", "remove_mapping",
+                        "update_mapping_set_metadata", "extract_mappings_from_ontology",
+                        "import_sssom", "export_sssom", "validate_mappings",
+                        "stage_mapping_candidates", "preview_mapping_triage",
+                        "commit_mapping_triage" -> mapping(tool, args);
                 case "inspect_ontology_template" -> inspectTemplate(args);
                 case "compile_ontology_template" -> compileTemplate(args);
                 case "run_project_qc" -> runProjectQc(args);
@@ -453,9 +456,37 @@ public final class HeadlessToolService {
                         requiredString(args, "expected_mapping_revision"),
                         stringMap(args.get("mapping"), "mapping"), initialMetadata(args),
                         stringMap(args.get("prefix_map"), "prefix_map"), validation, entities, guard);
+                case "update_mapping" -> SssomToolService.update(store,
+                        requiredString(args, "expected_mapping_revision"),
+                        requiredMappingId(args),
+                        stringMap(args.get("patch"), "patch"),
+                        Set.copyOf(stringList(args.get("clear_columns"), "clear_columns")),
+                        validation, entities, guard);
                 case "remove_mapping" -> SssomToolService.remove(store,
                         requiredString(args, "expected_mapping_revision"),
                         requiredMappingId(args), validation, entities, guard);
+                case "update_mapping_set_metadata" -> SssomToolService.updateMetadata(store,
+                        requiredString(args, "expected_mapping_revision"),
+                        objectMap(args.get("metadata"), "metadata"),
+                        Set.copyOf(stringList(args.get("remove_metadata_keys"), "remove_metadata_keys")),
+                        stringMap(args.get("prefix_map"), "prefix_map"),
+                        Set.copyOf(stringList(args.get("remove_prefixes"), "remove_prefixes")),
+                        validation, entities, guard);
+                case "extract_mappings_from_ontology" -> {
+                    var extracted = io.github.hakjuoh.protege_mcp.sssom.SssomOntologyExtractor.extract(
+                            snapshot.root(), snapshot.closure(),
+                            bool(args, "include_imports", false),
+                            validation.approvedPrefixes(),
+                            string(args, "justification"),
+                            intArg(args, "max_mappings",
+                                    io.github.hakjuoh.protege_mcp.sssom.SssomOntologyExtractor.DEFAULT_MAX_MAPPINGS),
+                            initialMetadata(args),
+                            stringMap(args.get("prefix_map"), "prefix_map"));
+                    yield SssomAlignmentTriageService.stageExtracted(candidateStore,
+                            requiredString(args, "expected_candidate_revision"),
+                            extracted, importMode(requiredString(args, "mode")),
+                            validation, entities, guard);
+                }
                 case "import_sssom" -> SssomToolService.importSssom(store,
                         requiredString(args, "expected_mapping_revision"),
                         confinedExistingFile(requiredString(args, "source"), root),
@@ -652,6 +683,22 @@ public final class HeadlessToolService {
         if (set != null) metadata.put("mapping_set_id", set);
         if (license != null) metadata.put("license", license);
         return metadata;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> objectMap(Object raw, String field) {
+        if (raw == null) return Map.of();
+        if (!(raw instanceof Map<?, ?> map) || map.size() > 128) {
+            throw new IllegalArgumentException(field + " must be an object with at most 128 entries");
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        map.forEach((key, value) -> {
+            if (!(key instanceof String name) || name.isBlank()) {
+                throw new IllegalArgumentException(field + " requires non-blank string keys");
+            }
+            result.put(name, value);
+        });
+        return result;
     }
 
     private static Map<String, String> stringMap(Object raw, String field) {

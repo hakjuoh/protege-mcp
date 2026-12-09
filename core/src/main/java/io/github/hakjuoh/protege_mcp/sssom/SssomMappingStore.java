@@ -134,6 +134,110 @@ public final class SssomMappingStore {
         });
     }
 
+    /**
+     * Patch cells and/or clear optional columns on one existing mapping row under revision CAS.
+     * If the prior {@code mapping_id} was content-derived ({@code sha256:...}) and no explicit
+     * {@code mapping_id} is supplied in {@code patchCells}, the deterministic id is regenerated.
+     */
+    public Mutation update(String expectedRevision, String mappingId,
+            Map<String, String> patchCells, Set<String> clearColumns,
+            SssomValidationPolicy policy, SssomEntityIndex entities, MutationGuard guard)
+            throws IOException {
+        if (mappingId == null || mappingId.isBlank()) {
+            throw new IllegalArgumentException("mapping_id is required");
+        }
+        Map<String, String> patch = patchCells == null ? Map.of() : Map.copyOf(patchCells);
+        Set<String> clear = clearColumns == null ? Set.of() : Set.copyOf(clearColumns);
+        if (patch.isEmpty() && clear.isEmpty()) {
+            throw new SssomStoreException("mapping_update_empty",
+                    "Provide at least one field in patch or clear_columns.", true);
+        }
+        for (String col : clear) {
+            if (SssomDocument.REQUIRED_COLUMNS.contains(col)) {
+                throw new SssomStoreException("required_column_clear_forbidden",
+                        "Required SSSOM column '" + col + "' cannot be cleared.", true);
+            }
+        }
+        return mutate(expectedRevision, policy, entities, guard, false, null, (current, exists) -> {
+            int matchIndex = -1;
+            for (int i = 0; i < current.records().size(); i++) {
+                if (mappingId.equals(current.records().get(i).mappingId())) {
+                    matchIndex = i;
+                    break;
+                }
+            }
+            if (matchIndex < 0) {
+                throw new SssomStoreException("mapping_not_found",
+                        "No mapping has mapping_id " + mappingId, true);
+            }
+            MappingRecord prior = current.records().get(matchIndex);
+            Map<String, String> mergedCells = new LinkedHashMap<>(prior.cells());
+            for (String col : clear) {
+                mergedCells.remove(col);
+            }
+            mergedCells.putAll(patch);
+            if (!patch.containsKey("mapping_id") && mappingId.startsWith("sha256:")) {
+                mergedCells.remove("mapping_id");
+            }
+            Set<String> columns = new LinkedHashSet<>(current.columns());
+            columns.addAll(mergedCells.keySet());
+            List<MappingRecord> updated = new ArrayList<>(current.records());
+            updated.set(matchIndex, new MappingRecord(mergedCells));
+            return new SssomDocument(current.metadata(), current.prefixMap(),
+                    List.copyOf(columns), updated);
+        });
+    }
+
+    /**
+     * Update mapping-set metadata keys and/or {@code prefix_map} entries under revision CAS.
+     */
+    public Mutation updateMetadata(String expectedRevision,
+            Map<String, Object> setMetadata, Set<String> removeMetadataKeys,
+            Map<String, String> setPrefixMap, Set<String> removePrefixes,
+            SssomValidationPolicy policy, SssomEntityIndex entities, MutationGuard guard)
+            throws IOException {
+        Map<String, Object> metaUpdates = setMetadata == null ? Map.of() : Map.copyOf(setMetadata);
+        Set<String> metaRemovals = removeMetadataKeys == null ? Set.of() : Set.copyOf(removeMetadataKeys);
+        Map<String, String> prefixUpdates = setPrefixMap == null ? Map.of() : Map.copyOf(setPrefixMap);
+        Set<String> prefixRemovals = removePrefixes == null ? Set.of() : Set.copyOf(removePrefixes);
+        if (metaUpdates.isEmpty() && metaRemovals.isEmpty()
+                && prefixUpdates.isEmpty() && prefixRemovals.isEmpty()) {
+            throw new SssomStoreException("metadata_update_empty",
+                    "Provide at least one metadata or prefix_map change.", true);
+        }
+        if (metaUpdates.containsKey("curie_map") || metaRemovals.contains("curie_map")) {
+            throw new SssomStoreException("invalid_metadata_key",
+                    "Use prefix_map/remove_prefixes rather than curie_map in metadata.", true);
+        }
+        for (String key : metaRemovals) {
+            if ("mapping_set_id".equals(key) || "license".equals(key)) {
+                throw new SssomStoreException("required_metadata_remove_forbidden",
+                        "Required mapping-set metadata key '" + key + "' cannot be removed.", true);
+            }
+        }
+        for (Map.Entry<String, String> entry : prefixUpdates.entrySet()) {
+            String builtin = SssomParser.BUILTIN_PREFIXES.get(entry.getKey());
+            if (builtin != null && !builtin.equals(entry.getValue())) {
+                throw new SssomStoreException("builtin_prefix_redefinition_forbidden",
+                        "Built-in SSSOM prefix '" + entry.getKey() + "' cannot be redefined.", true);
+            }
+        }
+        return mutate(expectedRevision, policy, entities, guard, false, null, (current, exists) -> {
+            Map<String, Object> mergedMeta = new LinkedHashMap<>(current.metadata());
+            for (String key : metaRemovals) {
+                mergedMeta.remove(key);
+            }
+            mergedMeta.putAll(metaUpdates);
+            Map<String, String> mergedPrefixes = new LinkedHashMap<>(current.prefixMap());
+            for (String prefix : prefixRemovals) {
+                mergedPrefixes.remove(prefix);
+            }
+            mergedPrefixes.putAll(prefixUpdates);
+            return new SssomDocument(mergedMeta, mergedPrefixes,
+                    current.columns(), current.records());
+        });
+    }
+
     public Mutation importDocument(String expectedRevision, SssomDocument incoming,
             ImportMode mode, SssomValidationPolicy policy, SssomEntityIndex entities,
             MutationGuard guard) throws IOException {
