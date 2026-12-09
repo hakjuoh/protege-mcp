@@ -131,6 +131,26 @@ public final class ExternalReuseLedger {
         return resolved;
     }
 
+    /** Read verified entries from the policy's external-reuse ledger (empty if absent/invalid). */
+    public static List<Entry> verifiedEntries(ProjectPolicy policy) {
+        Verification v = verify(policy);
+        if (!v.valid() || v.verifiedIris().isEmpty()) {
+            return List.of();
+        }
+        try {
+            Path root = policy.projectRoot().toRealPath();
+            Path ledger = resolvePath(policy);
+            if (ledger == null || Files.notExists(ledger, LinkOption.NOFOLLOW_LINKS)) {
+                return List.of();
+            }
+            return readEntries(requireConfinedRegularFile(root, ledger)).stream()
+                    .filter(e -> v.verifiedIris().contains(e.entityIri()))
+                    .toList();
+        } catch (IOException | RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
     /**
      * Verify all entries in the policy's external-reuse ledger fail-closed against enabled
      * {@code external_terms.providers[]} declarations.

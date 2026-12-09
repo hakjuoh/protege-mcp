@@ -34,6 +34,7 @@ public enum ToolProfile {
             "list_mappings", "add_mapping", "update_mapping", "remove_mapping",
             "update_mapping_set_metadata", "extract_mappings_from_ontology", "validate_mappings",
             "stage_mapping_candidates", "preview_mapping_triage", "commit_mapping_triage",
+            "export_grounding_signals",
             "search_external_terms", "inspect_external_term", "propose_term_reuse",
             "accept_reuse_proposal",
             "start_job", "get_job", "cancel_job", "list_jobs",

@@ -54,6 +54,7 @@ public final class ToolCatalog {
             JobTools::register,
             ReleaseTools::register,
             AuditTools::register,
+            GroundingSignalTools::register,
             AskUserChoiceTools::register);
 
     /** Build the full tool catalog (delegates to {@link ToolProfile#FULL}). */

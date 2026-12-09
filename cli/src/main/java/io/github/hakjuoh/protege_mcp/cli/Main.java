@@ -51,6 +51,8 @@ import io.github.hakjuoh.protege_mcp.core.release.ReleaseReports;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
+import io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger;
+import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.template.OttrTemplateParser;
@@ -139,6 +141,8 @@ public final class Main {
                     return release(args, out);
                 case "template":
                     return template(args, out);
+                case "export-grounding-signals":
+                    return exportGroundingSignals(args, out);
                 case "serve":
                     return serve(args, in, out);
                 default:
@@ -1335,6 +1339,56 @@ public final class Main {
         }
     }
 
+    private static int exportGroundingSignals(String[] args, PrintStream out) throws Exception {
+        Options opts = parse(args,
+                Set.of("--project", "--output", "--expected-target-digest", "--format"),
+                Set.of("--dry-run", "--overwrite", "--no-network"));
+        String projectArg = required(opts, "--project");
+        String outputArg = opts.values.get("--output");
+        String expectedDigest = opts.values.get("--expected-target-digest");
+        String format = opts.values.getOrDefault("--format", "json").toLowerCase(Locale.ROOT);
+        if (!"json".equals(format) && !"jsonl".equals(format)) {
+            throw new IllegalArgumentException("--format must be json or jsonl");
+        }
+        boolean dryRun = opts.flags.contains("--dry-run") || outputArg == null;
+        boolean overwrite = opts.flags.contains("--overwrite");
+        Path policyPath = Path.of(projectArg);
+        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
+        if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            throw new IllegalArgumentException("valid project policy is required at " + policyPath);
+        }
+        Path root = policy.projectRoot().toRealPath();
+        Path source = GroundingSignalStore.resolveStorePath(policy, root);
+        Path dest = outputArg == null
+                ? source
+                : root.resolve(outputArg).normalize();
+        if (!dest.startsWith(root)) {
+            throw new IllegalArgumentException("--output escapes project root: " + outputArg);
+        }
+        List<ExternalReuseLedger.Entry> reuseEntries = ExternalReuseLedger.verifiedEntries(policy);
+        GroundingSignalStore.ExportResult exported = GroundingSignalStore.export(
+                root, source, dest, dryRun, overwrite, expectedDigest, reuseEntries);
+        if ("jsonl".equals(format)) {
+            out.print(exported.jsonl());
+            return 0;
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("dry_run", exported.dryRun());
+        result.put("written", exported.written());
+        result.put("source_path", root.relativize(exported.sourcePath()).toString().replace('\\', '/'));
+        result.put("output_path", root.relativize(exported.outputPath()).toString().replace('\\', '/'));
+        result.put("record_count", exported.recordCount());
+        result.put("bytes", exported.bytes());
+        result.put("export_digest", exported.exportDigest());
+        result.put("counts_by_type", exported.countsByType());
+        if (exported.dryRun() || exported.bytes() <= GroundingSignalStore.MAX_BYTES) {
+            result.put("jsonl", exported.jsonl());
+        }
+        JSON.writeValue(out, result);
+        out.println();
+        return 0;
+    }
+
     private static String usage() {
         return String.join("\n",
                 "Usage:",
@@ -1347,6 +1401,7 @@ public final class Main {
                 "  protege-mcp-cli diff --left LEFT --right RIGHT [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]",
                 "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]",
                 "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]",
+                "  protege-mcp-cli export-grounding-signals --project FILE [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--no-network]",
                 "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE]",
                 "      LEFT/RIGHT is an ontology document or a release manifest.json (resolved to its",
                 "      primary ontology artifact after sha256 + containment verification).",

@@ -5265,6 +5265,28 @@
       "additionalProperties" : false
     }
   }, {
+    "name" : "export_grounding_signals",
+    "description" : "Export deterministic, redacted, revision-bound grounding and class-minting training signals as JSON Lines (dry_run=true by default).",
+    "annotations" : {
+      "title" : "Export Grounding Signals",
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    },
+    "input_schema" : {
+      "type" : "object",
+      "properties" : {
+        "output" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "policy_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
+        "dry_run" : { "type" : "boolean" },
+        "overwrite" : { "type" : "boolean" },
+        "expected_target_digest" : { "type" : "string" },
+        "confirm" : { "type" : "boolean" }
+      },
+      "additionalProperties" : false
+    }
+  }, {
     "name" : "inspect_ontology_template",
     "description" : "Inspect and parse a tabular ROBOT or OTTR template file against project prefixes and policy rules.",
     "annotations" : {

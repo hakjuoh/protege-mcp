@@ -29,6 +29,9 @@ import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 import org.semanticweb.owlapi.vocab.OWLRDFVocabulary;
 
+import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalRecord;
+import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
@@ -524,13 +527,61 @@ public final class CurationTools {
         WriteTools.declareMinted(mm.getOWLDataFactory(), ont, minted, changes);  // declare side-effect operands
         WriteTools.declareUsedAnnotationProperties(mm.getOWLDataFactory(), ont, changes);
         mm.applyChanges(changes);
+        String changeSetDigest = GroundingSignalStore.computeChangeSetDigest(
+                changes.stream().map(Object::toString).toList());
+        recordCurationMintSignal(mm, created, changes, changeSetDigest);
         // Render the created entity AFTER applying so its rdfs:label is already in the ontology and
         // 'created.display' shows the label, not the bare IRI fragment — matching the batch path.
         result.put("created", Tools.entityJson(mm, created));
         if (!minted.isEmpty()) {
             result.put("new_entities", Tools.entityList(mm, minted, Integer.MAX_VALUE));
         }
-        return result.put("applied", changes.size()).result();
+        return result.put("applied", changes.size())
+                .put("change_set_digest", changeSetDigest)
+                .result();
+    }
+
+    private static void recordCurationMintSignal(OWLModelManager mm, OWLEntity created,
+            List<OWLOntologyChange> changes, String changeSetDigest) {
+        if (created == null || !created.isOWLClass()) {
+            return;
+        }
+        try {
+            ProjectPolicy policy = ChangeSetTools.effectivePolicy(mm, null);
+            if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+                return;
+            }
+            String iri = created.getIRI().toString();
+            String label = null;
+            Set<String> parents = new java.util.TreeSet<>();
+            for (OWLOntologyChange ch : changes) {
+                if (!(ch instanceof AddAxiom add)) {
+                    continue;
+                }
+                OWLAxiom ax = add.getAxiom();
+                if (ax instanceof org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom ann
+                        && ann.getSubject().equals(created.getIRI())
+                        && ann.getProperty().isLabel()
+                        && ann.getValue() instanceof OWLLiteral lit
+                        && label == null) {
+                    label = lit.getLiteral();
+                } else if (ax instanceof OWLSubClassOfAxiom sub
+                        && sub.getSubClass().equals(created)
+                        && !sub.getSuperClass().isAnonymous()) {
+                    parents.add(sub.getSuperClass().asOWLClass().getIRI().toString());
+                }
+            }
+            java.nio.file.Path root = policy.projectRoot().toRealPath();
+            java.nio.file.Path store = GroundingSignalStore.resolveStorePath(policy, root);
+            GroundingSignalStore.append(root, store, List.of(new GroundingSignalRecord(
+                    1, "term_minted", "mint",
+                    null, null, null,
+                    iri, label, List.copyOf(parents),
+                    null, null, changeSetDigest, null,
+                    null, null, null, null, Map.of("tool", "create_term"))));
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // Post-commit grounding signal recording is best-effort.
+        }
     }
 
     // ================================================================== create_terms (batch)

@@ -401,3 +401,26 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store and disca
 ```json
 { "expected_mapping_revision": "<map_rev>", "expected_candidate_revision": "<cand_rev>", "accept_mapping_ids": ["ex:m1"], "reject_mapping_ids": ["ex:m2"], "confirm": true }
 ```
+
+## `export_grounding_signals`
+
+Export deterministic, redacted, revision-bound grounding and class-minting training signals (recorded from `commit_mapping_triage`, `accept_reuse_proposal`, `create_term`, and `commit_change_set`) as JSON Lines. `dry_run=true` is the default.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `output` | string | no | policy path | Optional project-confined JSONL output path. |
+| `policy_path` | string | no | discovered | Optional explicit project policy path. |
+| `dry_run` | boolean | no | `true` | When `true`, return the JSONL preview without writing. |
+| `overwrite` | boolean | no | `false` | Allow overwriting an existing output file. |
+| `expected_target_digest` | string | no | — | Required SHA-256 digest when overwriting an existing file. |
+| `confirm` | boolean | conditional | — | Required `true` when `dry_run=false`. |
+
+**Returns**
+
+- `dry_run`, `written`: booleans indicating preview vs persisted export.
+- `source_path`, `output_path`: project-confined store and export paths.
+- `record_count`, `bytes`, `export_digest`: deterministic JSONL record count, byte length, and SHA-256 digest.
+- `counts_by_type`: map of `signal_type` to record count.
+- `jsonl`: deterministic redacted JSON Lines payload.

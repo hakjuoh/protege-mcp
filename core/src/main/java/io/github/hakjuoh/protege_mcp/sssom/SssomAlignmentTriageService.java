@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.sssom;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -15,7 +16,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalRecord;
+import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
 /**
  * Isolated external-matcher SSSOM candidate staging, deterministic 1:1 triage projection preview,
@@ -263,6 +267,8 @@ public final class SssomAlignmentTriageService {
         Map<String, String> prefixArg = initialPrefixes == null
                 ? Map.of() : Map.copyOf(initialPrefixes);
 
+        List<MappingRecord> acceptedRecords = new ArrayList<>();
+        List<MappingRecord> rejectedRecords = new ArrayList<>();
         SssomMappingStore.DualCommitResult committed = SssomMappingStore.commitDual(
                 canonicalStore, candidateStore, expectedMappingRevision,
                 expectedCandidateRevision, policy, entities, guard,
@@ -281,13 +287,20 @@ public final class SssomAlignmentTriageService {
                         }
                         promoted.add(record);
                     }
+                    List<MappingRecord> rejected = new ArrayList<>(rejectIds.size());
                     for (String id : rejectIds) {
-                        if (!stagedById.containsKey(id)) {
+                        MappingRecord record = stagedById.get(id);
+                        if (record == null) {
                             throw new SssomStoreException("triage_mapping_not_found",
                                     "Rejected mapping_id not found in staged candidates: " + id,
                                     true);
                         }
+                        rejected.add(record);
                     }
+                    acceptedRecords.clear();
+                    acceptedRecords.addAll(promoted);
+                    rejectedRecords.clear();
+                    rejectedRecords.addAll(rejected);
 
                     SssomDocument nextCanonical = buildNextCanonical(
                             canonical, canonicalExists, staged, promoted, metadataArg, prefixArg);
@@ -323,7 +336,61 @@ public final class SssomAlignmentTriageService {
             result.put("candidate_backup_path", committed.candidateBackupPath().toString());
         }
         SssomToolService.putValidation(result, committed.canonicalReport());
+        if (committed.committed()) {
+            recordTriageSignals(canonicalStore.projectRoot(),
+                    committed.mappingRevision(), committed.candidateRevision(),
+                    acceptedRecords, rejectedRecords);
+        }
         return result;
+    }
+
+    private static void recordTriageSignals(Path projectRoot, String sssomRevision,
+            String candidateRevision, List<MappingRecord> accepted, List<MappingRecord> rejected) {
+        if (projectRoot == null || (accepted.isEmpty() && rejected.isEmpty())) {
+            return;
+        }
+        try {
+            Path policyPath = projectRoot.resolve(".protege-mcp/project.yaml");
+            ProjectPolicy loadedPolicy = Files.isRegularFile(policyPath)
+                    ? ProjectPolicyLoader.load(policyPath, null, null, null, true)
+                    : null;
+            Path storePath = GroundingSignalStore.resolveStorePath(loadedPolicy, projectRoot);
+            List<GroundingSignalRecord> signals = new ArrayList<>(accepted.size() + rejected.size());
+            for (MappingRecord r : accepted) {
+                signals.add(triageSignal("mapping_triage_accepted", "accept",
+                        r, sssomRevision, candidateRevision));
+            }
+            for (MappingRecord r : rejected) {
+                signals.add(triageSignal("mapping_triage_rejected", "reject",
+                        r, sssomRevision, candidateRevision));
+            }
+            GroundingSignalStore.append(projectRoot, storePath, signals);
+        } catch (IOException | RuntimeException ignored) {
+            // Signal recording is best-effort post-commit and never invalidates a committed triage.
+        }
+    }
+
+    private static GroundingSignalRecord triageSignal(String signalType, String decision,
+            MappingRecord record, String sssomRevision, String candidateRevision) {
+        Double conf = null;
+        String confStr = record.cells().get("confidence");
+        if (confStr != null && !confStr.isBlank()) {
+            try {
+                conf = Double.parseDouble(confStr.trim());
+            } catch (NumberFormatException ignored) {
+                conf = null;
+            }
+        }
+        Map<String, Object> meta = new LinkedHashMap<>();
+        if (record.mappingId() != null && !record.mappingId().isBlank()) {
+            meta.put("mapping_id", record.mappingId());
+        }
+        return new GroundingSignalRecord(
+                1, signalType, decision,
+                record.subjectId(), record.predicateId(), record.objectId(),
+                null, null, List.of(),
+                sssomRevision, candidateRevision, null, null,
+                null, null, null, conf, meta);
     }
 
     private static SssomDocument documentFromRecords(List<Map<String, String>> rows,

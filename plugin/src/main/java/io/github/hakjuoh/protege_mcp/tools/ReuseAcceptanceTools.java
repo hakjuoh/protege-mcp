@@ -27,6 +27,8 @@ import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
+import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalRecord;
+import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
 import io.github.hakjuoh.protege_mcp.external.ReuseAction;
 import io.github.hakjuoh.protege_mcp.external.ReuseMintReceipt;
@@ -119,6 +121,16 @@ final class ReuseAcceptanceTools {
                                 + failure.getMessage(),
                         details, false);
             }
+            recordSignalBestEffort(state.policy(), new GroundingSignalRecord(
+                    1, "reuse_proposal_accepted", "reuse",
+                    proposal.providerResult().entityIri(), null, null, null, null, List.of(),
+                    proposal.inputIdentity().mappingRevision(), null, null,
+                    proposal.inputIdentity().modelRevision() == null
+                            ? null : proposal.inputIdentity().modelRevision().semanticFingerprint(),
+                    proposal.proposalFingerprint(),
+                    proposal.providerResult().providerId(),
+                    proposal.providerResult().sourceOntology(),
+                    null, Map.of("action", "reuse_iri")));
         }
         claim.complete();
         return base(proposalId, proposal, "accepted", false, false)
@@ -219,6 +231,19 @@ final class ReuseAcceptanceTools {
                     context, exchange, args, proposal, confirmation.mode(),
                     expectedModelRevision);
             consumeAfterMutation(claim);
+            ProjectPolicy policy = RevisionTools.resolvePolicy(
+                    context, Tools.optString(args, "policy_path")).policy();
+            String mappingRev = mapping.get("mapping_revision") instanceof String s ? s : null;
+            recordSignalBestEffort(policy, new GroundingSignalRecord(
+                    1, "term_minted", "mint",
+                    null, null, null,
+                    receipt.entityIri(), null, List.of(),
+                    mappingRev, null, null,
+                    receipt.mintedRevision() == null ? null : receipt.mintedRevision().semanticFingerprint(),
+                    proposal.proposalFingerprint(),
+                    proposal.providerResult().providerId(),
+                    proposal.providerResult().sourceOntology(),
+                    null, Map.of("action", "mint_local_with_mapping")));
             return base(proposalId, proposal, "accepted", true, confirmation.approved())
                     .put("mint_receipt", receipt.toJson())
                     .put("mapping", mapping).result();
@@ -681,6 +706,19 @@ final class ReuseAcceptanceTools {
                 throw prevented("confirmation_state_changed",
                         "The live write-confirmation preference changed.", true);
             }
+        }
+    }
+
+    private static void recordSignalBestEffort(ProjectPolicy policy, GroundingSignalRecord record) {
+        if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            return;
+        }
+        try {
+            java.nio.file.Path root = policy.projectRoot().toRealPath();
+            java.nio.file.Path store = GroundingSignalStore.resolveStorePath(policy, root);
+            GroundingSignalStore.append(root, store, List.of(record));
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // Post-commit grounding signal recording is best-effort.
         }
     }
 }

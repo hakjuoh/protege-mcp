@@ -140,7 +140,7 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 
 #### `commit_mapping_triage`
 - **When to Use:** Use after triage review to atomically promote accepted candidate mappings and discard rejected ones under dual-revision CAS.
-- **Related Tools:** `preview_mapping_triage`, `validate_mappings`, `list_mappings`.
+- **Related Tools:** `preview_mapping_triage`, `validate_mappings`, `list_mappings`, `export_grounding_signals`.
 
 #### `update_mapping`
 - **When to Use:** Use to edit an existing SSSOM mapping row under optimistic revision-CAS concurrency.
@@ -153,6 +153,10 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 #### `extract_mappings_from_ontology`
 - **When to Use:** Use to extract existing `oboInOwl:hasDbXref` and `skos:*Match` annotations from the ontology into the staged SSSOM candidate store.
 - **Related Tools:** `stage_mapping_candidates`, `preview_mapping_triage`, `commit_mapping_triage`.
+
+#### `export_grounding_signals`
+- **When to Use:** Use to export deterministic, redacted, revision-bound JSON Lines training signals from committed triage decisions, reuse proposals, and minted terms.
+- **Related Tools:** `commit_mapping_triage`, `accept_reuse_proposal`, `create_term`, `commit_change_set`.
 
 #### `inspect_imports`
 - **When to Use:** Use when diagnosing unresolved imports, inspecting modular dependencies, or verifying import closures.

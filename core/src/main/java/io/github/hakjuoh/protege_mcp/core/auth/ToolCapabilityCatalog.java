@@ -141,7 +141,8 @@ public final class ToolCapabilityCatalog {
                 "stage_mapping_candidates", "commit_mapping_triage",
                 "accept_reuse_proposal");
         declare(map, materializationCommit, "commit_materialization");
-        declare(map, readProjectWrite, "export_sssom", "export_job_artifact", "compile_ontology_template");
+        declare(map, readProjectWrite, "export_sssom", "export_job_artifact",
+                "compile_ontology_template", "export_grounding_signals");
         declare(map, releaseRead, "run_release_gate");
         declare(map, releaseWrite, "prepare_release");
         declare(map, auditExport, "export_audit_log");

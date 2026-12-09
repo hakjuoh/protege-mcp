@@ -23,6 +23,7 @@ import io.github.hakjuoh.protege_mcp.contracts.Legacy072ToolContracts;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.GroundingSignalToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.JobToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
@@ -161,6 +162,8 @@ public final class McpCatalog {
                 schema = JobToolSchemas.input(name);
             } else if (TemplateToolSchemas.NAMES.contains(name)) {
                 schema = TemplateToolSchemas.input(name, true);
+            } else if (GroundingSignalToolSchemas.NAMES.contains(name)) {
+                schema = GroundingSignalToolSchemas.input(true);
             }
             Map<String, Object> outputSchema = ToolContractSchemas.legacySuccessSchema();
             JsonNode outputNode = node.get("output_schema");
@@ -191,6 +194,10 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (TemplateToolSchemas.NAMES.contains(name)) {
                 outputSchema = TemplateToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (GroundingSignalToolSchemas.NAMES.contains(name)) {
+                outputSchema = GroundingSignalToolSchemas.output();
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (!Legacy072ToolContracts.liveToolNames().contains(name)) {

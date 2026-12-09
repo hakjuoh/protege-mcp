@@ -52,6 +52,8 @@ import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseService;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
+import io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger;
+import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex;
@@ -194,6 +196,7 @@ public final class HeadlessToolService {
                 case "run_release_gate" -> release(args, true);
                 case "prepare_release" -> release(args, bool(args, "dry_run", true));
                 case "export_audit_log" -> exportAudit(args);
+                case "export_grounding_signals" -> exportGroundingSignals(args);
                 case "get_active_ontology", "summarize_ontology", "get_ontology_context",
                         "search_entities", "get_entity", "get_entity_context",
                         "get_axioms_for_entity", "sparql_schema", "sparql_validate",
@@ -839,6 +842,44 @@ public final class HeadlessToolService {
         result.put("bytes", exported.bytes());
         result.put("event_count", exported.eventCount());
         result.put("source_count", exported.sourceCount());
+        return result;
+    }
+
+    private Map<String, Object> exportGroundingSignals(Map<String, Object> args) throws IOException {
+        boolean dryRun = bool(args, "dry_run", true);
+        boolean overwrite = bool(args, "overwrite", false);
+        boolean confirm = bool(args, "confirm", false);
+        if (!dryRun && !confirm) {
+            throw new HeadlessExecutionException("confirmation_required",
+                    "export_grounding_signals with dry_run=false requires confirm=true.",
+                    Map.of("effects_prevented", true), false, null);
+        }
+        ProjectPolicy policy = loadPolicy();
+        if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            throw new HeadlessExecutionException("policy_invalid",
+                    "export_grounding_signals requires a valid project policy.",
+                    Map.of("effects_prevented", true), false, null);
+        }
+        Path root = policy.projectRoot().toRealPath();
+        String output = string(args, "output");
+        String expectedTargetDigest = string(args, "expected_target_digest");
+        Path source = GroundingSignalStore.resolveStorePath(policy, root);
+        Path dest = output == null ? source : confinedDestination(output, root);
+        List<ExternalReuseLedger.Entry> reuseEntries = ExternalReuseLedger.verifiedEntries(policy);
+        GroundingSignalStore.ExportResult exported = GroundingSignalStore.export(
+                root, source, dest, dryRun, overwrite, expectedTargetDigest, reuseEntries);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("dry_run", exported.dryRun());
+        result.put("written", exported.written());
+        result.put("source_path", root.relativize(exported.sourcePath()).toString().replace('\\', '/'));
+        result.put("output_path", root.relativize(exported.outputPath()).toString().replace('\\', '/'));
+        result.put("record_count", exported.recordCount());
+        result.put("bytes", exported.bytes());
+        result.put("export_digest", exported.exportDigest());
+        result.put("counts_by_type", exported.countsByType());
+        if (exported.dryRun() || exported.bytes() <= GroundingSignalStore.MAX_BYTES) {
+            result.put("jsonl", exported.jsonl());
+        }
         return result;
     }
 
