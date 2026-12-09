@@ -67,9 +67,13 @@ public final class OntologyDocumentLoader {
                 ? policy
                 : io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
                         null, normalized, null, List.of());
+        // Human GUI double-click in Project Explorer is equivalent to File ▸ Open: when no project
+        // policy is loaded, allow local relative catalog-v001.xml targets (e.g. ../core/Core.rdf).
+        // When a policy IS loaded, DirectAccessPolicy still strictly enforces project_root and
+        // filesystem.allow_external_paths.
         DirectAccessPolicy.NetworkRule importRule =
                 new DirectAccessPolicy.Rules(
-                                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), false)
+                                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), true)
                         .importNetworkRule()
                         .withUiLocalDocumentRoot(normalized.getParent());
         return fetch(
@@ -93,9 +97,13 @@ public final class OntologyDocumentLoader {
                 ? policy
                 : io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
                         null, normalized, null, List.of());
+        // Human GUI double-click in Project Explorer is equivalent to File ▸ Open: when no project
+        // policy is loaded, allow local relative catalog-v001.xml targets (e.g. ../core/Core.rdf).
+        // When a policy IS loaded, DirectAccessPolicy still strictly enforces project_root and
+        // filesystem.allow_external_paths.
         DirectAccessPolicy.NetworkRule importRule =
                 new DirectAccessPolicy.Rules(
-                                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), false)
+                                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), true)
                         .importNetworkRule()
                         .withUiLocalDocumentRoot(normalized.getParent());
         return fetchForUiProbe(
@@ -118,7 +126,7 @@ public final class OntologyDocumentLoader {
                 : io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
                         null, normalized, null, List.of());
         DirectAccessPolicy.Rules rules = new DirectAccessPolicy.Rules(
-                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), false);
+                effectivePolicy, AuthenticatedPrincipal.staticAdmin(), true);
         DirectAccessPolicy.NetworkRule localOnlyRule =
                 effectivePolicy.loaded() && !effectivePolicy.valid()
                         ? rules.importNetworkRule().withUiLocalDocumentRoot(normalized.getParent())

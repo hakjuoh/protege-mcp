@@ -390,4 +390,36 @@ class UiOntologyImportResolverTest {
                         null,
                         cancelled::get));
     }
+
+    @Test
+    void tryFetchLocalForUiResolvesParentRelativeCatalogImportsWithoutPolicy(@TempDir Path dir)
+            throws Exception {
+        Path coreDir = Files.createDirectories(dir.resolve("core"));
+        Path biopharmaDir = Files.createDirectories(dir.resolve("biopharma"));
+        Files.writeString(coreDir.resolve("Core.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/core/Core/> a owl:Ontology .
+                """);
+        Path equipment = Files.writeString(biopharmaDir.resolve("Equipment.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/biopharma/Equipment/> a owl:Ontology ;
+                    owl:imports <https://example.org/core/Core/> .
+                """);
+        Files.writeString(biopharmaDir.resolve("catalog-v001.xml"), """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+                  <uri name="https://example.org/core/Core/" uri="../core/Core.ttl"/>
+                </catalog>
+                """);
+
+        OntologyDocumentLoader.UiLoadAttempt attempt =
+                OntologyDocumentLoader.tryFetchLocalForUi(equipment, List.of(), null);
+        assertTrue(attempt instanceof OntologyDocumentLoader.UiLoadAttempt.Loaded,
+                () -> "expected parent-relative catalog import to load cleanly without policy: "
+                        + attempt);
+        OntologyDocumentLoader.LoadedDocument loaded =
+                ((OntologyDocumentLoader.UiLoadAttempt.Loaded) attempt).document();
+        assertEquals(0, loaded.unresolvedImports().size());
+        assertEquals(1, loaded.resolvedImportCount());
+    }
 }
