@@ -19,6 +19,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.locks.LockSupport;
 
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 
@@ -34,7 +35,8 @@ import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 final class WorkspaceProjectLock {
 
     static final String LOCK_FILENAME = ".protege-mcp.lock";
-    private static final int MAX_ACQUIRE_ATTEMPTS = 8;
+    private static final int MAX_ACQUIRE_ATTEMPTS = 16;
+    private static final long PUBLISH_RACE_BACKOFF_NANOS = 2_000_000L;
     private static final Set<Path> PROCESS_LOCKS = new HashSet<>();
 
     private WorkspaceProjectLock() {
@@ -62,6 +64,12 @@ final class WorkspaceProjectLock {
                         before = validateLockFile(root);
                     } catch (NoSuchFileException unlinkedByClosingHolder) {
                         lastDetach = unlinkedByClosingHolder;
+                        continue;
+                    } catch (TransientPublishLinkException concurrentPublish) {
+                        // A concurrent process briefly holds nlink==2 between Files.createLink and
+                        // Files.deleteIfExists(temporary). Retry briefly before failing closed.
+                        lastDetach = new IOException(concurrentPublish.getMessage());
+                        LockSupport.parkNanos(PUBLISH_RACE_BACKOFF_NANOS);
                         continue;
                     }
                     try {
@@ -232,9 +240,19 @@ final class WorkspaceProjectLock {
             throw new IOException("workspace lock hard-link evidence is unavailable", unsupported);
         }
         if (!(links instanceof Number number) || number.intValue() != 1) {
-            throw new IOException("workspace lock inode has unexpected link count: " + path);
+            String message = "workspace lock inode has unexpected link count: " + path;
+            if (links instanceof Number count && count.intValue() == 2) {
+                throw new TransientPublishLinkException(message);
+            }
+            throw new IOException(message);
         }
         return attributes;
+    }
+
+    private static final class TransientPublishLinkException extends IOException {
+        TransientPublishLinkException(String message) {
+            super(message);
+        }
     }
 
     private static byte[] identityBytes(Path root) {
