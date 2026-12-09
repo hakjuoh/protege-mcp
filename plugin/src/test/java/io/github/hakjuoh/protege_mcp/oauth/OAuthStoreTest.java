@@ -1604,6 +1604,30 @@ class OAuthStoreTest {
         }
     }
 
+    @Test
+    void ephemeralTokenAcceptsProfileScopeAndRoundTripsThroughTokenIdentity() {
+        OAuthStore s = store("tok");
+        var principal = new io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal(
+                1, "assistant:agy", "assistant-chat-1", "Ontology Assistant (agy)",
+                Set.of("ontology:read", "ontology:curate", "profile:authoring"),
+                "assistant-grant-1");
+
+        OAuthStore.EphemeralToken issued = s.issueEphemeralToken(principal, 60_000L);
+        assertNotNull(issued);
+        OAuthStore.TokenIdentity identity = s.authenticate(issued.token());
+        assertNotNull(identity);
+        var restored = identity.principal();
+        assertEquals(Set.of("ontology:read", "ontology:curate", "profile:authoring"),
+                restored.capabilities());
+
+        var badProfile = new io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal(
+                1, "assistant:agy", "assistant-chat-2", "Ontology Assistant (agy)",
+                Set.of("ontology:read", "profile:unknown"),
+                "assistant-grant-2");
+        assertThrows(IllegalArgumentException.class,
+                () -> s.issueEphemeralToken(badProfile, 60_000L));
+    }
+
     // ------------------------------------------------------------- helpers
 
     private static void sleepAtLeastAMilli() {

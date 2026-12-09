@@ -27,6 +27,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 
 /**
@@ -659,11 +661,20 @@ public final class OAuthStore {
         if (principal == null || ttlMillis < 1 || ttlMillis > 60L * 60_000L) {
             throw new IllegalArgumentException("ephemeral principal and a 1ms..1h TTL are required");
         }
-        principal.capabilities().forEach(Capability::fromValue);
+        principal.capabilities().forEach(OAuthStore::validateEphemeralScopeToken);
         long expiresAt = Math.addExact(clock.getAsLong(), ttlMillis);
         String token = "mcpe_" + randomId();
         ephemeralTokens.put(token, new EphemeralGrant(principal, expiresAt));
         return new EphemeralToken(token, expiresAt, principal);
+    }
+
+    private static String validateEphemeralScopeToken(String value) {
+        var parsedProfile = ToolProfileNegotiator.parseProfileScopeToken(value);
+        if (parsedProfile.isPresent()) {
+            ToolProfile profile = parsedProfile.get();
+            return ToolProfileNegotiator.PROFILE_SCOPE_PREFIX + profile.id();
+        }
+        return Capability.fromValue(value).value();
     }
 
     /** Extend a still-live process-local credential without changing its bearer value or principal. */
@@ -1421,7 +1432,7 @@ public final class OAuthStore {
                 Set<String> exact = new LinkedHashSet<>();
                 if (scope != null && !scope.isBlank()) {
                     for (String value : scope.trim().split("\\s+")) {
-                        exact.add(Capability.fromValue(value).value());
+                        exact.add(validateEphemeralScopeToken(value));
                     }
                 }
                 return new AuthenticatedPrincipal(1, principalType, clientId, clientName,
