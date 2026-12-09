@@ -249,6 +249,14 @@ final class ChatTranscriptPane extends JTextPane {
             if (entry.expanded) {
                 if (entry.detailLength > 0 && detailInsertAt + entry.detailLength <= doc.getLength()) {
                     doc.remove(detailInsertAt, entry.detailLength);
+                    // Removing a range that ends with '\n' merges the removed block's tight
+                    // paragraph attributes onto the surviving following paragraph; restore its
+                    // standard message margins so adjacent rows keep their vertical gap.
+                    if (detailInsertAt < doc.getLength()) {
+                        MessageMargins margins = plainMessageMargins();
+                        TranscriptMessageSpacing.apply(doc, detailInsertAt, detailInsertAt + 1,
+                                margins.above(), margins.below());
+                    }
                 }
                 replaceToggleArrow(doc, arrowOffset, "▸", entry, palette);
                 entry.detailLength = 0;
@@ -296,23 +304,31 @@ final class ChatTranscriptPane extends JTextPane {
         StyleConstants.setForeground(barStyle,
                 activity.status() == ToolActivity.Status.FAILED ? palette.error : palette.muted);
 
+        int bodyStart = pos;
         if (!body.isEmpty()) {
             String indentedBody = indentBlock(body, "    ") + "\n";
             doc.insertString(pos, indentedBody, bodyStyle);
             pos += indentedBody.length();
         }
+        int barStart = pos;
         String bottomBar = "    ── " + activity.statusBarSummary() + " ──\n";
         doc.insertString(pos, bottomBar, barStyle);
         pos += bottomBar.length();
 
-        // Reset paragraph spacing on the expanded block so lines stay tight (no inherited
-        // header margins between consecutive JSON/text lines).
+        // Keep consecutive detail lines tight (0 spacing), and restore bottom margin on the
+        // footer status bar so there is a clean gap before the next transcript row.
         int inserted = pos - offset;
         SimpleAttributeSet tightParagraph = new SimpleAttributeSet();
         StyleConstants.setSpaceAbove(tightParagraph, 0F);
         StyleConstants.setSpaceBelow(tightParagraph, 0F);
         StyleConstants.setLineSpacing(tightParagraph, 0F);
-        doc.setParagraphAttributes(offset, Math.max(1, inserted - 1), tightParagraph, false);
+        if (barStart > bodyStart) {
+            doc.setParagraphAttributes(bodyStart, barStart - bodyStart - 1, tightParagraph, false);
+        }
+        MessageMargins margins = plainMessageMargins();
+        SimpleAttributeSet footerParagraph = new SimpleAttributeSet(tightParagraph);
+        StyleConstants.setSpaceBelow(footerParagraph, margins.below());
+        doc.setParagraphAttributes(barStart, Math.max(1, pos - barStart - 1), footerParagraph, false);
 
         return inserted;
     }

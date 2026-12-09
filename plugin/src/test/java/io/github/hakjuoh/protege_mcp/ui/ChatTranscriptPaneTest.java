@@ -395,9 +395,13 @@ class ChatTranscriptPaneTest {
         assertTrue(expanded.contains("Summary: valid=true, schema_version=3"));
         assertTrue(expanded.endsWith("  ▸ ⚙ protege / get_entity_context(CultureMedium) ✗\n"));
 
-        // Collapse first row and verify exact original text is restored.
+        // Collapse first row and verify exact original text AND paragraph spacing are restored.
         assertFalse(pane.toggleToolDetails(entry1));
         assertEquals(collapsed, pane.getText());
+        int secondRowOffset = collapsed.indexOf("  ▸ ⚙ protege / get_entity_context");
+        assertTrue(StyleConstants.getSpaceBelow(
+                doc.getParagraphElement(secondRowOffset).getAttributes()) > 0F,
+                "collapsing a tool row must preserve the following row's bottom margin");
     }
 
     private static void assertParagraphSpacing(StyledDocument doc, int offset,
