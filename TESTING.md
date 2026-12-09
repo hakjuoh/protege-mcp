@@ -56,13 +56,13 @@ boundary rather than indicating an unnoticed partial load.
 ## Public-contract and policy-schema harnesses
 
 - `PublicContractSnapshotTest` pins the immutable 0.5.0 baseline (66 tool registrations and 11
-  prompt registrations); the current 113-tool, 14-prompt runtime surface is checked against it, allowing only
+  prompt registrations); the current 117-tool, 14-prompt runtime surface is checked against it, allowing only
   reviewed additive drift. Six later baselines freeze whole surfaces: 0.7.2 with all 85 tools and 11
   prompts before the 0.8 additions, 0.8.0 with 104 tools and 11 prompts, 0.8.1 with all 105 tools and 11
   prompts (adding `write_project_policy`), 0.8.2 with 109 tools and 11 prompts (adding
   `inspect_ontology_template`, `compile_ontology_template`, `preview_ontology_template`, and
   `ask_user_choice`), 0.8.3 with 110 tools and 13 prompts (adding `close_ontology`,
-  `author_definition_qc`, and `audit_axioms_aba`), and 0.8.4 with all 113 tools and 14 prompts (adding
+  `author_definition_qc`, and `audit_axioms_aba`), and 0.8.4 with all 117 tools and 14 prompts (adding
   `stage_mapping_candidates`, `preview_mapping_triage`, `commit_mapping_triage`, and `triage_mappings`),
   which the live contract must match exactly.
   `HeadlessContractSnapshotTest` separately freezes the eight-tool 0.7.2 stdio golden and verifies

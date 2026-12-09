@@ -841,11 +841,17 @@
       "title" : "Get Entity Context"
     },
     "description" : "An 'entity card' for one term in a single call: its type(s), labels/annotations, whether it is deprecated, and its asserted neighbourhood — for a class: super/sub/equivalent/disjoint classes and asserted instances; for a property: domains, ranges, super/sub properties, inverses and characteristics; for an individual: types and property assertions. Resolves an IRI or display name; if the name is punned across several entity types, every match gets its own card. Asserted structure only.",
-    "documented_result_fields" : [ "query", "count", "include_imports", "entities", "note" ],
+    "documented_result_fields" : [ "query", "count", "include_imports", "entities", "note", "siblings", "neighborhood" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "depth" : {
+          "description" : "Neighbourhood traversal depth: 1 (default) or 2.",
+          "maximum" : 2,
+          "minimum" : 1,
+          "type" : "integer"
+        },
         "entity" : {
           "description" : "Entity IRI or display name.",
           "type" : "string"
@@ -854,8 +860,28 @@
           "description" : "Include the imports closure (default true).",
           "type" : "boolean"
         },
+        "include_inferred" : {
+          "description" : "Include bounded inferred superclasses/equivalents/types when classified.",
+          "type" : "boolean"
+        },
+        "include_siblings" : {
+          "description" : "Include sibling classes sharing an asserted direct superclass (default false).",
+          "type" : "boolean"
+        },
         "limit" : {
           "description" : "Max items per neighbourhood list (default 50).",
+          "type" : "integer"
+        },
+        "max_edges" : {
+          "description" : "Maximum edges in depth=2 neighbourhood (default 128, max 500).",
+          "maximum" : 500,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "max_nodes" : {
+          "description" : "Maximum nodes in depth=2 neighbourhood (default 64, max 200).",
+          "maximum" : 200,
+          "minimum" : 1,
           "type" : "integer"
         }
       },
@@ -15127,6 +15153,11 @@
           "description" : "Gate policy: none (default) | any.",
           "type" : "string"
         },
+        "graph_mode" : {
+          "description" : "Evaluation graph: auto (default), asserted, entailed, or both.",
+          "enum" : [ "auto", "asserted", "entailed", "both" ],
+          "type" : "string"
+        },
         "ids" : {
           "description" : "Only run these CQ ids (default: all).",
           "items" : {
@@ -15137,6 +15168,10 @@
         "limit" : {
           "description" : "Max rows per query (default 1000).",
           "type" : "integer"
+        },
+        "obfuscate" : {
+          "description" : "Strip private ABox IRIs, literal values, and paths from the report.",
+          "type" : "boolean"
         },
         "timeout_ms" : {
           "description" : "Per-query time budget in ms (default 120000).",
@@ -15702,6 +15737,11 @@
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "graph_mode" : {
+          "description" : "Graph evaluation mode for CQs and SHACL (default auto).",
+          "enum" : [ "auto", "asserted", "entailed", "both" ],
+          "type" : "string"
+        },
         "limit" : {
           "description" : "Maximum samples per stage (default 25).",
           "type" : "integer"
@@ -15710,6 +15750,10 @@
           "description" : "Optional import-lock verification request: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source (policy_declared or beside_document).",
           "enum" : [ "ignore", "verify", "required" ],
           "type" : "string"
+        },
+        "obfuscate" : {
+          "description" : "Strip private ABox IRIs, literal values, and paths from the report.",
+          "type" : "boolean"
         },
         "policy_path" : {
           "description" : "Optional explicit local project policy; otherwise discover it.",
@@ -16878,6 +16922,259 @@
     "title" : null
   }, {
     "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Update Mapping"
+    },
+    "description" : "Patch cells or clear optional columns on one existing SSSOM mapping row under exact expected_mapping_revision CAS and explicit confirmation. Never mutates the OWL ontology.",
+    "documented_result_fields" : [ "committed", "path", "previous_mapping_revision", "mapping_revision", "record_count", "bytes", "updated_mapping_id", "backup_path", "valid", "error_count", "warning_count", "findings_truncated" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "clear_columns" : {
+          "items" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "confirm" : {
+          "const" : true,
+          "type" : "boolean"
+        },
+        "expected_mapping_revision" : {
+          "pattern" : "^sha256:[0-9a-f]{64}$",
+          "type" : "string"
+        },
+        "mapping_id" : {
+          "maxLength" : 65536,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "patch" : {
+          "additionalProperties" : {
+            "maxLength" : 65536,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "maxProperties" : 128,
+          "type" : "object"
+        },
+        "path" : {
+          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "policy_path" : {
+          "description" : "Optional explicit project policy path.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "required" : [ "expected_mapping_revision", "mapping_id", "confirm" ],
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "backup_path" : {
+            "description" : "Verified previous target backup.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bytes" : {
+            "maximum" : 67108864,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "committed" : {
+            "type" : "boolean"
+          },
+          "error_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "findings_truncated" : {
+            "type" : "boolean"
+          },
+          "mapping_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "Canonical store.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "previous_mapping_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "record_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "updated_mapping_id" : {
+            "maxLength" : 65536,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "valid" : {
+            "type" : "boolean"
+          },
+          "warning_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "committed", "path", "previous_mapping_revision", "mapping_revision", "record_count", "bytes", "valid", "error_count", "warning_count", "findings_truncated", "updated_mapping_id" ],
+        "type" : "object"
+      }
+    },
+    "name" : "update_mapping",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "backup_path" : {
+            "description" : "Verified previous target backup.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bytes" : {
+            "maximum" : 67108864,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "committed" : {
+            "type" : "boolean"
+          },
+          "error_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "findings_truncated" : {
+            "type" : "boolean"
+          },
+          "mapping_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "Canonical store.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "previous_mapping_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "record_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "updated_mapping_id" : {
+            "maxLength" : 65536,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "valid" : {
+            "type" : "boolean"
+          },
+          "warning_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "committed", "path", "previous_mapping_revision", "mapping_revision", "record_count", "bytes", "valid", "error_count", "warning_count", "findings_truncated", "updated_mapping_id" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:curate" ],
+    "title" : null
+  }, {
+    "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : false,
       "openWorldHint" : true,
@@ -17065,6 +17362,677 @@
           }
         },
         "required" : [ "committed", "path", "previous_mapping_revision", "mapping_revision", "record_count", "bytes", "valid", "error_count", "warning_count", "findings_truncated" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:curate" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Update Mapping Set Metadata"
+    },
+    "description" : "Edit SSSOM mapping-set metadata (mapping_set_title, creator_id, extension_definitions, etc.) and prefix_map entries under exact expected_mapping_revision CAS and explicit confirmation.",
+    "documented_result_fields" : [ "committed", "path", "previous_mapping_revision", "mapping_revision", "record_count", "bytes", "metadata", "prefix_map", "backup_path", "valid", "error_count", "warning_count", "findings_truncated" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "confirm" : {
+          "const" : true,
+          "type" : "boolean"
+        },
+        "expected_mapping_revision" : {
+          "pattern" : "^sha256:[0-9a-f]{64}$",
+          "type" : "string"
+        },
+        "metadata" : {
+          "maxProperties" : 128,
+          "type" : "object"
+        },
+        "path" : {
+          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "policy_path" : {
+          "description" : "Optional explicit project policy path.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "prefix_map" : {
+          "additionalProperties" : {
+            "maxLength" : 65536,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "maxProperties" : 128,
+          "type" : "object"
+        },
+        "remove_metadata_keys" : {
+          "items" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "remove_prefixes" : {
+          "items" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        }
+      },
+      "required" : [ "expected_mapping_revision", "confirm" ],
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "backup_path" : {
+            "description" : "Verified previous target backup.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bytes" : {
+            "maximum" : 67108864,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "committed" : {
+            "type" : "boolean"
+          },
+          "error_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "findings_truncated" : {
+            "type" : "boolean"
+          },
+          "mapping_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "metadata" : {
+            "additionalProperties" : {
+              "anyOf" : [ {
+                "maxLength" : 65536,
+                "minLength" : 0,
+                "type" : "string"
+              }, {
+                "items" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 128,
+                "type" : "array"
+              }, {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "property" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "slot_name" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "type_hint" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "slot_name", "property" ],
+                  "type" : "object"
+                },
+                "maxItems" : 128,
+                "type" : "array"
+              } ]
+            },
+            "maxProperties" : 128,
+            "type" : "object"
+          },
+          "path" : {
+            "description" : "Canonical store.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "prefix_map" : {
+            "additionalProperties" : {
+              "maxLength" : 65536,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxProperties" : 128,
+            "type" : "object"
+          },
+          "previous_mapping_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "record_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "valid" : {
+            "type" : "boolean"
+          },
+          "warning_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "committed", "path", "previous_mapping_revision", "mapping_revision", "record_count", "bytes", "valid", "error_count", "warning_count", "findings_truncated", "metadata", "prefix_map" ],
+        "type" : "object"
+      }
+    },
+    "name" : "update_mapping_set_metadata",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "backup_path" : {
+            "description" : "Verified previous target backup.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bytes" : {
+            "maximum" : 67108864,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "committed" : {
+            "type" : "boolean"
+          },
+          "error_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "findings_truncated" : {
+            "type" : "boolean"
+          },
+          "mapping_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "metadata" : {
+            "additionalProperties" : {
+              "anyOf" : [ {
+                "maxLength" : 65536,
+                "minLength" : 0,
+                "type" : "string"
+              }, {
+                "items" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 128,
+                "type" : "array"
+              }, {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "property" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "slot_name" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "type_hint" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "slot_name", "property" ],
+                  "type" : "object"
+                },
+                "maxItems" : 128,
+                "type" : "array"
+              } ]
+            },
+            "maxProperties" : 128,
+            "type" : "object"
+          },
+          "path" : {
+            "description" : "Canonical store.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "prefix_map" : {
+            "additionalProperties" : {
+              "maxLength" : 65536,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxProperties" : 128,
+            "type" : "object"
+          },
+          "previous_mapping_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "record_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "valid" : {
+            "type" : "boolean"
+          },
+          "warning_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "committed", "path", "previous_mapping_revision", "mapping_revision", "record_count", "bytes", "valid", "error_count", "warning_count", "findings_truncated", "metadata", "prefix_map" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:curate" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Extract Mappings From Ontology"
+    },
+    "description" : "Extract oboInOwl:hasDbXref and skos:*Match annotations from the active ontology (or imports closure) into the isolated SSSOM candidate store under expected_candidate_revision CAS for governed triage.",
+    "documented_result_fields" : [ "committed", "path", "previous_candidate_revision", "candidate_revision", "record_count", "bytes", "mode", "extracted_count", "skipped_count", "truncated", "unresolved_prefixes", "backup_path", "valid", "error_count", "warning_count", "findings_truncated" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "candidates_path" : {
+          "description" : "Explicit candidate store path for policy v1/no-policy projects.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "confirm" : {
+          "const" : true,
+          "type" : "boolean"
+        },
+        "expected_candidate_revision" : {
+          "pattern" : "^sha256:[0-9a-f]{64}$",
+          "type" : "string"
+        },
+        "include_imports" : {
+          "type" : "boolean"
+        },
+        "justification" : {
+          "maxLength" : 256,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "license" : {
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "mapping_set_id" : {
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "max_mappings" : {
+          "maximum" : 5000,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "mode" : {
+          "enum" : [ "replace", "merge" ],
+          "type" : "string"
+        },
+        "path" : {
+          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "policy_path" : {
+          "description" : "Optional explicit project policy path.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "prefix_map" : {
+          "additionalProperties" : {
+            "maxLength" : 65536,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "maxProperties" : 128,
+          "type" : "object"
+        }
+      },
+      "required" : [ "expected_candidate_revision", "mode", "confirm" ],
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "backup_path" : {
+            "description" : "Verified previous candidate backup.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bytes" : {
+            "maximum" : 67108864,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "candidate_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "committed" : {
+            "type" : "boolean"
+          },
+          "error_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "extracted_count" : {
+            "maximum" : 5000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "findings_truncated" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "enum" : [ "replace", "merge" ],
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "Staged candidate store.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "previous_candidate_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "record_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "skipped_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "unresolved_prefixes" : {
+            "items" : {
+              "maxLength" : 128,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 256,
+            "type" : "array"
+          },
+          "valid" : {
+            "type" : "boolean"
+          },
+          "warning_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "committed", "path", "previous_candidate_revision", "candidate_revision", "record_count", "bytes", "mode", "extracted_count", "skipped_count", "truncated", "unresolved_prefixes", "valid", "error_count", "warning_count", "findings_truncated" ],
+        "type" : "object"
+      }
+    },
+    "name" : "extract_mappings_from_ontology",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "backup_path" : {
+            "description" : "Verified previous candidate backup.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bytes" : {
+            "maximum" : 67108864,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "candidate_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "committed" : {
+            "type" : "boolean"
+          },
+          "error_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "extracted_count" : {
+            "maximum" : 5000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "findings_truncated" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "enum" : [ "replace", "merge" ],
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "Staged candidate store.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "previous_candidate_revision" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "record_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "skipped_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "unresolved_prefixes" : {
+            "items" : {
+              "maxLength" : 128,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 256,
+            "type" : "array"
+          },
+          "valid" : {
+            "type" : "boolean"
+          },
+          "warning_count" : {
+            "maximum" : 2000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "committed", "path", "previous_candidate_revision", "candidate_revision", "record_count", "bytes", "mode", "extracted_count", "skipped_count", "truncated", "unresolved_prefixes", "valid", "error_count", "warning_count", "findings_truncated" ],
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -122189,6 +123157,217 @@
       "type" : "object"
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "server:admin" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Export Grounding Signals"
+    },
+    "description" : "Export deterministic, redacted, revision-bound grounding and class-minting training signals as JSON Lines (dry_run=true by default).",
+    "documented_result_fields" : [ "dry_run", "written", "source_path", "output_path", "record_count", "bytes", "export_digest", "counts_by_type", "jsonl" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "confirm" : {
+          "description" : "Required true when dry_run=false.",
+          "type" : "boolean"
+        },
+        "dry_run" : {
+          "description" : "When true (default), return the JSONL preview without writing.",
+          "type" : "boolean"
+        },
+        "expected_target_digest" : {
+          "description" : "Required SHA-256 digest when overwriting an existing file.",
+          "pattern" : "^sha256:[0-9a-f]{64}$",
+          "type" : "string"
+        },
+        "output" : {
+          "description" : "Optional project-confined JSONL output path.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "overwrite" : {
+          "description" : "Allow overwriting an existing output file.",
+          "type" : "boolean"
+        },
+        "policy_path" : {
+          "description" : "Optional explicit project policy path.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "required" : [ ],
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "bytes" : {
+            "maximum" : 16777216,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "counts_by_type" : {
+            "additionalProperties" : {
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "dry_run" : {
+            "type" : "boolean"
+          },
+          "export_digest" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "jsonl" : {
+            "type" : "string"
+          },
+          "output_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "record_count" : {
+            "maximum" : 50000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "source_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "written" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "dry_run", "written", "source_path", "output_path", "record_count", "bytes", "export_digest", "counts_by_type" ],
+        "type" : "object"
+      }
+    },
+    "name" : "export_grounding_signals",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "bytes" : {
+            "maximum" : 16777216,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "counts_by_type" : {
+            "additionalProperties" : {
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "dry_run" : {
+            "type" : "boolean"
+          },
+          "export_digest" : {
+            "pattern" : "^sha256:[0-9a-f]{64}$",
+            "type" : "string"
+          },
+          "jsonl" : {
+            "type" : "string"
+          },
+          "output_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "record_count" : {
+            "maximum" : 50000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "source_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "written" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "dry_run", "written", "source_path", "output_path", "record_count", "bytes", "export_digest", "counts_by_type" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:read" ],
     "title" : null
   }, {
     "annotations" : {

@@ -289,9 +289,13 @@ def run(base_url: str, token: str, report_path: pathlib.Path,
         "stage_mapping_candidates",
         "preview_mapping_triage",
         "commit_mapping_triage",
+        "update_mapping",
+        "update_mapping_set_metadata",
+        "extract_mappings_from_ontology",
+        "export_grounding_signals",
     }
-    require(len(advertised_tools) == 113,
-            f"packaged server advertised {len(advertised_tools)} tools instead of 113")
+    require(len(advertised_tools) == 117,
+            f"packaged server advertised {len(advertised_tools)} tools instead of 117")
     require(required_names.issubset(advertised_names),
             f"packaged server omitted 0.8 tools: {sorted(required_names - advertised_names)}")
 

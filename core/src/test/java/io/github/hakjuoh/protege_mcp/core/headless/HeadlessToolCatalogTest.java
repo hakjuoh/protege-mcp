@@ -16,8 +16,13 @@ class HeadlessToolCatalogTest {
 
     @Test
     void supportedAndUnavailableNamesPartitionTheLiveCatalogExactly() {
-        assertEquals(40, HeadlessToolCatalog.definitions().size());
+        assertEquals(45, HeadlessToolCatalog.definitions().size());
         assertTrue(HeadlessToolCatalog.supportedNames().contains("semantic_diff"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("update_mapping"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("update_mapping_set_metadata"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("extract_mappings_from_ontology"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("run_competency_questions"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("export_grounding_signals"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("stage_mapping_candidates"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("preview_mapping_triage"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("commit_mapping_triage"));

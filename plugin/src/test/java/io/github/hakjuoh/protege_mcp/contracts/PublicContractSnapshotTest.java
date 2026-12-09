@@ -353,8 +353,8 @@ class PublicContractSnapshotTest {
     void v084GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
         assertNotNull(v084Tools, "0.8.4 tools golden snapshot must exist");
         assertNotNull(v084Prompts, "0.8.4 prompts golden snapshot must exist");
-        assertEquals(113, entries(v084Tools, "tools").size(),
-                "0.8.4 release candidate exposes 113 tools");
+        assertEquals(117, entries(v084Tools, "tools").size(),
+                "0.8.4 release candidate exposes 117 tools");
         assertEquals(14, entries(v084Prompts, "prompts").size(),
                 "0.8.4 exposes 14 prompts");
         assertEquals(node(v084Tools.get("tools")), node(currentTools.get("tools")),

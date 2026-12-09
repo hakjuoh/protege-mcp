@@ -17,7 +17,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
 | [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (ports, OAuth vs. token) + grouped OAuth-first recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
-| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 113 tools by category. |
+| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 117 tools by category. |
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 14 guided workflows available to MCP clients. |
 | [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy v1/v2/v3 discovery and validation, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](https://hakjuoh.github.io/protege-mcp/interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
@@ -29,15 +29,18 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 
 ## Highlights
 
-- **113 structured tools + 14 guided prompts** over the live, active ontology — explore, edit, curate,
+- **117 structured tools + 14 guided prompts** over the live, active ontology — explore, edit, curate,
   govern, extract modules, run SWRL rules, SPARQL and SHACL, compile templates, triage SSSOM candidates, and reason.
 - **0.8.4 release capabilities** — isolated external-matcher SSSOM triage (`stage_mapping_candidates`,
-  `preview_mapping_triage`, `commit_mapping_triage`, `triage_mappings` prompt) with deterministic 1:1 ranking
-  and dual-revision CAS; dynamic per-session `tool-profile` negotiation without restarts (`?tool_profile=`,
+  `preview_mapping_triage`, `commit_mapping_triage`, `triage_mappings` prompt) and authoring enhancements
+  (`update_mapping`, `update_mapping_set_metadata`, `extract_mappings_from_ontology`) with offline schema-drift
+  verification; dynamic per-session `tool-profile` negotiation without restarts (`?tool_profile=`,
   `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`, OAuth `profile:*` scopes) plus UI task presets
-  and Java 17+ / OSGi startup diagnostics; 40-tool headless stdio parity (`semantic_diff` + SSSOM triage);
-  `protege-mcp-cli diff --mode asserted|inferred|both`; template ABox ETL boundary diagnostics; and an
-  offline stdio evaluation suite under `evaluation/`.
+  and Java 17+ / OSGi startup diagnostics; 45-tool headless stdio parity (`semantic_diff`, SSSOM triage &
+  authoring, `run_competency_questions`, `export_grounding_signals`); negative `conflict_suites`, dual
+  `graph_mode` + AES-256-GCM entailment caching, `--obfuscate` QC/CQ reporting, GraphRAG `get_entity_context`
+  (`include_siblings`, `depth=2`), and `protege-mcp-cli diff --mode` / `validate --graph-mode --obfuscate`;
+  template ABox ETL boundary diagnostics; and an offline stdio evaluation suite + `alignment_pipeline` fixture under `evaluation/`.
 - **0.8.3 release capabilities** — `close_ontology` & `load_ontology(reload=true, force=...)` workspace
   lifecycle controls, selectable MCP tool profiles (`full`, `authoring`, `qc-only`, `read-only`), 36-tool
   headless stdio parity (`serve --transport stdio --tool-profile`), `validate_ontology` profile/guidance/batch
@@ -52,7 +55,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   with request-scoped filesystem capabilities, policy network/import controls block unapproved fetches,
   locked-import checksums are automatic gates, and verified rollback rejects a failing delta before it
   reaches the live ontology.
-- **Least-privilege OAuth** — all 113 tools declare and enforce ontology, release, filesystem, network,
+- **Least-privilege OAuth** — all 117 tools declare and enforce ontology, release, filesystem, network,
   and server capabilities from the propagated principal. Explicit `read` grants cannot mutate, release,
   or open caller-selected files; existing `mcp` grants and the static token retain the documented local-admin
   compatibility profile.
