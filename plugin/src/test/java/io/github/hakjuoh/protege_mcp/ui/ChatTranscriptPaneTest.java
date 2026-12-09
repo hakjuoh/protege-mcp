@@ -387,21 +387,62 @@ class ChatTranscriptPaneTest {
         assertTrue(pane.toggleToolDetails(entry1));
 
         String expanded = pane.getText();
-        assertTrue(expanded.startsWith("  ▾ ⚙ protege / validate_project_policy ✓\n"));
-        assertTrue(expanded.contains("    Input:\n"));
-        assertTrue(expanded.contains("    Result:\n"));
-        assertTrue(expanded.contains("Status: Succeeded"));
+        assertTrue(expanded.startsWith("  ▾ ⚙ protege / validate_project_policy ✓\n    • Status: Succeeded"));
         assertTrue(expanded.contains("Duration: 699ms"));
         assertTrue(expanded.contains("Summary: valid=true, schema_version=3"));
+        assertFalse(expanded.contains("──"));
+        assertTrue(expanded.contains("    Input:\n"));
+        assertTrue(expanded.contains("    Result:\n"));
         assertTrue(expanded.endsWith("  ▸ ⚙ protege / get_entity_context(CultureMedium) ✗\n"));
 
         // Collapse first row and verify exact original text AND paragraph spacing are restored.
         assertFalse(pane.toggleToolDetails(entry1));
         assertEquals(collapsed, pane.getText());
         int secondRowOffset = collapsed.indexOf("  ▸ ⚙ protege / get_entity_context");
+        assertEquals(0F, StyleConstants.getSpaceAbove(
+                doc.getParagraphElement(secondRowOffset).getAttributes()),
+                "collapsing a tool row must not add extra top margin to the following row");
         assertTrue(StyleConstants.getSpaceBelow(
                 doc.getParagraphElement(secondRowOffset).getAttributes()) > 0F,
                 "collapsing a tool row must preserve the following row's bottom margin");
+    }
+
+    @Test
+    void expandingAndCollapsingToolRowMidStreamDoesNotCorruptAssistantOrLeaveExtraGap() {
+        ChatTranscriptPane pane = transcript();
+        var tool = new io.github.hakjuoh.protege_mcp.chat.ToolActivity(
+                "protege / write_project_policy", null,
+                io.github.hakjuoh.protege_mcp.chat.ToolActivity.Status.SUCCEEDED,
+                0.5, "{\"patch\":{\"k\":\"v\"}}", "written=true", "{\"written\":true}");
+        var second = new io.github.hakjuoh.protege_mcp.chat.ToolActivity(
+                "read_file", "conflict.ttl",
+                io.github.hakjuoh.protege_mcp.chat.ToolActivity.Status.SUCCEEDED,
+                0.1, "{\"Path\":\"conflict.ttl\"}", "10 lines", "10 lines");
+
+        pane.appendToolActivity(tool);
+        pane.appendToolActivity(second);
+        // Start streaming an assistant message while the turn is active.
+        pane.append(Kind.ASSISTANT_START, "");
+        pane.append(Kind.ASSISTANT, "Hello ");
+
+        // Expand the first tool row mid-stream, stream more assistant text, then collapse it.
+        ChatTranscriptPane.ToolToggleEntry entry1 = pane.toolToggleAtOffset(4);
+        assertNotNull(entry1);
+        assertTrue(pane.toggleToolDetails(entry1));
+        pane.append(Kind.ASSISTANT, "world!");
+        assertFalse(pane.toggleToolDetails(entry1));
+
+        // No detail remnants should remain, and the streamed assistant message must be intact.
+        String text = pane.getText();
+        assertFalse(text.contains("Input:"));
+        assertFalse(text.contains("written=true"));
+        assertTrue(text.contains("Hello world!"));
+
+        // Even though lastRenderedKind is now ASSISTANT, collapsing must not inject extra top
+        // margin onto the following tool row.
+        int secondRowOffset = text.indexOf("  ▸ ⚙ read_file(conflict.ttl) ✓");
+        assertEquals(0F, StyleConstants.getSpaceAbove(
+                pane.getStyledDocument().getParagraphElement(secondRowOffset).getAttributes()));
     }
 
     private static void assertParagraphSpacing(StyledDocument doc, int offset,

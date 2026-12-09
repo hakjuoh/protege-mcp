@@ -55,6 +55,20 @@ public final class AssistantSegment {
         return start >= 0;
     }
 
+    public int startOffset() {
+        return start;
+    }
+
+    /**
+     * Adjusts the open segment's start offset when an earlier document region (such as an inline
+     * collapsible tool-detail block) grows or shrinks while streaming is active.
+     */
+    public void shiftOffset(int delta) {
+        if (start >= 0 && delta != 0) {
+            start = Math.max(0, start + delta);
+        }
+    }
+
     /**
      * Appends {@code text} to the message's Markdown source and updates the segment in place as
      * the suffix of {@code doc} (opening the segment at the current document end if none is open).

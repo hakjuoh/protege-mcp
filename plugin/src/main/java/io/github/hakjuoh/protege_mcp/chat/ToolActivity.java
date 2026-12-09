@@ -35,6 +35,7 @@ public record ToolActivity(
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final int MAX_INLINE_CHARS = 96;
+    private static final int MAX_STATUS_SUMMARY_CHARS = 600;
     private static final int MAX_DETAIL_CHARS = 2400;
 
     public ToolActivity {
@@ -42,7 +43,7 @@ public record ToolActivity(
         target = blankToNull(target);
         status = status == null ? Status.UNKNOWN : status;
         inputDetail = boundDetail(inputDetail);
-        outputSummary = boundInline(outputSummary);
+        outputSummary = boundStatusSummary(outputSummary);
         outputDetail = boundDetail(outputDetail);
     }
 
@@ -75,7 +76,7 @@ public record ToolActivity(
             sb.append(' ').append(formatDuration(durationSeconds));
         }
         if (outputSummary != null) {
-            sb.append(" — ").append(outputSummary);
+            sb.append(" — ").append(boundInline(outputSummary));
         }
         return sb.toString();
     }
@@ -188,7 +189,7 @@ public record ToolActivity(
                 if (parsed.isObject()) {
                     String errorMsg = firstText(parsed, "error", "message", "code");
                     if (errorMsg != null && (failed || parsed.has("error"))) {
-                        return boundInline(errorMsg);
+                        return boundStatusSummary(errorMsg);
                     }
                     StringBuilder summary = new StringBuilder();
                     appendField(summary, parsed, "valid");
@@ -200,7 +201,7 @@ public record ToolActivity(
                     appendField(summary, parsed, "policy_loaded");
                     appendField(summary, parsed, "consistent");
                     if (summary.length() > 0) {
-                        return boundInline(summary.toString());
+                        return boundStatusSummary(summary.toString());
                     }
                 }
             } catch (Exception ignored) {
@@ -208,7 +209,7 @@ public record ToolActivity(
             }
         }
         String singleLine = text.replace('\r', ' ').replace('\n', ' ').replaceAll("\\s+", " ").trim();
-        return boundInline(singleLine);
+        return boundStatusSummary(singleLine);
     }
 
     private static void appendField(StringBuilder sb, JsonNode obj, String key) {
@@ -301,6 +302,18 @@ public record ToolActivity(
             return single;
         }
         return single.substring(0, MAX_INLINE_CHARS - 1) + "…";
+    }
+
+    private static String boundStatusSummary(String value) {
+        String s = blankToNull(value);
+        if (s == null) {
+            return null;
+        }
+        String single = s.replace('\r', ' ').replace('\n', ' ').replaceAll("\\s+", " ").trim();
+        if (single.length() <= MAX_STATUS_SUMMARY_CHARS) {
+            return single;
+        }
+        return single.substring(0, MAX_STATUS_SUMMARY_CHARS - 1) + "…";
     }
 
     private static String boundDetail(String value) {

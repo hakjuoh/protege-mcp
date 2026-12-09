@@ -68,6 +68,9 @@ final class ChatTranscriptPane extends JTextPane {
         final Position headerNewline;
         boolean expanded;
         int detailLength;
+        boolean hasSavedFollowingMargins;
+        float savedFollowingSpaceAbove;
+        float savedFollowingSpaceBelow;
 
         ToolToggleEntry(ToolActivity activity, Position headerStart, Position headerNewline) {
             this.activity = activity;
@@ -247,15 +250,16 @@ final class ChatTranscriptPane extends JTextPane {
             int arrowOffset = entry.headerStart.getOffset() + 2;
             int detailInsertAt = entry.headerNewline.getOffset() + 1;
             if (entry.expanded) {
-                if (entry.detailLength > 0 && detailInsertAt + entry.detailLength <= doc.getLength()) {
-                    doc.remove(detailInsertAt, entry.detailLength);
-                    // Removing a range that ends with '\n' merges the removed block's tight
+                int removed = entry.detailLength;
+                if (removed > 0 && detailInsertAt + removed <= doc.getLength()) {
+                    doc.remove(detailInsertAt, removed);
+                    shiftActiveOffsets(detailInsertAt, -removed);
+                    // Removing a range ending with '\n' merges the removed block's tight
                     // paragraph attributes onto the surviving following paragraph; restore its
-                    // standard message margins so adjacent rows keep their vertical gap.
-                    if (detailInsertAt < doc.getLength()) {
-                        MessageMargins margins = plainMessageMargins();
+                    // exact pre-expansion margins so spacing never grows or collapses.
+                    if (detailInsertAt < doc.getLength() && entry.hasSavedFollowingMargins) {
                         TranscriptMessageSpacing.apply(doc, detailInsertAt, detailInsertAt + 1,
-                                margins.above(), margins.below());
+                                entry.savedFollowingSpaceAbove, entry.savedFollowingSpaceBelow);
                     }
                 }
                 replaceToggleArrow(doc, arrowOffset, "▸", entry, palette);
@@ -263,13 +267,36 @@ final class ChatTranscriptPane extends JTextPane {
                 entry.expanded = false;
                 return false;
             }
+            if (detailInsertAt < doc.getLength()) {
+                javax.swing.text.AttributeSet nextPara =
+                        doc.getParagraphElement(detailInsertAt).getAttributes();
+                entry.savedFollowingSpaceAbove = StyleConstants.getSpaceAbove(nextPara);
+                entry.savedFollowingSpaceBelow = StyleConstants.getSpaceBelow(nextPara);
+                entry.hasSavedFollowingMargins = true;
+            } else {
+                entry.hasSavedFollowingMargins = false;
+            }
             replaceToggleArrow(doc, arrowOffset, "▾", entry, palette);
             int inserted = insertExpandedToolDetails(doc, detailInsertAt, entry.activity, palette);
+            shiftActiveOffsets(detailInsertAt, inserted);
             entry.detailLength = inserted;
             entry.expanded = true;
             return true;
         } catch (BadLocationException ignored) {
             return entry.expanded;
+        }
+    }
+
+    private void shiftActiveOffsets(int editOffset, int delta) {
+        if (delta == 0) {
+            return;
+        }
+        if (assistantSegment.isOpen() && editOffset <= assistantSegment.startOffset()) {
+            assistantSegment.shiftOffset(delta);
+        }
+        if (thinkingBlockStart >= 0 && editOffset <= thinkingBlockStart) {
+            thinkingBlockStart = Math.max(0, thinkingBlockStart + delta);
+            thinkingBlockEnd = Math.max(thinkingBlockStart, thinkingBlockEnd + delta);
         }
     }
 
@@ -304,31 +331,32 @@ final class ChatTranscriptPane extends JTextPane {
         StyleConstants.setForeground(barStyle,
                 activity.status() == ToolActivity.Status.FAILED ? palette.error : palette.muted);
 
+        int statusStart = pos;
+        String statusLine = "    • " + activity.statusBarSummary() + "\n";
+        doc.insertString(pos, statusLine, barStyle);
+        pos += statusLine.length();
+
         int bodyStart = pos;
         if (!body.isEmpty()) {
             String indentedBody = indentBlock(body, "    ") + "\n";
             doc.insertString(pos, indentedBody, bodyStyle);
             pos += indentedBody.length();
         }
-        int barStart = pos;
-        String bottomBar = "    ── " + activity.statusBarSummary() + " ──\n";
-        doc.insertString(pos, bottomBar, barStyle);
-        pos += bottomBar.length();
 
-        // Keep consecutive detail lines tight (0 spacing), and restore bottom margin on the
-        // footer status bar so there is a clean gap before the next transcript row.
+        // Keep consecutive detail lines tight (0 spacing), and restore bottom margin only on
+        // the very last line of the expanded block so there is a clean gap before the next row.
         int inserted = pos - offset;
         SimpleAttributeSet tightParagraph = new SimpleAttributeSet();
         StyleConstants.setSpaceAbove(tightParagraph, 0F);
         StyleConstants.setSpaceBelow(tightParagraph, 0F);
         StyleConstants.setLineSpacing(tightParagraph, 0F);
-        if (barStart > bodyStart) {
-            doc.setParagraphAttributes(bodyStart, barStart - bodyStart - 1, tightParagraph, false);
-        }
+        doc.setParagraphAttributes(statusStart, Math.max(1, inserted - 1), tightParagraph, false);
+
+        int lastLineStart = Math.max(statusStart, pos - 2);
         MessageMargins margins = plainMessageMargins();
-        SimpleAttributeSet footerParagraph = new SimpleAttributeSet(tightParagraph);
-        StyleConstants.setSpaceBelow(footerParagraph, margins.below());
-        doc.setParagraphAttributes(barStart, Math.max(1, pos - barStart - 1), footerParagraph, false);
+        SimpleAttributeSet lastLineParagraph = new SimpleAttributeSet(tightParagraph);
+        StyleConstants.setSpaceBelow(lastLineParagraph, margins.below());
+        doc.setParagraphAttributes(lastLineStart, 1, lastLineParagraph, false);
 
         return inserted;
     }
