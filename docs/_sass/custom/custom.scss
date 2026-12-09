@@ -365,8 +365,15 @@ table {
   border-spacing: 0;
 }
 
+.main-content .table-wrapper > table {
+  width: 100%;
+}
+
 th,
 td {
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  vertical-align: top;
   border-left: 0;
   border-bottom: 1px solid var(--sh-border);
 }
@@ -376,12 +383,31 @@ thead th {
   font-weight: 600;
   background-color: var(--sh-feedback);
   border-bottom: 1px solid var(--sh-border);
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
-// Allow long unbroken inline code (e.g. commit SHAs, URLs, IRIs) inside table
-// cells to wrap rather than stretching one column and starving sibling columns.
-// Exclude <pre><code> blocks (e.g. Rouge line-numbered code tables).
-.table-wrapper :not(pre) > code {
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+td {
+  overflow-wrap: break-word;
+}
+
+// Give the final description/status column in 4+ column tables a comfortable
+// readable floor so earlier columns never crush it into a narrow sliver.
+// (.highlight line-numbered code tables only have 2 columns, so this never matches them.)
+.table-wrapper th:nth-child(n+4):last-child,
+.table-wrapper td:nth-child(n+4):last-child {
+  min-width: 15rem;
+}
+
+// Allow long unbroken inline code and URLs inside table cells to wrap rather
+// than stretching one column and starving sibling columns. Exclude <pre><code>
+// blocks (e.g. Rouge line-numbered code tables).
+.table-wrapper :not(pre) > code,
+.table-wrapper td a {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
