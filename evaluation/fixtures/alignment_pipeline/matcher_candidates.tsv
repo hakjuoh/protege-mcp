@@ -1,0 +1,11 @@
+#curie_map:
+#  ex: https://example.org/eval/pipeline#
+#  ext: https://external.example.org/vocab/
+#  skos: http://www.w3.org/2004/02/skos/core#
+#  semapv: https://w3id.org/semapv/vocab/
+#mapping_set_id: https://example.org/eval/pipeline/candidates
+#license: https://creativecommons.org/licenses/by/4.0/
+mapping_id	subject_id	predicate_id	object_id	mapping_justification	confidence
+ex:cand-secondary	ex:SecondaryComponent	skos:exactMatch	ext:ComponentArtifact	semapv:LexicalMatching	0.95
+ex:cand-deprecated	ex:DeprecatedComponent	skos:closeMatch	ext:ComponentArtifact	semapv:LexicalMatching	0.80
+ex:cand-item	ex:CatalogItem	skos:exactMatch	ext:BaseItem	semapv:LexicalMatching	0.91

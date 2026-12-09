@@ -1,0 +1,39 @@
+{
+  "@context": "https://w3id.org/ro/crate/1.1/context",
+  "@graph": [
+    {
+      "@id": "ro-crate-metadata.json",
+      "@type": "CreativeWork",
+      "about": {"@id": "./"},
+      "conformsTo": {"@id": "https://w3id.org/ro/crate/1.1"}
+    },
+    {
+      "@id": "./",
+      "@type": "Dataset",
+      "name": "Alignment Pipeline Evaluation Fixture",
+      "description": "Offline representative TBox, ROBOT template, negative conflict fixtures, SHACL shapes, SSSOM candidates, and dual-mode CQs.",
+      "datePublished": "2026-12-09",
+      "license": "https://www.apache.org/licenses/LICENSE-2.0",
+      "identifier": "eval-alignment-pipeline",
+      "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"}],
+      "mainEntity": {"@id": "ontology.ttl"},
+      "hasPart": [{"@id": "ontology.ttl"}]
+    },
+    {
+      "@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+      "@type": "CreativeWork",
+      "name": "Protégé MCP project profile"
+    },
+    {
+      "@id": "ontology.ttl",
+      "@type": "File",
+      "encodingFormat": "text/turtle",
+      "about": {"@id": "https://example.org/eval/pipeline"}
+    },
+    {
+      "@id": "https://example.org/eval/pipeline",
+      "@type": "Dataset",
+      "conformsTo": {"@id": "https://www.w3.org/TR/owl2-overview/"}
+    }
+  ]
+}

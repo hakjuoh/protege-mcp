@@ -1,0 +1,4 @@
+ID	LABEL	TYPE	PARENT	DEFINITION
+ID	AL rdfs:label@en	TYPE	SC %	AL rdfs:comment@en
+ex:StandardComponent	Standard Component	owl:Class	ex:SecondaryComponent	Supporting component compiled from tabular entry.
+ex:CoreComponent	Core Component	owl:Class	ex:PrimaryComponent	Primary component compiled from tabular entry.

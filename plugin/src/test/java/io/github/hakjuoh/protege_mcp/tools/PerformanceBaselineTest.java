@@ -152,6 +152,58 @@ class PerformanceBaselineTest {
                 () -> "performance regressions: " + String.join("; ", regressions));
     }
 
+    @Test
+    void entityContextDepth2AndDualCqStayWithinBudgets() throws Exception {
+        JsonNode fixtures = JSON.readTree(Files.readAllBytes(FIXTURES));
+        Map<String, Object> results = new LinkedHashMap<>();
+        for (JsonNode node : fixtures.path("fixtures")) {
+            Fixture fixture = Fixture.parse(node);
+            OWLOntology ontology = ontology(fixture);
+            Set<OWLOntology> scope = ontology.getImportsClosure();
+            OWLClass target = ontology.getClassesInSignature().stream().findFirst().orElseThrow();
+            var options = new io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.Options(
+                    true, 2, 64, 128, false);
+            Measurement ctxM = measure(() -> {
+                Map<String, Object> card = new LinkedHashMap<>();
+                io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.enrichCard(
+                        card, target, scope, scope, 50, options, null, "not_requested");
+                return card;
+            }, 1, 3);
+
+            OWLReasoner reasoner = new org.semanticweb.HermiT.ReasonerFactory().createReasoner(ontology);
+            io.github.hakjuoh.protege_mcp.core.qc.QuerySnapshot qs;
+            try {
+                reasoner.precomputeInferences(InferenceType.CLASS_HIERARCHY, InferenceType.CLASS_ASSERTIONS);
+                qs = io.github.hakjuoh.protege_mcp.core.qc.QuerySnapshot
+                        .capture(ontology, scope, Map.of())
+                        .withInferences(reasoner);
+            } finally {
+                reasoner.dispose();
+            }
+            byte[] assertedTtl = qs.assertedTurtle();
+            byte[] entailedTtl = qs.inferredTurtle();
+            String sparql = "SELECT ?s WHERE { ?s a <http://www.w3.org/2002/07/owl#Class> }";
+            Measurement dualCqM = measure(() -> {
+                var a = io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.executeTurtle(
+                        assertedTtl, Map.of(), sparql, 100, 30_000L);
+                var e = io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.executeTurtle(
+                        entailedTtl, Map.of(), sparql, 100, 30_000L);
+                return a.size() + e.size();
+            }, 1, 3);
+
+            assertTrue(ctxM.medianMs() < 500.0,
+                    fixture.name() + " entity_context_depth2_siblings median=" + ctxM.medianMs());
+            assertTrue(dualCqM.medianMs() < 15_000.0,
+                    fixture.name() + " dual_cq_asserted_entailed median=" + dualCqM.medianMs());
+            results.put(fixture.name(), Map.of(
+                    "entity_context_depth2_siblings_ms", ctxM.medianMs(),
+                    "dual_cq_asserted_entailed_ms", dualCqM.medianMs()));
+        }
+        Path out = Path.of("plugin/target/performance-084-results.json");
+        if (out.getParent() != null) Files.createDirectories(out.getParent());
+        Files.write(out, JSON.writeValueAsBytes(results));
+    }
+
     private static Object classify(OWLOntology ontology) {
         OWLReasoner reasoner = new org.semanticweb.HermiT.ReasonerFactory()
                 .createReasoner(ontology);

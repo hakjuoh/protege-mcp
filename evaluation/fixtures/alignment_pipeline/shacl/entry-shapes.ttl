@@ -1,0 +1,17 @@
+@prefix : <https://example.org/eval/pipeline#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+:CatalogItemShape a sh:NodeShape ;
+    sh:targetClass :CatalogItem ;
+    sh:property [
+        sh:path :recordCode ;
+        sh:minCount 1 ;
+        sh:datatype xsd:string ;
+        sh:message "CatalogItem must have at least one recordCode."
+    ] ;
+    sh:property [
+        sh:path :scorePercent ;
+        sh:maxInclusive "100.0"^^xsd:decimal ;
+        sh:message "CatalogItem scorePercent must not exceed 100.0."
+    ] .

@@ -1,0 +1,4 @@
+@prefix : <https://example.org/eval/pipeline#> .
+
+:badDisjointEntry a :PrimaryComponent , :SecondaryComponent ;
+    :recordCode "CONFLICT-DISJOINT-01" .

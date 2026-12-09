@@ -1,0 +1,107 @@
+@prefix : <https://example.org/eval/pipeline#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/eval/pipeline> a owl:Ontology ;
+    owl:versionIRI <https://example.org/eval/pipeline/1.0.0> ;
+    rdfs:label "Alignment Pipeline Evaluation Ontology"@en .
+
+:CatalogItem a owl:Class ;
+    rdfs:label "Catalog Item"@en ;
+    rdfs:comment "A tracked entity covered by an inspection record and alignment pipeline."@en .
+
+:PrimaryComponent a owl:Class ;
+    rdfs:subClassOf :CatalogItem ;
+    rdfs:label "Primary Component"@en ;
+    rdfs:comment "Primary functional component in an item."@en .
+
+:SecondaryComponent a owl:Class ;
+    rdfs:subClassOf :CatalogItem ;
+    rdfs:label "Secondary Component"@en ;
+    rdfs:comment "Supporting component paired alongside a primary component."@en .
+
+:DeprecatedComponent a owl:Class ;
+    rdfs:subClassOf :CatalogItem ;
+    owl:deprecated true ;
+    rdfs:label "Deprecated Component"@en ;
+    rdfs:comment "Retired component term kept for deprecation guard evaluation."@en .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( :PrimaryComponent :SecondaryComponent ) .
+
+:ComplianceRule a owl:Class ;
+    rdfs:label "Compliance Rule"@en ;
+    rdfs:comment "A specification criterion required for release approval."@en .
+
+:ApprovedEntry a owl:Class ;
+    rdfs:subClassOf :CatalogItem ;
+    rdfs:label "Approved Entry"@en ;
+    rdfs:comment "Catalog item inferred to satisfy a compliance rule."@en ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:intersectionOf (
+            :CatalogItem
+            [ a owl:Restriction ;
+              owl:onProperty :satisfiesRule ;
+              owl:someValuesFrom :ComplianceRule ]
+        )
+    ] .
+
+:QuarantinedEntry a owl:Class ;
+    rdfs:subClassOf :CatalogItem ;
+    rdfs:label "Quarantined Entry"@en ;
+    rdfs:comment "Catalog item held from release."@en .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( :ApprovedEntry :QuarantinedEntry ) .
+
+:InspectionRecord a owl:Class ;
+    rdfs:label "Inspection Record"@en ;
+    rdfs:comment "Documented verification measurements for a catalog item."@en .
+
+:QualifiedEntry a owl:Class ;
+    rdfs:subClassOf :CatalogItem ,
+        [ a owl:Restriction ;
+          owl:onProperty :satisfiesRule ;
+          owl:someValuesFrom :ComplianceRule ] ;
+    rdfs:label "Qualified Entry"@en ;
+    rdfs:comment "A catalog item class whose instances satisfy a compliance rule."@en .
+
+:satisfiesRule a owl:ObjectProperty ;
+    rdfs:domain :CatalogItem ;
+    rdfs:range :ComplianceRule ;
+    rdfs:label "satisfies rule"@en ;
+    rdfs:comment "Relates a catalog item to a satisfied compliance rule."@en .
+
+:hasComponent a owl:ObjectProperty ;
+    rdfs:label "has component"@en ;
+    rdfs:comment "Relates an assembly to a component item."@en .
+
+:recordCode a owl:DatatypeProperty ;
+    rdfs:domain :CatalogItem ;
+    rdfs:range xsd:string ;
+    rdfs:label "record code"@en ;
+    rdfs:comment "Identifier string for a catalog item."@en .
+
+:scorePercent a owl:DatatypeProperty ;
+    rdfs:domain :CatalogItem ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "score percent"@en ;
+    rdfs:comment "Measured score percentage in [0, 100]."@en .
+
+:siteName a owl:DatatypeProperty ;
+    rdfs:domain :CatalogItem ;
+    rdfs:range xsd:string ;
+    rdfs:label "site name"@en ;
+    rdfs:comment "Origin or testing site name."@en .
+
+:measuredResidual a owl:DatatypeProperty ;
+    rdfs:domain :CatalogItem ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "measured residual"@en ;
+    rdfs:comment "Residual measurement value."@en .
+
+:baselineRule a :ComplianceRule ;
+    rdfs:label "Baseline Compliance Rule"@en .

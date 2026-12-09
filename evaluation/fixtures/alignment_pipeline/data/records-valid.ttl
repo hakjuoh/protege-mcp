@@ -1,0 +1,12 @@
+@prefix : <https://example.org/eval/pipeline#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+:privateItem01 a :CatalogItem ;
+    rdfs:label "Private Entry 01"@en ;
+    :recordCode "LOT-SECRET-9991" ;
+    :siteName "PrivateSiteX" ;
+    :scorePercent "99.4"^^xsd:decimal ;
+    :measuredResidual "0.04219"^^xsd:decimal ;
+    :satisfiesRule :baselineRule .

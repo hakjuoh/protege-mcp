@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "id": "CQ-PIPE-01",
+      "text": "Are there catalog items inferred as ApprovedEntry only after OWL reasoning?",
+      "query_lang": "sparql",
+      "query": "PREFIX ex: <https://example.org/eval/pipeline#>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nSELECT ?item WHERE { ?item rdf:type ex:ApprovedEntry }",
+      "graph_mode": "both",
+      "tier": "release",
+      "expected": {
+        "kind": "count",
+        "op": ">=",
+        "value": 0
+      }
+    },
+    {
+      "id": "CQ-PIPE-02",
+      "text": "Is QualifiedEntry inferred to be a subclass of ApprovedEntry?",
+      "query_lang": "sparql",
+      "query": "PREFIX ex: <https://example.org/eval/pipeline#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nASK { ex:QualifiedEntry rdfs:subClassOf ex:ApprovedEntry }",
+      "graph_mode": "entailed",
+      "tier": "release",
+      "expected": {
+        "kind": "nonEmpty"
+      }
+    },
+    {
+      "id": "CQ-PIPE-03",
+      "text": "Does CatalogItem have both PrimaryComponent and SecondaryComponent subclasses?",
+      "query_lang": "sparql",
+      "query": "PREFIX ex: <https://example.org/eval/pipeline#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?sub WHERE { ?sub rdfs:subClassOf ex:CatalogItem . FILTER(?sub IN (ex:PrimaryComponent, ex:SecondaryComponent)) }",
+      "graph_mode": "asserted",
+      "tier": "release",
+      "expected": {
+        "kind": "count",
+        "op": ">=",
+        "value": 2
+      }
+    },
+    {
+      "id": "CQ-PIPE-04",
+      "text": "Is InspectionRecord declared in the pipeline TBox?",
+      "query_lang": "sparql",
+      "query": "PREFIX ex: <https://example.org/eval/pipeline#>\nPREFIX owl: <http://www.w3.org/2002/07/owl#>\nASK { ex:InspectionRecord a owl:Class }",
+      "graph_mode": "asserted",
+      "tier": "provisional",
+      "expected": {
+        "kind": "nonEmpty"
+      }
+    }
+  ]
+}

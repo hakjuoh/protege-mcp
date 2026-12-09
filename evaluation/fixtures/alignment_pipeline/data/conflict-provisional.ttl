@@ -1,0 +1,4 @@
+@prefix : <https://example.org/eval/pipeline#> .
+
+:provisionalConflictEntry a :ApprovedEntry , :QuarantinedEntry ;
+    :recordCode "CONFLICT-PROVISIONAL-01" .

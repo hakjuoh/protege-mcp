@@ -1,0 +1,6 @@
+@prefix : <https://example.org/eval/pipeline#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+:badShaclEntry a :CatalogItem ;
+    :recordCode "CONFLICT-SHACL-01" ;
+    :scorePercent "104.5"^^xsd:decimal .

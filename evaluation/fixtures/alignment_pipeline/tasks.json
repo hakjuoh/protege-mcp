@@ -1,0 +1,56 @@
+{
+  "track": "alignment_pipeline",
+  "tasks": [
+    {
+      "id": "PIPE-01",
+      "kind": "entity_grounding",
+      "label": "Existing non-deprecated term ex:SecondaryComponent",
+      "entity": "https://example.org/eval/pipeline#SecondaryComponent",
+      "gold_exists": true
+    },
+    {
+      "id": "PIPE-02",
+      "kind": "deprecation_guard",
+      "label": "Detect deprecated ex:DeprecatedComponent",
+      "entity": "https://example.org/eval/pipeline#DeprecatedComponent",
+      "gold_deprecated": true
+    },
+    {
+      "id": "PIPE-03",
+      "kind": "sparql_entailment",
+      "label": "QualifiedEntry inferred subclass of ApprovedEntry",
+      "subject": "https://example.org/eval/pipeline#QualifiedEntry",
+      "object": "https://example.org/eval/pipeline#ApprovedEntry",
+      "sparql": "PREFIX ex: <https://example.org/eval/pipeline#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ASK { ex:QualifiedEntry rdfs:subClassOf ex:ApprovedEntry }",
+      "include_inferred": true,
+      "gold_entailed": true
+    },
+    {
+      "id": "PIPE-04",
+      "kind": "consistency_guard",
+      "label": "Reject individual asserted as both PrimaryComponent and SecondaryComponent",
+      "changes": [
+        {
+          "op": "add",
+          "axiom_type": "class_assertion",
+          "class_iri": "https://example.org/eval/pipeline#PrimaryComponent",
+          "individual": "https://example.org/eval/pipeline#badDisjointCheck"
+        },
+        {
+          "op": "add",
+          "axiom_type": "class_assertion",
+          "class_iri": "https://example.org/eval/pipeline#SecondaryComponent",
+          "individual": "https://example.org/eval/pipeline#badDisjointCheck"
+        }
+      ],
+      "gold_consistent": false
+    },
+    {
+      "id": "PIPE-05",
+      "kind": "sssom_triage",
+      "label": "Triage prioritizes non-deprecated ex:cand-secondary over deprecated ex:cand-deprecated",
+      "source": "matcher_candidates.tsv",
+      "expected_winner": "ex:cand-secondary"
+    }
+  ]
+}
