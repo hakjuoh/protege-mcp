@@ -354,7 +354,9 @@ figure.highlight :not(pre) > code {
   border: 1px solid var(--sh-border);
   border-radius: var(--sh-radius);
   box-shadow: none;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
 }
 
 // The theme uses border-collapse: separate; its default border-spacing left a
@@ -374,6 +376,14 @@ thead th {
   font-weight: 600;
   background-color: var(--sh-feedback);
   border-bottom: 1px solid var(--sh-border);
+}
+
+// Allow long unbroken inline code (e.g. commit SHAs, URLs, IRIs) inside table
+// cells to wrap rather than stretching one column and starving sibling columns.
+// Exclude <pre><code> blocks (e.g. Rouge line-numbered code tables).
+.table-wrapper :not(pre) > code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 // =============================================================================
