@@ -34,6 +34,7 @@ import javax.swing.Timer;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultCaret;
 import javax.swing.text.Element;
+import javax.swing.text.Position;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
@@ -55,10 +56,25 @@ final class ChatTranscriptPane extends JTextPane {
     private static final long serialVersionUID = 1L;
     private static final boolean IS_MAC =
             System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
+    private static final String TOOL_TOGGLE = "io.github.hakjuoh.protege_mcp.chat.tool-toggle";
 
     enum Kind { USER, ASSISTANT_START, ASSISTANT, TOOL, THINKING, ERROR, SYSTEM }
 
     private record MessageMargins(float above, float below) { }
+
+    static final class ToolToggleEntry {
+        final ToolActivity activity;
+        final Position headerStart;
+        final Position headerNewline;
+        boolean expanded;
+        int detailLength;
+
+        ToolToggleEntry(ToolActivity activity, Position headerStart, Position headerNewline) {
+            this.activity = activity;
+            this.headerStart = headerStart;
+            this.headerNewline = headerNewline;
+        }
+    }
 
     private final BooleanSupplier turnActive;
     private final AssistantSegment assistantSegment = new AssistantSegment();
@@ -168,28 +184,48 @@ final class ChatTranscriptPane extends JTextPane {
         }
     }
 
-    /** Appends a structured tool-activity row, with an inline collapsible detail panel when present. */
+    /**
+     * Appends a structured tool-activity row as native styled text (2-space indent, concise header
+     * with status badge only, drag-selectable and copyable). Clicking the row expands or collapses
+     * its redacted Input/Result and bottom status bar inline as plain document text so parent
+     * scrolling is never interrupted.
+     */
     void appendToolActivity(ToolActivity activity) {
         if (activity == null) {
             return;
         }
         if (!activity.hasDetails()) {
             append(activity.status() == ToolActivity.Status.FAILED ? Kind.ERROR : Kind.TOOL,
-                    "  ⚙ " + activity.compactSummary() + "\n");
+                    "  ⚙ " + activity.headerSummary() + "\n");
             return;
         }
         resetThinkingBlock();
         closeAssistantSegment(false);
         boolean followBottom = isNearBottom();
         StyledDocument doc = getStyledDocument();
-        SimpleAttributeSet attrs = new SimpleAttributeSet();
-        StyleConstants.setComponent(attrs, toolActivityComponent(activity));
+        ChatPalette palette = ChatPalette.forComponent(this);
+        SimpleAttributeSet attrs = styleFor(
+                activity.status() == ToolActivity.Status.FAILED ? Kind.ERROR : Kind.TOOL,
+                palette);
         try {
             if (!atLineStart) {
                 doc.insertString(doc.getLength(), "\n", null);
             }
-            doc.insertString(doc.getLength(), " ", attrs);
-            doc.insertString(doc.getLength(), "\n", null);
+            int headerStartOffset = doc.getLength();
+            String headerText = "  ▸ ⚙ " + activity.headerSummary() + "\n";
+            doc.insertString(headerStartOffset, headerText, attrs);
+            int newlineOffset = headerStartOffset + headerText.length() - 1;
+            ToolToggleEntry entry = new ToolToggleEntry(
+                    activity,
+                    doc.createPosition(headerStartOffset),
+                    doc.createPosition(newlineOffset));
+            SimpleAttributeSet toggleAttr = new SimpleAttributeSet(attrs);
+            toggleAttr.addAttribute(TOOL_TOGGLE, entry);
+            // Tag the visible header text (excluding leading 2 spaces and trailing newline).
+            doc.setCharacterAttributes(headerStartOffset + 2, headerText.length() - 3, toggleAttr, false);
+            MessageMargins margins = plainMessageMargins();
+            TranscriptMessageSpacing.apply(doc, headerStartOffset + 2, newlineOffset,
+                    margins.above(), margins.below());
         } catch (BadLocationException ignored) {
             return;
         }
@@ -200,65 +236,82 @@ final class ChatTranscriptPane extends JTextPane {
         }
     }
 
-    private javax.swing.JPanel toolActivityComponent(ToolActivity activity) {
+    boolean toggleToolDetails(ToolToggleEntry entry) {
+        if (entry == null) {
+            return false;
+        }
+        StyledDocument doc = getStyledDocument();
         ChatPalette palette = ChatPalette.forComponent(this);
-        javax.swing.JPanel wrapper = new javax.swing.JPanel(new java.awt.BorderLayout(0, 4));
-        wrapper.setOpaque(false);
-        wrapper.setAlignmentX(0.0f);
-        wrapper.setAlignmentY(0.85f);
-        wrapper.setBorder(javax.swing.BorderFactory.createEmptyBorder(1, 8, 2, 4));
-
-        String summary = activity.compactSummary();
-        JButton toggle = new JButton("▸ ⚙ " + summary);
-        toggle.setBorderPainted(false);
-        toggle.setContentAreaFilled(false);
-        toggle.setFocusPainted(false);
-        toggle.setFocusable(false);
-        toggle.setOpaque(false);
-        toggle.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
-        toggle.setMargin(new java.awt.Insets(0, 0, 0, 0));
-        toggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        toggle.setFont(getFont().deriveFont(Font.ITALIC, Math.max(11f, transcriptFontSize() - 0.5f)));
-        toggle.setForeground(activity.status() == ToolActivity.Status.FAILED
-                ? palette.error : palette.toolLabel);
-        toggle.setToolTipText("Click to show/hide tool input and result details");
-
-        javax.swing.JTextArea detailArea = new javax.swing.JTextArea(activity.formattedDetails());
-        detailArea.setEditable(false);
-        detailArea.setLineWrap(true);
-        detailArea.setWrapStyleWord(true);
-        detailArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN,
-                Math.max(11, transcriptFontSize() - 1)));
-        detailArea.setForeground(palette.text);
-        detailArea.setBackground(palette.surface);
-        detailArea.setBorder(javax.swing.BorderFactory.createCompoundBorder(
-                javax.swing.BorderFactory.createLineBorder(palette.border, 1),
-                javax.swing.BorderFactory.createEmptyBorder(6, 8, 6, 8)));
-
-        javax.swing.JScrollPane detailScroll = new javax.swing.JScrollPane(detailArea);
-        detailScroll.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 14, 2, 0));
-        detailScroll.setOpaque(false);
-        detailScroll.getViewport().setOpaque(false);
-        detailScroll.setVisible(false);
-
-        toggle.addActionListener(e -> {
-            boolean expanding = !detailScroll.isVisible();
-            detailScroll.setVisible(expanding);
-            toggle.setText((expanding ? "▾ ⚙ " : "▸ ⚙ ") + summary);
-            int maxWidth = Math.max(260, getWidth() - 48);
-            if (expanding) {
-                detailArea.setSize(maxWidth - 24, Short.MAX_VALUE);
-                int prefH = Math.min(240, Math.max(48, detailArea.getPreferredSize().height + 8));
-                detailScroll.setPreferredSize(new java.awt.Dimension(maxWidth, prefH));
+        try {
+            int arrowOffset = entry.headerStart.getOffset() + 2;
+            int detailInsertAt = entry.headerNewline.getOffset() + 1;
+            if (entry.expanded) {
+                if (entry.detailLength > 0 && detailInsertAt + entry.detailLength <= doc.getLength()) {
+                    doc.remove(detailInsertAt, entry.detailLength);
+                }
+                replaceToggleArrow(doc, arrowOffset, "▸", entry, palette);
+                entry.detailLength = 0;
+                entry.expanded = false;
+                return false;
             }
-            wrapper.revalidate();
-            revalidate();
-            repaint();
-        });
+            replaceToggleArrow(doc, arrowOffset, "▾", entry, palette);
+            int inserted = insertExpandedToolDetails(doc, detailInsertAt, entry.activity, palette);
+            entry.detailLength = inserted;
+            entry.expanded = true;
+            return true;
+        } catch (BadLocationException ignored) {
+            return entry.expanded;
+        }
+    }
 
-        wrapper.add(toggle, java.awt.BorderLayout.NORTH);
-        wrapper.add(detailScroll, java.awt.BorderLayout.CENTER);
-        return wrapper;
+    private void replaceToggleArrow(StyledDocument doc, int offset, String arrow,
+            ToolToggleEntry entry, ChatPalette palette) throws BadLocationException {
+        if (offset < 0 || offset >= doc.getLength()) {
+            return;
+        }
+        SimpleAttributeSet attrs = styleFor(
+                entry.activity.status() == ToolActivity.Status.FAILED ? Kind.ERROR : Kind.TOOL,
+                palette);
+        attrs.addAttribute(TOOL_TOGGLE, entry);
+        doc.remove(offset, 1);
+        doc.insertString(offset, arrow, attrs);
+    }
+
+    private int insertExpandedToolDetails(StyledDocument doc, int offset, ToolActivity activity,
+            ChatPalette palette) throws BadLocationException {
+        int pos = offset;
+        String body = activity.formattedDetails();
+        int monoSize = Math.max(11, transcriptFontSize() - 1);
+
+        SimpleAttributeSet bodyStyle = new SimpleAttributeSet();
+        StyleConstants.setFontFamily(bodyStyle, Font.MONOSPACED);
+        StyleConstants.setFontSize(bodyStyle, monoSize);
+        StyleConstants.setForeground(bodyStyle, palette.text);
+        StyleConstants.setBackground(bodyStyle, palette.markdown.codeBackground());
+
+        SimpleAttributeSet barStyle = new SimpleAttributeSet();
+        StyleConstants.setFontFamily(barStyle, Font.MONOSPACED);
+        StyleConstants.setFontSize(barStyle, Math.max(10, monoSize - 1));
+        StyleConstants.setItalic(barStyle, true);
+        StyleConstants.setForeground(barStyle,
+                activity.status() == ToolActivity.Status.FAILED ? palette.error : palette.muted);
+        StyleConstants.setBackground(barStyle, palette.markdown.codeBackground());
+
+        if (!body.isEmpty()) {
+            String indentedBody = indentBlock(body, "    ") + "\n";
+            doc.insertString(pos, indentedBody, bodyStyle);
+            pos += indentedBody.length();
+        }
+        String bottomBar = "    ── " + activity.statusBarSummary() + " ──\n";
+        doc.insertString(pos, bottomBar, barStyle);
+        pos += bottomBar.length();
+
+        return pos - offset;
+    }
+
+    private static String indentBlock(String text, String indent) {
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        return indent + normalized.replace("\n", "\n" + indent);
     }
 
     /** Ends the current assistant segment and optionally adds its copy-as-Markdown button. */
@@ -489,10 +542,15 @@ final class ChatTranscriptPane extends JTextPane {
             public void mouseClicked(MouseEvent event) {
                 boolean macPopupGesture = event.isControlDown() && IS_MAC;
                 if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 1
-                        && !macPopupGesture) {
+                        && !macPopupGesture && getSelectionStart() == getSelectionEnd()) {
                     String url = linkAt(event.getPoint());
                     if (url != null) {
                         openLink(url);
+                        return;
+                    }
+                    ToolToggleEntry toggle = toolToggleAt(event.getPoint());
+                    if (toggle != null) {
+                        toggleToolDetails(toggle);
                     }
                 }
             }
@@ -501,11 +559,55 @@ final class ChatTranscriptPane extends JTextPane {
             @Override
             public void mouseMoved(MouseEvent event) {
                 String url = linkAt(event.getPoint());
-                setToolTipText(url);
-                setCursor(Cursor.getPredefinedCursor(
-                        url != null ? Cursor.HAND_CURSOR : Cursor.TEXT_CURSOR));
+                if (url != null) {
+                    setToolTipText(url);
+                    setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                    return;
+                }
+                ToolToggleEntry toggle = toolToggleAt(event.getPoint());
+                if (toggle != null) {
+                    setToolTipText("Click to show/hide tool details (drag to select and copy)");
+                    setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                    return;
+                }
+                setToolTipText(null);
+                setCursor(Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR));
             }
         });
+    }
+
+    ToolToggleEntry toolToggleAt(Point point) {
+        int position = viewToModel2D(point);
+        StyledDocument doc = getStyledDocument();
+        if (position < 0 || position >= doc.getLength()) {
+            return null;
+        }
+        Element element = doc.getCharacterElement(position);
+        Object raw = element.getAttributes().getAttribute(TOOL_TOGGLE);
+        if (!(raw instanceof ToolToggleEntry entry)) {
+            return null;
+        }
+        try {
+            Rectangle2D bounds = modelToView2D(position);
+            if (bounds == null) {
+                return null;
+            }
+            if (point.getY() < bounds.getY() || point.getY() > bounds.getY() + bounds.getHeight()) {
+                return null;
+            }
+        } catch (BadLocationException ignored) {
+            return null;
+        }
+        return entry;
+    }
+
+    ToolToggleEntry toolToggleAtOffset(int offset) {
+        StyledDocument doc = getStyledDocument();
+        if (offset < 0 || offset >= doc.getLength()) {
+            return null;
+        }
+        Object raw = doc.getCharacterElement(offset).getAttributes().getAttribute(TOOL_TOGGLE);
+        return raw instanceof ToolToggleEntry entry ? entry : null;
     }
 
     String linkAt(Point point) {

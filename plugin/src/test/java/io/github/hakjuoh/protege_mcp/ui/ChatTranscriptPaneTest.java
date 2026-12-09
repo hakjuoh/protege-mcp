@@ -352,6 +352,54 @@ class ChatTranscriptPaneTest {
         assertEquals(md, AssistantSegment.sourceAt(doc, 0));
     }
 
+    @Test
+    void toolActivityRendersSelectableTextAndTogglesInlineDetailsWithBottomBar() {
+        ChatTranscriptPane pane = transcript();
+        var first = new io.github.hakjuoh.protege_mcp.chat.ToolActivity(
+                "protege / validate_project_policy", null,
+                io.github.hakjuoh.protege_mcp.chat.ToolActivity.Status.SUCCEEDED,
+                0.699, "{\"policy_path\":null}", "valid=true, schema_version=3",
+                "{\"valid\":true,\"schema_version\":3}");
+        var second = new io.github.hakjuoh.protege_mcp.chat.ToolActivity(
+                "protege / get_entity_context", "CultureMedium",
+                io.github.hakjuoh.protege_mcp.chat.ToolActivity.Status.FAILED,
+                0.469, "{\"entity\":\"CultureMedium\"}", "No entity found",
+                "{\"error\":\"No entity found\"}");
+
+        pane.appendToolActivity(first);
+        pane.appendToolActivity(second);
+
+        String collapsed = pane.getText();
+        assertEquals(
+                "  ▸ ⚙ protege / validate_project_policy ✓\n"
+                        + "  ▸ ⚙ protege / get_entity_context(CultureMedium) ✗\n",
+                collapsed);
+
+        // Zero embedded Swing components so parent scrolling and drag-copy work natively.
+        StyledDocument doc = pane.getStyledDocument();
+        for (int i = 0; i < doc.getLength(); i++) {
+            assertNull(StyleConstants.getComponent(doc.getCharacterElement(i).getAttributes()));
+        }
+
+        // Expand first row and verify Input, Result, and bottom bar appear inline as plain text.
+        ChatTranscriptPane.ToolToggleEntry entry1 = pane.toolToggleAtOffset(4);
+        assertNotNull(entry1);
+        assertTrue(pane.toggleToolDetails(entry1));
+
+        String expanded = pane.getText();
+        assertTrue(expanded.startsWith("  ▾ ⚙ protege / validate_project_policy ✓\n"));
+        assertTrue(expanded.contains("    Input:\n"));
+        assertTrue(expanded.contains("    Result:\n"));
+        assertTrue(expanded.contains("Status: Succeeded"));
+        assertTrue(expanded.contains("Duration: 699ms"));
+        assertTrue(expanded.contains("Summary: valid=true, schema_version=3"));
+        assertTrue(expanded.endsWith("  ▸ ⚙ protege / get_entity_context(CultureMedium) ✗\n"));
+
+        // Collapse first row and verify exact original text is restored.
+        assertFalse(pane.toggleToolDetails(entry1));
+        assertEquals(collapsed, pane.getText());
+    }
+
     private static void assertParagraphSpacing(StyledDocument doc, int offset,
             float expectedAbove, float expectedBelow) {
         assertEquals(expectedAbove, StyleConstants.getSpaceAbove(

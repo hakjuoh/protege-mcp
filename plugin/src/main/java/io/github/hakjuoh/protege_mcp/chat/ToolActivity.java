@@ -51,8 +51,11 @@ public record ToolActivity(
         return new ToolActivity(summary, null, Status.UNKNOWN, null, null, null, null);
     }
 
-    /** Single-line summary shown in the transcript (and passed to legacy {@link ChatListener}s). */
-    public String compactSummary() {
+    /**
+     * Concise header line shown in the transcript: tool name, optional target, and status badge
+     * ({@code ✓}/{@code ✗}) only. Duration and result summary live in the expandable bottom bar.
+     */
+    public String headerSummary() {
         StringBuilder sb = new StringBuilder();
         sb.append(toolName);
         if (target != null) {
@@ -62,6 +65,12 @@ public record ToolActivity(
         if (!badge.isEmpty()) {
             sb.append(' ').append(badge);
         }
+        return sb.toString();
+    }
+
+    /** Single-line summary passed to legacy {@link ChatListener}s and plain-text sinks. */
+    public String compactSummary() {
+        StringBuilder sb = new StringBuilder(headerSummary());
         if (durationSeconds != null && durationSeconds >= 0.0 && Double.isFinite(durationSeconds)) {
             sb.append(' ').append(formatDuration(durationSeconds));
         }
@@ -72,7 +81,23 @@ public record ToolActivity(
     }
 
     public boolean hasDetails() {
-        return inputDetail != null || outputDetail != null;
+        return inputDetail != null
+                || outputDetail != null
+                || outputSummary != null
+                || (durationSeconds != null && durationSeconds >= 0.0 && Double.isFinite(durationSeconds));
+    }
+
+    /** Bottom status bar line shown at the footer of an expanded tool-detail block. */
+    public String statusBarSummary() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Status: ").append(statusLabel());
+        if (durationSeconds != null && durationSeconds >= 0.0 && Double.isFinite(durationSeconds)) {
+            sb.append("  ·  Duration: ").append(formatDuration(durationSeconds));
+        }
+        if (outputSummary != null) {
+            sb.append("  ·  Summary: ").append(outputSummary);
+        }
+        return sb.toString();
     }
 
     /** Multi-line bounded detail shown when the user expands a tool row in the transcript. */
@@ -89,6 +114,15 @@ public record ToolActivity(
                     .append(outputDetail);
         }
         return sb.toString();
+    }
+
+    private String statusLabel() {
+        return switch (status) {
+            case RUNNING -> "Running";
+            case SUCCEEDED -> "Succeeded";
+            case FAILED -> "Failed";
+            case UNKNOWN -> "Completed";
+        };
     }
 
     private String statusBadge() {
