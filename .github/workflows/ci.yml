@@ -70,4 +70,4 @@ jobs:
           mvn -B -pl cli -am package -DskipTests
 
       - name: Run out-of-process SSSOM 1.0 conformance and round-trip verification
-        run: .venv-sssom/bin/python scripts/ci/verify-sssom-oracle.py
+        run: PATH="$PWD/.venv-sssom/bin:$PATH" .venv-sssom/bin/python scripts/ci/verify-sssom-oracle.py

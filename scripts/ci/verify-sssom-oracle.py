@@ -157,11 +157,21 @@ def run_oracle_check(cli_jar: Path, sssom_bin: str, sssom_java_bin: str | None) 
             subprocess.run([sssom_java_bin, str(exported_path), "--validate"], check=True)
 
 
+def find_sssom_bin() -> str | None:
+    found = shutil.which("sssom")
+    if found:
+        return found
+    sibling = Path(sys.executable).parent / "sssom"
+    if sibling.is_file() and os.access(sibling, os.X_OK):
+        return str(sibling)
+    return None
+
+
 def main() -> int:
     repo_root = Path(__file__).resolve().parents[2]
-    sssom_bin = shutil.which("sssom")
+    sssom_bin = find_sssom_bin()
     if not sssom_bin:
-        print("ERROR: sssom-py CLI ('sssom') not found on PATH.", file=sys.stderr)
+        print("ERROR: sssom-py CLI ('sssom') not found on PATH or beside Python executable.", file=sys.stderr)
         return 2
     cli_jar = find_cli_jar(repo_root)
     sssom_java_bin = os.environ.get("SSSOM_JAVA_CLI") or shutil.which("sssom-java")
