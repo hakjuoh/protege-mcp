@@ -60,7 +60,7 @@ class OpenCodeEventParserTest {
                 + "\"tool\":\"protege_write\",\"state\":{\"status\":\"error\","
                 + "\"error\":\"write rejected\"}}}");
 
-        assertEquals(List.of("protege_search", "protege_write"), listener.tools);
+        assertEquals(List.of("protege_search ✓", "protege_write ✗ — write rejected"), listener.tools);
         assertEquals(List.of("write rejected"), listener.errors);
         assertTrue(parser.errorReported());
     }

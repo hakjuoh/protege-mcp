@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.chat.codex;
 
 import io.github.hakjuoh.protege_mcp.chat.ChatListener;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
+import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -163,15 +164,53 @@ final class CodexEventParser implements Consumer<String> {
             }
             case "mcp_tool_call" -> {
                 if (completed) {
+                    String server = item.path("server").asText("");
                     String tool = firstNonEmpty(item.path("tool").asText(""),
                             item.path("tool_name").asText(""), item.path("name").asText(""));
-                    listener.onToolActivity(tool.isEmpty() ? "tool call" : tool);
+                    String display = tool.isEmpty() ? "tool call"
+                            : (server.isEmpty() ? tool : server + " / " + tool);
+                    JsonNode args = item.path("arguments");
+                    String rawErr = item.path("error").isObject()
+                            ? item.path("error").path("message").asText(item.path("error").toString())
+                            : item.path("error").asText("");
+                    String rawRes = item.path("result").isMissingNode() || item.path("result").isNull()
+                            ? ""
+                            : (item.path("result").isTextual()
+                                    ? item.path("result").asText("")
+                                    : item.path("result").toString());
+                    String statusStr = item.path("status").asText("");
+                    boolean failed = "failed".equalsIgnoreCase(statusStr) || !rawErr.isEmpty();
+                    String inputDetail = ToolActivity.prettyRedactedJson(args);
+                    String effectiveOutput = !rawErr.isEmpty() ? rawErr : rawRes;
+                    if (inputDetail == null && effectiveOutput.isEmpty() && statusStr.isEmpty()) {
+                        listener.onToolActivity(ToolActivity.simple(display));
+                    } else {
+                        listener.onToolActivity(new ToolActivity(
+                                display, null,
+                                failed ? ToolActivity.Status.FAILED : ToolActivity.Status.SUCCEEDED,
+                                null, inputDetail,
+                                ToolActivity.summarizeOutput(effectiveOutput, failed),
+                                effectiveOutput.isEmpty() ? null : ToolActivity.redactPlainText(effectiveOutput)));
+                    }
                 }
             }
             case "command_execution" -> {
                 if (completed) {
                     String cmd = item.path("command").asText("");
-                    listener.onToolActivity(cmd.isEmpty() ? "command" : "$ " + cmd);
+                    String output = item.path("aggregated_output").asText("");
+                    boolean hasExit = item.hasNonNull("exit_code");
+                    int exitCode = item.path("exit_code").asInt(0);
+                    if (!hasExit && output.isEmpty()) {
+                        listener.onToolActivity(cmd.isEmpty() ? "command" : "$ " + cmd);
+                    } else {
+                        boolean failed = hasExit && exitCode != 0;
+                        String summary = failed ? ("exit " + exitCode) : ToolActivity.summarizeOutput(output, false);
+                        listener.onToolActivity(new ToolActivity(
+                                cmd.isEmpty() ? "command" : "$ " + cmd, null,
+                                failed ? ToolActivity.Status.FAILED : ToolActivity.Status.SUCCEEDED,
+                                null, null, summary,
+                                output.isEmpty() ? null : ToolActivity.redactPlainText(output)));
+                    }
                 }
             }
             case "file_change" -> {

@@ -5,6 +5,7 @@ import static io.github.hakjuoh.protege_mcp.ui.ChatIcons.iconButton;
 
 import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
+import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 import io.github.hakjuoh.protege_mcp.chat.Providers;
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.external.ProviderConfigurationEvents;
@@ -598,6 +599,11 @@ public class ChatView extends AbstractOWLViewComponent {
                     @Override
                     public void append(Kind kind, String text) {
                         ChatView.this.append(kind, text);
+                    }
+
+                    @Override
+                    public void appendToolActivity(ToolActivity activity) {
+                        transcript.appendToolActivity(activity);
                     }
 
                     @Override

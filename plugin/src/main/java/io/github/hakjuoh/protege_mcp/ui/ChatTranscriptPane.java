@@ -40,6 +40,7 @@ import javax.swing.text.StyledDocument;
 
 import io.github.hakjuoh.protege_mcp.chat.AssistantSegment;
 import io.github.hakjuoh.protege_mcp.chat.ChatMarkdown;
+import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 import io.github.hakjuoh.protege_mcp.chat.TranscriptMessageSpacing;
 
 /**
@@ -165,6 +166,99 @@ final class ChatTranscriptPane extends JTextPane {
         if (followBottom) {
             scrollToBottom();
         }
+    }
+
+    /** Appends a structured tool-activity row, with an inline collapsible detail panel when present. */
+    void appendToolActivity(ToolActivity activity) {
+        if (activity == null) {
+            return;
+        }
+        if (!activity.hasDetails()) {
+            append(activity.status() == ToolActivity.Status.FAILED ? Kind.ERROR : Kind.TOOL,
+                    "  ⚙ " + activity.compactSummary() + "\n");
+            return;
+        }
+        resetThinkingBlock();
+        closeAssistantSegment(false);
+        boolean followBottom = isNearBottom();
+        StyledDocument doc = getStyledDocument();
+        SimpleAttributeSet attrs = new SimpleAttributeSet();
+        StyleConstants.setComponent(attrs, toolActivityComponent(activity));
+        try {
+            if (!atLineStart) {
+                doc.insertString(doc.getLength(), "\n", null);
+            }
+            doc.insertString(doc.getLength(), " ", attrs);
+            doc.insertString(doc.getLength(), "\n", null);
+        } catch (BadLocationException ignored) {
+            return;
+        }
+        atLineStart = true;
+        lastRenderedKind = Kind.TOOL;
+        if (followBottom) {
+            scrollToBottom();
+        }
+    }
+
+    private javax.swing.JPanel toolActivityComponent(ToolActivity activity) {
+        ChatPalette palette = ChatPalette.forComponent(this);
+        javax.swing.JPanel wrapper = new javax.swing.JPanel(new java.awt.BorderLayout(0, 4));
+        wrapper.setOpaque(false);
+        wrapper.setAlignmentX(0.0f);
+        wrapper.setAlignmentY(0.85f);
+        wrapper.setBorder(javax.swing.BorderFactory.createEmptyBorder(1, 8, 2, 4));
+
+        String summary = activity.compactSummary();
+        JButton toggle = new JButton("▸ ⚙ " + summary);
+        toggle.setBorderPainted(false);
+        toggle.setContentAreaFilled(false);
+        toggle.setFocusPainted(false);
+        toggle.setFocusable(false);
+        toggle.setOpaque(false);
+        toggle.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
+        toggle.setMargin(new java.awt.Insets(0, 0, 0, 0));
+        toggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        toggle.setFont(getFont().deriveFont(Font.ITALIC, Math.max(11f, transcriptFontSize() - 0.5f)));
+        toggle.setForeground(activity.status() == ToolActivity.Status.FAILED
+                ? palette.error : palette.toolLabel);
+        toggle.setToolTipText("Click to show/hide tool input and result details");
+
+        javax.swing.JTextArea detailArea = new javax.swing.JTextArea(activity.formattedDetails());
+        detailArea.setEditable(false);
+        detailArea.setLineWrap(true);
+        detailArea.setWrapStyleWord(true);
+        detailArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN,
+                Math.max(11, transcriptFontSize() - 1)));
+        detailArea.setForeground(palette.text);
+        detailArea.setBackground(palette.surface);
+        detailArea.setBorder(javax.swing.BorderFactory.createCompoundBorder(
+                javax.swing.BorderFactory.createLineBorder(palette.border, 1),
+                javax.swing.BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+
+        javax.swing.JScrollPane detailScroll = new javax.swing.JScrollPane(detailArea);
+        detailScroll.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 14, 2, 0));
+        detailScroll.setOpaque(false);
+        detailScroll.getViewport().setOpaque(false);
+        detailScroll.setVisible(false);
+
+        toggle.addActionListener(e -> {
+            boolean expanding = !detailScroll.isVisible();
+            detailScroll.setVisible(expanding);
+            toggle.setText((expanding ? "▾ ⚙ " : "▸ ⚙ ") + summary);
+            int maxWidth = Math.max(260, getWidth() - 48);
+            if (expanding) {
+                detailArea.setSize(maxWidth - 24, Short.MAX_VALUE);
+                int prefH = Math.min(240, Math.max(48, detailArea.getPreferredSize().height + 8));
+                detailScroll.setPreferredSize(new java.awt.Dimension(maxWidth, prefH));
+            }
+            wrapper.revalidate();
+            revalidate();
+            repaint();
+        });
+
+        wrapper.add(toggle, java.awt.BorderLayout.NORTH);
+        wrapper.add(detailScroll, java.awt.BorderLayout.CENTER);
+        return wrapper;
     }
 
     /** Ends the current assistant segment and optionally adds its copy-as-Markdown button. */

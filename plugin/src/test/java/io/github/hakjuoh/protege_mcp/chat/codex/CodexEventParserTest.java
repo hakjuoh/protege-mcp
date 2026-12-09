@@ -26,7 +26,8 @@ class CodexEventParserTest {
         assertEquals("thread-codex-1", listener.sessionId);
         assertEquals("There are 3 classes.", listener.text.toString());
         assertEquals("Looking at the ontology.\n", listener.thinking.toString());
-        assertTrue(listener.tools.contains("list_classes"));
+        assertTrue(listener.tools.stream().anyMatch(t -> t.contains("list_classes")),
+                "expected list_classes tool activity, got: " + listener.tools);
         assertTrue(listener.errors.contains("Skill descriptions were shortened."));
 
         assertNotNull(listener.usage);

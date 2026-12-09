@@ -8,6 +8,7 @@ import io.github.hakjuoh.protege_mcp.chat.ChatProcess;
 import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatRequest;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
+import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 import io.github.hakjuoh.protege_mcp.chat.McpEndpoint;
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
@@ -39,6 +40,13 @@ final class ChatTurnController {
 
     interface Host {
         void append(Kind kind, String text);
+
+        default void appendToolActivity(ToolActivity activity) {
+            if (activity != null) {
+                append(activity.status() == ToolActivity.Status.FAILED ? Kind.ERROR : Kind.TOOL,
+                        "  ⚙ " + activity.compactSummary() + "\n");
+            }
+        }
 
         void closeAssistantSegment(boolean offerCopy);
 
@@ -87,7 +95,11 @@ final class ChatTurnController {
         }
     }
 
-    private record Chunk(Kind kind, String text) {}
+    private record Chunk(Kind kind, String text, ToolActivity toolActivity) {
+        Chunk(Kind kind, String text) {
+            this(kind, text, null);
+        }
+    }
 
     private final Host host;
     private final ChatHistory history = new ChatHistory();
@@ -347,6 +359,16 @@ final class ChatTurnController {
             }
 
             @Override
+            public void onToolActivity(ToolActivity activity) {
+                if (activity == null) {
+                    return;
+                }
+                synchronized (queue) {
+                    queue.add(new Chunk(Kind.TOOL, null, activity));
+                }
+            }
+
+            @Override
             public void onUsage(ChatUsage usage) {
                 liveUsage = usage;
             }
@@ -398,7 +420,11 @@ final class ChatTurnController {
                 host.append(Kind.ASSISTANT, assistantBatch.toString());
                 assistantBatch = null;
             }
-            host.append(chunk.kind(), chunk.text());
+            if (chunk.toolActivity() != null) {
+                host.appendToolActivity(chunk.toolActivity());
+            } else {
+                host.append(chunk.kind(), chunk.text());
+            }
         }
         if (assistantBatch != null) {
             host.append(Kind.ASSISTANT, assistantBatch.toString());

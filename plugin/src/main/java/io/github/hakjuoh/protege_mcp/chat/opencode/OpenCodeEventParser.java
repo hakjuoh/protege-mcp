@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.hakjuoh.protege_mcp.chat.ChatListener;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
+import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 
 /** Parses the raw JSON events emitted by {@code opencode run --format json}. */
 final class OpenCodeEventParser implements Consumer<String> {
@@ -96,10 +97,29 @@ final class OpenCodeEventParser implements Consumer<String> {
             return;
         }
         String tool = part.path("tool").asText("");
-        listener.onToolActivity(tool.isEmpty() ? "tool call" : tool);
+        String display = tool.isEmpty() ? "tool call" : tool;
         JsonNode state = part.path("state");
-        if ("error".equals(state.path("status").asText(""))) {
-            reportError(state.path("error").asText("OpenCode tool call failed."));
+        String statusStr = state.path("status").asText("");
+        String err = state.path("error").asText("");
+        String out = state.path("output").isTextual()
+                ? state.path("output").asText("")
+                : (state.path("output").isMissingNode() || state.path("output").isNull()
+                        ? "" : state.path("output").toString());
+        String inputDetail = ToolActivity.prettyRedactedJson(state.path("input"));
+        boolean failed = "error".equals(statusStr) || !err.isEmpty();
+        String effectiveOutput = !err.isEmpty() ? err : out;
+        if (inputDetail == null && effectiveOutput.isEmpty() && statusStr.isEmpty()) {
+            listener.onToolActivity(ToolActivity.simple(display));
+        } else {
+            listener.onToolActivity(new ToolActivity(
+                    display, null,
+                    failed ? ToolActivity.Status.FAILED : ToolActivity.Status.SUCCEEDED,
+                    null, inputDetail,
+                    ToolActivity.summarizeOutput(effectiveOutput, failed),
+                    effectiveOutput.isEmpty() ? null : ToolActivity.redactPlainText(effectiveOutput)));
+        }
+        if ("error".equals(statusStr)) {
+            reportError(err.isEmpty() ? "OpenCode tool call failed." : err);
         }
     }
 

@@ -31,6 +31,17 @@ public interface ChatListener {
     default void onToolActivity(String summary) {}
 
     /**
+     * Structured tool-call activity (target, status, duration, redacted input/output details).
+     * Defaults to delegating its single-line {@link ToolActivity#compactSummary()} to
+     * {@link #onToolActivity(String)} for backwards compatibility.
+     */
+    default void onToolActivity(ToolActivity activity) {
+        if (activity != null) {
+            onToolActivity(activity.compactSummary());
+        }
+    }
+
+    /**
      * A live (running) token count emitted while the turn streams; not necessarily final or exact.
      */
     default void onUsage(ChatUsage usage) {}
