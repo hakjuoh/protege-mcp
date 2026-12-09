@@ -49,6 +49,7 @@ public class McpServerView extends AbstractOWLViewComponent {
             {"Client", "Client ID", "Capabilities", "Registered", "Last seen", "Active tokens", "Expires"};
     private static final int COL_CLIENT_ID = 1;
 
+    private JPanel formPanel;
     private JLabel statusLabel;
     private JLabel connectionLabel;
     private JLabel startupWarningLabel;
@@ -74,8 +75,8 @@ public class McpServerView extends AbstractOWLViewComponent {
     protected void initialiseOWLView() throws Exception {
         setLayout(new BorderLayout(8, 8));
 
-        JPanel form = new JPanel(new GridLayout(0, 1, 4, 4));
-        form.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        formPanel = new JPanel(new GridLayout(0, 1, 4, 4));
+        formPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
         statusLabel = new JLabel();
         connectionLabel = new JLabel();
@@ -92,14 +93,13 @@ public class McpServerView extends AbstractOWLViewComponent {
         showToken = new JCheckBox("Show token", false);
         showToken.addActionListener(e -> refresh());
 
-        form.add(statusLabel);
-        form.add(connectionLabel);
-        form.add(startupWarningLabel);
-        form.add(labelled("Endpoint URL:", urlField));
-        form.add(new JLabel("Auth: OAuth (a browser opens to authorize on first connect)."));
-        form.add(labelled("Token (manual fallback):", tokenField));
-        form.add(showToken);
-        form.add(readOnlyLabel);
+        formPanel.add(statusLabel);
+        formPanel.add(connectionLabel);
+        formPanel.add(labelled("Endpoint URL:", urlField));
+        formPanel.add(new JLabel("Auth: OAuth (a browser opens to authorize on first connect)."));
+        formPanel.add(labelled("Token (manual fallback):", tokenField));
+        formPanel.add(showToken);
+        formPanel.add(readOnlyLabel);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         startButton = new JButton("Start");
@@ -142,7 +142,7 @@ public class McpServerView extends AbstractOWLViewComponent {
         buttons.add(copyCmd);
 
         JPanel top = new JPanel(new BorderLayout(8, 8));
-        top.add(form, BorderLayout.NORTH);
+        top.add(formPanel, BorderLayout.NORTH);
         top.add(buttons, BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
 
@@ -237,8 +237,17 @@ public class McpServerView extends AbstractOWLViewComponent {
         setTextIfChanged(startupWarningLabel, warning);
         setToolTipIfChanged(startupWarningLabel, warning.isEmpty() ? null : warning);
         boolean showWarning = !warning.isEmpty();
-        if (startupWarningLabel.isVisible() != showWarning) {
-            startupWarningLabel.setVisible(showWarning);
+        boolean attached = startupWarningLabel.getParent() == formPanel;
+        if (showWarning && !attached) {
+            formPanel.add(startupWarningLabel, 2);
+            startupWarningLabel.setVisible(true);
+            formPanel.revalidate();
+            formPanel.repaint();
+        } else if (!showWarning && attached) {
+            formPanel.remove(startupWarningLabel);
+            startupWarningLabel.setVisible(false);
+            formPanel.revalidate();
+            formPanel.repaint();
         }
         // Reuse the frame's brokerUrl snapshot: a second read could see the heartbeat flip the
         // broker state mid-refresh and render a URL contradicting the status line above it.
