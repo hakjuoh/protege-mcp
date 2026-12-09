@@ -1256,6 +1256,104 @@ public final class ProjectPolicyLoader {
                     "jobs.retained_per_backend",
                     "retained_per_backend must be at least retained_per_principal."));
         }
+
+        validateConflictSuites(policy, projectRoot, assets, issues);
+        validateEntailmentCache(policy, policyPath, projectRoot, assets, issues);
+        validateGroundingSignals(policy, policyPath, projectRoot, assets, issues);
+    }
+
+    private static void validateConflictSuites(Map<String, Object> policy, Path projectRoot,
+            Map<String, List<Path>> assets, List<PolicyIssue> issues) {
+        Map<String, Object> validation = object(policy, "validation");
+        Map<String, Object> conflictSuites = object(validation, "conflict_suites");
+        if (conflictSuites.isEmpty()) {
+            return;
+        }
+        Set<String> seenIds = new LinkedHashSet<>();
+        List<Path> suitePaths = new ArrayList<>();
+        List<Path> shaclPaths = new ArrayList<>();
+        int idx = 0;
+        for (Map<String, Object> suite : objects(conflictSuites.get("suites"))) {
+            String prefix = "validation.conflict_suites.suites[" + idx + "]";
+            String id = string(suite, "id");
+            if (id != null && !seenIds.add(id)) {
+                issues.add(error("conflict_suite_id_duplicate", prefix + ".id",
+                        "Conflict suite id '" + id + "' is declared more than once."));
+            }
+            String suitePath = string(suite, "path");
+            if (suitePath != null) {
+                Path resolved = resolveAsset(suitePath, projectRoot, false, true,
+                        prefix + ".path", issues);
+                if (resolved != null && requireRegularFile(resolved, prefix + ".path", issues)) {
+                    suitePaths.add(resolved);
+                }
+            }
+            int shaclIdx = 0;
+            for (String sp : strings(suite.get("shacl_paths"))) {
+                Path resolved = resolveAsset(sp, projectRoot, false, true,
+                        prefix + ".shacl_paths[" + shaclIdx + "]", issues);
+                if (resolved != null && requireRegularFile(resolved,
+                        prefix + ".shacl_paths[" + shaclIdx + "]", issues)) {
+                    shaclPaths.add(resolved);
+                }
+                shaclIdx++;
+            }
+            idx++;
+        }
+        if (!suitePaths.isEmpty()) {
+            assets.put("conflict_suites", new ArrayList<>(new LinkedHashSet<>(suitePaths)));
+        }
+        if (!shaclPaths.isEmpty()) {
+            assets.put("conflict_shacl", new ArrayList<>(new LinkedHashSet<>(shaclPaths)));
+        }
+    }
+
+    private static void validateEntailmentCache(Map<String, Object> policy, Path policyPath,
+            Path projectRoot, Map<String, List<Path>> assets, List<PolicyIssue> issues) {
+        Map<String, Object> validation = object(policy, "validation");
+        Map<String, Object> cache = object(validation, "entailment_cache");
+        if (cache.isEmpty()) {
+            return;
+        }
+        boolean enabled = bool(cache, "enabled", false);
+        String keyEnv = string(cache, "key_env");
+        String credentialId = string(cache, "credential_id");
+        if (enabled && (keyEnv == null || keyEnv.isBlank())
+                && (credentialId == null || credentialId.isBlank())) {
+            issues.add(error("entailment_cache_key_ref_required",
+                    "validation.entailment_cache",
+                    "Enabled entailment_cache requires either key_env or credential_id; "
+                            + "raw key material must never be stored in project.yaml."));
+        }
+        String cachePath = string(cache, "path");
+        if (cachePath != null) {
+            Path resolved = resolveAsset(cachePath, projectRoot, false, false,
+                    "validation.entailment_cache.path", issues);
+            if (resolved != null && conflictsWithReservedPath(resolved, policyPath, assets)) {
+                issues.add(error("entailment_cache_path_collision",
+                        "validation.entailment_cache.path",
+                        "Entailment cache path must be dedicated and cannot reuse the policy or "
+                                + "another declared project asset path."));
+            }
+        }
+    }
+
+    private static void validateGroundingSignals(Map<String, Object> policy, Path policyPath,
+            Path projectRoot, Map<String, List<Path>> assets, List<PolicyIssue> issues) {
+        Map<String, Object> signals = object(policy, "grounding_signals");
+        String signalPath = string(signals, "path");
+        if (signalPath != null) {
+            Path resolved = resolveAsset(signalPath, projectRoot, false, false,
+                    "grounding_signals.path", issues);
+            if (resolved != null && conflictsWithReservedPath(resolved, policyPath, assets)) {
+                issues.add(error("grounding_signals_path_collision",
+                        "grounding_signals.path",
+                        "Grounding signals path must be a dedicated sidecar and cannot reuse "
+                                + "the policy or another declared project asset path."));
+            } else if (resolved != null && Files.exists(resolved)) {
+                requireRegularFile(resolved, "grounding_signals.path", issues);
+            }
+        }
     }
 
     private static boolean requireRegularFile(Path path, String field, List<PolicyIssue> issues) {
@@ -1488,10 +1586,34 @@ public final class ProjectPolicyLoader {
             provider.putIfAbsent("max_results", 25);
         }
 
-        Map<String, Object> providerEvidence = object(ensureObject(out, "validation"),
-                "provider_evidence");
+        Map<String, Object> validation = ensureObject(out, "validation");
+        Map<String, Object> providerEvidence = object(validation, "provider_evidence");
         if (!providerEvidence.isEmpty()) {
             providerEvidence.putIfAbsent("freshness", "fresh_required");
+        }
+        Map<String, Object> cqs = object(validation, "competency_questions");
+        if (!cqs.isEmpty()) {
+            cqs.putIfAbsent("tier", "release");
+            cqs.putIfAbsent("graph_mode", "auto");
+        }
+        Map<String, Object> conflictSuites = object(validation, "conflict_suites");
+        if (!conflictSuites.isEmpty()) {
+            for (Map<String, Object> suite : objects(conflictSuites.get("suites"))) {
+                suite.putIfAbsent("tier", "release");
+                suite.putIfAbsent("private_data", true);
+            }
+        }
+        Map<String, Object> entailmentCache = object(validation, "entailment_cache");
+        if (!entailmentCache.isEmpty()) {
+            entailmentCache.putIfAbsent("enabled", false);
+            entailmentCache.putIfAbsent("path", ".protege-mcp/cache/entailments");
+            entailmentCache.putIfAbsent("max_entries", 16);
+            entailmentCache.putIfAbsent("max_total_bytes", 134_217_728);
+        }
+
+        Map<String, Object> groundingSignals = object(out, "grounding_signals");
+        if (!groundingSignals.isEmpty()) {
+            groundingSignals.putIfAbsent("path", ".protege-mcp/grounding-signals.jsonl");
         }
 
         Map<String, Object> mappings = ensureObject(out, "mappings");
