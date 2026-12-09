@@ -29,6 +29,7 @@ import io.github.hakjuoh.protege_mcp.tools.WriteTools;
 import io.github.hakjuoh.protege_mcp.ui.ChatIcons.Glyph;
 import io.github.hakjuoh.protege_mcp.ui.ChatTranscriptPane.Kind;
 
+import org.protege.editor.core.ui.workspace.WorkspaceTab;
 import org.protege.editor.owl.model.OWLModelManager;
 import org.protege.editor.owl.model.event.EventType;
 import org.protege.editor.owl.model.event.OWLModelManagerListener;
@@ -1061,7 +1062,7 @@ public class ChatView extends AbstractOWLViewComponent {
                                 handleAlreadyLoadedOntology(mm, path, existing);
                                 return;
                             }
-                            OntologyDocumentLoader.attachForUi(mm, loaded);
+                            attachOntologyPreservingSelectedTab(mm, loaded);
                             log.info("protege-mcp: opened ontology {} (resolved imports: {}, unresolved imports: {})",
                                     path, loaded.resolvedImportCount(), loaded.unresolvedImports().size());
                             if (!loaded.unresolvedImports().isEmpty()) {
@@ -1396,7 +1397,7 @@ public class ChatView extends AbstractOWLViewComponent {
                                 handleAlreadyLoadedOntology(mm, path, existing);
                                 return;
                             }
-                            OntologyDocumentLoader.attachForUi(mm, loaded);
+                            attachOntologyPreservingSelectedTab(mm, loaded);
                             log.info("protege-mcp: opened ontology {} (resolved imports: {}, unresolved imports: {})",
                                     path, loaded.resolvedImportCount(), loaded.unresolvedImports().size());
                             if (!loaded.unresolvedImports().isEmpty()) {
@@ -1545,6 +1546,16 @@ public class ChatView extends AbstractOWLViewComponent {
                 .append(" .protege-mcp/project.yaml (imports.network: allow, network.allowed_hosts), "
                         + "download the import(s) into imports/, and add them to catalog-v001.xml.");
         return sb.toString();
+    }
+
+    private void attachOntologyPreservingSelectedTab(
+            OWLModelManager mm, OntologyDocumentLoader.LoadedDocument loaded) {
+        org.protege.editor.owl.model.OWLWorkspace workspace = getOWLWorkspace();
+        WorkspaceTab previousTab = workspace != null ? workspace.getSelectedTab() : null;
+        OntologyDocumentLoader.attachForUi(mm, loaded);
+        if (workspace != null && previousTab != null && workspace.getSelectedTab() != previousTab) {
+            workspace.setSelectedTab(previousTab);
+        }
     }
 
     private void handleAlreadyLoadedOntology(OWLModelManager mm, Path requestedPath,
