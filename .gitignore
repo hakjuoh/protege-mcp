@@ -7,6 +7,9 @@ __pycache__/
 # Recon scratch (API-fact extraction, not source)
 .recon/
 
+# Local review/experiment scratch
+misc/
+
 # IDE
 *.iml
 .idea/
