@@ -35,8 +35,15 @@ public final class HeadlessProjectQcService {
 
     private static final List<String> ALL_STAGES = List.of(
             "interoperability", "reasoner", "profile", "governance", "structural",
-            "invariants", "cqs", "shacl", "provider_evidence");
+            "invariants", "cqs", "shacl", "provider_evidence", "conflict_suites");
     private static final long DEFAULT_TIMEOUT_MS = 120_000L;
+
+    public record Options(GraphMode graphMode, boolean obfuscate,
+            EntailmentCacheKeyProvider keyProvider) {
+        public static Options defaults() {
+            return new Options(GraphMode.AUTO, false, EntailmentCacheKeyProvider.fromEnvironment());
+        }
+    }
 
     private HeadlessProjectQcService() {
     }
@@ -54,6 +61,11 @@ public final class HeadlessProjectQcService {
     /** Capture, execute, drift-check, and close one headless project snapshot. */
     public static Result run(ProjectWorkspace workspace, OWLReasonerFactory reasonerFactory,
             int limit, LocalDate today) throws IOException {
+        return run(workspace, reasonerFactory, limit, today, Options.defaults());
+    }
+
+    public static Result run(ProjectWorkspace workspace, OWLReasonerFactory reasonerFactory,
+            int limit, LocalDate today, Options options) throws IOException {
         if (workspace == null || today == null) {
             throw new IllegalArgumentException("workspace and today must not be null");
         }
@@ -61,24 +73,31 @@ public final class HeadlessProjectQcService {
             throw new IllegalArgumentException("limit must be between 0 and 10000");
         }
         try (WorkspaceSnapshot snapshot = workspace.capture()) {
-            return execute(workspace, snapshot, reasonerFactory, limit, today);
+            return execute(workspace, snapshot, reasonerFactory, limit, today,
+                    options == null ? Options.defaults() : options);
         }
     }
 
     /** Execute against a caller-owned open snapshot so a larger workflow can reuse the exact bytes. */
     public static Result runCaptured(ProjectWorkspace workspace, WorkspaceSnapshot snapshot,
             OWLReasonerFactory reasonerFactory, int limit, LocalDate today) {
+        return runCaptured(workspace, snapshot, reasonerFactory, limit, today, Options.defaults());
+    }
+
+    public static Result runCaptured(ProjectWorkspace workspace, WorkspaceSnapshot snapshot,
+            OWLReasonerFactory reasonerFactory, int limit, LocalDate today, Options options) {
         if (workspace == null || snapshot == null || today == null) {
             throw new IllegalArgumentException("workspace, snapshot, and today must not be null");
         }
         if (limit < 0 || limit > 10_000) {
             throw new IllegalArgumentException("limit must be between 0 and 10000");
         }
-        return execute(workspace, snapshot, reasonerFactory, limit, today);
+        return execute(workspace, snapshot, reasonerFactory, limit, today,
+                options == null ? Options.defaults() : options);
     }
 
     private static Result execute(ProjectWorkspace workspace, WorkspaceSnapshot snapshot,
-            OWLReasonerFactory reasonerFactory, int limit, LocalDate today) {
+            OWLReasonerFactory reasonerFactory, int limit, LocalDate today, Options options) {
         ProjectPolicy policy = snapshot.policy();
         if (!policy.valid()) {
             throw new IllegalArgumentException("workspace snapshot requires a valid project policy");
@@ -110,8 +129,11 @@ public final class HeadlessProjectQcService {
             }
         }
 
+        GraphMode effectiveGraphMode = resolveGraphMode(options.graphMode(), policy);
         boolean needInferences = invariants.stream().anyMatch(Invariant::includeInferred)
-                || questions.stream().anyMatch(Question::includeInferred);
+                || questions.stream().anyMatch(Question::includeInferred)
+                || effectiveGraphMode == GraphMode.ENTAILED
+                || effectiveGraphMode == GraphMode.BOTH;
         boolean needDl = questions.stream().anyMatch(Question::isDl);
         boolean needQueries = config.stages.contains("invariants")
                 || config.stages.contains("cqs") || config.stages.contains("shacl");
@@ -125,13 +147,65 @@ public final class HeadlessProjectQcService {
             }
         }
 
+        EntailmentCacheConfig cacheConfig = EntailmentCacheConfig.fromPolicy(policy);
+        EncryptedEntailmentCache cache = new EncryptedEntailmentCache(
+                policy.projectRoot(), cacheConfig, options.keyProvider());
+        String cacheKey = null;
+        boolean cacheHit = false;
+        String cacheError = null;
+        if (cache.isEnabled() && needInferences && queries != null) {
+            String reasonerSig = reasonerName(reasonerFactory) + "|"
+                    + config.profile + "|" + config.timeoutMs;
+            cacheKey = EncryptedEntailmentCache.computeCacheKey(
+                    snapshot.closureFingerprint(), policy.digest(), reasonerSig);
+            try {
+                var hit = cache.get(cacheKey);
+                if (hit.isPresent()) {
+                    queries = queries.withPrebuiltInferences(hit.get(), null);
+                    cacheHit = true;
+                }
+            } catch (IOException e) {
+                cacheError = e instanceof EntailmentCacheException ece
+                        ? ece.code() + ": " + ece.getMessage()
+                        : e.getMessage();
+            }
+        }
+
         HeadlessQcStageService.ReasoningOutcome reasoning = null;
-        if (config.stages.contains("reasoner") || needInferences || needDl) {
-            boolean materialize = needInferences && queries != null;
+        if (cacheError != null) {
+            reasoning = new HeadlessQcStageService.ReasoningOutcome(
+                    QcStageExecution.error("reasoner", cacheError,
+                            Map.of("error_code", "cache_integrity_error")),
+                    queries);
+        } else if (cacheHit && !needDl) {
+            Map<String, Object> cachedDetails = new LinkedHashMap<>();
+            cachedDetails.put("consistent", true);
+            cachedDetails.put("cache_hit", true);
+            cachedDetails.put("reasoner", reasonerName(reasonerFactory));
+            reasoning = new HeadlessQcStageService.ReasoningOutcome(
+                    new QcStageExecution("reasoner", QcStageVerdict.PASS, null, cachedDetails),
+                    queries);
+        } else if (config.stages.contains("reasoner") || (needInferences && !cacheHit) || needDl) {
+            boolean materialize = needInferences && !cacheHit && queries != null;
             reasoning = HeadlessQcStageService.reason(root, reasonerFactory,
                     config.requiredReasoner, config.timeoutMs, limit,
                     materialize ? queries : null, materialize);
             if (materialize) queries = reasoning.querySnapshot();
+            if (materialize && cache.isEnabled() && cacheKey != null
+                    && queries != null && queries.inferredAvailable()
+                    && reasoning.execution().verdict() == QcStageVerdict.PASS) {
+                try {
+                    cache.put(cacheKey, queries.inferredTurtle());
+                } catch (IOException e) {
+                    String err = e instanceof EntailmentCacheException ece
+                            ? ece.code() + ": " + ece.getMessage()
+                            : e.getMessage();
+                    reasoning = new HeadlessQcStageService.ReasoningOutcome(
+                            QcStageExecution.error("reasoner", err,
+                                    Map.of("error_code", "cache_integrity_error")),
+                            queries);
+                }
+            }
         }
         QcStageExecution swrlError = null;
         if (reasoning != null && reasoning.execution().details() != null
@@ -172,6 +246,7 @@ public final class HeadlessProjectQcService {
             projectChecks.add(reuseFailure);
         }
 
+        final QuerySnapshot finalQueries = queries;
         for (String stage : ALL_STAGES) {
             if ("reasoner".equals(stage) && swrlError != null) {
                 executions.add(swrlError);
@@ -195,19 +270,24 @@ public final class HeadlessProjectQcService {
                 case "structural" -> executions.add(safe(stage, () ->
                         StructuralQcService.evaluate(root, closure, config.disabledStructural,
                                 config.structuralSeverity, true).execution()));
-                case "invariants" -> executions.add(invariantExecution(queries, invariants,
+                case "invariants" -> executions.add(invariantExecution(finalQueries, invariants,
                         invariantAssetError, querySnapshotError, Math.max(limit, 1000),
                         config.timeoutMs));
-                case "cqs" -> executions.add(questionExecution(queries, questions,
+                case "cqs" -> executions.add(questionExecution(finalQueries, questions,
                         questionAssetError, querySnapshotError, Math.max(limit, 1000),
-                        config.timeoutMs));
-                case "shacl" -> executions.add(shaclExecution(queries,
+                        config.timeoutMs, effectiveGraphMode, config.cqTier));
+                case "shacl" -> executions.add(shaclExecution(finalQueries,
                         snapshot.capturedAssets().getOrDefault("shacl", List.of()),
-                        querySnapshotError, Math.max(limit, 1000), config.timeoutMs));
+                        querySnapshotError, Math.max(limit, 1000), config.timeoutMs,
+                        effectiveGraphMode));
                 case "provider_evidence" -> executions.add(QcStageExecution.error(stage,
                         "provider_evidence_unavailable: provider networking is unavailable on the "
                                 + "headless execution surface",
                         Map.of("error_code", "provider_evidence_unavailable")));
+                case "conflict_suites" -> executions.add(safe(stage, () ->
+                        ConflictSuiteService.evaluate(policy, closure, reasonerFactory,
+                                snapshot.capturedAssets(), config.timeoutMs,
+                                Math.max(limit, 1000))));
                 default -> throw new IllegalStateException("unsupported QC stage: " + stage);
             }
         }
@@ -234,12 +314,23 @@ public final class HeadlessProjectQcService {
         output.put("project_root", ".");
         output.put("resolved_assets", assetJson(policy));
         output.put("surface", "headless");
+        final Map<String, Object> finalOutput = output;
         executions.stream()
                 .filter(execution -> "rules".equals(execution.stage())
                         && execution.details() != null)
                 .findFirst()
-                .ifPresent(execution -> output.put("rule_validation", execution.details()));
-        return new Result(report, output);
+                .ifPresent(execution -> finalOutput.put("rule_validation", execution.details()));
+        if (effectiveGraphMode != GraphMode.AUTO) {
+            finalOutput.put("graph_mode", effectiveGraphMode.id());
+        }
+        if (cache.isEnabled()) {
+            finalOutput.put("cache_hit", cacheHit);
+        }
+        if (options.obfuscate()) {
+            report = QcReportObfuscator.obfuscateReport(report);
+            return new Result(report, QcReportObfuscator.obfuscateProjectQcResult(finalOutput));
+        }
+        return new Result(report, finalOutput);
     }
 
     private static QcStageExecution ruleValidationExecution(Set<OWLOntology> closure,
@@ -308,14 +399,14 @@ public final class HeadlessProjectQcService {
 
     private static QcStageExecution questionExecution(QuerySnapshot queries,
             List<Question> questions, String assetError, String snapshotError,
-            int limit, long timeoutMs) {
+            int limit, long timeoutMs, GraphMode graphMode, String defaultTier) {
         if (assetError != null) return stageError("cqs",
                 "could not load competency questions", assetError);
         if (snapshotError != null) return stageError("cqs",
                 "could not prepare the shared query snapshot", snapshotError);
         return safe("cqs", () -> {
             QcStageExecution execution = CompetencyQuestionService.evaluate(
-                    queries, questions, limit, timeoutMs).execution();
+                    queries, questions, limit, timeoutMs, graphMode, defaultTier).execution();
             if (number(execution.details(), "errors") > 0
                     || number(execution.details(), "inference_caveats") > 0) {
                 return QcStageExecution.error("cqs",
@@ -327,11 +418,50 @@ public final class HeadlessProjectQcService {
     }
 
     private static QcStageExecution shaclExecution(QuerySnapshot queries, List<Path> shapes,
-            String snapshotError, int limit, long timeoutMs) {
+            String snapshotError, int limit, long timeoutMs, GraphMode graphMode) {
         if (snapshotError != null) return stageError("shacl",
                 "could not prepare the shared query snapshot", snapshotError);
-        return safe("shacl", () -> ShaclValidationService.evaluatePolicy(
-                queries.assertedTurtle(), shapes, limit, timeoutMs).execution());
+        return safe("shacl", () -> {
+            if (graphMode == GraphMode.ENTAILED && queries.inferredAvailable()) {
+                return ShaclValidationService.evaluatePolicy(
+                        queries.inferredTurtle(), shapes, limit, timeoutMs).execution();
+            }
+            if (graphMode == GraphMode.BOTH && queries.inferredAvailable()) {
+                QcStageExecution assertedExec = ShaclValidationService.evaluatePolicy(
+                        queries.assertedTurtle(), shapes, limit, timeoutMs).execution();
+                QcStageExecution entailedExec = ShaclValidationService.evaluatePolicy(
+                        queries.inferredTurtle(), shapes, limit, timeoutMs).execution();
+                if (assertedExec.verdict() == QcStageVerdict.ERROR) return assertedExec;
+                if (entailedExec.verdict() == QcStageVerdict.ERROR) return entailedExec;
+                Map<String, Object> merged = new LinkedHashMap<>();
+                if (entailedExec.details() != null) merged.putAll(entailedExec.details());
+                merged.put("graph_mode", "both");
+                merged.put("asserted_violation_count", number(assertedExec.details(), "violation_count"));
+                merged.put("entailed_violation_count", number(entailedExec.details(), "violation_count"));
+                QcStageVerdict verdict = (assertedExec.verdict() == QcStageVerdict.FAIL
+                        || entailedExec.verdict() == QcStageVerdict.FAIL)
+                        ? QcStageVerdict.FAIL
+                        : (assertedExec.verdict() == QcStageVerdict.WARNING
+                                || entailedExec.verdict() == QcStageVerdict.WARNING)
+                                ? QcStageVerdict.WARNING : QcStageVerdict.PASS;
+                return new QcStageExecution("shacl", verdict, entailedExec.message(), merged);
+            }
+            return ShaclValidationService.evaluatePolicy(
+                    queries.assertedTurtle(), shapes, limit, timeoutMs).execution();
+        });
+    }
+
+    private static GraphMode resolveGraphMode(GraphMode requested, ProjectPolicy policy) {
+        if (requested != null && requested != GraphMode.AUTO) {
+            return requested;
+        }
+        Object rawValidation = policy.effective().get("validation");
+        if (rawValidation instanceof Map<?, ?> validation
+                && validation.get("competency_questions") instanceof Map<?, ?> cqs
+                && cqs.get("graph_mode") instanceof String gm && !gm.isBlank()) {
+            return GraphMode.parse(gm, GraphMode.AUTO);
+        }
+        return GraphMode.AUTO;
     }
 
     private static QcStageExecution safe(String stage,
@@ -444,7 +574,7 @@ public final class HeadlessProjectQcService {
             long timeoutMs, String requiredReasoner, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations,
             PolicyGovernanceService.Rules governanceRules, Set<String> disabledStructural,
-            Map<String, String> structuralSeverity, int policyVersion) {
+            Map<String, String> structuralSeverity, int policyVersion, String cqTier) {
 
         static Configuration from(ProjectPolicy policy, int limit) {
             Map<String, Object> root = policy.effective();
@@ -463,13 +593,17 @@ public final class HeadlessProjectQcService {
             Map<String, Object> iri = object(root.get("iri_policy"));
             Pattern iriPattern = compilePattern(string(iri.get("pattern")));
             Map<String, Object> structural = object(validation.get("structural"));
+            Map<String, Object> cqs = object(validation.get("competency_questions"));
+            String cqTier = "provisional".equalsIgnoreCase(string(cqs.get("tier")))
+                    ? "provisional" : "release";
             return new Configuration(Collections.unmodifiableSet(stages), failOn, profile,
                     timeout, string(reasoning.get("reasoner")), iriPattern,
                     strings(iri.get("required_namespaces")), annotationRequirements(root),
                     HeadlessProjectQcService.governanceRules(root),
                     new LinkedHashSet<>(strings(structural.get("disabled"))),
                     stringMap(object(structural.get("severity_overrides"))),
-                    ((Number) root.get("version")).intValue());
+                    ((Number) root.get("version")).intValue(),
+                    cqTier);
         }
     }
 

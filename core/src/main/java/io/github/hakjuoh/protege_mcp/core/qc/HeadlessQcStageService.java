@@ -427,7 +427,7 @@ public final class HeadlessQcStageService {
         return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
     }
 
-    static String displayReasonerName(OWLReasonerFactory factory, String discoveredName) {
+    public static String displayReasonerName(OWLReasonerFactory factory, String discoveredName) {
         String className = factory.getClass().getName();
         if (className.startsWith("org.semanticweb.HermiT.")) return "HermiT";
         return discoveredName == null || discoveredName.isBlank() ? className : discoveredName;

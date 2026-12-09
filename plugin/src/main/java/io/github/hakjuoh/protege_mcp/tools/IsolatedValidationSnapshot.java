@@ -164,6 +164,11 @@ final class IsolatedValidationSnapshot {
         return withQueries(queries.withInferences(reasoner));
     }
 
+    /** Return the same captured ontology state with prebuilt inferred Turtle bytes (e.g. from cache). */
+    IsolatedValidationSnapshot withPrebuiltInferences(byte[] turtle, String note) {
+        return withQueries(queries.withPrebuiltInferences(turtle, note));
+    }
+
     /** Return the same captured ontology state with a fail-closed inferred-data diagnostic. */
     IsolatedValidationSnapshot withInferenceError(String error) {
         return withQueries(queries.withInferenceError(error));

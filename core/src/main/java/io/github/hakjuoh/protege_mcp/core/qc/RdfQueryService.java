@@ -79,9 +79,26 @@ public final class RdfQueryService {
     private RdfQueryService() {
     }
 
-    public record Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note) {
+    public record Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note,
+            byte[] prebuiltTurtle) {
         public Snapshot {
             prefixes = Collections.unmodifiableMap(new LinkedHashMap<>(prefixes));
+        }
+
+        public Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note) {
+            this(ontology, prefixes, note, null);
+        }
+
+        public static Snapshot fromPrebuiltTurtle(byte[] turtle, Map<String, String> prefixes,
+                String note) {
+            if (turtle == null) {
+                throw new IllegalArgumentException("turtle must not be null");
+            }
+            return new Snapshot(null, prefixes, note, turtle.clone());
+        }
+
+        public byte[] turtleBytes() {
+            return prebuiltTurtle != null ? prebuiltTurtle : RdfQueryService.toTurtleBytes(ontology);
         }
     }
 

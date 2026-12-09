@@ -75,6 +75,9 @@ class HeadlessContractSnapshotTest {
         assertEquals(Legacy072ToolContracts.headlessToolNames(), names);
     }
 
+    private static final Map<String, Set<String>> ADDITIVE_OPTIONAL_INPUTS_SINCE_V072 = Map.of(
+            "run_project_qc", Set.of("graph_mode", "obfuscate"));
+
     @Test
     void currentSurfaceRetains072AndPublishesTypedContracts() {
         Map<String, Map<String, Object>> currentByName = byName(tools(current));
@@ -82,15 +85,45 @@ class HeadlessContractSnapshotTest {
             String name = String.valueOf(old.get("name"));
             Map<String, Object> now = currentByName.get(name);
             assertNotNull(now, () -> "0.7.2 headless tool was removed: " + name);
-            for (String field : List.of("description", "input_schema", "required_capabilities")) {
+            for (String field : List.of("description", "required_capabilities")) {
                 assertEquals(old.get(field), now.get(field),
                         () -> name + " changed 0.7.2 field " + field);
+            }
+            Set<String> allowedAdditive = ADDITIVE_OPTIONAL_INPUTS_SINCE_V072.getOrDefault(
+                    name, Set.of());
+            if (allowedAdditive.isEmpty()) {
+                assertEquals(old.get("input_schema"), now.get("input_schema"),
+                        () -> name + " changed 0.7.2 field input_schema");
+            } else {
+                assertAdditiveOptionalInputSchema(name, old.get("input_schema"),
+                        now.get("input_schema"), allowedAdditive);
             }
             assertNotNull(now.get("output_schema"));
             assertEquals(ToolContractSchemas.wireOutputSchema(
                     ToolContractSchemas.legacySuccessSchema()), now.get("output_schema"));
             assertEquals(ToolContractSchemas.errorSchema(), now.get("error_schema"));
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void assertAdditiveOptionalInputSchema(String name, Object oldObj, Object nowObj,
+            Set<String> allowedAdditive) {
+        Map<String, Object> oldSchema = (Map<String, Object>) oldObj;
+        Map<String, Object> nowSchema = (Map<String, Object>) nowObj;
+        assertEquals(oldSchema.get("required"), nowSchema.get("required"),
+                () -> name + " changed required inputs");
+        assertEquals(oldSchema.get("additionalProperties"), nowSchema.get("additionalProperties"),
+                () -> name + " changed additionalProperties");
+        Map<String, Object> oldProps = (Map<String, Object>) oldSchema.get("properties");
+        Map<String, Object> nowProps = new LinkedHashMap<>((Map<String, Object>) nowSchema.get("properties"));
+        for (Map.Entry<String, Object> entry : oldProps.entrySet()) {
+            assertEquals(entry.getValue(), nowProps.get(entry.getKey()),
+                    () -> name + " changed 0.7.2 input property " + entry.getKey());
+        }
+        Set<String> added = new LinkedHashSet<>(nowProps.keySet());
+        added.removeAll(oldProps.keySet());
+        assertTrue(allowedAdditive.containsAll(added),
+                () -> name + " added unreviewed input properties: " + added);
     }
 
     @Test

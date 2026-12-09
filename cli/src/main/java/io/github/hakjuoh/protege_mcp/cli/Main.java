@@ -40,6 +40,8 @@ import io.github.hakjuoh.protege_mcp.core.diff.SemanticDiffService;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessReleaseResults;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
+import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
+import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
@@ -173,13 +175,15 @@ public final class Main {
 
     /** Validate policy first, then execute the complete offline project gate with bundled HermiT. */
     private static int validate(String[] args, PrintStream out) throws Exception {
-        Options opts = parse(args, Set.of("--project", "--format"),
-                Set.of("--no-network", "--no-external"));
+        Options opts = parse(args, Set.of("--project", "--format", "--graph-mode"),
+                Set.of("--no-network", "--no-external", "--obfuscate"));
         String format = opts.values.getOrDefault("--format", "json");
         if (!Set.of("json", "markdown", "junit", "sarif").contains(format)) {
             throw new IllegalArgumentException("unknown --format '" + format
                     + "'; expected json, markdown, junit, or sarif");
         }
+        GraphMode graphMode = GraphMode.parse(opts.values.get("--graph-mode"), GraphMode.AUTO);
+        boolean obfuscate = opts.flags.contains("--obfuscate");
         boolean noExternal = opts.flags.contains("--no-external");
         Path policyPath = Path.of(required(opts, "--project"));
         // Like `release` and `imports lock`, `validate` always confines assets to the project root:
@@ -194,7 +198,9 @@ public final class Main {
         final HeadlessProjectQcService.Result qc;
         try (WorkspaceSnapshot snapshot = workspace.capture()) {
             qc = HeadlessProjectQcService.runCaptured(workspace, snapshot, factory, 25,
-                    LocalDate.now(ZoneOffset.UTC));
+                    LocalDate.now(ZoneOffset.UTC),
+                    new HeadlessProjectQcService.Options(
+                            graphMode, obfuscate, EntailmentCacheKeyProvider.fromEnvironment()));
         } catch (IOException captureFailure) {
             return renderCaptureFailure(policy, captureFailure, format, opts, noExternal, out);
         }
@@ -203,13 +209,14 @@ public final class Main {
         result.put("scope", "project_qc");
         recordNoNetwork(opts, result);
         if (noExternal) result.put("no_external_paths", true);
+        if (obfuscate) result.put("obfuscated", true);
         switch (format) {
             case "json" -> out.println(ReleaseReports.projectJson(result));
             case "markdown" -> out.print(
                     ReleaseReports.projectMarkdown(combined, result, 100));
             case "junit" -> out.print(ReleaseReports.projectJunit(combined, null));
             case "sarif" -> out.println(ReleaseReports.projectSarifJson(combined,
-                    rootArtifact(policy)));
+                    obfuscate ? "ontology" : rootArtifact(policy)));
             default -> throw new IllegalStateException("validated format was not handled");
         }
         return switch (combined.gate()) {

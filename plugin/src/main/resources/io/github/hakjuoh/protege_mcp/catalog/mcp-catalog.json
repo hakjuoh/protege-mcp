@@ -4210,6 +4210,15 @@
         "fail_on" : {
           "type" : "string",
           "description" : "Gate policy: none (default) | any."
+        },
+        "graph_mode" : {
+          "type" : "string",
+          "enum" : [ "auto", "asserted", "entailed", "both" ],
+          "description" : "Evaluation graph: auto (default), asserted, entailed, or both."
+        },
+        "obfuscate" : {
+          "type" : "boolean",
+          "description" : "Strip private ABox IRIs, literal values, and paths from the report."
         }
       },
       "additionalProperties" : false
@@ -4378,6 +4387,15 @@
           "type" : "string",
           "description" : "Optional import-lock verification request: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source (policy_declared or beside_document).",
           "enum" : [ "ignore", "verify", "required" ]
+        },
+        "graph_mode" : {
+          "type" : "string",
+          "enum" : [ "auto", "asserted", "entailed", "both" ],
+          "description" : "Graph evaluation mode for CQs and SHACL (default auto)."
+        },
+        "obfuscate" : {
+          "type" : "boolean",
+          "description" : "Strip private ABox IRIs, literal values, and paths from the report."
         }
       },
       "additionalProperties" : false

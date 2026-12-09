@@ -89,7 +89,8 @@ public final class ProjectQcService {
                 }
             } else {
                 ran++;
-                boolean fails = reaches(execution.verdict(), request.failOn());
+                boolean provisionalOnly = isProvisionalOnly(execution);
+                boolean fails = !provisionalOnly && reaches(execution.verdict(), request.failOn());
                 status = fails ? StageStatus.FAIL : StageStatus.PASS;
                 if (fails) {
                     gateFail = true;
@@ -135,6 +136,12 @@ public final class ProjectQcService {
         GateStatus gate = gateError ? GateStatus.ERROR : gateFail ? GateStatus.FAIL : GateStatus.PASS;
         return new ProjectQcReport(gate, request, reports, findings, ran, skipped,
                 rdfDatasetFingerprint, rdfDatasetIdentity, missingRequired);
+    }
+
+    private static boolean isProvisionalOnly(QcStageExecution execution) {
+        return execution.verdict() == QcStageVerdict.WARNING
+                && execution.details() != null
+                && "provisional".equals(execution.details().get("tier"));
     }
 
     private static boolean reaches(QcStageVerdict verdict, String threshold) {

@@ -177,6 +177,8 @@ not added to the frozen legacy `run_qc_suite` eight-stage request vocabulary.
 | --- | --- | --- | --- | --- |
 | `policy_path` | string | no | discovered | Explicit local policy path. |
 | `limit` | integer | no | 25 | Samples per stage (0–10000). |
+| `graph_mode` | string | no | `auto` | CQ/SHACL graph mode: `auto` \| `asserted` \| `entailed` \| `both`. |
+| `obfuscate` | boolean | no | false | Strip private ABox/instance values, literals, and local paths from reports while preserving CQ IDs, texts, counts, and verdicts. |
 | `lock_mode` | string | no | `ignore` | Request-level import-lock verification. With `imports.mode: locked` the gate verification always runs, whatever this says (it can never weaken the policy). Otherwise `verify` compares the loaded closure against the lockfile resolved with the `verify_import_lock` rules — the policy-declared `imports.lockfile` when exactly one resolves, else the beside-active-document `imports.lock.json` — and skips cleanly with a reported note when that default file does not exist; `required` turns exactly that file-absent state into the `imports.lock_missing` error finding. The released refusal states (declared-but-unresolved lockfile, invalid policy, no local document folder) abort as a configuration error. |
 
 **Returns**
@@ -603,6 +605,8 @@ are surfaced, never silent.
 | `limit` | integer | no | 1000 | Max rows per query. |
 | `timeout_ms` | integer | no | 120000 | Per-query time budget. |
 | `fail_on` | string | no | `none` | Gate policy: `none` \| `any`. |
+| `graph_mode` | string | no | `auto` | Execution mode: `auto` \| `asserted` \| `entailed` \| `both`. |
+| `obfuscate` | boolean | no | false | Strip private ABox/instance values while preserving CQ IDs, texts, counts, and verdicts. |
 
 **Returns**
 

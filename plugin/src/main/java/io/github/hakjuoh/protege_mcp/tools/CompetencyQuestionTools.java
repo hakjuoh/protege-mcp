@@ -7,6 +7,10 @@ import java.util.function.Supplier;
 
 import org.protege.editor.owl.model.OWLModelManager;
 
+import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService;
+import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
+import io.github.hakjuoh.protege_mcp.core.qc.QcReportObfuscator;
+
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 
@@ -221,28 +225,38 @@ public final class CompetencyQuestionTools {
             timeout = 120_000;
         }
         String failOn = CqRunner.normalizeFailOn(Tools.optString(a, "fail_on"));
+        GraphMode graphMode = GraphMode.parse(Tools.optString(a, "graph_mode"), GraphMode.AUTO);
+        boolean obfuscate = Tools.optBool(a, "obfuscate", false);
         final int rowLimit = limit;
         // Compute #1: load matching CQs + build one shared snapshot at a single instant.
-        RunLoad load = ctx.access().compute(mm -> loadForRun(mm, ids, convention, rowLimit));
+        RunLoad load = ctx.access().compute(mm -> loadForRun(mm, ids, convention, rowLimit, graphMode));
         if (load.cqs.isEmpty()) {
-            return Tools.json()
-                    .put("total", 0)
-                    .put("passed", 0)
-                    .put("failed", 0)
-                    .put("gate", "pass")
-                    .put("questions", new ArrayList<>())
-                    .put("skipped", load.skipped)
-                    .put("note", "No competency questions matched — add some with add_competency_question.")
-                    .result();
+            Map<String, Object> empty = new java.util.LinkedHashMap<>();
+            if (obfuscate) empty.put("obfuscated", true);
+            empty.put("total", 0);
+            empty.put("passed", 0);
+            empty.put("failed", 0);
+            empty.put("gate", "pass");
+            empty.put("questions", new ArrayList<>());
+            if (!obfuscate) {
+                empty.put("skipped", load.skipped);
+                empty.put("note", "No competency questions matched — add some with add_competency_question.");
+            }
+            return Tools.ok(empty);
         }
         // Off the EDT: evaluate every CQ against the pre-built snapshot.
-        Map<String, Object> result = CqRunner.run(load.snapshot, load.cqs, rowLimit, timeout, failOn);
+        Map<String, Object> result = CompetencyQuestionService.run(
+                load.snapshot.shared(),
+                load.cqs.stream().map(CqRunner::shared).toList(),
+                rowLimit, timeout, failOn, graphMode, "release");
         result.put("skipped", load.skipped);
-        return Tools.ok(result);
+        return Tools.ok(obfuscate
+                ? QcReportObfuscator.obfuscateCompetencyQuestionsResult(result)
+                : result);
     }
 
     private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention,
-            int rowLimit) {
+            int rowLimit, GraphMode graphMode) {
         CqContext c = CqContext.of(mm);
         List<CompetencyQuestion> cqs = new ArrayList<>();
         List<Map<String, Object>> skipped = new ArrayList<>();
@@ -263,7 +277,8 @@ public final class CompetencyQuestionTools {
                 skipped.add(w.toJson());
             }
         }
-        boolean needInferred = cqs.stream().anyMatch(cq -> cq.includeInferred);
+        boolean needInferred = graphMode == GraphMode.ENTAILED || graphMode == GraphMode.BOTH
+                || cqs.stream().anyMatch(cq -> cq.includeInferred);
         List<CompetencyQuestion> dlCqs = cqs.stream()
                 .filter(cq -> "dl".equalsIgnoreCase(cq.queryLang)).toList();
         SuiteSnapshot snapshot = SuiteSnapshot.capture(mm, needInferred, dlCqs, rowLimit);
@@ -272,7 +287,7 @@ public final class CompetencyQuestionTools {
 
     @SuppressWarnings("unused")
     private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention) {
-        return loadForRun(mm, ids, convention, 1000);
+        return loadForRun(mm, ids, convention, 1000, GraphMode.AUTO);
     }
 
     // ================================================================== helpers

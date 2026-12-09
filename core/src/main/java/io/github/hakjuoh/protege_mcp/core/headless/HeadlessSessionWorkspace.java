@@ -63,16 +63,20 @@ import io.github.hakjuoh.protege_mcp.core.owl.HeadlessAxiomBuilder;
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySummaryService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
+import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService;
 import io.github.hakjuoh.protege_mcp.core.qc.GovernanceQcService;
+import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessQcStageService;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessSparqlService;
 import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcRequest;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcService;
+import io.github.hakjuoh.protege_mcp.core.qc.QcReportObfuscator;
 import io.github.hakjuoh.protege_mcp.core.qc.QcStageExecution;
 import io.github.hakjuoh.protege_mcp.core.qc.QuerySnapshot;
 import io.github.hakjuoh.protege_mcp.core.qc.StructuralQcService;
+import io.github.hakjuoh.protege_mcp.core.qc.ValidationAssetLoader;
 import io.github.hakjuoh.protege_mcp.core.qc.ValidationSupport;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
@@ -705,6 +709,75 @@ final class HeadlessSessionWorkspace {
             out.put("warning", lastSwrlWarning);
         }
         return out;
+    }
+
+    Map<String, Object> runCompetencyQuestions(Map<String, Object> args) throws IOException {
+        ensureLoaded();
+        ProjectPolicy policy = policy();
+        String convention = strArg(args, "convention");
+        int limit = integer(args, "limit", 1000, 1, 10_000);
+        String failOn = CompetencyQuestionService.normalizeFailOn(strArg(args, "fail_on"));
+        GraphMode graphMode = GraphMode.parse(strArg(args, "graph_mode"), GraphMode.AUTO);
+        boolean obfuscate = bool(args, "obfuscate", false);
+
+        List<CompetencyQuestionService.Question> questions;
+        String defaultTier = "release";
+        if (convention != null) {
+            if ("ontology-annotations".equals(convention)) {
+                questions = ValidationAssetLoader.loadQuestions(
+                        "ontology-annotations", List.of(), activeOntology);
+            } else if (policy != null && policy.valid()) {
+                questions = ValidationAssetLoader.loadQuestions(policy, policy.assets(), activeOntology);
+            } else {
+                throw failure("invalid_project_policy",
+                        "Convention '" + convention + "' requires a valid project policy.", false);
+            }
+        } else if (policy != null && policy.valid()) {
+            questions = ValidationAssetLoader.loadQuestions(policy, policy.assets(), activeOntology);
+            Object rawValidation = policy.effective().get("validation");
+            if (rawValidation instanceof Map<?, ?> validation
+                    && validation.get("competency_questions") instanceof Map<?, ?> cqs
+                    && cqs.get("tier") instanceof String t && "provisional".equalsIgnoreCase(t)) {
+                defaultTier = "provisional";
+            }
+        } else {
+            questions = ValidationAssetLoader.loadQuestions(
+                    "ontology-annotations", List.of(), activeOntology);
+        }
+
+        if (args.get("ids") instanceof List<?> rawIds && !rawIds.isEmpty()) {
+            Set<String> wanted = new LinkedHashSet<>();
+            for (Object item : rawIds) {
+                if (item instanceof String s && !s.isBlank()) wanted.add(s.trim());
+            }
+            questions = questions.stream().filter(q -> wanted.contains(q.id())).toList();
+        }
+
+        QuerySnapshot snapshot;
+        if (classifiedSnapshot != null && "INITIALIZED".equals(reasonerStatus)) {
+            snapshot = classifiedSnapshot;
+        } else {
+            snapshot = QuerySnapshot.capture(activeOntology, activeOntology.getImportsClosure(),
+                    HeadlessEntitySupport.prefixes(activeOntology));
+        }
+        if (questions.stream().anyMatch(CompetencyQuestionService.Question::isDl)
+                && !snapshot.dlAvailable()) {
+            if (lastConsistent && "INITIALIZED".equals(reasonerStatus) && reasonerFactory != null) {
+                snapshot = snapshot.withDlReasonerFactory(reasonerFactory,
+                        HeadlessQcStageService.displayReasonerName(
+                                reasonerFactory, reasonerFactory.getReasonerName()));
+            }
+        }
+        Map<String, Object> result = CompetencyQuestionService.run(
+                snapshot, questions, limit, 120_000L, failOn, graphMode, defaultTier);
+        return obfuscate
+                ? QcReportObfuscator.obfuscateCompetencyQuestionsResult(result)
+                : result;
+    }
+
+    private static String strArg(Map<String, Object> args, String key) {
+        Object value = args.get(key);
+        return value instanceof String s && !s.isBlank() ? s.trim() : null;
     }
 
     Map<String, Object> getUnsatisfiableClasses() throws IOException {

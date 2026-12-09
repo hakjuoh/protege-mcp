@@ -30,7 +30,14 @@ import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprint;
 import io.github.hakjuoh.protege_mcp.contracts.RdfDatasetFingerprint;
 import io.github.hakjuoh.protege_mcp.contracts.RdfDatasetFingerprints;
 import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService;
+import io.github.hakjuoh.protege_mcp.core.qc.ConflictSuiteService;
+import io.github.hakjuoh.protege_mcp.core.qc.EncryptedEntailmentCache;
+import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheConfig;
+import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheException;
+import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
+import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.QcStageExecution;
+import io.github.hakjuoh.protege_mcp.core.qc.QcStageVerdict;
 import io.github.hakjuoh.protege_mcp.core.qc.GovernanceQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
@@ -68,6 +75,7 @@ public final class QcSuiteTools {
     private static final String CQS = "cqs";
     private static final String SHACL = "shacl";
     private static final String PROVIDER_EVIDENCE = "provider_evidence";
+    private static final String CONFLICT_SUITES = "conflict_suites";
     private static final String RULES = "rules";
 
     static final String PASS = "pass";
@@ -195,8 +203,61 @@ public final class QcSuiteTools {
     static QcSuiteExecution execute(CapturedExecution captured) {
         Phase1 p1 = captured.phase1;
         QcRunConfig config = captured.config;
-        ReasoningOutcome reasoning = runIsolatedReasoner(p1, config);
-        p1.validationSnapshot = reasoning.snapshot;
+        boolean needInferred = p1.needInferred
+                || config.graphMode == GraphMode.ENTAILED
+                || config.graphMode == GraphMode.BOTH;
+        EntailmentCacheConfig cacheConfig = EntailmentCacheConfig.fromPolicy(config.policy);
+        EncryptedEntailmentCache cache = new EncryptedEntailmentCache(
+                config.policy == null ? null : config.policy.projectRoot(),
+                cacheConfig, EntailmentCacheKeyProvider.fromEnvironment());
+        String cacheKey = null;
+        boolean cacheHit = false;
+        String cacheError = null;
+        if (cache.isEnabled() && needInferred && p1.validationSnapshot != null) {
+            String reasonerSig = (p1.selectedReasoner == null ? "" : p1.selectedReasoner) + "|"
+                    + config.profileName + "|" + config.timeout;
+            cacheKey = EncryptedEntailmentCache.computeCacheKey(
+                    p1.closureFingerprint, config.policy.digest(), reasonerSig);
+            try {
+                var hit = cache.get(cacheKey);
+                if (hit.isPresent()) {
+                    p1.validationSnapshot = p1.validationSnapshot.withPrebuiltInferences(hit.get(), null);
+                    cacheHit = true;
+                }
+            } catch (java.io.IOException e) {
+                cacheError = e instanceof EntailmentCacheException ece
+                        ? ece.code() + ": " + ece.getMessage() : e.getMessage();
+            }
+        }
+        ReasoningOutcome reasoning;
+        if (cacheError != null) {
+            reasoning = new ReasoningOutcome(
+                    QcStageResult.errored(REASONER, cacheError), p1.validationSnapshot);
+        } else if (cacheHit && !p1.needDl) {
+            Map<String, Object> cachedDetails = new LinkedHashMap<>();
+            cachedDetails.put("consistent", true);
+            cachedDetails.put("cache_hit", true);
+            reasoning = new ReasoningOutcome(
+                    config.stages.contains(REASONER)
+                            ? new QcStageResult(REASONER, true, PASS, cachedDetails, null) : null,
+                    p1.validationSnapshot);
+        } else {
+            reasoning = runIsolatedReasoner(p1, config);
+            p1.validationSnapshot = reasoning.snapshot;
+            if (cache.isEnabled() && cacheKey != null && needInferred
+                    && p1.validationSnapshot != null
+                    && p1.validationSnapshot.queries().inferredAvailable()
+                    && (reasoning.stage == null || PASS.equals(reasoning.stage.verdict))) {
+                try {
+                    cache.put(cacheKey, p1.validationSnapshot.queries().inferredTurtle());
+                } catch (java.io.IOException e) {
+                    String err = e instanceof EntailmentCacheException ece
+                            ? ece.code() + ": " + ece.getMessage() : e.getMessage();
+                    reasoning = new ReasoningOutcome(
+                            QcStageResult.errored(REASONER, err), p1.validationSnapshot);
+                }
+            }
+        }
         List<QcStageResult> results = new ArrayList<>();
         if (config.stages.contains(INTEROPERABILITY)) {
             results.add(interoperabilityStage(p1.validationSnapshot, config.interoperability));
@@ -245,7 +306,8 @@ public final class QcSuiteTools {
             results.add(invariantsResult);
         }
         if (config.stages.contains(CQS)) {
-            QcStageResult cqResult = cqsStage(p1.validationSnapshot.queries(), p1.cqs, rowLimit, config.timeout);
+            QcStageResult cqResult = cqsStage(p1.validationSnapshot.queries(), p1.cqs, rowLimit,
+                    config.timeout, config.graphMode, config.cqTier);
             if (config.projectMode && cqResult.summary != null
                     && (num(cqResult.summary.get("errors")) > 0
                             || num(cqResult.summary.get("inference_caveats")) > 0)) {
@@ -255,17 +317,36 @@ public final class QcSuiteTools {
             results.add(cqResult);
         }
         if (config.stages.contains(SHACL)) {
+            byte[] shaclData = (config.graphMode == GraphMode.ENTAILED
+                    && p1.validationSnapshot.queries().inferredAvailable())
+                    ? p1.validationSnapshot.queries().inferredTurtle()
+                    : p1.validationSnapshot.assertedTurtle();
             results.add(config.shaclPaths.isEmpty()
                     ? shaclStage(hasText(config.shaclShapes, config.shaclShapesPath)
-                                    ? p1.validationSnapshot.assertedTurtle() : null, config.shaclShapes,
+                                    ? shaclData : null, config.shaclShapes,
                             config.shaclShapesPath, rowLimit, config.timeout)
-                    : shaclStage(p1.validationSnapshot.assertedTurtle(), config.shaclPaths,
+                    : shaclStage(shaclData, config.shaclPaths,
                             rowLimit, config.timeout));
         }
         if (config.stages.contains(PROVIDER_EVIDENCE)) {
             results.add(QcStageResult.errored(PROVIDER_EVIDENCE,
                     "provider_evidence_unavailable: the provider executor is not available on this "
                             + "execution surface", "provider_evidence_unavailable"));
+        }
+        if (config.stages.contains(CONFLICT_SUITES)) {
+            if (config.policy == null || p1.reasonerSpec == null) {
+                results.add(QcStageResult.errored(CONFLICT_SUITES,
+                        "conflict_suites requires a valid project policy and selected reasoner"));
+            } else {
+                QcStageExecution conflictExec = ConflictSuiteService.evaluate(
+                        config.policy, p1.validationSnapshot.closure(),
+                        p1.reasonerSpec.configuredFactory(), null, config.timeout, rowLimit);
+                results.add(conflictExec.verdict().executionError()
+                        ? QcStageResult.errored(CONFLICT_SUITES, conflictExec.message())
+                        : new QcStageResult(CONFLICT_SUITES, conflictExec.verdict().ran(),
+                                conflictExec.verdict().legacyVerdict(), conflictExec.details(),
+                                conflictExec.message()));
+            }
         }
         if (config.projectMode) {
             results.add(ruleValidationStage(p1));
@@ -867,8 +948,14 @@ public final class QcSuiteTools {
 
     static QcStageResult cqsStage(SuiteSnapshot snap, List<CompetencyQuestion> cqs, int limit,
             long timeout) {
+        return cqsStage(snap, cqs, limit, timeout, GraphMode.AUTO, "release");
+    }
+
+    static QcStageResult cqsStage(SuiteSnapshot snap, List<CompetencyQuestion> cqs, int limit,
+            long timeout, GraphMode graphMode, String cqTier) {
         CompetencyQuestionService.Result shared = CompetencyQuestionService.evaluate(snap.shared(),
-                cqs == null ? null : cqs.stream().map(CqRunner::shared).toList(), limit, timeout);
+                cqs == null ? null : cqs.stream().map(CqRunner::shared).toList(),
+                limit, timeout, graphMode, cqTier);
         QcStageExecution execution = shared.execution();
         if (!execution.verdict().ran()) {
             return QcStageResult.skipped(CQS, execution.message());

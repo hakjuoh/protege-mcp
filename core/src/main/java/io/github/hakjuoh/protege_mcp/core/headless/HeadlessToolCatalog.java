@@ -141,7 +141,12 @@ public final class HeadlessToolCatalog {
         definitions.add(definition("run_project_qc",
                 "Run the complete offline project QC gate against one captured, checksum-verified "
                         + "workspace snapshot using the bundled headless reasoner.",
-                objectSchema(Map.of("limit", integer("Maximum findings per stage (default 25).")),
+                objectSchema(Map.of(
+                        "limit", integer("Maximum findings per stage (default 25)."),
+                        "graph_mode", Map.of("type", "string",
+                                "enum", List.of("auto", "asserted", "entailed", "both"),
+                                "description", "Graph evaluation mode for CQs and SHACL (default auto)."),
+                        "obfuscate", bool("Strip private ABox IRIs, literal values, and paths from the report.")),
                         List.of())));
         definitions.add(definition("verify_import_lock",
                 "Verify the policy-declared locked import closure offline against captured local files "

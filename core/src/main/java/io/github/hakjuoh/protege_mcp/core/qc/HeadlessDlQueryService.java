@@ -106,6 +106,24 @@ public final class HeadlessDlQueryService {
         }
     }
 
+    /** Evaluate a Manchester OWL class-expression query over asserted structure only. */
+    static Map<String, Object> executeAsserted(OWLOntology ontology,
+            Map<String, String> prefixes, String query, int limit) {
+        if (ontology == null) {
+            throw new IllegalArgumentException("ontology must not be null");
+        }
+        OWLReasoner reasoner = new org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory()
+                .createReasoner(ontology);
+        try {
+            return execute(ontology, ontology.getImportsClosure(), prefixes, reasoner, query, limit);
+        } finally {
+            try {
+                reasoner.dispose();
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
     /** Evaluate a Manchester OWL class-expression query over a classified, consistent {@code reasoner}. */
     public static Map<String, Object> execute(OWLOntology active, Set<OWLOntology> closure,
             OWLReasoner reasoner, String query, int limit) {

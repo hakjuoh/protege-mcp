@@ -31,7 +31,8 @@ public final class HeadlessParityToolSchemas {
             "get_explanations",
             "validate_ontology",
             "semantic_diff",
-            "preview_change_set");
+            "preview_change_set",
+            "run_competency_questions");
 
     public static final Set<String> NAMES = Set.copyOf(ORDERED_NAMES);
 
@@ -112,6 +113,9 @@ public final class HeadlessParityToolSchemas {
                     "Normalize structured operations, apply them only to an isolated private "
                             + "snapshot, compute asserted impact, and run policy/default preflight "
                             + "QC without mutating session state or disk artifacts.";
+            case "run_competency_questions" ->
+                    "Execute configured or ontology-embedded competency questions over asserted, "
+                            + "entailed, or both graphs with optional report obfuscation.";
             default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
         };
     }
@@ -226,6 +230,20 @@ public final class HeadlessParityToolSchemas {
                     "lock_mode", enumStr("Optional import-lock check.",
                             List.of("ignore", "verify", "required"))),
                     List.of("operations"));
+            case "run_competency_questions" -> object(Map.of(
+                    "ids", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "maxItems", 1000,
+                            "description", "Optional subset of competency question ids to run."),
+                    "convention", enumStr("Optional CQ source convention.",
+                            List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations")),
+                    "limit", integer("Maximum rows per CQ (default 1000)."),
+                    "timeout_ms", integer("Per-query time budget in ms (default 120000)."),
+                    "fail_on", enumStr("Gate failure mode: none (default) or any.",
+                            List.of("none", "any")),
+                    "graph_mode", enumStr("Evaluation graph: auto (default), asserted, entailed, or both.",
+                            List.of("auto", "asserted", "entailed", "both")),
+                    "obfuscate", bool("Strip private ABox IRIs, literal values, and paths from report.")),
+                    List.of());
             default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
         };
     }
@@ -531,6 +549,17 @@ public final class HeadlessParityToolSchemas {
                             "summary", "preflight", "committable_reasons",
                             "satisfiability_checked", "policy_loaded",
                             "snapshot_consistent", "live_mutated"));
+            case "run_competency_questions" -> object(Map.ofEntries(
+                    Map.entry("obfuscated", boolType()),
+                    Map.entry("questions", arr(openJsonObject())),
+                    Map.entry("total", intType()),
+                    Map.entry("passed", intType()),
+                    Map.entry("failed", intType()),
+                    Map.entry("release_failed", intType()),
+                    Map.entry("provisional_failed", intType()),
+                    Map.entry("graph_mode", str("Evaluation graph mode.")),
+                    Map.entry("gate", str("pass or fail."))),
+                    List.of("questions", "total", "passed", "failed", "gate"));
             default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
         };
     }

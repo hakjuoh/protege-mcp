@@ -11,6 +11,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+
 /** Immutable inputs shared by legacy and project-policy QC execution. */
 final class QcRunConfig {
     private static final String INVARIANTS = "invariants";
@@ -19,7 +22,7 @@ final class QcRunConfig {
             INVARIANTS, "cqs", "shacl");
     private static final List<String> POLICY_STAGES = Arrays.asList(
             "interoperability", "reasoner", "profile", "governance", "structural",
-            INVARIANTS, "cqs", "shacl", "provider_evidence");
+            INVARIANTS, "cqs", "shacl", "provider_evidence", "conflict_suites");
     private static final List<String> DEFAULT_STAGES = Arrays.asList(
             "reasoner", "profile", "structural");
 
@@ -54,6 +57,10 @@ final class QcRunConfig {
      * no-policy preview gate evaluated. Project mode always captures it regardless of this flag.
      */
     final boolean captureImportReport;
+    final GraphMode graphMode;
+    final String cqTier;
+    final boolean obfuscate;
+    final ProjectPolicy policy;
 
     QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
             int limit, int timeout, List<Invariants.Invariant> invariants,
@@ -147,6 +154,10 @@ final class QcRunConfig {
         this.evidencedExternalIris = evidencedExternalIris == null ? Set.of()
                 : Collections.unmodifiableSet(new LinkedHashSet<>(evidencedExternalIris));
         this.captureImportReport = false;
+        this.graphMode = GraphMode.AUTO;
+        this.cqTier = "release";
+        this.obfuscate = false;
+        this.policy = null;
     }
 
     /** Field-for-field copy with a different import-report capture flag. */
@@ -177,6 +188,49 @@ final class QcRunConfig {
         this.policyPrefixes = base.policyPrefixes;
         this.evidencedExternalIris = base.evidencedExternalIris;
         this.captureImportReport = captureImportReport;
+        this.graphMode = base.graphMode;
+        this.cqTier = base.cqTier;
+        this.obfuscate = base.obfuscate;
+        this.policy = base.policy;
+    }
+
+    private QcRunConfig(QcRunConfig base, GraphMode graphMode, String cqTier,
+            boolean obfuscate, ProjectPolicy policy) {
+        this.stages = base.stages;
+        this.requiredStages = base.requiredStages;
+        this.failOn = base.failOn;
+        this.profileName = base.profileName;
+        this.limit = base.limit;
+        this.timeout = base.timeout;
+        this.invariants = base.invariants;
+        this.policyCqs = base.policyCqs;
+        this.shaclShapes = base.shaclShapes;
+        this.shaclShapesPath = base.shaclShapesPath;
+        this.shaclPaths = base.shaclPaths;
+        this.iriPattern = base.iriPattern;
+        this.requiredNamespaces = base.requiredNamespaces;
+        this.requiredAnnotations = base.requiredAnnotations;
+        this.checkOwnership = base.checkOwnership;
+        this.policyGovernance = base.policyGovernance;
+        this.disabledStructural = base.disabledStructural;
+        this.structuralSeverity = base.structuralSeverity;
+        this.projectMode = base.projectMode;
+        this.requiredReasoner = base.requiredReasoner;
+        this.requiredOntologyIri = base.requiredOntologyIri;
+        this.interoperability = base.interoperability;
+        this.projectGovernanceChecks = base.projectGovernanceChecks;
+        this.policyPrefixes = base.policyPrefixes;
+        this.evidencedExternalIris = base.evidencedExternalIris;
+        this.captureImportReport = base.captureImportReport;
+        this.graphMode = graphMode == null ? GraphMode.AUTO : graphMode;
+        this.cqTier = cqTier == null ? "release" : cqTier;
+        this.obfuscate = obfuscate;
+        this.policy = policy;
+    }
+
+    QcRunConfig withPipelineOptions(GraphMode graphMode, String cqTier,
+            boolean obfuscate, ProjectPolicy policy) {
+        return new QcRunConfig(this, graphMode, cqTier, obfuscate, policy);
     }
 
     /** Same configuration with a different stage time budget. */

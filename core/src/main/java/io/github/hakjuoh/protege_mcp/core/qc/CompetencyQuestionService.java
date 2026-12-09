@@ -41,7 +41,7 @@ public final class CompetencyQuestionService {
 
     public record Question(String id, String text, Expectation expected, String convention,
             String query, boolean includeInferred, String queryLang,
-            String sourceDoc, String stakeholder, List<String> relatedEntities) {
+            String sourceDoc, String stakeholder, List<String> relatedEntities, String tier) {
         public Question {
             if (expected == null) throw new IllegalArgumentException("expected must not be null");
             queryLang = (queryLang == null || queryLang.isBlank())
@@ -49,16 +49,28 @@ public final class CompetencyQuestionService {
             sourceDoc = (sourceDoc == null || sourceDoc.isBlank()) ? null : sourceDoc.trim();
             stakeholder = (stakeholder == null || stakeholder.isBlank()) ? null : stakeholder.trim();
             relatedEntities = relatedEntities == null ? List.of() : List.copyOf(relatedEntities);
+            tier = (tier == null || tier.isBlank()) ? "release" : tier.trim().toLowerCase(Locale.ROOT);
+        }
+
+        public Question(String id, String text, Expectation expected, String convention,
+                String query, boolean includeInferred, String queryLang,
+                String sourceDoc, String stakeholder, List<String> relatedEntities) {
+            this(id, text, expected, convention, query, includeInferred, queryLang,
+                    sourceDoc, stakeholder, relatedEntities, "release");
         }
 
         public Question(String id, String text, Expectation expected, String convention,
                 String query, boolean includeInferred) {
             this(id, text, expected, convention, query, includeInferred, "sparql",
-                    null, null, List.of());
+                    null, null, List.of(), "release");
         }
 
         public boolean isDl() {
             return "dl".equals(queryLang);
+        }
+
+        public boolean isProvisional() {
+            return "provisional".equals(tier);
         }
     }
 
@@ -80,19 +92,38 @@ public final class CompetencyQuestionService {
 
     public static Result evaluate(QuerySnapshot snapshot, List<Question> questions,
             int limit, long timeoutMs) {
+        return evaluate(snapshot, questions, limit, timeoutMs, GraphMode.AUTO, "release");
+    }
+
+    public static Result evaluate(QuerySnapshot snapshot, List<Question> questions,
+            int limit, long timeoutMs, GraphMode graphMode, String defaultTier) {
         if (questions == null || questions.isEmpty()) {
             return new Result(QcStageExecution.skipped("cqs",
                     "no competency questions found — add some with add_competency_question."),
                     Set.of());
         }
-        Map<String, Object> run = run(snapshot, questions, limit, timeoutMs, FAIL_ON_ANY);
+        GraphMode effectiveMode = graphMode == null ? GraphMode.AUTO : graphMode;
+        Map<String, Object> run = run(snapshot, questions, limit, timeoutMs, FAIL_ON_ANY,
+                effectiveMode, defaultTier);
         int failed = number(run.get("failed"));
+        int provisionalFailed = number(run.get("provisional_failed"));
+        int releaseFailed = run.containsKey("release_failed")
+                ? number(run.get("release_failed"))
+                : Math.max(0, failed - provisionalFailed);
         Object rows = run.get("questions");
         List<String> identities = InvariantQcService.resultIdentities(rows, "pass");
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("total", run.get("total"));
         summary.put("passed", run.get("passed"));
         summary.put("failed", failed);
+        if (releaseFailed != failed || provisionalFailed > 0) {
+            summary.put("release_failed", releaseFailed);
+            summary.put("provisional_failed", provisionalFailed);
+        }
+        if (effectiveMode != GraphMode.AUTO) {
+            summary.put("graph_mode", effectiveMode.id());
+        }
+        summary.put("questions", rows);
         summary.put("identity_digest", QcFindingIdentity.digest(identities));
         int errors = countErrors(rows);
         if (errors > 0) summary.put("errors", errors);
@@ -100,23 +131,50 @@ public final class CompetencyQuestionService {
         if (caveated > 0) summary.put("caveats", caveated);
         int inferenceCaveats = InvariantQcService.countInferenceCaveats(rows);
         if (inferenceCaveats > 0) summary.put("inference_caveats", inferenceCaveats);
-        QcStageVerdict verdict = failed > 0 ? QcStageVerdict.FAIL : QcStageVerdict.PASS;
+        QcStageVerdict verdict;
+        if (releaseFailed > 0) {
+            verdict = QcStageVerdict.FAIL;
+        } else if (provisionalFailed > 0) {
+            verdict = QcStageVerdict.WARNING;
+            summary.put("tier", "provisional");
+        } else {
+            verdict = QcStageVerdict.PASS;
+        }
         return new Result(new QcStageExecution("cqs", verdict, null, summary),
                 new LinkedHashSet<>(identities));
     }
 
     public static Map<String, Object> run(QuerySnapshot snapshot, List<Question> questions,
             int limit, long timeoutMs, String failOn) {
+        return run(snapshot, questions, limit, timeoutMs, failOn, GraphMode.AUTO, "release");
+    }
+
+    public static Map<String, Object> run(QuerySnapshot snapshot, List<Question> questions,
+            int limit, long timeoutMs, String failOn, GraphMode graphMode, String defaultTier) {
         if (snapshot == null || questions == null) {
             throw new IllegalArgumentException("snapshot and questions must not be null");
         }
+        GraphMode effectiveMode = graphMode == null ? GraphMode.AUTO : graphMode;
+        String resolvedDefaultTier = "provisional".equalsIgnoreCase(defaultTier)
+                ? "provisional" : "release";
         List<Map<String, Object>> results = new ArrayList<>();
         int passed = 0;
         int failed = 0;
+        int releaseFailed = 0;
+        int provisionalFailed = 0;
         for (Question question : questions) {
-            Map<String, Object> result = judge(snapshot, question, limit, timeoutMs);
-            if (Boolean.TRUE.equals(result.get("pass"))) passed++;
-            else failed++;
+            Map<String, Object> result = judge(snapshot, question, limit, timeoutMs,
+                    effectiveMode, resolvedDefaultTier);
+            if (Boolean.TRUE.equals(result.get("pass"))) {
+                passed++;
+            } else {
+                failed++;
+                if ("provisional".equals(result.get("tier"))) {
+                    provisionalFailed++;
+                } else {
+                    releaseFailed++;
+                }
+            }
             results.add(result);
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -124,82 +182,131 @@ public final class CompetencyQuestionService {
         out.put("total", questions.size());
         out.put("passed", passed);
         out.put("failed", failed);
-        out.put("gate", gate(failOn, failed));
+        if (provisionalFailed > 0) {
+            out.put("release_failed", releaseFailed);
+            out.put("provisional_failed", provisionalFailed);
+        }
+        if (effectiveMode != GraphMode.AUTO) {
+            out.put("graph_mode", effectiveMode.id());
+        }
+        out.put("gate", gate(failOn, releaseFailed));
         return out;
     }
 
     public static Map<String, Object> judge(QuerySnapshot snapshot, Question question,
             int limit, long timeoutMs) {
+        return judge(snapshot, question, limit, timeoutMs, GraphMode.AUTO, "release");
+    }
+
+    public static Map<String, Object> judge(QuerySnapshot snapshot, Question question,
+            int limit, long timeoutMs, GraphMode graphMode, String defaultTier) {
+        GraphMode effectiveMode = graphMode == null ? GraphMode.AUTO : graphMode;
+        String effectiveTier = question.isProvisional() || "provisional".equalsIgnoreCase(defaultTier)
+                ? "provisional" : "release";
+        if (effectiveMode == GraphMode.BOTH) {
+            return judgeBoth(snapshot, question, limit, timeoutMs, effectiveTier);
+        }
         List<String> caveats = new ArrayList<>();
         long start = System.nanoTime();
-        if (question.isDl()) {
-            if (!snapshot.dlAvailable()) {
-                String dlReason = snapshot.dlError() != null && !snapshot.dlError().isBlank()
-                        ? snapshot.dlError()
-                        : "No compatible OWL DL reasoner is selected or classified to execute query_lang='dl'.";
-                Map<String, Object> result = base(question, caveats);
-                result.put("pass", false);
-                result.put("error", dlReason);
-                result.put("ms", millis(start));
-                return result;
-            }
-            final Map<String, Object> dlExec;
-            try {
-                dlExec = snapshot.executeDl(question.query, limit, timeoutMs);
-            } catch (RuntimeException error) {
-                Map<String, Object> result = base(question, caveats);
-                result.put("pass", false);
-                result.put("error", message(error));
-                result.put("ms", millis(start));
-                return result;
-            }
-            Judged judged = judgeExecution(question.expected, dlExec, limit);
-            caveats.addAll(judged.caveats);
-            Map<String, Object> result = base(question, caveats);
-            result.put("pass", judged.pass);
-            if (judged.error != null) result.put("error", judged.error);
-            result.put("actual_summary", judged.summary);
-            result.put("ms", millis(start));
-            return result;
-        }
-        boolean includeInferred = question.includeInferred;
-        if (includeInferred && !snapshot.inferredAvailable()) {
-            caveats.add("include_inferred requested but no inferred snapshot was available ("
-                    + (snapshot.inferredError() == null
-                            ? "run run_reasoner first" : snapshot.inferredError())
-                    + "); ran over the asserted triples only");
-            includeInferred = false;
-        }
-        final Map<String, Object> execution;
-        try {
-            execution = snapshot.execute(question.query, includeInferred, limit, timeoutMs);
-        } catch (RuntimeException error) {
-            Map<String, Object> result = base(question, caveats);
-            result.put("pass", false);
-            result.put("error", message(error));
-            result.put("ms", millis(start));
-            return result;
-        }
-        if (includeInferred && snapshot.inferredNote() != null) {
-            caveats.add("ran_with_caveat: inferences truncated — " + snapshot.inferredNote());
-        }
-        Judged judged = judgeExecution(question.expected, execution, limit);
-        caveats.addAll(judged.caveats);
-        Map<String, Object> result = base(question, caveats);
-        result.put("pass", judged.pass);
-        if (judged.error != null) result.put("error", judged.error);
-        result.put("actual_summary", judged.summary);
+        boolean useInferred = switch (effectiveMode) {
+            case ASSERTED -> false;
+            case ENTAILED -> true;
+            case AUTO -> question.isDl() || question.includeInferred;
+            case BOTH -> true;
+        };
+        SingleEval eval = executeSingle(snapshot, question, useInferred, limit, timeoutMs, caveats);
+        Map<String, Object> result = base(question, caveats, effectiveMode, effectiveTier);
+        result.put("pass", eval.pass);
+        if (eval.error != null) result.put("error", eval.error);
+        if (eval.summary != null) result.put("actual_summary", eval.summary);
+        if (eval.count >= 0) result.put("count", eval.count);
         result.put("ms", millis(start));
         return result;
     }
 
-    private static Map<String, Object> base(Question question, List<String> caveats) {
+    private static Map<String, Object> judgeBoth(QuerySnapshot snapshot, Question question,
+            int limit, long timeoutMs, String effectiveTier) {
+        List<String> caveats = new ArrayList<>();
+        long start = System.nanoTime();
+        SingleEval asserted = executeSingle(snapshot, question, false, limit, timeoutMs, caveats);
+        SingleEval entailed = executeSingle(snapshot, question, true, limit, timeoutMs, caveats);
+        Map<String, Object> result = base(question, caveats, GraphMode.BOTH, effectiveTier);
+        long assertedCount = Math.max(0L, asserted.count);
+        long entailedCount = Math.max(0L, entailed.count);
+        result.put("asserted_count", assertedCount);
+        result.put("entailed_count", entailedCount);
+        result.put("inferred_delta", entailedCount - assertedCount);
+        result.put("asserted_passed", asserted.pass);
+        result.put("entailed_passed", entailed.pass);
+        result.put("pass", entailed.pass);
+        if (entailed.error != null) {
+            result.put("error", entailed.error);
+        } else if (asserted.error != null) {
+            result.put("error", asserted.error);
+        }
+        if (entailed.summary != null) {
+            result.put("actual_summary", entailed.summary);
+        }
+        result.put("ms", millis(start));
+        return result;
+    }
+
+    private record SingleEval(boolean pass, long count, String summary, String error) {
+    }
+
+    private static SingleEval executeSingle(QuerySnapshot snapshot, Question question,
+            boolean includeInferred, int limit, long timeoutMs, List<String> caveats) {
+        if (question.isDl()) {
+            if (includeInferred && !snapshot.dlAvailable()) {
+                String dlReason = snapshot.dlError() != null && !snapshot.dlError().isBlank()
+                        ? snapshot.dlError()
+                        : "No compatible OWL DL reasoner is selected or classified to execute query_lang='dl'.";
+                return new SingleEval(false, 0L, null, dlReason);
+            }
+            try {
+                Map<String, Object> dlExec = includeInferred
+                        ? snapshot.executeDl(question.query, limit, timeoutMs)
+                        : HeadlessDlQueryService.executeAsserted(snapshot.assertedOntology(),
+                                snapshot.prefixes(), question.query, limit);
+                Judged judged = judgeExecution(question.expected, dlExec, limit);
+                caveats.addAll(judged.caveats);
+                return new SingleEval(judged.pass, count(dlExec), judged.summary, judged.error);
+            } catch (RuntimeException error) {
+                return new SingleEval(false, 0L, null, message(error));
+            }
+        }
+        boolean runInferred = includeInferred;
+        if (runInferred && !snapshot.inferredAvailable()) {
+            caveats.add("include_inferred requested but no inferred snapshot was available ("
+                    + (snapshot.inferredError() == null
+                            ? "run run_reasoner first" : snapshot.inferredError())
+                    + "); ran over the asserted triples only");
+            runInferred = false;
+        }
+        try {
+            Map<String, Object> execution = snapshot.execute(question.query, runInferred,
+                    limit, timeoutMs);
+            if (runInferred && snapshot.inferredNote() != null) {
+                caveats.add("ran_with_caveat: inferences truncated — " + snapshot.inferredNote());
+            }
+            Judged judged = judgeExecution(question.expected, execution, limit);
+            caveats.addAll(judged.caveats);
+            return new SingleEval(judged.pass, count(execution), judged.summary, judged.error);
+        } catch (RuntimeException error) {
+            return new SingleEval(false, 0L, null, message(error));
+        }
+    }
+
+    private static Map<String, Object> base(Question question, List<String> caveats,
+            GraphMode mode, String effectiveTier) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", question.id);
         if (question.text != null) result.put("text", question.text);
         if (question.isDl()) result.put("query_lang", question.queryLang);
         result.put("expected", question.expected.describe());
         result.put("convention", question.convention);
+        if ("provisional".equals(effectiveTier)) result.put("tier", "provisional");
+        if (mode != null && mode != GraphMode.AUTO) result.put("graph_mode", mode.id());
         if (question.sourceDoc != null) result.put("source_doc", question.sourceDoc);
         if (question.stakeholder != null) result.put("stakeholder", question.stakeholder);
         if (!question.relatedEntities.isEmpty()) {

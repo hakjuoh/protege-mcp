@@ -124,6 +124,10 @@ final class SuiteSnapshot {
         }
     }
 
+    SuiteSnapshot withPrebuiltInferences(byte[] turtle, String note) {
+        return new SuiteSnapshot(shared.withPrebuiltInferences(turtle, note));
+    }
+
     SuiteSnapshot withInferenceError(String error) {
         return new SuiteSnapshot(shared.withInferenceError(error));
     }
@@ -150,6 +154,10 @@ final class SuiteSnapshot {
         } catch (io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.QueryException error) {
             throw new ToolArgException(error.getMessage());
         }
+    }
+
+    byte[] inferredTurtle() {
+        return shared.inferredTurtle();
     }
 
     boolean inferredAvailable() {

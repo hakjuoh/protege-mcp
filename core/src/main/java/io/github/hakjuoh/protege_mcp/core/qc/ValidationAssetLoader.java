@@ -218,6 +218,7 @@ public final class ValidationAssetLoader {
         List<String> relatedEntities = new ArrayList<>();
         Expectation expected = expectationNonEmpty();
         boolean includeInferred = true;
+        String tier = "release";
         StringBuilder query = new StringBuilder();
         for (String line : content.split("\n", -1)) {
             String trimmed = line.trim();
@@ -241,6 +242,7 @@ public final class ValidationAssetLoader {
                     }
                     case "expected" -> expected = expectationFromHeader(value);
                     case "include_inferred" -> includeInferred = Boolean.parseBoolean(value);
+                    case "tier" -> { if (!value.isEmpty()) tier = value; }
                     default -> { }
                 }
             } else {
@@ -248,7 +250,7 @@ public final class ValidationAssetLoader {
             }
         }
         return question(id, text, expectationOrDefault(expected), ROBOT, query.toString().trim(),
-                includeInferred, queryLang, sourceDoc, stakeholder, relatedEntities);
+                includeInferred, queryLang, sourceDoc, stakeholder, relatedEntities, tier);
     }
 
     private static Expectation expectationOrDefault(Expectation expected) {
@@ -342,13 +344,15 @@ public final class ValidationAssetLoader {
         String sourceDoc = nullableString(map.get("source_doc"));
         String stakeholder = nullableString(map.get("stakeholder"));
         List<String> relatedEntities = stringList(map.get("related_entities"));
+        String tier = nullableString(map.get("tier"));
         return question(id, text, expectationFromObject(map.get("expected")),
-                convention, query, inferred, queryLanguage, sourceDoc, stakeholder, relatedEntities);
+                convention, query, inferred, queryLanguage, sourceDoc, stakeholder, relatedEntities,
+                tier);
     }
 
     private static Question question(String id, String text, Expectation expected,
             String convention, String query, boolean inferred, String queryLanguage,
-            String sourceDoc, String stakeholder, List<String> relatedEntities) {
+            String sourceDoc, String stakeholder, List<String> relatedEntities, String tier) {
         if (id == null || id.trim().isEmpty()) {
             throw new AssetException("A competency question needs a non-empty 'id'.");
         }
@@ -361,8 +365,14 @@ public final class ValidationAssetLoader {
             throw new AssetException("query_lang '" + queryLanguage + "' is not supported "
                     + "(use 'sparql' or 'dl').");
         }
+        String normalizedTier = (tier == null || tier.isBlank())
+                ? "release" : tier.trim().toLowerCase(Locale.ROOT);
+        if (!"release".equals(normalizedTier) && !"provisional".equals(normalizedTier)) {
+            throw new AssetException("tier '" + tier + "' is not supported "
+                    + "(use 'release' or 'provisional').");
+        }
         return new Question(id, text, expected, convention, query, inferred, normalizedLang,
-                sourceDoc, stakeholder, relatedEntities);
+                sourceDoc, stakeholder, relatedEntities, normalizedTier);
     }
 
     private static List<String> stringList(Object raw) {

@@ -1294,4 +1294,67 @@ class MainTest {
                 }
                 """.formatted(projectId), StandardCharsets.UTF_8);
     }
+
+    @Test
+    void validateSupportsGraphModeBothAndObfuscateAcrossJsonJunitAndSarif(@TempDir Path dir)
+            throws Exception {
+        Files.createDirectories(dir.resolve(".protege-mcp"));
+        Files.createDirectories(dir.resolve("cqs"));
+        Files.writeString(dir.resolve("ontology.ttl"), """
+                @prefix : <https://example.org/root#> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/root> a owl:Ontology ;
+                  owl:versionIRI <https://example.org/root/1.0.0> .
+                :A a owl:Class .
+                :B a owl:Class ; owl:equivalentClass :A .
+                :LOT-SECRET-9991 a :A .
+                """);
+        Files.writeString(dir.resolve("cqs/cq1.rq"), """
+                # id: cq-inferred-b
+                # text: Count B instances
+                # expected: count == 1
+                PREFIX ex: <https://example.org/root#>
+                SELECT ?x WHERE { ?x a ex:B }
+                """);
+        materializeRoCrate(dir.resolve("ro-crate-metadata.json"), "cli-obf");
+        Path policy = dir.resolve(".protege-mcp/project.yaml");
+        Files.writeString(policy, """
+                version: 3
+                project_id: cli-obf
+                root_ontology: https://example.org/root
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  root_artifact: ontology.ttl
+                  metadata:
+                    format: ro-crate-1.3
+                    path: ro-crate-metadata.json
+                  canonicalization:
+                    algorithm: RDFC-1.0
+                    hash: SHA-256
+                    scope: root-ontology
+                prefixes:
+                  ex: https://example.org/root#
+                validation:
+                  required_stages: [interoperability, cqs]
+                  competency_questions:
+                    convention: robot-sparql-dir
+                    path: cqs
+                """);
+
+        for (String fmt : List.of("json", "junit", "sarif")) {
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            int code = Main.run(new String[] {
+                    "validate", "--project", policy.toString(),
+                    "--format", fmt, "--graph-mode", "both", "--obfuscate"
+            }, new java.io.PrintStream(buf, true, StandardCharsets.UTF_8),
+                    new java.io.PrintStream(new java.io.ByteArrayOutputStream()));
+            assertEquals(0, code);
+            String out = buf.toString(StandardCharsets.UTF_8);
+            assertFalse(out.contains("LOT-SECRET-9991"), () -> fmt + " leaked canary");
+            if ("json".equals(fmt)) {
+                assertTrue(out.contains("\"obfuscated\" : true"));
+                assertTrue(out.contains("\"inferred_delta\" : 1"));
+            }
+        }
+    }
 }

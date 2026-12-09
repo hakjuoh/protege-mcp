@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -142,6 +144,66 @@ class IsolatedValidationSnapshotTest {
         String liveAfter = OntologyFingerprints.compute(fixture.root).semanticFingerprint();
         assertEquals(liveAfter, afterDelta.fingerprint().semanticFingerprint(),
                 "the delta preflight fingerprint must include imports to match the live post-commit revision");
+    }
+
+    @Test
+    void conflictSuitesEvaluateInIsolatedManagerWithoutMutatingLiveWorkspaceOrActiveOntology(
+            @org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Files.createDirectories(dir.resolve(".protege-mcp"));
+        Files.createDirectories(dir.resolve("data"));
+        Files.writeString(dir.resolve("data/conflict.ttl"),
+                "@prefix : <https://example.org/root#> .\n"
+                        + ":badInd a :Local , :Other .\n");
+        Files.writeString(dir.resolve("ontology.ttl"), "# dummy\n");
+        Files.writeString(dir.resolve("ro-crate-metadata.json"),
+                "{\"@context\":\"https://w3id.org/ro/crate/1.1/context\",\"@graph\":["
+                        + "{\"@id\":\"ro-crate-metadata.json\",\"@type\":\"CreativeWork\",\"about\":{\"@id\":\"./\"},\"conformsTo\":{\"@id\":\"https://w3id.org/ro/crate/1.1\"}},"
+                        + "{\"@id\":\"./\",\"@type\":\"Dataset\",\"name\":\"t\",\"description\":\"t\",\"datePublished\":\"2026-12-09\",\"license\":\"https://creativecommons.org/licenses/by/4.0/\",\"identifier\":\"iso-conflict\",\"conformsTo\":[{\"@id\":\"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\"}],\"mainEntity\":{\"@id\":\"ontology.ttl\"},\"hasPart\":[{\"@id\":\"ontology.ttl\"}]},"
+                        + "{\"@id\":\"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\",\"@type\":\"CreativeWork\",\"name\":\"p\"},"
+                        + "{\"@id\":\"ontology.ttl\",\"@type\":\"File\",\"encodingFormat\":\"text/turtle\",\"about\":{\"@id\":\"" + ROOT + "\"}},"
+                        + "{\"@id\":\"" + ROOT + "\",\"@type\":\"Dataset\",\"conformsTo\":{\"@id\":\"https://www.w3.org/TR/owl2-overview/\"}}"
+                        + "]}");
+        Path policyPath = dir.resolve(".protege-mcp/project.yaml");
+        Files.writeString(policyPath, """
+                version: 3
+                project_id: iso-conflict
+                root_ontology: https://example.org/root
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  root_artifact: ontology.ttl
+                  metadata:
+                    format: ro-crate-1.1
+                    path: ro-crate-metadata.json
+                  canonicalization:
+                    algorithm: RDFC-1.0
+                    hash: SHA-256
+                    scope: root-ontology
+                validation:
+                  required_stages: [conflict_suites]
+                  conflict_suites:
+                    suites:
+                      - id: disjoint-conflict
+                        path: data/conflict.ttl
+                        tier: release
+                        expected_failure: inconsistent
+                """);
+
+        Fixture fixture = fixture();
+        fixture.manager.addAxiom(fixture.root, fixture.df.getOWLDisjointClassesAxiom(
+                fixture.df.getOWLClass(IRI.create(NS + "Local")),
+                fixture.df.getOWLClass(IRI.create(NS + "Other"))));
+        String liveBefore = OntologyFingerprints.compute(fixture.root).semanticFingerprint();
+        int liveAxiomCount = fixture.root.getAxiomCount();
+
+        IsolatedValidationSnapshot snap = IsolatedValidationSnapshot.capture(fixture.mm, Map.of());
+        var policy = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                policyPath, null, ROOT, List.of("HermiT"), true);
+        var exec = io.github.hakjuoh.protege_mcp.core.qc.ConflictSuiteService.evaluate(
+                policy, snap.closure(), new org.semanticweb.HermiT.ReasonerFactory(),
+                null, 30_000L, 25);
+        assertEquals(io.github.hakjuoh.protege_mcp.core.qc.QcStageVerdict.PASS, exec.verdict());
+        assertEquals(liveBefore, OntologyFingerprints.compute(fixture.root).semanticFingerprint());
+        assertEquals(liveAxiomCount, fixture.root.getAxiomCount());
     }
 
     @SuppressWarnings("unchecked")

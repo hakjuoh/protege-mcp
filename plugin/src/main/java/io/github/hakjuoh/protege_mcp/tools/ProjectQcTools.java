@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
+import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
+import io.github.hakjuoh.protege_mcp.core.qc.QcReportObfuscator;
 import io.github.hakjuoh.protege_mcp.core.qc.ValidationAssetLoader;
 import io.github.hakjuoh.protege_mcp.policy.PolicyIssue;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
@@ -84,7 +86,12 @@ final class ProjectQcTools {
             result.put("project_root", policy.projectRoot().toString());
             result.put("resolved_assets", assetJson(policy));
             result.put("surface", dedicatedTool ? "run_project_qc" : "run_qc_suite");
-            return Tools.ok(result);
+            if (config.graphMode != GraphMode.AUTO) {
+                result.put("graph_mode", config.graphMode.id());
+            }
+            return Tools.ok(config.obfuscate
+                    ? QcReportObfuscator.obfuscateProjectQcResult(result)
+                    : result);
         } catch (ToolArgException | IllegalArgumentException e) {
             return Tools.ok(configurationError(ctx, policy, "qc_configuration_invalid", e.getMessage()));
         }
@@ -321,13 +328,24 @@ final class ProjectQcTools {
             projectChecks.add(reuseFailure);
         }
 
+        Map<String, Object> cqsBlock = object(validation, "competency_questions");
+        String cqTier = "provisional".equalsIgnoreCase(string(cqsBlock, "tier"))
+                ? "provisional" : "release";
+        GraphMode requestedMode = GraphMode.parse(Tools.optString(arguments, "graph_mode"),
+                GraphMode.AUTO);
+        GraphMode effectiveMode = requestedMode != GraphMode.AUTO
+                ? requestedMode
+                : GraphMode.parse(string(cqsBlock, "graph_mode"), GraphMode.AUTO);
+        boolean obfuscate = Tools.optBool(arguments, "obfuscate", false);
+
         return new QcRunConfig(stages, required, failOn, profile, limit, timeout,
                 invariants, cqs, null, null, shacl, iriPattern, namespaces,
                 requiredAnnotations, true, governanceRules(root), disabled, severity, true, configuredReasoner,
                 string(root, "root_ontology"), interopConfig,
                 Collections.unmodifiableList(projectChecks),
                 stringMap(object(root, "prefixes")),
-                reuseVerification.verifiedIris());
+                reuseVerification.verifiedIris())
+                .withPipelineOptions(effectiveMode, cqTier, obfuscate, policy);
     }
 
     /** Keep release/QC evidence reproducible across checkout locations. */

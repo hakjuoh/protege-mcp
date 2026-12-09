@@ -43,6 +43,8 @@ import io.github.hakjuoh.protege_mcp.core.audit.AuditFacts;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditLog;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditSettings;
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
+import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
+import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
 import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseGateService;
@@ -197,7 +199,8 @@ public final class HeadlessToolService {
                         "get_axioms_for_entity", "sparql_schema", "sparql_validate",
                         "sparql_query", "load_ontology", "run_reasoner",
                         "get_unsatisfiable_classes", "get_explanations",
-                        "validate_ontology", "semantic_diff", "preview_change_set" -> executeParity(tool, args);
+                        "validate_ontology", "semantic_diff", "preview_change_set",
+                        "run_competency_questions" -> executeParity(tool, args);
                 default -> throw new IllegalArgumentException("Unknown headless tool: " + tool);
             };
             result = canonicalResult(tool, rawResult, mutation);
@@ -362,6 +365,7 @@ public final class HeadlessToolService {
                 case "validate_ontology" -> sessionWorkspace.validateOntology(args);
                 case "semantic_diff" -> sessionWorkspace.semanticDiff(args);
                 case "preview_change_set" -> sessionWorkspace.previewChangeSet(args);
+                case "run_competency_questions" -> sessionWorkspace.runCompetencyQuestions(args);
                 default -> throw new IllegalArgumentException("Unknown parity tool: " + tool);
             };
         } catch (HeadlessEntitySupport.ResolutionException resolution) {
@@ -380,8 +384,12 @@ public final class HeadlessToolService {
 
     private Map<String, Object> runProjectQc(Map<String, Object> args) throws IOException {
         int limit = integer(args, "limit", 25);
+        GraphMode graphMode = GraphMode.parse(string(args, "graph_mode"), GraphMode.AUTO);
+        boolean obfuscate = bool(args, "obfuscate", false);
         HeadlessProjectQcService.Result result = HeadlessProjectQcService.run(
-                workspace(), reasonerFactory, limit, LocalDate.now(clock));
+                workspace(), reasonerFactory, limit, LocalDate.now(clock),
+                new HeadlessProjectQcService.Options(
+                        graphMode, obfuscate, EntailmentCacheKeyProvider.fromEnvironment()));
         return new LinkedHashMap<>(result.output());
     }
 

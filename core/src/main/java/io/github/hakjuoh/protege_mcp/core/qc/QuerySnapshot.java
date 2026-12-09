@@ -60,6 +60,13 @@ public final class QuerySnapshot {
                 dlRunner, dlError);
     }
 
+    public QuerySnapshot withPrebuiltInferences(byte[] turtle, String note) {
+        RdfQueryService.Snapshot materialized = RdfQueryService.Snapshot.fromPrebuiltTurtle(
+                turtle, asserted.prefixes(), note);
+        return new QuerySnapshot(asserted, materialized, null, sourceClosureFingerprint,
+                dlRunner, dlError);
+    }
+
     public QuerySnapshot withInferenceError(String error) {
         return new QuerySnapshot(asserted, null, error, sourceClosureFingerprint,
                 dlRunner, dlError);
@@ -100,7 +107,11 @@ public final class QuerySnapshot {
     }
 
     public byte[] assertedTurtle() {
-        return RdfQueryService.toTurtleBytes(asserted.ontology());
+        return asserted.turtleBytes();
+    }
+
+    public byte[] inferredTurtle() {
+        return inferred == null ? null : inferred.turtleBytes();
     }
 
     public boolean inferredAvailable() {
@@ -136,7 +147,7 @@ public final class QuerySnapshot {
             int limit, long timeoutMs) {
         RdfQueryService.Snapshot snapshot = includeInferred && inferred != null
                 ? inferred : asserted;
-        return RdfQueryService.execute(snapshot.ontology(), snapshot.prefixes(),
+        return RdfQueryService.executeTurtle(snapshot.turtleBytes(), snapshot.prefixes(),
                 query, limit, timeoutMs);
     }
 }
