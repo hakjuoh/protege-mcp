@@ -21,7 +21,7 @@ each section is also published as the body of its
 
 ---
 
-## [0.8.4] - 2026-12-08
+## [0.8.4] - 2026-12-09
 
 ### Added
 - Added dynamic per-session `tool-profile` negotiation (`ToolProfileNegotiator`) across HTTP (`?tool_profile=`, `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`, `capabilities.experimental["protege-mcp/tool-profile"]`), OAuth `profile:*` scopes (`profile:full`, `profile:authoring`, `profile:qc-only`, `profile:read-only`), and headless `stdio` without restarting Protégé Desktop, strictly failing closed on unknown profiles, conflicting channels, post-initialize session mismatches (`session_profile_mismatch`), or requests exceeding server/OAuth ceilings (`tool_profile_exceeds_ceiling`).

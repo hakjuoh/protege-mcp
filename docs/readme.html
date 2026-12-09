@@ -26,7 +26,7 @@ host are Java 17 bytecode, and the OSGi manifest declares
 <ul>
     <li>A <b>MCP Server</b> view (start / stop, the bound URL and bearer token) and a
         <b>Settings &gt; MCP</b> tab.</li>
-    <li><b>113 tools</b> across explore / search, edit, curation, governance, documents, rules, history, reasoning, templates, asynchronous jobs, SPARQL, SHACL, project QC, impact analysis, release preparation, and audit export - every model
+    <li><b>117 tools</b> across explore / search, edit, curation, governance, documents, rules, history, reasoning, templates, asynchronous jobs, SPARQL, SHACL, project QC, impact analysis, release preparation, and audit export - every model
         edit goes through <code>OWLModelManager.applyChanges</code>, so it appears in the GUI and joins
         the shared <b>undo stack</b> (document open/save use Prot&#233;g&#233;'s own load/save APIs).</li>
     <li>One <b>shared MCP endpoint</b> for every Prot&#233;g&#233; window and instance - a small broker
@@ -54,18 +54,32 @@ host are Java 17 bytecode, and the OSGi manifest declares
 
 <h4>v0.8.4</h4>
 <ul>
-    <li>Expanded the live public surface to <b>113 tools and 14 prompts</b>: added isolated external-matcher
+    <li>Expanded the live public surface to <b>117 tools and 14 prompts</b>: added isolated external-matcher
         SSSOM alignment triage (<code>stage_mapping_candidates</code>, <code>preview_mapping_triage</code>,
         <code>commit_mapping_triage</code>, plus the <code>triage_mappings</code> prompt) with deterministic
-        1:1 conflict-group ranking, <code>ask_user_choice_prompt</code> scaffolding, and dual-revision CAS.</li>
+        1:1 conflict-group ranking, <code>ask_user_choice_prompt</code> scaffolding, and dual-revision CAS;
+        added SSSOM authoring enhancements (<code>update_mapping</code>,
+        <code>update_mapping_set_metadata</code>, <code>extract_mappings_from_ontology</code>) and offline
+        SSSOM 1.0 LinkML schema-drift / CI oracle verification; and added redacted, revision-bound
+        grounding-signal export (<code>export_grounding_signals</code>).</li>
     <li>Added dynamic per-session <code>tool-profile</code> negotiation without server restarts via
         <code>?tool_profile=</code>, <code>X-Protege-Tool-Profile</code>,
         <code>initialize._meta.tool_profile</code>,
         <code>capabilities.experimental["protege-mcp/tool-profile"]</code>, and OAuth
         <code>profile:*</code> scopes, plus task-preset selectors in Ontology Assistant and
         <b>MCP Server</b> view and Java 17+ / <code>PROTEGE_JAVA_HOME</code> &amp; OSGi startup diagnostics.</li>
-    <li>Expanded headless stdio parity to <b>40 tools</b> (adding <code>semantic_diff</code> and the three
-        SSSOM triage tools), added <code>protege-mcp-cli diff --mode asserted|inferred|both</code>, structured
+    <li>Added negative <code>validation.conflict_suites</code> (<code>release</code> vs.
+        <code>provisional</code>) over isolated ontology managers, dual
+        <code>asserted</code>/<code>entailed</code>/<code>both</code> CQ &amp; integrity execution
+        (<code>graph_mode</code>) with opt-in AES-256-GCM encrypted entailment caching, obfuscated QC/CQ
+        reporting (<code>obfuscate=true</code> / <code>--obfuscate</code>) across JSON, JUnit XML, and
+        SARIF, and bounded GraphRAG neighbourhood expansion on <code>get_entity_context</code>
+        (<code>include_siblings</code>, <code>depth=1..2</code>, <code>max_nodes</code>,
+        <code>max_edges</code>, <code>include_inferred</code>).</li>
+    <li>Expanded headless stdio parity to <b>45 tools</b> (adding <code>semantic_diff</code>, the SSSOM
+        triage &amp; authoring tools, <code>run_competency_questions</code>, and
+        <code>export_grounding_signals</code>), added <code>protege-mcp-cli diff --mode asserted|inferred|both</code>,
+        <code>validate --graph-mode --obfuscate</code>, and <code>export-grounding-signals</code>, structured
         JSON output for CLI import-lock failures under <code>--format json</code>, and policy/ontology
         prefix loading for <code>query_lang="dl"</code> Manchester expressions.</li>
     <li>Aligned governance checks (evidence-backed <code>external_terms</code> <code>reuse_iri</code> terms

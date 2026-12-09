@@ -24,14 +24,15 @@ mvn -o test -Dtest=OAuthStoreTest      # a single class
   `Preferences` is isolated from the real user preference tree: a full `mvn verify` cannot read or write
   the settings a running Protégé owns. Tests take their node from `TestPreferences.cleared()`.
 
-At the time of writing: **4,804 JUnit tests** (3,979 plugin, 80 standalone-CLI,
-and 745 core tests), with zero failures/errors and three intentionally skipped opt-in performance tests,
-across `tools`, `prompts`, `contracts`, `oauth`, `server`, `chat`, `config`, the
-pure helpers of `ui`, the headless CLI, and the extractable `ro_crate` interoperability package. Coverage is
-measured by **JaCoCo** (`mvn verify`). The plugin's `tools`/`server`/`oauth` layers, the core contract
-and headless service/catalog boundary, and the CLI headless registry each have explicit regression floors; the
-EDT/subprocess-bound `ui`/`chat` surfaces are intentionally not gated. The current whole-module reports
-are core 80.23% line / 61.86% branch, plugin 77.13% / 65.01%, and CLI 75.57% / 64.81%.
+At the time of writing: **4,901 JUnit tests** (4,025 plugin, 90 standalone-CLI,
+and 786 core tests), with zero failures/errors and four intentionally skipped tests (three opt-in performance
+tests in plugin and one environment-gated test in core), across `tools`, `prompts`, `contracts`, `oauth`,
+`server`, `chat`, `config`, the pure helpers of `ui`, the headless CLI, and the extractable `ro_crate`
+interoperability package. Coverage is measured by **JaCoCo** (`mvn verify`). The plugin's
+`tools`/`server`/`oauth` layers, the core contract and headless service/catalog boundary, and the CLI
+headless registry each have explicit regression floors; the EDT/subprocess-bound `ui`/`chat` surfaces are
+intentionally not gated. The current whole-module reports are core 81.20% line / 62.15% branch,
+plugin 77.39% / 64.54%, and CLI 78.00% / 62.30%.
 
 Historical correction: the `v0.5.0` tag's copy of this page still said 2,044, but that tag's verified
 release commit records the actual clean run as **2,488 tests**. The count above comes from the current
@@ -63,10 +64,11 @@ boundary rather than indicating an unnoticed partial load.
   `inspect_ontology_template`, `compile_ontology_template`, `preview_ontology_template`, and
   `ask_user_choice`), 0.8.3 with 110 tools and 13 prompts (adding `close_ontology`,
   `author_definition_qc`, and `audit_axioms_aba`), and 0.8.4 with all 117 tools and 14 prompts (adding
-  `stage_mapping_candidates`, `preview_mapping_triage`, `commit_mapping_triage`, and `triage_mappings`),
-  which the live contract must match exactly.
+  `stage_mapping_candidates`, `preview_mapping_triage`, `commit_mapping_triage`, `update_mapping`,
+  `update_mapping_set_metadata`, `extract_mappings_from_ontology`, `export_grounding_signals`, and
+  `triage_mappings`), which the live contract must match exactly.
   `HeadlessContractSnapshotTest` separately freezes the eight-tool 0.7.2 stdio golden and verifies
-  backwards-compatible typed output/error contracts across the expanded 40-tool stdio surface. The tool goldens combine
+  backwards-compatible typed output/error contracts across the expanded 45-tool stdio surface. The tool goldens combine
   all MCP registration metadata and input schemas with
   the manual's documented result fields; prompt goldens also render every template with deterministic
   sentinel arguments. Compatibility checks allow additive optional surface while rejecting

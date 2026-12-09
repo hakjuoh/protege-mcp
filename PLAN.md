@@ -1,6 +1,6 @@
-# Protégé MCP Roadmap
+# Protégé MCP Post-0.8.4 Roadmap
 
-> Status: roadmap for deferred future tracks (`M6B`, `M9`, `§5`); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, and `§4` shipped in 0.8.4.
+> Status: roadmap for remaining post-0.8.4 tracks (`M6B`, `M9`, and LinkML interoperability); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, and the `0.8.4` tracks shipped in 0.8.4.
 > Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
@@ -132,144 +132,7 @@ environment are go/no-go inputs.
 - Documentation never claims atomicity, shared authorization, or shared audit with a separate platform MCP
   server.
 
-## 4. Positioning-driven UX, interoperability, and evaluation improvements
-
-While headless agent-only runtimes (such as `open-ontologies`) optimize for standalone execution without
-Protégé or the JVM, Protégé MCP's core strength is governed, human-in-the-loop engineering over live
-`OWLModelManager` + OWLAPI reasoners + standardized CI/release gates. The tracks below close the remaining
-practical gaps without violating section 1 boundaries.
-
-### 4.1 Per-session tool profiles and low-friction onboarding
-
-Extend the 0.8.3 server-wide `tool-profile` (`full`, `authoring`, `qc-only`, `read-only`) so smaller or
-general-purpose MCP clients incur lower tool-schema overhead and fewer tool-selection errors:
-
-- Support per-session or per-client `tool-profile` negotiation without requiring a Protégé MCP server restart,
-  strictly bounded by the active OAuth / server capability grant, to reduce per-turn tool-schema token and
-  latency overhead across both live authoring and headless QC sessions.
-- Surface recommended workflow presets in the in-app Ontology Assistant and client connection recipes
-  ([`docs/connect/`](docs/connect/index.md)) so clients default to task-appropriate subsets rather than the
-  full 110-tool surface.
-- Improve Java 17+ / `PROTEGE_JAVA_HOME` startup and bundle-load diagnostics so desktop installation
-  failures report actionable remediation rather than silent OSGi load skips.
-
-### 4.2 External-matcher SSSOM alignment triage workflow
-
-Keep automated ontology-matching generation algorithms (such as `open-ontologies`, LogMap, AgentMap, or
-OntoAligner) outside `core`, and make Protégé MCP the governed human-in-the-loop adjudication workbench for
-their SSSOM outputs:
-
-- Stage externally imported SSSOM candidates separately from accepted governed mappings so unreviewed
-  matches cannot silently enter release artifacts.
-- Provide a deterministic 1:1 conflict and stable-matching projection preview alongside `validate_mappings`
-  cycle, `exactMatch` collision, and entity-existence checks.
-- Add a guided `triage_mappings` workflow prompt using bounded `ask_user_choice` review before committing
-  accepted mappings under revision CAS.
-
-### 4.3 Reproducible MCP ontology-engineering evaluation harness
-
-Complement [`performance/`](performance/) (latency and memory regression budgets) with a versioned,
-offline-capable evaluation harness over `protege-mcp-cli serve --transport stdio`:
-
-- Measure raw-OWL vs. structured-MCP task accuracy/F1, entity error rate (EER), logical inconsistency rate
-  (LIR), QC gate pass rate, and tool-schema/call token efficiency across `tool-profile` settings (`full`,
-  `authoring`, `qc-only`).
-- Run deterministically against repeatable public fixtures (`OntoAxiom`, `CQ4OE`, and OBO/Uberon constraint
-  suites) and emit machine-readable JSON summaries without network dependencies.
-
-### 4.4 Deterministic tabular ingestion boundary
-
-Preserve section 1 non-goals (no general RDF triple-store or arbitrary database ETL engine inside Protégé
-MCP) while strengthening deterministic ROBOT/OTTR tabular template authoring diagnostics and documenting
-clean hand-off recipes with external ABox ETL pipelines.
-
-### 4.5 Empirical workflow, governance, and headless CLI hardening
-
-Close the concrete interoperability, governance, and headless-parity gaps surfaced during post-0.8.3
-benchmarking:
-
-- **`iri_policy` vs. external-term `reuse_iri` interoperability**: Reconcile `iri_policy.required_namespaces`
-  with policy-approved, evidence-backed `reuse_iri` external terms (`propose_term_reuse` /
-  `accept_reuse_proposal`) so reusing authoritative external IRIs does not trigger spurious `iri_policy`
-  governance warnings in `run_project_qc`, while continuing to enforce namespace ownership on newly minted
-  local terms.
-- **Definition literal datatype handling (`annotation.definition.datatype`)**: Accept valid language-tagged
-  definitions (e.g., `rdfs:comment "..."@en`, which OWLAPI Turtle parsing can represent as `rdf:PlainLiteral`
-  when `annotations.definitions.required_languages` is unset) alongside plain `xsd:string` literals, aligning
-  runtime behavior with the rule's own diagnostic guidance.
-- **Headless `semantic_diff` parity (`stdio` and CLI)**: Expose `semantic_diff` (`asserted`, `inferred`,
-  `both`) on `protege-mcp-cli serve --transport stdio` (including `qc-only` and `full` profiles under
-  project-root confinement) and support `--mode asserted|inferred|both` in `protege-mcp-cli diff` so CI and
-  headless agents can detect subtle inferred subsumption drift directly.
-- **Structured JSON error contract on CLI import-lock failures**: Ensure `protege-mcp-cli validate --format
-  json` and `release` always emit structured machine-readable JSON findings/errors rather than raw non-JSON
-  text when `imports.lock.json` verification fails closed.
-- **Project-policy prefix resolution in `query_lang="dl"` CQs**: Bind `project.yaml` `prefixes:` and
-  ontology prefix declarations into the Manchester OWL class-expression parser (`HeadlessEntitySupport` /
-  `HeadlessDlQueryService`) so `query_lang="dl"` competency questions resolve declared CURIEs as well as local
-  short forms.
-
-### 4.6 SSSOM conformance verification and authoring enhancements (implemented in 0.8.4)
-
-Strengthen the independent BSD-2-Clause SSSOM 1.0 TSV implementation with automated interoperability verification and complete authoring ergonomics:
-
-- **CI SSSOM conformance and differential verification**:
-  - Add an offline schema-drift test in `mvn clean verify` that checks `SssomValidator` vocabularies (standard slots, base predicates, justifications, entity types, and built-in prefixes) against checked-in official SSSOM 1.0 LinkML schema metadata.
-  - Add a CI-only external-oracle conformance and round-trip suite invoking `sssom-py` (and optionally `sssom-java` CLI) strictly as out-of-process verification oracles—never linked, shaded, or bundled at runtime—to verify bidirectional compatibility (`protege-mcp` canonical TSV passes external validation; external SSSOM 1.0 fixtures round-trip losslessly through `import_sssom` and `export_sssom`) and clean separation between SSSOM 1.0 spec violations and `project.yaml` policy findings.
-- **SSSOM authoring tool enhancements**:
-  - Add revision-checked row editing (`update_mapping`) and mapping-set metadata editing (`prefix_map`, `extension_definitions`, `mapping_set_title`, `creator_id`, etc.) without requiring remove-then-add or full-file re-import.
-  - Add ontology-to-SSSOM extraction (e.g., from `oboInOwl:hasDbXref` and `skos:*Match` annotations in the active ontology) into the isolated candidate store (`stage_mapping_candidates`) so extracted mappings flow through `preview_mapping_triage` and `commit_mapping_triage` rather than bypassing governance.
-
-### 4.7 End-to-end document and alignment pipeline integration (implemented in 0.8.4)
-
-Close the remaining grounding, validation-harness, privacy, and closed-loop feedback gaps so external document-interpretation and cross-domain ontology alignment pipelines can integrate end-to-end across both live Protégé MCP and headless `protege-mcp-cli` without violating section 1 boundaries (keeping OCR, embeddings, LLM orchestration, and bulk ABox storage outside `core`):
-
-- **Negative (`conflict`) integrity test suites**:
-  - Support declaring negative/conflict data fixture suites in `project.yaml` (e.g., invalid ABox/data instances layered over the active ontology and imports closure) alongside `release` (build-gating) vs. `provisional` (warn-only) suite severities.
-  - Execute each conflict suite against an isolated snapshot in `run_project_qc` and `protege-mcp-cli validate`; a conflict suite **passes only when** the configured reasoner (e.g., HermiT) detects logical inconsistency or SHACL reports a conformance violation, and **fails** if bad data is silently accepted.
-- **Dual asserted-and-entailed (reasoned) CQ & integrity execution with encrypted entailment cache**:
-  - Add a `graph_mode="asserted"|"entailed"|"both"` evaluation mode to `run_competency_questions`, `run_project_qc`, and `protege-mcp-cli validate` so every CQ and integrity suite can be evaluated over both the asserted graph and the reasoner-entailed graph in one deterministic pass, reporting asserted counts, entailed counts, inferred-only deltas, and release vs. provisional gate outcomes without mutating the live reasoner.
-  - Support an opt-in, project-confined, AES-256-GCM encrypted entailment cache keyed by canonical ontology + fixture + reasoner-configuration digests (with key material supplied strictly via external secret/env reference, never stored in policy, artifacts, or logs) so repeated CI and pipeline runs over large ontology suites avoid redundant full classifications.
-- **Privacy-preserving obfuscated QC & CQ reporting**:
-  - Add an `obfuscate=true` / `--obfuscate` reporting mode to `run_project_qc`, `run_competency_questions`, and `protege-mcp-cli validate` (across JSON, JUnit, and SARIF outputs) that strips all ABox instance IRIs, measured literal values, raw SPARQL result rows, and private fixture paths—emitting only suite/question identifiers, question text, pass/fail/warn verdicts, and aggregate row/violation counts—so private member data repositories can validate public ontologies without leaking IP or confidential data.
-- **Domain-aware GraphRAG neighbourhood context (`get_entity_context` expansion)**:
-  - Extend `get_entity_context` (in both live Protégé MCP and headless `stdio`) with bounded, opt-in `include_siblings` (peer direct subclasses of each asserted superclass), bounded multi-hop `depth` (`1` default, max `2` with strict deterministic node/edge caps), and optional `include_inferred` parent/equivalent hints.
-  - Ensure external embedding + System 1/System 2 grounding pipelines can fetch a candidate term's full OWL neighbourhood, definitions, annotations, and sibling terms in a single bounded call to prevent cross-domain homonym conflation and improve parent selection when minting new classes.
-- **Closed-loop grounding & minting training-signal export**:
-  - Add a structured, revision-bound adjudication/minting signal export (e.g., `export_grounding_signals` / CLI subcommand producing deterministic JSONL linked to SSSOM revisions and ontology change-set digests) capturing confirmed matches, rejected/competing candidates from `commit_mapping_triage`, accepted reuse proposals (`accept_reuse_proposal`), and newly minted classes with their chosen parents from `create_term` / `commit_change_set`—strictly redacted of credentials and private ABox payloads—so external domain models and embeddings can retrain on every human-confirmed decision.
-- **Full-pipeline headless & live parity and integration fixture**:
-  - Expose all five capabilities consistently across live Protégé MCP, `protege-mcp-cli serve --transport stdio`, and `protege-mcp-cli` subcommands, backed by a checked-in offline representative fixture demonstrating the complete alignment pipeline loop (tabular/OTTR ABox hand-off → GraphRAG neighbourhood grounding → SSSOM conflict triage & governed class minting → dual asserted/entailed CQ + SHACL + negative conflict suites with obfuscated reporting → training-signal export).
-
-### 4.8 Completion conditions
-
-- Per-session `tool-profile` negotiation never widens OAuth or server-wide capability grants; unknown profile
-  names fail closed.
-- Staged SSSOM candidates never mutate accepted governed mappings or release manifests until explicit
-  revision-checked commit.
-- The evaluation harness runs offline against checked-in fixtures and produces deterministic machine-readable
-  summaries.
-- Evidence-backed `reuse_iri` external terms pass `iri_policy` without spurious warnings, language-tagged
-  definitions (`rdf:PlainLiteral` / `rdf:langString`) are accepted alongside `xsd:string`, headless `stdio`
-  and `protege-mcp-cli diff` support `inferred`/`both` `semantic_diff`, CLI import-lock failures emit valid
-  JSON under `--format json`, and `query_lang="dl"` resolves policy-declared CURIE prefixes.
-- Offline SSSOM schema-drift tests pass in `mvn clean verify`, and the CI-only external-oracle conformance
-  suite verifies bidirectional SSSOM 1.0 TSV interoperability with zero GPL-3.0 runtime linkage.
-- `update_mapping`, mapping-set metadata updates, and ontology-to-SSSOM candidate extraction enforce the same
-  revision-CAS, project-lock, validation, and confirmation guarantees as existing mapping tools.
-- Negative (`conflict`) suites fail closed when invalid data is accepted, distinguish `release` gates from
-  `provisional` warnings, and never mutate the live workspace or active ontology.
-- Dual `asserted` + `entailed` CQ/integrity runs produce deterministic per-graph counts and deltas; encrypted
-  entailment caches use authenticated AES-256-GCM with external key references, invalidate on ontology/fixture/
-  reasoner-config digest drift, and never write plaintext secrets or unencrypted private entailments to disk.
-- Obfuscated QC/CQ reports (JSON, JUnit, SARIF) are verified by automated tests to contain zero private ABox
-  instance IRIs, literal values, result rows, or private file paths while preserving question text, verdicts,
-  and counts.
-- `get_entity_context` sibling and multi-hop (`depth=2`) expansions enforce strict deterministic ordering and
-  node/edge bounds across both live and headless `stdio` transports.
-- Grounding/minting training-signal exports are deterministic, revision-bound, redacted of credentials/private
-  ABox data, and verified end-to-end against the offline representative alignment-pipeline fixture.
-
-## 5. Lightweight LinkML ↔ OWL/SSSOM interoperability (deferred)
+## 4. Lightweight LinkML ↔ OWL/SSSOM interoperability (deferred)
 
 Support projects that author data models in LinkML YAML alongside OWL ontologies and SSSOM mappings without introducing a mandatory Python/LinkML runtime dependency into the Protégé JVM plugin or attempting lossy OWL-to-LinkML round-trip editing:
 
@@ -278,7 +141,7 @@ Support projects that author data models in LinkML YAML alongside OWL ontologies
 - **LinkML ↔ SSSOM candidate hand-off**: Extract LinkML schema `*_mappings` into the isolated SSSOM candidate store (`stage_mapping_candidates`) for governed triage, and optionally validate SSSOM custom extension columns against LinkML-compiled JSON Schema artifacts referenced from `project.yaml`.
 - **Optional external CLI bridge (opt-in only)**: Where a project explicitly enables local CLI execution in `project.yaml`, allow invoking `linkml-validate` or `gen-owl` out-of-process while keeping the core plugin self-contained on the JVM.
 
-## 6. Decisions required before future implementation
+## 5. Decisions required before future implementation
 
 Before a deferred track begins, create its applicable ADRs:
 
@@ -287,12 +150,9 @@ Before a deferred track begins, create its applicable ADRs:
 3. Mapping of ontology/release identity to repository, named graph, and vendor project coordinates (`M9`).
 4. Whether the first reverse-flow slice stops at immutable `pull_snapshot` or includes governed local apply (`M9`).
 5. Target-platform approval evidence and promote/rollback integration, limited to official maintainable APIs (`M9`).
-6. *(Completed in [ADR 0011](docs/adr/0.8.4-per-session-profiles-sssom-triage-and-empirical-hardening.md) / `0.8.4`)* Per-session `tool-profile` negotiation semantics and precedence relative to server-wide defaults and OAuth capability scopes (`§4.1`).
-7. *(Completed in [ADR 0011](docs/adr/0.8.4-per-session-profiles-sssom-triage-and-empirical-hardening.md) / `0.8.4`)* Staged vs. accepted SSSOM candidate storage, revision-CAS, and deterministic 1:1 projection tie-breaking rules (`§4.2`).
-8. Lightweight LinkML ↔ OWL/SSSOM interoperability ADR: read-only LinkML YAML inspection scope, OWL cross-validation findings, SSSOM extension JSON Schema binding, and opt-in external CLI bridge boundaries (`§5`).
-9. *(Completed in [ADR 0012](docs/adr/0.8.4-sssom-conformance-and-pipeline-integration.md) / `0.8.4`)* End-to-end document & alignment pipeline integration ADR (`§4.7`): `project.yaml` schema for negative `conflict` suites and `release`/`provisional` severities, dual `asserted`/`entailed` CQ evaluation and AES-256-GCM entailment-cache key/invalidation contract, obfuscated report redaction guarantees, `get_entity_context` sibling/k-hop bounds, and grounding/minting training-signal export schema.
+6. Lightweight LinkML ↔ OWL/SSSOM interoperability ADR: read-only LinkML YAML inspection scope, OWL cross-validation findings, SSSOM extension JSON Schema binding, and opt-in external CLI bridge boundaries (`§4`).
 
-## 7. Testing and definition of done
+## 6. Testing and definition of done
 
 - Unit and property tests cover state machines, canonical fingerprints, authorization, redaction, bounds,
   ordering, and fail-closed aggregation.

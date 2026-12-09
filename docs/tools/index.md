@@ -13,12 +13,15 @@ its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
 Version 0.8.4 adds isolated external-matcher SSSOM triage (`stage_mapping_candidates`, `preview_mapping_triage`,
-`commit_mapping_triage`, and the `triage_mappings` workflow prompt), dynamic per-session `tool-profile`
-negotiation (`?tool_profile=`, `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`,
+`commit_mapping_triage`, and the `triage_mappings` workflow prompt), SSSOM authoring enhancements
+(`update_mapping`, `update_mapping_set_metadata`, `extract_mappings_from_ontology`), dynamic per-session
+`tool-profile` negotiation (`?tool_profile=`, `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`,
 `capabilities.experimental["protege-mcp/tool-profile"]`, OAuth `profile:*` scopes) without server restarts,
-40-tool headless CLI stdio parity (`semantic_diff` + the 3 triage tools), `protege-mcp-cli diff --mode
-asserted|inferred|both`, template ABox ETL boundary diagnostics, and empirical governance/DL-prefix/CLI-JSON
-hardening. The server
+45-tool headless CLI stdio parity (`semantic_diff`, SSSOM triage & authoring, `run_competency_questions`,
+`export_grounding_signals`), `protege-mcp-cli diff --mode asserted|inferred|both`, `validate --graph-mode
+--obfuscate`, negative `conflict_suites`, AES-256-GCM entailment caching, bounded GraphRAG `get_entity_context`
+expansion (`include_siblings`, `depth=1..2`, `include_inferred`), template ABox ETL boundary diagnostics, and
+empirical governance/DL-prefix/CLI-JSON hardening. The server
 uses the latest Java MCP SDK and MCP 2025-11-25 tool contract: standard boolean annotations classify
 read-only, destructive, idempotent, and open-world behavior, while each tool and input-property
 description carries its exact workflow, argument mapping, and recovery guidance.
@@ -36,6 +39,8 @@ description carries its exact workflow, argument mapping, and recovery guidance.
 | Task | New tools | What they add |
 | --- | --- | --- |
 | External-matcher SSSOM triage | [`stage_mapping_candidates`](mappings.html#stage_mapping_candidates), [`preview_mapping_triage`](mappings.html#preview_mapping_triage), [`commit_mapping_triage`](mappings.html#commit_mapping_triage) | Isolate unvetted matcher rows from canonical mappings and release bundles, compute deterministic 1:1 triage projections and `ask_user_choice_prompt` conflict groups, and promote accepted rows atomically under dual-revision CAS. |
+| SSSOM authoring enhancements | [`update_mapping`](mappings.html#update_mapping), [`update_mapping_set_metadata`](mappings.html#update_mapping_set_metadata), [`extract_mappings_from_ontology`](mappings.html#extract_mappings_from_ontology) | Patch individual mapping rows and mapping-set metadata/prefixes under revision CAS, and extract `oboInOwl:hasDbXref` / `skos:*Match` annotations into the isolated candidate sidecar. |
+| Grounding & minting signal export | [`export_grounding_signals`](mappings.html#export_grounding_signals) | Export deterministic, redacted, revision-bound JSON Lines training signals recorded from mapping triage, reuse acceptance, and class minting. |
 
 ---
 
@@ -215,9 +220,9 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 `undo_change` · `redo_change` · `save_ontology`
 
 ### [SSSOM mappings](mappings.html)
-`list_mappings` · `add_mapping` · `remove_mapping` · `import_sssom` · `export_sssom` ·
-`validate_mappings` · `stage_mapping_candidates` · `preview_mapping_triage` ·
-`commit_mapping_triage`
+`list_mappings` · `add_mapping` · `update_mapping` · `remove_mapping` · `update_mapping_set_metadata` ·
+`extract_mappings_from_ontology` · `import_sssom` · `export_sssom` · `validate_mappings` ·
+`stage_mapping_candidates` · `preview_mapping_triage` · `commit_mapping_triage` · `export_grounding_signals`
 
 ### [External terms](external-terms.html)
 `search_external_terms` · `inspect_external_term` · `propose_term_reuse` · `accept_reuse_proposal`

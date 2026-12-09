@@ -374,19 +374,21 @@ metadata, and an empty catalog or a blank reasoning effort simply omits the corr
 The executable CLI supports:
 
 - `validate-policy`
-- Full project `validate` with JSON, Markdown, JUnit, or SARIF output.
+- Full project `validate` with JSON, Markdown, JUnit, or SARIF output (supporting `--graph-mode auto|asserted|entailed|both`, opt-in AES-256-GCM entailment caching, negative `conflict_suites`, and `--obfuscate`).
 - Deterministic `imports lock` generation.
 - Verified `release` gate/preparation.
 - Asserted or inferred (`--mode asserted|inferred|both`) ontology or verified release-manifest `diff`.
 - Deterministic `template inspect` and `template compile` plan export (with static ROBOT/OTTR and ABox ETL boundary diagnostics).
+- Deterministic, redacted `export-grounding-signals` JSONL export (`--dry-run` by default).
 - `serve --transport stdio --project FILE [--tool-profile full|authoring|qc-only|read-only]`.
 
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains forty tools (twenty core project/release/template tools plus twenty
-core-backed read, grounding, SPARQL, reasoner, validation, `semantic_diff`, session load, isolated change-set
-preview, and SSSOM triage parity tools, dynamically narrowable per session within server/OAuth ceilings):
+The stdio surface contains forty-five tools (twenty-four core project/release/template/SSSOM/grounding tools plus
+twenty-one core-backed read, grounding, SPARQL, reasoner, validation, `semantic_diff`, `run_competency_questions`,
+session load, isolated change-set preview, and SSSOM triage parity tools, dynamically narrowable per session within
+server/OAuth ceilings):
 
 - `get_headless_capabilities`
 - `validate_project_policy`
@@ -396,7 +398,10 @@ preview, and SSSOM triage parity tools, dynamically narrowable per session withi
 - `commit_materialization`
 - `list_mappings`
 - `add_mapping`
+- `update_mapping`
 - `remove_mapping`
+- `update_mapping_set_metadata`
+- `extract_mappings_from_ontology`
 - `import_sssom`
 - `export_sssom`
 - `validate_mappings`
@@ -409,6 +414,7 @@ preview, and SSSOM triage parity tools, dynamically narrowable per session withi
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
+- `export_grounding_signals`
 - `inspect_ontology_template`
 - `compile_ontology_template`
 - `load_ontology`
@@ -428,6 +434,7 @@ preview, and SSSOM triage parity tools, dynamically narrowable per session withi
 - `validate_ontology`
 - `semantic_diff`
 - `preview_change_set`
+- `run_competency_questions`
 
 It reports the live-only tools that are unavailable. The policy/project is fixed at startup; requests are
 offline and project-confined, `load_ontology` and `preview_change_set` operate strictly in memory or on
@@ -508,7 +515,7 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the forty project, release, template, triage, and core parity
+- The headless stdio server intentionally exposes only the forty-five project, release, template, triage, grounding, and core parity
   tools above, not the live 117-tool Swing/editor/Undo surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 

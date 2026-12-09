@@ -19,6 +19,10 @@ and general class inclusions. Each fixture measures the same six existing paths:
 - asserted semantic diff; and
 - verified serialization with an isolated round-trip reload.
 
+`PerformanceBaselineTest` also enforces latency and memory regression guards for bounded `get_entity_context`
+(`depth=2`, `include_siblings=true`) expansion and dual-mode (`graph_mode="both"`) competency-question
+evaluation.
+
 `performance/materialization-v1.json` separately pins the 0.8 materialization ceiling: 50,000 produced
 axioms, at most 512 MiB sampled incremental peak heap, a 500-axiom live batch and 100 ms model-thread
 stall ceiling, five-second measured cancellation effectiveness, and the common 2.0x/250 ms regression

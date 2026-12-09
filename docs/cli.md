@@ -18,12 +18,13 @@ Protégé OSGi plugin and is not a standalone launcher.
 java -jar protege-mcp-cli-{{ site.version }}-all.jar --version
 java -jar protege-mcp-cli-{{ site.version }}-all.jar --help
 java -jar protege-mcp-cli-{{ site.version }}-all.jar validate-policy --project .protege-mcp/project.yaml [--no-network] [--no-external]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege-mcp/project.yaml [--format json|markdown|junit|sarif] [--no-network] [--no-external]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege-mcp/project.yaml [--format json|markdown|junit|sarif] [--graph-mode auto|asserted|entailed|both] [--obfuscate] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar imports lock --project .protege-mcp/project.yaml [--dry-run] [--output FILE] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar export-grounding-signals --project .protege-mcp/project.yaml [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
 ```
 
@@ -42,7 +43,11 @@ headlessly, so requiring that stage returns `provider_evidence_unavailable` and 
 shaded executable includes HermiT; its legacy JAutomata runtime is replaced by maintained AutomataLib.
 One classification is shared across inference-dependent stages, required missing/malformed assets fail
 closed, source drift is rejected, and reports contain project-relative paths. JSON is the default;
-Markdown, JUnit, and SARIF are also supported.
+Markdown, JUnit, and SARIF are also supported. `--graph-mode` (`auto|asserted|entailed|both`) controls
+whether CQs and SHACL evaluate asserted triples, reasoner-entailed triples, or both with inferred-only
+deltas (optionally backed by the project-confined AES-256-GCM entailment cache when configured in
+`project.yaml`); `--obfuscate` strips private ABox instance IRIs, literal values, raw rows, and local paths
+across JSON, JUnit, and SARIF while preserving question IDs, verdicts, and aggregate counts.
 
 The repository continuously executes one versioned ontology project through the plugin and headless
 adapters and compares a committed machine-evidence record. It pins stage verdicts, finding identity,
@@ -93,10 +98,14 @@ and source-located diagnostic findings.
 operations (`add`, `declaration`, `subclass_of`, `annotation_assertion`, etc.). When `--output` is provided
 and `--dry-run` is not set, writes the operations artifact to disk with atomic safety.
 
+`export-grounding-signals` exports deterministic, redacted, revision-bound JSON Lines training signals
+recorded from mapping triage, reuse proposals, and class minting (`--dry-run` by default, or atomic write
+to a project-confined `--output` path with optional `--overwrite` and `--expected-target-digest` CAS).
+
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**40 tools** under the default
+only the project-confined headless operations that share completed core services (**45 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -107,7 +116,10 @@ only the project-confined headless operations that share completed core services
 - `commit_materialization`
 - `list_mappings`
 - `add_mapping`
+- `update_mapping`
 - `remove_mapping`
+- `update_mapping_set_metadata`
+- `extract_mappings_from_ontology`
 - `import_sssom`
 - `export_sssom`
 - `validate_mappings`
@@ -122,6 +134,7 @@ only the project-confined headless operations that share completed core services
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
+- `export_grounding_signals`
 - `load_ontology` (project-confined session workspace; offline only; supports `reload`, `force`, `missing_imports`, `lock_mode`)
 - `get_active_ontology`
 - `summarize_ontology`
@@ -139,6 +152,7 @@ only the project-confined headless operations that share completed core services
 - `validate_ontology`
 - `semantic_diff`
 - `preview_change_set` (isolated private snapshot preview only; live/disk state is never mutated)
+- `run_competency_questions`
 
 Call `get_headless_capabilities` to inspect the effective capability profile, active `tool_profile` (negotiated per session via `initialize._meta.tool_profile` or `capabilities.experimental["protege-mcp/tool-profile"]` within `--tool-profile` ceiling), protocol limits,
 the supported set, and the exact live Protégé tool names that are unavailable in headless mode. GUI state, Swing widgets,
@@ -162,7 +176,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the forty supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the forty-five supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,
@@ -204,8 +218,8 @@ plain ontology-file operand is unchanged.
 
 The headless CLI performs no network access — project imports resolve only through project-confined local
 module, catalog, and lock mappings, while asserted `diff` never dereferences imports. `--no-network` is
-accepted on `validate`, `imports lock`, `release`, `diff`, `template inspect`, and `template compile` as a redundant affirmation of `network=deny` and is
-recorded in the output.
+accepted on `validate`, `imports lock`, `release`, `diff`, `template inspect`, `template compile`, and
+`export-grounding-signals` as a redundant affirmation of `network=deny` and is recorded in the output.
 
 ### `--no-external`
 
