@@ -84,6 +84,7 @@ final class ChatTranscriptPane extends JTextPane {
     private int thinkingBlockStart = -1;
     private int thinkingBlockEnd = -1;
     private float thinkingBlockSpaceAbove = -1F;
+    private Point mousePressedPoint;
     private boolean scrollPending;
 
     ChatTranscriptPane(BooleanSupplier turnActive) {
@@ -221,10 +222,10 @@ final class ChatTranscriptPane extends JTextPane {
                     doc.createPosition(newlineOffset));
             SimpleAttributeSet toggleAttr = new SimpleAttributeSet(attrs);
             toggleAttr.addAttribute(TOOL_TOGGLE, entry);
-            // Tag the visible header text (excluding leading 2 spaces and trailing newline).
-            doc.setCharacterAttributes(headerStartOffset + 2, headerText.length() - 3, toggleAttr, false);
+            // Tag the entire header line (excluding trailing newline) for reliable click targeting.
+            doc.setCharacterAttributes(headerStartOffset, headerText.length() - 1, toggleAttr, false);
             MessageMargins margins = plainMessageMargins();
-            TranscriptMessageSpacing.apply(doc, headerStartOffset + 2, newlineOffset,
+            TranscriptMessageSpacing.apply(doc, headerStartOffset, newlineOffset,
                     margins.above(), margins.below());
         } catch (BadLocationException ignored) {
             return;
@@ -287,7 +288,6 @@ final class ChatTranscriptPane extends JTextPane {
         StyleConstants.setFontFamily(bodyStyle, Font.MONOSPACED);
         StyleConstants.setFontSize(bodyStyle, monoSize);
         StyleConstants.setForeground(bodyStyle, palette.text);
-        StyleConstants.setBackground(bodyStyle, palette.markdown.codeBackground());
 
         SimpleAttributeSet barStyle = new SimpleAttributeSet();
         StyleConstants.setFontFamily(barStyle, Font.MONOSPACED);
@@ -295,7 +295,6 @@ final class ChatTranscriptPane extends JTextPane {
         StyleConstants.setItalic(barStyle, true);
         StyleConstants.setForeground(barStyle,
                 activity.status() == ToolActivity.Status.FAILED ? palette.error : palette.muted);
-        StyleConstants.setBackground(barStyle, palette.markdown.codeBackground());
 
         if (!body.isEmpty()) {
             String indentedBody = indentBlock(body, "    ") + "\n";
@@ -306,7 +305,16 @@ final class ChatTranscriptPane extends JTextPane {
         doc.insertString(pos, bottomBar, barStyle);
         pos += bottomBar.length();
 
-        return pos - offset;
+        // Reset paragraph spacing on the expanded block so lines stay tight (no inherited
+        // header margins between consecutive JSON/text lines).
+        int inserted = pos - offset;
+        SimpleAttributeSet tightParagraph = new SimpleAttributeSet();
+        StyleConstants.setSpaceAbove(tightParagraph, 0F);
+        StyleConstants.setSpaceBelow(tightParagraph, 0F);
+        StyleConstants.setLineSpacing(tightParagraph, 0F);
+        doc.setParagraphAttributes(offset, Math.max(1, inserted - 1), tightParagraph, false);
+
+        return inserted;
     }
 
     private static String indentBlock(String text, String indent) {
@@ -539,19 +547,31 @@ final class ChatTranscriptPane extends JTextPane {
     private void installLinkHandlers() {
         addMouseListener(new MouseAdapter() {
             @Override
-            public void mouseClicked(MouseEvent event) {
+            public void mousePressed(MouseEvent event) {
+                mousePressedPoint = event.getPoint();
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                Point pressed = mousePressedPoint;
+                mousePressedPoint = null;
                 boolean macPopupGesture = event.isControlDown() && IS_MAC;
-                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 1
-                        && !macPopupGesture && getSelectionStart() == getSelectionEnd()) {
-                    String url = linkAt(event.getPoint());
-                    if (url != null) {
-                        openLink(url);
-                        return;
-                    }
-                    ToolToggleEntry toggle = toolToggleAt(event.getPoint());
-                    if (toggle != null) {
-                        toggleToolDetails(toggle);
-                    }
+                if (!SwingUtilities.isLeftMouseButton(event) || macPopupGesture) {
+                    return;
+                }
+                boolean shortClick = pressed == null
+                        || pressed.distance(event.getPoint()) <= 5.0;
+                if (!shortClick || getSelectionStart() != getSelectionEnd()) {
+                    return;
+                }
+                String url = linkAt(event.getPoint());
+                if (url != null) {
+                    openLink(url);
+                    return;
+                }
+                ToolToggleEntry toggle = toolToggleAt(event.getPoint());
+                if (toggle != null) {
+                    toggleToolDetails(toggle);
                 }
             }
         });
