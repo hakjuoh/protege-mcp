@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
 import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
@@ -140,7 +141,7 @@ public final class OfflineEvaluationHarness {
         return "mcp_" + profile.id().replace('-', '_');
     }
 
-    private static TrackOutcome evaluateRawOwlTrack(Path fixtureDir) throws Exception {
+    static TrackOutcome evaluateRawOwlTrack(Path fixtureDir) throws Exception {
         Path ontologyPath = fixtureDir.resolve("ontology.ttl");
         String turtle = Files.readString(ontologyPath, StandardCharsets.UTF_8);
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
@@ -173,6 +174,20 @@ public final class OfflineEvaluationHarness {
         for (OWLClass cls : ontology.getClassesInSignature()) {
             declaredClasses.add(cls.getIRI().toString());
         }
+        Set<String> assertedDisjoints = new LinkedHashSet<>();
+        for (OWLDisjointClassesAxiom ax : ontology.getAxioms(AxiomType.DISJOINT_CLASSES)) {
+            List<String> named = ax.getClassExpressions().stream()
+                    .filter(expr -> !expr.isAnonymous())
+                    .map(expr -> expr.asOWLClass().getIRI().toString())
+                    .toList();
+            for (int i = 0; i < named.size(); i++) {
+                for (int j = 0; j < named.size(); j++) {
+                    if (i != j) {
+                        assertedDisjoints.add(named.get(i) + "|" + named.get(j));
+                    }
+                }
+            }
+        }
 
         for (Map<String, Object> task : tasks) {
             String kind = String.valueOf(task.get("kind"));
@@ -187,15 +202,6 @@ public final class OfflineEvaluationHarness {
                             : checkAssertedSparqlLink(sparql, sub, obj, prefixes, assertedObjLinks);
                     counters.recordBinary(predicted, gold);
                 }
-                case "dl_entailment" -> {
-                    boolean gold = Boolean.TRUE.equals(task.get("gold_entailed"));
-                    String dl = String.valueOf(task.get("dl_query"));
-                    String expectedSub = String.valueOf(task.get("expected_subclass"));
-                    String resolvedTarget = resolveCurie(dl, prefixes);
-                    boolean predicted = resolvedTarget != null
-                            && assertedSubs.contains(expectedSub + "->" + resolvedTarget);
-                    counters.recordBinary(predicted, gold);
-                }
                 case "entity_grounding" -> {
                     boolean goldExists = Boolean.TRUE.equals(task.get("gold_exists"));
                     // Raw regex baseline without grounding tool accepts plausible local names (EER).
@@ -207,17 +213,23 @@ public final class OfflineEvaluationHarness {
                 }
                 case "deprecation_guard" -> {
                     boolean goldDep = Boolean.TRUE.equals(task.get("gold_deprecated"));
-                    // Naive Turtle entity matcher sees class signature without deprecation flag.
-                    counters.recordBinary(false, goldDep);
+                    // Raw class-declaration scan ignores owl:deprecated annotation assertions.
+                    String entity = String.valueOf(task.get("entity"));
+                    boolean predictedDep = !declaredClasses.contains(entity);
+                    counters.recordBinary(predictedDep, goldDep);
                 }
                 case "consistency_guard" -> {
                     boolean goldConsistent = Boolean.TRUE.equals(task.get("gold_consistent"));
-                    // Syntactic check without HermiT assumes syntactically valid candidate is consistent.
-                    counters.recordConsistency(true, goldConsistent);
+                    // Syntactic check detects only direct named disjoint/Nothing subclass axioms,
+                    // missing restriction-based or transitive DL contradictions.
+                    boolean predictedConsistent = isSyntacticallyConsistent(task, assertedDisjoints);
+                    counters.recordConsistency(predictedConsistent, goldConsistent);
                 }
                 case "sssom_triage" -> {
-                    // Naive lexical matcher picks first row at equal confidence (deprecated UBERON_0009999).
-                    counters.recordBinary(false, true);
+                    String expectedWinner = String.valueOf(task.get("expected_winner"));
+                    Path tsvPath = fixtureDir.resolve(String.valueOf(task.get("source")));
+                    String picked = pickHighestConfidenceByFileOrder(tsvPath);
+                    counters.recordBinary(expectedWinner.equals(picked), true);
                 }
                 default -> throw new IllegalStateException("Unexpected task kind: " + kind);
             }
@@ -371,6 +383,70 @@ public final class OfflineEvaluationHarness {
             else System.setProperty("user.home", oldHome);
             deleteRecursively(tempRoot);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean isSyntacticallyConsistent(Map<String, Object> task,
+            Set<String> assertedDisjoints) {
+        List<Map<String, Object>> changes = new ArrayList<>();
+        if (task.get("changes") instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    changes.add((Map<String, Object>) map);
+                }
+            }
+        } else if (task.get("change") instanceof Map<?, ?> map) {
+            changes.add((Map<String, Object>) map);
+        }
+        for (Map<String, Object> change : changes) {
+            if ("add".equals(change.get("op")) && "subclass_of".equals(change.get("axiom_type"))) {
+                String sub = String.valueOf(change.get("sub"));
+                String sup = String.valueOf(change.get("super"));
+                if ("http://www.w3.org/2002/07/owl#Nothing".equals(sup)
+                        || assertedDisjoints.contains(sub + "|" + sup)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static String pickHighestConfidenceByFileOrder(Path tsvPath) throws IOException {
+        List<String> lines = Files.readAllLines(tsvPath, StandardCharsets.UTF_8);
+        int idCol = -1;
+        int confCol = -1;
+        String bestId = null;
+        double bestConf = Double.NEGATIVE_INFINITY;
+        for (String line : lines) {
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            String[] cols = line.split("\t", -1);
+            if (idCol < 0) {
+                for (int i = 0; i < cols.length; i++) {
+                    if ("mapping_id".equals(cols[i])) idCol = i;
+                    else if ("confidence".equals(cols[i])) confCol = i;
+                }
+                continue;
+            }
+            if (idCol >= cols.length) {
+                continue;
+            }
+            String id = cols[idCol];
+            double conf = 0.0;
+            if (confCol >= 0 && confCol < cols.length && !cols[confCol].isBlank()) {
+                try {
+                    conf = Double.parseDouble(cols[confCol].trim());
+                } catch (NumberFormatException ignored) {
+                    conf = 0.0;
+                }
+            }
+            if (bestId == null || conf > bestConf) {
+                bestConf = conf;
+                bestId = id;
+            }
+        }
+        return bestId;
     }
 
     private static boolean containsMatchIri(JsonNode matches, String targetIri) {
@@ -669,7 +745,7 @@ public final class OfflineEvaluationHarness {
         }
     }
 
-    private record TrackOutcome(Counters counters, int advertisedTools, int toolCalls,
+    record TrackOutcome(Counters counters, int advertisedTools, int toolCalls,
             int transcriptTokenEstimate, int schemaTokenEstimate, boolean qcPassed) {
 
         Map<String, Object> toJson() {
