@@ -86,8 +86,12 @@ def run_oracle_check(cli_jar: Path, sssom_bin: str, sssom_java_bin: str | None) 
             "    algorithm: RDFC-1.0\n"
             "    hash: SHA-256\n"
             "    scope: root-ontology\n"
+            "reasoning:\n"
+            "  reasoner: HermiT\n"
             "prefixes:\n"
             "  ex: https://example.org/ont#\n"
+            "  semapv: https://w3id.org/semapv/vocab/\n"
+            "  skos: http://www.w3.org/2004/02/skos/core#\n"
             "mappings:\n"
             "  path: .protege-mcp/mappings.sssom.tsv\n",
             encoding="utf-8",
