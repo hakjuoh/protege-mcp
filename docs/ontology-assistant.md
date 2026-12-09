@@ -45,7 +45,7 @@ So the assistant reads and edits through **exactly the same tools** an external 
 - **Tool contracts and system instructions.** The Assistant injects global ontology development system
   instructions (`system-instruction.md`) that frame the assistant's role across the formal 7-phase ontology
   engineering lifecycle (Specification, Conceptualization, Reuse, Formalization, Quality Assurance, Release,
-  Maintenance), map all 110 catalog tools to lifecycle tasks, and prioritize live Protégé MCP tools over
+  Maintenance), map all 113 catalog tools to lifecycle tasks, and prioritize live Protégé MCP tools over
   raw shell commands. MCP 2025-11-25 `ToolAnnotations` are loaded from the shared `mcp-catalog.json` source of truth,
   while each tool description and relevant input-property description supplies the exact sequencing,
   argument mapping, safety, and recovery guidance needed by any MCP client. Server-side read-only,

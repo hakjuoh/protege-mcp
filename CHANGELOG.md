@@ -14,6 +14,8 @@ its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the rel
 - Expanded headless `stdio` parity from 36 to **40 tools** by adding `semantic_diff` (with `asserted`, `inferred`, and `both` modes) alongside the three SSSOM triage tools, and extended `protege-mcp-cli diff` with `--mode asserted|inferred|both`, `--include-imports`, `--policy`, `--limit`, and `--timeout-ms`.
 - Added static template boundary diagnostics in `RobotTemplateParser`, `OttrTemplateParser`, and `TemplateCompiler` (`COMPILER_VERSION=0.8.4`): `unsupported_directive` with `apply_changes`/ROBOT remediation hints, `duplicate_directive_column`, `duplicate_ottr_parameter`, `unused_ottr_parameter`, `missing_tabular_ottr_template`, `unused_template_column`, and `abox_etl_recommended` bulk ABox threshold guidance alongside external ETL hand-off recipes in `docs/tools/templates.md`.
 - Added a self-contained offline MCP evaluation suite under `evaluation/` (`OfflineEvaluationHarness` and `./evaluation/run-offline-eval.sh`) with synthetic `ontoaxiom`, `cq4oe`, and `obo_uberon` tracks over `protege-mcp-cli serve --transport stdio`.
+- Added interactive local and remote `owl:imports` resolution when opening local ontologies from the Project Explorer (`UiOntologyImportResolver`, `OntologyOpenProgressDialog`), including atomic `catalog-v001.xml` sibling mapping, host and `*.domain` wildcard approval prompts (supporting `*.example.org` and `*` in `project-policy-v3.schema.json`), SSRF/DNS-pinned redirect downloads, and an **Open Without Failed Import(s)** fallback.
+- Surfaced non-fatal `StartupEnvironmentDiagnostics` warnings directly in the **MCP Server** view regardless of `autoStart`.
 
 ### Changed
 - Aligned `iri_policy.required_namespaces` governance checks with evidence-backed `external_terms` `reuse_iri` acceptances (via `ExternalReuseLedger`) so approved reused external terms no longer emit spurious namespace warnings.
@@ -22,6 +24,8 @@ its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the rel
 
 ### Fixed
 - Preserved structured JSON diagnostic output on stdout for `protege-mcp-cli validate --format json` and `release` when `imports.lock.json` verification fails before stage execution.
+- Wrapped and screen-bounded long Swing error and confirmation dialogs (`BoundedDialogs`) across Project Explorer, Ontology Assistant, and MCP views/preferences.
+- Rejected oversized (`> 4 MiB`) sessionless `POST /mcp` requests fail-closed (`413`) in `SessionToolProfileFilter`, preserved full `NegotiatedProfile` scope intersections on headless `stdio`, and avoided creating or validating an absent canonical SSSOM store during reject-only `commit_mapping_triage`.
 
 ## [0.8.3] - 2026-12-08
 

@@ -84,9 +84,14 @@ Version 2 retains every v1 field and adds four fail-closed blocks:
   evidence for `reuse`, `mint`, or the explicitly scoped `provider_evidence` validation stage; that stage
   names declared provider ids under `validation.provider_evidence.providers` and defaults to fresh evidence.
   See [External terms](tools/external-terms.html#owner-setup) for owner configuration, permissions,
-  anonymous OLS4 setup, cache behavior, and troubleshooting.
+  anonymous OLS4 setup, cache behavior, and troubleshooting. Optional `external_terms.receipts_path`
+  (default `.protege-mcp/external-reuse.json`) stores project-confined evidence receipts for accepted
+  `reuse_iri` terms so `iri_policy` exempts verified reused terms without weakening local namespace checks.
 - `mappings` declares the project-confined SSSOM 1.0 TSV sidecar, predicate/source/license allowlists,
   required validation findings, directional-cycle severity, and explicitly scoped many-to-one rules.
+  Optional `mappings.candidates_path` (default `.protege-mcp/mapping-candidates.sssom.tsv` or a sibling
+  derived from `mappings.path`) isolates staged external-matcher candidates from canonical exports and
+  release bundles until promoted via `commit_mapping_triage`.
 - `jobs` can only tighten the four public job types and product maxima: two workers, 32 queued jobs,
   eight active jobs per principal, 32 retained per principal, 128 retained per backend, and one hour.
 - `materialization` limits reasoners, the closed inference-category set, destinations, axiom/byte totals,
@@ -106,7 +111,9 @@ Version 3 retains all v2 fields and adds `workspace`. Its `files` array contains
 regular files, while `ontologies` independently maps one ontology `iri` to one or more `documents`.
 Every bound document must also be a workspace file, and each ontology IRI has exactly one binding row.
 `root_ontology` and `interoperability.root_artifact` remain release/interoperability entry points—not
-claims that a project contains only one ontology, namespace, or document.
+claims that a project contains only one ontology, namespace, or document. Policy v3 also extends
+`network.allowed_hosts` to accept subdomain wildcards (`*.example.org`) and the global wildcard (`*`)
+for interactive/remote import fetching while keeping v1 and v2 host patterns unchanged.
 
 ### Standards interoperability contract
 
