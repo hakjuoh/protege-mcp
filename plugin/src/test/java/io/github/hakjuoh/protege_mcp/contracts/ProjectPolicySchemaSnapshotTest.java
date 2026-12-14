@@ -19,13 +19,13 @@ class ProjectPolicySchemaSnapshotTest {
 
     @Test
     void versionTwoSchemaMatchesTheReviewedBaseline() throws Exception {
-        assertEquals("818a77a3472e30b41f7e79d3e04ab9e28377aefec3811f5a1b91fbc2b3d272d0",
+        assertEquals("3ac898e54cac351e05c5447cb1fcec662a7f116408e3659b44294f717948ee9b",
                 digest("/schema/project-policy-v2.schema.json"));
     }
 
     @Test
     void versionThreeSchemaMatchesTheReviewedWorkspaceBaseline() throws Exception {
-        assertEquals("d7cfc2ea4185e044b7033585add2217d140e4ba6b98468ca668a8651d7250760",
+        assertEquals("6069c52e007059d88976eeba72a561fe65c539dcc688ef086336835fd51d1127",
                 digest("/schema/project-policy-v3.schema.json"));
     }
 

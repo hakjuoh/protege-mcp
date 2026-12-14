@@ -4449,8 +4449,7 @@
         },
         "profile" : {
           "type" : "string",
-          "description" : "Comment and optional-stage style: general or obo. Both use the saved active ontology as root_artifact and include a reasoner only when the current installation identifies one unambiguously. Default general.",
-          "enum" : [ "general", "obo" ]
+          "description" : "Preset/style id: general, obo, iof, or a custom preset id from .protege-mcp/policy-presets/*.yaml. Uses the saved active ontology as root_artifact and includes a reasoner only when uniquely identified. Default general."
         },
         "version" : {
           "type" : "integer",

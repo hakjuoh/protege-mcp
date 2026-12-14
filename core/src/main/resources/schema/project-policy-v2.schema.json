@@ -379,7 +379,7 @@
         "required_stages": {
           "type": "array",
           "items": {
-            "enum": ["interoperability", "reasoner", "profile", "governance", "structural", "invariants", "cqs", "shacl", "provider_evidence", "conflict_suites"]
+            "enum": ["interoperability", "reasoner", "profile", "governance", "structural", "invariants", "cqs", "shacl", "provider_evidence", "test_suites", "conflict_suites"]
           },
           "uniqueItems": true,
           "default": ["interoperability", "reasoner", "profile", "governance", "structural"]
@@ -431,22 +431,122 @@
         },
         "competency_questions": {
           "type": "object",
-          "required": ["convention"],
+          "oneOf": [
+            {
+              "required": ["convention"],
+              "additionalProperties": false,
+              "properties": {
+                "convention": {
+                  "enum": ["robot-sparql-dir", "sidecar-manifest", "ontology-annotations"]
+                },
+                "path": {
+                  "$ref": "#/$defs/projectPath"
+                },
+                "tier": {
+                  "enum": ["release", "provisional"],
+                  "default": "release"
+                },
+                "graph_mode": {
+                  "enum": ["auto", "asserted", "entailed", "both"],
+                  "default": "auto"
+                }
+              }
+            },
+            {
+              "required": ["suites"],
+              "additionalProperties": false,
+              "properties": {
+                "suites": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "convention"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9._-]+$"
+                      },
+                      "domain": {
+                        "$ref": "#/$defs/nonEmptyString"
+                      },
+                      "convention": {
+                        "enum": ["robot-sparql-dir", "sidecar-manifest", "ontology-annotations"]
+                      },
+                      "path": {
+                        "$ref": "#/$defs/projectPath"
+                      },
+                      "tier": {
+                        "enum": ["release", "provisional"],
+                        "default": "release"
+                      },
+                      "graph_mode": {
+                        "enum": ["auto", "asserted", "entailed", "both"],
+                        "default": "auto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "test_suites": {
+          "type": "object",
+          "required": ["suites"],
           "additionalProperties": false,
           "properties": {
-            "convention": {
-              "enum": ["robot-sparql-dir", "sidecar-manifest", "ontology-annotations"]
-            },
-            "path": {
-              "$ref": "#/$defs/projectPath"
-            },
-            "tier": {
-              "enum": ["release", "provisional"],
-              "default": "release"
-            },
-            "graph_mode": {
-              "enum": ["auto", "asserted", "entailed", "both"],
-              "default": "auto"
+            "suites": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 256,
+              "items": {
+                "type": "object",
+                "required": ["id", "data_paths"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9._-]+$"
+                  },
+                  "domain": {
+                    "$ref": "#/$defs/nonEmptyString"
+                  },
+                  "description": {
+                    "$ref": "#/$defs/nonEmptyString"
+                  },
+                  "data_paths": {
+                    "$ref": "#/$defs/pathList"
+                  },
+                  "shacl_paths": {
+                    "$ref": "#/$defs/pathList"
+                  },
+                  "cq_convention": {
+                    "enum": ["robot-sparql-dir", "sidecar-manifest", "ontology-annotations"]
+                  },
+                  "cq_path": {
+                    "$ref": "#/$defs/projectPath"
+                  },
+                  "tier": {
+                    "enum": ["release", "provisional"],
+                    "default": "release"
+                  },
+                  "graph_mode": {
+                    "enum": ["auto", "asserted", "entailed", "both"],
+                    "default": "auto"
+                  },
+                  "private_data": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              }
             }
           }
         },
@@ -458,7 +558,7 @@
             "suites": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 64,
+              "maxItems": 256,
               "items": {
                 "type": "object",
                 "required": ["id", "path", "expected_failure"],
@@ -606,6 +706,13 @@
             "properties": {"required_stages": {"contains": {"const": "provider_evidence"}}}
           },
           "then": {"required": ["provider_evidence"]}
+        },
+        {
+          "if": {
+            "required": ["required_stages"],
+            "properties": {"required_stages": {"contains": {"const": "test_suites"}}}
+          },
+          "then": {"required": ["test_suites"]}
         },
         {
           "if": {
@@ -848,6 +955,18 @@
         "require_clean_round_trip": {
           "type": "boolean",
           "default": true
+        },
+        "include_mappings": {
+          "type": "boolean",
+          "default": false
+        },
+        "include_grounding_signals": {
+          "type": "boolean",
+          "default": false
+        },
+        "emit_reindex_delta": {
+          "type": "boolean",
+          "default": false
         }
       }
     }

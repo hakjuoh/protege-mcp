@@ -17,6 +17,7 @@ import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
 import io.github.hakjuoh.protege_mcp.external.ProviderOwnerConfig;
 import io.github.hakjuoh.protege_mcp.external.ProviderPolicyBindings;
 import io.github.hakjuoh.protege_mcp.policy.PolicyIssue;
+import io.github.hakjuoh.protege_mcp.policy.PolicyPreset;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.CapturedPolicy;
@@ -166,9 +167,26 @@ public final class ProjectPolicyEditorService {
         ProjectPolicy candidate = ProjectPolicyTools.validateCandidate(canonicalTarget, bytes, live);
         List<PolicyIssue> issues = combineWithOwnerWarnings(candidate);
         Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
-        boolean valid = candidate.valid() || (ignorePendingMetadata
-                && isValidIgnoringPendingMetadata(canonicalTarget, projectRoot, candidate));
+        boolean pendingMetadataValid = !candidate.valid() && ignorePendingMetadata
+                && isValidIgnoringPendingMetadata(canonicalTarget, projectRoot, candidate);
+        boolean valid = candidate.valid() || pendingMetadataValid;
+        if (pendingMetadataValid) {
+            issues = removePendingMetadataError(issues);
+        }
         return new ValidationReport(valid, candidate, issues);
+    }
+
+    private static List<PolicyIssue> removePendingMetadataError(List<PolicyIssue> issues) {
+        List<PolicyIssue> out = new ArrayList<>(issues.size());
+        for (PolicyIssue issue : issues) {
+            if ("error".equals(issue.severity())
+                    && "asset_missing".equals(issue.code())
+                    && "interoperability.metadata.path".equals(issue.path())) {
+                continue;
+            }
+            out.add(issue);
+        }
+        return List.copyOf(out);
     }
 
     private static boolean isValidIgnoringPendingMetadata(
@@ -301,6 +319,27 @@ public final class ProjectPolicyEditorService {
             LoadedPolicy reloaded = load(canonicalTarget, activeDocument, activeOntologyIri, reasoners);
             return new SaveResult(true, false, "Saved project policy.", reloaded);
         }
+    }
+
+    public static List<String> scaffoldRecommendedInvariants(Path policyPath, PolicyPreset preset)
+            throws IOException {
+        Objects.requireNonNull(policyPath, "policyPath");
+        Path canonicalTarget = validateAndCanonicalizeTarget(policyPath);
+        Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
+        Map<String, String> files = ProjectPolicyTemplate.recommendedInvariantFiles(preset);
+        List<String> created = new ArrayList<>();
+        for (Map.Entry<String, String> entry : files.entrySet()) {
+            Path target = projectRoot.resolve(entry.getKey()).normalize();
+            if (!target.startsWith(projectRoot)) {
+                throw new IOException("Invariant path escapes project root: " + entry.getKey());
+            }
+            if (!Files.exists(target)) {
+                ProjectPolicyTools.atomicWrite(
+                        target, entry.getValue().getBytes(StandardCharsets.UTF_8), false);
+                created.add(entry.getKey());
+            }
+        }
+        return List.copyOf(created);
     }
 
     private static Path validateAndCanonicalizeTarget(Path rawTarget) throws IOException {

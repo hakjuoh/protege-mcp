@@ -43,8 +43,16 @@ final class PolicyStatusTexts {
     }
 
     static String statusLine(ProjectPolicy policy, List<PolicyIssue> issues) {
-        String label = statusLabel(policy, issues);
-        int count = statusCount(policy, issues);
+        boolean valid = policy != null && policy.loaded() && policy.valid();
+        return statusLine(valid, issues);
+    }
+
+    static String statusLine(boolean valid, List<PolicyIssue> issues) {
+        String label = valid ? (warningCount(issues) > 0 ? "Warning" : "Valid") : "Invalid";
+        int count = valid ? warningCount(issues)
+                : (issues == null ? 0 : (int) issues.stream()
+                        .filter(issue -> !"info".equals(issue.severity()))
+                        .count());
         if (count <= 0) {
             return label;
         }

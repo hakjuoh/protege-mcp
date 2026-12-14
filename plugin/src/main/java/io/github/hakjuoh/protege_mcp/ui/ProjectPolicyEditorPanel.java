@@ -1,7 +1,10 @@
 package io.github.hakjuoh.protege_mcp.ui;
 
 import io.github.hakjuoh.protege_mcp.policy.PolicyIssue;
+import io.github.hakjuoh.protege_mcp.policy.PolicyPreset;
+import io.github.hakjuoh.protege_mcp.policy.PolicyPresetRegistry;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyEditorService;
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyEditorService.LoadedPolicy;
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyEditorService.SaveResult;
@@ -9,11 +12,16 @@ import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyEditorService.StarterPre
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyEditorService.ValidationReport;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -57,11 +65,20 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private final Executor workerExecutor;
     private final Consumer<Runnable> edtDispatcher;
 
+    private record PresetOption(String id, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
     private final JLabel rootLabel = new JLabel();
     private final JLabel pathLabel = new JLabel();
     private final JLabel statusLabel = new JLabel("Loading…");
-    private final JButton starterGeneralButton = new JButton("Create Starter (General)");
-    private final JButton starterOboButton = new JButton("Create Starter (OBO)");
+    private final JTextArea presetSummaryArea = new JTextArea(2, 48);
+    private final JComboBox<PresetOption> starterPresetCombo = new JComboBox<>();
+    private final JButton createStarterButton = new JButton("Create Starter");
+    private final JButton scaffoldInvariantsButton = new JButton("Scaffold Invariants");
     private final JButton validateButton = new JButton("Validate");
     private final JButton syncButton = new JButton("Sync Preferences…");
     private final JButton reloadButton = new JButton("Reload");
@@ -78,16 +95,20 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private final JTextField reasonerField = new JTextField(20);
     private final JComboBox<String> owlProfileCombo =
             new JComboBox<>(new String[] {"DL", "EL", "QL", "RL", "FULL", "NONE"});
+    private final JTextField activePrefixesField = new JTextField(28);
+    private final JTextField definitionPropertiesField = new JTextField(28);
 
     private final JTextArea yamlArea = new JTextArea(16, 68);
     private final UndoManager undoManager = new UndoManager();
-    private final JTextArea issuesArea = new JTextArea(6, 68);
+    private final JTextArea issuesArea = new JTextArea(4, 68);
     private final JButton applySettingsButton = new JButton("Apply Settings to YAML");
     private final JTabbedPane tabs = new JTabbedPane();
+    private JPanel northPanel;
 
     private String sourceHash = "";
     private boolean fileExists = false;
     private boolean dirty = false;
+    private boolean userEditedDraft = false;
     private boolean settingsDirty = false;
     private boolean draftValid = false;
     private boolean busy = false;
@@ -95,6 +116,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private long opGeneration = 0L;
     private List<PolicyIssue> currentIssues = List.of();
     private ProjectPolicy currentPolicy = ProjectPolicy.notFound();
+    private Map<String, PolicyPreset> loadedPresets = new LinkedHashMap<>();
 
     ProjectPolicyEditorPanel(
             Path policyPath,
@@ -173,9 +195,23 @@ final class ProjectPolicyEditorPanel extends JPanel {
         mg.weightx = 1;
         metaPanel.add(statusLabel, mg);
 
-        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        starterGeneralButton.addActionListener(e -> generateStarter("general"));
-        starterOboButton.addActionListener(e -> generateStarter("obo"));
+        JPanel toolbar = new JPanel(new WrapLayout(FlowLayout.LEFT, 6, 3));
+        refreshStarterPresets();
+        starterPresetCombo.addActionListener(e -> {
+            updatePresetSummary();
+            if (!suppressEvents && !fileExists && !userEditedDraft && !busy
+                    && policyPath != null && activeDocument != null && activeOntologyIri != null) {
+                PresetOption selected = (PresetOption) starterPresetCombo.getSelectedItem();
+                if (selected != null) {
+                    generateStarter(selected.id());
+                }
+            }
+        });
+        createStarterButton.addActionListener(e -> {
+            PresetOption selected = (PresetOption) starterPresetCombo.getSelectedItem();
+            generateStarter(selected != null ? selected.id() : "general");
+        });
+        scaffoldInvariantsButton.addActionListener(e -> scaffoldSelectedPresetInvariants());
         validateButton.addActionListener(e -> validateCurrentDraft());
         syncButton.setVisible(onSyncPreferences != null);
         syncButton.addActionListener(e -> {
@@ -183,17 +219,43 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 onSyncPreferences.accept(this::loadFromDisk);
             }
         });
-        reloadButton.addActionListener(e -> loadFromDisk());
-        toolbar.add(starterGeneralButton);
-        toolbar.add(starterOboButton);
+        reloadButton.addActionListener(e -> {
+            refreshStarterPresets();
+            loadFromDisk();
+        });
+        toolbar.add(new JLabel("Preset:"));
+        toolbar.add(starterPresetCombo);
+        toolbar.add(createStarterButton);
+        toolbar.add(scaffoldInvariantsButton);
         toolbar.add(validateButton);
         toolbar.add(syncButton);
         toolbar.add(reloadButton);
 
-        JPanel north = new JPanel(new BorderLayout(4, 4));
-        north.add(metaPanel, BorderLayout.CENTER);
-        north.add(toolbar, BorderLayout.SOUTH);
-        add(north, BorderLayout.NORTH);
+        presetSummaryArea.setEditable(false);
+        presetSummaryArea.setLineWrap(true);
+        presetSummaryArea.setWrapStyleWord(true);
+        presetSummaryArea.setOpaque(false);
+        presetSummaryArea.setFocusable(false);
+        presetSummaryArea.setFont(statusLabel.getFont());
+        presetSummaryArea.setForeground(palette.text);
+        presetSummaryArea.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+        updatePresetSummary();
+
+        northPanel = new JPanel(new BorderLayout(4, 4));
+        northPanel.add(metaPanel, BorderLayout.NORTH);
+        northPanel.add(toolbar, BorderLayout.CENTER);
+        northPanel.add(presetSummaryArea, BorderLayout.SOUTH);
+        add(northPanel, BorderLayout.NORTH);
+
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                if (northPanel != null) {
+                    northPanel.revalidate();
+                    revalidate();
+                }
+            }
+        });
 
         JPanel settingsPanel = buildSettingsTab();
         yamlArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
@@ -260,7 +322,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         GridBagConstraints g = new GridBagConstraints();
-        g.insets = new Insets(4, 4, 4, 4);
+        g.insets = new Insets(3, 4, 3, 4);
         g.anchor = GridBagConstraints.WEST;
         g.fill = GridBagConstraints.HORIZONTAL;
 
@@ -277,6 +339,10 @@ final class ProjectPolicyEditorPanel extends JPanel {
         addFieldRow(panel, g, row++, "Imports Network:", importsNetworkCombo);
         addFieldRow(panel, g, row++, "Reasoner:", reasonerField);
         addFieldRow(panel, g, row++, "OWL Profile:", owlProfileCombo);
+        activePrefixesField.setEditable(false);
+        definitionPropertiesField.setEditable(false);
+        addFieldRow(panel, g, row++, "Active Prefixes:", activePrefixesField);
+        addFieldRow(panel, g, row++, "Definition Properties:", definitionPropertiesField);
 
         applySettingsButton.addActionListener(e -> applyStructuredControlsToYaml());
         g.gridx = 1;
@@ -318,6 +384,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
             return;
         }
         dirty = true;
+        userEditedDraft = true;
         settingsDirty = false;
         draftValid = false;
         updateButtons();
@@ -329,6 +396,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         }
         settingsDirty = true;
         dirty = true;
+        userEditedDraft = true;
         draftValid = false;
         updateButtons();
     }
@@ -342,17 +410,25 @@ final class ProjectPolicyEditorPanel extends JPanel {
         if (busy) {
             return;
         }
+        PresetOption selectedOpt = (PresetOption) starterPresetCombo.getSelectedItem();
+        String selectedProfile = selectedOpt != null ? selectedOpt.id() : "general";
         long gen = ++opGeneration;
         setBusy(true, "Loading…");
         workerExecutor.execute(() -> {
             try {
                 LoadedPolicy loaded = ProjectPolicyEditorService.load(
                         policyPath, activeDocument, activeOntologyIri, installedReasoners);
+                StarterPreview initialPreview = (!loaded.exists()
+                        && activeDocument != null && activeOntologyIri != null)
+                        ? ProjectPolicyEditorService.previewStarter(
+                                policyPath, activeDocument, activeOntologyIri,
+                                installedReasoners, selectedReasoner, selectedProfile, null, 3)
+                        : null;
                 edtDispatcher.accept(() -> {
                     if (gen != opGeneration) {
                         return;
                     }
-                    applyLoaded(loaded);
+                    applyLoaded(loaded, initialPreview, selectedProfile);
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
@@ -396,10 +472,15 @@ final class ProjectPolicyEditorPanel extends JPanel {
                     currentIssues = preview.issues();
                     draftValid = preview.valid();
                     dirty = true;
+                    userEditedDraft = false;
                     settingsDirty = false;
                     syncControlsFromPolicy(currentPolicy);
                     renderIssues();
-                    setBusy(false, PolicyStatusTexts.statusLine(currentPolicy, currentIssues));
+                    PolicyPreset applied = loadedPresets.get(profile);
+                    String presetName = applied != null ? applied.displayName() : profile;
+                    setBusy(false, "Starter generated from preset '" + presetName + "' ("
+                            + PolicyStatusTexts.statusLine(draftValid, currentIssues)
+                            + ") — review Settings/YAML and click Save.");
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
@@ -446,7 +527,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                     draftValid = report.valid();
                     syncControlsFromPolicy(currentPolicy);
                     renderIssues();
-                    setBusy(false, PolicyStatusTexts.statusLine(currentPolicy, currentIssues));
+                    setBusy(false, PolicyStatusTexts.statusLine(draftValid, currentIssues));
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
@@ -489,7 +570,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                     currentIssues = report.issues();
                     draftValid = report.valid();
                     renderIssues();
-                    setBusy(false, PolicyStatusTexts.statusLine(currentPolicy, currentIssues));
+                    setBusy(false, PolicyStatusTexts.statusLine(draftValid, currentIssues));
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
@@ -563,6 +644,36 @@ final class ProjectPolicyEditorPanel extends JPanel {
     }
 
     private void applyLoaded(LoadedPolicy loaded) {
+        applyLoaded(loaded, null, null);
+    }
+
+    private void applyLoaded(LoadedPolicy loaded, StarterPreview initialPreview, String previewProfile) {
+        if (initialPreview != null) {
+            suppressEvents = true;
+            try {
+                yamlArea.setText(initialPreview.yaml());
+                yamlArea.setCaretPosition(0);
+            } finally {
+                suppressEvents = false;
+            }
+            sourceHash = loaded.sourceHash();
+            fileExists = false;
+            dirty = true;
+            userEditedDraft = false;
+            settingsDirty = false;
+            currentPolicy = initialPreview.validatedPolicy();
+            currentIssues = initialPreview.issues();
+            draftValid = initialPreview.valid();
+            rootLabel.setText(initialPreview.projectRoot().toString());
+            syncControlsFromPolicy(currentPolicy);
+            renderIssues();
+            PolicyPreset applied = previewProfile == null ? null : loadedPresets.get(previewProfile);
+            String presetName = applied != null ? applied.displayName() : previewProfile;
+            setBusy(false, "No project policy saved yet — previewing preset '" + presetName + "' ("
+                    + PolicyStatusTexts.statusLine(draftValid, currentIssues)
+                    + ") — review Settings/YAML and click Save.");
+            return;
+        }
         suppressEvents = true;
         try {
             yamlArea.setText(loaded.yaml());
@@ -573,6 +684,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         sourceHash = loaded.sourceHash();
         fileExists = loaded.exists();
         dirty = false;
+        userEditedDraft = false;
         settingsDirty = false;
         currentPolicy = loaded.policy();
         currentIssues = loaded.issues();
@@ -599,6 +711,8 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 importsNetworkCombo.setSelectedItem("deny");
                 reasonerField.setText("");
                 owlProfileCombo.setSelectedItem("DL");
+                activePrefixesField.setText("");
+                definitionPropertiesField.setText("");
                 settingsDirty = false;
                 return;
             }
@@ -635,6 +749,24 @@ final class ProjectPolicyEditorPanel extends JPanel {
             reasonerField.setText(reas.get("reasoner") instanceof String s ? s : "");
             owlProfileCombo.setSelectedItem(
                     reas.get("owl_profile") instanceof String s ? s : "DL");
+
+            Map<String, Object> prefixes = mapOf(eff.get("prefixes"));
+            activePrefixesField.setText(prefixes.isEmpty() ? "(none)" : String.join(", ", prefixes.keySet()));
+
+            Map<String, Object> annotations = mapOf(eff.get("annotations"));
+            Map<String, Object> definitions = mapOf(annotations.get("definitions"));
+            Object defProps = definitions.get("properties");
+            if (defProps instanceof List<?> list && !list.isEmpty()) {
+                List<String> rendered = new ArrayList<>();
+                for (Object item : list) {
+                    if (item != null) {
+                        rendered.add(item.toString());
+                    }
+                }
+                definitionPropertiesField.setText(String.join(", ", rendered));
+            } else {
+                definitionPropertiesField.setText("(none)");
+            }
             settingsDirty = false;
         } finally {
             suppressEvents = false;
@@ -711,8 +843,11 @@ final class ProjectPolicyEditorPanel extends JPanel {
         boolean hasPath = policyPath != null;
         boolean hasDoc = activeDocument != null && activeOntologyIri != null;
         boolean editable = !busy && hasPath;
-        starterGeneralButton.setEnabled(!busy && hasPath && hasDoc);
-        starterOboButton.setEnabled(!busy && hasPath && hasDoc);
+        PolicyPreset selectedPreset = selectedPreset();
+        starterPresetCombo.setEnabled(!busy && hasPath && hasDoc);
+        createStarterButton.setEnabled(!busy && hasPath && hasDoc);
+        scaffoldInvariantsButton.setEnabled(editable
+                && selectedPreset != null && !selectedPreset.recommendedInvariants().isEmpty());
         validateButton.setEnabled(editable && (!yamlArea.getText().isBlank() || settingsDirty));
         syncButton.setEnabled(!busy);
         reloadButton.setEnabled(editable);
@@ -749,12 +884,200 @@ final class ProjectPolicyEditorPanel extends JPanel {
         return validateButton;
     }
 
-    JButton starterGeneralButton() {
-        return starterGeneralButton;
+    JComboBox<PresetOption> starterPresetCombo() {
+        return starterPresetCombo;
     }
 
-    JButton starterOboButton() {
-        return starterOboButton;
+    JButton createStarterButton() {
+        return createStarterButton;
+    }
+
+    private void refreshStarterPresets() {
+        Path projectRoot = policyPath == null ? null : ProjectPolicyLoader.canonicalProjectAnchor(policyPath);
+        PresetOption previous = (PresetOption) starterPresetCombo.getSelectedItem();
+        String prevId = previous == null ? null : previous.id();
+        boolean prevSuppress = suppressEvents;
+        suppressEvents = true;
+        try {
+            starterPresetCombo.removeAllItems();
+            PolicyPresetRegistry.RegistrySnapshot registry = PolicyPresetRegistry.load(projectRoot);
+            Map<String, PolicyPreset> nextPresets = new LinkedHashMap<>();
+            PresetOption toSelect = null;
+            for (PolicyPreset preset : registry.presets()) {
+                nextPresets.put(preset.id(), preset);
+                PresetOption opt = new PresetOption(preset.id(), preset.displayName());
+                starterPresetCombo.addItem(opt);
+                if (prevId != null && prevId.equals(preset.id())) {
+                    toSelect = opt;
+                }
+            }
+            loadedPresets = nextPresets;
+            if (toSelect != null) {
+                starterPresetCombo.setSelectedItem(toSelect);
+            }
+        } finally {
+            suppressEvents = prevSuppress;
+        }
+        updatePresetSummary();
+        updateButtons();
+    }
+
+    private PolicyPreset selectedPreset() {
+        PresetOption selected = (PresetOption) starterPresetCombo.getSelectedItem();
+        return selected == null ? null : loadedPresets.get(selected.id());
+    }
+
+    private void updatePresetSummary() {
+        PolicyPreset preset = selectedPreset();
+        if (preset == null) {
+            presetSummaryArea.setText("");
+            return;
+        }
+        List<String> parts = new ArrayList<>();
+        parts.add("Profile: " + preset.owlProfile());
+        if (!preset.prefixes().isEmpty()) {
+            parts.add("Prefixes: " + String.join(", ", preset.prefixes().keySet()));
+        }
+        Object defs = preset.annotations().get("definitions");
+        if (defs instanceof List<?> list && !list.isEmpty()) {
+            parts.add("Definitions: " + list.size() + " properties");
+        }
+        if (!preset.recommendedInvariants().isEmpty()) {
+            parts.add("Recommended invariants: " + preset.recommendedInvariants().size() + " .rq");
+        }
+        presetSummaryArea.setText(String.join(" | ", parts) + "\n" + preset.description());
+        presetSummaryArea.setToolTipText(preset.description());
+        if (northPanel != null) {
+            northPanel.revalidate();
+        }
+        updateButtons();
+    }
+
+    void scaffoldSelectedPresetInvariants() {
+        PolicyPreset preset = selectedPreset();
+        if (policyPath == null || preset == null || preset.recommendedInvariants().isEmpty() || busy) {
+            return;
+        }
+        long gen = ++opGeneration;
+        setBusy(true, "Scaffolding invariants…");
+        workerExecutor.execute(() -> {
+            try {
+                List<String> created = ProjectPolicyEditorService.scaffoldRecommendedInvariants(
+                        policyPath, preset);
+                edtDispatcher.accept(() -> {
+                    if (gen != opGeneration) {
+                        return;
+                    }
+                    String msg = created.isEmpty()
+                            ? "All " + preset.recommendedInvariants().size()
+                                    + " recommended invariant .rq files already exist under quality/invariants/."
+                            : "Created " + created.size() + " invariant file(s): "
+                                    + String.join(", ", created);
+                    setBusy(false, msg);
+                });
+            } catch (Exception ex) {
+                edtDispatcher.accept(() -> {
+                    if (gen == opGeneration) {
+                        setBusy(false, "Scaffold error: " + ex.getMessage());
+                    }
+                });
+            }
+        });
+    }
+
+    JTextArea presetSummaryArea() {
+        return presetSummaryArea;
+    }
+
+    JPanel northPanel() {
+        return northPanel;
+    }
+
+    private static final class WrapLayout extends FlowLayout {
+
+        private static final long serialVersionUID = 1L;
+
+        WrapLayout(int align, int hgap, int vgap) {
+            super(align, hgap, vgap);
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container target) {
+            return layoutSize(target, true);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container target) {
+            Dimension minimum = layoutSize(target, false);
+            minimum.width -= (getHgap() + 1);
+            return minimum;
+        }
+
+        private Dimension layoutSize(Container target, boolean preferred) {
+            synchronized (target.getTreeLock()) {
+                int targetWidth = target.getSize().width;
+                Container container = target;
+                while (targetWidth == 0 && container.getParent() != null) {
+                    container = container.getParent();
+                    targetWidth = container.getSize().width;
+                }
+                if (targetWidth <= 0) {
+                    targetWidth = Integer.MAX_VALUE;
+                }
+
+                int hgap = getHgap();
+                int vgap = getVgap();
+                Insets insets = target.getInsets();
+                int horizontalInsetsAndGap = insets.left + insets.right + (hgap * 2);
+                int maxWidth = targetWidth - horizontalInsetsAndGap;
+
+                Dimension dim = new Dimension(0, 0);
+                int rowWidth = 0;
+                int rowHeight = 0;
+                int nmembers = target.getComponentCount();
+                for (int i = 0; i < nmembers; i++) {
+                    Component m = target.getComponent(i);
+                    if (!m.isVisible()) {
+                        continue;
+                    }
+                    Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
+                    if (rowWidth + d.width > maxWidth && rowWidth > 0) {
+                        addRow(dim, rowWidth, rowHeight);
+                        rowWidth = 0;
+                        rowHeight = 0;
+                    }
+                    if (rowWidth != 0) {
+                        rowWidth += hgap;
+                    }
+                    rowWidth += d.width;
+                    rowHeight = Math.max(rowHeight, d.height);
+                }
+                addRow(dim, rowWidth, rowHeight);
+                dim.width += horizontalInsetsAndGap;
+                dim.height += insets.top + insets.bottom + vgap * 2;
+                return dim;
+            }
+        }
+
+        private void addRow(Dimension dim, int rowWidth, int rowHeight) {
+            dim.width = Math.max(dim.width, rowWidth);
+            if (dim.height > 0) {
+                dim.height += getVgap();
+            }
+            dim.height += rowHeight;
+        }
+    }
+
+    JButton scaffoldInvariantsButton() {
+        return scaffoldInvariantsButton;
+    }
+
+    JTextField activePrefixesField() {
+        return activePrefixesField;
+    }
+
+    JTextField definitionPropertiesField() {
+        return definitionPropertiesField;
     }
 
     JButton reloadButton() {

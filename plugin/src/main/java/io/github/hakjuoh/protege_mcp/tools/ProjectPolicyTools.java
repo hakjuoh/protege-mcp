@@ -76,10 +76,7 @@ public final class ProjectPolicyTools {
      */
     static CallToolResult writeTemplate(ToolContext ctx, McpSyncServerExchange ex,
             Map<String, Object> arguments) {
-        String profile = ProjectPolicyTemplate.normalizeProfile(Tools.optString(arguments, "profile"));
-        if (profile == null) {
-            return Tools.error("'profile' must be 'general' or 'obo'.");
-        }
+        String rawProfile = Tools.optString(arguments, "profile");
         boolean overwrite = Tools.optBool(arguments, "overwrite", false);
         String configuredPath = Tools.optString(arguments, "path");
         String configuredProjectId = Tools.optString(arguments, "project_id");
@@ -116,6 +113,16 @@ public final class ProjectPolicyTools {
             target = authorizeTarget(rules, ex, null, defaultTarget);
         }
 
+        Path canonicalTarget = DirectAccessPolicy.canonicalCandidate(target.toAbsolutePath().normalize());
+        Path projectRoot = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
+                .canonicalProjectAnchor(canonicalTarget);
+        String profile = ProjectPolicyTemplate.normalizeProfile(rawProfile, projectRoot);
+        if (profile == null) {
+            List<String> available = ProjectPolicyTemplate.availableProfiles(projectRoot);
+            return Tools.error("Unknown policy preset '" + rawProfile
+                    + "'. Available profiles: " + String.join(", ", available) + ".");
+        }
+
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(target,
                 live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
                 live.selectedReasoner(), profile, configuredProjectId, version);
@@ -126,13 +133,25 @@ public final class ProjectPolicyTools {
                 return policyExists(target);
             }
             boolean createdMetadata = false;
+            List<Path> createdInvariants = new ArrayList<>();
+            List<String> createdInvariantRelPaths = new ArrayList<>();
             ProjectPolicy candidate;
             try {
                 if (!Files.exists(metadata)) {
                     createdMetadata = createMetadata(metadata, scaffold.metadataBytes());
                 }
+                for (Map.Entry<String, byte[]> entry : scaffold.recommendedInvariantFiles().entrySet()) {
+                    Path invTarget = authorizeDerivedTarget(rules, ex,
+                            scaffold.projectRoot().resolve(entry.getKey()));
+                    if (!Files.exists(invTarget)) {
+                        atomicWrite(invTarget, entry.getValue(), false);
+                        createdInvariants.add(invTarget);
+                        createdInvariantRelPaths.add(entry.getKey());
+                    }
+                }
                 candidate = validateCandidate(target, bytes, live);
             } catch (IOException e) {
+                rollbackCreatedInvariants(createdInvariants);
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return Tools.error("Could not validate project policy template: " + e.getMessage());
             }
@@ -141,9 +160,10 @@ public final class ProjectPolicyTools {
             List<Map<String, Object>> warnings = new ArrayList<>();
             collectIssues(candidate, errors, warnings);
             if (!candidate.valid()) {
+                rollbackCreatedInvariants(createdInvariants);
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return templateWriteResult(false, target, scaffold, bytes,
-                        candidate, errors, warnings, metadata, false)
+                        candidate, errors, warnings, metadata, false, List.of())
                         .put("error_code", "policy_invalid")
                         .put("note", "The generated candidate was rejected without modifying the "
                                 + "existing policy.")
@@ -152,9 +172,11 @@ public final class ProjectPolicyTools {
             try {
                 atomicWrite(target, bytes, overwrite);
             } catch (FileAlreadyExistsException exists) {
+                rollbackCreatedInvariants(createdInvariants);
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return policyExists(target);
             } catch (IOException e) {
+                rollbackCreatedInvariants(createdInvariants);
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return Tools.error("Could not write project policy template: " + e.getMessage());
             }
@@ -165,16 +187,25 @@ public final class ProjectPolicyTools {
             warnings.clear();
             collectIssues(policy, errors, warnings);
             return templateWriteResult(true, target, scaffold, bytes, policy,
-                    errors, warnings, metadata, createdMetadata)
+                    errors, warnings, metadata, createdMetadata, createdInvariantRelPaths)
                     .put("note", "The generated policy is valid. Review and commit it like source code.")
                     .result();
+        }
+    }
+
+    private static void rollbackCreatedInvariants(List<Path> createdInvariants) {
+        for (Path p : createdInvariants) {
+            try {
+                Files.deleteIfExists(p);
+            } catch (IOException ignored) {
+            }
         }
     }
 
     private static Tools.Json templateWriteResult(boolean written, Path target,
             ProjectPolicyScaffold.Scaffold scaffold, byte[] bytes, ProjectPolicy policy,
             List<Map<String, Object>> errors, List<Map<String, Object>> warnings,
-            Path metadata, boolean metadataCreated) {
+            Path metadata, boolean metadataCreated, List<String> createdInvariants) {
         List<String> hints = new ArrayList<>(ProjectPolicyTemplate.validationHint(scaffold.template()));
         ProjectPolicyScaffold.CatalogBoundaryHint catalogBoundary = scaffold.catalogBoundary();
         if (catalogBoundary != null && catalogBoundary.hasExternalImports()) {
@@ -196,6 +227,9 @@ public final class ProjectPolicyTools {
                 .put("metadata_path", metadata.toString())
                 .put("metadata_created", metadataCreated)
                 .put("validation_hint", hints);
+        if (createdInvariants != null && !createdInvariants.isEmpty()) {
+            result.put("invariants_created", List.copyOf(createdInvariants));
+        }
         if (catalogBoundary != null && catalogBoundary.hasExternalImports()) {
             result.put("external_catalog_imports", catalogBoundary.externalCatalogImports());
             if (catalogBoundary.recommendedProjectRoot() != null) {

@@ -943,28 +943,66 @@ public final class ProjectPolicyLoader {
         expandPaths(object(validation, "shacl"), "shacl", null, projectRoot,
                 allowExternal, assets, issues, assetBudget);
         Map<String, Object> cqs = object(validation, "competency_questions");
-        String cqPath = string(cqs, "path");
-        String convention = string(cqs, "convention");
-        if (cqPath != null) {
-            Path resolved = resolveAsset(cqPath, projectRoot, allowExternal, true,
-                    "validation.competency_questions.path", issues);
-            if (resolved != null) {
-                boolean expectedType = "robot-sparql-dir".equals(convention)
-                        ? requireDirectory(resolved, "validation.competency_questions.path", issues)
-                        : requireRegularFile(resolved, "validation.competency_questions.path", issues);
-                if (expectedType) {
-                    assets.put("cqs", List.of(resolved));
+        List<Map<String, Object>> cqSuites = objects(cqs.get("suites"));
+        if (!cqSuites.isEmpty()) {
+            List<Path> cqSuitePaths = new ArrayList<>();
+            Set<String> seenCqIds = new LinkedHashSet<>();
+            int idx = 0;
+            for (Map<String, Object> suite : cqSuites) {
+                String prefix = "validation.competency_questions.suites[" + idx + "]";
+                String id = string(suite, "id");
+                if (id != null && !seenCqIds.add(id)) {
+                    issues.add(error("duplicate_suite_id", prefix + ".id",
+                            "Competency question suite id '" + id + "' is declared more than once."));
                 }
+                String suiteConv = string(suite, "convention");
+                String suitePath = string(suite, "path");
+                if (suitePath != null) {
+                    Path resolved = resolveAsset(suitePath, projectRoot, allowExternal, true,
+                            prefix + ".path", issues);
+                    if (resolved != null) {
+                        boolean expectedType = "robot-sparql-dir".equals(suiteConv)
+                                ? requireDirectory(resolved, prefix + ".path", issues)
+                                : requireRegularFile(resolved, prefix + ".path", issues);
+                        if (expectedType) {
+                            cqSuitePaths.add(resolved);
+                        }
+                    }
+                } else if (strings(validation.get("required_stages")).contains("cqs")
+                        && ("robot-sparql-dir".equals(suiteConv) || "sidecar-manifest".equals(suiteConv))) {
+                    issues.add(error("cq_path_required", prefix + ".path",
+                            "Convention '" + suiteConv + "' reads competency questions from a file path; set "
+                                    + prefix + ".path or use the ontology-annotations convention."));
+                }
+                idx++;
             }
-        } else if (strings(validation.get("required_stages")).contains("cqs")
-                && ("robot-sparql-dir".equals(convention) || "sidecar-manifest".equals(convention))) {
-            // Validator/executor parity: the QC executor requires exactly one resolved CQ path for
-            // the file-based conventions; only ontology-annotations reads CQs from the ontology
-            // itself. Without this check the policy validates but project QC always errors.
-            issues.add(error("cq_path_required", "validation.competency_questions.path",
-                    "Convention '" + convention + "' reads competency questions from a file path; set "
-                            + "validation.competency_questions.path or use the ontology-annotations "
-                            + "convention."));
+            if (!cqSuitePaths.isEmpty()) {
+                assets.put("cqs", new ArrayList<>(new LinkedHashSet<>(cqSuitePaths)));
+            }
+        } else {
+            String cqPath = string(cqs, "path");
+            String convention = string(cqs, "convention");
+            if (cqPath != null) {
+                Path resolved = resolveAsset(cqPath, projectRoot, allowExternal, true,
+                        "validation.competency_questions.path", issues);
+                if (resolved != null) {
+                    boolean expectedType = "robot-sparql-dir".equals(convention)
+                            ? requireDirectory(resolved, "validation.competency_questions.path", issues)
+                            : requireRegularFile(resolved, "validation.competency_questions.path", issues);
+                    if (expectedType) {
+                        assets.put("cqs", List.of(resolved));
+                    }
+                }
+            } else if (strings(validation.get("required_stages")).contains("cqs")
+                    && ("robot-sparql-dir".equals(convention) || "sidecar-manifest".equals(convention))) {
+                // Validator/executor parity: the QC executor requires exactly one resolved CQ path for
+                // the file-based conventions; only ontology-annotations reads CQs from the ontology
+                // itself. Without this check the policy validates but project QC always errors.
+                issues.add(error("cq_path_required", "validation.competency_questions.path",
+                        "Convention '" + convention + "' reads competency questions from a file path; set "
+                                + "validation.competency_questions.path or use the ontology-annotations "
+                                + "convention."));
+            }
         }
     }
 
@@ -1257,9 +1295,105 @@ public final class ProjectPolicyLoader {
                     "retained_per_backend must be at least retained_per_principal."));
         }
 
+        validateTestSuites(policy, projectRoot, assets, issues);
         validateConflictSuites(policy, projectRoot, assets, issues);
+        validateDuplicateSuiteIds(policy, issues);
         validateEntailmentCache(policy, policyPath, projectRoot, assets, issues);
         validateGroundingSignals(policy, policyPath, projectRoot, assets, issues);
+    }
+
+    private static void validateDuplicateSuiteIds(Map<String, Object> policy, List<PolicyIssue> issues) {
+        Map<String, Object> validation = object(policy, "validation");
+        Set<String> globalIds = new LinkedHashSet<>();
+        Set<String> cqIds = new LinkedHashSet<>();
+        for (Map<String, Object> suite : objects(object(validation, "competency_questions").get("suites"))) {
+            String id = string(suite, "id");
+            if (id != null && cqIds.add(id)) {
+                globalIds.add(id);
+            }
+        }
+        Set<String> testIds = new LinkedHashSet<>();
+        for (Map<String, Object> suite : objects(object(validation, "test_suites").get("suites"))) {
+            String id = string(suite, "id");
+            if (id != null && testIds.add(id) && !globalIds.add(id)) {
+                issues.add(error("duplicate_suite_id", "validation.test_suites.suites",
+                        "Suite id '" + id + "' is duplicated across validation suites."));
+            }
+        }
+        Set<String> conflictIds = new LinkedHashSet<>();
+        for (Map<String, Object> suite : objects(object(validation, "conflict_suites").get("suites"))) {
+            String id = string(suite, "id");
+            if (id != null && conflictIds.add(id) && !globalIds.add(id)) {
+                issues.add(error("duplicate_suite_id", "validation.conflict_suites.suites",
+                        "Suite id '" + id + "' is duplicated across validation suites."));
+            }
+        }
+    }
+
+    private static void validateTestSuites(Map<String, Object> policy, Path projectRoot,
+            Map<String, List<Path>> assets, List<PolicyIssue> issues) {
+        Map<String, Object> validation = object(policy, "validation");
+        Map<String, Object> testSuites = object(validation, "test_suites");
+        if (testSuites.isEmpty()) {
+            return;
+        }
+        Set<String> seenIds = new LinkedHashSet<>();
+        List<Path> dataPaths = new ArrayList<>();
+        List<Path> shaclPaths = new ArrayList<>();
+        List<Path> cqPaths = new ArrayList<>();
+        int idx = 0;
+        for (Map<String, Object> suite : objects(testSuites.get("suites"))) {
+            String prefix = "validation.test_suites.suites[" + idx + "]";
+            String id = string(suite, "id");
+            if (id != null && !seenIds.add(id)) {
+                issues.add(error("duplicate_suite_id", prefix + ".id",
+                        "Test suite id '" + id + "' is declared more than once."));
+            }
+            int dataIdx = 0;
+            for (String dp : strings(suite.get("data_paths"))) {
+                Path resolved = resolveAsset(dp, projectRoot, false, true,
+                        prefix + ".data_paths[" + dataIdx + "]", issues);
+                if (resolved != null && requireRegularFile(resolved,
+                        prefix + ".data_paths[" + dataIdx + "]", issues)) {
+                    dataPaths.add(resolved);
+                }
+                dataIdx++;
+            }
+            int shaclIdx = 0;
+            for (String sp : strings(suite.get("shacl_paths"))) {
+                Path resolved = resolveAsset(sp, projectRoot, false, true,
+                        prefix + ".shacl_paths[" + shaclIdx + "]", issues);
+                if (resolved != null && requireRegularFile(resolved,
+                        prefix + ".shacl_paths[" + shaclIdx + "]", issues)) {
+                    shaclPaths.add(resolved);
+                }
+                shaclIdx++;
+            }
+            String cqConv = string(suite, "cq_convention");
+            String cqPath = string(suite, "cq_path");
+            if (cqPath != null) {
+                Path resolved = resolveAsset(cqPath, projectRoot, false, true,
+                        prefix + ".cq_path", issues);
+                if (resolved != null) {
+                    boolean ok = "robot-sparql-dir".equals(cqConv)
+                            ? requireDirectory(resolved, prefix + ".cq_path", issues)
+                            : requireRegularFile(resolved, prefix + ".cq_path", issues);
+                    if (ok) {
+                        cqPaths.add(resolved);
+                    }
+                }
+            }
+            idx++;
+        }
+        if (!dataPaths.isEmpty()) {
+            assets.put("test_suite_data", new ArrayList<>(new LinkedHashSet<>(dataPaths)));
+        }
+        if (!shaclPaths.isEmpty()) {
+            assets.put("test_suite_shacl", new ArrayList<>(new LinkedHashSet<>(shaclPaths)));
+        }
+        if (!cqPaths.isEmpty()) {
+            assets.put("test_suite_cqs", new ArrayList<>(new LinkedHashSet<>(cqPaths)));
+        }
     }
 
     private static void validateConflictSuites(Map<String, Object> policy, Path projectRoot,
@@ -1400,8 +1534,10 @@ public final class ProjectPolicyLoader {
             issues.add(error("path_outside_project", field, "Path escapes project_root: " + configured));
             return null;
         }
+        String shownPath = displayPath(projectRoot, path, configured);
         if (mustExist && !Files.exists(path)) {
-            issues.add(error("asset_missing", field, "Required policy asset does not exist: " + path));
+            issues.add(error("asset_missing", field,
+                    "Required policy asset '" + shownPath + "' does not exist under project_root."));
             return null;
         }
         try {
@@ -1412,12 +1548,12 @@ public final class ProjectPolicyLoader {
             }
             if (!mustExist && symbolicComponent(path) != null) {
                 issues.add(error("symlink_escape", field,
-                        "Writable policy output paths must not contain symbolic links: " + path));
+                        "Writable policy output path '" + shownPath + "' must not contain symbolic links."));
                 return null;
             }
             if (!mustExist && Files.isSymbolicLink(path)) {
                 issues.add(error("symlink_escape", field,
-                        "Writable policy output paths must not be symbolic links: " + path));
+                        "Writable policy output path '" + shownPath + "' must not be a symbolic link."));
                 return null;
             }
             if (Files.exists(path)) {
@@ -1426,33 +1562,46 @@ public final class ProjectPolicyLoader {
                 if (authoredInside && !real.startsWith(projectRoot)
                         || !allowExternal && !real.startsWith(projectRoot)) {
                     issues.add(error("symlink_escape", field,
-                            "Path resolves outside project_root through a symbolic link: " + path));
+                            "Path '" + shownPath + "' resolves outside project_root through a symbolic link."));
                     return null;
                 }
                 return real;
             }
             Path parent = nearestExistingParent(path);
             if (parent == null) {
-                issues.add(error("path_parent_missing", field, "No existing parent for path: " + path));
+                issues.add(error("path_parent_missing", field,
+                        "No existing parent directory for path '" + shownPath + "'."));
                 return null;
             }
             if (!Files.isDirectory(parent)) {
                 issues.add(error("path_parent_not_directory", field,
-                        "The nearest existing path ancestor is not a directory: " + parent));
+                        "Nearest existing ancestor for path '" + shownPath + "' is not a directory."));
                 return null;
             }
             Path realParent = parent.toRealPath();
             if (!allowExternal && !realParent.startsWith(projectRoot)) {
                 issues.add(error("symlink_escape", field,
-                        "Path parent resolves outside project_root: " + path));
+                        "Parent directory of path '" + shownPath + "' resolves outside project_root."));
                 return null;
             }
             Path suffix = parent.relativize(path.toAbsolutePath().normalize());
             return realParent.resolve(suffix).normalize();
         } catch (IOException e) {
-            issues.add(error("path_unresolvable", field, "Could not resolve path " + path + ": " + message(e)));
+            issues.add(error("path_unresolvable", field,
+                    "Could not resolve path '" + shownPath + "': " + message(e)));
             return null;
         }
+    }
+
+    private static String displayPath(Path projectRoot, Path resolved, String configured) {
+        if (configured != null && !configured.isBlank() && !isPortableAbsolute(configured)) {
+            return configured;
+        }
+        if (projectRoot != null && resolved != null && resolved.startsWith(projectRoot)) {
+            Path rel = projectRoot.relativize(resolved);
+            return rel.toString().isEmpty() ? "." : rel.toString().replace('\\', '/');
+        }
+        return configured != null && !configured.isBlank() ? configured : String.valueOf(resolved);
     }
 
     private static Path nearestExistingParent(Path path) {
@@ -1593,8 +1742,24 @@ public final class ProjectPolicyLoader {
         }
         Map<String, Object> cqs = object(validation, "competency_questions");
         if (!cqs.isEmpty()) {
-            cqs.putIfAbsent("tier", "release");
-            cqs.putIfAbsent("graph_mode", "auto");
+            List<Map<String, Object>> cqSuites = objects(cqs.get("suites"));
+            if (!cqSuites.isEmpty()) {
+                for (Map<String, Object> suite : cqSuites) {
+                    suite.putIfAbsent("tier", "release");
+                    suite.putIfAbsent("graph_mode", "auto");
+                }
+            } else {
+                cqs.putIfAbsent("tier", "release");
+                cqs.putIfAbsent("graph_mode", "auto");
+            }
+        }
+        Map<String, Object> testSuites = object(validation, "test_suites");
+        if (!testSuites.isEmpty()) {
+            for (Map<String, Object> suite : objects(testSuites.get("suites"))) {
+                suite.putIfAbsent("tier", "release");
+                suite.putIfAbsent("graph_mode", "auto");
+                suite.putIfAbsent("private_data", true);
+            }
         }
         Map<String, Object> conflictSuites = object(validation, "conflict_suites");
         if (!conflictSuites.isEmpty()) {

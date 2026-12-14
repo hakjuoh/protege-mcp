@@ -96,4 +96,74 @@ class ProjectPolicyEditorPanelTest {
         staleCallback.run();
         assertTrue(panel.applySettingsButton().isEnabled());
     }
+
+    @Test
+    void selectingIofPresetUpdatesSummarySettingsAndScaffoldsInvariants(@TempDir Path dir)
+            throws Exception {
+        Path ontology = Files.writeString(dir.resolve("ontology.rdf"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont> a owl:Ontology .\n");
+        Path policyPath = ProjectPolicyEditorService.defaultPolicyPath(ontology);
+        ProjectPolicyEditorPanel panel = new ProjectPolicyEditorPanel(
+                policyPath, ontology, "https://example.org/ont", List.of("HermiT"), "HermiT",
+                () -> {}, after -> {}, () -> {},
+                Runnable::run, Runnable::run);
+
+        // Initial load without a saved policy immediately previews the default preset YAML
+        // and reports Valid (with an informational pending_metadata note, not a false Invalid error).
+        assertTrue(panel.yamlArea().getText().contains("# Preset: General"),
+                () -> panel.yamlArea().getText());
+        assertTrue(panel.statusLabel().getText().contains("(Valid)"),
+                () -> panel.statusLabel().getText());
+        assertFalse(panel.statusLabel().getText().contains("Invalid"),
+                () -> panel.statusLabel().getText());
+
+        int iofIdx = -1;
+        for (int i = 0; i < panel.starterPresetCombo().getItemCount(); i++) {
+            if (String.valueOf(panel.starterPresetCombo().getItemAt(i)).contains("IOF")) {
+                iofIdx = i;
+                break;
+            }
+        }
+        assertTrue(iofIdx >= 0, "IOF preset must be present in combo box");
+        panel.starterPresetCombo().setSelectedIndex(iofIdx);
+        assertTrue(panel.presetSummaryArea().getLineWrap());
+        assertTrue(panel.presetSummaryArea().getWrapStyleWord());
+        assertTrue(panel.presetSummaryArea().getText().contains("4 .rq"),
+                () -> panel.presetSummaryArea().getText());
+        assertTrue(panel.scaffoldInvariantsButton().isEnabled());
+
+        // Switching preset with no saved policy and no manual edits updates YAML Source & Settings live.
+        assertTrue(panel.activePrefixesField().getText().contains("iof-av"),
+                () -> panel.activePrefixesField().getText());
+        assertTrue(panel.definitionPropertiesField().getText().contains("iof-av:firstOrderLogicDefinition"),
+                () -> panel.definitionPropertiesField().getText());
+        assertTrue(panel.yamlArea().getText().contains("annotations:\n"), panel.yamlArea().getText());
+
+        panel.setSize(540, 480);
+        panel.doLayout();
+        panel.northPanel().doLayout();
+        int narrowHeight = panel.northPanel().getPreferredSize().height;
+        panel.setSize(960, 640);
+        panel.doLayout();
+        panel.northPanel().doLayout();
+        int wideHeight = panel.northPanel().getPreferredSize().height;
+        assertTrue(narrowHeight >= wideHeight,
+                () -> "narrowHeight=" + narrowHeight + " wideHeight=" + wideHeight);
+
+        // Manual edit to YAML Source must not be clobbered by switching the preset combo.
+        panel.yamlArea().setText(panel.yamlArea().getText() + "\n# custom user edit\n");
+        panel.starterPresetCombo().setSelectedIndex(0);
+        assertTrue(panel.yamlArea().getText().contains("# custom user edit"),
+                () -> panel.yamlArea().getText());
+
+        panel.scaffoldSelectedPresetInvariants();
+        // Reset back to IOF so scaffoldSelectedPresetInvariants scaffolds IOF's 4 invariants.
+        panel.starterPresetCombo().setSelectedIndex(iofIdx);
+        panel.scaffoldSelectedPresetInvariants();
+        assertTrue(Files.isRegularFile(
+                dir.resolve("quality/invariants/iof-non-primitive-requires-fol-and-semiformal.rq")));
+        assertTrue(Files.isRegularFile(
+                dir.resolve("quality/invariants/iof-primitive-requires-is-primitive-and-rationale.rq")));
+    }
 }

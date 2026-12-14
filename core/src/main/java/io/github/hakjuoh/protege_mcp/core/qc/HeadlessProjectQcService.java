@@ -35,13 +35,17 @@ public final class HeadlessProjectQcService {
 
     private static final List<String> ALL_STAGES = List.of(
             "interoperability", "reasoner", "profile", "governance", "structural",
-            "invariants", "cqs", "shacl", "provider_evidence", "conflict_suites");
+            "invariants", "cqs", "shacl", "provider_evidence", "test_suites", "conflict_suites");
     private static final long DEFAULT_TIMEOUT_MS = 120_000L;
 
     public record Options(GraphMode graphMode, boolean obfuscate,
-            EntailmentCacheKeyProvider keyProvider) {
+            EntailmentCacheKeyProvider keyProvider, int parallel) {
+        public Options(GraphMode graphMode, boolean obfuscate, EntailmentCacheKeyProvider keyProvider) {
+            this(graphMode, obfuscate, keyProvider, 1);
+        }
+
         public static Options defaults() {
-            return new Options(GraphMode.AUTO, false, EntailmentCacheKeyProvider.fromEnvironment());
+            return new Options(GraphMode.AUTO, false, EntailmentCacheKeyProvider.fromEnvironment(), 1);
         }
     }
 
@@ -284,10 +288,14 @@ public final class HeadlessProjectQcService {
                         "provider_evidence_unavailable: provider networking is unavailable on the "
                                 + "headless execution surface",
                         Map.of("error_code", "provider_evidence_unavailable")));
+                case "test_suites" -> executions.add(safe(stage, () ->
+                        TestSuiteService.evaluate(policy, closure, reasonerFactory,
+                                snapshot.capturedAssets(), effectiveGraphMode,
+                                config.timeoutMs, Math.max(limit, 1000), options.parallel())));
                 case "conflict_suites" -> executions.add(safe(stage, () ->
                         ConflictSuiteService.evaluate(policy, closure, reasonerFactory,
                                 snapshot.capturedAssets(), config.timeoutMs,
-                                Math.max(limit, 1000))));
+                                Math.max(limit, 1000), options.parallel())));
                 default -> throw new IllegalStateException("unsupported QC stage: " + stage);
             }
         }

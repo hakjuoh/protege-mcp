@@ -1,0 +1,75 @@
+version: 1
+project_id: example-iof-ontology
+root_ontology: https://spec.industrialontologies.org/ontology/example/ExampleIOF/
+# '.' is the directory that contains .protege-mcp/ (or the policy's own directory elsewhere).
+project_root: .
+
+interoperability:
+  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+  additional_profiles: []
+  root_artifact: example-iof.rdf
+  metadata:
+    path: ro-crate-metadata.json
+    format: ro-crate-1.1
+  canonicalization:
+    algorithm: RDFC-1.0
+    hash: SHA-256
+    scope: root-ontology
+    timeout_ms: 120000
+
+prefixes:
+  bfo: http://purl.obolibrary.org/obo/
+  iof-core: https://spec.industrialontologies.org/ontology/core/Core/
+  iof-av: https://spec.industrialontologies.org/ontology/annotation/
+  iof-constr: https://spec.industrialontologies.org/ontology/construct/
+  iof-ind: https://spec.industrialontologies.org/ontology/individual/
+  skos: http://www.w3.org/2004/02/skos/core#
+  dcterms: http://purl.org/dc/terms/
+  rdfs: http://www.w3.org/2000/01/rdf-schema#
+
+entity_search:
+  preferred_properties: [rdfs:label, skos:prefLabel]
+  synonym_properties: [skos:altLabel]
+  preferred_languages: [en]
+  fallback_languages: [und]
+
+filesystem:
+  allow_external_paths: false
+
+audit:
+  retention_days: 90
+  max_file_bytes: 10485760
+  max_files: 10
+
+network:
+  default: deny
+  allowed_hosts: []
+
+modules:
+  - ontology_iri: https://spec.industrialontologies.org/ontology/example/ExampleIOF/
+    path: example-iof.rdf
+    owned_namespaces:
+      - https://spec.industrialontologies.org/ontology/example/ExampleIOF/
+
+reasoning:
+  reasoner: HermiT
+  owl_profile: DL
+  required: true
+  timeout_ms: 120000
+
+annotations:
+  labels:
+    properties: [rdfs:label]
+    required_languages: [en-US]
+    one_preferred_per_language: true
+  definitions:
+    properties:
+      - iof-av:naturalLanguageDefinition
+      - iof-av:semiFormalNaturalLanguageDefinition
+      - iof-av:firstOrderLogicDefinition
+    required: true
+    required_languages: [en-US]
+
+validation:
+  required_stages: [interoperability, reasoner, profile, governance, structural]
+  fail_on: error

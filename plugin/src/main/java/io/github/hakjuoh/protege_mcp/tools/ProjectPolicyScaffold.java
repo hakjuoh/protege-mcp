@@ -27,6 +27,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 
+import io.github.hakjuoh.protege_mcp.policy.PolicyPreset;
+import io.github.hakjuoh.protege_mcp.policy.PolicyPresetRegistry;
 import io.github.hakjuoh.protege_mcp.policy.ProjectInteroperability;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
@@ -65,12 +67,19 @@ final class ProjectPolicyScaffold {
         String rootArtifact = portableRelative(projectRoot.relativize(document));
         String reasoner = reasoner(installedReasoners, selectedReasoner);
         ProjectPolicyTemplate.Template template = ProjectPolicyTemplate.render(profile, projectId,
-                ontologyIri, version, rootArtifact, reasoner);
+                ontologyIri, version, rootArtifact, reasoner, projectRoot);
         byte[] policyBytes = template.yaml().getBytes(StandardCharsets.UTF_8);
         byte[] metadataBytes = metadata(projectId, rootArtifact, ontologyIri);
         CatalogBoundaryHint catalogBoundary = inspectCatalogBoundary(document.getParent(), projectRoot);
+        PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
+        Map<String, String> invariantTextFiles = ProjectPolicyTemplate.recommendedInvariantFiles(preset);
+        Map<String, byte[]> invariantFiles = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : invariantTextFiles.entrySet()) {
+            invariantFiles.put(entry.getKey(), entry.getValue().getBytes(StandardCharsets.UTF_8));
+        }
         return new Scaffold(projectRoot, projectId, profile, version, rootArtifact, template,
-                policyBytes, projectRoot.resolve(RO_CRATE_METADATA), metadataBytes, catalogBoundary);
+                policyBytes, projectRoot.resolve(RO_CRATE_METADATA), metadataBytes, catalogBoundary,
+                Map.copyOf(invariantFiles));
     }
 
     private static String reasoner(List<String> installed, String selected) {
@@ -255,6 +264,7 @@ final class ProjectPolicyScaffold {
 
     record Scaffold(Path projectRoot, String projectId, String profile, int version,
             String rootArtifact, ProjectPolicyTemplate.Template template, byte[] policyBytes,
-            Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary) {
+            Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary,
+            Map<String, byte[]> recommendedInvariantFiles) {
     }
 }

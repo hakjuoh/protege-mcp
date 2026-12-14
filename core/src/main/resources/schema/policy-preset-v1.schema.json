@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hakjuoh.github.io/protege-mcp/schema/policy-preset-v1.schema.json",
+  "title": "Protégé MCP Policy Preset v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "preset_version",
+    "id",
+    "display_name",
+    "description",
+    "default_root_artifact",
+    "owl_profile"
+  ],
+  "properties": {
+    "preset_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "default_root_artifact": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "owl_profile": {
+      "type": "string",
+      "enum": ["DL", "EL", "QL", "RL"]
+    },
+    "default_reasoner": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "prefixes": {
+      "type": "object",
+      "maxProperties": 64,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      }
+    },
+    "annotations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labels": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "maxItems": 32
+        },
+        "definitions": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "maxItems": 32
+        },
+        "required_languages": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 32 },
+          "maxItems": 16
+        },
+        "reject_placeholder_definitions": {
+          "type": "boolean"
+        }
+      }
+    },
+    "iri_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required_namespaces": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "maxItems": 32
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status_property": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "deprecated_property": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "replaced_by_property": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "validation_defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required_stages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "interoperability",
+              "reasoner",
+              "profile",
+              "governance",
+              "structural",
+              "invariants",
+              "shacl",
+              "cqs",
+              "test_suites",
+              "conflict_suites"
+            ]
+          },
+          "maxItems": 16
+        },
+        "fail_on": {
+          "type": "string",
+          "enum": ["error", "warning"]
+        },
+        "structural_overrides": {
+          "type": "object",
+          "additionalProperties": { "type": "boolean" }
+        }
+      }
+    },
+    "recommended_invariants": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "description", "query"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "query": { "type": "string", "minLength": 1, "maxLength": 4096 }
+        }
+      }
+    },
+    "guidance_notes": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+    }
+  }
+}

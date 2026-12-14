@@ -1,11 +1,16 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import io.github.hakjuoh.protege_mcp.policy.PolicyPreset;
+import io.github.hakjuoh.protege_mcp.policy.PolicyPresetRegistry;
 import io.github.hakjuoh.protege_mcp.policy.ProjectInteroperability;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Pure generator for a commented, schema-valid <em>starter</em> {@code .protege-mcp/project.yaml}.
@@ -36,16 +41,31 @@ final class ProjectPolicyTemplate {
     /** The generated template plus the derived coordinates the caller reports and hints on. */
     record Template(String yaml, String projectId, String rootOntology, String rootArtifact,
             String metadataPath, String reasoner, boolean rootOntologyPlaceholder, String profile,
-            int version) {
+            int version, List<String> guidanceNotes) {
+        Template(String yaml, String projectId, String rootOntology, String rootArtifact,
+                String metadataPath, String reasoner, boolean rootOntologyPlaceholder, String profile,
+                int version) {
+            this(yaml, projectId, rootOntology, rootArtifact, metadataPath, reasoner,
+                    rootOntologyPlaceholder, profile, version, List.of());
+        }
     }
 
-    /** {@code general} or {@code obo}; null signals an invalid value (caller returns an arg error). */
+    /** Resolve {@code raw} against {@link PolicyPresetRegistry}; null defaults to {@code general}. */
     static String normalizeProfile(String raw) {
-        if (raw == null) {
+        return normalizeProfile(raw, null);
+    }
+
+    static String normalizeProfile(String raw, Path projectRoot) {
+        if (raw == null || raw.isBlank()) {
             return GENERAL;
         }
         String value = raw.trim().toLowerCase(Locale.ROOT);
-        return GENERAL.equals(value) || OBO.equals(value) ? value : null;
+        PolicyPresetRegistry.RegistrySnapshot registry = PolicyPresetRegistry.load(projectRoot);
+        return registry.find(value).map(PolicyPreset::id).orElse(null);
+    }
+
+    static List<String> availableProfiles(Path projectRoot) {
+        return PolicyPresetRegistry.load(projectRoot).availableIds();
     }
 
     /**
@@ -100,28 +120,46 @@ final class ProjectPolicyTemplate {
     }
 
     static Template render(String profile, String projectId, String rootOntologyIri, int version) {
-        return render(profile, projectId, rootOntologyIri, version,
-                OBO.equals(profile) ? "ontology-edit.owl" : "ontology.ttl", "HermiT");
+        return render(profile, projectId, rootOntologyIri, version, null);
+    }
+
+    static Template render(String profile, String projectId, String rootOntologyIri, int version,
+            Path projectRoot) {
+        PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
+        String defaultArtifact = preset != null ? preset.defaultRootArtifact()
+                : (OBO.equals(profile) ? "ontology-edit.owl" : "ontology.ttl");
+        String defaultReasoner = preset != null && preset.defaultReasoner() != null
+                ? preset.defaultReasoner() : "HermiT";
+        return render(profile, projectId, rootOntologyIri, version, defaultArtifact, defaultReasoner,
+                projectRoot);
     }
 
     static Template render(String profile, String projectId, String rootOntologyIri, int version,
             String rootArtifact, String reasoner) {
+        return render(profile, projectId, rootOntologyIri, version, rootArtifact, reasoner, null);
+    }
+
+    static Template render(String profile, String projectId, String rootOntologyIri, int version,
+            String rootArtifact, String reasoner, Path projectRoot) {
         if (version < 1 || version > 3) {
             throw new IllegalArgumentException("policy template version must be 1, 2, or 3");
         }
+        PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
         boolean placeholder = rootOntologyIri == null;
         String rootOntology = placeholder ? PLACEHOLDER_IRI : rootOntologyIri;
         boolean obo = OBO.equals(profile);
-        String owlProfile = obo ? "EL" : "DL";
-        String yaml = header(version)
+        String owlProfile = preset != null ? preset.owlProfile() : (obo ? "EL" : "DL");
+        String yaml = header(version, preset)
                 + required(version, yamlScalar(projectId), yamlScalar(rootOntology), rootArtifact,
                         reasoner, owlProfile)
                 + workspaceBlock(version, yamlScalar(rootOntology), rootArtifact, placeholder)
-                + validationBlock(reasoner != null)
+                + validationBlock(reasoner != null, preset)
+                + presetActiveBlocks(profile, preset)
                 + (version >= 2 ? v2Blocks() : "")
-                + optionalBlocks(obo, rootOntology);
+                + optionalBlocks(profile, preset, rootOntology);
+        List<String> notes = preset == null ? List.of() : preset.guidanceNotes();
         return new Template(yaml, projectId, rootOntology, rootArtifact,
-                "ro-crate-metadata.json", reasoner, placeholder, profile, version);
+                "ro-crate-metadata.json", reasoner, placeholder, profile, version, notes);
     }
 
     /** Review guidance for optional capabilities after the generated policy validates. */
@@ -157,22 +195,34 @@ final class ProjectPolicyTemplate {
                 + "review artifact is meant to be committed.");
         hint.add("Run validate_project_policy (then run_project_qc) to confirm the completed policy is "
                 + "valid before you commit it.");
+        if (t.guidanceNotes() != null) {
+            for (String note : t.guidanceNotes()) {
+                if (note != null && !note.isBlank()) {
+                    hint.add(note);
+                }
+            }
+        }
         return hint;
     }
 
     // ------------------------------------------------------------------ template sections
 
-    private static String header(int version) {
+    private static String header(int version, PolicyPreset preset) {
+        String presetLine = preset == null
+                ? ""
+                : "# Preset: " + preset.displayName() + " (" + preset.id() + ")\n";
         return ("""
                 # Protégé MCP project policy (v%VERSION%)
-                #
+                %PRESET_LINE%#
                 # This file is SOURCE CODE: review it, complete it, and commit it with your ontology.
                 # Protégé MCP discovers it at <project>/.protege-mcp/project.yaml by walking up from the
                 # active ontology document. Unknown fields are rejected, so keep every key spelled
                 # exactly as below. Run validate_project_policy after editing; the commented blocks near
                 # the end stay inert until you uncomment and complete them.
 
-                """).replace("%VERSION%", Integer.toString(version));
+                """)
+                .replace("%VERSION%", Integer.toString(version))
+                .replace("%PRESET_LINE%", presetLine);
     }
 
     private static String required(int version, String projectId, String rootOntology, String rootArtifact,
@@ -333,14 +383,19 @@ final class ProjectPolicyTemplate {
                 """;
     }
 
-    private static String validationBlock(boolean includeReasoner) {
+    private static String validationBlock(boolean includeReasoner, PolicyPreset preset) {
+        String failOn = "warning";
+        if (preset != null && preset.validationDefaults().get("fail_on") instanceof String f
+                && ("error".equals(f) || "warning".equals(f))) {
+            failOn = f;
+        }
         return ("""
                 # QC stages that must run and the severity that fails the gate. Add invariants, cqs, or
                 # shacl to required_stages only after you configure (and create files for) the matching
                 # commented sub-blocks.
                 validation:
                   required_stages: [%REQUIRED_STAGES%]
-                  fail_on: warning
+                  fail_on: %FAIL_ON%
                   structural:
                     disabled: []
                     severity_overrides: {}
@@ -351,13 +406,18 @@ final class ProjectPolicyTemplate {
                   # competency_questions:
                   #   convention: robot-sparql-dir
                   #   path: cqs
+                  # test_suites:
+                  #   suites: []
+                  # conflict_suites:
+                  #   suites: []
 
                 """).replace("%REQUIRED_STAGES%", includeReasoner
                         ? "interoperability, reasoner, profile, governance, structural"
-                        : "interoperability, profile, governance, structural");
+                        : "interoperability, profile, governance, structural")
+                .replace("%FAIL_ON%", failOn);
     }
 
-    private static String optionalBlocks(boolean obo, String rootOntology) {
+    private static String optionalBlocks(String profile, PolicyPreset preset, String rootOntology) {
         String banner = """
                 # ---------------------------------------------------------------------------------------
                 # OPTIONAL blocks — uncomment and edit the ones you need, create any files they name, and
@@ -366,7 +426,132 @@ final class ProjectPolicyTemplate {
                 # ---------------------------------------------------------------------------------------
 
                 """;
-        return banner + (obo ? oboOptional() : generalOptional(rootOntology));
+        if (preset != null && "builtin".equals(preset.sourceKind())) {
+            if (OBO.equals(profile)) {
+                return banner + oboOptional();
+            }
+            if (GENERAL.equals(profile)) {
+                return banner + generalOptional(rootOntology);
+            }
+        }
+        if (preset != null) {
+            return banner + presetOptional(preset, rootOntology);
+        }
+        return banner + (OBO.equals(profile) ? oboOptional() : generalOptional(rootOntology));
+    }
+
+    private static String presetActiveBlocks(String profile, PolicyPreset preset) {
+        if (preset == null || GENERAL.equals(profile) || OBO.equals(profile)) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (!preset.prefixes().isEmpty()) {
+            sb.append("# CURIE prefixes from ").append(preset.displayName()).append(" preset.\n");
+            sb.append("prefixes:\n");
+            for (Map.Entry<String, String> entry : preset.prefixes().entrySet()) {
+                sb.append("  ").append(entry.getKey()).append(": ")
+                        .append(yamlScalar(entry.getValue())).append("\n");
+            }
+            sb.append("\n");
+        }
+        if (!preset.annotations().isEmpty()) {
+            Object labels = preset.annotations().get("labels");
+            Object defs = preset.annotations().get("definitions");
+            Object langs = preset.annotations().get("required_languages");
+            boolean hasLabels = labels instanceof List<?> list && !list.isEmpty();
+            boolean hasDefs = defs instanceof List<?> list && !list.isEmpty();
+            if (hasLabels || hasDefs) {
+                sb.append("# Annotation governance from ").append(preset.displayName()).append(" preset.\n");
+                sb.append("annotations:\n");
+                if (hasLabels) {
+                    sb.append("  labels:\n");
+                    sb.append("    properties: [").append(joinYamlScalars((List<?>) labels)).append("]\n");
+                    if (langs instanceof List<?> langList && !langList.isEmpty()) {
+                        sb.append("    required_languages: [").append(joinYamlScalars(langList)).append("]\n");
+                    }
+                    sb.append("    one_preferred_per_language: true\n");
+                }
+                if (hasDefs) {
+                    sb.append("  definitions:\n");
+                    sb.append("    properties: [").append(joinYamlScalars((List<?>) defs)).append("]\n");
+                    sb.append("    required: true\n");
+                    if (langs instanceof List<?> langList && !langList.isEmpty()) {
+                        sb.append("    required_languages: [").append(joinYamlScalars(langList)).append("]\n");
+                    }
+                }
+                sb.append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String presetOptional(PolicyPreset preset, String rootOntology) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("# Preset: ").append(preset.displayName()).append(" (").append(preset.id()).append(")\n");
+        sb.append("# ").append(preset.description()).append("\n\n");
+        sb.append("# modules:\n");
+        sb.append("#   - ontology_iri: ").append(yamlScalar(rootOntology)).append("\n");
+        sb.append("#     path: ").append(yamlScalar(preset.defaultRootArtifact())).append("\n\n");
+        if (!preset.lifecycle().isEmpty()) {
+            sb.append("# Lifecycle / maturity policy.\n# lifecycle:\n");
+            String statusProp = preset.lifecycle().get("status_property");
+            if (statusProp != null) {
+                sb.append("#   status_property: ").append(yamlScalar(statusProp)).append("\n");
+                if ("iof-av:maturity".equals(statusProp)) {
+                    sb.append("#   allowed_values:\n");
+                    sb.append("#     - https://spec.industrialontologies.org/ontology/individual/Provisional\n");
+                    sb.append("#     - https://spec.industrialontologies.org/ontology/individual/Released\n");
+                } else {
+                    sb.append("#   allowed_values: [provisional, released]\n");
+                }
+            }
+            String repBy = preset.lifecycle().get("replaced_by_property");
+            if (repBy != null) {
+                sb.append("#   replaced_by_properties: [").append(yamlScalar(repBy)).append("]\n");
+            }
+            sb.append("\n");
+        }
+        if (!preset.recommendedInvariants().isEmpty()) {
+            sb.append("# Recommended SPARQL invariants from preset (scaffolded as quality/invariants/*.rq):\n");
+            for (PolicyPreset.RecommendedInvariant inv : preset.recommendedInvariants()) {
+                sb.append("#   - ").append(inv.id()).append(": ").append(inv.description()).append("\n");
+            }
+            sb.append("\n");
+        }
+        return sb.toString();
+    }
+
+    static Map<String, String> recommendedInvariantFiles(PolicyPreset preset) {
+        Map<String, String> files = new LinkedHashMap<>();
+        if (preset == null || preset.recommendedInvariants().isEmpty()) {
+            return files;
+        }
+        for (PolicyPreset.RecommendedInvariant inv : preset.recommendedInvariants()) {
+            if (inv == null || inv.id() == null || inv.id().isBlank()
+                    || inv.query() == null || inv.query().isBlank()) {
+                continue;
+            }
+            String relPath = "quality/invariants/" + inv.id().trim() + ".rq";
+            StringBuilder rq = new StringBuilder();
+            rq.append("# id: ").append(inv.id().trim()).append("\n");
+            if (inv.description() != null && !inv.description().isBlank()) {
+                rq.append("# message: ").append(inv.description().trim()).append("\n");
+            }
+            rq.append("# severity: warning\n\n");
+            rq.append(inv.query().trim()).append("\n");
+            files.put(relPath, rq.toString());
+        }
+        return files;
+    }
+
+    private static String joinYamlScalars(List<?> items) {
+        List<String> rendered = new ArrayList<>();
+        for (Object item : items) {
+            if (item != null) {
+                rendered.add(yamlScalar(item.toString()));
+            }
+        }
+        return String.join(", ", rendered);
     }
 
     private static String generalOptional(String rootOntology) {
@@ -435,6 +620,7 @@ final class ProjectPolicyTemplate {
                 #   EXAMPLE: http://purl.obolibrary.org/obo/EXAMPLE_
                 #   IAO: http://purl.obolibrary.org/obo/IAO_
                 #   oboInOwl: http://www.geneontology.org/formats/oboInOwl#
+                #   owl: http://www.w3.org/2002/07/owl#
                 #   rdfs: http://www.w3.org/2000/01/rdf-schema#
                 #   skos: http://www.w3.org/2004/02/skos/core#
 
@@ -446,15 +632,17 @@ final class ProjectPolicyTemplate {
                 #       - http://purl.obolibrary.org/obo/EXAMPLE_
 
                 # Annotation governance (needs the prefixes above uncommented).
+                # OBO/ODK ontologies commonly use untagged plain literals; leave required_languages
+                # empty unless your project tags rdfs:label and IAO:0000115 with @en.
                 # annotations:
                 #   labels:
                 #     properties: [rdfs:label]
-                #     required_languages: [en]
+                #     required_languages: []
                 #     one_preferred_per_language: true
                 #   definitions:
                 #     properties: ['IAO:0000115']
                 #     required: true
-                #     required_languages: [en]
+                #     required_languages: []
                 #   required: ['oboInOwl:hasDbXref']
 
                 # Local term discovery. 'und' means an untagged literal; order is priority order.
@@ -471,11 +659,12 @@ final class ProjectPolicyTemplate {
                 #     - http://purl.obolibrary.org/obo/EXAMPLE_
                 #   pattern: '^http://purl[.]obolibrary[.]org/obo/EXAMPLE_[0-9]{7}$'
 
-                # Lifecycle / deprecation policy.
+                # Lifecycle / deprecation policy (OBO uses owl:deprecated true/false and IAO:0100001
+                # 'term replaced by'; oboInOwl:hasObsolescenceReason records the reason, not status).
                 # lifecycle:
-                #   status_property: oboInOwl:hasObsolescenceReason
-                #   allowed_values: [active, obsolete]
-                #   deprecated_values: [obsolete]
+                #   status_property: owl:deprecated
+                #   allowed_values: ['false', 'true']
+                #   deprecated_values: ['true']
                 #   replaced_by_properties: ['IAO:0100001']
                 #   require_replacement: true
 

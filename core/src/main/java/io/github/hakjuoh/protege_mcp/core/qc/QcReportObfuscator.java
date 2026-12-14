@@ -17,17 +17,19 @@ public final class QcReportObfuscator {
 
     private static final List<String> ALLOWED_CQ_KEYS = List.of(
             "id", "text", "query_lang", "expected", "convention", "tier", "graph_mode",
+            "status", "suite", "domain", "type", "tags", "reason",
             "pass", "count", "asserted_count", "entailed_count", "inferred_delta",
             "asserted_passed", "entailed_passed", "ms");
 
     private static final List<String> ALLOWED_CONFLICT_SUITE_KEYS = List.of(
-            "id", "tier", "expected_failure", "passed", "status", "detected_by",
-            "violation_count", "finding_code");
+            "id", "domain", "tier", "expected_failure", "graph_mode", "passed", "status",
+            "verdict", "detected_by", "violation_count", "shacl_violation_count",
+            "cq_counts", "finding_code", "rule_id");
 
     private static final List<String> ALLOWED_STAGE_SUMMARY_KEYS = List.of(
-            "total", "passed", "failed", "release_failed", "provisional_failed",
+            "total", "passed", "failed", "release_failed", "provisional_failed", "draft_count",
             "violation_count", "asserted_violation_count", "entailed_violation_count",
-            "errors", "caveats", "inference_caveats", "graph_mode", "tier",
+            "errors", "caveats", "inference_caveats", "graph_mode", "tier", "domain_summary",
             "identity_digest", "cache_hit", "conforms");
 
     private QcReportObfuscator() {

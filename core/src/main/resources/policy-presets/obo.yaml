@@ -1,0 +1,23 @@
+preset_version: 1
+id: obo
+display_name: OBO (OWL 2 EL)
+description: OBO Foundry starter policy using IAO definitions, oboInOwl synonyms, owl:deprecated/IAO:0100001 lifecycle, and OWL 2 EL profile.
+default_root_artifact: ontology-edit.owl
+owl_profile: EL
+default_reasoner: HermiT
+prefixes:
+  obo: http://purl.obolibrary.org/obo/
+  oboInOwl: http://www.geneontology.org/formats/oboInOwl#
+  owl: http://www.w3.org/2002/07/owl#
+  rdfs: http://www.w3.org/2000/01/rdf-schema#
+annotations:
+  labels: [rdfs:label]
+  definitions: [obo:IAO_0000115]
+  required_languages: []
+  reject_placeholder_definitions: true
+lifecycle:
+  deprecated_property: owl:deprecated
+  replaced_by_property: obo:IAO_0100001
+guidance_notes:
+  - "OBO starter defaults to OWL 2 EL, ontology-edit.owl, and untagged rdfs:label / obo:IAO_0000115 plain literals (OBO/ODK convention)."
+  - "For large OWL 2 EL ontologies, switch reasoning.reasoner to ELK when installed in Protégé."

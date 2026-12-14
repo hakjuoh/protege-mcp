@@ -8,6 +8,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
@@ -103,6 +108,12 @@ public final class ConflictSuiteService {
     public static QcStageExecution evaluate(ProjectPolicy policy, Set<OWLOntology> baseClosure,
             OWLReasonerFactory reasonerFactory, Map<String, List<Path>> capturedAssets,
             long timeoutMs, int limit) {
+        return evaluate(policy, baseClosure, reasonerFactory, capturedAssets, timeoutMs, limit, 1);
+    }
+
+    public static QcStageExecution evaluate(ProjectPolicy policy, Set<OWLOntology> baseClosure,
+            OWLReasonerFactory reasonerFactory, Map<String, List<Path>> capturedAssets,
+            long timeoutMs, int limit, int parallel) {
         List<SuiteSpec> suites = resolveSuites(policy, capturedAssets);
         if (suites.isEmpty()) {
             return QcStageExecution.skipped("conflict_suites",
@@ -114,15 +125,25 @@ public final class ConflictSuiteService {
                     Map.of("error_code", "empty_base_closure"));
         }
 
-        List<Map<String, Object>> suiteResults = new ArrayList<>();
+        int workers = TestSuiteService.boundWorkers(parallel);
+        List<Map<String, Object>> suiteResults;
+        if (workers == 1 || suites.size() <= 1) {
+            suiteResults = new ArrayList<>(suites.size());
+            for (SuiteSpec suite : suites) {
+                suiteResults.add(runOne(suite, baseClosure, reasonerFactory, timeoutMs, limit));
+            }
+        } else {
+            suiteResults = runParallel(suites, baseClosure, reasonerFactory, timeoutMs, limit, workers);
+        }
+
         int passed = 0;
         int failed = 0;
         int releaseFailed = 0;
         int provisionalFailed = 0;
 
-        for (SuiteSpec suite : suites) {
-            Map<String, Object> result = runOne(suite, baseClosure, reasonerFactory, timeoutMs, limit);
-            suiteResults.add(result);
+        for (int i = 0; i < suites.size(); i++) {
+            SuiteSpec suite = suites.get(i);
+            Map<String, Object> result = suiteResults.get(i);
             if ("error".equals(result.get("status"))) {
                 String errMsg = "Conflict suite '" + suite.id() + "' failed to execute: "
                         + result.get("error");
@@ -159,6 +180,49 @@ public final class ConflictSuiteService {
             verdict = QcStageVerdict.PASS;
         }
         return new QcStageExecution("conflict_suites", verdict, null, details);
+    }
+
+    private static List<Map<String, Object>> runParallel(List<SuiteSpec> suites,
+            Set<OWLOntology> baseClosure, OWLReasonerFactory reasonerFactory,
+            long timeoutMs, int limit, int workers) {
+        ExecutorService pool = Executors.newFixedThreadPool(workers, r -> {
+            Thread t = new Thread(r, "protege-mcp-conflict-suite-worker");
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            List<Future<Map<String, Object>>> futures = new ArrayList<>(suites.size());
+            for (SuiteSpec suite : suites) {
+                Callable<Map<String, Object>> task = () -> runOne(
+                        suite, baseClosure, reasonerFactory, timeoutMs, limit);
+                futures.add(pool.submit(task));
+            }
+            List<Map<String, Object>> ordered = new ArrayList<>(suites.size());
+            for (int i = 0; i < futures.size(); i++) {
+                try {
+                    ordered.add(futures.get(i).get());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    Map<String, Object> err = new LinkedHashMap<>();
+                    err.put("id", suites.get(i).id());
+                    err.put("status", "error");
+                    err.put("passed", false);
+                    err.put("error", "Interrupted while running conflict suite");
+                    ordered.add(err);
+                } catch (ExecutionException e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    Map<String, Object> err = new LinkedHashMap<>();
+                    err.put("id", suites.get(i).id());
+                    err.put("status", "error");
+                    err.put("passed", false);
+                    err.put("error", cause.getMessage());
+                    ordered.add(err);
+                }
+            }
+            return ordered;
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private static Map<String, Object> runOne(SuiteSpec suite, Set<OWLOntology> baseClosure,

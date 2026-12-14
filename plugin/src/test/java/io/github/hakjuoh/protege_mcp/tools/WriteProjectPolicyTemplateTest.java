@@ -422,6 +422,34 @@ class WriteProjectPolicyTemplateTest {
         return call(ctx, "write_project_policy_template", args);
     }
 
+    @Test
+    void iofProfileWritesActivePrefixesDefinitionsAndScaffoldsRecommendedInvariants(
+            @TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        Map<String, Object> result = structured(call(ctx, Map.of("profile", "iof")));
+        assertEquals(true, result.get("written"), () -> result.toString());
+        assertEquals("iof", result.get("profile"));
+        assertEquals(true, result.get("valid"), () -> result.toString());
+
+        String yaml = Files.readString(temp.resolve(POLICY_RELATIVE));
+        assertTrue(yaml.contains("prefixes:\n"), yaml);
+        assertTrue(yaml.contains("iof-av: https://spec.industrialontologies.org/ontology/annotation/"), yaml);
+        assertTrue(yaml.contains("iof-ind: https://spec.industrialontologies.org/ontology/individual/"), yaml);
+        assertTrue(yaml.contains("annotations:\n"), yaml);
+        assertTrue(yaml.contains("required_languages: [en-US]"), yaml);
+        assertTrue(yaml.contains("iof-av:naturalLanguageDefinition"), yaml);
+        assertTrue(yaml.contains("iof-av:firstOrderLogicDefinition"), yaml);
+        assertTrue(yaml.contains("https://spec.industrialontologies.org/ontology/individual/Provisional"), yaml);
+        assertTrue(yaml.contains("https://spec.industrialontologies.org/ontology/individual/Released"), yaml);
+
+        @SuppressWarnings("unchecked")
+        List<String> invariantsCreated = (List<String>) result.get("invariants_created");
+        assertEquals(4, invariantsCreated.size(), () -> String.valueOf(invariantsCreated));
+        for (String rel : invariantsCreated) {
+            assertTrue(Files.isRegularFile(temp.resolve(rel)), () -> "missing invariant: " + rel);
+        }
+    }
+
     private static CallToolResult call(ToolContext ctx, String tool, Map<String, Object> args) {
         ToolRegistry registry = new ToolRegistry();
         ProjectPolicyTools.register(registry, ctx);
