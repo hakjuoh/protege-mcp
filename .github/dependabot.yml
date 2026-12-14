@@ -43,6 +43,9 @@ updates:
       - dependency-name: "com.apicatalog:titanium-rdfc"
         versions: ["[3.0.0,)"]
       - dependency-name: "org.apache.felix:maven-bundle-plugin"
+      # Test-scoped Felix framework stays pinned to 7.0.5 to match Protégé 5.6.6's bundled
+      # org.apache.felix.main:7.0.5 so BundleInstallationVerifier checks real runtime parity.
+      - dependency-name: "org.apache.felix:org.apache.felix.framework"
       # AutomataLib is pinned at 0.12.1 to match HermiT's reviewed bytecode fingerprint in headless mode.
       - dependency-name: "net.automatalib:*"
 
