@@ -64,10 +64,11 @@ final class OwnerOnlyFiles {
         Path path = configured.toAbsolutePath().normalize();
         try {
             Path parent = path.getParent();
-            if (parent == null || Files.isSymbolicLink(parent)) {
+            if (parent == null || Files.isSymbolicLink(parent)
+                    || !Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) {
                 throw new IOException("store parent is invalid");
             }
-            Path realParent = parent.toRealPath(LinkOption.NOFOLLOW_LINKS);
+            Path realParent = resolveCanonicalNoFollowSelf(parent);
             path = realParent.resolve(path.getFileName());
             if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
                 requireDirectory(path);
@@ -90,10 +91,25 @@ final class OwnerOnlyFiles {
                 }
             }
             requireDirectory(path);
-            return path.toRealPath(LinkOption.NOFOLLOW_LINKS);
+            Path resolved = resolveCanonicalNoFollowSelf(path);
+            if (!realParent.equals(resolved.getParent())) {
+                throw new IOException("store directory resolved outside its parent");
+            }
+            return resolved;
         } catch (IOException | UnsupportedOperationException invalid) {
             throw failure("provider_store_invalid", "Provider store is not owner-only and regular");
         }
+    }
+
+    private static Path resolveCanonicalNoFollowSelf(Path target) throws IOException {
+        if (Files.isSymbolicLink(target)) {
+            throw new IOException("path is a symbolic link");
+        }
+        Path resolved = target.toRealPath();
+        if (Files.isSymbolicLink(target)) {
+            throw new IOException("path became a symbolic link");
+        }
+        return resolved;
     }
 
     static byte[] read(Path root, String name, int maximum) throws ProviderFailure {

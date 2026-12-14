@@ -150,6 +150,20 @@
                         <proc>none</proc>
                     </configuration>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.6.0</version>
+                    <configuration>
+                        <forkCount>0.5C</forkCount>
+                        <reuseForks>true</reuseForks>
+                        <systemPropertyVariables>
+                            <java.io.tmpdir>${project.build.directory}/test-tmp</java.io.tmpdir>
+                            <http.keepAlive>false</http.keepAlive>
+                            <jdk.httpclient.keepalive.timeout>0</jdk.httpclient.keepalive.timeout>
+                        </systemPropertyVariables>
+                    </configuration>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
@@ -193,6 +207,24 @@
                                         path.</message>
                                 </requireFilesExist>
                             </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.2.0</version>
+                <executions>
+                    <execution>
+                        <id>prepare-test-tmp</id>
+                        <phase>process-test-classes</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <delete dir="${project.build.directory}/test-tmp" quiet="true"/>
+                                <mkdir dir="${project.build.directory}/test-tmp"/>
+                            </target>
                         </configuration>
                     </execution>
                 </executions>

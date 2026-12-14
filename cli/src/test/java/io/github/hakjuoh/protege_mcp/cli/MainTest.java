@@ -21,8 +21,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLAnnotation;
 
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
+import io.github.hakjuoh.protege_mcp.reasoner.RuleValidationService;
 
 class MainTest {
 
@@ -949,15 +951,17 @@ class MainTest {
         var ontology = manager.createOntology(IRI.create("https://example.org/root"));
         var data = manager.getOWLDataFactory();
         var x = data.getSWRLVariable(IRI.create("https://example.org/var/x"));
-        java.util.Set<org.semanticweb.owlapi.model.SWRLAtom> body =
-                new java.util.LinkedHashSet<>();
-        for (int index = 0; index < 513; index++) {
-            body.add(data.getSWRLClassAtom(data.getOWLClass(
-                    IRI.create("https://example.org/Budget" + index)), x));
+        java.util.Set<OWLAnnotation> annotations = new java.util.LinkedHashSet<>();
+        for (int index = 0; index <= RuleValidationService.MAX_RULE_ANNOTATIONS; index++) {
+            annotations.add(data.getOWLAnnotation(data.getRDFSComment(),
+                    data.getOWLLiteral("budget-" + index)));
         }
-        manager.addAxiom(ontology, data.getSWRLRule(body,
+        manager.addAxiom(ontology, data.getSWRLRule(
                 Set.of(data.getSWRLClassAtom(data.getOWLClass(
-                        IRI.create("https://example.org/Result")), x))));
+                        IRI.create("https://example.org/BudgetSource")), x)),
+                Set.of(data.getSWRLClassAtom(data.getOWLClass(
+                        IRI.create("https://example.org/Result")), x)),
+                annotations));
         manager.saveOntology(ontology, new TurtleDocumentFormat(),
                 IRI.create(temp.resolve("ontology.ttl").toUri()));
 

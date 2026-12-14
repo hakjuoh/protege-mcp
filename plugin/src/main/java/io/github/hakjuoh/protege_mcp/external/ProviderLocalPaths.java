@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.external;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 
@@ -16,7 +17,10 @@ final class ProviderLocalPaths {
                     "Owner home directory is unavailable", false);
         }
         try {
-            Path realHome = Path.of(home).toRealPath(LinkOption.NOFOLLOW_LINKS);
+            Path homePath = Path.of(home);
+            Path realHome = Files.isSymbolicLink(homePath)
+                    ? homePath.toRealPath(LinkOption.NOFOLLOW_LINKS)
+                    : homePath.toRealPath();
             return realHome.resolve(".protege-mcp").resolve("providers");
         } catch (IOException | IllegalArgumentException invalid) {
             throw new ProviderFailure("provider_store_invalid",

@@ -240,7 +240,11 @@ final class SecureTargetAnchor implements AutoCloseable {
         if (directory == null) {
             Path createdPath = Files.createTempFile(displayDirectory,
                     "." + targetLabel + ".protege-mcp-" + purpose + "-", ".tmp");
-            Path real = createdPath.toRealPath(LinkOption.NOFOLLOW_LINKS);
+            if (Files.isSymbolicLink(createdPath)) {
+                Files.deleteIfExists(createdPath);
+                throw new IOException("transaction sibling is a symbolic link");
+            }
+            Path real = createdPath.toRealPath();
             requireAttached();
             if (!real.getParent().equals(displayDirectory)) {
                 Files.deleteIfExists(real);
