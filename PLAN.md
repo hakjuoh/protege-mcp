@@ -1,6 +1,6 @@
 # Protégé MCP Post-0.8.4 Roadmap
 
-> Status: roadmap for post-0.8.4 tracks (`0.8.5` CI harness, external presets, zero-new-tool CQ/scoping parity, and high-throughput grounding/alignment scaling; `0.9.0+` new-tool tracks: `M6B`, `M9`, LinkML interoperability, and dedicated scoping/suite/coverage tools); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, and the `0.8.4` tracks shipped in 0.8.4.
+> Status: roadmap for post-0.8.4 tracks (`0.8.5` CI harness, external presets, zero-new-tool CQ/scoping parity, high-throughput grounding/alignment scaling, modeling assistance, logical annotation synthesis, expanded quality diagnostics, and accessible reasoning debugging (`§6B`); `0.9.0+` new-tool tracks: `M6B`, `M9`, LinkML interoperability, dedicated scoping/suite/coverage tools, cross-framework bridge modules, formal FOL/abduction tools, and Protégé GUI/visualization bridges); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, and the `0.8.4` tracks shipped in 0.8.4.
 > Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
@@ -164,7 +164,7 @@ Grounded in [ADR 0013](docs/adr/0.8.5-test-suites-ci-multi-output-and-external-p
   - Add bounded parallel suite execution (`--parallel N`, default `1`, capped at `min(processors, 16)`) with isolated per-worker OWLAPI/reasoner state, atomic `entailment_cache` writes, and declaration-ordered deterministic reports.
 - **Data-driven, externally loadable policy presets (`PolicyPresetRegistry`)**:
   - Replace hardcoded `general` / `obo` logic in `ProjectPolicyTemplate` with a schema-validated declarative YAML preset registry (`policy-preset-v1.schema.json`).
-  - Ship built-in `general.yaml`, `obo.yaml`, and `iof.yaml` presets in `core`, and dynamically discover external presets from `~/.protege-mcp/policy-presets/*.yaml` and `<project_root>/.protege-mcp/policy-presets/*.yaml` without Java code changes.
+  - Ship built-in `general.yaml`, `obo.yaml`, and `iof.yaml` presets in `core` (with `iof.yaml` including starter conditional IOF annotation governance invariants: requiring `iof-av:firstOrderLogicDefinition` + `iof-av:semiFormalNaturalLanguageDefinition` on non-primitive defined classes, `iof-av:isPrimitive: true` + `iof-av:primitiveRationale` + `*Axiom` annotations on primitive classes, consistent `rdfs:label` language tags, and definition-property consistency), and dynamically discover external presets from `~/.protege-mcp/policy-presets/*.yaml` and `<project_root>/.protege-mcp/policy-presets/*.yaml` without Java code changes.
   - Drive both `write_project_policy_template(profile=...)` and the Protégé Desktop Project Policy Editor starter selector dynamically from `PolicyPresetRegistry`.
 - **Zero-new-tool Scoping & CQ authoring parity (`add_competency_question`, `list_competency_questions`, `run_competency_questions`, headless `stdio`)**:
   - Keep the live MCP tool count unchanged (zero new MCP tools in `0.8.5`); extend existing `add_competency_question` with backward-compatible optional parameters `tier` (`release` | `provisional`, default `release`), `graph_mode` (`auto` | `asserted` | `entailed` | `both`), `suite` (targeting a declared `competency_questions.suites[]` entry), `status` (`active` | `draft`), and structured `expected` (`exactRows` object input in addition to compact strings).
@@ -185,8 +185,8 @@ Required completion conditions:
 Grounded in [ADR 0014](docs/adr/0.8.5-high-throughput-grounding-and-alignment-scaling.md), extend the `0.8.4` grounding and SSSOM triage foundation (`ADR 0011`, `ADR 0012`) to support large-scale document-interpretation and cross-standard alignment pipelines (e.g., CoA grounding and multi-thousand-term standard-to-IOF alignment) without expanding the MCP tool surface unnecessarily or moving ML/OCR/matching engines into `core`:
 
 - **In-place batch extensions on existing grounding & context tools (zero new MCP tools)**:
-  - Extend `search_entities` with an optional bounded `queries[]` array (mutually exclusive with single `query`) returning deterministic per-query grounding envelopes (`best_match`, `would_mint`, `reuse_candidate`, `collisions`, bounded `items`) under a shared response budget.
-  - Extend `get_entity_context` with an optional bounded `entities[]` array (mutually exclusive with single `entity`) returning per-entity GraphRAG cards (`include_siblings`, `depth <= 2`, `include_inferred`) under shared `max_nodes`/`max_edges` caps.
+  - Extend `search_entities` with an optional bounded `queries[]` array (mutually exclusive with single `query`) returning deterministic per-query grounding envelopes (`best_match`, `would_mint`, `reuse_candidate`, `collisions`, bounded `items`) under a shared response budget, plus optional `include_definitions=true` (secondary recall over definitions, examples, and explanatory notes without weakening lexical `would_mint` grounding) and optional `domain`/`range` filters for property reuse lookup.
+  - Extend `get_entity_context` with an optional bounded `entities[]` array (mutually exclusive with single `entity`) returning per-entity GraphRAG cards (`include_siblings`, `depth <= 2`, `include_inferred`) under shared `max_nodes`/`max_edges` caps, also integrating the optional `include_logical_renderings` and `include_visual_metadata` projections (`§6B`).
   - Cover external embedding/GraphRAG corpus synchronization first through existing tools (`list_classes` + batched `get_entity_context` / `sparql_query`) rather than adding a dedicated MCP corpus-export tool; defer a read-only `protege-mcp-cli` corpus-export subcommand unless measured large-ontology sync throughput requires it.
 - **Large-scale SSSOM triage pagination, filtering, inline context, and structured SME rejection (`preview_mapping_triage`, `commit_mapping_triage`, `triage_mappings`)**:
   - Add revision-bound `cursor` pagination across `recommended_accept`, `conflict_groups`, `deferred`, and `blocked_invalid` so alignments exceeding the per-page conflict cap (e.g., 7,600+ source terms) can be adjudicated without truncation.
@@ -220,6 +220,46 @@ Required completion conditions:
 - `preview_mapping_triage(include_entity_context=false)` and `commit_mapping_triage` without `reject_reasons` retain 100% backward-compatible responses; unknown `reject_reasons` codes fail closed before mutation.
 - ROBOT templates using `>A`/`>AT`/`>AL`/`>AI`, `DOMAIN`, `RANGE`, and `CHARACTERISTIC` compile deterministically, preview through isolated change-set gates, and revert in a single Protégé Undo step.
 
+## 6B. Modeling assistance, logical annotation synthesis, quality diagnostics, and accessible reasoning debugging (`0.8.5` target — zero new MCP tools)
+
+Extend existing exploration, impact, validation, and reasoning tools in place (zero new MCP tools) to address ontology engineering bottlenecks in annotation authoring, reuse/pattern guidance, quality auditing, non-specialist reasoning debugging, cross-framework import checks, and visual-ready graph exports:
+
+- **Deterministic OWL → IOF semi-formal / FOL annotation synthesis (`get_entity_context`, `get_axioms_for_entity`, `author_definition_qc`)**:
+  - Add optional `include_logical_renderings=true` (default `false`) on `get_entity_context` and `get_axioms_for_entity` to deterministically translate a class's OWL 2 DL `EquivalentClasses` / `SubClassOf` expressions into draft IOF-style FOL (`∧, ∨, ¬, ∃, ∀, →, ↔` using preferred labels/IRIs), draft semi-formal natural language, and `is_primitive` classification (`false` when defined via `EquivalentClasses`, `true` otherwise) so assistants avoid hallucination when populating `iof-av:*` annotations.
+  - Enhance the existing `author_definition_qc` workflow prompt (zero new tools/prompts required) to guide batch IOF annotation authoring (using batched `get_entity_context(entities=[...], include_logical_renderings=true)` + `preview_change_set` / ROBOT templates) and enforce IOF non-primitive vs. primitive rules.
+- **Modeling assistance, local pattern discovery, and pre-commit inferred/mapping/module impact (`summarize_ontology`, `analyze_change_impact`, `model_domain`)**:
+  - Add optional `include_patterns=true` (default `false`) on `summarize_ontology` to extract bounded recurring local modeling patterns (e.g., frequent `(Parent, Property, Filler)` restriction templates, twin-class pairs such as `Algorithm` ↔ `EncodedAlgorithm` via `prescribedBy`, and sibling restriction coverage matrices).
+  - Extend `analyze_change_impact` in place:
+    - Wire `external_mappings` (replacing the current `{available: false}` placeholder) to scan the project's canonical SSSOM store (`mappings.path`) for mappings referencing `directly_affected` IRIs.
+    - Add optional `include_inferred=true` (default `false`) for `change_set_id` inputs to execute the isolated `inferred-diff-v1` engine against the cached change set vs. the active baseline, surfacing proven pre-commit logical impact (new/lost subsumptions, equivalences, newly unsatisfiable classes, consistency transitions).
+    - Add optional project-confined `dependent_modules[]` (or policy-declared `modules[]` scan) so `analyze_change_impact` reports referencing axioms and potential breakage across downstream workspace modules.
+  - Update the existing `model_domain` prompt to check reusability and established patterns first (`search_entities(include_definitions=true)` + `summarize_ontology(include_patterns=true)`), present modeling alternatives via `ask_user_choice`, and verify pre-commit impact via `analyze_change_impact(include_inferred=true)`.
+- **Expanded modeling-quality diagnostics & NL↔OWL discrepancy auditing (`validate_ontology`, `audit_ontology`, `audit_axioms_aba`)**:
+  - Add opt-in structural/modeling-smell check IDs to `validate_ontology` (callable explicitly via `checks[]` or `include_quality_smells=true`, default `false` so existing default check counts remain 100% backward-compatible):
+    - `redundant_subclass_axiom` (asserted `C SubClassOf P` already syntactically entailed by `C EquivalentTo (P and ...)`, plus optional reasoner-entailed redundant asserted superclasses when `with_reasoner=true`),
+    - `inconsistent_annotation_property` (alternate definition properties such as `dcterms:description` used alongside a dominant/policy definition property such as `iof-av:naturalLanguageDefinition`),
+    - `inconsistent_language_tags` (mixed presence/absence or mismatched BCP-47 tags on `rdfs:label` / definition annotations),
+    - `sibling_pattern_asymmetry` (outlier sibling classes omitting restriction or equivalence patterns shared by a majority of siblings under the same parent),
+    - `missing_sibling_disjointness` (partially disjoint sibling groups or unpartitioned sibling clusters),
+    - `top_property_attachment` (owned properties declared directly under `owl:topObjectProperty`/`owl:topDataProperty` in upper-ontology projects where sibling properties attach beneath BFO/IOF/RO relations),
+    - `near_duplicate_concepts` (bounded lexical/token-overlap/edit-distance detector across owned labels, synonyms, and definitions for typos and overlapping concept candidates),
+    - `unformalized_definition_mention` (deterministic shortlist flagging classes whose natural-language definition mentions existing ontology class/property labels while the class carries zero property restrictions).
+  - Upgrade the existing `audit_ontology` and `audit_axioms_aba` prompts to pair these checks with `get_entity_context(entities=[...], include_logical_renderings=true)` for structured natural-language-definition vs. formal-axiom discrepancy reviews.
+- **Accessible reasoning & debugging diagnostics (`get_unsatisfiable_classes`, `explain_entailment`, `get_explanations`, `explain_inconsistency`, `find_and_fix_unsatisfiable`)**:
+  - Add optional `classify_root_causes=true` (default `false`) on `get_unsatisfiable_classes` to partition unsatisfiable classes into `root_unsatisfiable` vs. `derived_unsatisfiable` casualties.
+  - Add optional `diagnose_missing=true` (default `false`) on `explain_entailment` (and `get_explanations`) when `entailed=false` to emit bounded structural non-entailment diagnostics: target lacking `EquivalentClasses` (necessary-only `SubClassOf`), Open-World Assumption (OWA) blockers (`ObjectAllValuesFrom`, `ObjectComplementOf`, `ObjectMaxCardinality`), unfulfilled existential conjuncts (`missing_conjuncts[]`), and missing inverse/sub-property links or domain/range mismatches.
+  - Add optional `include_derivation_steps=true` and `include_repair_candidates=true` (both default `false`) on `get_explanations` and `explain_inconsistency` to emit ordered, label-resolved derivation skeletons (grouping axioms by logical role: subclass chain, domain/range inference, existential propagation, disjointness clash) and bounded minimal hitting-set repair candidates ranked by blast radius and ownership (preferring owned axioms over imported axioms).
+  - Update the existing `find_and_fix_unsatisfiable` prompt to leverage root-cause partitioning, derivation steps, and ranked repair candidates to explain contradictions in plain domain language.
+- **Cross-framework import hazard checks & visual-ready graph metadata (`inspect_imports`, `get_entity_context`)**:
+  - Add optional `check_framework_conflicts=true` (default `false`) on `inspect_imports` to surface cross-framework import hazards (e.g., mixed BFO 2.0 vs. BFO 2020 IRI schemes, overlapping upper-ontology namespaces, and foreign re-axiomatization across imported namespaces).
+  - Add optional `include_visual_metadata=true` (default `false`) on `get_entity_context` to annotate `nodes[]` (upper-level category/branch tag, label, primitive/defined status, deprecation) and `edges[]` (`asserted` | `inferred` | `disjoint` | `restriction`) so external or collaborative visualizers can render color-coded diagrams directly without extra round-trips.
+
+Required completion conditions:
+
+- All existing tool calls omitting the new optional flags retain 100% backward-compatible response shapes and default `validate_ontology` check sets; live MCP tool count stays unchanged (zero new MCP tools).
+- Deterministic OWL-to-FOL / semi-formal projections, quality smells, non-entailment diagnostics, root-cause partitioning, and hitting-set rankings are bounded, deterministic, offline-capable, and never mutate the live workspace or live reasoner state.
+- `analyze_change_impact(include_inferred=true)` runs strictly on an isolated snapshot, respects timeout budgets, and fails closed on reasoner errors rather than reporting zero impact.
+
 ## 7. Dedicated Scoping, Authoring, Triage UI, and Coverage Tools (`0.9.0` target — new MCP tools & SME UI)
 
 Any capability requiring **new MCP tools** or dedicated Protégé Desktop adjudication UI beyond the `0.8.5` zero-new-tool boundary is deferred to `0.9.0` alongside `M6B` (§2) and `M9` (§3), preserving full backward compatibility with all `0.8.x` policies, CQ stores, and tool contracts:
@@ -231,7 +271,7 @@ Any capability requiring **new MCP tools** or dedicated Protégé Desktop adjudi
   - Provisional tool: `analyze_cq_coverage`.
   - Compute a bounded traceability matrix across the full TBox signature (classes, properties, and key restrictions) versus CQs, SHACL shapes, and `test_suites`/`conflict_suites`, surfacing untested newly minted classes, unimplemented `draft` CQs, and orphaned `related_entities`.
 - **Guided multi-class design-pattern authoring**:
-  - Provisional tool: `instantiate_design_pattern` (backed by project/built-in OTTR/ROBOT pattern libraries).
+  - Provisional tool: `instantiate_design_pattern` (backed by project/built-in OTTR/ROBOT pattern libraries, including extracting and registering project-local ODP libraries from recurring ontology patterns).
   - Author recurring BFO/IOF multi-class patterns (e.g., `Quality` + `MeasuredValueExpression` + `Requirement` + `Role` with required `iof-av` annotations for CoA analytes) in one schema-validated step, previewed as a `KIND_TEMPLATE` change set through isolated reasoner/SHACL gates and committed as a single Undo transaction.
 - **Protégé Desktop Batch Mapping Triage View (SME review UI)**:
   - Add a dedicated Swing table view in Protégé Desktop backed by the core `preview_mapping_triage`, `commit_mapping_triage`, and batch mint-and-map services so domain experts can adjudicate hundreds of alignment conflicts (e.g., Allotrope/QIF/MTConnect → IOF) without 1-by-1 chat prompts: filterable by conflict group/confidence/prefix, side-by-side source provenance vs. target OWL definition/parents/siblings, and bulk `Accept` / `Reject (with reason)` / `Defer` / `Mint & Map` actions under dual-revision CAS.
@@ -239,6 +279,17 @@ Any capability requiring **new MCP tools** or dedicated Protégé Desktop adjudi
   - Align CQ/suite maturity (`draft -> provisional -> release -> deprecated`) with `M6B` term lifecycle transitions so `plan_deprecation_migration` automatically surfaces impacted CQs, SHACL shapes, and `test_suites`/`conflict_suites`.
 - **Private ABox & remote triplestore CQ verification with `M9` (§3)**:
   - Couple `pull_snapshot` and `verify_publish` with governed `test_suites` verification so projects can validate CQs against private ABox repositories or published remote knowledge graphs (GraphDB, Stardog, TopBraid EDG) without relaxing local confinement.
+- **Cross-framework complex alignment & bridge-module authoring**:
+  - Provisional tools: `preview_bridge_module`, `compile_bridge_module`, `simulate_framework_merge`.
+  - Compile both 1:1 SSSOM mappings and complex pattern-to-pattern alignments (e.g., Allotrope `qudt:QuantityValue` ↔ IOF `MeasuredValueExpression` + `Quality`) into standalone bridge OWL modules without violating `import_layering`, simulate importing two frameworks together in an isolated sandbox before mutating the workspace, and integrate with external alignment pipelines (e.g., Will Sobel's tooling via SSSOM / headless `stdio`).
+- **Formal FOL alignment, full abduction, and detailed proof-tree tools**:
+  - Provisional tools: `validate_fol_alignment`, `diagnose_missing_inference`.
+  - Parse and verify round-trip equivalence between OWL axioms and IOF FOL / Common Logic annotations (including BFO temporal-argument checks), and compute isolated counter-models, what-if axiom-completion repairs, and detailed inference proof trees.
+- **Protégé GUI navigation sync & interactive visual-component bridge**:
+  - Provisional live-only tool: `focus_entity_in_ui` + standardized visualization view contracts.
+  - Select/highlight discussed entities and justification axioms directly inside Protégé Desktop, and expose stable JSON graph contracts for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
+- **Change-set parity for high-level refactoring macros**:
+  - Extend `move_class`, `deprecate_entity`, `rename_entity`, and `delete_entity` to emit previewable, revision-checked `ChangeSet` entries that flow through `analyze_change_impact` and `commit_change_set`.
 
 Required completion conditions:
 
@@ -257,7 +308,8 @@ Before a deferred track begins, create its applicable ADRs:
 6. Lightweight LinkML ↔ OWL/SSSOM interoperability ADR: read-only LinkML YAML inspection scope, OWL cross-validation findings, SSSOM extension JSON Schema binding, and opt-in external CLI bridge boundaries (`§4`).
 7. *(Drafted in [ADR 0013](docs/adr/0.8.5-test-suites-ci-multi-output-and-external-policy-presets.md) / `0.8.5` target)* Positive ABox-overlay `test_suites` vs. active-closure `competency_questions.suites[]` semantics, single-run multi-format CLI/CI output, deterministic `--parallel N` suite execution, external YAML `PolicyPresetRegistry` schema and precedence, and zero-new-tool CQ/scoping authoring parity (`§5`).
 8. *(Drafted in [ADR 0014](docs/adr/0.8.5-high-throughput-grounding-and-alignment-scaling.md) / `0.8.5` target)* High-throughput grounding & alignment scaling ADR: in-place batch bounds for `search_entities`/`get_entity_context`, `preview_mapping_triage` cursor/filter/`include_entity_context` contract, `commit_mapping_triage` structured `reject_reasons`, two-tier structural vs. opt-in reasoner disjointness checks, batch mint-and-map saga semantics, contrastive/incremental/reconciled `grounding_signals` redaction rules, opt-in release-bundle SSSOM/signal/`reindex-delta.json` hand-off, ROBOT `>A`/`DOMAIN`/`RANGE`/`CHARACTERISTIC` directives, and `IndustryPortal`/`MatPortal` OntoPortal presets (`§6`).
-9. Dedicated `0.9.0` scoping, suite/fixture/pattern authoring, Batch Mapping Triage UI, and full TBox coverage auditing ADR (`add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`, `analyze_cq_coverage`, `instantiate_design_pattern`, Swing Batch Mapping Triage View) and its integration contracts with `M6B` and `M9` (`§7`).
+9. *(Drafted in [ADR 0015](docs/adr/0.8.5-modeling-assistance-quality-and-debugging.md) / `0.8.5` target)* Deterministic OWL-to-FOL/semi-formal rendering bounds, `summarize_ontology(include_patterns=true)` pattern extraction, `analyze_change_impact` SSSOM/inferred/dependent-module extensions, `validate_ontology` opt-in quality-smell checks, non-entailment diagnostics, root-cause/hitting-set debugging projections, `inspect_imports(check_framework_conflicts=true)`, and `get_entity_context(include_visual_metadata=true)` (`§6B`).
+10. Dedicated `0.9.0` scoping, suite/fixture/pattern authoring, Batch Mapping Triage UI, full TBox coverage auditing, cross-framework bridge modules, formal FOL/abduction tools, Protégé GUI/visualization bridges, and refactoring change-set parity ADR (`add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`, `analyze_cq_coverage`, `instantiate_design_pattern`, `preview_bridge_module`, `compile_bridge_module`, `simulate_framework_merge`, `validate_fol_alignment`, `diagnose_missing_inference`, `focus_entity_in_ui`, Swing Batch Mapping Triage View) and its integration contracts with `M6B` and `M9` (`§7`).
 
 ## 9. Testing and definition of done
 
