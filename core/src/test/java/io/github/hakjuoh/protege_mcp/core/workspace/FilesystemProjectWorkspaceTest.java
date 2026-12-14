@@ -1223,6 +1223,42 @@ class FilesystemProjectWorkspaceTest {
     }
 
     @Test
+    void transientLinkCountClassificationCoversOnlyConcurrentPublishAndUnlinkRaces() {
+        assertTrue(WorkspaceProjectLock.isTransientLinkCount(0));
+        assertTrue(WorkspaceProjectLock.isTransientLinkCount(2));
+        assertFalse(WorkspaceProjectLock.isTransientLinkCount(1));
+        assertFalse(WorkspaceProjectLock.isTransientLinkCount(3));
+        assertFalse(WorkspaceProjectLock.isTransientLinkCount(-1));
+    }
+
+    @Test
+    void persistentHardLinkedLockFileStillFailsClosedAndReportsObservedCount() throws Exception {
+        Path state = temp.resolve("hard-link-state");
+        Path lockFile = temp.resolve(WorkspaceProjectLock.LOCK_FILENAME);
+        Path alias1 = temp.resolve("lock-alias-1");
+        Path alias2 = temp.resolve("lock-alias-2");
+        try (WorkspaceProjectLock.Handle ignored = WorkspaceProjectLock.acquire(state, temp)) {
+            try {
+                Files.createLink(alias1, lockFile);
+            } catch (UnsupportedOperationException unsupported) {
+                org.junit.jupiter.api.Assumptions.assumeTrue(false,
+                        "hard links are unavailable: " + unsupported);
+            }
+        }
+        Files.createLink(lockFile, alias1);
+        IOException nlink2Failure = assertThrows(IOException.class,
+                () -> WorkspaceProjectLock.acquire(state, temp));
+        assertTrue(nlink2Failure.getMessage().contains("unexpected link count (2)"),
+                nlink2Failure::getMessage);
+
+        Files.createLink(alias2, lockFile);
+        IOException nlink3Failure = assertThrows(IOException.class,
+                () -> WorkspaceProjectLock.acquire(state, temp));
+        assertTrue(nlink3Failure.getMessage().contains("unexpected link count (3)"),
+                nlink3Failure::getMessage);
+    }
+
+    @Test
     void nestedReservedNameRemainsPartOfAssetIdentity() throws Exception {
         Path assets = temp.resolve("assets");
         Path nested = assets.resolve("nested").resolve(WorkspaceProjectLock.LOCK_FILENAME);

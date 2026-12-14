@@ -65,10 +65,14 @@ final class WorkspaceProjectLock {
                     } catch (NoSuchFileException unlinkedByClosingHolder) {
                         lastDetach = unlinkedByClosingHolder;
                         continue;
-                    } catch (TransientPublishLinkException concurrentPublish) {
-                        // A concurrent process briefly holds nlink==2 between Files.createLink and
-                        // Files.deleteIfExists(temporary). Retry briefly before failing closed.
-                        lastDetach = new IOException(concurrentPublish.getMessage());
+                    } catch (TransientLinkCountException concurrentPublishOrUnlink) {
+                        // Two transient link-count races can occur under concurrent processes:
+                        // - nlink == 2: ensureLockFile is between createLink(lockPath, temp) and
+                        //   deleteIfExists(temp);
+                        // - nlink == 0: Handle.close() unlinked lockPath on Linux VFS and lstat
+                        //   briefly observed i_nlink == 0 before dentry removal.
+                        // Retry briefly before failing closed.
+                        lastDetach = new IOException(concurrentPublishOrUnlink.getMessage());
                         LockSupport.parkNanos(PUBLISH_RACE_BACKOFF_NANOS);
                         continue;
                     }
@@ -240,17 +244,21 @@ final class WorkspaceProjectLock {
             throw new IOException("workspace lock hard-link evidence is unavailable", unsupported);
         }
         if (!(links instanceof Number number) || number.intValue() != 1) {
-            String message = "workspace lock inode has unexpected link count: " + path;
-            if (links instanceof Number count && count.intValue() == 2) {
-                throw new TransientPublishLinkException(message);
+            String message = "workspace lock inode has unexpected link count (" + links + "): " + path;
+            if (links instanceof Number count && isTransientLinkCount(count.intValue())) {
+                throw new TransientLinkCountException(message);
             }
             throw new IOException(message);
         }
         return attributes;
     }
 
-    private static final class TransientPublishLinkException extends IOException {
-        TransientPublishLinkException(String message) {
+    static boolean isTransientLinkCount(int count) {
+        return count == 0 || count == 2;
+    }
+
+    private static final class TransientLinkCountException extends IOException {
+        TransientLinkCountException(String message) {
             super(message);
         }
     }
