@@ -450,8 +450,9 @@ class SssomAlignmentTriageServiceTest {
                 List.of(
                         row("ex:m1", NS + "A", "skos:exactMatch", NS + "B", "0.90"),
                         row("ex:m2", NS + "C", "skos:exactMatch", NS + "D", "0.80")),
-                Map.of(),
-                Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#"),
+                Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
+                Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#",
+                        "owl", "http://www.w3.org/2002/07/owl#"),
                 SssomMappingStore.ImportMode.REPLACE,
                 policy,
                 entities,
@@ -481,5 +482,114 @@ class SssomAlignmentTriageServiceTest {
         assertEquals(mapRev, rejected.get("previous_mapping_revision"));
         assertFalse(Files.exists(canonicalPath),
                 "Reject-only triage commit must not materialize an empty canonical file");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void previewCursorFiltersReasonerConflictAndMintCandidatesWorkEndToEnd(@TempDir Path tempRoot)
+            throws Exception {
+        Path root = tempRoot.toRealPath();
+        Path canonicalPath = root.resolve("mappings.sssom.tsv");
+        Path candidatePath = root.resolve("mapping-candidates.sssom.tsv");
+        SssomMappingStore canonicalStore = new SssomMappingStore(root, canonicalPath);
+        SssomMappingStore candidateStore = new SssomMappingStore(root, candidatePath);
+        SssomValidationPolicy policy = SssomValidationPolicy.structural();
+        SssomEntityIndex entities = SssomEntityIndex.unavailable();
+
+        String candRev = candidateStore.read(policy, entities).mappingRevision();
+        String mapRev = canonicalStore.read(policy, entities).mappingRevision();
+
+        Map<String, Object> staged = SssomAlignmentTriageService.stage(
+                candidateStore,
+                candRev,
+                null,
+                List.of(
+                        row("ex:m1", NS + "A", "owl:equivalentClass", NS + "B", "0.95"),
+                        row("ex:m2", NS + "C", "skos:exactMatch", NS + "D", "0.85"),
+                        row("ex:m3", NS + "E", "skos:closeMatch", NS + "F", "0.55")),
+                List.of(new MintCandidateRecord(
+                        "mint:1", "New Class", NS + "NewClass", NS + "A",
+                        "A new domain class.", "ex:m1", NS + "A", "skos:exactMatch", 0.9, Map.of())),
+                Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
+                Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#",
+                        "owl", "http://www.w3.org/2002/07/owl#"),
+                SssomMappingStore.ImportMode.REPLACE,
+                policy,
+                entities,
+                SssomMappingStore.MutationGuard.none());
+        assertSchema("stage_mapping_candidates", staged);
+        assertEquals(1, staged.get("mint_candidate_count"));
+
+        // Page 1 with limit=1 and minConfidence=0.80 -> returns 1 of 2 filtered items + revision-bound next_cursor
+        Map<String, Object> page1 = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 1, 10,
+                new SssomAlignmentTriageService.PreviewOptions(
+                        null, 0.80, null, null, null, null, false, false, "structural"),
+                null);
+        assertSchema("preview_mapping_triage", page1);
+        assertEquals(2, page1.get("filtered_candidates"));
+        assertEquals(true, page1.get("has_more"));
+        String cursor = String.valueOf(page1.get("next_cursor"));
+        assertTrue(cursor.startsWith("rev:") && cursor.endsWith(":1"), () -> "cursor=" + cursor);
+        assertEquals(1, ((List<?>) page1.get("recommended_accept")).size());
+        assertEquals(1, ((List<?>) page1.get("mint_candidates")).size());
+
+        // Stale revision-bound cursor fails closed
+        assertThrows(IllegalArgumentException.class, () -> SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 1, 10,
+                new SssomAlignmentTriageService.PreviewOptions(
+                        "rev:0000000000000000:1", 0.80, null, null, null, null, false, false, "structural"),
+                null));
+
+        // Page 2 via revision-bound cursor
+        Map<String, Object> page2 = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 1, 10,
+                new SssomAlignmentTriageService.PreviewOptions(
+                        cursor, 0.80, null, null, null, null, false, false, "structural"),
+                null);
+        assertSchema("preview_mapping_triage", page2);
+        assertEquals(false, page2.get("has_more"));
+        assertEquals(1, ((List<?>) page2.get("recommended_accept")).size());
+
+        // Structural disjointness check (default-ON) detects disjoint classes A and B
+        var mgr = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var df = mgr.getOWLDataFactory();
+        var ont = mgr.createOntology(org.semanticweb.owlapi.model.IRI.create(NS + "ont"));
+        var clsA = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "A"));
+        var clsB = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "B"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(clsA));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(clsB));
+        mgr.addAxiom(ont, df.getOWLDisjointClassesAxiom(clsA, clsB));
+        Map<String, Object> semPreview = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 10, 10,
+                new SssomAlignmentTriageService.PreviewOptions(
+                        null, null, null, null, null, null, false, true, "structural"),
+                ont);
+        assertSchema("preview_mapping_triage", semPreview);
+        List<Map<String, Object>> semFindings = (List<Map<String, Object>>) semPreview.get("semantic_findings");
+        assertTrue(semFindings != null);
+        assertFalse(semFindings.isEmpty());
+
+        // Invalid reject_reasons code fails closed before mutation
+        String nextCandRev = (String) staged.get("candidate_revision");
+        assertThrows(IllegalArgumentException.class, () -> SssomAlignmentTriageService.commit(
+                canonicalStore, candidateStore, mapRev, nextCandRev,
+                List.of("ex:m2"), List.of("ex:m3"), Map.of("ex:m3", "not_a_valid_code"),
+                List.of(), List.of(),
+                Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
+                Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#"),
+                policy, entities, SssomMappingStore.MutationGuard.none()));
+
+        // Commit with valid reject_reasons and accept_mint_ids
+        Map<String, Object> committed = SssomAlignmentTriageService.commit(
+                canonicalStore, candidateStore, mapRev, nextCandRev,
+                List.of("ex:m2"), List.of("ex:m3"), Map.of("ex:m3", "too_broad"),
+                List.of("mint:1"), List.of(),
+                Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
+                Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#"),
+                policy, entities, SssomMappingStore.MutationGuard.none());
+        assertSchema("commit_mapping_triage", committed);
+        assertEquals(1, committed.get("minted_count"));
+        assertTrue(MintCandidateStore.read(root).isEmpty());
     }
 }

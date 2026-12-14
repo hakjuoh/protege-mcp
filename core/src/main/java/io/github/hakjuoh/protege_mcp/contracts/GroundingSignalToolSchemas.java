@@ -36,6 +36,17 @@ public final class GroundingSignalToolSchemas {
                 "description", "Required SHA-256 digest when overwriting an existing file."));
         properties.put("confirm", Map.of("type", "boolean",
                 "description", "Required true when dry_run=false."));
+        properties.put("signal_types", Map.of("type", "array",
+                "items", Map.of("type", "string", "minLength", 1, "maxLength", 128),
+                "maxItems", 64,
+                "description", "Optional filter of signal_type values to include."));
+        properties.put("since_sequence", Map.of("type", "integer", "minimum", 0,
+                "description", "Return only records with sequence > since_sequence."));
+        properties.put("since_export_digest", Map.of("type", "string",
+                "pattern", "^sha256:[0-9a-f]{64}$",
+                "description", "Skip emitting records if full store digest equals since_export_digest."));
+        properties.put("reconcile_active", Map.of("type", "boolean",
+                "description", "Suppress positive signals superseded by deprecation/rename/removal events (default false)."));
 
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
@@ -57,6 +68,8 @@ public final class GroundingSignalToolSchemas {
         properties.put("counts_by_type", Map.of("type", "object",
                 "additionalProperties", Map.of("type", "integer", "minimum", 0)));
         properties.put("jsonl", Map.of("type", "string"));
+        properties.put("latest_sequence", Map.of("type", "integer", "minimum", 0));
+        properties.put("reconciled", Map.of("type", "boolean"));
 
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");

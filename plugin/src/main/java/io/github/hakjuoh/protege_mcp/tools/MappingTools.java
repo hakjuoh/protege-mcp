@@ -170,23 +170,36 @@ public final class MappingTools {
                     Path sourcePath = rawSource == null ? null : projectReadPath(resolved, rawSource);
                     yield SssomAlignmentTriageService.stage(candidateStore,
                             Tools.reqString(args, "expected_candidate_revision"),
-                            sourcePath, recordList(args.get("records")), initialMetadata(args),
+                            sourcePath, recordList(args.get("records")),
+                            io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord.fromRawList(
+                                    args.get("mint_candidates")),
+                            initialMetadata(args),
                             stringMap(args.get("prefix_map"), "prefix_map"),
                             importMode(Tools.reqString(args, "mode")),
                             resolved.validation, resolved.entities, guard);
                 }
-                case "preview_mapping_triage" -> SssomAlignmentTriageService.preview(store,
-                        candidateStore, resolved.validation, resolved.entities,
-                        intArg(args, "limit", SssomAlignmentTriageService.DEFAULT_PREVIEW_LIMIT),
-                        intArg(args, "max_conflicts",
-                                SssomAlignmentTriageService.DEFAULT_MAX_CONFLICTS));
-                case "commit_mapping_triage" -> SssomAlignmentTriageService.commit(store,
-                        candidateStore, Tools.reqString(args, "expected_mapping_revision"),
-                        Tools.reqString(args, "expected_candidate_revision"),
-                        stringList(args.get("accept_mapping_ids"), "accept_mapping_ids"),
-                        stringList(args.get("reject_mapping_ids"), "reject_mapping_ids"),
-                        initialMetadata(args), stringMap(args.get("prefix_map"), "prefix_map"),
-                        resolved.validation, resolved.entities, guard);
+                case "preview_mapping_triage" -> {
+                    org.semanticweb.owlapi.model.OWLOntology ont = context.access()
+                            .compute(org.protege.editor.owl.model.OWLModelManager::getActiveOntology);
+                    yield SssomAlignmentTriageService.preview(store,
+                            candidateStore, resolved.validation, resolved.entities,
+                            intArg(args, "limit", SssomAlignmentTriageService.DEFAULT_PREVIEW_LIMIT),
+                            intArg(args, "max_conflicts",
+                                    SssomAlignmentTriageService.DEFAULT_MAX_CONFLICTS),
+                            new SssomAlignmentTriageService.PreviewOptions(
+                                    Tools.optString(args, "cursor"),
+                                    dblArg(args, "min_confidence"),
+                                    dblArg(args, "max_confidence"),
+                                    Tools.optString(args, "subject_prefix"),
+                                    Tools.optString(args, "object_prefix"),
+                                    Tools.optString(args, "predicate_id"),
+                                    Tools.optBool(args, "only_conflicts", false),
+                                    Tools.optBool(args, "include_entity_context", false),
+                                    Tools.optString(args, "semantic_check")),
+                            ont);
+                }
+                case "commit_mapping_triage" -> commitTriageWithMintSaga(
+                        context, resolved, store, candidateStore, args, guard);
                 default -> throw new ToolArgException("Unknown mapping tool " + tool);
             };
             return Tools.ok(result);
@@ -590,6 +603,161 @@ public final class MappingTools {
             throw new ToolArgException(key + " must be an integer");
         }
         return number.intValue();
+    }
+
+    private static Map<String, Object> commitTriageWithMintSaga(
+            ToolContext context,
+            Resolved resolved,
+            SssomMappingStore store,
+            SssomMappingStore candidateStore,
+            Map<String, Object> args,
+            SssomMappingStore.MutationGuard guard) throws IOException {
+        String expectedMappingRev = Tools.reqString(args, "expected_mapping_revision");
+        String expectedCandidateRev = Tools.reqString(args, "expected_candidate_revision");
+        List<String> acceptIds = stringList(args.get("accept_mapping_ids"), "accept_mapping_ids");
+        List<String> rejectIds = stringList(args.get("reject_mapping_ids"), "reject_mapping_ids");
+        Map<String, String> rejectReasons = parseRejectReasons(args.get("reject_reasons"));
+        List<String> acceptMintIds = stringList(args.get("accept_mint_ids"), "accept_mint_ids");
+        List<String> rejectMintIds = stringList(args.get("reject_mint_ids"), "reject_mint_ids");
+        Map<String, Object> meta = initialMetadata(args);
+        Map<String, String> prefixMap = stringMap(args.get("prefix_map"), "prefix_map");
+
+        if (acceptMintIds.isEmpty()) {
+            return SssomAlignmentTriageService.commit(store, candidateStore,
+                    expectedMappingRev, expectedCandidateRev, acceptIds, rejectIds,
+                    rejectReasons, acceptMintIds, rejectMintIds, meta, prefixMap,
+                    resolved.validation, resolved.entities, guard);
+        }
+
+        List<io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord> staged =
+                io.github.hakjuoh.protege_mcp.sssom.MintCandidateStore.read(store.projectRoot());
+        Map<String, io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord> byId = new LinkedHashMap<>();
+        for (var rec : staged) {
+            byId.put(rec.mintId(), rec);
+        }
+        List<io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord> toMint = new java.util.ArrayList<>();
+        for (String mid : acceptMintIds) {
+            var rec = byId.get(mid);
+            if (rec == null) {
+                throw new ToolArgException("Accepted mint_id not found in staged mint_candidates: " + mid);
+            }
+            if (rec.proposedIri() == null || rec.proposedIri().isBlank()
+                    || rec.label() == null || rec.label().isBlank()) {
+                throw new ToolArgException("Mint candidate '" + mid + "' requires non-blank proposed_iri and label.");
+            }
+            toMint.add(rec);
+        }
+
+        List<org.semanticweb.owlapi.model.OWLOntologyChange> appliedChanges =
+                context.access().compute(mm -> {
+                    var ont = mm.getActiveOntology();
+                    var df = mm.getOWLDataFactory();
+                    List<org.semanticweb.owlapi.model.OWLOntologyChange> changes = new java.util.ArrayList<>();
+                    var defProp = df.getOWLAnnotationProperty(
+                            org.semanticweb.owlapi.model.IRI.create("http://purl.obolibrary.org/obo/IAO_0000115"));
+                    for (var rec : toMint) {
+                        var cls = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(rec.proposedIri()));
+                        changes.add(new org.semanticweb.owlapi.model.AddAxiom(ont, df.getOWLDeclarationAxiom(cls)));
+                        changes.add(new org.semanticweb.owlapi.model.AddAxiom(ont,
+                                df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), cls.getIRI(),
+                                        df.getOWLLiteral(rec.label(), "en"))));
+                        if (rec.parentIri() != null && !rec.parentIri().isBlank()) {
+                            var parent = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(rec.parentIri()));
+                            changes.add(new org.semanticweb.owlapi.model.AddAxiom(ont,
+                                    df.getOWLSubClassOfAxiom(cls, parent)));
+                        }
+                        if (rec.definition() != null && !rec.definition().isBlank()) {
+                            changes.add(new org.semanticweb.owlapi.model.AddAxiom(ont,
+                                    df.getOWLAnnotationAssertionAxiom(defProp, cls.getIRI(),
+                                            df.getOWLLiteral(rec.definition(), "en"))));
+                        }
+                    }
+                    if (!changes.isEmpty()) {
+                        mm.applyChanges(changes);
+                    }
+                    return changes;
+                });
+
+        try {
+            Map<String, Object> commitResult = SssomAlignmentTriageService.commit(
+                    store, candidateStore, expectedMappingRev, expectedCandidateRev,
+                    acceptIds, rejectIds, rejectReasons, acceptMintIds, rejectMintIds,
+                    meta, prefixMap, resolved.validation, resolved.entities, guard);
+
+            String curMapRev = String.valueOf(commitResult.get("mapping_revision"));
+            for (var rec : toMint) {
+                if (rec.subjectId() != null && !rec.subjectId().isBlank()) {
+                    Map<String, String> row = new LinkedHashMap<>();
+                    row.put("subject_id", rec.subjectId());
+                    row.put("predicate_id", rec.predicateId() != null ? rec.predicateId() : "skos:exactMatch");
+                    row.put("object_id", rec.proposedIri());
+                    row.put("mapping_justification", "semapv:ManualMappingCuration");
+                    Map<String, Object> added = SssomToolService.add(
+                            store, curMapRev, row, meta, prefixMap,
+                            resolved.validation, resolved.entities, guard);
+                    curMapRev = String.valueOf(added.get("mapping_revision"));
+                    commitResult.put("mapping_revision", curMapRev);
+                    commitResult.put("canonical_record_count", added.get("record_count"));
+                }
+            }
+            return commitResult;
+        } catch (IOException | RuntimeException ex) {
+            if (!appliedChanges.isEmpty()) {
+                try {
+                    context.access().compute(mm -> {
+                        List<org.semanticweb.owlapi.model.OWLOntologyChange> undo = new java.util.ArrayList<>();
+                        for (int i = appliedChanges.size() - 1; i >= 0; i--) {
+                            undo.add(appliedChanges.get(i).reverseChange());
+                        }
+                        mm.applyChanges(undo);
+                        return null;
+                    });
+                } catch (RuntimeException ignored) {
+                    // Best-effort saga rollback.
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private static Map<String, String> parseRejectReasons(Object raw) {
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> map) || map.size() > 5_000) {
+            throw new ToolArgException("reject_reasons must be an object with at most 5000 entries");
+        }
+        Map<String, String> result = new LinkedHashMap<>();
+        map.forEach((key, value) -> {
+            if (!(key instanceof String id) || id.isBlank()) {
+                throw new ToolArgException("reject_reasons keys must be non-blank mapping_ids");
+            }
+            if (value instanceof String s) {
+                result.put(id.trim(), s.trim());
+            } else if (value instanceof Map<?, ?> obj) {
+                Object codeObj = obj.get("code");
+                if (!(codeObj instanceof String code) || code.isBlank()) {
+                    throw new ToolArgException("reject_reasons['" + id + "'].code must be a non-blank string");
+                }
+                Object noteObj = obj.get("note");
+                String combined = (noteObj instanceof String note && !note.isBlank())
+                        ? code.trim() + ": " + note.trim()
+                        : code.trim();
+                result.put(id.trim(), combined);
+            } else {
+                throw new ToolArgException("reject_reasons['" + id + "'] must be a code string or {code, note}");
+            }
+        });
+        return result;
+    }
+
+    private static Double dblArg(Map<String, Object> args, String key) {
+        Object value = args.get(key);
+        if (value == null) return null;
+        if (!(value instanceof Number number)) {
+            throw new ToolArgException(key + " must be a number");
+        }
+        return number.doubleValue();
     }
 
     private static List<Map<String, String>> recordList(Object raw) {

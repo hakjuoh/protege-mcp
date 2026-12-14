@@ -234,10 +234,15 @@ final class ReuseAcceptanceTools {
             ProjectPolicy policy = RevisionTools.resolvePolicy(
                     context, Tools.optString(args, "policy_path")).policy();
             String mappingRev = mapping.get("mapping_revision") instanceof String s ? s : null;
+            String mintedLabel = null;
+            if (proposal.operation() instanceof ReuseOperation.MintLocalWithMapping op
+                    && op.labels() != null && !op.labels().isEmpty()) {
+                mintedLabel = op.labels().get(0).value();
+            }
             recordSignalBestEffort(policy, new GroundingSignalRecord(
                     1, "term_minted", "mint",
                     null, null, null,
-                    receipt.entityIri(), null, List.of(),
+                    receipt.entityIri(), mintedLabel, List.of(),
                     mappingRev, null, null,
                     receipt.mintedRevision() == null ? null : receipt.mintedRevision().semanticFingerprint(),
                     proposal.proposalFingerprint(),

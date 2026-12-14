@@ -46,6 +46,17 @@ public final class GroundingSignalStore {
     private GroundingSignalStore() {
     }
 
+    public record ExportOptions(
+            List<String> signalTypes,
+            Long sinceSequence,
+            String sinceExportDigest,
+            boolean reconcileActive) {
+
+        public static ExportOptions defaults() {
+            return new ExportOptions(List.of(), null, null, false);
+        }
+    }
+
     public record ExportResult(
             boolean dryRun,
             boolean written,
@@ -55,7 +66,23 @@ public final class GroundingSignalStore {
             long bytes,
             String exportDigest,
             String jsonl,
-            Map<String, Integer> countsByType) {
+            Map<String, Integer> countsByType,
+            long latestSequence,
+            boolean reconciled) {
+
+        public ExportResult(
+                boolean dryRun,
+                boolean written,
+                Path sourcePath,
+                Path outputPath,
+                int recordCount,
+                long bytes,
+                String exportDigest,
+                String jsonl,
+                Map<String, Integer> countsByType) {
+            this(dryRun, written, sourcePath, outputPath, recordCount, bytes,
+                    exportDigest, jsonl, countsByType, 0L, false);
+        }
     }
 
     public static Path resolveStorePath(ProjectPolicy policy, Path projectRoot) {
@@ -97,17 +124,36 @@ public final class GroundingSignalStore {
         Path realRoot = projectRoot.toRealPath();
         Path target = confinePath(realRoot, storePath);
         ProjectFileLock.withLock(realRoot, realRoot, () -> {
-            TreeSet<String> lines = new TreeSet<>(readLines(target));
+            List<String> existing = readLines(target);
+            long maxSeq = 0L;
+            java.util.Set<String> seenKeys = new java.util.LinkedHashSet<>();
+            List<String> outLines = new ArrayList<>(existing);
+            for (String line : existing) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> m = COMPACT_JSON.readValue(line, Map.class);
+                Object seqObj = m.get("sequence");
+                if (seqObj instanceof Number n) {
+                    maxSeq = Math.max(maxSeq, n.longValue());
+                }
+                Map<String, Object> keyMap = new LinkedHashMap<>(m);
+                keyMap.remove("sequence");
+                seenKeys.add(COMPACT_JSON.writeValueAsString(keyMap));
+            }
             for (GroundingSignalRecord record : records) {
                 GroundingSignalRecord redacted = GroundingSignalRedactor.redact(record);
                 if (redacted != null) {
-                    lines.add(COMPACT_JSON.writeValueAsString(redacted.toMap()));
+                    Map<String, Object> map = new LinkedHashMap<>(redacted.toMap());
+                    String key = COMPACT_JSON.writeValueAsString(map);
+                    if (seenKeys.add(key)) {
+                        map.put("sequence", ++maxSeq);
+                        outLines.add(COMPACT_JSON.writeValueAsString(map));
+                    }
                 }
-                if (lines.size() > MAX_RECORDS) {
+                if (outLines.size() > MAX_RECORDS) {
                     throw new IOException("Grounding signals store exceeds " + MAX_RECORDS + " records");
                 }
             }
-            byte[] bytes = renderLines(lines);
+            byte[] bytes = renderLines(outLines);
             atomicWrite(target, bytes);
             return null;
         });
@@ -116,14 +162,23 @@ public final class GroundingSignalStore {
     public static ExportResult export(Path projectRoot, Path sourcePath, Path destination,
             boolean dryRun, boolean overwrite, String expectedTargetDigest,
             List<ExternalReuseLedger.Entry> reuseEntries) throws IOException {
+        return export(projectRoot, sourcePath, destination, dryRun, overwrite,
+                expectedTargetDigest, reuseEntries, ExportOptions.defaults());
+    }
+
+    @SuppressWarnings("unchecked")
+    public static ExportResult export(Path projectRoot, Path sourcePath, Path destination,
+            boolean dryRun, boolean overwrite, String expectedTargetDigest,
+            List<ExternalReuseLedger.Entry> reuseEntries, ExportOptions options) throws IOException {
         if (projectRoot == null || sourcePath == null) {
             throw new IllegalArgumentException("projectRoot and sourcePath are required");
         }
+        ExportOptions opts = options == null ? ExportOptions.defaults() : options;
         Path realRoot = projectRoot.toRealPath();
         Path confinedSource = confinePath(realRoot, sourcePath);
         Path confinedOut = destination == null ? confinedSource : confinePath(realRoot, destination);
 
-        TreeSet<String> lines = new TreeSet<>(readLines(confinedSource));
+        TreeSet<String> allLines = new TreeSet<>(readLines(confinedSource));
         if (reuseEntries != null) {
             for (ExternalReuseLedger.Entry entry : reuseEntries) {
                 GroundingSignalRecord r = GroundingSignalRedactor.redact(new GroundingSignalRecord(
@@ -132,19 +187,95 @@ public final class GroundingSignalStore {
                         null, null, null, null,
                         entry.termFingerprint(), entry.providerId(), entry.sourceOntology(),
                         null, Map.of("action", "reuse_iri")));
-                lines.add(COMPACT_JSON.writeValueAsString(r.toMap()));
+                allLines.add(COMPACT_JSON.writeValueAsString(r.toMap()));
             }
         }
 
-        Map<String, Integer> counts = new TreeMap<>();
-        for (String line : lines) {
-            @SuppressWarnings("unchecked")
+        byte[] fullBytes = renderLines(allLines);
+        String fullDigest = ArtifactStore.sha256(fullBytes);
+        long latestSequence = 0L;
+        List<Map<String, Object>> parsedRecords = new ArrayList<>(allLines.size());
+        for (String line : allLines) {
             Map<String, Object> parsed = COMPACT_JSON.readValue(line, Map.class);
-            String type = String.valueOf(parsed.getOrDefault("signal_type", "unknown"));
+            if (parsed.get("sequence") instanceof Number n) {
+                latestSequence = Math.max(latestSequence, n.longValue());
+            }
+            parsedRecords.add(parsed);
+        }
+
+        if (opts.sinceExportDigest() != null && !opts.sinceExportDigest().isBlank()
+                && opts.sinceExportDigest().trim().equals(fullDigest)) {
+            byte[] emptyBytes = new byte[0];
+            return new ExportResult(dryRun, false, confinedSource, confinedOut,
+                    0, 0L, fullDigest, "", Map.of(), latestSequence, opts.reconcileActive());
+        }
+
+        java.util.Set<String> supersededIris = new java.util.LinkedHashSet<>();
+        java.util.Set<String> supersededMappingIds = new java.util.LinkedHashSet<>();
+        if (opts.reconcileActive()) {
+            for (Map<String, Object> rec : parsedRecords) {
+                String type = String.valueOf(rec.getOrDefault("signal_type", ""));
+                if (java.util.Set.of("term_deprecated", "term_renamed", "term_deleted").contains(type)) {
+                    if (rec.get("subject_id") instanceof String s && !s.isBlank()) {
+                        supersededIris.add(s);
+                    }
+                    if (rec.get("minted_entity_iri") instanceof String m && !m.isBlank()) {
+                        supersededIris.add(m);
+                    }
+                } else if ("mapping_removed".equals(type)) {
+                    if (rec.get("metadata") instanceof Map<?, ?> meta
+                            && meta.get("mapping_id") instanceof String mid && !mid.isBlank()) {
+                        supersededMappingIds.add(mid);
+                    }
+                    if (rec.get("subject_id") instanceof String s && !s.isBlank()
+                            && rec.get("object_id") instanceof String o && !o.isBlank()) {
+                        supersededMappingIds.add(s + "|" + o);
+                    }
+                }
+            }
+        }
+
+        java.util.Set<String> typeFilter = opts.signalTypes() == null || opts.signalTypes().isEmpty()
+                ? java.util.Set.of()
+                : new java.util.LinkedHashSet<>(opts.signalTypes());
+        List<String> filteredLines = new ArrayList<>();
+        Map<String, Integer> counts = new TreeMap<>();
+        for (Map<String, Object> rec : parsedRecords) {
+            String type = String.valueOf(rec.getOrDefault("signal_type", "unknown"));
+            if (!typeFilter.isEmpty() && !typeFilter.contains(type)) {
+                continue;
+            }
+            if (opts.sinceSequence() != null) {
+                long seq = rec.get("sequence") instanceof Number n ? n.longValue() : 0L;
+                if (seq <= opts.sinceSequence()) {
+                    continue;
+                }
+            }
+            if (opts.reconcileActive()) {
+                boolean active = true;
+                if (java.util.Set.of(
+                        "mapping_triage_accepted", "reuse_proposal_accepted", "term_minted", "entity_created")
+                        .contains(type)) {
+                    String subj = rec.get("subject_id") instanceof String s ? s : null;
+                    String minted = rec.get("minted_entity_iri") instanceof String m ? m : null;
+                    String obj = rec.get("object_id") instanceof String o ? o : null;
+                    String mid = rec.get("metadata") instanceof Map<?, ?> meta
+                            && meta.get("mapping_id") instanceof String m ? m : null;
+                    if ((subj != null && supersededIris.contains(subj))
+                            || (minted != null && supersededIris.contains(minted))
+                            || (mid != null && supersededMappingIds.contains(mid))
+                            || (subj != null && obj != null && supersededMappingIds.contains(subj + "|" + obj))) {
+                        active = false;
+                    }
+                }
+                rec = new LinkedHashMap<>(rec);
+                rec.put("still_active", active);
+            }
+            filteredLines.add(COMPACT_JSON.writeValueAsString(rec));
             counts.merge(type, 1, Integer::sum);
         }
 
-        byte[] bytes = renderLines(lines);
+        byte[] bytes = renderLines(filteredLines);
         String digest = ArtifactStore.sha256(bytes);
         String jsonl = new String(bytes, StandardCharsets.UTF_8);
 
@@ -172,7 +303,8 @@ public final class GroundingSignalStore {
             written = true;
         }
         return new ExportResult(dryRun, written, confinedSource, confinedOut,
-                lines.size(), bytes.length, digest, jsonl, Map.copyOf(counts));
+                filteredLines.size(), bytes.length, digest, jsonl, Map.copyOf(counts),
+                latestSequence, opts.reconcileActive());
     }
 
     private static List<String> readLines(Path path) throws IOException {

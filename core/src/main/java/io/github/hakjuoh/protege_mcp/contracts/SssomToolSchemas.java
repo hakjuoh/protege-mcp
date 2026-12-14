@@ -103,6 +103,9 @@ public final class SssomToolSchemas {
                 properties.put("source", path("Project-confined external-matcher SSSOM 1.0 TSV source."));
                 properties.put("records", Map.of("type", "array", "items", stringMap(128),
                         "minItems", 1, "maxItems", 5_000));
+                properties.put("mint_candidates", Map.of("type", "array",
+                        "items", Map.of("type", "object", "additionalProperties", true),
+                        "minItems", 1, "maxItems", 1_000));
                 properties.put("mapping_set_id", string(1, 4096));
                 properties.put("license", string(1, 4096));
                 properties.put("prefix_map", stringMap(128));
@@ -116,6 +119,16 @@ public final class SssomToolSchemas {
                         "Explicit candidate store path for policy v1/no-policy projects."));
                 properties.put("limit", integer(1, SssomAlignmentTriageService.MAX_PREVIEW_LIMIT));
                 properties.put("max_conflicts", integer(1, SssomAlignmentTriageService.MAX_CONFLICTS));
+                properties.put("cursor", string(1, 128));
+                properties.put("min_confidence", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
+                properties.put("max_confidence", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
+                properties.put("subject_prefix", string(1, 512));
+                properties.put("object_prefix", string(1, 512));
+                properties.put("predicate_id", string(1, 512));
+                properties.put("only_conflicts", Map.of("type", "boolean"));
+                properties.put("include_entity_context", Map.of("type", "boolean"));
+                properties.put("semantic_check", Map.of("type", "string",
+                        "enum", List.of("structural", "reasoner", "none")));
             }
             case "commit_mapping_triage" -> {
                 properties.put("candidates_path", path(
@@ -124,6 +137,9 @@ public final class SssomToolSchemas {
                 properties.put("expected_candidate_revision", digest());
                 properties.put("accept_mapping_ids", array(string(1, 65_536), 5_000));
                 properties.put("reject_mapping_ids", array(string(1, 65_536), 5_000));
+                properties.put("reject_reasons", Map.of("type", "object", "maxProperties", 5_000));
+                properties.put("accept_mint_ids", array(string(1, 65_536), 1_000));
+                properties.put("reject_mint_ids", array(string(1, 65_536), 1_000));
                 properties.put("mapping_set_id", string(1, 4096));
                 properties.put("license", string(1, 4096));
                 properties.put("prefix_map", stringMap(128));
@@ -177,6 +193,7 @@ public final class SssomToolSchemas {
             properties.put("backup_path", path("Verified previous candidate backup."));
             properties.put("mode", Map.of("type", "string", "enum", List.of("replace", "merge")));
             properties.put("source_records", integer(0, 100_000));
+            properties.put("mint_candidate_count", integer(0, 100_000));
             validationProperties(properties, required);
             required.addAll(0, List.of("committed", "path", "previous_candidate_revision",
                     "candidate_revision", "record_count", "bytes", "mode", "source_records"));
@@ -192,6 +209,7 @@ public final class SssomToolSchemas {
             properties.put("canonical_valid", Map.of("type", "boolean"));
             properties.put("candidate_valid", Map.of("type", "boolean"));
             properties.put("total_candidates", integer(0, 100_000));
+            properties.put("filtered_candidates", integer(0, 100_000));
             properties.put("recommended_accept_count", integer(0, 100_000));
             properties.put("conflict_group_count", integer(0, 100_000));
             properties.put("deferred_count", integer(0, 100_000));
@@ -205,6 +223,10 @@ public final class SssomToolSchemas {
             properties.put("blocked_invalid", array(blockedEntrySchema(),
                     SssomAlignmentTriageService.MAX_PREVIEW_LIMIT));
             properties.put("truncated", Map.of("type", "boolean"));
+            properties.put("has_more", Map.of("type", "boolean"));
+            properties.put("next_cursor", string(1, 128));
+            properties.put("semantic_findings", array(semanticFindingSchema(), 200));
+            properties.put("mint_candidates", array(mintCandidateSchema(), 1_000));
             required.addAll(List.of("mapping_path", "candidates_path", "mapping_exists",
                     "candidates_exists", "mapping_revision", "candidate_revision",
                     "canonical_valid", "candidate_valid", "total_candidates",
@@ -227,6 +249,9 @@ public final class SssomToolSchemas {
             properties.put("canonical_record_count", integer(0, 100_000));
             properties.put("mapping_backup_path", path("Verified previous canonical backup."));
             properties.put("candidate_backup_path", path("Verified previous candidate backup."));
+            properties.put("minted_count", integer(0, 100_000));
+            properties.put("rejected_mint_count", integer(0, 100_000));
+            properties.put("accepted_mints", array(mintCandidateSchema(), 1_000));
             validationProperties(properties, required);
             required.addAll(0, List.of("committed", "mapping_path", "candidates_path",
                     "previous_mapping_revision", "mapping_revision",
@@ -333,6 +358,8 @@ public final class SssomToolSchemas {
         properties.put("confidence", string(1, 128));
         properties.put("specificity_rank", integer(0, 10));
         properties.put("deprecation_score", integer(0, 2));
+        properties.put("subject_context", subjectContextSchema());
+        properties.put("object_context", subjectContextSchema());
         List<String> required = new ArrayList<>(List.of("mapping_id", "subject_id",
                 "predicate_id", "object_id", "specificity_rank", "deprecation_score"));
         if (includeDecision) {
@@ -343,6 +370,47 @@ public final class SssomToolSchemas {
             required.addAll(List.of("recommended", "status", "reason"));
         }
         return object(properties, required);
+    }
+
+    private static Map<String, Object> mintCandidateSchema() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("mint_id", string(1, 65_536));
+        properties.put("label", string(0, 65_536));
+        properties.put("proposed_iri", string(0, 65_536));
+        properties.put("parent_iri", string(0, 65_536));
+        properties.put("definition", string(0, 65_536));
+        properties.put("mapping_id", string(0, 65_536));
+        properties.put("subject_id", string(0, 65_536));
+        properties.put("predicate_id", string(0, 65_536));
+        properties.put("confidence", Map.of("type", "number"));
+        properties.put("metadata", Map.of("type", "object", "additionalProperties", Map.of("type", "string")));
+        return object(properties, List.of("mint_id"));
+    }
+
+    private static Map<String, Object> semanticFindingSchema() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("mapping_id", string(1, 65_536));
+        properties.put("severity", string(1, 64));
+        properties.put("kind", string(1, 128));
+        properties.put("subject_id", string(0, 65_536));
+        properties.put("predicate_id", string(0, 65_536));
+        properties.put("object_id", string(0, 65_536));
+        properties.put("conflict", string(0, 65_536));
+        properties.put("message", string(0, 65_536));
+        properties.put("tested_count", integer(0, 100_000));
+        properties.put("unsatisfiable_classes", array(string(1, 65_536), 50));
+        return object(properties, List.of("severity", "kind"));
+    }
+
+    private static Map<String, Object> subjectContextSchema() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("iri", string(1, 65_536));
+        properties.put("label", string(0, 65_536));
+        properties.put("definition", string(0, 65_536));
+        properties.put("direct_parents", array(string(0, 65_536), 32));
+        properties.put("sibling_count", integer(0, 100_000));
+        properties.put("deprecated", Map.of("type", "boolean"));
+        return object(properties, List.of("iri"));
     }
 
     private static Map<String, Object> conflictGroupSchema() {

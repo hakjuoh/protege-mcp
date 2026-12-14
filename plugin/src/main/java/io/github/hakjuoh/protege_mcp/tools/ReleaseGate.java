@@ -104,6 +104,7 @@ final class ReleaseGate {
         final String ontologyArtifactPath;
         final String ontologyMediaType;
         final Map<String, Object> baselineDiff;        // nullable, becomes reports/diff.json
+        final List<ReleaseBundleService.Artifact> extraArtifacts;
         // Authorization carried for prepare_release's output-dir write.
         final DirectAccessPolicy.Rules rules;
         final ProjectPolicy policy;
@@ -132,6 +133,7 @@ final class ReleaseGate {
             this.ontologyArtifactPath = b.ontologyArtifactPath;
             this.ontologyMediaType = b.ontologyMediaType;
             this.baselineDiff = b.baselineDiff;
+            this.extraArtifacts = b.extraArtifacts;
             this.rules = b.rules;
             this.policy = b.policy;
         }
@@ -168,6 +170,7 @@ final class ReleaseGate {
             String ontologyArtifactPath;
             String ontologyMediaType;
             Map<String, Object> baselineDiff;
+            List<ReleaseBundleService.Artifact> extraArtifacts = List.of();
             DirectAccessPolicy.Rules rules;
             ProjectPolicy policy;
 
@@ -418,6 +421,14 @@ final class ReleaseGate {
         b.ontologyArtifactPath = "ontology" + formatSpec.extension();
         b.ontologyMediaType = formatSpec.mediaType();
         b.baselineDiff = baselineDiff;
+        if (releaseStable && ontologyBytes != null && policy != null) {
+            try {
+                b.extraArtifacts = ReleaseBundleService.collectOptInArtifacts(
+                        policy, cap.snapshot.ontology(), str(baseline.get("semantic_fingerprint")));
+            } catch (IOException ex) {
+                throw new ToolArgException("Failed to collect opt-in release artifacts: " + ex.getMessage());
+            }
+        }
         b.rules = rules;
         b.policy = policy;
         return b.build();
@@ -777,7 +788,8 @@ final class ReleaseGate {
                 outcome.license, outcome.policySha256, outcome.importLockSha256,
                 outcome.semanticFingerprint, outcome.releaseStable, outcome.gate,
                 outcome.ontologyBytes, outcome.ontologyArtifactPath, outcome.ontologyMediaType,
-                outcome.baselineDiff, str(outcome.baseline.get("version_iri")), outcome.limit));
+                outcome.baselineDiff, str(outcome.baseline.get("version_iri")), outcome.limit,
+                outcome.extraArtifacts));
     }
 
     /** Copy the reviewed root Dataset license from the validated project RO-Crate. */

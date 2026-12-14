@@ -99,6 +99,16 @@ public final class SssomAlignmentTriageService {
             Map<String, Object> initialMetadata, Map<String, String> initialPrefixes,
             SssomMappingStore.ImportMode mode, SssomValidationPolicy policy,
             SssomEntityIndex entities, SssomMappingStore.MutationGuard guard) throws IOException {
+        return stage(candidateStore, expectedCandidateRevision, source, records, List.of(),
+                initialMetadata, initialPrefixes, mode, policy, entities, guard);
+    }
+
+    public static Map<String, Object> stage(SssomMappingStore candidateStore,
+            String expectedCandidateRevision, Path source, List<Map<String, String>> records,
+            List<MintCandidateRecord> mintCandidates,
+            Map<String, Object> initialMetadata, Map<String, String> initialPrefixes,
+            SssomMappingStore.ImportMode mode, SssomValidationPolicy policy,
+            SssomEntityIndex entities, SssomMappingStore.MutationGuard guard) throws IOException {
         if (candidateStore == null) {
             throw new IllegalArgumentException("candidate mapping store is required");
         }
@@ -107,30 +117,56 @@ public final class SssomAlignmentTriageService {
         }
         boolean hasSource = source != null;
         boolean hasRecords = records != null && !records.isEmpty();
-        if (hasSource == hasRecords) {
+        boolean hasMints = mintCandidates != null && !mintCandidates.isEmpty();
+        if (hasSource && hasRecords) {
             throw new IllegalArgumentException(
                     "Exactly one of source or non-empty records must be provided");
         }
-        SssomMappingStore.FileImport staged = hasSource
-                ? candidateStore.stageFile(expectedCandidateRevision, source, mode, policy,
-                        entities, guard)
-                : candidateStore.stageDocument(expectedCandidateRevision,
-                        documentFromRecords(records, initialMetadata, initialPrefixes),
-                        mode, policy, entities, guard);
-        SssomMappingStore.Mutation mutation = staged.mutation();
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("committed", mutation.committed());
-        result.put("path", mutation.path().toString());
-        result.put("previous_candidate_revision", mutation.previousRevision());
-        result.put("candidate_revision", mutation.mappingRevision());
-        result.put("record_count", mutation.recordCount());
-        result.put("bytes", mutation.bytes());
-        if (mutation.backupPath() != null) {
-            result.put("backup_path", mutation.backupPath().toString());
+        if (!hasSource && !hasRecords && !hasMints) {
+            throw new IllegalArgumentException(
+                    "Provide source, non-empty records, or non-empty mint_candidates");
         }
-        result.put("mode", mode.name().toLowerCase(Locale.ROOT));
-        result.put("source_records", staged.sourceRecords());
-        SssomToolService.putValidation(result, mutation.validation());
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (hasSource || hasRecords) {
+            SssomMappingStore.FileImport staged = hasSource
+                    ? candidateStore.stageFile(expectedCandidateRevision, source, mode, policy,
+                            entities, guard)
+                    : candidateStore.stageDocument(expectedCandidateRevision,
+                            documentFromRecords(records, initialMetadata, initialPrefixes),
+                            mode, policy, entities, guard);
+            SssomMappingStore.Mutation mutation = staged.mutation();
+            result.put("committed", mutation.committed());
+            result.put("path", mutation.path().toString());
+            result.put("previous_candidate_revision", mutation.previousRevision());
+            result.put("candidate_revision", mutation.mappingRevision());
+            result.put("record_count", mutation.recordCount());
+            result.put("bytes", mutation.bytes());
+            if (mutation.backupPath() != null) {
+                result.put("backup_path", mutation.backupPath().toString());
+            }
+            result.put("mode", mode.name().toLowerCase(Locale.ROOT));
+            result.put("source_records", staged.sourceRecords());
+            SssomToolService.putValidation(result, mutation.validation());
+        } else {
+            SssomMappingStore.Snapshot snap = candidateStore.read(
+                    policy == null ? SssomValidationPolicy.structural() : policy,
+                    entities == null ? SssomEntityIndex.unavailable() : entities);
+            result.put("committed", true);
+            result.put("path", snap.path().toString());
+            result.put("previous_candidate_revision", snap.mappingRevision());
+            result.put("candidate_revision", snap.mappingRevision());
+            result.put("record_count", snap.validation().document().records().size());
+            result.put("bytes", 0);
+            result.put("mode", mode.name().toLowerCase(Locale.ROOT));
+            result.put("source_records", 0);
+            SssomToolService.putValidation(result, snap.validation());
+        }
+        if (hasMints) {
+            List<MintCandidateRecord> stagedMints = MintCandidateStore.stage(
+                    candidateStore.projectRoot(), mintCandidates,
+                    mode == SssomMappingStore.ImportMode.REPLACE);
+            result.put("mint_candidate_count", stagedMints.size());
+        }
         return result;
     }
 
@@ -164,14 +200,46 @@ public final class SssomAlignmentTriageService {
         return result;
     }
 
+    public record PreviewOptions(
+            String cursor,
+            Double minConfidence,
+            Double maxConfidence,
+            String subjectPrefix,
+            String objectPrefix,
+            String predicateId,
+            boolean onlyConflicts,
+            boolean includeEntityContext,
+            String semanticCheck) {
+
+        public static PreviewOptions defaults() {
+            return new PreviewOptions(null, null, null, null, null, null, false, false, "structural");
+        }
+    }
+
     /** Compute a read-only deterministic 1:1 triage projection and bounded conflict prompts. */
     public static Map<String, Object> preview(SssomMappingStore canonicalStore,
             SssomMappingStore candidateStore, SssomValidationPolicy policy,
             SssomEntityIndex entities, int limit, int maxConflicts) throws IOException {
+        return preview(canonicalStore, candidateStore, policy, entities, limit, maxConflicts,
+                PreviewOptions.defaults(), null);
+    }
+
+    public static Map<String, Object> preview(SssomMappingStore canonicalStore,
+            SssomMappingStore candidateStore, SssomValidationPolicy policy,
+            SssomEntityIndex entities, int limit, int maxConflicts,
+            PreviewOptions options, org.semanticweb.owlapi.model.OWLOntology activeOntology)
+            throws IOException {
         int boundedLimit = boundedRange(limit, 1, MAX_PREVIEW_LIMIT, "limit");
         int boundedConflicts = boundedRange(maxConflicts, 1, MAX_CONFLICTS, "max_conflicts");
+        PreviewOptions opts = options == null ? PreviewOptions.defaults() : options;
         if (canonicalStore == null || candidateStore == null) {
             throw new IllegalArgumentException("canonical and candidate stores are required");
+        }
+        String semCheck = opts.semanticCheck() == null || opts.semanticCheck().isBlank()
+                ? "structural" : opts.semanticCheck().trim().toLowerCase(Locale.ROOT);
+        if (!Set.of("structural", "reasoner", "none").contains(semCheck)) {
+            throw new IllegalArgumentException(
+                    "semantic_check must be 'structural', 'reasoner', or 'none'");
         }
         SssomValidationPolicy rules = policy == null
                 ? SssomValidationPolicy.structural() : policy;
@@ -179,6 +247,8 @@ public final class SssomAlignmentTriageService {
                 ? SssomEntityIndex.unavailable() : entities;
         SssomMappingStore.Snapshot canonicalSnap = canonicalStore.read(rules, entityIndex);
         SssomMappingStore.Snapshot candidateSnap = candidateStore.read(rules, entityIndex);
+        String revToken = cursorRevisionToken(canonicalSnap.mappingRevision(), candidateSnap.mappingRevision());
+        int cursorOffset = parseCursor(opts.cursor(), revToken);
 
         CanonicalIndex canonicalIndex = CanonicalIndex.build(
                 canonicalSnap.validation().document(), rules, entityIndex);
@@ -202,6 +272,16 @@ public final class SssomAlignmentTriageService {
                     docPrefixFindings.values, eligible, deferred, blocked);
         }
 
+        List<Map<String, Object>> structuralFindings = (!"none".equals(semCheck) && activeOntology != null)
+                ? checkStructuralOntologyConflicts(activeOntology, eligible, candidatePrefixes, blocked)
+                : List.of();
+        if (!structuralFindings.isEmpty()) {
+            Set<String> blockedIds = blocked.stream()
+                    .map(BlockedEntry::mappingId)
+                    .collect(java.util.stream.Collectors.toSet());
+            eligible.removeIf(c -> blockedIds.contains(c.mappingId));
+        }
+
         eligible.sort(CANDIDATE_ORDER);
         MatchingResult matched = resolveStableMatching(
                 eligible, canonicalIndex, candidateDoc, rowDefined, candidatePrefixes, rules);
@@ -211,10 +291,67 @@ public final class SssomAlignmentTriageService {
                 .thenComparing(DeferredEntry::reason));
         blocked.sort(Comparator.comparing(BlockedEntry::mappingId));
 
-        boolean truncated = matched.recommended.size() > boundedLimit
-                || matched.conflictGroups.size() > boundedConflicts
-                || deferred.size() > boundedLimit
-                || blocked.size() > boundedLimit;
+        List<AnalyzedCandidate> filteredRecommended = opts.onlyConflicts()
+                ? List.of()
+                : matched.recommended.stream()
+                        .filter(c -> matchesPreviewFilter(c.record, opts))
+                        .toList();
+        List<ConflictGroup> filteredConflicts = matched.conflictGroups.stream()
+                .filter(g -> g.candidates().stream().anyMatch(m -> matchesPreviewFilter(m.record, opts)))
+                .toList();
+
+        int off = Math.min(cursorOffset, filteredRecommended.size());
+        int end = Math.min(filteredRecommended.size(), off + boundedLimit);
+        List<AnalyzedCandidate> pageRecommended = filteredRecommended.subList(off, end);
+
+        int cgOff = Math.min(cursorOffset, filteredConflicts.size());
+        int cgEnd = Math.min(filteredConflicts.size(), cgOff + boundedConflicts);
+        List<ConflictGroup> pageConflicts = filteredConflicts.subList(cgOff, cgEnd);
+
+        int defOff = Math.min(cursorOffset, deferred.size());
+        int defEnd = Math.min(deferred.size(), defOff + boundedLimit);
+        List<DeferredEntry> pageDeferred = deferred.subList(defOff, defEnd);
+
+        int blkOff = Math.min(cursorOffset, blocked.size());
+        int blkEnd = Math.min(blocked.size(), blkOff + boundedLimit);
+        List<BlockedEntry> pageBlocked = blocked.subList(blkOff, blkEnd);
+
+        boolean hasMore = end < filteredRecommended.size()
+                || cgEnd < filteredConflicts.size()
+                || defEnd < deferred.size()
+                || blkEnd < blocked.size();
+        int nextOff = cursorOffset + Math.min(boundedLimit, boundedConflicts);
+        if (end > off) {
+            nextOff = end;
+        } else if (cgEnd > cgOff) {
+            nextOff = cgEnd;
+        } else if (defEnd > defOff) {
+            nextOff = defEnd;
+        } else if (blkEnd > blkOff) {
+            nextOff = blkEnd;
+        }
+        String nextCursor = hasMore ? ("rev:" + revToken + ":" + nextOff) : null;
+        boolean truncated = hasMore;
+
+        List<Map<String, Object>> recommendedJson = new ArrayList<>(pageRecommended.size());
+        for (AnalyzedCandidate cand : pageRecommended) {
+            Map<String, Object> row = new LinkedHashMap<>(cand.toSummaryJson());
+            if (opts.includeEntityContext() && activeOntology != null) {
+                Map<String, Object> ctx = buildCompactEntityContext(
+                        activeOntology, cand.record.subjectId(), candidatePrefixes);
+                if (ctx != null) {
+                    row.put("subject_context", ctx);
+                }
+            }
+            recommendedJson.add(row);
+        }
+
+        List<Map<String, Object>> conflictsJson = new ArrayList<>(pageConflicts.size());
+        for (ConflictGroup cg : pageConflicts) {
+            conflictsJson.add(opts.includeEntityContext() && activeOntology != null
+                    ? cg.toJsonWithContext(activeOntology, candidatePrefixes)
+                    : cg.toJson());
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("mapping_path", canonicalSnap.path().toString());
@@ -226,19 +363,36 @@ public final class SssomAlignmentTriageService {
         result.put("canonical_valid", canonicalSnap.validation().valid());
         result.put("candidate_valid", candidateSnap.validation().valid());
         result.put("total_candidates", candidateDoc.records().size());
-        result.put("recommended_accept_count", matched.recommended.size());
-        result.put("conflict_group_count", matched.conflictGroups.size());
+        result.put("filtered_candidates", filteredRecommended.size());
+        result.put("recommended_accept_count", filteredRecommended.size());
+        result.put("conflict_group_count", filteredConflicts.size());
         result.put("deferred_count", deferred.size());
         result.put("blocked_invalid_count", blocked.size());
-        result.put("recommended_accept", matched.recommended.stream()
-                .limit(boundedLimit).map(AnalyzedCandidate::toSummaryJson).toList());
-        result.put("conflict_groups", matched.conflictGroups.stream()
-                .limit(boundedConflicts).map(ConflictGroup::toJson).toList());
-        result.put("deferred", deferred.stream()
-                .limit(boundedLimit).map(DeferredEntry::toJson).toList());
-        result.put("blocked_invalid", blocked.stream()
-                .limit(boundedLimit).map(BlockedEntry::toJson).toList());
+        result.put("recommended_accept", recommendedJson);
+        result.put("conflict_groups", conflictsJson);
+        result.put("deferred", pageDeferred.stream().map(DeferredEntry::toJson).toList());
+        result.put("blocked_invalid", pageBlocked.stream().map(BlockedEntry::toJson).toList());
         result.put("truncated", truncated);
+        result.put("has_more", hasMore);
+        if (nextCursor != null) {
+            result.put("next_cursor", nextCursor);
+        }
+        List<Map<String, Object>> allSemFindings = new ArrayList<>(structuralFindings);
+        if ("reasoner".equals(semCheck) && activeOntology != null) {
+            List<MappingRecord> checkRecords = pageRecommended.stream()
+                    .map(c -> c.record)
+                    .toList();
+            allSemFindings.addAll(SssomReasonerConflictChecker.check(
+                    activeOntology, checkRecords, candidatePrefixes, boundedConflicts));
+        }
+        if (!allSemFindings.isEmpty() || "reasoner".equals(semCheck)) {
+            result.put("semantic_findings", allSemFindings);
+        }
+        List<MintCandidateRecord> stagedMints = MintCandidateStore.read(canonicalStore.projectRoot());
+        if (!stagedMints.isEmpty()) {
+            result.put("mint_candidates", stagedMints.stream()
+                    .limit(boundedLimit).map(MintCandidateRecord::toJson).toList());
+        }
         return result;
     }
 
@@ -249,17 +403,44 @@ public final class SssomAlignmentTriageService {
             List<String> rejectMappingIds, Map<String, Object> initialMetadata,
             Map<String, String> initialPrefixes, SssomValidationPolicy policy,
             SssomEntityIndex entities, SssomMappingStore.MutationGuard guard) throws IOException {
+        return commit(canonicalStore, candidateStore, expectedMappingRevision,
+                expectedCandidateRevision, acceptMappingIds, rejectMappingIds, Map.of(),
+                List.of(), List.of(), initialMetadata, initialPrefixes, policy, entities, guard);
+    }
+
+    public static final Set<String> ALLOWED_REJECT_REASON_CODES = Set.of(
+            "homonym_cross_domain", "wrong_bfo_category", "too_broad", "too_narrow",
+            "needs_mint", "deprecated_target", "other");
+
+    public static Map<String, Object> commit(SssomMappingStore canonicalStore,
+            SssomMappingStore candidateStore, String expectedMappingRevision,
+            String expectedCandidateRevision, List<String> acceptMappingIds,
+            List<String> rejectMappingIds, Map<String, String> rejectReasons,
+            List<String> acceptMintIds, List<String> rejectMintIds,
+            Map<String, Object> initialMetadata,
+            Map<String, String> initialPrefixes, SssomValidationPolicy policy,
+            SssomEntityIndex entities, SssomMappingStore.MutationGuard guard) throws IOException {
         Set<String> acceptIds = normalizeIds(acceptMappingIds);
         Set<String> rejectIds = normalizeIds(rejectMappingIds);
-        if (acceptIds.isEmpty() && rejectIds.isEmpty()) {
+        Set<String> acceptMints = normalizeIds(acceptMintIds);
+        Set<String> rejectMints = normalizeIds(rejectMintIds);
+        Map<String, String> reasons = validateRejectReasons(rejectReasons);
+        if (acceptIds.isEmpty() && rejectIds.isEmpty() && acceptMints.isEmpty() && rejectMints.isEmpty()) {
             throw new IllegalArgumentException(
-                    "At least one mapping_id in accept_mapping_ids or reject_mapping_ids is required");
+                    "At least one id in accept_mapping_ids, reject_mapping_ids, "
+                            + "accept_mint_ids, or reject_mint_ids is required");
         }
         for (String id : acceptIds) {
             if (rejectIds.contains(id)) {
                 throw new IllegalArgumentException(
                         "mapping_id cannot appear in both accept_mapping_ids and reject_mapping_ids: "
                                 + id);
+            }
+        }
+        for (String id : acceptMints) {
+            if (rejectMints.contains(id)) {
+                throw new IllegalArgumentException(
+                        "mint_id cannot appear in both accept_mint_ids and reject_mint_ids: " + id);
             }
         }
         Map<String, Object> metadataArg = initialMetadata == null
@@ -269,83 +450,115 @@ public final class SssomAlignmentTriageService {
 
         List<MappingRecord> acceptedRecords = new ArrayList<>();
         List<MappingRecord> rejectedRecords = new ArrayList<>();
-        SssomMappingStore.DualCommitResult committed = SssomMappingStore.commitDual(
-                canonicalStore, candidateStore, expectedMappingRevision,
-                expectedCandidateRevision, policy, entities, guard,
-                (canonical, canonicalExists, staged, stagedExists, rules, entityIndex) -> {
-                    Map<String, MappingRecord> stagedById = new LinkedHashMap<>();
-                    for (MappingRecord record : staged.records()) {
-                        stagedById.put(record.mappingId(), record);
-                    }
-                    List<MappingRecord> promoted = new ArrayList<>(acceptIds.size());
-                    for (String id : acceptIds) {
-                        MappingRecord record = stagedById.get(id);
-                        if (record == null) {
-                            throw new SssomStoreException("triage_mapping_not_found",
-                                    "Accepted mapping_id not found in staged candidates: " + id,
-                                    true);
+        SssomMappingStore.DualCommitResult committed = null;
+        if (!acceptIds.isEmpty() || !rejectIds.isEmpty()) {
+            committed = SssomMappingStore.commitDual(
+                    canonicalStore, candidateStore, expectedMappingRevision,
+                    expectedCandidateRevision, policy, entities, guard,
+                    (canonical, canonicalExists, staged, stagedExists, rules, entityIndex) -> {
+                        Map<String, MappingRecord> stagedById = new LinkedHashMap<>();
+                        for (MappingRecord record : staged.records()) {
+                            stagedById.put(record.mappingId(), record);
                         }
-                        promoted.add(record);
-                    }
-                    List<MappingRecord> rejected = new ArrayList<>(rejectIds.size());
-                    for (String id : rejectIds) {
-                        MappingRecord record = stagedById.get(id);
-                        if (record == null) {
-                            throw new SssomStoreException("triage_mapping_not_found",
-                                    "Rejected mapping_id not found in staged candidates: " + id,
-                                    true);
+                        List<MappingRecord> promoted = new ArrayList<>(acceptIds.size());
+                        for (String id : acceptIds) {
+                            MappingRecord record = stagedById.get(id);
+                            if (record == null) {
+                                throw new SssomStoreException("triage_mapping_not_found",
+                                        "Accepted mapping_id not found in staged candidates: " + id,
+                                        true);
+                            }
+                            promoted.add(record);
                         }
-                        rejected.add(record);
-                    }
-                    acceptedRecords.clear();
-                    acceptedRecords.addAll(promoted);
-                    rejectedRecords.clear();
-                    rejectedRecords.addAll(rejected);
+                        List<MappingRecord> rejected = new ArrayList<>(rejectIds.size());
+                        for (String id : rejectIds) {
+                            MappingRecord record = stagedById.get(id);
+                            if (record == null) {
+                                throw new SssomStoreException("triage_mapping_not_found",
+                                        "Rejected mapping_id not found in staged candidates: " + id,
+                                        true);
+                            }
+                            rejected.add(record);
+                        }
+                        acceptedRecords.clear();
+                        acceptedRecords.addAll(promoted);
+                        rejectedRecords.clear();
+                        rejectedRecords.addAll(rejected);
 
-                    SssomDocument nextCanonical = buildNextCanonical(
-                            canonical, canonicalExists, staged, promoted, metadataArg, prefixArg);
-                    List<MappingRecord> remaining = new ArrayList<>();
-                    for (MappingRecord record : staged.records()) {
-                        String id = record.mappingId();
-                        if (!acceptIds.contains(id) && !rejectIds.contains(id)) {
-                            remaining.add(record);
+                        SssomDocument nextCanonical = buildNextCanonical(
+                                canonical, canonicalExists, staged, promoted, metadataArg, prefixArg);
+                        List<MappingRecord> remaining = new ArrayList<>();
+                        for (MappingRecord record : staged.records()) {
+                            String id = record.mappingId();
+                            if (!acceptIds.contains(id) && !rejectIds.contains(id)) {
+                                remaining.add(record);
+                            }
                         }
-                    }
-                    SssomDocument nextStaged = new SssomDocument(staged.metadata(),
-                            staged.prefixMap(), staged.columns(), remaining);
-                    return new SssomMappingStore.DualPlan(
-                            nextCanonical, nextStaged, acceptIds.size(), rejectIds.size());
-                });
+                        SssomDocument nextStaged = new SssomDocument(staged.metadata(),
+                                staged.prefixMap(), staged.columns(), remaining);
+                        return new SssomMappingStore.DualPlan(
+                                nextCanonical, nextStaged, acceptIds.size(), rejectIds.size());
+                    });
+        }
+        MintCandidateStore.DecidedMints decidedMints = (!acceptMints.isEmpty() || !rejectMints.isEmpty())
+                ? MintCandidateStore.decide(canonicalStore.projectRoot(), acceptMints, rejectMints)
+                : new MintCandidateStore.DecidedMints(List.of(), List.of(), List.of());
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("committed", committed.committed());
-        result.put("mapping_path", committed.canonicalPath().toString());
-        result.put("candidates_path", committed.candidatePath().toString());
-        result.put("previous_mapping_revision", committed.previousMappingRevision());
-        result.put("mapping_revision", committed.mappingRevision());
-        result.put("previous_candidate_revision", committed.previousCandidateRevision());
-        result.put("candidate_revision", committed.candidateRevision());
-        result.put("promoted_count", committed.promotedCount());
-        result.put("rejected_count", committed.rejectedCount());
-        result.put("remaining_candidate_count", committed.remainingCandidateCount());
-        result.put("canonical_record_count", committed.canonicalRecordCount());
-        if (committed.canonicalBackupPath() != null) {
-            result.put("mapping_backup_path", committed.canonicalBackupPath().toString());
+        if (committed != null) {
+            result.put("committed", committed.committed());
+            result.put("mapping_path", committed.canonicalPath().toString());
+            result.put("candidates_path", committed.candidatePath().toString());
+            result.put("previous_mapping_revision", committed.previousMappingRevision());
+            result.put("mapping_revision", committed.mappingRevision());
+            result.put("previous_candidate_revision", committed.previousCandidateRevision());
+            result.put("candidate_revision", committed.candidateRevision());
+            result.put("promoted_count", committed.promotedCount());
+            result.put("rejected_count", committed.rejectedCount());
+            result.put("remaining_candidate_count", committed.remainingCandidateCount());
+            result.put("canonical_record_count", committed.canonicalRecordCount());
+            if (committed.canonicalBackupPath() != null) {
+                result.put("mapping_backup_path", committed.canonicalBackupPath().toString());
+            }
+            if (committed.candidateBackupPath() != null) {
+                result.put("candidate_backup_path", committed.candidateBackupPath().toString());
+            }
+            SssomToolService.putValidation(result, committed.canonicalReport());
+            if (committed.committed()) {
+                recordTriageSignals(canonicalStore.projectRoot(),
+                        committed.mappingRevision(), committed.candidateRevision(),
+                        acceptedRecords, rejectedRecords, reasons);
+            }
+        } else {
+            SssomValidationPolicy rules = policy == null ? SssomValidationPolicy.structural() : policy;
+            SssomEntityIndex entityIndex = entities == null ? SssomEntityIndex.unavailable() : entities;
+            SssomMappingStore.Snapshot canSnap = canonicalStore.read(rules, entityIndex);
+            SssomMappingStore.Snapshot candSnap = candidateStore.read(rules, entityIndex);
+            result.put("committed", true);
+            result.put("mapping_path", canSnap.path().toString());
+            result.put("candidates_path", candSnap.path().toString());
+            result.put("previous_mapping_revision", canSnap.mappingRevision());
+            result.put("mapping_revision", canSnap.mappingRevision());
+            result.put("previous_candidate_revision", candSnap.mappingRevision());
+            result.put("candidate_revision", candSnap.mappingRevision());
+            result.put("promoted_count", 0);
+            result.put("rejected_count", 0);
+            result.put("remaining_candidate_count", candSnap.validation().document().records().size());
+            result.put("canonical_record_count", canSnap.validation().document().records().size());
+            SssomToolService.putValidation(result, canSnap.validation());
         }
-        if (committed.candidateBackupPath() != null) {
-            result.put("candidate_backup_path", committed.candidateBackupPath().toString());
-        }
-        SssomToolService.putValidation(result, committed.canonicalReport());
-        if (committed.committed()) {
-            recordTriageSignals(canonicalStore.projectRoot(),
-                    committed.mappingRevision(), committed.candidateRevision(),
-                    acceptedRecords, rejectedRecords);
+        if (!decidedMints.accepted().isEmpty() || !decidedMints.rejected().isEmpty()) {
+            result.put("minted_count", decidedMints.accepted().size());
+            result.put("rejected_mint_count", decidedMints.rejected().size());
+            result.put("accepted_mints", decidedMints.accepted().stream()
+                    .map(MintCandidateRecord::toJson).toList());
         }
         return result;
     }
 
     private static void recordTriageSignals(Path projectRoot, String sssomRevision,
-            String candidateRevision, List<MappingRecord> accepted, List<MappingRecord> rejected) {
+            String candidateRevision, List<MappingRecord> accepted, List<MappingRecord> rejected,
+            Map<String, String> rejectReasons) {
         if (projectRoot == null || (accepted.isEmpty() && rejected.isEmpty())) {
             return;
         }
@@ -358,11 +571,12 @@ public final class SssomAlignmentTriageService {
             List<GroundingSignalRecord> signals = new ArrayList<>(accepted.size() + rejected.size());
             for (MappingRecord r : accepted) {
                 signals.add(triageSignal("mapping_triage_accepted", "accept",
-                        r, sssomRevision, candidateRevision));
+                        r, sssomRevision, candidateRevision, null));
             }
             for (MappingRecord r : rejected) {
+                String reason = rejectReasons.get(r.mappingId());
                 signals.add(triageSignal("mapping_triage_rejected", "reject",
-                        r, sssomRevision, candidateRevision));
+                        r, sssomRevision, candidateRevision, reason));
             }
             GroundingSignalStore.append(projectRoot, storePath, signals);
         } catch (IOException | RuntimeException ignored) {
@@ -371,7 +585,7 @@ public final class SssomAlignmentTriageService {
     }
 
     private static GroundingSignalRecord triageSignal(String signalType, String decision,
-            MappingRecord record, String sssomRevision, String candidateRevision) {
+            MappingRecord record, String sssomRevision, String candidateRevision, String rejectReason) {
         Double conf = null;
         String confStr = record.cells().get("confidence");
         if (confStr != null && !confStr.isBlank()) {
@@ -385,12 +599,303 @@ public final class SssomAlignmentTriageService {
         if (record.mappingId() != null && !record.mappingId().isBlank()) {
             meta.put("mapping_id", record.mappingId());
         }
+        if (rejectReason != null && !rejectReason.isBlank()) {
+            meta.put("rejection_reason", rejectReason);
+            meta.put("reject_reason", rejectReason);
+        }
+        String subjLabel = record.cells().get("subject_label");
+        String objLabel = record.cells().get("object_label");
         return new GroundingSignalRecord(
                 1, signalType, decision,
                 record.subjectId(), record.predicateId(), record.objectId(),
                 null, null, List.of(),
                 sssomRevision, candidateRevision, null, null,
-                null, null, null, conf, meta);
+                null, null, null, conf, meta,
+                null, List.of(), conf, subjLabel, objLabel, null, List.of());
+    }
+
+    private static Map<String, String> validateRejectReasons(Map<String, String> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> validated = new LinkedHashMap<>();
+        for (var entry : raw.entrySet()) {
+            String key = entry.getKey();
+            String val = entry.getValue();
+            if (key == null || key.isBlank() || val == null || val.isBlank()) {
+                throw new IllegalArgumentException("reject_reasons entries must be non-blank");
+            }
+            String trimmed = val.trim();
+            int colonIdx = trimmed.indexOf(':');
+            String code = colonIdx > 0 ? trimmed.substring(0, colonIdx).trim() : trimmed;
+            if (!ALLOWED_REJECT_REASON_CODES.contains(code)) {
+                throw new IllegalArgumentException(
+                        "Invalid reject_reasons code '" + code + "'. Allowed: "
+                                + String.join(", ", ALLOWED_REJECT_REASON_CODES.stream().sorted().toList()));
+            }
+            validated.put(key.trim(), trimmed);
+        }
+        return validated;
+    }
+
+    private static String cursorRevisionToken(String mappingRev, String candidateRev) {
+        String raw = sha256((mappingRev == null ? "" : mappingRev) + "|"
+                + (candidateRev == null ? "" : candidateRev));
+        return raw.substring("sha256:".length(), "sha256:".length() + 16);
+    }
+
+    private static int parseCursor(String cursor, String expectedRevToken) {
+        if (cursor == null || cursor.isBlank()) {
+            return 0;
+        }
+        String trimmed = cursor.trim();
+        if (trimmed.startsWith("rev:")) {
+            int secondColon = trimmed.indexOf(':', 4);
+            if (secondColon <= 4) {
+                throw new IllegalArgumentException("Invalid pagination cursor: " + cursor);
+            }
+            String token = trimmed.substring(4, secondColon);
+            if (!token.equals(expectedRevToken)) {
+                throw new IllegalArgumentException(
+                        "triage_cursor_revision_mismatch: cursor does not match current mapping/candidate revisions");
+            }
+            trimmed = trimmed.substring(secondColon + 1);
+        }
+        try {
+            int val = Integer.parseInt(trimmed);
+            if (val < 0) {
+                throw new IllegalArgumentException("cursor must be >= 0");
+            }
+            return val;
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("Invalid pagination cursor: " + cursor);
+        }
+    }
+
+    private static boolean matchesPreviewFilter(MappingRecord r, PreviewOptions opts) {
+        if (opts.subjectPrefix() != null && !opts.subjectPrefix().isBlank()) {
+            if (r.subjectId() == null || !r.subjectId().startsWith(opts.subjectPrefix().trim())) {
+                return false;
+            }
+        }
+        if (opts.objectPrefix() != null && !opts.objectPrefix().isBlank()) {
+            if (r.objectId() == null || !r.objectId().startsWith(opts.objectPrefix().trim())) {
+                return false;
+            }
+        }
+        if (opts.predicateId() != null && !opts.predicateId().isBlank()) {
+            if (r.predicateId() == null || !r.predicateId().equalsIgnoreCase(opts.predicateId().trim())) {
+                return false;
+            }
+        }
+        if (opts.minConfidence() != null || opts.maxConfidence() != null) {
+            Double conf = null;
+            String cs = r.cells().get("confidence");
+            if (cs != null && !cs.isBlank()) {
+                try {
+                    conf = Double.parseDouble(cs.trim());
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            if (conf == null) {
+                return false;
+            }
+            if (opts.minConfidence() != null && conf < opts.minConfidence()) {
+                return false;
+            }
+            if (opts.maxConfidence() != null && conf > opts.maxConfidence()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<Map<String, Object>> checkStructuralOntologyConflicts(
+            org.semanticweb.owlapi.model.OWLOntology activeOntology,
+            List<AnalyzedCandidate> eligible, Map<String, String> prefixes,
+            List<BlockedEntry> blocked) {
+        if (activeOntology == null || eligible == null || eligible.isEmpty()) {
+            return List.of();
+        }
+        Set<org.semanticweb.owlapi.model.OWLOntology> closure = activeOntology.getImportsClosure();
+        Map<String, Set<String>> directParents = new LinkedHashMap<>();
+        Map<String, Set<String>> disjointPairs = new LinkedHashMap<>();
+        for (org.semanticweb.owlapi.model.OWLOntology ont : closure) {
+            for (var ax : ont.getAxioms(org.semanticweb.owlapi.model.AxiomType.SUBCLASS_OF)) {
+                if (!ax.getSubClass().isAnonymous() && !ax.getSuperClass().isAnonymous()) {
+                    String sub = ax.getSubClass().asOWLClass().getIRI().toString();
+                    String sup = ax.getSuperClass().asOWLClass().getIRI().toString();
+                    if (!sub.equals(sup)) {
+                        directParents.computeIfAbsent(sub, k -> new LinkedHashSet<>()).add(sup);
+                    }
+                }
+            }
+            for (var dj : ont.getAxioms(org.semanticweb.owlapi.model.AxiomType.DISJOINT_CLASSES)) {
+                List<String> named = new ArrayList<>();
+                for (var ce : dj.getClassExpressions()) {
+                    if (!ce.isAnonymous()) {
+                        named.add(ce.asOWLClass().getIRI().toString());
+                    }
+                }
+                for (int i = 0; i < named.size(); i++) {
+                    for (int j = i + 1; j < named.size(); j++) {
+                        disjointPairs.computeIfAbsent(named.get(i), k -> new LinkedHashSet<>()).add(named.get(j));
+                        disjointPairs.computeIfAbsent(named.get(j), k -> new LinkedHashSet<>()).add(named.get(i));
+                    }
+                }
+            }
+        }
+        List<Map<String, Object>> findings = new ArrayList<>();
+        for (AnalyzedCandidate cand : eligible) {
+            String subjIri = expandCurieOrIri(cand.record.subjectId(), prefixes);
+            String objIri = expandCurieOrIri(cand.record.objectId(), prefixes);
+            if (subjIri == null || objIri == null) {
+                continue;
+            }
+            Set<org.semanticweb.owlapi.model.OWLEntity> subjEnts = activeOntology.getEntitiesInSignature(
+                    org.semanticweb.owlapi.model.IRI.create(subjIri),
+                    org.semanticweb.owlapi.model.parameters.Imports.INCLUDED);
+            Set<org.semanticweb.owlapi.model.OWLEntity> objEnts = activeOntology.getEntitiesInSignature(
+                    org.semanticweb.owlapi.model.IRI.create(objIri),
+                    org.semanticweb.owlapi.model.parameters.Imports.INCLUDED);
+            if (!subjEnts.isEmpty() && !objEnts.isEmpty()) {
+                boolean subjIsClass = subjEnts.stream().anyMatch(e -> e.isOWLClass());
+                boolean objIsClass = objEnts.stream().anyMatch(e -> e.isOWLClass());
+                boolean subjIsProp = subjEnts.stream().anyMatch(e -> e.isOWLObjectProperty() || e.isOWLDataProperty());
+                boolean objIsProp = objEnts.stream().anyMatch(e -> e.isOWLObjectProperty() || e.isOWLDataProperty());
+                if ((subjIsClass && !subjIsProp && objIsProp && !objIsClass)
+                        || (objIsClass && !objIsProp && subjIsProp && !subjIsClass)) {
+                    blocked.add(new BlockedEntry(cand.record, List.of("entity_type_mismatch"), List.of()));
+                    findings.add(Map.of(
+                            "mapping_id", cand.mappingId,
+                            "severity", "error",
+                            "kind", "entity_type_mismatch",
+                            "subject_id", cand.record.subjectId(),
+                            "object_id", cand.record.objectId()));
+                    continue;
+                }
+            }
+            Set<String> subjAnc = ancestorsInclusive(subjIri, directParents);
+            Set<String> objAnc = ancestorsInclusive(objIri, directParents);
+            String conflictPair = null;
+            for (String sa : subjAnc) {
+                Set<String> djs = disjointPairs.getOrDefault(sa, Set.of());
+                for (String oa : objAnc) {
+                    if (djs.contains(oa)) {
+                        conflictPair = sa + " disjointWith " + oa;
+                        break;
+                    }
+                }
+                if (conflictPair != null) break;
+            }
+            if (conflictPair != null) {
+                blocked.add(new BlockedEntry(cand.record, List.of("structural_disjointness_conflict"), List.of()));
+                findings.add(Map.of(
+                        "mapping_id", cand.mappingId,
+                        "severity", "error",
+                        "kind", "structural_disjointness_conflict",
+                        "subject_id", cand.record.subjectId(),
+                        "object_id", cand.record.objectId(),
+                        "conflict", conflictPair));
+            }
+        }
+        return findings;
+    }
+
+    private static Set<String> ancestorsInclusive(String start, Map<String, Set<String>> parents) {
+        Set<String> visited = new LinkedHashSet<>();
+        java.util.Deque<String> queue = new java.util.ArrayDeque<>();
+        visited.add(start);
+        queue.add(start);
+        while (!queue.isEmpty() && visited.size() < 256) {
+            String cur = queue.poll();
+            for (String p : parents.getOrDefault(cur, Set.of())) {
+                if (visited.add(p)) {
+                    queue.add(p);
+                }
+            }
+        }
+        return visited;
+    }
+
+    private static String expandCurieOrIri(String raw, Map<String, String> prefixes) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("urn:")) {
+            return trimmed;
+        }
+        int idx = trimmed.indexOf(':');
+        if (idx > 0 && prefixes != null) {
+            String ns = prefixes.get(trimmed.substring(0, idx));
+            if (ns != null) {
+                return ns + trimmed.substring(idx + 1);
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, Object> buildCompactEntityContext(
+            org.semanticweb.owlapi.model.OWLOntology activeOntology,
+            String entityId, Map<String, String> prefixes) {
+        String expanded = expandCurieOrIri(entityId, prefixes);
+        if (activeOntology == null || expanded == null) {
+            return null;
+        }
+        org.semanticweb.owlapi.model.IRI iri = org.semanticweb.owlapi.model.IRI.create(expanded);
+        Set<org.semanticweb.owlapi.model.OWLOntology> closure = activeOntology.getImportsClosure();
+        Set<org.semanticweb.owlapi.model.OWLEntity> entities =
+                activeOntology.getEntitiesInSignature(iri,
+                        org.semanticweb.owlapi.model.parameters.Imports.INCLUDED);
+        if (entities.isEmpty()) {
+            return null;
+        }
+        org.semanticweb.owlapi.model.OWLEntity entity = entities.iterator().next();
+        Map<String, Object> ctx = new LinkedHashMap<>();
+        ctx.put("iri", iri.toString());
+        String label = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport
+                .preferredLabel(entity, closure);
+        if (label != null) {
+            ctx.put("label", label);
+        }
+        String def = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport
+                .compactDefinition(entity, closure);
+        if (def != null) {
+            ctx.put("definition", def);
+        }
+        boolean deprecated = false;
+        for (org.semanticweb.owlapi.model.OWLOntology ont : closure) {
+            for (var ann : org.semanticweb.owlapi.search.EntitySearcher
+                    .getAnnotationAssertionAxioms(iri, ont)) {
+                if (ann.getProperty().isDeprecated()
+                        && ann.getValue().asLiteral().isPresent()
+                        && "true".equalsIgnoreCase(ann.getValue().asLiteral().get().getLiteral())) {
+                    deprecated = true;
+                    break;
+                }
+            }
+        }
+        ctx.put("deprecated", deprecated);
+        if (entity.isOWLClass()) {
+            org.semanticweb.owlapi.model.OWLClass cls = entity.asOWLClass();
+            List<String> parents = new ArrayList<>();
+            Set<org.semanticweb.owlapi.model.OWLClass> siblingSet = new LinkedHashSet<>();
+            for (var sup : org.semanticweb.owlapi.search.EntitySearcher.getSuperClasses(cls, closure)) {
+                if (!sup.isAnonymous() && !sup.asOWLClass().isOWLThing()) {
+                    org.semanticweb.owlapi.model.OWLClass p = sup.asOWLClass();
+                    parents.add(io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport.display(p, closure));
+                    for (var sub : org.semanticweb.owlapi.search.EntitySearcher.getSubClasses(p, closure)) {
+                        if (!sub.isAnonymous() && !sub.asOWLClass().equals(cls) && !sub.asOWLClass().isOWLNothing()) {
+                            siblingSet.add(sub.asOWLClass());
+                        }
+                    }
+                }
+            }
+            ctx.put("direct_parents", parents.stream().distinct().limit(5).toList());
+            ctx.put("sibling_count", siblingSet.size());
+        }
+        return ctx;
     }
 
     private static SssomDocument documentFromRecords(List<Map<String, String>> rows,
@@ -966,12 +1471,19 @@ public final class SssomAlignmentTriageService {
         }
 
         Map<String, Object> toJson() {
+            return toJsonWithContext(null, Map.of());
+        }
+
+        Map<String, Object> toJsonWithContext(
+                org.semanticweb.owlapi.model.OWLOntology activeOntology,
+                Map<String, String> prefixes) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("group_id", groupId);
             map.put("subject_ids", subjectIds);
             map.put("object_ids", objectIds);
             if (winnerMappingId != null) map.put("winner_mapping_id", winnerMappingId);
             List<Map<String, Object>> memberList = new ArrayList<>(candidates.size());
+            Map<String, String> hintByMappingId = new LinkedHashMap<>();
             for (int i = 0; i < candidates.size(); i++) {
                 AnalyzedCandidate member = candidates.get(i);
                 String status = statuses.get(i);
@@ -979,10 +1491,55 @@ public final class SssomAlignmentTriageService {
                 item.put("recommended", "recommended".equals(status));
                 item.put("status", "recommended".equals(status) ? "recommended" : "deferred");
                 item.put("reason", status);
+                if (activeOntology != null) {
+                    Map<String, Object> sCtx = buildCompactEntityContext(
+                            activeOntology, member.record.subjectId(), prefixes);
+                    Map<String, Object> oCtx = buildCompactEntityContext(
+                            activeOntology, member.record.objectId(), prefixes);
+                    if (sCtx != null) item.put("subject_context", sCtx);
+                    if (oCtx != null) item.put("object_context", oCtx);
+                    StringBuilder hint = new StringBuilder();
+                    Map<String, Object> hintCtx = oCtx != null ? oCtx : sCtx;
+                    if (hintCtx != null) {
+                        if (hintCtx.get("label") instanceof String l) hint.append("label=").append(l);
+                        if (hintCtx.get("direct_parents") instanceof List<?> ps && !ps.isEmpty()) {
+                            if (!hint.isEmpty()) hint.append(" | ");
+                            hint.append("parents=").append(ps.stream().map(Object::toString).limit(2).toList());
+                        }
+                        if (hintCtx.get("definition") instanceof String d) {
+                            if (!hint.isEmpty()) hint.append(" | ");
+                            hint.append(d.length() > 80 ? d.substring(0, 77) + "..." : d);
+                        }
+                    }
+                    if (!hint.isEmpty()) {
+                        hintByMappingId.put(member.mappingId, hint.toString());
+                    }
+                }
                 memberList.add(item);
             }
             map.put("candidates", List.copyOf(memberList));
-            map.put("ask_user_choice_prompt", askUserChoicePrompt);
+            if (hintByMappingId.isEmpty()) {
+                map.put("ask_user_choice_prompt", askUserChoicePrompt);
+            } else {
+                Map<String, Object> enrichedPrompt = new LinkedHashMap<>(askUserChoicePrompt);
+                if (askUserChoicePrompt.get("options") instanceof List<?> opts) {
+                    List<Map<String, Object>> newOpts = new ArrayList<>(opts.size());
+                    for (Object o : opts) {
+                        if (o instanceof Map<?, ?> om) {
+                            Map<String, Object> copy = new LinkedHashMap<>();
+                            om.forEach((k, v) -> copy.put(String.valueOf(k), v));
+                            String id = String.valueOf(copy.get("id"));
+                            String hint = hintByMappingId.get(id);
+                            if (hint != null) {
+                                copy.put("description", copy.get("description") + " | " + hint);
+                            }
+                            newOpts.add(copy);
+                        }
+                    }
+                    enrichedPrompt.put("options", List.copyOf(newOpts));
+                }
+                map.put("ask_user_choice_prompt", enrichedPrompt);
+            }
             return map;
         }
     }

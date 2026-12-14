@@ -14,7 +14,9 @@ public final class GroundingSignalRedactor {
 
     private static final Set<String> ALLOWED_METADATA_KEYS = Set.of(
             "mapping_justification", "competing_winner_id", "competing_group_size",
-            "action", "planner_kind", "tool", "mapping_id");
+            "action", "planner_kind", "tool", "mapping_id",
+            "reject_reason", "rejection_reason", "reason", "superseded_by", "sequence",
+            "domain", "sheet_section", "source_standard");
 
     private static final java.util.regex.Pattern TOKEN_PATTERN =
             java.util.regex.Pattern.compile("(?i)\\b(?:sk|pk|ghp|gho|glpat|xox[baprs])-[A-Za-z0-9_-]{8,}\\b");
@@ -54,7 +56,14 @@ public final class GroundingSignalRedactor {
                 sanitizeText(record.providerId()),
                 sanitizeText(record.sourceOntology()),
                 record.confidence(),
-                safeMeta);
+                safeMeta,
+                sanitizeText(record.sourceMention()),
+                record.rejectedCandidateIris().stream().map(GroundingSignalRedactor::sanitizeText).toList(),
+                record.confidenceBeforeReview(),
+                sanitizeText(record.subjectLabel()),
+                sanitizeText(record.objectLabel()),
+                sanitizeText(record.mintedDefinition()),
+                record.chosenParentLabels().stream().map(GroundingSignalRedactor::sanitizeText).toList());
     }
 
     private static String sanitizeText(String raw) {

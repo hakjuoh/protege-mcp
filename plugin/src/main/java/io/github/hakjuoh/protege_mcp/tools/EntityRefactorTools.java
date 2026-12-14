@@ -117,6 +117,8 @@ public final class EntityRefactorTools {
                     .result();
         }
         mm.applyChanges(changes);
+        emitCompensatingSignal(mm, "term_renamed", oldIri.toString(),
+                Map.of("superseded_by", newIri.toString(), "action", "rename_entity"));
         return Tools.json()
                 .put("renamed", true)
                 .put("old_iri", oldIri.toString())
@@ -168,10 +170,41 @@ public final class EntityRefactorTools {
                     .result();
         }
         mm.applyChanges(new ArrayList<OWLOntologyChange>(changes));
+        for (OWLEntity target : targets) {
+            emitCompensatingSignal(mm, "term_deleted", target.getIRI().toString(),
+                    Map.of("action", "delete_entity"));
+        }
         return Tools.json()
                 .put("deleted", targetsJson)
                 .put("removed_axioms", changes.size())
                 .result();
+    }
+
+    static void emitCompensatingSignal(OWLModelManager mm, String signalType,
+            String subjectIri, Map<String, Object> metadata) {
+        try {
+            java.io.File docFolder = SidecarPaths.documentFolder(mm.getOWLOntologyManager(), mm.getActiveOntology());
+            if (docFolder == null) {
+                return;
+            }
+            java.nio.file.Path docFile = SidecarPaths.toFile(
+                    mm.getOWLOntologyManager().getOntologyDocumentIRI(mm.getActiveOntology())).toPath();
+            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                    io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(null, docFile);
+            if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+                return;
+            }
+            java.nio.file.Path root = policy.projectRoot().toRealPath();
+            java.nio.file.Path store = io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore
+                    .resolveStorePath(policy, root);
+            io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore.append(root, store,
+                    List.of(new io.github.hakjuoh.protege_mcp.grounding.GroundingSignalRecord(
+                            1, signalType, "retract",
+                            subjectIri, null, null, null, null, List.of(),
+                            null, null, null, null, null, null, null, null, metadata)));
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // Best-effort compensating signal.
+        }
     }
 
     /** Resolve the entities to delete: all puns at the IRI, or just the one matching {@code entityType}. */

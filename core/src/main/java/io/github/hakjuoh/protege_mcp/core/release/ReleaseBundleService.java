@@ -24,7 +24,20 @@ public final class ReleaseBundleService {
             String createdAt, Object license, String policySha256, String importLockSha256,
             String semanticFingerprint, boolean releaseStable, GateResult gate,
             byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
-            Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit) {
+            Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
+            List<Artifact> extraArtifacts) {
+
+        public Request(String projectId, String ontologyIri, String versionIri,
+                String createdAt, Object license, String policySha256, String importLockSha256,
+                String semanticFingerprint, boolean releaseStable, GateResult gate,
+                byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
+                Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit) {
+            this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
+                    importLockSha256, semanticFingerprint, releaseStable, gate, ontologyBytes,
+                    ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
+                    findingLimit, List.of());
+        }
+
         public Request {
             if (projectId == null || projectId.isBlank() || createdAt == null || createdAt.isBlank()
                     || semanticFingerprint == null || gate == null || ontologyBytes == null
@@ -42,6 +55,7 @@ public final class ReleaseBundleService {
             ontologyBytes = ontologyBytes.clone();
             baselineDiff = baselineDiff == null ? null
                     : immutableMap(baselineDiff);
+            extraArtifacts = extraArtifacts == null ? List.of() : List.copyOf(extraArtifacts);
         }
 
         @Override
@@ -95,6 +109,9 @@ public final class ReleaseBundleService {
             files.add(text("reports/diff.json", "application/json",
                     prettyJson(request.baselineDiff())));
         }
+        if (request.extraArtifacts() != null) {
+            files.addAll(request.extraArtifacts());
+        }
 
         List<ReleaseCrate.CrateFile> crateFiles = new ArrayList<>();
         for (Artifact file : files) {
@@ -120,6 +137,68 @@ public final class ReleaseBundleService {
                 "reports/qc.json", baseline);
         files.add(text("manifest.json", "application/json", ReleaseManifest.toJson(manifest)));
         return new Bundle(files, manifest);
+    }
+
+    /** Collect opt-in release artifacts gated by {@code release.include_mappings}, {@code include_grounding_signals}, and {@code emit_reindex_delta}. */
+    public static List<Artifact> collectOptInArtifacts(
+            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy,
+            org.semanticweb.owlapi.model.OWLOntology activeOntology,
+            String baselineFingerprint) throws java.io.IOException {
+        if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            return List.of();
+        }
+        Object rawRel = policy.effective().get("release");
+        if (!(rawRel instanceof Map<?, ?> rel)) {
+            return List.of();
+        }
+        boolean includeMappings = Boolean.TRUE.equals(rel.get("include_mappings"));
+        boolean includeSignals = Boolean.TRUE.equals(rel.get("include_grounding_signals"));
+        boolean emitDelta = Boolean.TRUE.equals(rel.get("emit_reindex_delta"));
+        if (!includeMappings && !includeSignals && !emitDelta) {
+            return List.of();
+        }
+        List<Artifact> extras = new ArrayList<>();
+        List<String> mappingIds = new ArrayList<>();
+        Path root = policy.projectRoot().toRealPath();
+        if (includeMappings || emitDelta) {
+            Path mapPath = root.resolve(".protege-mcp/mappings.sssom.tsv").normalize();
+            if (policy.effective().get("mappings") instanceof Map<?, ?> mm
+                    && mm.get("path") instanceof String mp && !mp.isBlank()) {
+                Path p = root.resolve(mp).normalize();
+                if (p.startsWith(root)) mapPath = p;
+            }
+            if (java.nio.file.Files.isRegularFile(mapPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                byte[] bytes = java.nio.file.Files.readAllBytes(mapPath);
+                if (includeMappings) {
+                    extras.add(artifact("mappings/mappings.sssom.tsv", "text/tab-separated-values", bytes));
+                }
+                if (emitDelta) {
+                    var store = new io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore(root, mapPath);
+                    var snap = store.read(
+                            io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy.structural(),
+                            io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex.unavailable());
+                    for (var rec : snap.validation().document().records()) {
+                        mappingIds.add(rec.mappingId());
+                    }
+                }
+            }
+        }
+        if (includeSignals) {
+            Path sigPath = io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore
+                    .resolveStorePath(policy, root);
+            var exported = io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore.export(
+                    root, sigPath, null, true, false, null, List.of(),
+                    new io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore.ExportOptions(
+                            List.of(), null, null, true));
+            extras.add(text("signals/grounding-signals.jsonl", "application/x-ndjson",
+                    exported.jsonl()));
+        }
+        if (emitDelta && activeOntology != null) {
+            Map<String, Object> delta = ReindexDeltaBuilder.build(
+                    activeOntology, baselineFingerprint, List.of(), mappingIds);
+            extras.add(text("reports/reindex-delta.json", "application/json", prettyJson(delta)));
+        }
+        return List.copyOf(extras);
     }
 
     private static Artifact artifact(String path, String mediaType, byte[] content) {

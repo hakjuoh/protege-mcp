@@ -217,12 +217,14 @@ public final class HeadlessReleaseGateService {
                 qc.report().gate().json());
         ReleaseBundleService.Bundle bundle = null;
         if (gate.gate() == GateStatus.PASS && serialized != null) {
+            List<ReleaseBundleService.Artifact> extras = ReleaseBundleService.collectOptInArtifacts(
+                    policy, snapshot.root(), string(baseline.summary().get("semantic_fingerprint")));
             bundle = ReleaseBundleService.build(new ReleaseBundleService.Request(
                     string(policy.effective().get("project_id")), ontologyIri, versionIri,
                     request.createdAt(), license, policy.digest(), snapshot.importLockDigest(),
                     snapshot.fingerprint().semanticFingerprint(), true, gate, serialized.content(),
                     "ontology" + format.extension(), format.mediaType(), baseline.diff(),
-                    string(baseline.summary().get("version_iri")), request.limit()));
+                    string(baseline.summary().get("version_iri")), request.limit(), extras));
         }
 
         Map<String, Object> details = new LinkedHashMap<>();

@@ -116,4 +116,53 @@ class GroundingSignalStoreTest {
             // Symlink creation disabled on platform.
         }
     }
+
+    @Test
+    void incrementalSequenceFilterDigestAndReconcileActiveWorkEndToEnd(@TempDir Path dir)
+            throws Exception {
+        Path root = dir.toRealPath().resolve("project");
+        Files.createDirectories(root.resolve(".protege-mcp"));
+        Path store = root.resolve(".protege-mcp/grounding-signals.jsonl");
+
+        GroundingSignalRecord r1 = new GroundingSignalRecord(
+                1, "mapping_triage_accepted", "accept",
+                "http://ex.org/A", "skos:exactMatch", "http://ex.org/B",
+                null, null, List.of(), null, null, null, null, null, null, null, 0.9,
+                Map.of("mapping_id", "m1"));
+        GroundingSignalRecord r2 = new GroundingSignalRecord(
+                1, "mapping_triage_accepted", "accept",
+                "http://ex.org/C", "skos:exactMatch", "http://ex.org/D",
+                null, null, List.of(), null, null, null, null, null, null, null, 0.85,
+                Map.of("mapping_id", "m2"));
+        GroundingSignalRecord r3 = new GroundingSignalRecord(
+                1, "term_deprecated", "retract",
+                "http://ex.org/A", null, null,
+                null, null, List.of(), null, null, null, null, null, null, null, null,
+                Map.of("action", "deprecate_entity"));
+
+        GroundingSignalStore.append(root, store, List.of(r1, r2));
+        var first = GroundingSignalStore.export(root, store, null, true, false, null, List.of());
+        assertEquals(2, first.recordCount());
+        assertEquals(2L, first.latestSequence());
+
+        // Digest short-circuit
+        var unchanged = GroundingSignalStore.export(root, store, null, true, false, null, List.of(),
+                new GroundingSignalStore.ExportOptions(List.of(), null, first.exportDigest(), false));
+        assertEquals(0, unchanged.recordCount());
+
+        GroundingSignalStore.append(root, store, List.of(r3));
+        var delta = GroundingSignalStore.export(root, store, null, true, false, null, List.of(),
+                new GroundingSignalStore.ExportOptions(List.of(), 2L, null, false));
+        assertEquals(1, delta.recordCount());
+        assertEquals(3L, delta.latestSequence());
+
+        // Reconcile active annotates r1 (deprecated subject A) with still_active:false and r2 (C) with still_active:true
+        var reconciled = GroundingSignalStore.export(root, store, null, true, false, null, List.of(),
+                new GroundingSignalStore.ExportOptions(
+                        List.of("mapping_triage_accepted"), null, null, true));
+        assertEquals(2, reconciled.recordCount());
+        assertTrue(reconciled.jsonl().contains("\"still_active\":false"));
+        assertTrue(reconciled.jsonl().contains("\"still_active\":true"));
+        assertTrue(reconciled.jsonl().contains("http://ex.org/C"));
+    }
 }
