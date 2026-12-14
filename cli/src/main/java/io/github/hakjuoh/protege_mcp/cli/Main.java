@@ -76,7 +76,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
  */
 public final class Main {
 
-    public static final String VERSION = "0.8.4";
+    public static final String VERSION = "0.8.5";
 
     /** Windows drive-letter absolute path (e.g. {@code C:\a}); Path.of on POSIX does not flag it. */
     private static final Pattern WINDOWS_ABSOLUTE = Pattern.compile("^[A-Za-z]:[\\\\/].*");
@@ -179,13 +179,31 @@ public final class Main {
 
     /** Validate policy first, then execute the complete offline project gate with bundled HermiT. */
     private static int validate(String[] args, PrintStream out) throws Exception {
-        Options opts = parse(args, Set.of("--project", "--format", "--graph-mode"),
+        Options opts = parse(args,
+                Set.of("--project", "--format", "--graph-mode", "--parallel",
+                        "--output-json", "--output-junit", "--output-sarif", "--output-markdown"),
                 Set.of("--no-network", "--no-external", "--obfuscate"));
+        boolean explicitFormat = opts.values.containsKey("--format");
         String format = opts.values.getOrDefault("--format", "json");
         if (!Set.of("json", "markdown", "junit", "sarif").contains(format)) {
             throw new IllegalArgumentException("unknown --format '" + format
                     + "'; expected json, markdown, junit, or sarif");
         }
+        int parallel = 1;
+        if (opts.values.containsKey("--parallel")) {
+            try {
+                parallel = Integer.parseInt(opts.values.get("--parallel").trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("--parallel must be an integer between 1 and 64");
+            }
+            if (parallel < 1 || parallel > 64) {
+                throw new IllegalArgumentException("--parallel must be between 1 and 64 (got "
+                        + parallel + ")");
+            }
+        }
+        Map<String, Path> outputFiles = resolveValidateOutputFiles(opts);
+        boolean writeStdout = outputFiles.isEmpty() || explicitFormat;
+
         GraphMode graphMode = GraphMode.parse(opts.values.get("--graph-mode"), GraphMode.AUTO);
         boolean obfuscate = opts.flags.contains("--obfuscate");
         boolean noExternal = opts.flags.contains("--no-external");
@@ -195,7 +213,9 @@ public final class Main {
         // leniently would only trade a structured invalid-policy report (exit 1/2) for an
         // execution error (exit 3) with no report at all.
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
-        if (!policy.valid()) return renderInvalidPolicy(policy, format, opts, noExternal, out);
+        if (!policy.valid()) {
+            return renderInvalidPolicy(policy, format, opts, noExternal, out, writeStdout, outputFiles);
+        }
 
         FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(policyPath);
         var factory = new org.semanticweb.HermiT.ReasonerFactory();
@@ -204,9 +224,10 @@ public final class Main {
             qc = HeadlessProjectQcService.runCaptured(workspace, snapshot, factory, 25,
                     LocalDate.now(ZoneOffset.UTC),
                     new HeadlessProjectQcService.Options(
-                            graphMode, obfuscate, EntailmentCacheKeyProvider.fromEnvironment()));
+                            graphMode, obfuscate, EntailmentCacheKeyProvider.fromEnvironment(), parallel));
         } catch (IOException captureFailure) {
-            return renderCaptureFailure(policy, captureFailure, format, opts, noExternal, out);
+            return renderCaptureFailure(policy, captureFailure, format, opts, noExternal, out,
+                    writeStdout, outputFiles);
         }
         ProjectQcReport combined = qc.report();
         Map<String, Object> result = new LinkedHashMap<>(qc.output());
@@ -214,14 +235,13 @@ public final class Main {
         recordNoNetwork(opts, result);
         if (noExternal) result.put("no_external_paths", true);
         if (obfuscate) result.put("obfuscated", true);
-        switch (format) {
-            case "json" -> out.println(ReleaseReports.projectJson(result));
-            case "markdown" -> out.print(
-                    ReleaseReports.projectMarkdown(combined, result, 100));
-            case "junit" -> out.print(ReleaseReports.projectJunit(combined, null));
-            case "sarif" -> out.println(ReleaseReports.projectSarifJson(combined,
-                    obfuscate ? "ontology" : rootArtifact(policy)));
-            default -> throw new IllegalStateException("validated format was not handled");
+        String sarifSource = obfuscate ? "ontology" : rootArtifact(policy);
+        for (Map.Entry<String, Path> entry : outputFiles.entrySet()) {
+            String rendered = renderProjectQcFormat(entry.getKey(), combined, result, sarifSource);
+            writeAtomicOutputFile(entry.getValue(), rendered);
+        }
+        if (writeStdout) {
+            out.print(renderProjectQcFormat(format, combined, result, sarifSource));
         }
         return switch (combined.gate()) {
             case PASS -> 0;
@@ -230,44 +250,127 @@ public final class Main {
         };
     }
 
+    private static Map<String, Path> resolveValidateOutputFiles(Options opts) throws IOException {
+        Map<String, String> flagToFormat = new LinkedHashMap<>();
+        flagToFormat.put("--output-json", "json");
+        flagToFormat.put("--output-junit", "junit");
+        flagToFormat.put("--output-sarif", "sarif");
+        flagToFormat.put("--output-markdown", "markdown");
+        Map<String, Path> resolved = new LinkedHashMap<>();
+        java.util.Set<Path> seenTargets = new java.util.LinkedHashSet<>();
+        for (Map.Entry<String, String> entry : flagToFormat.entrySet()) {
+            String raw = opts.values.get(entry.getKey());
+            if (raw == null) {
+                continue;
+            }
+            if (raw.isBlank()) {
+                throw new IllegalArgumentException(entry.getKey() + " must not be blank");
+            }
+            Path p = Path.of(raw).toAbsolutePath().normalize();
+            Path parent = p.getParent();
+            if (parent == null || !Files.isDirectory(parent)) {
+                throw new IllegalArgumentException(entry.getKey()
+                        + " parent directory does not exist: " + parent);
+            }
+            if (Files.isSymbolicLink(p) || Files.isDirectory(p)) {
+                throw new IllegalArgumentException(entry.getKey()
+                        + " target must not be a symlink or directory: " + p);
+            }
+            Path canonicalParent = parent.toRealPath();
+            Path canonicalTarget = canonicalParent.resolve(p.getFileName()).normalize();
+            if (!seenTargets.add(canonicalTarget)) {
+                throw new IllegalArgumentException("Duplicate output path for " + entry.getKey()
+                        + ": " + canonicalTarget);
+            }
+            resolved.put(entry.getValue(), canonicalTarget);
+        }
+        return resolved;
+    }
+
+    private static String renderProjectQcFormat(String format, ProjectQcReport combined,
+            Map<String, Object> result, String sarifSource) throws Exception {
+        return switch (format) {
+            case "json" -> ReleaseReports.projectJson(result) + System.lineSeparator();
+            case "markdown" -> ReleaseReports.projectMarkdown(combined, result, 100);
+            case "junit" -> ReleaseReports.projectJunit(combined, null);
+            case "sarif" -> ReleaseReports.projectSarifJson(combined, sarifSource)
+                    + System.lineSeparator();
+            default -> throw new IllegalStateException("validated format was not handled");
+        };
+    }
+
+    private static void writeAtomicOutputFile(Path target, String content) throws IOException {
+        Path parent = target.getParent();
+        Path tmp = Files.createTempFile(parent, "." + target.getFileName() + ".", ".tmp");
+        try {
+            Files.writeString(tmp, content, java.nio.charset.StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, target,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException fallback) {
+                Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
     private static int renderInvalidPolicy(ProjectPolicy policy, String format, Options opts,
-            boolean noExternal, PrintStream out) throws Exception {
+            boolean noExternal, PrintStream out, boolean writeStdout,
+            Map<String, Path> outputFiles) throws Exception {
         Map<String, Object> result = policyResult(policy);
         result.put("scope", "policy_validation");
         recordNoNetwork(opts, result);
         if (noExternal) result.put("no_external_paths", true);
-        switch (format) {
-            case "json" -> {
-                JSON.writeValue(out, result);
-                out.println();
-            }
-            case "markdown" -> out.println(policyMarkdown(policy,
-                    opts.flags.contains("--no-network"), noExternal));
-            case "junit" -> out.print(policyJunit(policy));
-            case "sarif" -> {
-                JSON.writeValue(out, policySarif(policy));
-                out.println();
-            }
-            default -> throw new IllegalStateException("validated format was not handled");
+        for (Map.Entry<String, Path> entry : outputFiles.entrySet()) {
+            writeAtomicOutputFile(entry.getValue(),
+                    renderInvalidPolicyFormat(entry.getKey(), policy, result, opts, noExternal));
+        }
+        if (writeStdout) {
+            out.print(renderInvalidPolicyFormat(format, policy, result, opts, noExternal));
         }
         return exitFor(policy);
     }
 
+    private static String renderInvalidPolicyFormat(String format, ProjectPolicy policy,
+            Map<String, Object> result, Options opts, boolean noExternal) throws Exception {
+        return switch (format) {
+            case "json" -> JSON.writeValueAsString(result) + System.lineSeparator();
+            case "markdown" -> policyMarkdown(policy, opts.flags.contains("--no-network"), noExternal)
+                    + System.lineSeparator();
+            case "junit" -> policyJunit(policy);
+            case "sarif" -> JSON.writeValueAsString(policySarif(policy)) + System.lineSeparator();
+            default -> throw new IllegalStateException("validated format was not handled");
+        };
+    }
+
     private static int renderCaptureFailure(ProjectPolicy policy, IOException failure,
-            String format, Options opts, boolean noExternal, PrintStream out) throws Exception {
+            String format, Options opts, boolean noExternal, PrintStream out,
+            boolean writeStdout, Map<String, Path> outputFiles) throws Exception {
         Map<String, Object> result = captureErrorEnvelope(policy, failure, "project_qc",
                 opts, noExternal);
-        switch (format) {
-            case "json" -> out.println(ReleaseReports.projectJson(result));
-            case "markdown" -> out.print(captureErrorMarkdown(policy, failure, opts, noExternal));
-            case "junit" -> out.print(captureErrorJunit(policy, failure));
-            case "sarif" -> {
-                JSON.writeValue(out, captureErrorSarif(policy, failure));
-                out.println();
-            }
-            default -> throw new IllegalStateException("validated format was not handled");
+        for (Map.Entry<String, Path> entry : outputFiles.entrySet()) {
+            writeAtomicOutputFile(entry.getValue(),
+                    renderCaptureFailureFormat(entry.getKey(), policy, failure, result, opts, noExternal));
+        }
+        if (writeStdout) {
+            out.print(renderCaptureFailureFormat(format, policy, failure, result, opts, noExternal));
         }
         return 3;
+    }
+
+    private static String renderCaptureFailureFormat(String format, ProjectPolicy policy,
+            IOException failure, Map<String, Object> result, Options opts,
+            boolean noExternal) throws Exception {
+        return switch (format) {
+            case "json" -> ReleaseReports.projectJson(result) + System.lineSeparator();
+            case "markdown" -> captureErrorMarkdown(policy, failure, opts, noExternal);
+            case "junit" -> captureErrorJunit(policy, failure);
+            case "sarif" -> JSON.writeValueAsString(captureErrorSarif(policy, failure))
+                    + System.lineSeparator();
+            default -> throw new IllegalStateException("validated format was not handled");
+        };
     }
 
     private static Map<String, Object> captureErrorEnvelope(ProjectPolicy policy,
@@ -1341,8 +1444,9 @@ public final class Main {
 
     private static int exportGroundingSignals(String[] args, PrintStream out) throws Exception {
         Options opts = parse(args,
-                Set.of("--project", "--output", "--expected-target-digest", "--format"),
-                Set.of("--dry-run", "--overwrite", "--no-network"));
+                Set.of("--project", "--output", "--expected-target-digest", "--format",
+                        "--signal-types", "--since-sequence", "--since-export-digest"),
+                Set.of("--dry-run", "--overwrite", "--reconcile-active", "--no-network"));
         String projectArg = required(opts, "--project");
         String outputArg = opts.values.get("--output");
         String expectedDigest = opts.values.get("--expected-target-digest");
@@ -1350,6 +1454,16 @@ public final class Main {
         if (!"json".equals(format) && !"jsonl".equals(format)) {
             throw new IllegalArgumentException("--format must be json or jsonl");
         }
+        String rawTypes = opts.values.get("--signal-types");
+        List<String> signalTypes = (rawTypes == null || rawTypes.isBlank())
+                ? List.of()
+                : java.util.Arrays.stream(rawTypes.split(","))
+                        .map(String::trim).filter(s -> !s.isEmpty()).toList();
+        Long sinceSeq = opts.values.containsKey("--since-sequence")
+                ? Long.parseLong(opts.values.get("--since-sequence"))
+                : null;
+        String sinceDigest = opts.values.get("--since-export-digest");
+        boolean reconcileActive = opts.flags.contains("--reconcile-active");
         boolean dryRun = opts.flags.contains("--dry-run") || outputArg == null;
         boolean overwrite = opts.flags.contains("--overwrite");
         Path policyPath = Path.of(projectArg);
@@ -1367,7 +1481,9 @@ public final class Main {
         }
         List<ExternalReuseLedger.Entry> reuseEntries = ExternalReuseLedger.verifiedEntries(policy);
         GroundingSignalStore.ExportResult exported = GroundingSignalStore.export(
-                root, source, dest, dryRun, overwrite, expectedDigest, reuseEntries);
+                root, source, dest, dryRun, overwrite, expectedDigest, reuseEntries,
+                new GroundingSignalStore.ExportOptions(
+                        signalTypes, sinceSeq, sinceDigest, reconcileActive));
         if ("jsonl".equals(format)) {
             out.print(exported.jsonl());
             return 0;
@@ -1381,6 +1497,8 @@ public final class Main {
         result.put("bytes", exported.bytes());
         result.put("export_digest", exported.exportDigest());
         result.put("counts_by_type", exported.countsByType());
+        result.put("latest_sequence", exported.latestSequence());
+        result.put("reconciled", exported.reconciled());
         if (exported.dryRun() || exported.bytes() <= GroundingSignalStore.MAX_BYTES) {
             result.put("jsonl", exported.jsonl());
         }

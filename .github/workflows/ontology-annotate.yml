@@ -63,6 +63,22 @@ on:
         description: 'Trusted release-preview mode configured by the default-branch wrapper.'
         type: boolean
         required: true
+      expected_graph_mode:
+        description: 'Trusted graph_mode configured by the default-branch wrapper.'
+        type: string
+        default: 'auto'
+      expected_obfuscate:
+        description: 'Trusted obfuscate flag configured by the default-branch wrapper.'
+        type: boolean
+        default: false
+      expected_diff_mode:
+        description: 'Trusted diff_mode configured by the default-branch wrapper.'
+        type: string
+        default: 'asserted'
+      expected_parallel:
+        description: 'Trusted parallel worker count configured by the default-branch wrapper.'
+        type: number
+        default: 1
       artifact_name:
         description: 'Name of the results artifact to download.'
         type: string
@@ -203,6 +219,10 @@ jobs:
           EXPECTED_DIFF_CHECK: ${{ inputs.expected_diff_check }}
           EXPECTED_CLI_VERSION: ${{ inputs.expected_cli_version }}
           EXPECTED_RELEASE_CHECK: ${{ inputs.expected_release_check }}
+          EXPECTED_GRAPH_MODE: ${{ inputs.expected_graph_mode }}
+          EXPECTED_OBFUSCATE: ${{ inputs.expected_obfuscate }}
+          EXPECTED_DIFF_MODE: ${{ inputs.expected_diff_mode }}
+          EXPECTED_PARALLEL: ${{ inputs.expected_parallel }}
           PR_CANDIDATES: ${{ steps.provenance.outputs.pr_candidates }}
           PR_BASES: ${{ steps.provenance.outputs.pr_bases }}
         run: |
@@ -358,6 +378,22 @@ jobs:
           test "$meta_cli" = "$EXPECTED_CLI_VERSION" || { echo "::error::Trusted CLI-version mismatch."; exit 1; }
           meta_release_check="$(jq -r 'if .release_check == true then "true" elif .release_check == false then "false" else empty end' meta.json)"
           test "$meta_release_check" = "$EXPECTED_RELEASE_CHECK" || { echo "::error::Trusted release-check mode mismatch."; exit 1; }
+          meta_graph_mode="$(jq -r '.graph_mode // empty' meta.json)"
+          if [ -n "$meta_graph_mode" ]; then
+            test "$meta_graph_mode" = "$EXPECTED_GRAPH_MODE" || { echo "::error::Trusted graph_mode mismatch."; exit 1; }
+          fi
+          meta_obfuscate="$(jq -r 'if has("obfuscate") then (.obfuscate|tostring) else empty end' meta.json)"
+          if [ -n "$meta_obfuscate" ]; then
+            test "$meta_obfuscate" = "$EXPECTED_OBFUSCATE" || { echo "::error::Trusted obfuscate mismatch."; exit 1; }
+          fi
+          meta_diff_mode="$(jq -r '.diff_mode // empty' meta.json)"
+          if [ -n "$meta_diff_mode" ]; then
+            test "$meta_diff_mode" = "$EXPECTED_DIFF_MODE" || { echo "::error::Trusted diff_mode mismatch."; exit 1; }
+          fi
+          meta_parallel="$(jq -r 'if has("parallel") then (.parallel|tostring) else empty end' meta.json)"
+          if [ -n "$meta_parallel" ]; then
+            test "$meta_parallel" = "$EXPECTED_PARALLEL" || { echo "::error::Trusted parallel mismatch."; exit 1; }
+          fi
           test "$(jq -r '.scope // empty' meta.json)" = \
             'candidate_policy+trusted_project_qc+asserted_diff+release_preview' || {
               echo "::error::Unexpected evidence scope."; exit 1;

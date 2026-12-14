@@ -34,7 +34,7 @@ class MainTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         assertEquals(0, Main.run(new String[] {"--version"}, new PrintStream(out), new PrintStream(err)));
-        assertEquals("protege-mcp-cli 0.8.4", out.toString().trim());
+        assertEquals("protege-mcp-cli 0.8.5", out.toString().trim());
 
         assertEquals(2, Main.run(new String[] {"unknown"}, new PrintStream(out), new PrintStream(err)));
         assertTrue(err.toString().contains("Usage:"));
@@ -1356,5 +1356,69 @@ class MainTest {
                 assertTrue(out.contains("\"inferred_delta\" : 1"));
             }
         }
+    }
+
+    @Test
+    void validateWritesAllRequestedOutputFilesInSingleRunAndValidatesParallel() throws Exception {
+        Path dir = temp.resolve("multi-out");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("ontology.ttl"), """
+                @prefix : <https://example.org/root#> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/root> a owl:Ontology .
+                :ThingA a owl:Class .
+                """);
+        Path policy = dir.resolve("project.yaml");
+        Files.writeString(policy, """
+                version: 3
+                project_id: cli-multi-out
+                root_ontology: https://example.org/root
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  root_artifact: ontology.ttl
+                  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
+                  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
+                validation:
+                  required_stages: [interoperability, profile]
+                """);
+        materializeRoCrate(policy, "cli-multi-out");
+
+        Path outDir = temp.resolve("out");
+        Files.createDirectories(outDir);
+        Path jsonFile = outDir.resolve("qc.json");
+        Path junitFile = outDir.resolve("qc.junit.xml");
+        Path sarifFile = outDir.resolve("qc.sarif");
+        Path mdFile = outDir.resolve("qc.md");
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {
+                "validate", "--project", policy.toString(),
+                "--output-json", jsonFile.toString(),
+                "--output-junit", junitFile.toString(),
+                "--output-sarif", sarifFile.toString(),
+                "--output-markdown", mdFile.toString(),
+                "--parallel", "2"
+        }, new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8));
+        assertEquals(0, code, () -> err.toString(StandardCharsets.UTF_8));
+        assertTrue(Files.readString(jsonFile).contains("\"scope\" : \"project_qc\""));
+        assertTrue(Files.readString(junitFile).contains("<testsuite"));
+        assertTrue(Files.readString(sarifFile).contains("\"runs\""));
+        assertTrue(Files.readString(mdFile).contains("Project QC"));
+
+        // Invalid --parallel fails closed with exit 2
+        assertEquals(2, Main.run(new String[] {
+                "validate", "--project", policy.toString(), "--parallel", "0"
+        }, new PrintStream(out), new PrintStream(err)));
+        assertEquals(2, Main.run(new String[] {
+                "validate", "--project", policy.toString(), "--parallel", "65"
+        }, new PrintStream(out), new PrintStream(err)));
+        // Duplicate output path fails closed with exit 2
+        assertEquals(2, Main.run(new String[] {
+                "validate", "--project", policy.toString(),
+                "--output-json", jsonFile.toString(),
+                "--output-sarif", jsonFile.toString()
+        }, new PrintStream(out), new PrintStream(err)));
     }
 }

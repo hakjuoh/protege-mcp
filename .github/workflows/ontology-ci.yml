@@ -46,7 +46,7 @@ on:
       cli_version:
         description: 'protege-mcp-cli release to download (0.7.1+). Pin to a release you reviewed.'
         type: string
-        default: '0.8.4'
+        default: '0.8.5'
       release_check:
         description: 'Run and enforce the trusted dry-run release gate and preserve its checksums.'
         type: boolean
@@ -55,6 +55,22 @@ on:
         description: 'Name of the results artifact the trusted annotator consumes.'
         type: string
         default: 'ontology-ci-results'
+      graph_mode:
+        description: 'Graph evaluation mode for CQs and SHACL (auto, asserted, entailed, both).'
+        type: string
+        default: 'auto'
+      obfuscate:
+        description: 'Strip private ABox instance IRIs, literals, and paths from QC reports.'
+        type: boolean
+        default: false
+      diff_mode:
+        description: 'Semantic diff mode (asserted, inferred, both).'
+        type: string
+        default: 'asserted'
+      parallel:
+        description: 'Bounded parallel worker count for test_suites and conflict_suites (1-16).'
+        type: number
+        default: 1
 
 # Least privilege: the untrusted validation job only needs to read the repository. It never gets
 # pull-requests: write or security-events: write — those live solely in the trusted annotator.
@@ -249,22 +265,35 @@ jobs:
           JAR: ${{ steps.cli.outputs.jar }}
           PROJECT: ${{ steps.trusted.outputs.project }}
           ONTOLOGY_RELATIVE: ${{ steps.trusted.outputs.ontology_relative }}
+          GRAPH_MODE: ${{ inputs.graph_mode }}
+          OBFUSCATE: ${{ inputs.obfuscate }}
+          PARALLEL: ${{ inputs.parallel }}
           RESULTS: ${{ runner.temp }}/results
         run: |
-          run_format() {
-            format="$1"
-            output="$2"
-            set +e
-            java -jar "$JAR" validate --project "$PROJECT" --format "$format" \
-              --no-network --no-external > "$RESULTS/$output" 2> "$RESULTS/${output}.err"
-            code=$?
-            set -e
-            printf '%s' "$code" > "$RESULTS/${output}.exit"
-            echo "${format}_exit=$code" >> "$GITHUB_OUTPUT"
-          }
-          run_format json qc.json
-          run_format junit qc.junit.xml
-          run_format sarif qc.sarif
+          args=(
+            validate
+            --project "$PROJECT"
+            --output-json "$RESULTS/qc.json"
+            --output-junit "$RESULTS/qc.junit.xml"
+            --output-sarif "$RESULTS/qc.sarif"
+            --graph-mode "$GRAPH_MODE"
+            --parallel "$PARALLEL"
+            --no-network
+            --no-external
+          )
+          if [ "$OBFUSCATE" = "true" ]; then args+=(--obfuscate); fi
+          set +e
+          java -jar "$JAR" "${args[@]}" 2> "$RESULTS/qc.json.err"
+          code=$?
+          set -e
+          for f in qc.json qc.junit.xml qc.sarif; do
+            printf '%s' "$code" > "$RESULTS/${f}.exit"
+          done
+          : > "$RESULTS/qc.junit.xml.err"
+          : > "$RESULTS/qc.sarif.err"
+          echo "json_exit=$code" >> "$GITHUB_OUTPUT"
+          echo "junit_exit=$code" >> "$GITHUB_OUTPUT"
+          echo "sarif_exit=$code" >> "$GITHUB_OUTPUT"
           binding=false
           if jq -e --arg ontology "$ONTOLOGY_RELATIVE" \
               '.scope == "project_qc" and .resolved_assets.root_artifact == [$ontology]' \
@@ -300,6 +329,7 @@ jobs:
           LEFT: ${{ github.workspace }}/__baseline__/${{ inputs.ontology }}
           RIGHT: ${{ github.workspace }}/__candidate__/${{ inputs.ontology }}
           CHECK: ${{ inputs.diff_check }}
+          DIFF_MODE: ${{ inputs.diff_mode }}
           RESULTS: ${{ runner.temp }}/results
         run: |
           mkdir -p "$RESULTS"
@@ -308,7 +338,7 @@ jobs:
             echo "No baseline ontology at $LEFT (new file); skipping the asserted diff."
             exit 0
           fi
-          args=(diff --left "$LEFT" --right "$RIGHT" --no-network)
+          args=(diff --left "$LEFT" --right "$RIGHT" --mode "$DIFF_MODE" --no-network)
           if [ "$CHECK" = "true" ]; then args+=(--check); fi
           set +e
           java -jar "$JAR" "${args[@]}" > "$RESULTS/diff.json" 2> "$RESULTS/diff.err"
@@ -333,6 +363,10 @@ jobs:
           ONTOLOGY_RELATIVE: ${{ steps.trusted.outputs.ontology_relative }}
           DIFF_CHECK: ${{ inputs.diff_check }}
           RELEASE_CHECK: ${{ inputs.release_check }}
+          GRAPH_MODE: ${{ inputs.graph_mode }}
+          OBFUSCATE: ${{ inputs.obfuscate }}
+          DIFF_MODE: ${{ inputs.diff_mode }}
+          PARALLEL: ${{ inputs.parallel }}
           WORKFLOW: ${{ github.workflow }}
           RESULTS: ${{ runner.temp }}/results
         run: |
@@ -351,7 +385,11 @@ jobs:
             --arg ontology_relative "$ONTOLOGY_RELATIVE" \
             --argjson diff_check "$DIFF_CHECK" \
             --argjson release_check "$RELEASE_CHECK" \
-            '{producer_run_id:$run_id, producer_run_attempt:$run_attempt, producer_workflow:$workflow, head_sha:$head_sha, base_sha:$base_sha, cli_version:$cli_version, project:$project, ontology:$ontology, ontology_relative:$ontology_relative, diff_check:$diff_check, release_check:$release_check, scope:"candidate_policy+trusted_project_qc+asserted_diff+release_preview"}' \
+            --arg graph_mode "$GRAPH_MODE" \
+            --argjson obfuscate "$OBFUSCATE" \
+            --arg diff_mode "$DIFF_MODE" \
+            --argjson parallel "$PARALLEL" \
+            '{producer_run_id:$run_id, producer_run_attempt:$run_attempt, producer_workflow:$workflow, head_sha:$head_sha, base_sha:$base_sha, cli_version:$cli_version, project:$project, ontology:$ontology, ontology_relative:$ontology_relative, diff_check:$diff_check, release_check:$release_check, graph_mode:$graph_mode, obfuscate:$obfuscate, diff_mode:$diff_mode, parallel:$parallel, scope:"candidate_policy+trusted_project_qc+asserted_diff+release_preview"}' \
             > meta.json
           # Bare-basename checksums; the annotator parses this strict list and hashes each allowed
           # file itself, never passing an artifact-supplied path to sha256sum.

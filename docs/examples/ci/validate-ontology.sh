@@ -14,7 +14,7 @@
 # for any failed gate, configuration error, or execution error.
 set -euo pipefail
 
-CLI_VERSION="${CLI_VERSION:-0.8.4}"
+CLI_VERSION="${CLI_VERSION:-0.8.5}"
 PROJECT="${PROJECT:-.protege-mcp/project.yaml}"
 TRUSTED_PROJECT="${TRUSTED_PROJECT:-$PROJECT}"
 ONTOLOGY="${ONTOLOGY:-}"      # candidate ontology (optional; enables the diff when BASELINE is set too)
@@ -85,15 +85,22 @@ run_cli() {
   printf '%s' "$code" > "$RESULTS_TMP/$exit_file"
 }
 
-# 4. Validate the candidate policy as a proposal, then run the trusted full-QC gate in every machine format.
+# 4. Validate the candidate policy as a proposal, then run the trusted full-QC gate once for all machine formats.
 run_cli candidate-policy.json candidate-policy.err candidate-policy.exit \
   validate-policy --project "$PROJECT" --no-network --no-external
-run_cli qc.json qc.json.err qc.json.exit \
-  validate --project "$TRUSTED_PROJECT" --format json --no-network --no-external
-run_cli qc.junit.xml qc.junit.xml.err qc.junit.xml.exit \
-  validate --project "$TRUSTED_PROJECT" --format junit --no-network --no-external
-run_cli qc.sarif qc.sarif.err qc.sarif.exit \
-  validate --project "$TRUSTED_PROJECT" --format sarif --no-network --no-external
+set +e
+java -jar "$jar" validate --project "$TRUSTED_PROJECT" \
+  --output-json "$RESULTS_TMP/qc.json" \
+  --output-junit "$RESULTS_TMP/qc.junit.xml" \
+  --output-sarif "$RESULTS_TMP/qc.sarif" \
+  --no-network --no-external 2> "$RESULTS_TMP/qc.json.err"
+qc_code=$?
+set -e
+for f in qc.json qc.junit.xml qc.sarif; do
+  printf '%s' "$qc_code" > "$RESULTS_TMP/${f}.exit"
+done
+: > "$RESULTS_TMP/qc.junit.xml.err"
+: > "$RESULTS_TMP/qc.sarif.err"
 
 # 5. A release preview computes checksums without publishing anything.
 if [ "$RELEASE_CHECK" = "1" ]; then
