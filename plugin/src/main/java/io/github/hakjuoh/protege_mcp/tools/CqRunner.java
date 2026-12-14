@@ -51,7 +51,9 @@ final class CqRunner {
         return new CompetencyQuestionService.Question(question.id, question.text,
                 shared(question.expected), question.convention, question.query,
                 question.includeInferred, question.queryLang, question.sourceDoc,
-                question.stakeholder, question.relatedEntities);
+                question.stakeholder, question.relatedEntities, question.tier,
+                question.status, question.suite, question.domain, question.type,
+                question.tags, question.graphMode);
     }
 
     private static CompetencyQuestionService.Expectation shared(Expectation expected) {
@@ -70,6 +72,15 @@ final class CqRunner {
         out.convention = question.convention();
         out.sourceDoc = question.sourceDoc();
         out.stakeholder = question.stakeholder();
+        out.tier = question.tier();
+        out.status = question.status();
+        out.suite = question.suite();
+        out.domain = question.domain();
+        out.type = question.type();
+        out.graphMode = question.graphMode();
+        if (question.tags() != null) {
+            out.tags.addAll(question.tags());
+        }
         if (question.relatedEntities() != null) {
             out.relatedEntities.addAll(question.relatedEntities());
         }

@@ -142,10 +142,12 @@ class CompetencyQuestionToolsCoverageTest {
         Map<String, Object> add = registry.build().stream()
                 .filter(s -> s.tool().name().equals("add_competency_question"))
                 .findFirst().orElseThrow().tool().inputSchema();
-        assertEquals(List.of("query"), add.get("required"), "only the query is mandatory");
+        assertTrue(add.get("required") == null || ((List<?>) add.get("required")).isEmpty(),
+                "query is optional in 0.8.5 so draft/Scoping CQs can be authored");
         Map<String, Object> props = (Map<String, Object>) add.get("properties");
         assertTrue(props.keySet().containsAll(
-                List.of("id", "query", "text", "expected", "convention", "include_inferred", "tags")),
+                List.of("id", "query", "text", "expected", "convention", "include_inferred", "tags",
+                        "status", "tier", "graph_mode", "suite", "domain")),
                 "the documented add fields are present: " + props.keySet());
     }
 

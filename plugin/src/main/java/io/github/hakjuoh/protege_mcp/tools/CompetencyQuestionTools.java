@@ -38,7 +38,8 @@ public final class CompetencyQuestionTools {
         tools.tool("list_competency_questions",
                 (ex, req) -> {
                     authorizeSidecars(ctx, lazyRules(ctx, ex), false);
-                    return ctx.access().compute(CompetencyQuestionTools::listCq);
+                    Map<String, Object> args = Tools.args(req);
+                    return ctx.access().compute(mm -> listCq(mm, args));
                 });
         tools.tool("remove_competency_question",
                 (ex, req) -> removeCq(ctx, ex, Tools.args(req), lazyRules(ctx, ex)));
@@ -55,11 +56,22 @@ public final class CompetencyQuestionTools {
     private static CallToolResult addCq(ToolContext ctx,
             io.modelcontextprotocol.server.McpSyncServerExchange exchange,
             Map<String, Object> a, Supplier<DirectAccessPolicy.Rules> rules) {
-        String query = Tools.reqString(a, "query");
+        String query = Tools.optString(a, "query");
+        String status = Tools.optString(a, "status");
+        String type = Tools.optString(a, "type");
+        boolean isDraft = "draft".equalsIgnoreCase(status)
+                || ((query == null || query.isBlank()) && "Scoping".equalsIgnoreCase(type));
+        if (!isDraft && (query == null || query.isBlank())) {
+            throw new ToolArgException("Missing required argument: query (unless status='draft' or type='Scoping').");
+        }
         String convention = Tools.optString(a, "convention");
+        String suiteId = Tools.optString(a, "suite");
         // Compute #1 (read-only): resolve which store + path so the consent prompt can name it.
         String[] resolved = ctx.access().compute(mm -> {
             CqContext c = CqContext.of(mm);
+            if (suiteId != null) {
+                return resolveSuiteTarget(c, suiteId, convention);
+            }
             CqStore store = CqStores.selectForWrite(c, convention);
             return new String[] {store.conventionId(), describeTarget(store, c)};
         });
@@ -86,6 +98,32 @@ public final class CompetencyQuestionTools {
         });
     }
 
+    private static String[] resolveSuiteTarget(CqContext c, String suiteId, String convention) {
+        if (c.documentFolder() == null) {
+            throw new ToolArgException("Suite targeting requires a saved ontology document.");
+        }
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                        null, c.documentFolder().toPath().resolve("ontology.owl"));
+        if (policy == null || !policy.loaded() || !policy.valid()) {
+            throw new ToolArgException("Suite targeting requires a valid loaded project policy.");
+        }
+        Object rawValidation = policy.effective().get("validation");
+        if (rawValidation instanceof Map<?, ?> validation
+                && validation.get("competency_questions") instanceof Map<?, ?> cqs
+                && cqs.get("suites") instanceof List<?> suites) {
+            for (Object item : suites) {
+                if (item instanceof Map<?, ?> m && suiteId.equals(String.valueOf(m.get("id")))) {
+                    String suiteConv = m.get("convention") == null ? convention : String.valueOf(m.get("convention"));
+                    CqStore store = CqStores.byId(suiteConv == null ? Cq.CONV_ROBOT : suiteConv);
+                    return new String[] {store.conventionId(), describeTarget(store, c)};
+                }
+            }
+        }
+        throw new ToolArgException("Unknown competency-question suite '" + suiteId
+                + "' in active project policy.");
+    }
+
     private static CompetencyQuestion build(Map<String, Object> a, String query, CqStore store,
             CqContext c) {
         CompetencyQuestion cq = new CompetencyQuestion();
@@ -100,6 +138,17 @@ public final class CompetencyQuestionTools {
         cq.sourceDoc = Tools.optString(a, "source_doc");
         cq.stakeholder = Tools.optString(a, "stakeholder");
         cq.relatedEntities = Tools.stringList(a, "related_entities");
+        cq.tier = Tools.optString(a, "tier");
+        if (cq.tier == null) cq.tier = "release";
+        cq.graphMode = Tools.optString(a, "graph_mode");
+        if (cq.graphMode == null) cq.graphMode = "auto";
+        cq.suite = Tools.optString(a, "suite");
+        cq.domain = Tools.optString(a, "domain");
+        cq.status = Tools.optString(a, "status");
+        if (cq.status == null) {
+            cq.status = (query == null || query.isBlank()) && "Scoping".equalsIgnoreCase(cq.type)
+                    ? "draft" : "active";
+        }
         cq.id = Tools.optString(a, "id");
         if (cq.id == null) {
             cq.id = nextId(store, c);
@@ -126,10 +175,26 @@ public final class CompetencyQuestionTools {
     // ================================================================== list
 
     private static CallToolResult listCq(OWLModelManager mm) {
+        return listCq(mm, Map.of());
+    }
+
+    private static CallToolResult listCq(OWLModelManager mm, Map<String, Object> a) {
+        List<String> filterTags = Tools.stringList(a, "tags");
+        String filterTier = Tools.optString(a, "tier");
+        String filterType = Tools.optString(a, "type");
+        String filterSuite = Tools.optString(a, "suite");
+        String filterDomain = Tools.optString(a, "domain");
+        boolean checkCoverage = Tools.optBool(a, "check_coverage", false);
+
         CqContext c = CqContext.of(mm);
         List<Map<String, Object>> questions = new ArrayList<>();
         List<String> conventionsFound = new ArrayList<>();
         List<Map<String, Object>> skipped = new ArrayList<>();
+        int draftCount = 0;
+        int activeCount = 0;
+        int withMissing = 0;
+        java.util.Set<String> allMissing = new java.util.LinkedHashSet<>();
+
         for (CqStore store : CqStores.all()) {
             if (!store.detect(c)) {
                 continue;
@@ -137,18 +202,112 @@ public final class CompetencyQuestionTools {
             conventionsFound.add(store.conventionId());
             CqStore.LoadResult lr = store.load(c);
             for (CompetencyQuestion cq : lr.ok) {
-                questions.add(cq.toReportJson());
+                if (!matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain)) {
+                    continue;
+                }
+                if ("draft".equalsIgnoreCase(cq.status)) draftCount++;
+                else activeCount++;
+                Map<String, Object> row = cq.toReportJson();
+                if (checkCoverage) {
+                    List<String> resolvedEnts = new ArrayList<>();
+                    List<String> missingEnts = new ArrayList<>();
+                    if (cq.relatedEntities != null) {
+                        for (String ref : cq.relatedEntities) {
+                            if (entityExists(mm, ref)) {
+                                resolvedEnts.add(ref);
+                            } else {
+                                missingEnts.add(ref);
+                                allMissing.add(ref);
+                            }
+                        }
+                    }
+                    if (!missingEnts.isEmpty()) {
+                        withMissing++;
+                    }
+                    Map<String, Object> cov = new java.util.LinkedHashMap<>();
+                    cov.put("resolved_entities", resolvedEnts);
+                    cov.put("missing_entities", missingEnts);
+                    row.put("coverage", cov);
+                }
+                questions.add(row);
             }
             for (CqStore.LoadWarning w : lr.skipped) {
                 skipped.add(w.toJson());
             }
         }
-        return Tools.json()
+        Tools.Json json = Tools.json()
                 .put("count", questions.size())
                 .put("conventions_found", conventionsFound)
                 .put("competency_questions", questions)
-                .put("skipped", skipped)
-                .result();
+                .put("skipped", skipped);
+        if (checkCoverage) {
+            Map<String, Object> covSummary = new java.util.LinkedHashMap<>();
+            covSummary.put("total_cqs", questions.size());
+            covSummary.put("draft_cqs", draftCount);
+            covSummary.put("active_cqs", activeCount);
+            covSummary.put("cqs_with_missing_entities", withMissing);
+            covSummary.put("missing_entities", new ArrayList<>(allMissing));
+            json.put("coverage_summary", covSummary);
+        }
+        return json.result();
+    }
+
+    private static boolean entityExists(OWLModelManager mm, String ref) {
+        if (ref == null || ref.isBlank()) {
+            return false;
+        }
+        try {
+            if (EntityResolver.resolveClass(mm, ref, true) != null) return true;
+        } catch (RuntimeException ignored) { }
+        try {
+            if (EntityResolver.resolveObjectProperty(mm, ref, true) != null) return true;
+        } catch (RuntimeException ignored) { }
+        try {
+            if (EntityResolver.resolveDataProperty(mm, ref, true) != null) return true;
+        } catch (RuntimeException ignored) { }
+        try {
+            if (EntityResolver.resolveIndividual(mm, ref, true) != null) return true;
+        } catch (RuntimeException ignored) { }
+        try {
+            if (EntityResolver.resolveAnnotationProperty(mm, ref, true) != null) return true;
+        } catch (RuntimeException ignored) { }
+        try {
+            if (EntityResolver.resolveDatatype(mm, ref, true) != null) return true;
+        } catch (RuntimeException ignored) { }
+        return false;
+    }
+
+    private static boolean matchesFilter(CompetencyQuestion cq, List<String> filterTags,
+            String filterTier, String filterType, String filterSuite, String filterDomain) {
+        if (filterTier != null && !filterTier.equalsIgnoreCase(cq.tier)) {
+            return false;
+        }
+        if (filterType != null && (cq.type == null || !filterType.equalsIgnoreCase(cq.type))) {
+            return false;
+        }
+        if (filterSuite != null && (cq.suite == null || !filterSuite.equalsIgnoreCase(cq.suite))) {
+            return false;
+        }
+        if (filterDomain != null && (cq.domain == null || !filterDomain.equalsIgnoreCase(cq.domain))) {
+            return false;
+        }
+        if (filterTags != null && !filterTags.isEmpty()) {
+            if (cq.tags == null || cq.tags.isEmpty()) {
+                return false;
+            }
+            boolean anyMatch = false;
+            for (String ft : filterTags) {
+                for (String qt : cq.tags) {
+                    if (ft.equalsIgnoreCase(qt)) {
+                        anyMatch = true;
+                        break;
+                    }
+                }
+                if (anyMatch) break;
+            }
+            if (!anyMatch) return false;
+        }
+        return true;
     }
 
     // ================================================================== remove
@@ -227,9 +386,15 @@ public final class CompetencyQuestionTools {
         String failOn = CqRunner.normalizeFailOn(Tools.optString(a, "fail_on"));
         GraphMode graphMode = GraphMode.parse(Tools.optString(a, "graph_mode"), GraphMode.AUTO);
         boolean obfuscate = Tools.optBool(a, "obfuscate", false);
+        List<String> filterTags = Tools.stringList(a, "tags");
+        String filterTier = Tools.optString(a, "tier");
+        String filterType = Tools.optString(a, "type");
+        String filterSuite = Tools.optString(a, "suite");
+        String filterDomain = Tools.optString(a, "domain");
         final int rowLimit = limit;
         // Compute #1: load matching CQs + build one shared snapshot at a single instant.
-        RunLoad load = ctx.access().compute(mm -> loadForRun(mm, ids, convention, rowLimit, graphMode));
+        RunLoad load = ctx.access().compute(mm -> loadForRun(mm, ids, convention, rowLimit, graphMode,
+                filterTags, filterTier, filterType, filterSuite, filterDomain));
         if (load.cqs.isEmpty()) {
             Map<String, Object> empty = new java.util.LinkedHashMap<>();
             if (obfuscate) empty.put("obfuscated", true);
@@ -256,7 +421,8 @@ public final class CompetencyQuestionTools {
     }
 
     private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention,
-            int rowLimit, GraphMode graphMode) {
+            int rowLimit, GraphMode graphMode, List<String> filterTags, String filterTier,
+            String filterType, String filterSuite, String filterDomain) {
         CqContext c = CqContext.of(mm);
         List<CompetencyQuestion> cqs = new ArrayList<>();
         List<Map<String, Object>> skipped = new ArrayList<>();
@@ -269,7 +435,8 @@ public final class CompetencyQuestionTools {
             }
             CqStore.LoadResult lr = store.load(c);
             for (CompetencyQuestion cq : lr.ok) {
-                if (ids.isEmpty() || ids.contains(cq.id)) {
+                if ((ids.isEmpty() || ids.contains(cq.id))
+                        && matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain)) {
                     cqs.add(cq);
                 }
             }
@@ -278,11 +445,17 @@ public final class CompetencyQuestionTools {
             }
         }
         boolean needInferred = graphMode == GraphMode.ENTAILED || graphMode == GraphMode.BOTH
-                || cqs.stream().anyMatch(cq -> cq.includeInferred);
+                || cqs.stream().anyMatch(cq -> !"draft".equalsIgnoreCase(cq.status) && cq.includeInferred);
         List<CompetencyQuestion> dlCqs = cqs.stream()
-                .filter(cq -> "dl".equalsIgnoreCase(cq.queryLang)).toList();
+                .filter(cq -> !"draft".equalsIgnoreCase(cq.status) && "dl".equalsIgnoreCase(cq.queryLang)).toList();
         SuiteSnapshot snapshot = SuiteSnapshot.capture(mm, needInferred, dlCqs, rowLimit);
         return new RunLoad(cqs, snapshot, skipped);
+    }
+
+    @SuppressWarnings("unused")
+    private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention,
+            int rowLimit, GraphMode graphMode) {
+        return loadForRun(mm, ids, convention, rowLimit, graphMode, List.of(), null, null, null, null);
     }
 
     @SuppressWarnings("unused")

@@ -169,6 +169,21 @@ final class RobotSparqlDirStore implements CqStore {
         if (cq.type != null) {
             sb.append("# type: ").append(oneLine(cq.type)).append('\n');
         }
+        if (cq.status != null && !"active".equalsIgnoreCase(cq.status)) {
+            sb.append("# status: ").append(oneLine(cq.status)).append('\n');
+        }
+        if (cq.tier != null && !"release".equalsIgnoreCase(cq.tier)) {
+            sb.append("# tier: ").append(oneLine(cq.tier)).append('\n');
+        }
+        if (cq.graphMode != null && !"auto".equalsIgnoreCase(cq.graphMode)) {
+            sb.append("# graph_mode: ").append(oneLine(cq.graphMode)).append('\n');
+        }
+        if (cq.suite != null && !cq.suite.isBlank()) {
+            sb.append("# suite: ").append(oneLine(cq.suite)).append('\n');
+        }
+        if (cq.domain != null && !cq.domain.isBlank()) {
+            sb.append("# domain: ").append(oneLine(cq.domain)).append('\n');
+        }
         if (cq.queryLang != null && !"sparql".equalsIgnoreCase(cq.queryLang)) {
             sb.append("# query_lang: ").append(oneLine(cq.queryLang)).append('\n');
         }
@@ -186,7 +201,9 @@ final class RobotSparqlDirStore implements CqStore {
         if (cq.relatedEntities != null && !cq.relatedEntities.isEmpty()) {
             sb.append("# related_entities: ").append(String.join(", ", cq.relatedEntities)).append('\n');
         }
-        sb.append('\n').append(cq.query.trim()).append('\n');
+        String body = (cq.query == null || cq.query.trim().isEmpty())
+                ? "# (draft query unbound)" : cq.query.trim();
+        sb.append('\n').append(body).append('\n');
         return sb.toString();
     }
 
@@ -280,6 +297,31 @@ final class RobotSparqlDirStore implements CqStore {
                     if (!r.trim().isEmpty()) {
                         cq.relatedEntities.add(r.trim());
                     }
+                }
+                break;
+            case "tier":
+                if (!value.isEmpty()) {
+                    cq.tier = value;
+                }
+                break;
+            case "graph_mode":
+                if (!value.isEmpty()) {
+                    cq.graphMode = value;
+                }
+                break;
+            case "suite":
+                if (!value.isEmpty()) {
+                    cq.suite = value;
+                }
+                break;
+            case "domain":
+                if (!value.isEmpty()) {
+                    cq.domain = value;
+                }
+                break;
+            case "status":
+                if (!value.isEmpty()) {
+                    cq.status = value;
                 }
                 break;
             default:

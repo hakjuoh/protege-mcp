@@ -41,7 +41,9 @@ public final class CompetencyQuestionService {
 
     public record Question(String id, String text, Expectation expected, String convention,
             String query, boolean includeInferred, String queryLang,
-            String sourceDoc, String stakeholder, List<String> relatedEntities, String tier) {
+            String sourceDoc, String stakeholder, List<String> relatedEntities, String tier,
+            String status, String suite, String domain, String type, List<String> tags,
+            String graphMode) {
         public Question {
             if (expected == null) throw new IllegalArgumentException("expected must not be null");
             queryLang = (queryLang == null || queryLang.isBlank())
@@ -50,6 +52,24 @@ public final class CompetencyQuestionService {
             stakeholder = (stakeholder == null || stakeholder.isBlank()) ? null : stakeholder.trim();
             relatedEntities = relatedEntities == null ? List.of() : List.copyOf(relatedEntities);
             tier = (tier == null || tier.isBlank()) ? "release" : tier.trim().toLowerCase(Locale.ROOT);
+            status = (status == null || status.isBlank())
+                    ? ((query == null || query.isBlank()) ? "draft" : "active")
+                    : status.trim().toLowerCase(Locale.ROOT);
+            suite = (suite == null || suite.isBlank()) ? null : suite.trim();
+            domain = (domain == null || domain.isBlank()) ? null : domain.trim();
+            type = (type == null || type.isBlank()) ? null : type.trim();
+            tags = tags == null ? List.of() : List.copyOf(tags);
+            graphMode = (graphMode == null || graphMode.isBlank())
+                    ? "auto" : graphMode.trim().toLowerCase(Locale.ROOT);
+        }
+
+        public Question(String id, String text, Expectation expected, String convention,
+                String query, boolean includeInferred, String queryLang,
+                String sourceDoc, String stakeholder, List<String> relatedEntities, String tier) {
+            this(id, text, expected, convention, query, includeInferred, queryLang,
+                    sourceDoc, stakeholder, relatedEntities, tier,
+                    (query == null || query.isBlank()) ? "draft" : "active",
+                    null, null, null, List.of(), "auto");
         }
 
         public Question(String id, String text, Expectation expected, String convention,
@@ -71,6 +91,10 @@ public final class CompetencyQuestionService {
 
         public boolean isProvisional() {
             return "provisional".equals(tier);
+        }
+
+        public boolean isDraft() {
+            return "draft".equals(status) || query == null || query.isBlank();
         }
     }
 
@@ -123,6 +147,10 @@ public final class CompetencyQuestionService {
         if (effectiveMode != GraphMode.AUTO) {
             summary.put("graph_mode", effectiveMode.id());
         }
+        int draftCount = number(run.get("draft_count"));
+        if (draftCount > 0) {
+            summary.put("draft_count", draftCount);
+        }
         summary.put("questions", rows);
         summary.put("identity_digest", QcFindingIdentity.digest(identities));
         int errors = countErrors(rows);
@@ -162,9 +190,13 @@ public final class CompetencyQuestionService {
         int failed = 0;
         int releaseFailed = 0;
         int provisionalFailed = 0;
+        int draftCount = 0;
         for (Question question : questions) {
             Map<String, Object> result = judge(snapshot, question, limit, timeoutMs,
                     effectiveMode, resolvedDefaultTier);
+            if ("draft".equals(result.get("status"))) {
+                draftCount++;
+            }
             if (Boolean.TRUE.equals(result.get("pass"))) {
                 passed++;
             } else {
@@ -182,6 +214,9 @@ public final class CompetencyQuestionService {
         out.put("total", questions.size());
         out.put("passed", passed);
         out.put("failed", failed);
+        if (draftCount > 0) {
+            out.put("draft_count", draftCount);
+        }
         if (provisionalFailed > 0) {
             out.put("release_failed", releaseFailed);
             out.put("provisional_failed", provisionalFailed);
@@ -201,8 +236,23 @@ public final class CompetencyQuestionService {
     public static Map<String, Object> judge(QuerySnapshot snapshot, Question question,
             int limit, long timeoutMs, GraphMode graphMode, String defaultTier) {
         GraphMode effectiveMode = graphMode == null ? GraphMode.AUTO : graphMode;
+        if (effectiveMode == GraphMode.AUTO && question.graphMode() != null
+                && !"auto".equalsIgnoreCase(question.graphMode())) {
+            effectiveMode = GraphMode.parse(question.graphMode(), GraphMode.AUTO);
+        }
         String effectiveTier = question.isProvisional() || "provisional".equalsIgnoreCase(defaultTier)
                 ? "provisional" : "release";
+        if (question.isDraft()) {
+            Map<String, Object> result = base(question, List.of(), effectiveMode, effectiveTier);
+            result.put("status", "draft");
+            result.put("pass", false);
+            result.put("reason", "draft_query_unbound");
+            if (question.suite() != null) result.put("suite", question.suite());
+            if (question.domain() != null) result.put("domain", question.domain());
+            if (question.type() != null) result.put("type", question.type());
+            if (!question.tags().isEmpty()) result.put("tags", question.tags());
+            return result;
+        }
         if (effectiveMode == GraphMode.BOTH) {
             return judgeBoth(snapshot, question, limit, timeoutMs, effectiveTier);
         }

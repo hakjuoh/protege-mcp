@@ -134,8 +134,68 @@ public final class ValidationAssetLoader {
         }
         Map<String, Object> validation = object(policy.effective().get("validation"));
         Map<String, Object> configured = object(validation.get("competency_questions"));
+        if (configured.get("suites") instanceof List<?> rawSuites && !rawSuites.isEmpty()) {
+            List<Question> all = new ArrayList<>();
+            Set<String> seenIds = new LinkedHashSet<>();
+            List<Path> policyCqs = policy.assets().getOrDefault("cqs", List.of());
+            List<Path> capturedCqs = assets.getOrDefault("cqs", List.of());
+            Path root = policy.projectRoot() == null ? null : policy.projectRoot().toAbsolutePath().normalize();
+            for (Object item : rawSuites) {
+                if (!(item instanceof Map<?, ?> suite)) {
+                    continue;
+                }
+                String suiteConv = string(suite.get("convention"));
+                String relPath = string(suite.get("path"));
+                String suiteTier = string(suite.get("tier"));
+                String suiteId = string(suite.get("id"));
+                String suiteDomain = string(suite.get("domain"));
+                String suiteGraphMode = string(suite.get("graph_mode"));
+                Path resolved = null;
+                if (relPath != null && root != null) {
+                    Path target = root.resolve(relPath).normalize();
+                    resolved = target;
+                    for (int i = 0; i < policyCqs.size() && i < capturedCqs.size(); i++) {
+                        if (policyCqs.get(i).toAbsolutePath().normalize().equals(target)) {
+                            resolved = capturedCqs.get(i);
+                            break;
+                        }
+                    }
+                }
+                List<Question> loaded = loadQuestionsForSuite(suiteConv, resolved, ontology);
+                for (Question q : loaded) {
+                    String effTier = (suiteTier != null && !suiteTier.isBlank()
+                            && "release".equals(q.tier()) && "provisional".equalsIgnoreCase(suiteTier))
+                            ? "provisional" : q.tier();
+                    String effSuite = q.suite() != null ? q.suite() : suiteId;
+                    String effDomain = q.domain() != null ? q.domain() : suiteDomain;
+                    String effGm = (q.graphMode() != null && !"auto".equals(q.graphMode()))
+                            ? q.graphMode() : (suiteGraphMode != null ? suiteGraphMode : "auto");
+                    Question adjusted = new Question(q.id(), q.text(), q.expected(), q.convention(),
+                            q.query(), q.includeInferred(), q.queryLang(), q.sourceDoc(),
+                            q.stakeholder(), q.relatedEntities(), effTier, q.status(),
+                            effSuite, effDomain, q.type(), q.tags(), effGm);
+                    if (!seenIds.add(adjusted.id())) {
+                        throw new AssetException("Duplicate competency-question id across suites: "
+                                + adjusted.id());
+                    }
+                    all.add(adjusted);
+                }
+            }
+            return List.copyOf(all);
+        }
         String convention = string(configured.get("convention"));
         return loadQuestions(convention, assets.getOrDefault("cqs", List.of()), ontology);
+    }
+
+    public static List<Question> loadQuestionsForSuite(String convention, Path path,
+            OWLOntology ontology) {
+        if (ANNOTATIONS.equals(convention)) {
+            return loadQuestions(convention, List.of(), ontology);
+        }
+        if (path == null) {
+            throw new AssetException("Path is required for competency-question convention " + convention);
+        }
+        return loadQuestions(convention, List.of(path), ontology);
     }
 
     public static List<Question> loadQuestions(String convention, List<Path> paths,
@@ -219,6 +279,12 @@ public final class ValidationAssetLoader {
         Expectation expected = expectationNonEmpty();
         boolean includeInferred = true;
         String tier = "release";
+        String status = null;
+        String suite = null;
+        String domain = null;
+        String type = null;
+        List<String> tags = new ArrayList<>();
+        String graphMode = "auto";
         StringBuilder query = new StringBuilder();
         for (String line : content.split("\n", -1)) {
             String trimmed = line.trim();
@@ -231,6 +297,7 @@ public final class ValidationAssetLoader {
                 switch (key) {
                     case "id" -> { if (!value.isEmpty()) id = value; }
                     case "text" -> text = value;
+                    case "type" -> { if (!value.isEmpty()) type = value; }
                     case "query_lang" -> { if (!value.isEmpty()) queryLang = value; }
                     case "source_doc" -> { if (!value.isEmpty()) sourceDoc = value; }
                     case "stakeholder" -> { if (!value.isEmpty()) stakeholder = value; }
@@ -240,9 +307,19 @@ public final class ValidationAssetLoader {
                             if (!trimmedItem.isEmpty()) relatedEntities.add(trimmedItem);
                         }
                     }
+                    case "tags" -> {
+                        for (String item : value.split(",")) {
+                            String trimmedItem = item.trim();
+                            if (!trimmedItem.isEmpty()) tags.add(trimmedItem);
+                        }
+                    }
                     case "expected" -> expected = expectationFromHeader(value);
                     case "include_inferred" -> includeInferred = Boolean.parseBoolean(value);
                     case "tier" -> { if (!value.isEmpty()) tier = value; }
+                    case "status" -> { if (!value.isEmpty()) status = value; }
+                    case "suite" -> { if (!value.isEmpty()) suite = value; }
+                    case "domain" -> { if (!value.isEmpty()) domain = value; }
+                    case "graph_mode" -> { if (!value.isEmpty()) graphMode = value; }
                     default -> { }
                 }
             } else {
@@ -250,7 +327,8 @@ public final class ValidationAssetLoader {
             }
         }
         return question(id, text, expectationOrDefault(expected), ROBOT, query.toString().trim(),
-                includeInferred, queryLang, sourceDoc, stakeholder, relatedEntities, tier);
+                includeInferred, queryLang, sourceDoc, stakeholder, relatedEntities, tier,
+                status, suite, domain, type, tags, graphMode);
     }
 
     private static Expectation expectationOrDefault(Expectation expected) {
@@ -345,19 +423,37 @@ public final class ValidationAssetLoader {
         String stakeholder = nullableString(map.get("stakeholder"));
         List<String> relatedEntities = stringList(map.get("related_entities"));
         String tier = nullableString(map.get("tier"));
+        String status = nullableString(map.get("status"));
+        String suite = nullableString(map.get("suite"));
+        String domain = nullableString(map.get("domain"));
+        String type = nullableString(map.get("type"));
+        List<String> tags = stringList(map.get("tags"));
+        String graphMode = nullableString(map.get("graph_mode"));
         return question(id, text, expectationFromObject(map.get("expected")),
                 convention, query, inferred, queryLanguage, sourceDoc, stakeholder, relatedEntities,
-                tier);
+                tier, status, suite, domain, type, tags, graphMode);
     }
 
     private static Question question(String id, String text, Expectation expected,
             String convention, String query, boolean inferred, String queryLanguage,
-            String sourceDoc, String stakeholder, List<String> relatedEntities, String tier) {
+            String sourceDoc, String stakeholder, List<String> relatedEntities, String tier,
+            String status, String suite, String domain, String type, List<String> tags,
+            String graphMode) {
         if (id == null || id.trim().isEmpty()) {
             throw new AssetException("A competency question needs a non-empty 'id'.");
         }
-        if (query == null || query.trim().isEmpty()) {
+        String normalizedStatus = (status == null || status.isBlank())
+                ? ((query == null || query.trim().isEmpty()) && "Scoping".equalsIgnoreCase(type)
+                        ? "draft" : "active")
+                : status.trim().toLowerCase(Locale.ROOT);
+        if (!"active".equals(normalizedStatus) && !"draft".equals(normalizedStatus)) {
+            throw new AssetException("status '" + status + "' is not supported (use 'active' or 'draft').");
+        }
+        if ("active".equals(normalizedStatus) && (query == null || query.trim().isEmpty())) {
             throw new AssetException("Competency question '" + id + "' has no 'query'.");
+        }
+        if ("draft".equals(normalizedStatus) && (text == null || text.trim().isEmpty())) {
+            throw new AssetException("Draft competency question '" + id + "' requires 'text'.");
         }
         String normalizedLang = (queryLanguage == null || queryLanguage.isBlank())
                 ? "sparql" : queryLanguage.trim().toLowerCase(Locale.ROOT);
@@ -371,8 +467,14 @@ public final class ValidationAssetLoader {
             throw new AssetException("tier '" + tier + "' is not supported "
                     + "(use 'release' or 'provisional').");
         }
+        String normalizedGm = (graphMode == null || graphMode.isBlank())
+                ? "auto" : graphMode.trim().toLowerCase(Locale.ROOT);
+        if (!Set.of("auto", "asserted", "entailed", "both").contains(normalizedGm)) {
+            throw new AssetException("graph_mode '" + graphMode + "' is not supported.");
+        }
         return new Question(id, text, expected, convention, query, inferred, normalizedLang,
-                sourceDoc, stakeholder, relatedEntities, normalizedTier);
+                sourceDoc, stakeholder, relatedEntities, normalizedTier, normalizedStatus,
+                suite, domain, type, tags, normalizedGm);
     }
 
     private static List<String> stringList(Object raw) {
