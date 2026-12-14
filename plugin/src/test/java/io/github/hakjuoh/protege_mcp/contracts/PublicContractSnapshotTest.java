@@ -81,6 +81,7 @@ class PublicContractSnapshotTest {
     private static final String V082_BASELINE = "0.8.2";
     private static final String V083_BASELINE = "0.8.3";
     private static final String V084_BASELINE = "0.8.4";
+    private static final String V085_BASELINE = "0.8.5";
     private static final String UPDATE_PROPERTY = "protege.contract.snapshot.update";
     private static final String OVERWRITE_PROPERTY = "protege.contract.snapshot.overwrite";
     private static final Pattern RELEASE = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+");
@@ -102,14 +103,15 @@ class PublicContractSnapshotTest {
             // search_entities keeps the same arguments while documenting additive synonym,
             // explanation, collision, and review-only result fields.
             "search_entities",
-            // add_competency_question retains existing SPARQL behavior and optional args while
-            // documenting additive query_lang='dl' and optional provenance arguments.
-            "add_competency_question");
+            // add_competency_question and list_competency_questions retain existing behavior while
+            // documenting additive query_lang='dl', scoping/filtering, and coverage arguments.
+            "add_competency_question", "list_competency_questions");
     /** Reviewed additive 0.8 guidance; the immutable 0.7.2 snapshot itself is never rewritten. */
     private static final Set<String> INTENTIONAL_TOOL_DESCRIPTION_CHANGES_SINCE_V072 = Set.of(
             "add_axiom", "add_competency_question", "add_subclass_of", "apply_changes",
             "commit_change_set", "create_properties", "create_terms", "get_project_policy",
-            "preview_change_set", "remove_axiom", "validate_project_policy", "run_project_qc",
+            "inspect_imports", "list_competency_questions", "preview_change_set", "remove_axiom",
+            "validate_project_policy", "run_project_qc",
             // The template now creates the matching interoperability metadata and validates the
             // saved active ontology immediately instead of advertising an intentionally invalid file.
             "write_project_policy_template");
@@ -136,11 +138,23 @@ class PublicContractSnapshotTest {
             // ontology and only pin a reasoner when the installed selection is unambiguous.
             "write_project_policy_template.profile",
             // query and query_lang retain 'sparql' defaults while documenting query_lang='dl'.
-            "add_competency_question.query", "add_competency_question.query_lang");
+            "add_competency_question.query", "add_competency_question.query_lang",
+            // search_entities.query and get_entity_context.entity now document mutual exclusion with batch mode.
+            "search_entities.query", "get_entity_context.entity");
     /** Explicit review point for a future release that intentionally rewrites workflow guidance. */
     private static final Set<String> INTENTIONAL_PROMPT_TEXT_CHANGES_SINCE_V050 = Set.of(
             "audit_ontology", "add_subclass_safely", "model_domain", "refactor_entity_safely",
-            "release_readiness_check");
+            "release_readiness_check", "author_competency_question", "author_definition_qc",
+            "audit_axioms_aba", "find_and_fix_unsatisfiable", "triage_mappings");
+    /** Reviewed required-argument relaxations where a single-item required field became optional alongside a batch/draft alternative. */
+    private static final Map<String, Set<String>> INTENTIONAL_REQUIRED_RELAXATIONS_SINCE_V050 = Map.of(
+            "search_entities", Set.of("query"),
+            "get_entity_context", Set.of("entity"),
+            "add_competency_question", Set.of("query"));
+    /** Reviewed schema widenings where an argument now accepts additional structured object forms alongside legacy strings. */
+    private static final Set<String> INTENTIONAL_ARGUMENT_WIDENINGS_SINCE_V050 = Set.of(
+            "add_competency_question.expected",
+            "write_project_policy_template.profile");
     /** Explicit review point for prompt titles, metadata, or icons. */
     private static final Set<String> INTENTIONAL_PROMPT_METADATA_CHANGES_SINCE_V050 = Set.of();
 
@@ -165,6 +179,8 @@ class PublicContractSnapshotTest {
     private static Map<String, Object> v083Prompts;
     private static Map<String, Object> v084Tools;
     private static Map<String, Object> v084Prompts;
+    private static Map<String, Object> v085Tools;
+    private static Map<String, Object> v085Prompts;
 
     @BeforeAll
     static void captureAndOptionallyWrite() throws IOException {
@@ -199,6 +215,10 @@ class PublicContractSnapshotTest {
         if (Files.exists(toolSnapshot(V084_BASELINE))) {
             v084Tools = read(toolSnapshot(V084_BASELINE));
             v084Prompts = read(promptSnapshot(V084_BASELINE));
+        }
+        if (Files.exists(toolSnapshot(V085_BASELINE))) {
+            v085Tools = read(toolSnapshot(V085_BASELINE));
+            v085Prompts = read(promptSnapshot(V085_BASELINE));
         }
     }
 
@@ -350,21 +370,35 @@ class PublicContractSnapshotTest {
     }
 
     @Test
-    void v084GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
+    void v084GoldensAreCanonicalAndHaveThePublishedCardinality() throws IOException {
         assertNotNull(v084Tools, "0.8.4 tools golden snapshot must exist");
         assertNotNull(v084Prompts, "0.8.4 prompts golden snapshot must exist");
         assertEquals(117, entries(v084Tools, "tools").size(),
-                "0.8.4 release candidate exposes 117 tools");
+                "0.8.4 exposes 117 tools");
         assertEquals(14, entries(v084Prompts, "prompts").size(),
                 "0.8.4 exposes 14 prompts");
-        assertEquals(node(v084Tools.get("tools")), node(currentTools.get("tools")),
-                "the live tool contract drifted from the 0.8.4 golden");
-        assertEquals(node(v084Prompts.get("prompts")), node(currentPrompts.get("prompts")),
-                "the live prompt contract drifted from the 0.8.4 golden");
         assertEquals(canonical(v084Tools), Files.readString(toolSnapshot(V084_BASELINE)));
         assertEquals(canonical(v084Prompts), Files.readString(promptSnapshot(V084_BASELINE)));
         assertUnique(entries(v084Tools, "tools"));
         assertUnique(entries(v084Prompts, "prompts"));
+    }
+
+    @Test
+    void v085GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
+        assertNotNull(v085Tools, "0.8.5 tools golden snapshot must exist");
+        assertNotNull(v085Prompts, "0.8.5 prompts golden snapshot must exist");
+        assertEquals(117, entries(v085Tools, "tools").size(),
+                "0.8.5 release candidate exposes 117 tools");
+        assertEquals(14, entries(v085Prompts, "prompts").size(),
+                "0.8.5 exposes 14 prompts");
+        assertEquals(node(v085Tools.get("tools")), node(currentTools.get("tools")),
+                "the live tool contract drifted from the 0.8.5 golden");
+        assertEquals(node(v085Prompts.get("prompts")), node(currentPrompts.get("prompts")),
+                "the live prompt contract drifted from the 0.8.5 golden");
+        assertEquals(canonical(v085Tools), Files.readString(toolSnapshot(V085_BASELINE)));
+        assertEquals(canonical(v085Prompts), Files.readString(promptSnapshot(V085_BASELINE)));
+        assertUnique(entries(v085Tools, "tools"));
+        assertUnique(entries(v085Prompts, "prompts"));
     }
 
     @Test
@@ -385,6 +419,10 @@ class PublicContractSnapshotTest {
             assertNotNull(now, () -> "0.7.2 prompt was removed: " + name);
             for (String field : List.of("title", "description", "arguments", "meta", "icons",
                     "rendered_description", "rendered_messages")) {
+                if (INTENTIONAL_PROMPT_TEXT_CHANGES_SINCE_V050.contains(name)
+                        && Set.of("description", "rendered_description", "rendered_messages").contains(field)) {
+                    continue;
+                }
                 assertEquals(node(oldPrompt.get(field)), node(now.get(field)),
                         () -> name + " changed its 0.7.2 prompt field " + field);
             }
@@ -423,7 +461,7 @@ class PublicContractSnapshotTest {
         Map<String, Object> input = (Map<String, Object>) nested.get("input_schema");
         @SuppressWarnings("unchecked")
         Map<String, Object> properties = (Map<String, Object>) input.get("properties");
-        properties.remove(properties.keySet().iterator().next());
+        properties.remove("query");
         assertThrows(AssertionError.class,
                 () -> assertV072ToolCompatible(old.get("search_entities"), nested));
 
@@ -680,8 +718,20 @@ class PublicContractSnapshotTest {
             JsonNode currentSchema) {
         assertNotNull(currentSchema, () -> tool + " lost its input schema");
         assertEquals(oldSchema.path("type"), currentSchema.path("type"), () -> tool + " changed schema type");
-        assertEquals(oldSchema.path("required"), currentSchema.path("required"),
-                () -> tool + " changed its required arguments");
+        if (INTENTIONAL_REQUIRED_RELAXATIONS_SINCE_V050.containsKey(tool)) {
+            Set<String> allowedRelaxations = INTENTIONAL_REQUIRED_RELAXATIONS_SINCE_V050.get(tool);
+            Set<String> oldReq = new LinkedHashSet<>();
+            oldSchema.path("required").forEach(n -> oldReq.add(n.asText()));
+            Set<String> curReq = new LinkedHashSet<>();
+            currentSchema.path("required").forEach(n -> curReq.add(n.asText()));
+            assertTrue(oldReq.containsAll(curReq), () -> tool + " added new required arguments: " + difference(curReq, oldReq));
+            Set<String> relaxed = difference(oldReq, curReq);
+            assertTrue(allowedRelaxations.containsAll(relaxed),
+                    () -> tool + " relaxed unreviewed required arguments: " + difference(relaxed, allowedRelaxations));
+        } else {
+            assertEquals(oldSchema.path("required"), currentSchema.path("required"),
+                    () -> tool + " changed its required arguments");
+        }
         assertEquals(oldSchema.path("additionalProperties"), currentSchema.path("additionalProperties"),
                 () -> tool + " changed unknown-argument handling");
 
@@ -693,7 +743,10 @@ class PublicContractSnapshotTest {
             assertTrue(currentProperties.has(field), () -> tool + " removed argument " + field);
             JsonNode oldArgument = oldProperties.get(field);
             JsonNode currentArgument = currentProperties.get(field);
-            if (INTENTIONAL_ARGUMENT_DESCRIPTION_CHANGES_SINCE_V050.contains(tool + "." + field)) {
+            if (INTENTIONAL_ARGUMENT_WIDENINGS_SINCE_V050.contains(tool + "." + field)) {
+                assertTrue(currentArgument.has("description"),
+                        () -> tool + " widened argument " + field + " without a description");
+            } else if (INTENTIONAL_ARGUMENT_DESCRIPTION_CHANGES_SINCE_V050.contains(tool + "." + field)) {
                 assertEquals(withoutDescription(oldArgument), withoutDescription(currentArgument),
                         () -> tool + " changed argument " + field + " beyond its reviewed description");
             } else {
@@ -709,6 +762,10 @@ class PublicContractSnapshotTest {
         currentSchema.fieldNames().forEachRemaining(currentRootFields::add);
         oldRootFields.remove("properties");
         currentRootFields.remove("properties");
+        if (INTENTIONAL_REQUIRED_RELAXATIONS_SINCE_V050.containsKey(tool)) {
+            oldRootFields.remove("required");
+            currentRootFields.remove("required");
+        }
         assertEquals(oldRootFields, currentRootFields,
                 () -> tool + " added or removed a root schema constraint");
 

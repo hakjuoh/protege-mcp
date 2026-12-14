@@ -78,6 +78,7 @@ Produces a signature-and-axiom overview of the active ontology: counts of entiti
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `include_imports` | boolean | no | `false` | Also summarize the imports closure. |
+| `include_modeling_patterns` | boolean | no | `false` | Extract recurring axiom/design patterns across the ontology (`class_patterns`, `property_patterns`, `upper_ontology_frameworks`). |
 | `limit` | integer | no | `80` | Max axiom-type rows to return. |
 
 **Returns**
@@ -97,6 +98,7 @@ Produces a signature-and-axiom overview of the active ontology: counts of entiti
 - `relational_density`: object — taxonomic vs non-taxonomic axiom breakdown: `{sub_class_of_axioms, named_taxonomic_sub_class_of_axioms, restriction_sub_class_of_axioms, non_taxonomic_logical_axioms, object_property_axioms, data_property_axioms, ratio, non_taxonomic_to_taxonomic_ratio}`.
 - `documentation_coverage`: object — label/definition annotation coverage over owned entities: `{owned_entities, definable_entities, preferred_label_count, preferred_label_rate, definition_count, definition_rate}`.
 - `hierarchy_balance`: object — asserted named class tree metrics (cycle-safe, zero-safe): `{class_count, root_class_count, leaf_class_count, max_depth, mean_depth, mean_branching_factor, max_branching_factor, isolated_class_count, isolated_class_ratio}`.
+- `modeling_patterns`: object — present when `include_modeling_patterns=true`; recurring existential/universal/disjointness patterns, property usage, and detected upper-ontology frameworks.
 
 **Example**
 
@@ -170,8 +172,12 @@ boundary. The grounding fields (`best_match` / `would_mint`) reflect the whole r
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `query` | string | yes | — | Search text (use `*` as a wildcard). |
+| `query` | string | no | — | Search text (use `*` as a wildcard; provide `query` or `queries`). |
+| `queries` | string array | no | — | Batch list of up to 50 search queries (at least one of `query` or `queries`). |
 | `type` | string | no | `all` | Entity type filter. |
+| `include_definitions` | boolean | no | `false` | Include entity definition annotations in each hit. |
+| `domain` | string | no | — | Optional property domain filter IRI/name. |
+| `range` | string | no | — | Optional property range filter IRI/name. |
 | `limit` | integer | no | `50` | Max results in this page. |
 | `offset` | integer | no | `0` | 0-based index of the first match to return (for paging). |
 
@@ -197,6 +203,7 @@ fields and echoed query:
   candidates matched; report the total and how many were omitted before full rendering/ranking.
 - `query`: string — the query as submitted.
 - `type`: string — the effective type filter (`"all"` when none was given).
+- `results`: array — per-query search result envelopes when `queries` batch mode is used.
 
 **Example**
 

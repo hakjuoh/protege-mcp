@@ -510,6 +510,8 @@ Version 0.8.4 adds isolated external-matcher SSSOM triage (`stage_mapping_candid
 to 117 tools + 14 prompts and expanding headless stdio (together with `semantic_diff`, SSSOM authoring, `run_competency_questions`, and `export_grounding_signals`) to 45 tools, alongside
 per-session `tool-profile` negotiation and OAuth `profile:*` scopes.
 
+Version 0.8.5 adds policy presets (`general`, `obo`, `iof` — see [`examples/project-policy/iof.yaml`](https://github.com/hakjuoh/protege-mcp/blob/main/docs/examples/project-policy/iof.yaml)), `validation.test_suites` (positive & negative suites, up to 256 suites) and `competency_questions.suites[]`, CQ `status`/`suite`/`tags` scoping and headless CQ CRUD parity (expanding headless stdio to **48 tools**), batch `search_entities` & `get_entity_context` with Manchester/FOL logical renderings & visual metadata, ontology modeling pattern extraction & quality smells, reasoner debugging diagnostics & framework-mixing detection, incremental/contrastive/reconciled `grounding_signals`, and ROBOT `>A`/`>AT`/`>AL`/`>AI`/`DOMAIN`/`RANGE`/`CHARACTERISTIC` directives while keeping the live server contract at **117 tools and 14 prompts**.
+
 Maintainers can generate a new historical baseline with:
 
 ```bash

@@ -65,6 +65,8 @@ a `sidecar-manifest` entry uses:
 | `include_inferred` | boolean | no | Run over inferred triples / classified reasoner too (default `true`). |
 | `expected` | object | no | Pass condition (default `{"kind":"nonEmpty"}`), one of: `{"kind":"nonEmpty"}`, `{"kind":"empty"}`, `{"kind":"count","op":">=","value":N}` (`op` ∈ `>=`, `<=`, `==`, `>`, `<`), `{"kind":"exactRows","rows":[…]}`. `exactRows` compares an order- and duplicate-insensitive row set; use query-level aggregation when multiplicity matters. On load a compact string is also accepted (`"nonEmpty"` \| `"empty"` \| `"count >= 3"`); the plugin always writes the object form. |
 | `tags` | array | no | Free-form tags. |
+| `suite` | string | no | Optional logical suite grouping (e.g. `core`, `release`, `safety`). |
+| `status` | string | no | Lifecycle status (`active` default, or `draft` excluded unless `include_drafts=true` or explicitly filtered). |
 | `source_doc` | string | no | Optional provenance document or specification section reference (e.g. `docs/spec.md#sec-3`). |
 | `stakeholder` | string | no | Optional domain stakeholder or working group responsible for the requirement. |
 | `related_entities` | array | no | Optional list of entity IRIs, CURIEs, or labels covered by the CQ. |

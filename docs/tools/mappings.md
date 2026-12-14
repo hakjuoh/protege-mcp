@@ -350,6 +350,8 @@ Read-only deterministic 1:1 triage projection over canonical and staged SSSOM st
 | `path`, `candidates_path`, `policy_path` | string | conditional | — | Path selection as described above. |
 | `limit` | integer (1–200) | no | `50` | Maximum items per `recommended_accept`, `deferred`, and `blocked_invalid` list. |
 | `max_conflicts` | integer (1–50) | no | `20` | Maximum conflict groups returned. |
+| `check_reasoner_consistency` | boolean | no | `false` | Check candidate equivalences/disjointness against the active ontology for potential reasoner conflicts. |
+| `include_mint_candidates` | boolean | no | `false` | Include unmatched local terms suitable for mint-and-map workflows. |
 
 **Returns**
 
@@ -361,6 +363,8 @@ Read-only deterministic 1:1 triage projection over canonical and staged SSSOM st
 - `recommended_accept_count`, `conflict_group_count`, `deferred_count`, `blocked_invalid_count`: projection partition counts.
 - `recommended_accept`, `conflict_groups`, `deferred`, `blocked_invalid`: bounded deterministic 1:1 winners, disambiguation groups with `ask_user_choice_prompt`, competing/already-canonical candidates, and fail-closed blocked rows.
 - `truncated`: whether any returned list hit `limit` or `max_conflicts`.
+- `reasoner_conflicts`: present when `check_reasoner_consistency=true`; list of candidate mappings flagged as conflicting.
+- `mint_candidates`: present when `include_mint_candidates=true`; bounded list of mint-and-map candidates.
 
 **Example**
 
@@ -380,8 +384,9 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store and disca
 | --- | --- | --- | --- | --- |
 | `expected_mapping_revision` | SHA-256 revision | yes | — | Latest canonical store revision. |
 | `expected_candidate_revision` | SHA-256 revision | yes | — | Latest staged candidate store revision. |
-| `accept_mapping_ids` | string array | at least one accept/reject | `[]` | Staged `mapping_id`s to validate and promote. |
-| `reject_mapping_ids` | string array | at least one accept/reject | `[]` | Staged `mapping_id`s to discard without promoting. |
+| `accept_mapping_ids` | string array | at least one accept/reject/mint | `[]` | Staged `mapping_id`s to validate and promote. |
+| `reject_mapping_ids` | string array | at least one accept/reject/mint | `[]` | Staged `mapping_id`s to discard without promoting. |
+| `mint_and_map` | object array | at least one accept/reject/mint | `[]` | New term minting + mapping promotions `{id, label, target_iri, predicate_id}`. |
 | `mapping_set_id`, `license`, `prefix_map` | string / object | conditional | — | Optional metadata when initializing an absent canonical store. |
 | `path`, `candidates_path`, `policy_path` | string | conditional | — | Path selection as described above. |
 | `confirm` | boolean | yes | — | Must be `true`. |
@@ -415,6 +420,10 @@ Export deterministic, redacted, revision-bound grounding and class-minting train
 | `dry_run` | boolean | no | `true` | When `true`, return the JSONL preview without writing. |
 | `overwrite` | boolean | no | `false` | Allow overwriting an existing output file. |
 | `expected_target_digest` | string | no | — | Required SHA-256 digest when overwriting an existing file. |
+| `since_sequence` | integer | no | — | Return only signals with `sequence > since_sequence`. |
+| `since_export_digest` | string | no | — | Contrastive delta cursor from a prior export digest. |
+| `signal_types` | string array | no | — | Filter exported signals by `signal_type`. |
+| `reconcile_active` | boolean | no | `false` | Reconcile signals against currently active ontology entities/mappings and annotate stale entries. |
 | `confirm` | boolean | conditional | — | Required `true` when `dry_run=false`. |
 
 **Returns**
@@ -424,3 +433,4 @@ Export deterministic, redacted, revision-bound grounding and class-minting train
 - `record_count`, `bytes`, `export_digest`: deterministic JSONL record count, byte length, and SHA-256 digest.
 - `counts_by_type`: map of `signal_type` to record count.
 - `jsonl`: deterministic redacted JSON Lines payload.
+- `last_sequence`: highest signal sequence number included in the export.

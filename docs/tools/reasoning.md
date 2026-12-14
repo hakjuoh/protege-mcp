@@ -394,6 +394,7 @@ None.
 - `items`: array of entities, each `{iri, display, type}`, sorted by display name.
 - `truncated`: integer — number omitted; present only if the list was capped (this tool passes no limit, so effectively absent).
 - `coherent`: boolean — `true` when there are no unsatisfiable classes.
+- `diagnostics`: object — bounded debugging hints (common root culprits, disjointness/domain-range conflicts) when unsatisfiable classes exist.
 
 If no reasoner is selected, or it has not produced results yet, the tool returns an error object `{error}`. Over an **inconsistent** ontology it returns a pointed error directing to `explain_inconsistency` (an inconsistent ontology entails everything, and reasoners refuse such queries).
 
@@ -591,6 +592,8 @@ Explains WHY the ontology is INCONSISTENT: finds a set of asserted logical axiom
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `timeout_ms` | integer | no | `60000` | Time budget in ms for the whole search. On expiry the current still-inconsistent axiom set is returned with `minimal=false`. |
+| `include_derivation_steps` | boolean | no | `false` | Include ordered derivation steps over the inconsistent axiom set. |
+| `include_repair_candidates` | boolean | no | `false` | Include blast-radius-ranked minimal repair candidates. |
 
 **Returns**
 
@@ -604,6 +607,9 @@ When the ontology is inconsistent:
 - `justification`: axiom list `{count, items:[{axiom_type, rendering}...], truncated?}` — the jointly inconsistent asserted logical axioms, rendered up to a cap of 100.
 - `note`: string — how to read the set. When minimal: removing any one axiom breaks THIS contradiction (others may remain — fix and re-run), and a reasoner that ignores axioms it does not support (e.g. ELK) minimizes only what it sees. On a timeout: re-run with a larger `timeout_ms`, or `extract_module` around the suspect terms and diagnose the smaller module.
 - `reasoner_configuration`: the captured plugin configuration/buffering metadata used for every private probe.
+- `diagnostics`: object — bounded root-cause summary categorizing conflicting axiom families (e.g. disjointness, functional property, datatype clash).
+- `derivation_steps`: optional ordered derivation steps when `include_derivation_steps=true`.
+- `repair_candidates`: optional ranked minimal repair candidates when `include_repair_candidates=true`.
 
 When the ontology is consistent: `{inconsistent: false, reasoner, note}` — there is no inconsistency to explain.
 

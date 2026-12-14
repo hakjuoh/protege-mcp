@@ -5,6 +5,19 @@ All notable changes to **Protégé MCP** are documented here. The format is base
 [Semantic Versioning](https://semver.org/). Each release's section is published verbatim as the body of
 its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the release workflow.
 
+## [0.8.5] - 2026-12-14
+
+### Added
+- Added project-policy preset registry (`PolicyPresetRegistry`: `general`, `obo`, `iof`) across `write_project_policy_template`, `ProjectPolicyTools`, `ProjectPolicyEditorPanel`, and `docs/examples/project-policy/iof.yaml` (ADR 0013).
+- Added generalized `validation.test_suites` (positive & negative SPARQL/DL suites, `maxItems: 256`), `competency_questions.suites[]`, `--parallel N`, and single-run multi-format CLI output (`--output-json`, `--output-junit`, `--output-sarif`, `--output-markdown`) in `protege-mcp-cli validate`, plus reusable `.github/workflows/ontology-ci.yml` & `ontology-annotate.yml` updates.
+- Added CQ scoping/lifecycle (`suite`, `status`: `draft`/`active`, `tags`, `check_coverage`) and expanded headless `stdio` parity from 45 to **48 tools** by adding `add_competency_question`, `list_competency_questions`, and `remove_competency_question` while keeping the live server surface at **117 tools and 14 prompts**.
+- Added in-place batch mode on `search_entities` (`queries[]`, `include_definitions`, `domain`, `range`) and `get_entity_context` (`entities[]`, `include_logical_renderings`, `include_visual_metadata`) (ADR 0014).
+- Added `LogicalRenderingService` (deterministic Manchester, semi-formal, and FOL renderings with `is_primitive`), `ModelingPatternExtractor` (`summarize_ontology` `include_patterns`), `ModelingQualitySmells` (8 deterministic modeling-quality smells on `validate_ontology` `include_quality_smells`: `redundant_subclass_axiom`, `inconsistent_annotation_property`, `inconsistent_language_tags`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`, `top_property_attachment`, `near_duplicate_concepts`, `unformalized_definition_mention`), `ReasoningDebugDiagnostics` (`get_unsatisfiable_classes`, `explain_inconsistency`, `get_explanations`, `explain_entailment`), `ImportGraphAnalysisService.analyzeFrameworkConflicts` (`inspect_imports` `check_framework_conflicts`), and `external_mappings` / `dependent_modules` / `include_inferred` impact attribution on `analyze_change_impact` (ADR 0015).
+- Added SSSOM structural disjointness + `semantic_check="reasoner"` conflict detection and `mint_and_map` workflows (`preview_mapping_triage`, `commit_mapping_triage`), incremental/reconciled `grounding_signals` (`since_sequence`, `since_export_digest`, `signal_types`, `reconcile_active`), opt-in release-bundle grounding/mapping/delta hand-off (`release.include_mappings`, `release.include_grounding_signals`, `release.emit_reindex_delta`, `reindex-delta.json`), ROBOT `>A`/`>AT`/`>AL`/`>AI`, `DOMAIN`, `RANGE`, `CHARACTERISTIC` directives (`TemplateCompiler.COMPILER_VERSION=0.8.5`), and `IndustryPortal`/`MatPortal` OntoPortal presets.
+
+### Changed
+- Updated workflow prompts (`author_competency_question`, `triage_mappings`, `author_definition_qc`, `model_domain`, `audit_ontology`, `audit_axioms_aba`, `find_and_fix_unsatisfiable`) to surface the new batch, pattern, smell, logical rendering, and reasoning-debug capabilities.
+
 ## [0.8.4] - 2026-12-09
 
 ### Added

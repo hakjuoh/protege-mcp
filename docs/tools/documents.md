@@ -242,7 +242,13 @@ Inspects the active ontology's complete, currently loaded import graph without f
 
 `import_integrity_ok` is an import-integrity signal, not a complete release verdict: it is `false` when an import is missing or the loaded graph has an identity/version/document conflict. `missing_imports_clear` and `conflicts_clear` expose those two conditions separately. Cycles remain visible but do not by themselves make the aggregate false. Use `run_project_qc` for the complete policy gate.
 
-*Read-only.* No arguments. It only inspects the active ontology and already-loaded imports; it never performs network or filesystem I/O.
+*Read-only.* Inspects the active ontology and already-loaded imports; it never performs network or filesystem I/O.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `check_framework_conflicts` | boolean | no | false | Detect upper-ontology framework mixing (BFO/IOF, DOLCE, Allotrope, SUMO, OBO/RO, Schema.org, PROV-O) and cross-namespace label collisions. |
 
 **Returns**
 
@@ -257,6 +263,7 @@ Inspects the active ontology's complete, currently loaded import graph without f
 - `missing_imports_clear`: boolean — true when every declaration resolves.
 - `conflicts_clear`: boolean — true when no loaded identity/version/document conflict is present.
 - `import_integrity_ok`: boolean — true only when both preceding conditions are true.
+- `framework_conflicts`: present when `check_framework_conflicts=true`; object `{detected_frameworks, mixed_frameworks, cross_namespace_label_collisions, warnings}`.
 
 **Example**
 

@@ -59,7 +59,8 @@ An "entity card" for one term in a single call: its type(s), labels/annotations,
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `entity` | string | yes | — | Entity IRI or display name. |
+| `entity` | string | no | — | Entity IRI or display name (provide `entity` or `entities`). |
+| `entities` | string array | no | — | Batch list of up to 50 entity IRIs or display names (at least one of `entity` or `entities`). |
 | `include_imports` | boolean | no | true | Include the imports closure. |
 | `limit` | integer | no | 50 | Max items per neighbourhood list. |
 | `include_siblings` | boolean | no | false | Include sibling classes/properties sharing a direct parent. |
@@ -67,6 +68,8 @@ An "entity card" for one term in a single call: its type(s), labels/annotations,
 | `max_nodes` | integer | no | 64 | Maximum nodes in expanded neighbourhood (`1`–`256`). |
 | `max_edges` | integer | no | 128 | Maximum edges in expanded neighbourhood (`1`–`512`). |
 | `include_inferred` | boolean | no | false | Include inferred parents/subclasses from the active reasoner. |
+| `include_logical_renderings` | boolean | no | false | Include deterministic Manchester, semi-formal, and FOL renderings of defining axioms. |
+| `include_visual_metadata` | boolean | no | false | Include deterministic visual node/edge rendering hints (`node_kind`, `edge_kind`, `stereotype`, `deprecated`, `hierarchy_depth`). |
 
 **Returns**
 
@@ -77,6 +80,9 @@ An "entity card" for one term in a single call: its type(s), labels/annotations,
 - `note`: present only when more than one card is returned ("The IRI is punned across several entity types.").
 - `siblings`: array of `{iri, display, type}` when `include_siblings=true` (with `siblings_truncated` when bounded).
 - `neighborhood`: bounded `{depth, nodes, edges, truncated}` when `depth=2` (or `include_siblings=true`).
+- `results`: array of per-entity context envelopes when `entities` batch mode is used.
+- `logical_renderings`: object `{manchester, semi_formal, fol, caveats}` when `include_logical_renderings=true`.
+- `visual_metadata`: object `{node_kind, stereotype, hierarchy_depth, edges}` when `include_visual_metadata=true`.
 
 If no entity resolves, returns an error object (see the shared error shape) suggesting `search_entities`.
 
@@ -133,6 +139,7 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 | `with_reasoner` | boolean | no | false | Also report the reasoner's consistency / unsatisfiable classes (uses the already-classified reasoner; run `run_reasoner` first for a current verdict). |
 | `check_profile` | boolean | no | false | Also run bounded OWL 2 profile conformance alongside the structural checks. |
 | `owl_profile` | string | no | active policy or `DL` | Target OWL 2 profile when `check_profile=true`: `DL`, `EL`, `QL`, or `RL`. |
+| `include_modeling_smells` | boolean | no | false | Run deterministic modeling-quality smell detectors (e.g. mixed modeling patterns, label-vs-axiom discrepancies, missing existential/disjointness). |
 | `limit` | integer | no | 25 | Max sample offenders/details per check. |
 | `timeout_ms` | integer | no | 60000 | Time budget in ms before the call returns a timeout error. Bounds the caller's wait, not the on-thread work itself. (Non-positive values are coerced back to 60000.) |
 
@@ -146,6 +153,7 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 - `recommended_next_step`: object `{tool, policy_present, policy_valid?, reason}` pointing callers either to `run_project_qc` (when a valid project policy exists) or `run_qc_suite`.
 - `batch_remediation_hint`: present when mechanical checks report multiple fixable issues (`>= 3` issues on one check or `>= 5` total across fixable checks); bounded guidance `{total_mechanical_issues, recommended_batch_size, batch_size_range, grouped_counts, suggested_tools, groups, note}`.
 - `reasoner_note`: string guidance pointer.
+- `modeling_smells`: present only when `include_modeling_smells=true`; bounded list of detected modeling-quality smells `{id, severity, title, count, examples}`.
 
 **Example**
 
@@ -343,6 +351,9 @@ that reference scan to the corresponding imports closures.
 | `right` | string | conditional | — | Loaded ontology IRI/version to diff against; exactly one of this and `right_document`. |
 | `right_document` | string | conditional | — | Document loaded privately for comparison; exactly one of this and `right`. |
 | `include_imports` | boolean | no | false | Widen the pair diff and the reference scan to the corresponding imports closures. |
+| `include_inferred` | boolean | no | false | When `change_set_id` is given, run isolated `inferred-diff-v1` analysis using the selected reasoner (fails closed on reasoner errors). |
+| `dependent_modules` | string[] | no | — | Optional project-confined relative module paths (max 32) to scan for referencing axioms on directly affected IRIs. |
+| `timeout_ms` | integer | no | 60000 | Total budget in ms for `include_inferred` evaluation. |
 | `policy_path` | string | no | — | Project policy driving the `modules` attribution (`modules[].owned_namespaces`) and the `validation_references` asset search; authorized like other `policy_path` tools. An unresolvable or invalid policy errors both categories fail-closed. |
 | `limit` | integer | no | 50 | Maximum samples per category; exact counts are always reported. |
 | `network` | string | no | — | Request-level network control for loading `right_document`, composed most-restrictive-wins with the project policy: `deny` refuses every remote fetch with an explicit error; `allow` abstains and never overrides a policy deny, an invalid policy, a missing `network:access` capability, or a restricted no-policy state. |
@@ -364,7 +375,9 @@ that reference scan to the corresponding imports closures.
 - `deprecated_terms_in_use`: `{count, items, truncated?}` — entities carrying `owl:deprecated true` anywhere in the analyzed closures that are referenced by the delta or by the referencing axioms.
 - `validation_references`: textual occurrences of affected IRIs in validation assets. With a loaded valid policy: `{available: true, match: "textual", count, items, truncated?, files_scanned, files_skipped?, scan_truncated?, scan_note?, searched_iris, workspace_cq_error?}` — plain substring matching (`match: "textual"`, no parsing) of up to 500 affected IRIs against the policy-resolved `invariants`/`shacl`/`cqs` asset files (up to 100 files, 1 MiB each; oversized or unreadable files are skipped with a reason) and the in-workspace CQ stores; each item `{source, ref, iris}` where `source` is `invariants`, `shacl`, `cqs`, or `workspace_cq` (workspace rows additionally carry `convention`). `files_scanned` counts only files whose text was actually read and searched — a skipped file is accounted in `files_skipped` instead, never in both; `files_skipped` is `{count, items, truncated?}` with the first 10 skip reasons sampled. Without `policy_path`: `{available: false, reason}`; an unresolvable/invalid policy: `{error}`.
 - `public_api_terms`: `{available: false, reason: "policy v1 does not yet declare public API terms"}` — policy v1 declares no public-API term set yet.
-- `external_mappings`: `{available: false, reason: "mapping management is not available in this release"}` — SSSOM mappings are managed by the dedicated mapping tools, but this impact analysis does not traverse the mapping sidecar.
+- `external_mappings`: bounded summary of affected IRIs found in the project's canonical SSSOM mapping store (when `policy_path` is provided and mappings exist).
+- `dependent_modules`: `{available, count, items: [{module, path?, source, referencing_axioms}], skipped?, truncated?}` — referencing axioms across loaded workspace modules, policy `modules[]`, and requested `dependent_modules[]` paths.
+- `inferred_impact`: `{available, inferred?, reasoner?, error?}` — isolated `inferred-diff-v1` deltas when `include_inferred=true` (fails closed on reasoner errors).
 
 **Example**
 

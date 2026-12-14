@@ -291,6 +291,7 @@ performed.**
 | `network` | string | no | `deny` | Provenance posture (see `run_release_gate`). |
 | `lock_mode` | string | no | `ignore` | Import-lock verification with the same `ignore\|verify\|required` semantics as `run_project_qc`; a locked policy always verifies regardless. |
 | `baseline_manifest` | string | no | none | Prior release `manifest.json` to diff against; written as `reports/diff.json`. |
+| `include_grounding_signals` | boolean | no | `false` | Include `grounding-signals.jsonl` and `reindex-delta.json` in the release bundle when available. |
 | `dry_run` | boolean | no | `true` | When `true`, compute and return every artifact inline but write nothing. |
 | `created_at` | string | no | — | ISO-8601 UTC timestamp stamped into the manifest and crate. When omitted and `dry_run=false`, the system clock is read once; a dry run uses a `PREVIEW` placeholder. |
 | `output_dir` | string | no | policy `release.output_dir` | Release output directory, resolved with project containment — artifacts can never escape it. |
@@ -371,7 +372,8 @@ bindings are deliberately not written because they are owner-local configuration
 | --- | --- | --- | --- | --- |
 | `path` | string | no | `.protege-mcp/project.yaml` beside the document | Explicit project-relative or absolute policy path to write. |
 | `project_id` | string | no | derived from the sanitized `project_root` directory name, falling back to the ontology IRI's last segment, else `my-project` | Project identifier written into the template. |
-| `profile` | string | no | `general` | Comment and optional-stage style: `general` or `obo`. Both use the saved active ontology and include a reasoner only when it is unambiguous. |
+| `profile` | string | no | `general` | Comment and optional-stage style: `general`, `obo`, or `iof`. Uses the saved active ontology and includes a reasoner only when unambiguous. |
+| `preset` | string | no | — | Alias for `profile` (`general`, `obo`, or `iof`). |
 | `version` | integer | no | `3` | Policy schema to emit: `1`, `2`, or `3`. |
 | `overwrite` | boolean | no | `false` | Replace an existing file; otherwise an existing target is refused with `policy_exists`. |
 
@@ -526,10 +528,12 @@ property — see the [CQ vocabulary](../cq.html)) and echoes where. Gated by the
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `query` | string | yes | — | Executable SPARQL 1.1 query (`SELECT` or `ASK`) when `query_lang="sparql"`, or a Manchester OWL class expression when `query_lang="dl"`. |
+| `query` | string | no | — | Executable SPARQL 1.1 query (`SELECT` or `ASK`) when `query_lang="sparql"`, or a Manchester OWL class expression when `query_lang="dl"` (optional when `status="draft"`). |
 | `id` | string | no | `CQ-N` | Stable id within the store (auto-minted if omitted). |
 | `text` | string | no | — | The natural-language competency question (recommended). |
 | `type` | string | no | — | Optional category, e.g. `Scoping` \| `Validating`. |
+| `suite` | string | no | — | Optional logical suite grouping (e.g. `core`, `release`). |
+| `status` | string | no | `active` | Lifecycle status: `active` or `draft`. |
 | `query_lang` | string | no | `sparql` | Query language: `sparql` (default) or `dl` (reasoner-evaluated Manchester OWL class expression). |
 | `include_inferred` | boolean | no | true | Run over inferred triples (`sparql`), or use inferred reasoner evaluation (`dl`). |
 | `expected` | string | no | `nonEmpty` | Pass condition: `nonEmpty` \| `empty` \| `count OP N` (`OP` ∈ `>=,<=,==,>,<`). `exactRows` is authored in a `sidecar-manifest` and compares an order- and duplicate-insensitive row set. |
@@ -604,6 +608,11 @@ are surfaced, never silent.
 | --- | --- | --- | --- | --- |
 | `ids` | array | no | *(all)* | Only run these CQ ids. |
 | `convention` | string | no | *(all detected)* | Only run CQs from this convention. |
+| `suite` | string | no | — | Only run CQs matching this `suite`. |
+| `status` | string | no | — | Filter by lifecycle `status` (`active` or `draft`). |
+| `tags` | array | no | — | Only run CQs carrying any of these tags. |
+| `include_drafts` | boolean | no | false | Include `draft` CQs when no explicit `status` filter is set. |
+| `report_coverage` | boolean | no | false | Compute entity/axiom coverage summary across `related_entities`. |
 | `limit` | integer | no | 1000 | Max rows per query. |
 | `timeout_ms` | integer | no | 120000 | Per-query time budget. |
 | `fail_on` | string | no | `none` | Gate policy: `none` \| `any`. |
@@ -617,6 +626,7 @@ are surfaced, never silent.
 - `questions`: array, per-CQ `{id, text?, query_lang, expected, convention, pass, actual_summary, ms, caveats?, source_doc?, stakeholder?, related_entities?}` (or
   `error` when the query could not run).
 - `skipped`: array of `{source, reason}` for CQ entries that could not be loaded.
+- `coverage`: present when `report_coverage=true`; summary of covered vs uncovered entities.
 
 **Example**
 

@@ -18,13 +18,13 @@ Protégé OSGi plugin and is not a standalone launcher.
 java -jar protege-mcp-cli-{{ site.version }}-all.jar --version
 java -jar protege-mcp-cli-{{ site.version }}-all.jar --help
 java -jar protege-mcp-cli-{{ site.version }}-all.jar validate-policy --project .protege-mcp/project.yaml [--no-network] [--no-external]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege-mcp/project.yaml [--format json|markdown|junit|sarif] [--graph-mode auto|asserted|entailed|both] [--obfuscate] [--no-network] [--no-external]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege-mcp/project.yaml [--format json|markdown|junit|sarif] [--output-json FILE] [--output-junit FILE] [--output-sarif FILE] [--output-markdown FILE] [--parallel N] [--graph-mode auto|asserted|entailed|both] [--obfuscate] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar imports lock --project .protege-mcp/project.yaml [--dry-run] [--output FILE] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--include-grounding-signals] [--limit N] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar export-grounding-signals --project .protege-mcp/project.yaml [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar export-grounding-signals --project .protege-mcp/project.yaml [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--since-sequence N] [--since-export-digest SHA] [--signal-type TYPE] [--reconcile-active] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
 ```
 
@@ -105,7 +105,7 @@ to a project-confined `--output` path with optional `--overwrite` and `--expecte
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**45 tools** under the default
+only the project-confined headless operations that share completed core services (**48 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -152,6 +152,9 @@ only the project-confined headless operations that share completed core services
 - `validate_ontology`
 - `semantic_diff`
 - `preview_change_set` (isolated private snapshot preview only; live/disk state is never mutated)
+- `add_competency_question`
+- `list_competency_questions`
+- `remove_competency_question`
 - `run_competency_questions`
 
 Call `get_headless_capabilities` to inspect the effective capability profile, active `tool_profile` (negotiated per session via `initialize._meta.tool_profile` or `capabilities.experimental["protege-mcp/tool-profile"]` within `--tool-profile` ceiling), protocol limits,

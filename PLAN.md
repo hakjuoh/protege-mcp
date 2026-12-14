@@ -1,6 +1,6 @@
 # Protégé MCP Post-0.8.4 Roadmap
 
-> Status: roadmap for post-0.8.4 tracks (`0.8.5` CI harness, external presets, zero-new-tool CQ/scoping parity, high-throughput grounding/alignment scaling, modeling assistance, logical annotation synthesis, expanded quality diagnostics, and accessible reasoning debugging (`§6B`); `0.9.0+` new-tool tracks: `M6B`, `M9`, LinkML interoperability, dedicated scoping/suite/coverage tools, cross-framework bridge modules, formal FOL/abduction tools, and Protégé GUI/visualization bridges); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, and the `0.8.4` tracks shipped in 0.8.4.
+> Status: roadmap for post-0.8.5 tracks (`0.9.0+` new-tool tracks: `M6B`, `M9`, LinkML interoperability, dedicated scoping/suite/coverage tools, cross-framework bridge modules, formal FOL/abduction tools, and Protégé GUI/visualization bridges); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, `0.8.4` tracks shipped in 0.8.4, and `0.8.5` tracks (§5, §6, §6B) shipped in 0.8.5.
 > Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
