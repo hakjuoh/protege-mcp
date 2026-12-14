@@ -203,7 +203,8 @@ public final class HeadlessToolService {
                         "sparql_query", "load_ontology", "run_reasoner",
                         "get_unsatisfiable_classes", "get_explanations",
                         "validate_ontology", "semantic_diff", "preview_change_set",
-                        "run_competency_questions" -> executeParity(tool, args);
+                        "list_competency_questions", "add_competency_question",
+                        "remove_competency_question", "run_competency_questions" -> executeParity(tool, args);
                 default -> throw new IllegalArgumentException("Unknown headless tool: " + tool);
             };
             result = canonicalResult(tool, rawResult, mutation);
@@ -363,11 +364,14 @@ public final class HeadlessToolService {
                 case "sparql_query" -> sessionWorkspace.sparqlQuery(args);
                 case "load_ontology" -> sessionWorkspace.loadOntology(args);
                 case "run_reasoner" -> sessionWorkspace.runReasoner(args);
-                case "get_unsatisfiable_classes" -> sessionWorkspace.getUnsatisfiableClasses();
+                case "get_unsatisfiable_classes" -> sessionWorkspace.getUnsatisfiableClasses(args);
                 case "get_explanations" -> sessionWorkspace.getExplanations(args);
                 case "validate_ontology" -> sessionWorkspace.validateOntology(args);
                 case "semantic_diff" -> sessionWorkspace.semanticDiff(args);
                 case "preview_change_set" -> sessionWorkspace.previewChangeSet(args);
+                case "list_competency_questions" -> sessionWorkspace.listCompetencyQuestions(args);
+                case "add_competency_question" -> sessionWorkspace.addCompetencyQuestion(args);
+                case "remove_competency_question" -> sessionWorkspace.removeCompetencyQuestion(args);
                 case "run_competency_questions" -> sessionWorkspace.runCompetencyQuestions(args);
                 default -> throw new IllegalArgumentException("Unknown parity tool: " + tool);
             };
@@ -512,21 +516,47 @@ public final class HeadlessToolService {
                     Path sourcePath = rawSource == null ? null : confinedExistingFile(rawSource, root);
                     yield SssomAlignmentTriageService.stage(candidateStore,
                             requiredString(args, "expected_candidate_revision"), sourcePath,
-                            recordList(args.get("records")), initialMetadata(args),
+                            recordList(args.get("records")),
+                            io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord.fromRawList(
+                                    args.get("mint_candidates")),
+                            initialMetadata(args),
                             stringMap(args.get("prefix_map"), "prefix_map"),
                             importMode(requiredString(args, "mode")), validation, entities, guard);
                 }
                 case "preview_mapping_triage" -> SssomAlignmentTriageService.preview(store,
                         candidateStore, validation, entities,
                         intArg(args, "limit", SssomAlignmentTriageService.DEFAULT_PREVIEW_LIMIT),
-                        intArg(args, "max_conflicts", SssomAlignmentTriageService.DEFAULT_MAX_CONFLICTS));
-                case "commit_mapping_triage" -> SssomAlignmentTriageService.commit(store,
-                        candidateStore, requiredString(args, "expected_mapping_revision"),
-                        requiredString(args, "expected_candidate_revision"),
-                        stringList(args.get("accept_mapping_ids"), "accept_mapping_ids"),
-                        stringList(args.get("reject_mapping_ids"), "reject_mapping_ids"),
-                        initialMetadata(args), stringMap(args.get("prefix_map"), "prefix_map"),
-                        validation, entities, guard);
+                        intArg(args, "max_conflicts", SssomAlignmentTriageService.DEFAULT_MAX_CONFLICTS),
+                        new SssomAlignmentTriageService.PreviewOptions(
+                                string(args, "cursor"),
+                                dblArg(args, "min_confidence"),
+                                dblArg(args, "max_confidence"),
+                                string(args, "subject_prefix"),
+                                string(args, "object_prefix"),
+                                string(args, "predicate_id"),
+                                bool(args, "only_conflicts", false),
+                                bool(args, "include_entity_context", false),
+                                string(args, "semantic_check")),
+                        sessionWorkspace.activeOntologyOrNull());
+                case "commit_mapping_triage" -> {
+                    List<String> acceptMints = stringList(args.get("accept_mint_ids"), "accept_mint_ids");
+                    if (acceptMints != null && !acceptMints.isEmpty()) {
+                        throw new HeadlessExecutionException("mint_and_map_requires_live_editor",
+                                "accept_mint_ids requires a live writable Protégé ontology editor; "
+                                        + "use preview_change_set or live commit_mapping_triage.",
+                                Map.of("effects_prevented", true), false, null);
+                    }
+                    yield SssomAlignmentTriageService.commit(store,
+                            candidateStore, requiredString(args, "expected_mapping_revision"),
+                            requiredString(args, "expected_candidate_revision"),
+                            stringList(args.get("accept_mapping_ids"), "accept_mapping_ids"),
+                            stringList(args.get("reject_mapping_ids"), "reject_mapping_ids"),
+                            parseRejectReasons(args.get("reject_reasons")),
+                            List.of(),
+                            stringList(args.get("reject_mint_ids"), "reject_mint_ids"),
+                            initialMetadata(args), stringMap(args.get("prefix_map"), "prefix_map"),
+                            validation, entities, guard);
+                }
                 default -> throw new IllegalArgumentException("Unknown mapping tool " + tool);
             };
         } catch (HeadlessExecutionException typed) {
@@ -660,6 +690,15 @@ public final class HeadlessToolService {
         return number.intValue();
     }
 
+    private static Double dblArg(Map<String, Object> args, String key) {
+        Object value = args.get(key);
+        if (value == null) return null;
+        if (!(value instanceof Number number)) {
+            throw new IllegalArgumentException(key + " must be a number");
+        }
+        return number.doubleValue();
+    }
+
     private static List<Map<String, String>> recordList(Object raw) {
         if (raw == null) return null;
         if (!(raw instanceof List<?> items) || items.isEmpty() || items.size() > 5_000) {
@@ -708,6 +747,37 @@ public final class HeadlessToolService {
                 throw new IllegalArgumentException(field + " requires non-blank string keys");
             }
             result.put(name, value);
+        });
+        return result;
+    }
+
+    private static Map<String, String> parseRejectReasons(Object raw) {
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> map) || map.size() > 5_000) {
+            throw new IllegalArgumentException("reject_reasons must be an object with at most 5000 entries");
+        }
+        Map<String, String> result = new LinkedHashMap<>();
+        map.forEach((key, value) -> {
+            if (!(key instanceof String id) || id.isBlank()) {
+                throw new IllegalArgumentException("reject_reasons keys must be non-blank mapping_ids");
+            }
+            if (value instanceof String s) {
+                result.put(id.trim(), s.trim());
+            } else if (value instanceof Map<?, ?> obj) {
+                Object codeObj = obj.get("code");
+                if (!(codeObj instanceof String code) || code.isBlank()) {
+                    throw new IllegalArgumentException("reject_reasons['" + id + "'].code must be a non-blank string");
+                }
+                Object noteObj = obj.get("note");
+                String combined = (noteObj instanceof String note && !note.isBlank())
+                        ? code.trim() + ": " + note.trim()
+                        : code.trim();
+                result.put(id.trim(), combined);
+            } else {
+                throw new IllegalArgumentException("reject_reasons['" + id + "'] must be a code string or {code, note}");
+            }
         });
         return result;
     }
@@ -866,8 +936,14 @@ public final class HeadlessToolService {
         Path source = GroundingSignalStore.resolveStorePath(policy, root);
         Path dest = output == null ? source : confinedDestination(output, root);
         List<ExternalReuseLedger.Entry> reuseEntries = ExternalReuseLedger.verifiedEntries(policy);
+        List<String> signalTypes = stringList(args.get("signal_types"), "signal_types");
+        Long sinceSequence = args.get("since_sequence") instanceof Number n ? n.longValue() : null;
+        String sinceExportDigest = string(args, "since_export_digest");
+        boolean reconcileActive = bool(args, "reconcile_active", false);
         GroundingSignalStore.ExportResult exported = GroundingSignalStore.export(
-                root, source, dest, dryRun, overwrite, expectedTargetDigest, reuseEntries);
+                root, source, dest, dryRun, overwrite, expectedTargetDigest, reuseEntries,
+                new GroundingSignalStore.ExportOptions(
+                        signalTypes, sinceSequence, sinceExportDigest, reconcileActive));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dry_run", exported.dryRun());
         result.put("written", exported.written());
@@ -877,6 +953,8 @@ public final class HeadlessToolService {
         result.put("bytes", exported.bytes());
         result.put("export_digest", exported.exportDigest());
         result.put("counts_by_type", exported.countsByType());
+        result.put("latest_sequence", exported.latestSequence());
+        result.put("reconciled", exported.reconciled());
         if (exported.dryRun() || exported.bytes() <= GroundingSignalStore.MAX_BYTES) {
             result.put("jsonl", exported.jsonl());
         }

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -169,13 +170,20 @@ class ImportToolsTest {
     }
 
     @Test
-    void registersOneReadOnlyNoArgumentTool() {
+    @SuppressWarnings("unchecked")
+    void registersOneReadOnlyToolWithOptionalFrameworkConflictCheck() {
         ToolRegistry registry = new ToolRegistry();
         ImportTools.register(registry, null);
         List<SyncToolSpecification> specs = registry.build();
         assertEquals(1, specs.size());
         assertEquals("inspect_imports", specs.get(0).tool().name());
-        assertEquals(Map.of("type", "object", "additionalProperties", false),
-                specs.get(0).tool().inputSchema());
+        Map<String, Object> schema = specs.get(0).tool().inputSchema();
+        assertEquals("object", schema.get("type"));
+        assertEquals(false, schema.get("additionalProperties"));
+        assertEquals(null, schema.get("required"));
+        Map<String, Object> properties = (Map<String, Object>) schema.get("properties");
+        assertEquals(Set.of("check_framework_conflicts"), properties.keySet());
+        Map<String, Object> prop = (Map<String, Object>) properties.get("check_framework_conflicts");
+        assertEquals("boolean", prop.get("type"));
     }
 }

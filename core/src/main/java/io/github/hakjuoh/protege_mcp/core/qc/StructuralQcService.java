@@ -62,6 +62,12 @@ public final class StructuralQcService {
     /** Run structural checks with bounded offender examples and mechanical counts for batch hints. */
     public static InspectionResult inspect(OWLOntology active, Set<OWLOntology> closure,
             boolean includeImports, List<String> requestedChecks, int limit) {
+        return inspect(active, closure, includeImports, requestedChecks, limit, false);
+    }
+
+    public static InspectionResult inspect(OWLOntology active, Set<OWLOntology> closure,
+            boolean includeImports, List<String> requestedChecks, int limit,
+            boolean includeQualitySmells) {
         Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
         List<Check> findings = analyze(scope, closure);
         List<Map<String, Object>> checksJson = new ArrayList<>();
@@ -91,6 +97,29 @@ public final class StructuralQcService {
                     : f.entities.stream().limit(irisPerGroup)
                             .map(e -> e.getIRI().toString()).toList();
             mechanical.add(new ValidationSupport.CheckCount(f.id, f.entities.size(), sampleIris));
+        }
+        Set<String> enabledSmells = new LinkedHashSet<>();
+        if (includeQualitySmells && (requestedChecks == null || requestedChecks.isEmpty())) {
+            enabledSmells.addAll(ModelingQualitySmells.SMELL_IDS);
+        } else if (requestedChecks != null) {
+            for (String rc : requestedChecks) {
+                if (ModelingQualitySmells.SMELL_IDS.contains(rc)) {
+                    enabledSmells.add(rc);
+                }
+            }
+            if (includeQualitySmells && enabledSmells.isEmpty()) {
+                enabledSmells.addAll(ModelingQualitySmells.SMELL_IDS);
+            }
+        }
+        if (!enabledSmells.isEmpty()) {
+            List<Map<String, Object>> smells = ModelingQualitySmells.run(
+                    active, includeImports, enabledSmells, limit);
+            for (Map<String, Object> smell : smells) {
+                checksJson.add(smell);
+                if (smell.get("count") instanceof Number n) {
+                    totalIssues += n.intValue();
+                }
+            }
         }
         return new InspectionResult(checksJson, mechanical, totalIssues);
     }

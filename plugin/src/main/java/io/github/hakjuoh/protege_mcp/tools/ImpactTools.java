@@ -71,6 +71,12 @@ public final class ImpactTools {
         String rightRef = Tools.optString(a, "right");
         String rightDocument = Tools.optString(a, "right_document");
         boolean includeImports = Tools.optBool(a, "include_imports", false);
+        boolean includeInferred = Tools.optBool(a, "include_inferred", false);
+        List<String> requestedModules = Tools.stringList(a, "dependent_modules");
+        int timeoutMs = Tools.optInt(a, "timeout_ms", 60_000);
+        if (timeoutMs <= 0) {
+            timeoutMs = 60_000;
+        }
         int limit = Tools.optInt(a, "limit", DEFAULT_LIMIT);
         // Validate strictly even when no document is loaded: an invalid enum value is never
         // silently ignored (mirrors diff_ontologies/semantic_diff).
@@ -139,8 +145,8 @@ public final class ImpactTools {
             final OWLOntology finalRightDocOntology = rightDocOntology;
             final String finalRightDocument = rightDocument;
             Workspace ws = ctx.access().compute(mm -> analyzeWorkspace(mm, finalEntry, finalLeftRef,
-                    finalRightRef, finalRightDocOntology, finalRightDocument, includeImports, limit,
-                    gatherWorkspaceCqs));
+                    finalRightRef, finalRightDocOntology, finalRightDocument, includeImports,
+                    includeInferred, limit, gatherWorkspaceCqs));
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("analysis", "syntactic");
@@ -180,8 +186,33 @@ public final class ImpactTools {
                     ws.workspaceCqs(), ws.workspaceCqError(), limit));
             result.put("public_api_terms", InferredDiffOrchestrator.unavailable(
                     "policy v1 does not yet declare public API terms"));
-            result.put("external_mappings", InferredDiffOrchestrator.unavailable(
-                    "mapping management is not available in this release"));
+            result.put("external_mappings", externalMappingsImpact(policyState, ws.affectedIris(), limit));
+            result.put("dependent_modules", dependentModulesImpact(
+                    policyState, rules, requestedModules, ws.loadedDependentModules(),
+                    ws.affectedIris(), limit));
+            if (includeInferred && entry != null) {
+                if (ws.inferredCaptureError() != null) {
+                    Map<String, Object> err = new LinkedHashMap<>();
+                    err.put("available", false);
+                    err.put("error", ws.inferredCaptureError());
+                    result.put("inferred_impact", err);
+                } else if (ws.inferredCaptured() != null) {
+                    Map<String, Object> runOut = InferredDiffOrchestrator.run(
+                            ws.inferredCaptured(), timeoutMs, limit);
+                    Map<String, Object> inferredOut = new LinkedHashMap<>();
+                    Object infSection = runOut.get("inferred");
+                    boolean hasError = infSection instanceof Map<?, ?> m && m.containsKey("error");
+                    inferredOut.put("available", !hasError);
+                    if (hasError) {
+                        inferredOut.put("error", ((Map<?, ?>) infSection).get("error"));
+                    }
+                    inferredOut.put("inferred", infSection);
+                    if (runOut.containsKey("reasoner")) {
+                        inferredOut.put("reasoner", runOut.get("reasoner"));
+                    }
+                    result.put("inferred_impact", inferredOut);
+                }
+            }
             return Tools.ok(result);
         } finally {
             if (entry != null) {
@@ -196,13 +227,16 @@ public final class ImpactTools {
             Map<String, Object> directlyAffected, List<String> affectedIris,
             Map<String, Object> referencingAxioms, Map<String, Object> downstreamTerms,
             Map<String, Object> foreignReaxiomatization, Map<String, Object> deprecatedInUse,
-            List<WorkspaceCq> workspaceCqs, String workspaceCqError) { }
+            List<WorkspaceCq> workspaceCqs, String workspaceCqError,
+            List<Map<String, Object>> loadedDependentModules,
+            InferredDiffOrchestrator.Captured inferredCaptured,
+            String inferredCaptureError) { }
 
     record WorkspaceCq(String id, String convention, String text) { }
 
     private static Workspace analyzeWorkspace(OWLModelManager mm, ChangeSetStore.Entry entry,
             String leftRef, String rightRef, OWLOntology rightDocOntology, String rightDocLabel,
-            boolean includeImports, int limit, boolean gatherWorkspaceCqs) {
+            boolean includeImports, boolean includeInferred, int limit, boolean gatherWorkspaceCqs) {
         OWLOntology active = mm.getActiveOntology();
         String leftLabel = null;
         String rightLabel = null;
@@ -289,9 +323,217 @@ public final class ImpactTools {
             }
         }
 
+        List<Map<String, Object>> loadedDependentModules = new ArrayList<>();
+        Set<String> affectedSet = new LinkedHashSet<>(impact.affectedIris());
+        for (OWLOntology loadedOnt : mm.getOntologies()) {
+            if (loadedOnt.equals(active)) {
+                continue;
+            }
+            List<Map<String, Object>> refs = new ArrayList<>();
+            int refCount = 0;
+            for (OWLAxiom ax : loadedOnt.getAxioms()) {
+                boolean touches = ax.getSignature().stream()
+                        .anyMatch(e -> affectedSet.contains(e.getIRI().toString()));
+                if (touches) {
+                    refCount++;
+                    if (refs.size() < limit) {
+                        refs.add(Tools.axiomJson(mm, ax));
+                    }
+                }
+            }
+            if (refCount > 0) {
+                Map<String, Object> modRow = new LinkedHashMap<>();
+                modRow.put("module", OntologyDocumentTools.ontologyLabel(loadedOnt.getOntologyID()));
+                modRow.put("source", "loaded_workspace");
+                Map<String, Object> refObj = new LinkedHashMap<>();
+                refObj.put("count", refCount);
+                refObj.put("items", refs);
+                if (refCount > refs.size()) {
+                    refObj.put("truncated", refCount - refs.size());
+                }
+                modRow.put("referencing_axioms", refObj);
+                loadedDependentModules.add(modRow);
+            }
+        }
+        InferredDiffOrchestrator.Captured inferredCaptured = null;
+        String inferredCaptureError = null;
+        if (includeInferred && entry != null) {
+            try {
+                OWLOntology rightCopy = buildPreviewRightCopy(active, entry);
+                inferredCaptured = InferredDiffOrchestrator.capture(
+                        mm, active, rightCopy, includeImports, null);
+            } catch (RuntimeException | org.semanticweb.owlapi.model.OWLOntologyCreationException ex) {
+                inferredCaptureError = ex.getMessage() == null
+                        ? ex.getClass().getSimpleName() : ex.getMessage();
+            }
+        }
+
         return new Workspace(leftLabel, rightLabel, impact.addedCount(), impact.removedCount(),
                 directly, impact.affectedIris(), referencingJson, downstreamJson, foreignJson,
-                deprecatedJson, cqs, cqError);
+                deprecatedJson, cqs, cqError, loadedDependentModules,
+                inferredCaptured, inferredCaptureError);
+    }
+
+    private static OWLOntology buildPreviewRightCopy(OWLOntology active, ChangeSetStore.Entry entry)
+            throws org.semanticweb.owlapi.model.OWLOntologyCreationException {
+        var mgr = OwlManagers.create();
+        OWLOntology copy = mgr.createOntology(active.getOntologyID());
+        mgr.addAxioms(copy, active.getAxioms());
+        for (NormalizedChange c : entry.changes) {
+            if (c.operation() == NormalizedChange.Operation.ADD) {
+                mgr.addAxiom(copy, c.axiom());
+            } else {
+                mgr.removeAxiom(copy, c.axiom());
+            }
+        }
+        for (OWLOntology imp : active.getImportsClosure()) {
+            if (!imp.equals(active)) {
+                mgr.addAxioms(copy, imp.getAxioms());
+            }
+        }
+        return copy;
+    }
+
+    private static Map<String, Object> externalMappingsImpact(RevisionTools.PolicyState policyState,
+            List<String> affectedIris, int limit) {
+        if (policyState == null || policyError(policyState) != null
+                || policyState.policy().projectRoot() == null) {
+            return InferredDiffOrchestrator.unavailable(
+                    "canonical mapping store requires a valid project policy");
+        }
+        try {
+            java.nio.file.Path root = policyState.policy().projectRoot().toRealPath();
+            java.nio.file.Path mapPath = root.resolve(".protege-mcp/mappings.sssom.tsv").normalize();
+            if (policyState.policy().effective().get("mappings") instanceof Map<?, ?> mm
+                    && mm.get("path") instanceof String mp && !mp.isBlank()) {
+                java.nio.file.Path p = root.resolve(mp).normalize();
+                if (p.startsWith(root)) mapPath = p;
+            }
+            if (!java.nio.file.Files.isRegularFile(mapPath)) {
+                return InferredDiffOrchestrator.unavailable(
+                        "canonical mapping store does not exist");
+            }
+            var store = new io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore(root, mapPath);
+            var snap = store.read(
+                    io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy.structural(),
+                    io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex.unavailable());
+            Set<String> affected = new LinkedHashSet<>(affectedIris);
+            List<Map<String, Object>> hits = new ArrayList<>();
+            int totalCount = 0;
+            for (var rec : snap.validation().document().records()) {
+                if (affected.contains(rec.subjectId()) || affected.contains(rec.objectId())) {
+                    totalCount++;
+                    if (hits.size() < limit) {
+                        hits.add(Map.of(
+                                "mapping_id", rec.mappingId(),
+                                "subject_id", rec.subjectId(),
+                                "predicate_id", rec.predicateId(),
+                                "object_id", rec.objectId()));
+                    }
+                }
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("available", true);
+            out.put("count", totalCount);
+            out.put("items", hits);
+            if (totalCount > hits.size()) {
+                out.put("truncated", totalCount - hits.size());
+            }
+            return out;
+        } catch (java.io.IOException | RuntimeException ex) {
+            return InferredDiffOrchestrator.unavailable(
+                    "failed to inspect canonical mapping store: " + ex.getMessage());
+        }
+    }
+
+    private static Map<String, Object> dependentModulesImpact(RevisionTools.PolicyState policyState,
+            DirectAccessPolicy.Rules rules, List<String> requestedModules,
+            List<Map<String, Object>> loadedModules, List<String> affectedIris, int limit) {
+        List<Map<String, Object>> items = new ArrayList<>(loadedModules);
+        List<Map<String, Object>> skipped = new ArrayList<>();
+        Set<String> candidatePaths = new LinkedHashSet<>();
+        if (requestedModules != null) {
+            candidatePaths.addAll(requestedModules);
+        }
+        if ((requestedModules == null || requestedModules.isEmpty())
+                && policyState != null && policyError(policyState) == null
+                && policyState.policy().effective().get("modules") instanceof List<?> mods) {
+            for (Object mod : mods) {
+                if (mod instanceof Map<?, ?> m && m.get("path") instanceof String p && !p.isBlank()) {
+                    candidatePaths.add(p);
+                }
+            }
+        }
+        if (!candidatePaths.isEmpty()) {
+            Path root = (policyState != null && policyState.policy().projectRoot() != null)
+                    ? policyState.policy().projectRoot() : null;
+            Set<String> affectedSet = new LinkedHashSet<>(affectedIris);
+            int scanned = 0;
+            for (String rawPath : candidatePaths) {
+                if (scanned >= 32) {
+                    break;
+                }
+                scanned++;
+                try {
+                    Path resolved = root != null
+                            ? root.resolve(rawPath).normalize()
+                            : Path.of(rules.authorizeSource(rawPath).value()).normalize();
+                    if (root != null && !resolved.startsWith(root.toRealPath())) {
+                        skipped.add(Map.of("path", rawPath, "reason", "escapes_project_root"));
+                        continue;
+                    }
+                    if (!Files.isRegularFile(resolved) || Files.size(resolved) > 8L * 1024 * 1024) {
+                        skipped.add(Map.of("path", rawPath, "reason", "missing_or_exceeds_8mib"));
+                        continue;
+                    }
+                    OWLOntology modOnt = DiffTools.loadDocument(
+                            resolved.toString(), List.of(), new ArrayList<>(),
+                            rules.withRequestNetwork("deny").importNetworkRule());
+                    List<Map<String, Object>> refs = new ArrayList<>();
+                    int refCount = 0;
+                    for (OWLAxiom ax : modOnt.getAxioms()) {
+                        boolean touches = ax.getSignature().stream()
+                                .anyMatch(e -> affectedSet.contains(e.getIRI().toString()));
+                        if (touches) {
+                            refCount++;
+                            if (refs.size() < limit) {
+                                Map<String, Object> axMap = new LinkedHashMap<>();
+                                axMap.put("axiom_type", ax.getAxiomType().getName());
+                                axMap.put("rendering", ax.toString());
+                                refs.add(axMap);
+                            }
+                        }
+                    }
+                    if (refCount > 0) {
+                        Map<String, Object> modRow = new LinkedHashMap<>();
+                        modRow.put("module", OntologyDocumentTools.ontologyLabel(modOnt.getOntologyID()));
+                        modRow.put("path", rawPath);
+                        modRow.put("source", "project_module_file");
+                        Map<String, Object> refObj = new LinkedHashMap<>();
+                        refObj.put("count", refCount);
+                        refObj.put("items", refs);
+                        if (refCount > refs.size()) {
+                            refObj.put("truncated", refCount - refs.size());
+                        }
+                        modRow.put("referencing_axioms", refObj);
+                        items.add(modRow);
+                    }
+                } catch (RuntimeException | IOException ex) {
+                    skipped.add(Map.of("path", rawPath, "reason", String.valueOf(ex.getMessage())));
+                }
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("available", true);
+        out.put("count", items.size());
+        out.put("items", items.size() > limit ? List.copyOf(items.subList(0, limit)) : items);
+        if (items.size() > limit) {
+            out.put("truncated", items.size() - limit);
+        }
+        if (!skipped.isEmpty()) {
+            out.put("skipped", skipped);
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------ policy-driven categories

@@ -16,7 +16,7 @@ class HeadlessToolCatalogTest {
 
     @Test
     void supportedAndUnavailableNamesPartitionTheLiveCatalogExactly() {
-        assertEquals(45, HeadlessToolCatalog.definitions().size());
+        assertEquals(48, HeadlessToolCatalog.definitions().size());
         assertTrue(HeadlessToolCatalog.supportedNames().contains("semantic_diff"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("update_mapping"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("update_mapping_set_metadata"));

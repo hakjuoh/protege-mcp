@@ -218,13 +218,23 @@ final class EntitySearch {
     static Map<String, Object> enrichedSearch(OWLModelManager mm, String query,
             Set<? extends OWLEntity> matches, int offset, int limit, String typeFilter,
             Settings settings) {
-        return build(mm, query, matches, offset, limit, true, typeFilter, settings, null, -1L);
+        return build(mm, query, matches, offset, limit, true, typeFilter, settings, null, -1L,
+                false, null, null);
     }
 
     static Map<String, Object> enrichedSearch(OWLModelManager mm, String query,
             Set<? extends OWLEntity> matches, int offset, int limit, String typeFilter,
             Settings settings, Cache cache, long revision) {
-        return build(mm, query, matches, offset, limit, true, typeFilter, settings, cache, revision);
+        return build(mm, query, matches, offset, limit, true, typeFilter, settings, cache, revision,
+                false, null, null);
+    }
+
+    static Map<String, Object> enrichedSearch(OWLModelManager mm, String query,
+            Set<? extends OWLEntity> matches, int offset, int limit, String typeFilter,
+            Settings settings, Cache cache, long revision,
+            boolean includeDefinitions, String domainFilter, String rangeFilter) {
+        return build(mm, query, matches, offset, limit, true, typeFilter, settings, cache, revision,
+                includeDefinitions, domainFilter, rangeFilter);
     }
 
     private static Map<String, Object> build(OWLModelManager mm, String query,
@@ -235,12 +245,14 @@ final class EntitySearch {
     private static Map<String, Object> build(OWLModelManager mm, String query,
             Set<? extends OWLEntity> matches, int offset, int limit, boolean paged, String typeFilter,
             Settings settings) {
-        return build(mm, query, matches, offset, limit, paged, typeFilter, settings, null, -1L);
+        return build(mm, query, matches, offset, limit, paged, typeFilter, settings, null, -1L,
+                false, null, null);
     }
 
     private static Map<String, Object> build(OWLModelManager mm, String query,
             Set<? extends OWLEntity> matches, int offset, int limit, boolean paged, String typeFilter,
-            Settings settings, Cache cache, long revision) {
+            Settings settings, Cache cache, long revision,
+            boolean includeDefinitions, String domainFilter, String rangeFilter) {
         boolean textual = isTextualQuery(query);
         LexicalIndex lexical = textual
                 ? cache == null ? lexicalIndex(mm, settings) : cache.get(mm, revision, settings)
@@ -255,11 +267,47 @@ final class EntitySearch {
             lexicalMatches = lexical.matchingEntities(nq, typeFilter, MAX_LEXICAL_CANDIDATES);
             lexicalMatches.entities.forEach(candidates::add);
         }
+        boolean filterDomainRange = (domainFilter != null && !domainFilter.isBlank())
+                || (rangeFilter != null && !rangeFilter.isBlank());
+        Set<OWLOntology> closure = (filterDomainRange || includeDefinitions)
+                ? mm.getActiveOntology().getImportsClosure()
+                : Set.of();
         for (OWLEntity e : candidates) {
+            if (filterDomainRange && !matchesDomainRange(mm, e, closure, domainFilter, rangeFilter)) {
+                continue;
+            }
             String display = mm.getRendering(e);
             Evidence evidence = textual ? evidence(e, display, query, nq, lexical, settings)
                     : Evidence.fuzzy(display);
             scored.add(new Scored(e, evidence, display));
+        }
+        if (includeDefinitions && textual && !nq.isEmpty()) {
+            Set<IRI> alreadyIncluded = new LinkedHashSet<>();
+            for (Scored s : scored) {
+                alreadyIncluded.add(s.entity.getIRI());
+            }
+            for (OWLOntology ont : closure) {
+                for (OWLEntity e : ont.getSignature()) {
+                    if (e.isBuiltIn() || !typeAllows(e, typeFilter)
+                            || alreadyIncluded.contains(e.getIRI())) {
+                        continue;
+                    }
+                    if (filterDomainRange && !matchesDomainRange(mm, e, closure, domainFilter, rangeFilter)) {
+                        continue;
+                    }
+                    Evidence defEvidence = secondaryDefinitionEvidence(e, closure, nq);
+                    if (defEvidence != null) {
+                        alreadyIncluded.add(e.getIRI());
+                        scored.add(new Scored(e, defEvidence, mm.getRendering(e)));
+                        if (scored.size() >= MAX_LEXICAL_CANDIDATES) {
+                            break;
+                        }
+                    }
+                }
+                if (scored.size() >= MAX_LEXICAL_CANDIDATES) {
+                    break;
+                }
+            }
         }
         // best_match grounds the query to a concrete entity via exact IRI / active rendering / any-language
         // label — a broader resolution than the case-insensitive substring finder that produced `matches`.
@@ -322,6 +370,13 @@ final class EntitySearch {
             if (collisionIris.size() > 1) item.put("collision_iris", collisionIris);
             item.put("needs_review", s.evidence.source.contains("synonym")
                     || s.evidence.kind == MatchKind.FUZZY || collisionIris.size() > 1);
+            if (includeDefinitions) {
+                String def = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport
+                        .compactDefinition(s.entity, closure);
+                if (def != null) {
+                    item.put("definition", def);
+                }
+            }
             items.add(item);
         }
 
@@ -371,6 +426,66 @@ final class EntitySearch {
      * the injected best_match can never disagree with the type-filtered {@code matches}: an unrecognised
      * type (including {@code null}/"all") means the finder returned every type, so any best_match is allowed.
      */
+    private static boolean matchesDomainRange(OWLModelManager mm, OWLEntity entity,
+            Set<OWLOntology> closure, String domainFilter, String rangeFilter) {
+        if (domainFilter != null && !domainFilter.isBlank()) {
+            if (!entity.isOWLObjectProperty() && !entity.isOWLDataProperty()) {
+                return false;
+            }
+            java.util.Collection<org.semanticweb.owlapi.model.OWLClassExpression> domains = entity.isOWLObjectProperty()
+                    ? org.semanticweb.owlapi.search.EntitySearcher.getDomains(entity.asOWLObjectProperty(), closure)
+                    : org.semanticweb.owlapi.search.EntitySearcher.getDomains(entity.asOWLDataProperty(), closure);
+            if (!matchesClassExpr(mm, domains, domainFilter.trim())) {
+                return false;
+            }
+        }
+        if (rangeFilter != null && !rangeFilter.isBlank()) {
+            if (entity.isOWLObjectProperty()) {
+                if (!matchesClassExpr(mm,
+                        org.semanticweb.owlapi.search.EntitySearcher.getRanges(entity.asOWLObjectProperty(), closure),
+                        rangeFilter.trim())) {
+                    return false;
+                }
+            } else if (entity.isOWLDataProperty()) {
+                String rf = rangeFilter.trim().toLowerCase(Locale.ROOT);
+                boolean matched = false;
+                for (org.semanticweb.owlapi.model.OWLDataRange dr :
+                        org.semanticweb.owlapi.search.EntitySearcher.getRanges(entity.asOWLDataProperty(), closure)) {
+                    if (dr.isDatatype()) {
+                        var dt = dr.asOWLDatatype();
+                        if (dt.getIRI().toString().equalsIgnoreCase(rf)
+                                || dt.getIRI().getShortForm().toLowerCase(Locale.ROOT).contains(rf)) {
+                            matched = true;
+                            break;
+                        }
+                    }
+                }
+                if (!matched) {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesClassExpr(OWLModelManager mm,
+            java.util.Collection<org.semanticweb.owlapi.model.OWLClassExpression> exprs, String filter) {
+        String fl = filter.toLowerCase(Locale.ROOT);
+        for (var expr : exprs) {
+            if (!expr.isAnonymous()) {
+                var cls = expr.asOWLClass();
+                if (cls.getIRI().toString().equalsIgnoreCase(filter)
+                        || cls.getIRI().getShortForm().toLowerCase(Locale.ROOT).contains(fl)
+                        || mm.getRendering(cls).toLowerCase(Locale.ROOT).contains(fl)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static boolean typeAllows(OWLEntity e, String typeFilter) {
         if (typeFilter == null) {
             return true;
@@ -622,6 +737,46 @@ final class EntitySearch {
             return new Evidence(MatchKind.FUZZY, MatchKind.FUZZY.score, 0, 0, "fuzzy",
                     value == null ? "" : value, null, "");
         }
+    }
+
+    private static final Set<String> SECONDARY_DEF_PROPS = Set.of(
+            "https://spec.industrialontologies.org/ontology/annotation/naturalLanguageDefinition",
+            "https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/naturalLanguageDefinition",
+            "http://purl.obolibrary.org/obo/IAO_0000115",
+            "http://www.w3.org/2004/02/skos/core#definition",
+            "http://www.w3.org/2000/01/rdf-schema#comment");
+    private static final String SKOS_EXAMPLE = "http://www.w3.org/2004/02/skos/core#example";
+    private static final Set<String> IOF_EXPLANATORY_PROPS = Set.of(
+            "https://spec.industrialontologies.org/ontology/annotation/explanatoryNote",
+            "https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/explanatoryNote");
+
+    private static Evidence secondaryDefinitionEvidence(OWLEntity e, Set<OWLOntology> closure, String nq) {
+        int secondaryScore = Math.max(10, MatchKind.FUZZY.score - 50);
+        for (OWLOntology ont : closure) {
+            for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(e.getIRI())) {
+                if (!(ax.getValue() instanceof OWLLiteral lit)) {
+                    continue;
+                }
+                String propIri = ax.getProperty().getIRI().toString();
+                String source;
+                if (SECONDARY_DEF_PROPS.contains(propIri)) {
+                    source = "definition";
+                } else if (SKOS_EXAMPLE.equals(propIri)) {
+                    source = "example";
+                } else if (IOF_EXPLANATORY_PROPS.contains(propIri)) {
+                    source = "explanatory_note";
+                } else {
+                    continue;
+                }
+                String raw = lit.getLiteral();
+                if (normalize(raw).contains(nq)) {
+                    String snippet = raw.length() > 160 ? raw.substring(0, 160) + "…" : raw;
+                    return new Evidence(MatchKind.FUZZY, secondaryScore, -50, 0, source,
+                            snippet, ax.getProperty().getIRI(), lit.getLang());
+                }
+            }
+        }
+        return null;
     }
 
     private record Grounding(OWLEntity entity, boolean exactCollision) {

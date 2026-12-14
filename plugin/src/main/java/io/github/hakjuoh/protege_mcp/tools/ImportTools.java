@@ -17,11 +17,24 @@ public final class ImportTools {
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
         tools.tool("inspect_imports",
-                (ex, req) -> ctx.access().compute(ImportTools::inspect));
+                (ex, req) -> {
+                    boolean checkFrameworkConflicts = Tools.optBool(
+                            Tools.args(req), "check_framework_conflicts", false);
+                    return ctx.access().compute(mm -> inspect(mm, checkFrameworkConflicts));
+                });
     }
 
     static CallToolResult inspect(OWLModelManager mm) {
-        return analyze(mm.getActiveOntology()).result();
+        return inspect(mm, false);
+    }
+
+    static CallToolResult inspect(OWLModelManager mm, boolean checkFrameworkConflicts) {
+        ImportReport report = analyze(mm.getActiveOntology());
+        if (!checkFrameworkConflicts) {
+            return report.result();
+        }
+        return report.result(ImportGraphAnalysisService.analyzeFrameworkConflicts(
+                mm.getActiveOntology()));
     }
 
     /** Analyze one already-loaded graph. This never installs mappers or attempts document I/O. */
@@ -64,9 +77,13 @@ public final class ImportTools {
         }
 
         CallToolResult result() {
+            return result(null);
+        }
+
+        CallToolResult result(Map<String, Object> frameworkConflicts) {
             boolean missingClear = missingImports.isEmpty();
             boolean conflictsClear = conflicts.isEmpty();
-            return Tools.json()
+            Tools.Json out = Tools.json()
                     .put("root", root)
                     .put("summary", summary)
                     .put("ontologies", ontologies)
@@ -77,8 +94,11 @@ public final class ImportTools {
                     .put("conflicts", conflicts)
                     .put("missing_imports_clear", missingClear)
                     .put("conflicts_clear", conflictsClear)
-                    .put("import_integrity_ok", missingClear && conflictsClear)
-                    .result();
+                    .put("import_integrity_ok", missingClear && conflictsClear);
+            if (frameworkConflicts != null) {
+                out.put("framework_conflicts", frameworkConflicts);
+            }
+            return out.result();
         }
     }
 }

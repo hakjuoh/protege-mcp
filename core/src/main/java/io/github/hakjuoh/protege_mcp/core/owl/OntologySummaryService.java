@@ -96,6 +96,11 @@ public final class OntologySummaryService {
      */
     public static Map<String, Object> summarize(OWLOntology active, boolean includeImports,
             int limit) {
+        return summarize(active, includeImports, limit, false);
+    }
+
+    public static Map<String, Object> summarize(OWLOntology active, boolean includeImports,
+            int limit, boolean includePatterns) {
         if (active == null) {
             throw new IllegalArgumentException("active ontology must not be null");
         }
@@ -151,6 +156,9 @@ public final class OntologySummaryService {
         result.put("relational_density", relationalDensity(axioms, logicalAxioms));
         result.put("documentation_coverage", documentationCoverage(scope, closure, signature));
         result.put("hierarchy_balance", hierarchyBalance(scope, closure, signature));
+        if (includePatterns) {
+            result.put("modeling_patterns", ModelingPatternExtractor.extract(active, includeImports));
+        }
         return result;
     }
 

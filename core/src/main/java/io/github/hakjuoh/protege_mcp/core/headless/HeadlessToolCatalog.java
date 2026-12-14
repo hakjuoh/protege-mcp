@@ -198,11 +198,22 @@ public final class HeadlessToolCatalog {
     }
 
     private static Definition parityDefinition(String name) {
+        Set<String> required = ToolCapabilityCatalog.required(name);
+        if ("list_competency_questions".equals(name)) {
+            LinkedHashSet<String> headless = new LinkedHashSet<>(required);
+            headless.add(Capability.FILESYSTEM_PROJECT_READ.value());
+            required = Collections.unmodifiableSet(headless);
+        } else if ("add_competency_question".equals(name) || "remove_competency_question".equals(name)) {
+            LinkedHashSet<String> headless = new LinkedHashSet<>(required);
+            headless.add(Capability.FILESYSTEM_PROJECT_READ.value());
+            headless.add(Capability.FILESYSTEM_PROJECT_WRITE.value());
+            required = Collections.unmodifiableSet(headless);
+        }
         return new Definition(name, HeadlessParityToolSchemas.description(name),
                 HeadlessParityToolSchemas.input(name),
                 HeadlessParityToolSchemas.output(name),
                 ToolContractSchemas.errorSchema(),
-                ToolCapabilityCatalog.required(name));
+                required);
     }
 
     private static Definition definition(String name, String description,

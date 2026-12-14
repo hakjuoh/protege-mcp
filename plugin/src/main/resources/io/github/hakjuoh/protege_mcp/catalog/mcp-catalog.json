@@ -48,6 +48,10 @@
         "limit" : {
           "type" : "integer",
           "description" : "Max axiom-type rows to return (default 80)."
+        },
+        "include_patterns" : {
+          "type" : "boolean",
+          "description" : "Extract recurring restriction patterns and relation signatures (default false)."
         }
       },
       "additionalProperties" : false
@@ -91,7 +95,16 @@
       "properties" : {
         "query" : {
           "type" : "string",
-          "description" : "Search text (use '*' as a wildcard)."
+          "description" : "Search text (use '*' as a wildcard). Pass either 'query' or 'queries', not both."
+        },
+        "queries" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "maxItems" : 256,
+          "description" : "Batch search queries (1..256; mutually exclusive with 'query')."
         },
         "type" : {
           "type" : "string",
@@ -104,9 +117,20 @@
         "offset" : {
           "type" : "integer",
           "description" : "0-based index into the ranked results to start from (default 0); pass a prior 'next_offset' to page forward."
+        },
+        "include_definitions" : {
+          "type" : "boolean",
+          "description" : "Include compact definition snippets on hits (default false)."
+        },
+        "domain" : {
+          "type" : "string",
+          "description" : "Filter properties by asserted domain IRI or label."
+        },
+        "range" : {
+          "type" : "string",
+          "description" : "Filter properties by asserted range IRI or label."
         }
       },
-      "required" : [ "query" ],
       "additionalProperties" : false
     }
   }, {
@@ -158,6 +182,10 @@
         "offset" : {
           "type" : "integer",
           "description" : "0-based index to start from (default 0); pass a prior 'next_offset' to page forward."
+        },
+        "include_logical_renderings" : {
+          "type" : "boolean",
+          "description" : "Include deterministic Manchester, semi-formal, and FOL renderings (default false)."
         }
       },
       "required" : [ "entity" ],
@@ -198,7 +226,16 @@
       "properties" : {
         "entity" : {
           "type" : "string",
-          "description" : "Entity IRI or display name."
+          "description" : "Entity IRI or display name. Pass either 'entity' or 'entities', not both."
+        },
+        "entities" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "maxItems" : 64,
+          "description" : "Batch entity IRIs or display names (1..64; mutually exclusive with 'entity')."
         },
         "include_imports" : {
           "type" : "boolean",
@@ -233,9 +270,16 @@
         "include_inferred" : {
           "type" : "boolean",
           "description" : "Include bounded inferred superclasses/equivalents/types when classified."
+        },
+        "include_visual_metadata" : {
+          "type" : "boolean",
+          "description" : "Include hierarchy_depth, child_count, property edges, and cluster_roots (default false)."
+        },
+        "include_logical_renderings" : {
+          "type" : "boolean",
+          "description" : "Include deterministic Manchester, semi-formal, and FOL axiom renderings (default false)."
         }
       },
-      "required" : [ "entity" ],
       "additionalProperties" : false
     }
   }, {
@@ -3040,7 +3084,7 @@
     }
   }, {
     "name" : "inspect_imports",
-    "description" : "Inspect the active ontology's direct and transitive import graph without fetching or changing anything. Reports every declaration, the ontology and document it currently resolves to, local/remote source type, missing imports, strongly-connected cycles, and loaded version/document conflicts.",
+    "description" : "Inspect the active ontology's direct and transitive import graph without fetching or changing anything. Reports every declaration, the ontology and document it currently resolves to, local/remote source type, missing imports, strongly-connected cycles, loaded version/document conflicts, and optional upper-ontology framework conflict analysis.",
     "annotations" : {
       "title" : "Inspect Imports",
       "readOnlyHint" : true,
@@ -3050,6 +3094,12 @@
     },
     "input_schema" : {
       "type" : "object",
+      "properties" : {
+        "check_framework_conflicts" : {
+          "type" : "boolean",
+          "description" : "Detect upper-ontology framework mixing (BFO/IOF, DOLCE, Allotrope, SUMO, OBO/RO, Schema.org, PROV-O) and cross-namespace label collisions (default false)."
+        }
+      },
       "additionalProperties" : false
     }
   }, {
@@ -3284,6 +3334,24 @@
           "type" : "boolean",
           "description" : "Widen the pair diff to each side's imports closure AND the workspace reference scan (referencing_axioms, downstream_terms, deprecated candidates) to the active closure. Default false (active ontology only)."
         },
+        "include_inferred" : {
+          "type" : "boolean",
+          "description" : "When change_set_id is given, run isolated inferred-diff-v1 analysis using the selected Protégé reasoner (default false; fails closed on reasoner errors)."
+        },
+        "dependent_modules" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 4096
+          },
+          "maxItems" : 32,
+          "description" : "Optional project-confined relative module paths (max 32) to scan for referencing axioms on directly affected IRIs."
+        },
+        "timeout_ms" : {
+          "type" : "integer",
+          "description" : "Total budget in ms for include_inferred evaluation (default 60000)."
+        },
         "policy_path" : {
           "type" : "string",
           "description" : "Project policy file driving the directly_affected.modules attribution (modules[].owned_namespaces) and the validation_references asset search; authorized like other policy_path tools. An unresolvable or invalid policy errors both categories fail-closed."
@@ -3459,6 +3527,12 @@
     },
     "input_schema" : {
       "type" : "object",
+      "properties" : {
+        "classify_root_causes" : {
+          "type" : "boolean",
+          "description" : "Partition unsatisfiable classes into root vs derived causes (default false)."
+        }
+      },
       "additionalProperties" : false
     }
   }, {
@@ -3632,6 +3706,10 @@
             "additionalProperties" : false
           },
           "description" : "Optional axiom annotations (array of {property, value | value_iri, lang, datatype}); reconstructs reified owl:Axiom blocks."
+        },
+        "diagnose_missing" : {
+          "type" : "boolean",
+          "description" : "When entailed=false, diagnose missing restrictions and open-world gaps (default false)."
         }
       },
       "required" : [ "axiom_type" ],
@@ -3787,6 +3865,18 @@
         "timeout_ms" : {
           "type" : "integer",
           "description" : "Max wait in ms for the explanation search (default 60000)."
+        },
+        "diagnose_missing" : {
+          "type" : "boolean",
+          "description" : "When entailed=false, diagnose missing restrictions and open-world gaps (default false)."
+        },
+        "include_derivation_steps" : {
+          "type" : "boolean",
+          "description" : "Include ordered derivation steps per justification (default false)."
+        },
+        "include_repair_candidates" : {
+          "type" : "boolean",
+          "description" : "Include blast-radius-ranked minimal repair candidates (default false)."
         }
       },
       "required" : [ "axiom_type" ],
@@ -3808,6 +3898,14 @@
         "timeout_ms" : {
           "type" : "integer",
           "description" : "Time budget in ms for the whole search (default 60000). On expiry the current still-inconsistent axiom set is returned with minimal=false."
+        },
+        "include_derivation_steps" : {
+          "type" : "boolean",
+          "description" : "Include ordered derivation steps over the inconsistent axiom set (default false)."
+        },
+        "include_repair_candidates" : {
+          "type" : "boolean",
+          "description" : "Include blast-radius-ranked minimal repair candidates (default false)."
         }
       },
       "additionalProperties" : false
@@ -4014,6 +4112,10 @@
           },
           "description" : "Subset of check ids to run (default all)."
         },
+        "include_quality_smells" : {
+          "type" : "boolean",
+          "description" : "Also run the 8 opt-in modeling quality smell checks (default false)."
+        },
         "with_reasoner" : {
           "type" : "boolean",
           "description" : "Also report the reasoner's consistency / unsatisfiable classes (uses the already-classified reasoner; run_reasoner first for a current verdict). Default false."
@@ -4110,7 +4212,7 @@
         },
         "query" : {
           "type" : "string",
-          "description" : "Executable SPARQL 1.1 query (SELECT or ASK) when query_lang='sparql', or a Manchester OWL class expression when query_lang='dl'."
+          "description" : "Executable SPARQL 1.1 query (SELECT or ASK) when query_lang='sparql', or a Manchester OWL class expression when query_lang='dl'. Optional when status='draft' or type='Scoping'."
         },
         "text" : {
           "type" : "string",
@@ -4119,6 +4221,29 @@
         "type" : {
           "type" : "string",
           "description" : "Optional category, e.g. Scoping | Validating."
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "active", "draft", "retired" ],
+          "description" : "Lifecycle status: active (default), draft (unbound Scoping CQ), or retired."
+        },
+        "tier" : {
+          "type" : "string",
+          "enum" : [ "release", "provisional" ],
+          "description" : "Gate tier: release (default) or provisional."
+        },
+        "graph_mode" : {
+          "type" : "string",
+          "enum" : [ "auto", "asserted", "entailed", "both" ],
+          "description" : "Default evaluation graph mode for this CQ: auto, asserted, entailed, or both."
+        },
+        "suite" : {
+          "type" : "string",
+          "description" : "Optional suite id (from validation.competency_questions.suites)."
+        },
+        "domain" : {
+          "type" : "string",
+          "description" : "Optional domain name or subject-area tag."
         },
         "query_lang" : {
           "type" : "string",
@@ -4129,8 +4254,7 @@
           "description" : "Also run over the reasoner's inferred triples when the suite runs (default true)."
         },
         "expected" : {
-          "type" : "string",
-          "description" : "Pass condition: nonEmpty (default) | empty | 'count OP N'."
+          "description" : "Pass condition: nonEmpty (default) | empty | 'count OP N' | structured exactRows object."
         },
         "tags" : {
           "type" : "array",
@@ -4159,12 +4283,11 @@
           "description" : "robot-sparql-dir | sidecar-manifest | ontology-annotations (optional; omit to follow an existing store, else defaults to robot-sparql-dir, or ontology-annotations when the ontology is unsaved)."
         }
       },
-      "required" : [ "query" ],
       "additionalProperties" : false
     }
   }, {
     "name" : "list_competency_questions",
-    "description" : "List every competency question found across all storage conventions (robot-sparql-dir *.rq files, a sidecar-manifest JSON, and ontology annotations), each tagged with its 'convention'. Reports 'conventions_found' and any 'skipped' entries that could not be parsed (malformed input is isolated, never fatal).",
+    "description" : "List every competency question found across all storage conventions (robot-sparql-dir *.rq files, a sidecar-manifest JSON, and ontology annotations), each tagged with its 'convention'. Supports filtering by tags, tier, type, suite, domain, and status, plus check_coverage=true for domain/suite coverage summaries. Reports 'conventions_found' and any 'skipped' entries that could not be parsed (malformed input is isolated, never fatal).",
     "annotations" : {
       "title" : "List Competency Questions",
       "readOnlyHint" : true,
@@ -4174,6 +4297,41 @@
     },
     "input_schema" : {
       "type" : "object",
+      "properties" : {
+        "tags" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          },
+          "description" : "Filter to CQs containing all of these tags."
+        },
+        "tier" : {
+          "type" : "string",
+          "enum" : [ "release", "provisional" ],
+          "description" : "Filter by gate tier: release or provisional."
+        },
+        "type" : {
+          "type" : "string",
+          "description" : "Filter by CQ type (e.g. Scoping, Validating)."
+        },
+        "suite" : {
+          "type" : "string",
+          "description" : "Filter by suite id."
+        },
+        "domain" : {
+          "type" : "string",
+          "description" : "Filter by domain tag."
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "active", "draft", "retired" ],
+          "description" : "Filter by lifecycle status."
+        },
+        "check_coverage" : {
+          "type" : "boolean",
+          "description" : "Compute domain/suite/status coverage summary (default false)."
+        }
+      },
       "additionalProperties" : false
     }
   }, {
@@ -4224,6 +4382,30 @@
         "convention" : {
           "type" : "string",
           "description" : "Only run CQs from this convention (default: all detected)."
+        },
+        "tags" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          },
+          "description" : "Filter to CQs containing all of these tags."
+        },
+        "tier" : {
+          "type" : "string",
+          "enum" : [ "release", "provisional" ],
+          "description" : "Filter by gate tier: release or provisional."
+        },
+        "type" : {
+          "type" : "string",
+          "description" : "Filter by CQ type (e.g. Scoping, Validating)."
+        },
+        "suite" : {
+          "type" : "string",
+          "description" : "Filter by suite id."
+        },
+        "domain" : {
+          "type" : "string",
+          "description" : "Filter by domain tag."
         },
         "limit" : {
           "type" : "integer",
@@ -5053,6 +5235,7 @@
         "expected_candidate_revision" : { "type" : "string", "pattern" : "^sha256:[0-9a-f]{64}$" },
         "source" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
         "records" : { "type" : "array", "items" : { "type" : "object", "maxProperties" : 128, "additionalProperties" : { "type" : "string", "minLength" : 0, "maxLength" : 65536 } }, "minItems" : 1, "maxItems" : 5000 },
+        "mint_candidates" : { "type" : "array", "items" : { "type" : "object", "additionalProperties" : true }, "minItems" : 1, "maxItems" : 1000 },
         "mapping_set_id" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
         "license" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
         "prefix_map" : { "type" : "object", "maxProperties" : 128, "additionalProperties" : { "type" : "string", "minLength" : 0, "maxLength" : 65536 } },
@@ -5079,7 +5262,16 @@
         "policy_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
         "candidates_path" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
         "limit" : { "type" : "integer", "minimum" : 1, "maximum" : 200 },
-        "max_conflicts" : { "type" : "integer", "minimum" : 1, "maximum" : 50 }
+        "max_conflicts" : { "type" : "integer", "minimum" : 1, "maximum" : 50 },
+        "cursor" : { "type" : "string", "minLength" : 1, "maxLength" : 128 },
+        "min_confidence" : { "type" : "number", "minimum" : 0.0, "maximum" : 1.0 },
+        "max_confidence" : { "type" : "number", "minimum" : 0.0, "maximum" : 1.0 },
+        "subject_prefix" : { "type" : "string", "minLength" : 1, "maxLength" : 512 },
+        "object_prefix" : { "type" : "string", "minLength" : 1, "maxLength" : 512 },
+        "predicate_id" : { "type" : "string", "minLength" : 1, "maxLength" : 512 },
+        "only_conflicts" : { "type" : "boolean" },
+        "include_entity_context" : { "type" : "boolean" },
+        "semantic_check" : { "type" : "string", "enum" : [ "structural", "reasoner", "none" ] }
       },
       "additionalProperties" : false
     }
@@ -5103,6 +5295,9 @@
         "expected_candidate_revision" : { "type" : "string", "pattern" : "^sha256:[0-9a-f]{64}$" },
         "accept_mapping_ids" : { "type" : "array", "items" : { "type" : "string", "minLength" : 1, "maxLength" : 65536 }, "maxItems" : 5000 },
         "reject_mapping_ids" : { "type" : "array", "items" : { "type" : "string", "minLength" : 1, "maxLength" : 65536 }, "maxItems" : 5000 },
+        "reject_reasons" : { "type" : "object", "maxProperties" : 5000 },
+        "accept_mint_ids" : { "type" : "array", "items" : { "type" : "string", "minLength" : 1, "maxLength" : 65536 }, "maxItems" : 1000 },
+        "reject_mint_ids" : { "type" : "array", "items" : { "type" : "string", "minLength" : 1, "maxLength" : 65536 }, "maxItems" : 1000 },
         "mapping_set_id" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
         "license" : { "type" : "string", "minLength" : 1, "maxLength" : 4096 },
         "prefix_map" : { "type" : "object", "maxProperties" : 128, "additionalProperties" : { "type" : "string", "minLength" : 0, "maxLength" : 65536 } },
@@ -5281,7 +5476,11 @@
         "dry_run" : { "type" : "boolean" },
         "overwrite" : { "type" : "boolean" },
         "expected_target_digest" : { "type" : "string" },
-        "confirm" : { "type" : "boolean" }
+        "confirm" : { "type" : "boolean" },
+        "signal_types" : { "type" : "array", "items" : { "type" : "string", "minLength" : 1, "maxLength" : 128 }, "maxItems" : 64 },
+        "since_sequence" : { "type" : "integer", "minimum" : 0 },
+        "since_export_digest" : { "type" : "string", "pattern" : "^sha256:[0-9a-f]{64}$" },
+        "reconcile_active" : { "type" : "boolean" }
       },
       "additionalProperties" : false
     }

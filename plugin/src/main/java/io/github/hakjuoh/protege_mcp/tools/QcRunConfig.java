@@ -22,7 +22,7 @@ final class QcRunConfig {
             INVARIANTS, "cqs", "shacl");
     private static final List<String> POLICY_STAGES = Arrays.asList(
             "interoperability", "reasoner", "profile", "governance", "structural",
-            INVARIANTS, "cqs", "shacl", "provider_evidence", "conflict_suites");
+            INVARIANTS, "cqs", "shacl", "provider_evidence", "test_suites", "conflict_suites");
     private static final List<String> DEFAULT_STAGES = Arrays.asList(
             "reasoner", "profile", "structural");
 

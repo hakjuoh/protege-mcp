@@ -85,6 +85,7 @@ public final class ValidationTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
+                    boolean includeQualitySmells = Tools.optBool(a, "include_quality_smells", false);
                     boolean withReasoner = Tools.optBool(a, "with_reasoner", false);
                     boolean checkProfile = Tools.optBool(a, "check_profile", false);
                     String explicitProfileRaw = Tools.optString(a, "owl_profile");
@@ -145,6 +146,35 @@ public final class ValidationTools {
                                             .toList();
                             mechanicalCounts.add(
                                     new ValidationSupport.CheckCount(f.id, f.count(), sampleIris));
+                        }
+                        java.util.Set<String> enabledSmells = new java.util.LinkedHashSet<>();
+                        if (includeQualitySmells && requested.isEmpty()) {
+                            enabledSmells.addAll(io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.SMELL_IDS);
+                        } else {
+                            for (String rc : requested) {
+                                if (io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.SMELL_IDS.contains(rc)) {
+                                    enabledSmells.add(rc);
+                                }
+                            }
+                            if (includeQualitySmells && enabledSmells.isEmpty()) {
+                                enabledSmells.addAll(io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.SMELL_IDS);
+                            }
+                        }
+                        if (!enabledSmells.isEmpty()) {
+                            org.protege.editor.owl.model.inference.OWLReasonerManager rm = mm.getOWLReasonerManager();
+                            org.protege.editor.owl.model.inference.ReasonerStatus st = rm == null
+                                    ? null : rm.getReasonerStatus();
+                            org.semanticweb.owlapi.reasoner.OWLReasoner classified =
+                                    withReasoner && st == org.protege.editor.owl.model.inference.ReasonerStatus.INITIALIZED
+                                            ? rm.getCurrentReasoner()
+                                            : null;
+                            for (Map<String, Object> smell : io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
+                                    active, includeImports, enabledSmells, limit, classified)) {
+                                checksJson.add(smell);
+                                if (smell.get("count") instanceof Number n) {
+                                    totalIssues += n.intValue();
+                                }
+                            }
                         }
                         Map<String, Object> reasonerJson = withReasoner
                                 ? reasonerVerdict(mm, limit)

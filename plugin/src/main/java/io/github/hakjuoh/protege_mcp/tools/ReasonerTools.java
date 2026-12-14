@@ -98,10 +98,13 @@ public final class ReasonerTools {
                     return Tools.ok(res);
                 });
         tools.tool("get_unsatisfiable_classes",
-                (ex, req) -> guardInconsistency("get_unsatisfiable_classes",
-                        () -> ctx.access().compute(mm -> {
-                            return Tools.ok(unsatisfiableClasses(mm, requireReasoner(mm)));
-                        })));
+                (ex, req) -> {
+                    boolean classifyRootCauses = Tools.optBool(
+                            Tools.args(req), "classify_root_causes", false);
+                    return guardInconsistency("get_unsatisfiable_classes",
+                            () -> ctx.access().compute(mm ->
+                                    Tools.ok(unsatisfiableClasses(mm, requireReasoner(mm), classifyRootCauses))));
+                });
 
         tools.tool("get_inferred_superclasses",
                 (ex, req) -> {
@@ -117,9 +120,11 @@ public final class ReasonerTools {
         tools.tool("explain_entailment",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
+                    boolean diagnoseMissing = Tools.optBool(a, "diagnose_missing", false);
                     return guardInconsistency("explain_entailment",
                             () -> ctx.access().compute(mm ->
-                                    Tools.ok(explainEntailment(mm, requireReasoner(mm), Axioms.build(mm, a)))));
+                                    Tools.ok(explainEntailment(mm, requireReasoner(mm),
+                                            Axioms.build(mm, a), diagnoseMissing))));
                 });
         tools.tool("get_explanations",
                 (ex, req) -> {
@@ -137,6 +142,9 @@ public final class ReasonerTools {
                     }
                     int max = Tools.optInt(a, "max", 3);
                     int timeout = Tools.optInt(a, "timeout_ms", 60_000);
+                    boolean diagnoseMissing = Tools.optBool(a, "diagnose_missing", false);
+                    boolean includeDerivationSteps = Tools.optBool(a, "include_derivation_steps", false);
+                    boolean includeRepairCandidates = Tools.optBool(a, "include_repair_candidates", false);
                     return guardInconsistency("get_explanations", () -> {
                         Object[] snap = ctx.access().compute(mm -> {
                             OWLReasonerManager rm = mm.getOWLReasonerManager();
@@ -205,7 +213,8 @@ public final class ReasonerTools {
                                             : cause.getMessage()));
                         }
                         return ctx.access().compute(mm -> {
-                            Map<String, Object> result = explanationsJson(mm, ax, explanations);
+                            Map<String, Object> result = explanationsJson(mm, ax, explanations,
+                                    diagnoseMissing, includeDerivationSteps, includeRepairCandidates);
                             Map<String, Object> configuration = spec.metadata(
                                     org.semanticweb.owlapi.reasoner.BufferingMode.NON_BUFFERING);
                             if (spec.selectedBuffering()
@@ -222,7 +231,10 @@ public final class ReasonerTools {
                 });
         tools.tool("explain_inconsistency",
                 (ex, req) -> {
-                    int timeout = Tools.optInt(Tools.args(req), "timeout_ms", 60_000);
+                    Map<String, Object> a = Tools.args(req);
+                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
+                    boolean includeDerivationSteps = Tools.optBool(a, "include_derivation_steps", false);
+                    boolean includeRepairCandidates = Tools.optBool(a, "include_repair_candidates", false);
                     // Phase 1 (EDT): capture the selected factory + a private closure snapshot.
                     Object[] snap = ctx.access().compute(mm -> {
                         OWLReasonerManager rm = mm.getOWLReasonerManager();
@@ -246,7 +258,8 @@ public final class ReasonerTools {
                     InconsistencySearch s = findInconsistentSubset(working, spec, timeout);
                     // Phase 3 (EDT): render with Protégé's (non-thread-safe) entity renderer.
                     return ctx.access().compute(mm -> {
-                        Map<String, Object> result = inconsistencyJson(mm, s, spec.reasonerName());
+                        Map<String, Object> result = inconsistencyJson(mm, s, spec.reasonerName(),
+                                includeDerivationSteps, includeRepairCandidates);
                         result.put("reasoner_configuration", spec.metadata(spec.selectedBuffering()));
                         return Tools.ok(result);
                     });
@@ -362,6 +375,14 @@ public final class ReasonerTools {
 
     private static Map<String, Object> explanationsJson(OWLModelManager mm, OWLAxiom ax,
             Set<Set<OWLAxiom>> explanations) {
+        return explanationsJson(mm, ax, explanations, false, false, false);
+    }
+
+    private static Map<String, Object> explanationsJson(OWLModelManager mm, OWLAxiom ax,
+            Set<Set<OWLAxiom>> explanations, boolean diagnoseMissing,
+            boolean includeDerivationSteps, boolean includeRepairCandidates) {
+        OWLOntology active = mm.getActiveOntology();
+        Set<OWLOntology> closure = active.getImportsClosure();
         List<Map<String, Object>> justifications = new ArrayList<>();
         for (Set<OWLAxiom> justification : explanations) {
             List<Map<String, Object>> axioms = new ArrayList<>();
@@ -372,14 +393,29 @@ public final class ReasonerTools {
             Map<String, Object> j = new LinkedHashMap<>();
             j.put("size", justification.size());
             j.put("axioms", axioms);
+            if (includeDerivationSteps) {
+                j.put("derivation_steps",
+                        io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                                .buildDerivationSteps(justification, closure));
+            }
             justifications.add(j);
         }
-        return Tools.json()
+        Tools.Json out = Tools.json()
                 .put("axiom", Tools.axiomJson(mm, ax))
                 .put("entailed", !explanations.isEmpty())
                 .put("justification_count", explanations.size())
-                .put("justifications", justifications)
-                .map();
+                .put("justifications", justifications);
+        if (explanations.isEmpty() && diagnoseMissing) {
+            out.put("missing_entailment_diagnosis",
+                    io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                            .diagnoseMissingEntailment(active, ax));
+        }
+        if (!explanations.isEmpty() && includeRepairCandidates) {
+            out.put("repair_candidates",
+                    io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                            .proposeRepairCandidates(new ArrayList<>(explanations), active));
+        }
+        return out.map();
     }
 
     /**
@@ -446,9 +482,19 @@ public final class ReasonerTools {
 
     /** Unsatisfiable (≡ owl:Nothing) classes as {@code {count, items, coherent}}. */
     static Map<String, Object> unsatisfiableClasses(OWLModelManager mm, OWLReasoner r) {
+        return unsatisfiableClasses(mm, r, false);
+    }
+
+    static Map<String, Object> unsatisfiableClasses(OWLModelManager mm, OWLReasoner r,
+            boolean classifyRootCauses) {
         Set<OWLClass> unsat = r.getUnsatisfiableClasses().getEntitiesMinusBottom();
         Map<String, Object> result = Tools.entityList(mm, unsat, Integer.MAX_VALUE);
         result.put("coherent", unsat.isEmpty());
+        if (classifyRootCauses) {
+            result.put("root_cause_analysis",
+                    io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                            .classifyRootCauses(mm.getActiveOntology(), unsat));
+        }
         return result;
     }
 
@@ -484,10 +530,21 @@ public final class ReasonerTools {
 
     /** Whether the reasoner entails {@code ax}, as {@code {entailed, axiom}}. */
     static Map<String, Object> explainEntailment(OWLModelManager mm, OWLReasoner r, OWLAxiom ax) {
-        return Tools.json()
-                .put("entailed", r.isEntailed(ax))
-                .put("axiom", Tools.axiomJson(mm, ax))
-                .map();
+        return explainEntailment(mm, r, ax, false);
+    }
+
+    static Map<String, Object> explainEntailment(OWLModelManager mm, OWLReasoner r, OWLAxiom ax,
+            boolean diagnoseMissing) {
+        boolean entailed = r.isEntailed(ax);
+        Tools.Json out = Tools.json()
+                .put("entailed", entailed)
+                .put("axiom", Tools.axiomJson(mm, ax));
+        if (!entailed && diagnoseMissing) {
+            out.put("missing_entailment_diagnosis",
+                    io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                            .diagnoseMissingEntailment(mm.getActiveOntology(), ax));
+        }
+        return out.map();
     }
 
     /** DL-query results (equivalent/super/sub/instances) for the resolved class expression {@code ce}. */
@@ -878,6 +935,11 @@ public final class ReasonerTools {
     /** Render the search outcome (on the EDT — the entity renderer is not thread-safe). */
     static Map<String, Object> inconsistencyJson(OWLModelManager mm, InconsistencySearch s,
             String reasonerName) {
+        return inconsistencyJson(mm, s, reasonerName, false, false);
+    }
+
+    static Map<String, Object> inconsistencyJson(OWLModelManager mm, InconsistencySearch s,
+            String reasonerName, boolean includeDerivationSteps, boolean includeRepairCandidates) {
         if (s.consistent) {
             return Tools.json()
                     .put("inconsistent", false)
@@ -893,7 +955,7 @@ public final class ReasonerTools {
         List<OWLAxiom> capped = s.axioms.size() > INCONSISTENCY_RENDER_CAP
                 ? s.axioms.subList(0, INCONSISTENCY_RENDER_CAP)
                 : s.axioms;
-        return Tools.json()
+        Tools.Json out = Tools.json()
                 .put("inconsistent", true)
                 .put("reasoner", reasonerName)
                 .put("minimal", s.minimal)
@@ -909,8 +971,19 @@ public final class ReasonerTools {
                         : "The time budget expired before full minimization: the listed axioms are "
                                 + "still jointly inconsistent but not necessarily all needed. "
                                 + "Re-run with a larger timeout_ms, or extract_module around the "
-                                + "suspect terms and diagnose the smaller module.")
-                .map();
+                                + "suspect terms and diagnose the smaller module.");
+        OWLOntology active = mm.getActiveOntology();
+        if (includeDerivationSteps) {
+            out.put("derivation_steps",
+                    io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                            .buildDerivationSteps(new LinkedHashSet<>(capped), active.getImportsClosure()));
+        }
+        if (includeRepairCandidates) {
+            out.put("repair_candidates",
+                    io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                            .proposeRepairCandidates(List.of(new LinkedHashSet<>(capped)), active));
+        }
+        return out.map();
     }
 
     private static OWLReasoner requireReasoner(OWLModelManager mm) {

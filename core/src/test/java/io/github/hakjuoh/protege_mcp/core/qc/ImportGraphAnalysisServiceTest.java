@@ -79,4 +79,18 @@ class ImportGraphAnalysisServiceTest {
         manager.applyChange(new AddImport(source, manager.getOWLDataFactory()
                 .getOWLImportsDeclaration(IRI.create(target))));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void detectsCrossFrameworkMixingAcrossBfoIofAndAllotrope() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLOntology root = mgr.createOntology(IRI.create("https://example.org/bridge"));
+        imports(mgr, root, "https://spec.industrialontologies.org/ontology/core/Core");
+        imports(mgr, root, "http://purl.allotrope.org/ontologies/role");
+        java.util.Map<String, Object> conflicts = ImportGraphAnalysisService.analyzeFrameworkConflicts(root);
+        assertEquals(false, conflicts.get("clean"));
+        java.util.List<String> frameworks = (java.util.List<String>) conflicts.get("frameworks_detected");
+        assertTrue(frameworks.contains("IOF"));
+        assertTrue(frameworks.contains("Allotrope/AFO"));
+    }
 }

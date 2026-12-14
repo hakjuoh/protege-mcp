@@ -32,6 +32,9 @@ public final class HeadlessParityToolSchemas {
             "validate_ontology",
             "semantic_diff",
             "preview_change_set",
+            "list_competency_questions",
+            "add_competency_question",
+            "remove_competency_question",
             "run_competency_questions");
 
     public static final Set<String> NAMES = Set.copyOf(ORDERED_NAMES);
@@ -113,6 +116,16 @@ public final class HeadlessParityToolSchemas {
                     "Normalize structured operations, apply them only to an isolated private "
                             + "snapshot, compute asserted impact, and run policy/default preflight "
                             + "QC without mutating session state or disk artifacts.";
+            case "list_competency_questions" ->
+                    "List every competency question found across project stores (robot-sparql-dir *.rq "
+                            + "files, sidecar-manifest JSON) and ontology annotations, with optional "
+                            + "filters and coverage checks.";
+            case "add_competency_question" ->
+                    "Add or update (by id) a competency question in robot-sparql-dir or "
+                            + "sidecar-manifest under the project root (supports Scoping/draft CQs "
+                            + "without an executable query).";
+            case "remove_competency_question" ->
+                    "Remove a competency question by id from robot-sparql-dir or sidecar-manifest.";
             case "run_competency_questions" ->
                     "Execute configured or ontology-embedded competency questions over asserted, "
                             + "entailed, or both graphs with optional report obfuscation.";
@@ -140,38 +153,51 @@ public final class HeadlessParityToolSchemas {
             case "get_active_ontology" -> object(Map.of(), List.of());
             case "summarize_ontology" -> object(Map.of(
                     "include_imports", bool("Also summarize imports closure (default false)."),
-                    "limit", integer("Max axiom-type rows (default 80).")),
+                    "limit", integer("Max axiom-type rows (default 80)."),
+                    "include_patterns", bool("Extract recurring restriction patterns and relation signatures (default false).")),
                     List.of());
             case "get_ontology_context" -> object(Map.of(
                     "limit", integer("Max items per sampled list (default 50).")),
                     List.of());
             case "search_entities" -> object(Map.of(
                     "query", Map.of("type", "string", "description", "Search text ('*' wildcard)."),
+                    "queries", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "minItems", 1, "maxItems", 256,
+                            "description", "Batch queries (1..256; mutually exclusive with 'query')."),
                     "type", str("Entity type filter (default 'all')."),
                     "limit", integer("Max results per page (default 50)."),
-                    "offset", integer("0-based starting offset (default 0).")),
-                    List.of("query"));
+                    "offset", integer("0-based starting offset (default 0)."),
+                    "include_definitions", bool("Include compact definition snippets on hits (default false)."),
+                    "domain", str("Filter properties by asserted domain IRI/label."),
+                    "range", str("Filter properties by asserted range IRI/label.")),
+                    List.of());
             case "get_entity" -> object(Map.of(
                     "entity", str("Entity IRI or display name.")),
                     List.of("entity"));
-            case "get_entity_context" -> object(Map.of(
-                    "entity", str("Entity IRI or display name."),
-                    "include_imports", bool("Include imports closure (default true)."),
-                    "limit", integer("Max items per neighbourhood list (default 50)."),
-                    "include_siblings", bool("Include sibling classes sharing an asserted parent (default false)."),
-                    "depth", Map.of("type", "integer", "minimum", 1, "maximum", 2,
-                            "description", "Neighbourhood BFS depth: 1 (default) or 2."),
-                    "max_nodes", Map.of("type", "integer", "minimum", 1, "maximum", 200,
-                            "description", "Max nodes in depth=2 neighbourhood (default 64, max 200)."),
-                    "max_edges", Map.of("type", "integer", "minimum", 1, "maximum", 500,
-                            "description", "Max edges in depth=2 neighbourhood (default 128, max 500)."),
-                    "include_inferred", bool("Include bounded inferred parents/equivalents when classified.")),
-                    List.of("entity"));
+            case "get_entity_context" -> object(Map.ofEntries(
+                    Map.entry("entity", str("Entity IRI or display name.")),
+                    Map.entry("entities", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "minItems", 1, "maxItems", 64,
+                            "description", "Batch entities (1..64; mutually exclusive with 'entity').")),
+                    Map.entry("include_imports", bool("Include imports closure (default true).")),
+                    Map.entry("limit", integer("Max items per neighbourhood list (default 50).")),
+                    Map.entry("include_siblings", bool("Include sibling classes sharing an asserted parent (default false).")),
+                    Map.entry("depth", Map.of("type", "integer", "minimum", 1, "maximum", 2,
+                            "description", "Neighbourhood BFS depth: 1 (default) or 2.")),
+                    Map.entry("max_nodes", Map.of("type", "integer", "minimum", 1, "maximum", 200,
+                            "description", "Max nodes in depth=2 neighbourhood (default 64, max 200).")),
+                    Map.entry("max_edges", Map.of("type", "integer", "minimum", 1, "maximum", 500,
+                            "description", "Max edges in depth=2 neighbourhood (default 128, max 500).")),
+                    Map.entry("include_inferred", bool("Include bounded inferred parents/equivalents when classified.")),
+                    Map.entry("include_visual_metadata", bool("Include hierarchy_depth, child_count, property edges, and cluster_roots (default false).")),
+                    Map.entry("include_logical_renderings", bool("Include deterministic Manchester, semi-formal, and FOL axiom renderings (default false)."))),
+                    List.of());
             case "get_axioms_for_entity" -> object(Map.of(
                     "entity", str("Entity IRI or display name."),
                     "include_imports", bool("Also search imports closure (default false)."),
                     "limit", integer("Max axioms per page (default 100)."),
-                    "offset", integer("0-based starting offset (default 0).")),
+                    "offset", integer("0-based starting offset (default 0)."),
+                    "include_logical_renderings", bool("Include deterministic Manchester, semi-formal, and FOL renderings (default false).")),
                     List.of("entity"));
             case "sparql_schema" -> object(Map.of(
                     "keyword", str("Case-insensitive label/IRI filter."),
@@ -197,12 +223,15 @@ public final class HeadlessParityToolSchemas {
             case "run_reasoner" -> object(Map.of(
                     "timeout_ms", integer("Max wait in ms (default 60000).")),
                     List.of());
-            case "get_unsatisfiable_classes" -> object(Map.of(), List.of());
+            case "get_unsatisfiable_classes" -> object(Map.of(
+                    "classify_root_causes", bool("Partition unsatisfiable classes into root vs derived causes (default false).")),
+                    List.of());
             case "get_explanations" -> explanationInput();
             case "validate_ontology" -> object(Map.of(
                     "include_imports", bool("Audit imports closure too (default false)."),
                     "checks", Map.of("type", "array", "items", Map.of("type", "string"),
                             "description", "Subset of check ids."),
+                    "include_quality_smells", bool("Also run the 8 opt-in modeling quality smell checks (default false)."),
                     "with_reasoner", bool("Include classified reasoner verdict (default false)."),
                     "check_profile", bool("Also check OWL 2 profile conformance (default false)."),
                     "owl_profile", str("Target OWL 2 profile (DL, EL, QL, RL)."),
@@ -238,19 +267,70 @@ public final class HeadlessParityToolSchemas {
                     "lock_mode", enumStr("Optional import-lock check.",
                             List.of("ignore", "verify", "required"))),
                     List.of("operations"));
-            case "run_competency_questions" -> object(Map.of(
-                    "ids", Map.of("type", "array", "items", Map.of("type", "string"),
+            case "list_competency_questions" -> object(Map.of(
+                    "tags", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "description", "Filter to CQs containing all of these tags."),
+                    "tier", enumStr("Filter by tier: release or provisional.",
+                            List.of("release", "provisional")),
+                    "type", str("Filter by type (e.g. Scoping, Validating)."),
+                    "suite", str("Filter by suite id."),
+                    "domain", str("Filter by domain tag."),
+                    "status", enumStr("Filter by status: active, draft, or retired.",
+                            List.of("active", "draft", "retired")),
+                    "check_coverage", bool("Report domain/suite coverage summary (default false).")),
+                    List.of());
+            case "add_competency_question" -> object(Map.ofEntries(
+                    Map.entry("id", str("Stable id within the store (optional; an auto CQ-N is minted if omitted).")),
+                    Map.entry("query", str("Executable SPARQL 1.1 query (SELECT/ASK) or Manchester OWL expression. Optional when status='draft' or type='Scoping'.")),
+                    Map.entry("text", str("The natural-language competency question (recommended).")),
+                    Map.entry("type", str("Optional category, e.g. Scoping | Validating.")),
+                    Map.entry("status", enumStr("Lifecycle status: active (default), draft, or retired.",
+                            List.of("active", "draft", "retired"))),
+                    Map.entry("tier", enumStr("Gate tier: release (default) or provisional.",
+                            List.of("release", "provisional"))),
+                    Map.entry("graph_mode", enumStr("Default evaluation graph: auto, asserted, entailed, or both.",
+                            List.of("auto", "asserted", "entailed", "both"))),
+                    Map.entry("suite", str("Optional suite id (e.g. from validation.competency_questions.suites).")),
+                    Map.entry("domain", str("Optional domain name or subject area tag.")),
+                    Map.entry("query_lang", enumStr("Query language: 'sparql' (default) or 'dl'.",
+                            List.of("sparql", "dl"))),
+                    Map.entry("include_inferred", bool("Also run over inferred triples (default true).")),
+                    Map.entry("expected", Map.of("anyOf", List.of(strType(), openJsonObject()),
+                            "description", "Pass condition: nonEmpty (default) | empty | 'count OP N' | structured exactRows object.")),
+                    Map.entry("tags", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "description", "Optional tags.")),
+                    Map.entry("source_doc", str("Optional provenance reference.")),
+                    Map.entry("stakeholder", str("Optional stakeholder or requesting role.")),
+                    Map.entry("related_entities", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "description", "Optional list of related entity IRIs or labels.")),
+                    Map.entry("convention", enumStr("Target store: robot-sparql-dir | sidecar-manifest.",
+                            List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations")))),
+                    List.of());
+            case "remove_competency_question" -> object(Map.of(
+                    "id", str("The competency question id to remove."),
+                    "convention", enumStr("Optional store to disambiguate.",
+                            List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations"))),
+                    List.of("id"));
+            case "run_competency_questions" -> object(Map.ofEntries(
+                    Map.entry("ids", Map.of("type", "array", "items", Map.of("type", "string"),
                             "maxItems", 1000,
-                            "description", "Optional subset of competency question ids to run."),
-                    "convention", enumStr("Optional CQ source convention.",
-                            List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations")),
-                    "limit", integer("Maximum rows per CQ (default 1000)."),
-                    "timeout_ms", integer("Per-query time budget in ms (default 120000)."),
-                    "fail_on", enumStr("Gate failure mode: none (default) or any.",
-                            List.of("none", "any")),
-                    "graph_mode", enumStr("Evaluation graph: auto (default), asserted, entailed, or both.",
-                            List.of("auto", "asserted", "entailed", "both")),
-                    "obfuscate", bool("Strip private ABox IRIs, literal values, and paths from report.")),
+                            "description", "Optional subset of competency question ids to run.")),
+                    Map.entry("convention", enumStr("Optional CQ source convention.",
+                            List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations"))),
+                    Map.entry("tags", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "description", "Filter to CQs containing all of these tags.")),
+                    Map.entry("tier", enumStr("Filter by tier: release or provisional.",
+                            List.of("release", "provisional"))),
+                    Map.entry("type", str("Filter by type (e.g. Scoping, Validating).")),
+                    Map.entry("suite", str("Filter by suite id.")),
+                    Map.entry("domain", str("Filter by domain.")),
+                    Map.entry("limit", integer("Maximum rows per CQ (default 1000).")),
+                    Map.entry("timeout_ms", integer("Per-query time budget in ms (default 120000).")),
+                    Map.entry("fail_on", enumStr("Gate failure mode: none (default) or any.",
+                            List.of("none", "any"))),
+                    Map.entry("graph_mode", enumStr("Evaluation graph: auto (default), asserted, entailed, or both.",
+                            List.of("auto", "asserted", "entailed", "both"))),
+                    Map.entry("obfuscate", bool("Strip private ABox IRIs, literal values, and paths from report."))),
                     List.of());
             default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
         };
@@ -352,7 +432,8 @@ public final class HeadlessParityToolSchemas {
                             List.of("class_count", "root_class_count", "leaf_class_count",
                                     "max_depth", "mean_depth", "mean_branching_factor",
                                     "max_branching_factor", "isolated_class_count",
-                                    "isolated_class_ratio")))),
+                                    "isolated_class_ratio"))),
+                    Map.entry("modeling_patterns", openJsonObject())),
                     List.of("scope", "ontologies", "axioms", "logical_axioms",
                             "ontology_annotations", "import_declarations", "signature_entities",
                             "entity_types", "axiom_types", "relational_density",
@@ -379,19 +460,21 @@ public final class HeadlessParityToolSchemas {
                     List.of("active_ontology", "counts", "imports", "ontology_annotations",
                             "root_classes", "object_properties", "data_properties",
                             "reasoner", "prefixes", "write_protection", "note"));
-            case "search_entities" -> object(Map.of(
-                    "query", strType(),
-                    "type", strType(),
-                    "count", intType(),
-                    "offset", intType(),
-                    "returned", intType(),
-                    "items", arr(openJsonObject()),
-                    "next_offset", intType(),
-                    "would_mint", boolType(),
-                    "best_match", nullableStr(),
-                    "mint_blocked_by_collision", boolType()),
-                    List.of("query", "type", "count", "offset", "returned", "items",
-                            "would_mint", "best_match", "mint_blocked_by_collision"));
+            case "search_entities" -> object(Map.ofEntries(
+                    Map.entry("query", strType()),
+                    Map.entry("type", strType()),
+                    Map.entry("count", intType()),
+                    Map.entry("offset", intType()),
+                    Map.entry("returned", intType()),
+                    Map.entry("items", arr(openJsonObject())),
+                    Map.entry("next_offset", intType()),
+                    Map.entry("would_mint", boolType()),
+                    Map.entry("best_match", nullableStr()),
+                    Map.entry("mint_blocked_by_collision", boolType()),
+                    Map.entry("results", arr(openJsonObject())),
+                    Map.entry("query_count", intType()),
+                    Map.entry("total_matches", intType())),
+                    List.of());
             case "get_entity" -> object(Map.of(
                     "query", strType(),
                     "count", intType(),
@@ -402,8 +485,9 @@ public final class HeadlessParityToolSchemas {
                     "query", strType(),
                     "count", intType(),
                     "include_imports", boolType(),
-                    "entities", arr(openJsonObject())),
-                    List.of("query", "count", "include_imports", "entities"));
+                    "entities", arr(openJsonObject()),
+                    "not_found", arr(strType())),
+                    List.of("count", "include_imports", "entities"));
             case "get_axioms_for_entity" -> object(Map.of(
                     "entity", entityJsonSchema(),
                     "include_imports", boolType(),
@@ -413,7 +497,8 @@ public final class HeadlessParityToolSchemas {
                             "returned", intType(),
                             "items", arr(axiomJsonSchema()),
                             "next_offset", intType()),
-                            List.of("count", "offset", "returned", "items"))),
+                            List.of("count", "offset", "returned", "items")),
+                    "logical_renderings", arr(openJsonObject())),
                     List.of("entity", "include_imports", "axioms"));
             case "sparql_schema" -> object(Map.ofEntries(
                     Map.entry("active_ontology", object(Map.of(
@@ -478,7 +563,8 @@ public final class HeadlessParityToolSchemas {
                     "count", intType(),
                     "items", arr(entityJsonSchema()),
                     "truncated", intType(),
-                    "coherent", boolType()),
+                    "coherent", boolType(),
+                    "root_cause_analysis", openJsonObject()),
                     List.of("count", "items", "coherent"));
             case "get_explanations" -> object(Map.of(
                     "axiom", axiomJsonSchema(),
@@ -486,10 +572,13 @@ public final class HeadlessParityToolSchemas {
                     "justification_count", intType(),
                     "justifications", arr(object(Map.of(
                             "size", intType(),
-                            "axioms", arr(axiomJsonSchema())),
+                            "axioms", arr(axiomJsonSchema()),
+                            "derivation_steps", arr(openJsonObject())),
                             List.of("size", "axioms"))),
                     "justification_available", boolType(),
                     "related_axioms", openJsonObject(),
+                    "missing_entailment_diagnosis", openJsonObject(),
+                    "repair_candidates", arr(openJsonObject()),
                     "note", strType()),
                     List.of("axiom", "entailed"));
             case "validate_ontology" -> object(Map.of(
@@ -557,6 +646,26 @@ public final class HeadlessParityToolSchemas {
                             "summary", "preflight", "committable_reasons",
                             "satisfiability_checked", "policy_loaded",
                             "snapshot_consistent", "live_mutated"));
+            case "list_competency_questions" -> object(Map.of(
+                    "count", intType(),
+                    "conventions_found", arr(strType()),
+                    "competency_questions", arr(openJsonObject()),
+                    "skipped", arr(openJsonObject()),
+                    "coverage_summary", openJsonObject()),
+                    List.of("count", "conventions_found", "competency_questions", "skipped"));
+            case "add_competency_question" -> object(Map.of(
+                    "id", strType(),
+                    "created", boolType(),
+                    "convention", strType(),
+                    "status", strType(),
+                    "tier", strType(),
+                    "path", strType()),
+                    List.of("id", "created", "convention"));
+            case "remove_competency_question" -> object(Map.of(
+                    "removed", boolType(),
+                    "id", strType(),
+                    "convention", strType()),
+                    List.of("removed", "id", "convention"));
             case "run_competency_questions" -> object(Map.ofEntries(
                     Map.entry("obfuscated", boolType()),
                     Map.entry("questions", arr(openJsonObject())),
@@ -565,6 +674,7 @@ public final class HeadlessParityToolSchemas {
                     Map.entry("failed", intType()),
                     Map.entry("release_failed", intType()),
                     Map.entry("provisional_failed", intType()),
+                    Map.entry("draft_count", intType()),
                     Map.entry("graph_mode", str("Evaluation graph mode.")),
                     Map.entry("gate", str("pass or fail."))),
                     List.of("questions", "total", "passed", "failed", "gate"));
@@ -627,6 +737,9 @@ public final class HeadlessParityToolSchemas {
         Map<String, Object> props = new LinkedHashMap<>(axiomOperandProps());
         props.put("max", integer("Maximum number of justifications to compute (default 3; 0 = all)."));
         props.put("timeout_ms", integer("Max wait in ms for the explanation search (default 60000)."));
+        props.put("diagnose_missing", bool("When entailed=false, diagnose missing restrictions and open-world gaps (default false)."));
+        props.put("include_derivation_steps", bool("Include ordered derivation steps per justification (default false)."));
+        props.put("include_repair_candidates", bool("Include blast-radius-ranked minimal repair candidates (default false)."));
         return object(props, List.of("axiom_type"));
     }
 

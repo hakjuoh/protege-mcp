@@ -577,9 +577,25 @@ public final class HeadlessEntitySupport {
     /** Search entities across {@code closure} with lexical ranking, explanation, and grounding fields. */
     public static Map<String, Object> searchEntities(OWLOntology active, Set<OWLOntology> closure,
             String query, String type, int offset, int limit) {
+        return searchEntities(active, closure, query, type, offset, limit, false, null, null);
+    }
+
+    public static Map<String, Object> searchEntities(OWLOntology active, Set<OWLOntology> closure,
+            String query, String type, int offset, int limit,
+            boolean includeDefinitions, String domainFilter, String rangeFilter) {
         String q = query == null ? "" : query.trim();
         String normType = type == null || type.isBlank() ? "all" : type.toLowerCase(Locale.ROOT);
         Set<OWLEntity> candidates = allEntitiesByType(closure, normType);
+        if ((domainFilter != null && !domainFilter.isBlank())
+                || (rangeFilter != null && !rangeFilter.isBlank())) {
+            Set<OWLEntity> filtered = new LinkedHashSet<>();
+            for (OWLEntity e : candidates) {
+                if (matchesDomainRange(e, closure, domainFilter, rangeFilter)) {
+                    filtered.add(e);
+                }
+            }
+            candidates = filtered;
+        }
 
         record RankedHit(OWLEntity entity, double score, String kind, String source,
                 String value, String property, String language) {
@@ -681,6 +697,12 @@ public final class HeadlessEntitySupport {
             item.put("language", hit.language());
             item.put("collision", exactCollisionIris.size() > 1
                     && exactCollisionIris.contains(hit.entity().getIRI().toString()));
+            if (includeDefinitions) {
+                String def = compactDefinition(hit.entity(), closure);
+                if (def != null) {
+                    item.put("definition", def);
+                }
+            }
             items.add(item);
         }
 
@@ -702,6 +724,114 @@ public final class HeadlessEntitySupport {
         out.put("best_match", best == null ? null : best.getIRI().toString());
         out.put("mint_blocked_by_collision", exactCollision);
         return out;
+    }
+
+    public static Map<String, Object> searchEntitiesBatch(OWLOntology active, Set<OWLOntology> closure,
+            List<String> queries, String type, int offset, int limit,
+            boolean includeDefinitions, String domainFilter, String rangeFilter) {
+        List<Map<String, Object>> results = new ArrayList<>();
+        int totalMatches = 0;
+        for (String q : queries) {
+            Map<String, Object> single = searchEntities(
+                    active, closure, q, type, offset, limit, includeDefinitions, domainFilter, rangeFilter);
+            results.add(single);
+            Object c = single.get("count");
+            if (c instanceof Number n) {
+                totalMatches += n.intValue();
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("results", results);
+        out.put("query_count", results.size());
+        out.put("total_matches", totalMatches);
+        return out;
+    }
+
+    private static final List<IRI> DEFINITION_PROP_IRIS = List.of(
+            IRI.create("https://spec.industrialontologies.org/ontology/annotation/naturalLanguageDefinition"),
+            IRI.create("https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/naturalLanguageDefinition"),
+            IRI.create("http://purl.obolibrary.org/obo/IAO_0000115"),
+            IRI.create("http://www.w3.org/2004/02/skos/core#definition"),
+            IRI.create("http://purl.org/dc/terms/description"),
+            IRI.create("http://www.w3.org/2000/01/rdf-schema#comment"));
+
+    public static String compactDefinition(OWLEntity entity, Set<OWLOntology> closure) {
+        for (IRI propIri : DEFINITION_PROP_IRIS) {
+            for (OWLOntology ont : closure) {
+                for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(entity.getIRI())) {
+                    if (ax.getProperty().getIRI().equals(propIri)
+                            && ax.getValue() instanceof OWLLiteral lit) {
+                        String val = lit.getLiteral().trim().replaceAll("\\s+", " ");
+                        if (!val.isEmpty()) {
+                            return val.length() <= 240 ? val : val.substring(0, 237) + "...";
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean matchesDomainRange(OWLEntity entity, Set<OWLOntology> closure,
+            String domainFilter, String rangeFilter) {
+        if (domainFilter != null && !domainFilter.isBlank()) {
+            if (!entity.isOWLObjectProperty() && !entity.isOWLDataProperty()) {
+                return false;
+            }
+            Collection<OWLClassExpression> domains = entity.isOWLObjectProperty()
+                    ? EntitySearcher.getDomains(entity.asOWLObjectProperty(), closure)
+                    : EntitySearcher.getDomains(entity.asOWLDataProperty(), closure);
+            if (!matchesClassExprFilter(domains, closure, domainFilter.trim())) {
+                return false;
+            }
+        }
+        if (rangeFilter != null && !rangeFilter.isBlank()) {
+            if (entity.isOWLObjectProperty()) {
+                if (!matchesClassExprFilter(
+                        EntitySearcher.getRanges(entity.asOWLObjectProperty(), closure),
+                        closure, rangeFilter.trim())) {
+                    return false;
+                }
+            } else if (entity.isOWLDataProperty()) {
+                String rf = rangeFilter.trim().toLowerCase(Locale.ROOT);
+                boolean matched = false;
+                for (OWLDataRange dr : EntitySearcher.getRanges(entity.asOWLDataProperty(), closure)) {
+                    if (dr.isDatatype()) {
+                        OWLDatatype dt = dr.asOWLDatatype();
+                        if (dt.getIRI().toString().equalsIgnoreCase(rf)
+                                || dt.getIRI().getShortForm().toLowerCase(Locale.ROOT).contains(rf)) {
+                            matched = true;
+                            break;
+                        }
+                    }
+                }
+                if (!matched) {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesClassExprFilter(Collection<OWLClassExpression> exprs,
+            Set<OWLOntology> closure, String filter) {
+        String fl = filter.toLowerCase(Locale.ROOT);
+        for (OWLClassExpression expr : exprs) {
+            if (!expr.isAnonymous()) {
+                OWLClass cls = expr.asOWLClass();
+                if (cls.getIRI().toString().equalsIgnoreCase(filter)
+                        || cls.getIRI().getShortForm().toLowerCase(Locale.ROOT).contains(fl)) {
+                    return true;
+                }
+                String pref = preferredLabel(cls, closure);
+                if (pref != null && pref.toLowerCase(Locale.ROOT).contains(fl)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Full {@code get_entity} lookup supporting IRIs, CURIEs, short forms, and labels (pun-aware). */
@@ -759,9 +889,44 @@ public final class HeadlessEntitySupport {
         return out;
     }
 
+    public static Map<String, Object> entityContextBatch(OWLOntology active, Set<OWLOntology> closure,
+            List<String> refs, boolean includeImports, int limit,
+            EntityContextService.Options options,
+            org.semanticweb.owlapi.reasoner.OWLReasoner reasoner,
+            String reasonerStatus) {
+        Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
+        List<Map<String, Object>> cards = new ArrayList<>();
+        List<String> notFound = new ArrayList<>();
+        for (String ref : refs) {
+            Set<OWLEntity> found = findEntities(active, closure, ref);
+            if (found.isEmpty()) {
+                notFound.add(ref);
+                continue;
+            }
+            for (OWLEntity entity : found) {
+                Map<String, Object> card = entityCard(entity, active, scope, closure, limit);
+                EntityContextService.enrichCard(card, entity, scope, closure, limit,
+                        options, reasoner, reasonerStatus);
+                cards.add(card);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("count", cards.size());
+        out.put("include_imports", includeImports);
+        out.put("entities", cards);
+        out.put("not_found", notFound);
+        return out;
+    }
+
     /** Full {@code get_axioms_for_entity} paginated response matching live Protégé structure. */
     public static Map<String, Object> axiomsForEntity(OWLOntology active, Set<OWLOntology> closure,
             String ref, boolean includeImports, int offset, int limit) {
+        return axiomsForEntity(active, closure, ref, includeImports, offset, limit, false);
+    }
+
+    public static Map<String, Object> axiomsForEntity(OWLOntology active, Set<OWLOntology> closure,
+            String ref, boolean includeImports, int offset, int limit,
+            boolean includeLogicalRenderings) {
         OWLEntity entity = resolveEntity(active, closure, ref, null, false, false);
         Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
         Set<OWLAxiom> axioms = new LinkedHashSet<>();
@@ -772,6 +937,10 @@ public final class HeadlessEntitySupport {
         out.put("entity", entityJson(entity, closure));
         out.put("include_imports", includeImports);
         out.put("axioms", axiomPage(axioms, closure, offset, limit));
+        if (includeLogicalRenderings) {
+            out.put("logical_renderings", LogicalRenderingService.renderForEntity(
+                    entity, scope, closure, limit));
+        }
         return out;
     }
 
@@ -995,7 +1164,7 @@ public final class HeadlessEntitySupport {
         return out;
     }
 
-    private static String preferredLabel(OWLEntity entity, Set<OWLOntology> closure) {
+    public static String preferredLabel(OWLEntity entity, Set<OWLOntology> closure) {
         String skosPref = null;
         for (OWLOntology ont : closure) {
             for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(entity.getIRI())) {

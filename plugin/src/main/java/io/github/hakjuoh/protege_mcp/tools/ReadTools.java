@@ -70,7 +70,9 @@ public final class ReadTools {
                     Map<String, Object> a = Tools.args(req);
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
                     int limit = Tools.optInt(a, "limit", 80);
-                    return ctx.access().compute(mm -> summarize(mm.getActiveOntology(), includeImports, limit));
+                    boolean includePatterns = Tools.optBool(a, "include_patterns", false);
+                    return ctx.access().compute(mm -> Tools.ok(OntologySummaryService.summarize(
+                            mm.getActiveOntology(), includeImports, limit, includePatterns)));
                 });
         tools.tool("list_classes",
                 (ex, req) -> {
@@ -85,10 +87,25 @@ public final class ReadTools {
         tools.tool("search_entities",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
-                    String query = Tools.reqString(a, "query");
+                    String query = Tools.optString(a, "query");
+                    List<String> queries = Tools.stringList(a, "queries");
+                    boolean hasQuery = a.containsKey("query") && a.get("query") != null;
+                    boolean hasQueries = a.containsKey("queries") && a.get("queries") != null;
+                    if (hasQuery && hasQueries) {
+                        return Tools.error("Pass either 'query' or 'queries', not both.");
+                    }
+                    if (!hasQuery && !hasQueries) {
+                        return Tools.error("Missing required argument: pass 'query' or 'queries'.");
+                    }
+                    if (hasQueries && (queries.isEmpty() || queries.size() > 256)) {
+                        return Tools.error("'queries' must contain between 1 and 256 non-blank entries.");
+                    }
                     String type = Tools.optString(a, "type");
                     int limit = Tools.optInt(a, "limit", 50);
                     int offset = Tools.optInt(a, "offset", 0);
+                    boolean includeDefinitions = Tools.optBool(a, "include_definitions", false);
+                    String domain = Tools.optString(a, "domain");
+                    String range = Tools.optString(a, "range");
                     ProjectPolicyTools.PolicyContext live =
                             ctx.access().compute(ProjectPolicyTools::capture);
                     EntitySearch.Settings settings = ctx.entitySearchPolicy().resolve(live);
@@ -96,12 +113,38 @@ public final class ReadTools {
                         ctx.revisions().installIfNeeded(mm);
                         EntitySearch.Settings effectiveSettings = sameWorkspace(live, mm)
                                 ? settings : EntitySearch.Settings.defaults();
-                        Set<? extends OWLEntity> matches = search(mm, query, type);
-                        Map<String, Object> result =
-                                EntitySearch.enrichedSearch(mm, query, matches, offset, limit, type,
+                        if (hasQueries) {
+                            List<Map<String, Object>> results = new ArrayList<>();
+                            int totalMatches = 0;
+                            for (String q : queries) {
+                                Set<? extends OWLEntity> matches = search(mm, q, type);
+                                Map<String, Object> r = EntitySearch.enrichedSearch(
+                                        mm, q, matches, offset, limit, type,
                                         effectiveSettings, ctx.entitySearchCache(),
-                                        ctx.revisions().version());
-                        result.put("query", query);
+                                        ctx.revisions().version(),
+                                        includeDefinitions, domain, range);
+                                r.put("query", q);
+                                r.put("type", type == null ? "all" : type);
+                                results.add(r);
+                                Object c = r.get("count");
+                                if (c instanceof Number n) {
+                                    totalMatches += n.intValue();
+                                }
+                            }
+                            return Tools.json()
+                                    .put("results", results)
+                                    .put("query_count", results.size())
+                                    .put("total_matches", totalMatches)
+                                    .result();
+                        }
+                        String singleQuery = query == null ? "" : query;
+                        Set<? extends OWLEntity> matches = search(mm, singleQuery, type);
+                        Map<String, Object> result =
+                                EntitySearch.enrichedSearch(mm, singleQuery, matches, offset, limit, type,
+                                        effectiveSettings, ctx.entitySearchCache(),
+                                        ctx.revisions().version(),
+                                        includeDefinitions, domain, range);
+                        result.put("query", singleQuery);
                         result.put("type", type == null ? "all" : type);
                         return Tools.ok(result);
                     });
@@ -134,6 +177,7 @@ public final class ReadTools {
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
                     int limit = Tools.optInt(a, "limit", 100);
                     int offset = Tools.optInt(a, "offset", 0);
+                    boolean includeLogicalRenderings = Tools.optBool(a, "include_logical_renderings", false);
                     return ctx.access().compute(mm -> {
                         OWLEntity e = Tools.findEntity(mm, ref);
                         if (e == null) {
@@ -147,11 +191,21 @@ public final class ReadTools {
                         for (OWLOntology o : scope) {
                             axioms.addAll(o.getReferencingAxioms(e));
                         }
-                        return Tools.json()
+                        Tools.Json out = Tools.json()
                                 .put("entity", Tools.entityJson(mm, e))
                                 .put("include_imports", includeImports)
-                                .put("axioms", Tools.axiomPage(mm, axioms, offset, limit))
-                                .result();
+                                .put("axioms", Tools.axiomPage(mm, axioms, offset, limit));
+                        if (includeLogicalRenderings) {
+                            if (e.isOWLClass()) {
+                                out.put("is_primitive",
+                                        io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
+                                                .isPrimitive(e, scope));
+                            }
+                            out.put("logical_renderings",
+                                    io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
+                                            .renderForEntity(e, scope, active.getImportsClosure(), limit));
+                        }
+                        return out.result();
                     });
                 });
     }

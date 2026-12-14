@@ -183,13 +183,15 @@ class ReadToolsTest {
     }
 
     @Test
-    void searchEntitiesSchemaRequiresQueryAndDeclaresTypeAndLimit() {
+    void searchEntitiesSchemaDeclaresQueryOrQueriesAndTypeAndLimit() {
         SyncToolSpecification s = specByName("search_entities");
         Map<String, Object> props = properties(s);
         assertEquals("string", type(props, "query"), "query is a string");
+        assertEquals("array", type(props, "queries"), "queries is an array");
         assertEquals("string", type(props, "type"), "type is a string");
         assertEquals("integer", type(props, "limit"), "limit is an integer");
-        assertTrue(required(s).contains("query"), "query is required");
+        assertFalse(required(s).contains("query"), "query is optional when queries is used");
+        assertFalse(required(s).contains("queries"), "queries is optional when query is used");
         assertFalse(required(s).contains("type"), "type is optional");
     }
 

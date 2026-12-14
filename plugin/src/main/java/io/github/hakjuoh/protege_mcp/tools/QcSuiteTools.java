@@ -36,6 +36,7 @@ import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheConfig;
 import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheException;
 import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
+import io.github.hakjuoh.protege_mcp.core.qc.TestSuiteService;
 import io.github.hakjuoh.protege_mcp.core.qc.QcStageExecution;
 import io.github.hakjuoh.protege_mcp.core.qc.QcStageVerdict;
 import io.github.hakjuoh.protege_mcp.core.qc.GovernanceQcService;
@@ -75,6 +76,7 @@ public final class QcSuiteTools {
     private static final String CQS = "cqs";
     private static final String SHACL = "shacl";
     private static final String PROVIDER_EVIDENCE = "provider_evidence";
+    private static final String TEST_SUITES = "test_suites";
     private static final String CONFLICT_SUITES = "conflict_suites";
     private static final String RULES = "rules";
 
@@ -332,6 +334,22 @@ public final class QcSuiteTools {
             results.add(QcStageResult.errored(PROVIDER_EVIDENCE,
                     "provider_evidence_unavailable: the provider executor is not available on this "
                             + "execution surface", "provider_evidence_unavailable"));
+        }
+        if (config.stages.contains(TEST_SUITES)) {
+            if (config.policy == null) {
+                results.add(QcStageResult.errored(TEST_SUITES,
+                        "test_suites requires a valid project policy"));
+            } else {
+                QcStageExecution testExec = TestSuiteService.evaluate(
+                        config.policy, p1.validationSnapshot.closure(),
+                        p1.reasonerSpec == null ? null : p1.reasonerSpec.configuredFactory(),
+                        null, config.graphMode, config.timeout, rowLimit, 1);
+                results.add(testExec.verdict().executionError()
+                        ? QcStageResult.errored(TEST_SUITES, testExec.message())
+                        : new QcStageResult(TEST_SUITES, testExec.verdict().ran(),
+                                testExec.verdict().legacyVerdict(), testExec.details(),
+                                testExec.message()));
+            }
         }
         if (config.stages.contains(CONFLICT_SUITES)) {
             if (config.policy == null || p1.reasonerSpec == null) {

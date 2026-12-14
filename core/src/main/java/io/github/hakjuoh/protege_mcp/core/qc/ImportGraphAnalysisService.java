@@ -302,6 +302,72 @@ public final class ImportGraphAnalysisService {
         }
     }
 
+    /**
+     * Detect upper-ontology framework mixing across {@code root}'s imports closure
+     * (BFO/IOF, DOLCE, SUMO, Allotrope/AFO, OBO/RO, Schema.org, PROV-O), label collisions,
+     * and bridge-module recommendations when {@code check_framework_conflicts=true}.
+     */
+    public static Map<String, Object> analyzeFrameworkConflicts(OWLOntology root) {
+        if (root == null) {
+            throw new IllegalArgumentException("root must not be null");
+        }
+        Set<OWLOntology> closure = root.getImportsClosure();
+        Set<String> frameworksDetected = new LinkedHashSet<>();
+        Map<String, Set<String>> labelToIris = new LinkedHashMap<>();
+
+        for (OWLOntology ont : closure) {
+            String ontIri = ont.getOntologyID().getOntologyIRI().isPresent()
+                    ? ont.getOntologyID().getOntologyIRI().get().toString() : "";
+            classifyFramework(ontIri, frameworksDetected);
+            for (var decl : ont.getImportsDeclarations()) {
+                classifyFramework(decl.getIRI().toString(), frameworksDetected);
+            }
+            for (var entity : ont.getSignature()) {
+                if (entity.isBuiltIn()) continue;
+                classifyFramework(entity.getIRI().toString(), frameworksDetected);
+                String lbl = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport
+                        .preferredLabel(entity, closure);
+                if (lbl != null && !lbl.isBlank()) {
+                    labelToIris.computeIfAbsent(lbl.toLowerCase(java.util.Locale.ROOT),
+                            ignored -> new LinkedHashSet<>()).add(entity.getIRI().toString());
+                }
+            }
+        }
+        List<Map<String, Object>> hazards = new ArrayList<>();
+        if (frameworksDetected.size() > 1) {
+            hazards.add(Map.of(
+                    "kind", "multiple_upper_frameworks",
+                    "frameworks", List.copyOf(frameworksDetected),
+                    "recommendation", "Isolate cross-framework alignments in a separate bridge module "
+                            + "and govern equivalence/subclass links via SSSOM mapping triage."));
+        }
+        List<Map<String, Object>> collisions = new ArrayList<>();
+        for (var e : labelToIris.entrySet()) {
+            if (e.getValue().size() > 1 && collisions.size() < 25) {
+                collisions.add(Map.of("label", e.getKey(), "iris", List.copyOf(e.getValue())));
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("frameworks_detected", List.copyOf(frameworksDetected));
+        out.put("cross_framework_hazards", hazards);
+        out.put("label_collisions", collisions);
+        out.put("clean", hazards.isEmpty());
+        return out;
+    }
+
+    private static void classifyFramework(String iri, Set<String> out) {
+        if (iri == null || iri.isBlank()) return;
+        String lower = iri.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("bfo") || lower.contains("obo/bfo_")) out.add("BFO");
+        if (lower.contains("industrialontologies.org")) out.add("IOF");
+        if (lower.contains("allotrope.org") || lower.contains("/af-")) out.add("Allotrope/AFO");
+        if (lower.contains("dolce") || lower.contains("ontologydesignpatterns.org/ont/dul")) out.add("DOLCE");
+        if (lower.contains("adampease.org") || lower.contains("sumo")) out.add("SUMO");
+        if (lower.contains("purl.obolibrary.org/obo/ro_")) out.add("OBO/RO");
+        if (lower.contains("schema.org")) out.add("Schema.org");
+        if (lower.contains("w3.org/ns/prov")) out.add("PROV-O");
+    }
+
     private static final class Tarjan {
         private final Map<OWLOntology, Set<OWLOntology>> graph;
         private final Map<OWLOntology, Integer> indexes = new HashMap<>();

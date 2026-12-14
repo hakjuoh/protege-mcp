@@ -57,7 +57,19 @@ public final class ContextTools {
         tools.tool("get_entity_context",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
-                    String ref = Tools.reqString(a, "entity");
+                    String ref = Tools.optString(a, "entity");
+                    List<String> refs = Tools.stringList(a, "entities");
+                    boolean hasEntity = ref != null && !ref.isBlank();
+                    boolean hasEntities = a.containsKey("entities") && a.get("entities") != null;
+                    if (hasEntity && hasEntities) {
+                        return Tools.error("Pass either 'entity' or 'entities', not both.");
+                    }
+                    if (!hasEntity && !hasEntities) {
+                        return Tools.error("Missing required argument: pass 'entity' or 'entities'.");
+                    }
+                    if (hasEntities && (refs.isEmpty() || refs.size() > 64)) {
+                        return Tools.error("'entities' must contain between 1 and 64 non-blank entries.");
+                    }
                     boolean includeImports = Tools.optBool(a, "include_imports", true);
                     int limit = Tools.optInt(a, "limit", 50);
                     boolean includeSiblings = Tools.optBool(a, "include_siblings", false);
@@ -68,14 +80,12 @@ public final class ContextTools {
                     int maxEdges = Tools.optInt(a, "max_edges",
                             io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.DEFAULT_MAX_EDGES);
                     boolean includeInferred = Tools.optBool(a, "include_inferred", false);
+                    boolean includeVisualMetadata = Tools.optBool(a, "include_visual_metadata", false);
+                    boolean includeLogicalRenderings = Tools.optBool(a, "include_logical_renderings", false);
                     var options = new io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.Options(
-                            includeSiblings, depth, maxNodes, maxEdges, includeInferred);
+                            includeSiblings, depth, maxNodes, maxEdges, includeInferred,
+                            includeVisualMetadata, includeLogicalRenderings);
                     return ctx.access().compute(mm -> {
-                        Set<OWLEntity> matches = Tools.findEntities(mm, ref);
-                        if (matches.isEmpty()) {
-                            return Tools.error("No entity found for '" + ref + "'. Use search_entities "
-                                    + "to discover IRIs.");
-                        }
                         OWLOntology active = mm.getActiveOntology();
                         Set<OWLOntology> closure = active.getImportsClosure();
                         Set<OWLOntology> scope = includeImports
@@ -86,6 +96,34 @@ public final class ContextTools {
                                 rm != null ? rm.getCurrentReasoner() : null;
                         String status = rm != null && rm.getReasonerStatus() != null
                                 ? rm.getReasonerStatus().name() : "REASONER_NOT_INITIALIZED";
+                        if (hasEntities) {
+                            List<Map<String, Object>> cards = new ArrayList<>();
+                            List<String> notFound = new ArrayList<>();
+                            for (String itemRef : refs) {
+                                Set<OWLEntity> matches = Tools.findEntities(mm, itemRef);
+                                if (matches.isEmpty()) {
+                                    notFound.add(itemRef);
+                                    continue;
+                                }
+                                for (OWLEntity e : matches) {
+                                    Map<String, Object> card = entityCard(mm, e, active, scope, limit);
+                                    io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.enrichCard(
+                                            card, e, scope, closure, limit, options, reasoner, status);
+                                    cards.add(card);
+                                }
+                            }
+                            return Tools.json()
+                                    .put("count", cards.size())
+                                    .put("include_imports", includeImports)
+                                    .put("entities", cards)
+                                    .put("not_found", notFound)
+                                    .result();
+                        }
+                        Set<OWLEntity> matches = Tools.findEntities(mm, ref);
+                        if (matches.isEmpty()) {
+                            return Tools.error("No entity found for '" + ref + "'. Use search_entities "
+                                    + "to discover IRIs.");
+                        }
                         List<Map<String, Object>> cards = new ArrayList<>();
                         for (OWLEntity e : matches) {
                             Map<String, Object> card = entityCard(mm, e, active, scope, limit);
