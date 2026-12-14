@@ -25,7 +25,7 @@ class TemplateCompilerTest {
 
         assertNotNull(result);
         assertTrue(result.success());
-        assertEquals("0.8.4", result.compilerVersion());
+        assertEquals("0.8.5", result.compilerVersion());
         assertEquals(2, result.rowCount());
         assertEquals(2, result.generatedEntityCount());
         assertTrue(result.generatedEntities().contains("http://example.org/anatomy#Heart"));
@@ -532,5 +532,30 @@ class TemplateCompilerTest {
         assertTrue(aboxResult.diagnostics().stream().anyMatch(d ->
                 d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.WARNING
                         && "abox_etl_recommended".equals(d.code())));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void compilesAxiomAnnotationsDomainRangeAndCharacteristicDirectives() {
+        String tsv = String.join("\n",
+                "ID\tType\tParent\tSource\tDomain\tRange\tChar",
+                "ID\tTYPE\tSC %\t>A rdfs:comment\tDOMAIN\tRANGE\tCHARACTERISTIC",
+                "ex:Widget\tclass\tex:Product\tFrom ISO 9001\t\t\t",
+                "ex:usesPart\tobject_property\t\t\tex:Product\tex:Part\tTransitive");
+        TemplateCompiler.Result res = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/extended.tsv"),
+                Map.of("ex", "http://example.org/"));
+        assertTrue(res.success(), () -> res.diagnostics().toString());
+        assertTrue(res.operations().stream().anyMatch(op ->
+                "subclass_of".equals(op.get("axiom_type"))
+                        && op.get("annotations") instanceof java.util.List<?> anns && anns.size() == 1));
+        assertTrue(res.operations().stream().anyMatch(op ->
+                "object_property_domain".equals(op.get("axiom_type"))
+                        && "http://example.org/Product".equals(op.get("domain"))));
+        assertTrue(res.operations().stream().anyMatch(op ->
+                "object_property_range".equals(op.get("axiom_type"))
+                        && "http://example.org/Part".equals(op.get("range"))));
+        assertTrue(res.operations().stream().anyMatch(op ->
+                "transitive_object_property".equals(op.get("axiom_type"))));
     }
 }

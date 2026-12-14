@@ -38,7 +38,7 @@ public final class RobotTemplateParser {
     private static final int MAX_SPLIT_VALUES = 1_001;
     private static final Pattern SPLIT_PATTERN = Pattern.compile("SPLIT\\s*=\\s*(\"[^\"]*\"|\\S+)", Pattern.CASE_INSENSITIVE);
     private static final java.util.Set<String> UNSUPPORTED_ROBOT_DIRECTIVES = java.util.Set.of(
-            "AP", "DOMAIN", "RANGE", "CHARACTERISTIC", "PROPERTY_TYPE", "IP", "SI", "DI");
+            "AP", "PROPERTY_TYPE", "IP", "SI", "DI");
 
     public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
         return parse(rawBytes, sourcePath, TemplateProfile.ROBOT_1_9);
@@ -289,12 +289,6 @@ public final class RobotTemplateParser {
         }
 
         String trimmed = raw.trim();
-        if (trimmed.startsWith(">")) {
-            diagnostics.add(TemplateDiagnostic.error("unsupported_directive",
-                    "Axiom annotations (directives beginning with '>') are not supported by this profile.",
-                    rowNum, colNum, header, raw, null));
-            return TemplateDirective.ignore(raw);
-        }
         String splitDelimiter = null;
         Matcher splitMatcher = SPLIT_PATTERN.matcher(trimmed);
         if (splitMatcher.find()) {
@@ -597,6 +591,53 @@ public final class RobotTemplateParser {
             }
             if (expr.isEmpty()) expr = "%";
             return TemplateDirective.typeAssertion(raw, expr, splitDelimiter);
+        }
+
+        // >A / >AT / >AL / >AI (Axiom annotations attached to the preceding column)
+        if (upper.equals(">AI") || upper.startsWith(">AI ") || upper.startsWith(">AI\t")) {
+            String prop = trimmed.length() > 3 ? trimmed.substring(3).trim() : "";
+            if (prop.isEmpty()) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_directive_syntax",
+                        "Axiom annotation directive '>AI' requires a property reference.",
+                        rowNum, colNum, header, raw, null));
+                return TemplateDirective.ignore(raw);
+            }
+            return TemplateDirective.axiomAnnotationIri(raw, prop, splitDelimiter);
+        }
+        if (upper.equals(">A") || upper.startsWith(">A ") || upper.startsWith(">A\t")
+                || upper.equals(">AT") || upper.startsWith(">AT ") || upper.startsWith(">AT\t")
+                || upper.equals(">AL") || upper.startsWith(">AL ") || upper.startsWith(">AL\t")) {
+            int prefixLen = (upper.startsWith(">AT") || upper.startsWith(">AL")) ? 3 : 2;
+            String rest = trimmed.length() > prefixLen ? trimmed.substring(prefixLen).trim() : "";
+            LeadingRef ref = splitLeadingReference(rest);
+            if (ref == null || ref.prop().isEmpty()) {
+                diagnostics.add(TemplateDiagnostic.error("invalid_directive_syntax",
+                        "Axiom annotation directive requires a property reference.",
+                        rowNum, colNum, header, raw, null));
+                return TemplateDirective.ignore(raw);
+            }
+            String datatype = null;
+            String lang = null;
+            String tail = ref.remainder();
+            if (tail.startsWith("^^")) {
+                int spaceIdx = indexOfWhitespace(tail);
+                datatype = spaceIdx < 0 ? tail.substring(2) : tail.substring(2, spaceIdx);
+            } else if (tail.startsWith("@")) {
+                int spaceIdx = indexOfWhitespace(tail);
+                lang = spaceIdx < 0 ? tail.substring(1) : tail.substring(1, spaceIdx);
+            }
+            return TemplateDirective.axiomAnnotation(raw, ref.prop(), datatype, lang, splitDelimiter);
+        }
+
+        // DOMAIN / RANGE / CHARACTERISTIC
+        if (upper.equals("DOMAIN")) {
+            return TemplateDirective.domain(raw, splitDelimiter);
+        }
+        if (upper.equals("RANGE")) {
+            return TemplateDirective.range(raw, splitDelimiter);
+        }
+        if (upper.equals("CHARACTERISTIC")) {
+            return TemplateDirective.characteristic(raw, splitDelimiter);
         }
 
         int ws = indexOfWhitespace(upper);

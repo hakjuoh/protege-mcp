@@ -33,16 +33,21 @@ final class TerminologyRegistryDialog extends JDialog {
     private static final String CUSTOM_PRESET = "Custom";
     private static final String BIOPORTAL_PRESET = "BioPortal";
     private static final String AGROPORTAL_PRESET = "AgroPortal";
+    private static final String INDUSTRYPORTAL_PRESET = "IndustryPortal";
+    private static final String MATPORTAL_PRESET = "MatPortal";
     private static final List<String> SUPPORTED_PROFILES = List.of(
             Ols4Provider.PROFILE, OntoPortalProvider.PROFILE);
     private static final Map<String, String> ONTOPORTAL_PRESETS = Map.of(
             BIOPORTAL_PRESET, "https://data.bioontology.org",
-            AGROPORTAL_PRESET, "https://data.agroportal.eu");
+            AGROPORTAL_PRESET, "https://data.agroportal.eu",
+            INDUSTRYPORTAL_PRESET, "https://data.industryportal.enit.fr",
+            MATPORTAL_PRESET, "https://data.matportal.org");
     private final JTextField alias = new JTextField(20);
     private final JComboBox<String> profile = new JComboBox<>(
             SUPPORTED_PROFILES.toArray(String[]::new));
     private final JComboBox<String> preset = new JComboBox<>(new String[] {
-            CUSTOM_PRESET, BIOPORTAL_PRESET, AGROPORTAL_PRESET});
+            CUSTOM_PRESET, BIOPORTAL_PRESET, AGROPORTAL_PRESET,
+            INDUSTRYPORTAL_PRESET, MATPORTAL_PRESET});
     private final JTextField origin = new JTextField(32);
     private final JLabel loopbackWarning = new JLabel(
             "Loopback origins enable the test-only private-address exemption.");

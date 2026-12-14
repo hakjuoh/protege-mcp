@@ -62,6 +62,26 @@ public record TemplateDirective(
         return new TemplateDirective(DirectiveType.ANNOTATION_IRI, raw, propertyRef, null, null, null, split, true);
     }
 
+    public static TemplateDirective axiomAnnotation(String raw, String propertyRef, String datatype, String lang, String split) {
+        return new TemplateDirective(DirectiveType.AXIOM_ANNOTATION, raw, propertyRef, "%", datatype, lang, split, false);
+    }
+
+    public static TemplateDirective axiomAnnotationIri(String raw, String propertyRef, String split) {
+        return new TemplateDirective(DirectiveType.AXIOM_ANNOTATION_IRI, raw, propertyRef, null, null, null, split, true);
+    }
+
+    public static TemplateDirective domain(String raw, String split) {
+        return new TemplateDirective(DirectiveType.DOMAIN, raw, null, "%", null, null, split, false);
+    }
+
+    public static TemplateDirective range(String raw, String split) {
+        return new TemplateDirective(DirectiveType.RANGE, raw, null, "%", null, null, split, false);
+    }
+
+    public static TemplateDirective characteristic(String raw, String split) {
+        return new TemplateDirective(DirectiveType.CHARACTERISTIC, raw, null, null, null, null, split, false);
+    }
+
     public static TemplateDirective objectProperty(String raw, String propertyRef, String expressionTemplate, String split) {
         return new TemplateDirective(DirectiveType.OBJECT_PROPERTY_ASSERTION, raw, propertyRef, expressionTemplate, null, null, split, false);
     }

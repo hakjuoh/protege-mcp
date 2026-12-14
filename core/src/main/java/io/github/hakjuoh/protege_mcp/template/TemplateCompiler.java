@@ -23,7 +23,7 @@ import io.github.hakjuoh.protege_mcp.core.owl.EntityGrounding;
 public final class TemplateCompiler {
 
     public static final int DEFAULT_MAX_OPERATIONS = 10_000;
-    public static final String COMPILER_VERSION = "0.8.4";
+    public static final String COMPILER_VERSION = "0.8.5";
     private static final int ABOX_WARN_MIN_INDIVIDUALS = 50;
     private static final int ABOX_WARN_MIN_AXIOMS = 200;
     private static final int MAX_VALUE_CHARS = 65_536;
@@ -227,6 +227,7 @@ public final class TemplateCompiler {
             }
             List<String> classExpressions = new ArrayList<>();
             List<String> equivalentExpressions = new ArrayList<>();
+            List<Map<String, Object>> lastColumnOps = new ArrayList<>();
 
             // Process all other columns
             for (int c = 0; c < document.columns().size(); c++) {
@@ -238,9 +239,14 @@ public final class TemplateCompiler {
                 if (dir.type() == DirectiveType.IGNORE) {
                     continue;
                 }
+                boolean isAxiomAnn = dir.type() == DirectiveType.AXIOM_ANNOTATION
+                        || dir.type() == DirectiveType.AXIOM_ANNOTATION_IRI;
 
                 TemplateCell cell = row.cellAt(c);
                 if (cell == null || cell.isBlank()) {
+                    if (!isAxiomAnn) {
+                        lastColumnOps.clear();
+                    }
                     continue;
                 }
                 if (!isDirectiveCompatible(dir.type(), entityType)) {
@@ -248,6 +254,9 @@ public final class TemplateCompiler {
                             "Directive '" + dir.rawDirective() + "' is not valid for entity type '"
                                     + entityType + "'.",
                             row.rowNumber(), c + 1, col.header(), dir.rawDirective(), cell.rawValue()));
+                    if (!isAxiomAnn) {
+                        lastColumnOps.clear();
+                    }
                     continue;
                 }
 
@@ -259,20 +268,46 @@ public final class TemplateCompiler {
                     diagnostics.add(TemplateDiagnostic.error("cell_limit_exceeded",
                             "Template cell exceeds the maximum of " + MAX_VALUE_CHARS + " characters.",
                             row.rowNumber(), c + 1, col.header(), dir.rawDirective(), null));
+                    if (!isAxiomAnn) {
+                        lastColumnOps.clear();
+                    }
                     continue;
                 }
                 if (values.size() > MAX_SPLIT_VALUES) {
                     diagnostics.add(TemplateDiagnostic.error("split_limit_exceeded",
                             "Template cell expands to more than " + MAX_SPLIT_VALUES + " values.",
                             row.rowNumber(), c + 1, col.header(), dir.rawDirective(), null));
+                    if (!isAxiomAnn) {
+                        lastColumnOps.clear();
+                    }
                     continue;
                 }
 
-                for (String val : values) {
-                    if (val.isEmpty()) continue;
-                    compileCellDirective(entityIri, entityType, dir, val, prefixes, rawOperations,
-                            typeCounts, diagnostics, row.rowNumber(), c + 1, col.header(),
-                            classType, classExpressions, equivalentExpressions);
+                if (isAxiomAnn) {
+                    if (lastColumnOps.isEmpty()) {
+                        diagnostics.add(TemplateDiagnostic.error("orphan_axiom_annotation",
+                                "Axiom annotation directive '" + dir.rawDirective()
+                                        + "' has no preceding axiom on row " + row.rowNumber() + ".",
+                                row.rowNumber(), c + 1, col.header(), dir.rawDirective(), cell.rawValue()));
+                        continue;
+                    }
+                    for (String val : values) {
+                        if (val.isEmpty()) continue;
+                        attachAxiomAnnotation(lastColumnOps, dir, val, prefixes, diagnostics,
+                                row.rowNumber(), c + 1, col.header());
+                    }
+                } else {
+                    int beforeIdx = rawOperations.size();
+                    for (String val : values) {
+                        if (val.isEmpty()) continue;
+                        compileCellDirective(entityIri, entityType, dir, val, prefixes, rawOperations,
+                                typeCounts, diagnostics, row.rowNumber(), c + 1, col.header(),
+                                classType, classExpressions, equivalentExpressions);
+                    }
+                    lastColumnOps.clear();
+                    for (int idx = beforeIdx; idx < rawOperations.size(); idx++) {
+                        lastColumnOps.add(rawOperations.get(idx));
+                    }
                 }
             }
 
@@ -388,6 +423,68 @@ public final class TemplateCompiler {
                 op.put("value_iri", valIri);
                 ops.add(op);
                 incrementCount(counts, "annotation_assertion");
+            }
+            case DOMAIN -> {
+                String expr = resolveIri(value, "%", prefixes);
+                if (!isAbsoluteIri(expr) && !validExpressionReference("%", value, prefixes)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved domain reference '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                String axType = "data_property".equals(entityType)
+                        ? "data_property_domain" : "object_property_domain";
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", axType);
+                op.put("property", entityIri);
+                op.put("domain", expr);
+                ops.add(op);
+                incrementCount(counts, axType);
+            }
+            case RANGE -> {
+                String expr = resolveIri(value, "%", prefixes);
+                if (!isAbsoluteIri(expr) && !validExpressionReference("%", value, prefixes)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved range reference '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                String axType = "data_property".equals(entityType)
+                        ? "data_property_range" : "object_property_range";
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", axType);
+                op.put("property", entityIri);
+                op.put("range", expr);
+                ops.add(op);
+                incrementCount(counts, axType);
+            }
+            case CHARACTERISTIC -> {
+                String norm = value.trim().toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
+                String axType = switch (norm) {
+                    case "functional" -> "data_property".equals(entityType)
+                            ? "functional_data_property" : "functional_object_property";
+                    case "inversefunctional" -> "inverse_functional_object_property";
+                    case "transitive" -> "transitive_object_property";
+                    case "symmetric" -> "symmetric_object_property";
+                    case "asymmetric" -> "asymmetric_object_property";
+                    case "reflexive" -> "reflexive_object_property";
+                    case "irreflexive" -> "irreflexive_object_property";
+                    default -> null;
+                };
+                if (axType == null) {
+                    diagnostics.add(TemplateDiagnostic.error("unknown_characteristic",
+                            "Unrecognized property characteristic '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", axType);
+                op.put("property", entityIri);
+                ops.add(op);
+                incrementCount(counts, axType);
             }
             case SUBCLASS_OF -> {
                 if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
@@ -1106,6 +1203,51 @@ public final class TemplateCompiler {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static void attachAxiomAnnotation(List<Map<String, Object>> targetOps,
+            TemplateDirective dir, String value, Map<String, String> prefixes,
+            List<TemplateDiagnostic> diagnostics, int rowNum, int colNum, String header) {
+        String propIri = resolveIri(dir.propertyRef(), "%", prefixes);
+        if (!isAbsoluteIri(propIri)) {
+            diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                    "Unresolved axiom annotation property '" + dir.propertyRef() + "'.",
+                    rowNum, colNum, header, dir.rawDirective(), value));
+            return;
+        }
+        Map<String, Object> ann = new LinkedHashMap<>();
+        ann.put("property", propIri);
+        if (dir.type() == DirectiveType.AXIOM_ANNOTATION_IRI) {
+            String valIri = resolveIri(value, "%", prefixes);
+            if (!isAbsoluteIri(valIri)) {
+                diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                        "Unresolved axiom annotation IRI '" + value + "'.",
+                        rowNum, colNum, header, dir.rawDirective(), value));
+                return;
+            }
+            ann.put("value_iri", valIri);
+        } else {
+            ann.put("value", value);
+            if (dir.datatype() != null) {
+                String dt = resolveIri(dir.datatype(), "%", prefixes);
+                if (!isAbsoluteIri(dt)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_datatype",
+                            "Unresolved datatype '" + dir.datatype() + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                ann.put("datatype", dt);
+            }
+            if (dir.languageTag() != null) {
+                ann.put("lang", dir.languageTag());
+            }
+        }
+        for (Map<String, Object> op : targetOps) {
+            List<Map<String, Object>> anns = (List<Map<String, Object>>) op.computeIfAbsent(
+                    "annotations", ignored -> new ArrayList<Map<String, Object>>());
+            anns.add(new LinkedHashMap<>(ann));
+        }
+    }
+
     private static boolean isDirectiveCompatible(DirectiveType type, String entityKind) {
         return switch (type) {
             case CLASS_TYPE, SUBCLASS_OF, CLASS_EXPRESSION, EQUIVALENT_CLASSES, DISJOINT_CLASSES ->
@@ -1114,6 +1256,9 @@ public final class TemplateCompiler {
                     "object_property".equals(entityKind)
                             || "data_property".equals(entityKind)
                             || "annotation_property".equals(entityKind);
+            case DOMAIN, RANGE, CHARACTERISTIC ->
+                    "object_property".equals(entityKind)
+                            || "data_property".equals(entityKind);
             case TYPE_ASSERTION, INDIVIDUAL ->
                     "individual".equals(entityKind);
             case OBJECT_PROPERTY_ASSERTION, DATA_PROPERTY_ASSERTION ->

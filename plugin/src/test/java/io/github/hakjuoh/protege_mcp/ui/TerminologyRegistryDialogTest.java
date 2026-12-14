@@ -21,7 +21,7 @@ class TerminologyRegistryDialogTest {
                 TerminologyRegistryDialog.defaultOriginForPreset("BioPortal"));
         assertEquals("https://data.agroportal.eu",
                 TerminologyRegistryDialog.defaultOriginForPreset("AgroPortal"));
-        assertEquals(2, TerminologyRegistryDialog.ontoPortalPresets().size());
+        assertEquals(4, TerminologyRegistryDialog.ontoPortalPresets().size());
         assertEquals("https://", TerminologyRegistryDialog.defaultCustomOrigin());
         assertEquals("BioPortal", TerminologyRegistryDialog.presetForOrigin("ontoportal",
                 "https://data.bioontology.org"));
@@ -55,6 +55,10 @@ class TerminologyRegistryDialogTest {
 
         preset.setSelectedItem("AgroPortal");
         assertEquals("https://data.agroportal.eu", origin.getText());
+        assertEquals("https://data.industryportal.enit.fr",
+                TerminologyRegistryDialog.defaultOriginForPreset("IndustryPortal"));
+        assertEquals("https://data.matportal.org",
+                TerminologyRegistryDialog.defaultOriginForPreset("MatPortal"));
         origin.setText("https://registry.example.org/onto/base");
 
         profile.setSelectedItem("ols4");
