@@ -10,6 +10,15 @@ __pycache__/
 # Local review/experiment scratch
 misc/
 
+# Local AI agent rules/skills/config
+.agents/
+.claude/
+.codex/
+.cursor/
+
+# Local paper artifacts (maintained on the paper branch)
+paper/
+
 # IDE
 *.iml
 .idea/
