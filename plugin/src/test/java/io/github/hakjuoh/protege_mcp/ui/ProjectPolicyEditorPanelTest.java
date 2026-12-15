@@ -111,7 +111,11 @@ class ProjectPolicyEditorPanelTest {
 
         // Initial load without a saved policy immediately previews the default preset YAML
         // and reports Valid (with an informational pending_metadata note, not a false Invalid error).
-        assertTrue(panel.yamlArea().getText().contains("# Preset: General"),
+        assertTrue(panel.yamlArea().getText().contains("owl_profile: DL"),
+                () -> panel.yamlArea().getText());
+        assertFalse(panel.yamlArea().getText().contains("SOURCE CODE"),
+                () -> panel.yamlArea().getText());
+        assertFalse(panel.yamlArea().getText().contains("# Preset:"),
                 () -> panel.yamlArea().getText());
         assertTrue(panel.statusLabel().getText().contains("(Valid)"),
                 () -> panel.statusLabel().getText());

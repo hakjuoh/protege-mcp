@@ -17,10 +17,11 @@ public record PolicyPreset(
         Map<String, String> prefixes,
         Map<String, Object> annotations,
         Map<String, Object> iriPolicy,
-        Map<String, String> lifecycle,
+        Map<String, Object> lifecycle,
         Map<String, Object> validationDefaults,
         List<RecommendedInvariant> recommendedInvariants,
         List<String> guidanceNotes,
+        String optionalYamlComments,
         String sourceKind,
         String sourceLocation) {
 

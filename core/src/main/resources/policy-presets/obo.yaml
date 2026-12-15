@@ -18,6 +18,89 @@ annotations:
 lifecycle:
   deprecated_property: owl:deprecated
   replaced_by_property: obo:IAO_0100001
+recommended_invariants:
+  - id: obo-deprecated-requires-obsolete-label-prefix
+    description: "OBO FP-019: deprecated classes and properties (owl:deprecated true) must carry an rdfs:label prefixed with 'obsolete '."
+    query: |
+      PREFIX owl: <http://www.w3.org/2002/07/owl#>
+      PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      SELECT ?entity ?lbl WHERE {
+        { ?entity a owl:Class . } UNION { ?entity a owl:ObjectProperty . } UNION { ?entity a owl:DatatypeProperty . }
+        ?entity owl:deprecated true ;
+                rdfs:label ?lbl .
+        FILTER(!isBlank(?entity) && !STRSTARTS(LCASE(STR(?lbl)), "obsolete "))
+      }
+  - id: obo-obsolete-label-requires-deprecated-flag
+    description: "OBO FP-019: classes and properties whose rdfs:label starts with 'obsolete ' must declare owl:deprecated true."
+    query: |
+      PREFIX owl: <http://www.w3.org/2002/07/owl#>
+      PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      SELECT ?entity ?lbl WHERE {
+        { ?entity a owl:Class . } UNION { ?entity a owl:ObjectProperty . } UNION { ?entity a owl:DatatypeProperty . }
+        ?entity rdfs:label ?lbl .
+        FILTER(!isBlank(?entity) && STRSTARTS(LCASE(STR(?lbl)), "obsolete "))
+        FILTER NOT EXISTS { ?entity owl:deprecated true . }
+      }
 guidance_notes:
   - "OBO starter defaults to OWL 2 EL, ontology-edit.owl, and untagged rdfs:label / obo:IAO_0000115 plain literals (OBO/ODK convention)."
   - "For large OWL 2 EL ontologies, switch reasoning.reasoner to ELK when installed in Protégé."
+optional_yaml_comments: |
+  # CURIE prefixes used by the annotation/lifecycle rules below.
+  # prefixes:
+  #   EXAMPLE: http://purl.obolibrary.org/obo/EXAMPLE_
+  #   IAO: http://purl.obolibrary.org/obo/IAO_
+  #   oboInOwl: http://www.geneontology.org/formats/oboInOwl#
+  #   owl: http://www.w3.org/2002/07/owl#
+  #   rdfs: http://www.w3.org/2000/01/rdf-schema#
+  #   skos: http://www.w3.org/2004/02/skos/core#
+
+  # Governed modules that make up the ontology (each path is a file you maintain).
+  # modules:
+  #   - ontology_iri: http://purl.obolibrary.org/obo/example.owl
+  #     path: ontology-edit.owl
+  #     owned_namespaces:
+  #       - http://purl.obolibrary.org/obo/EXAMPLE_
+
+  # Annotation governance (needs the prefixes above uncommented).
+  # OBO/ODK ontologies commonly use untagged plain literals; leave required_languages
+  # empty unless your project tags rdfs:label and IAO:0000115 with @en.
+  # annotations:
+  #   labels:
+  #     properties: [rdfs:label]
+  #     required_languages: []
+  #     one_preferred_per_language: true
+  #   definitions:
+  #     properties: ['IAO:0000115']
+  #     required: true
+  #     required_languages: []
+  #   required: ['oboInOwl:hasDbXref']
+
+  # Local term discovery. 'und' means an untagged literal; order is priority order.
+  # entity_search:
+  #   preferred_properties: [rdfs:label, skos:prefLabel]
+  #   synonym_properties: [skos:altLabel, oboInOwl:hasExactSynonym,
+  #     oboInOwl:hasRelatedSynonym]
+  #   preferred_languages: [en]
+  #   fallback_languages: [und]
+
+  # IRI shape policy (OBO numeric IDs).
+  # iri_policy:
+  #   required_namespaces:
+  #     - http://purl.obolibrary.org/obo/EXAMPLE_
+  #   pattern: '^http://purl[.]obolibrary[.]org/obo/EXAMPLE_[0-9]{7}$'
+
+  # Lifecycle / deprecation policy (OBO uses owl:deprecated true/false and IAO:0100001
+  # 'term replaced by'; oboInOwl:hasObsolescenceReason records the reason, not status).
+  # lifecycle:
+  #   status_property: owl:deprecated
+  #   allowed_values: ['false', 'true']
+  #   deprecated_values: ['true']
+  #   replaced_by_properties: ['IAO:0100001']
+  #   require_replacement: true
+
+  # Release bundle settings used by run_release_gate / prepare_release.
+  # release:
+  #   format: obo
+  #   output_dir: releases
+  #   require_version_iri: true
+  #   require_clean_round_trip: true

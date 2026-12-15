@@ -100,8 +100,18 @@
       "properties": {
         "status_property": { "type": "string", "minLength": 1, "maxLength": 256 },
         "deprecated_property": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "replaced_by_property": { "type": "string", "minLength": 1, "maxLength": 256 }
+        "replaced_by_property": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "allowed_values": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "maxItems": 32
+        }
       }
+    },
+    "optional_yaml_comments": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16384
     },
     "validation_defaults": {
       "type": "object",

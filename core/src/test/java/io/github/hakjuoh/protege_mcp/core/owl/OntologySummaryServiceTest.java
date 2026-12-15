@@ -56,6 +56,9 @@ class OntologySummaryServiceTest {
                 df.getOWLLiteral("Animal")));
         mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(prefProp, dog.getIRI(),
                 df.getOWLLiteral("Domestic Dog")));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(defProp));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), defProp.getIRI(),
+                df.getOWLLiteral("definition")));
         mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(defProp, animal.getIRI(),
                 df.getOWLLiteral("A multicellular organism.")));
         mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(defProp, hasPart.getIRI(),

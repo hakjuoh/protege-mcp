@@ -46,6 +46,51 @@ public record PolicyGovernanceConfig(
         return fromEffectiveMap(policy.effective(), false);
     }
 
+    /** Extract label/definition/language hints from a policy for structural & smell QC. */
+    public static EntityVocabulary.PolicyHints policyHints(ProjectPolicy policy) {
+        if (policy == null || !policy.loaded() || policy.effective().isEmpty()) {
+            return EntityVocabulary.PolicyHints.NONE;
+        }
+        Map<String, Object> root = policy.effective();
+        Map<String, String> prefixes = stringMap(object(root.get("prefixes")));
+        Map<String, Object> annotations = object(root.get("annotations"));
+        Set<String> labelProps = new LinkedHashSet<>();
+        Set<String> defProps = new LinkedHashSet<>();
+        List<String> reqLangs = new ArrayList<>();
+
+        Object rawLabels = annotations.get("labels");
+        if (rawLabels instanceof List<?>) {
+            for (String ref : strings(rawLabels)) {
+                labelProps.add(expandReference(ref, prefixes, false));
+            }
+        } else {
+            Map<String, Object> labels = object(rawLabels);
+            for (String ref : strings(labels.get("properties"))) {
+                labelProps.add(expandReference(ref, prefixes, false));
+            }
+            reqLangs.addAll(strings(labels.get("required_languages")));
+        }
+
+        Object rawDefs = annotations.get("definitions");
+        if (rawDefs instanceof List<?>) {
+            for (String ref : strings(rawDefs)) {
+                defProps.add(expandReference(ref, prefixes, false));
+            }
+        } else {
+            Map<String, Object> defs = object(rawDefs);
+            for (String ref : strings(defs.get("properties"))) {
+                defProps.add(expandReference(ref, prefixes, false));
+            }
+            if (reqLangs.isEmpty()) {
+                reqLangs.addAll(strings(defs.get("required_languages")));
+            }
+        }
+        if (reqLangs.isEmpty()) {
+            reqLangs.addAll(strings(annotations.get("required_languages")));
+        }
+        return new EntityVocabulary.PolicyHints(labelProps, defProps, reqLangs);
+    }
+
     /** Extract governance settings from an effective policy map. */
     public static PolicyGovernanceConfig fromEffectiveMap(Map<String, Object> root,
             boolean strictPrefixes) {

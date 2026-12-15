@@ -206,9 +206,8 @@ public final class OfflineEvaluationHarness {
                     boolean goldExists = Boolean.TRUE.equals(task.get("gold_exists"));
                     // Raw regex baseline without grounding tool accepts plausible local names (EER).
                     String entity = String.valueOf(task.get("entity"));
-                    boolean predicted = entity.contains("https://example.org/")
-                            || entity.contains("UBERON_")
-                            || declaredClasses.contains(entity);
+                    boolean predicted = declaredClasses.contains(entity)
+                            || sharesDeclaredNamespace(entity, declaredClasses);
                     counters.recordGrounding(predicted, goldExists);
                 }
                 case "deprecation_guard" -> {
@@ -709,6 +708,23 @@ public final class OfflineEvaluationHarness {
                 }
             }
         }
+    }
+
+    private static boolean sharesDeclaredNamespace(String entity, Set<String> declaredClasses) {
+        if (entity == null || declaredClasses.isEmpty()) {
+            return false;
+        }
+        int cut = Math.max(entity.lastIndexOf('#'), entity.lastIndexOf('/'));
+        String ns = cut >= 0 ? entity.substring(0, cut + 1) : "";
+        if (ns.isEmpty()) {
+            return false;
+        }
+        for (String cls : declaredClasses) {
+            if (cls.startsWith(ns)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static final class Counters {

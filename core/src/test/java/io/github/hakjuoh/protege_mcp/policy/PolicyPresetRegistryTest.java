@@ -27,7 +27,7 @@ class PolicyPresetRegistryTest {
     void loadsBuiltinGeneralOboAndIofPresets() {
         PolicyPresetRegistry.RegistrySnapshot snapshot = PolicyPresetRegistry.load(null, null);
         assertTrue(snapshot.warnings().isEmpty(), () -> "warnings: " + snapshot.warnings());
-        assertEquals(List.of("general", "obo", "iof"), snapshot.availableIds());
+        assertEquals(List.of("general", "obo", "iof", "iof-202401"), snapshot.availableIds());
 
         PolicyPreset obo = snapshot.find("obo").orElseThrow();
         assertEquals("EL", obo.owlProfile());
@@ -49,15 +49,16 @@ class PolicyPresetRegistryTest {
         String nonPrimQuery = iof.recommendedInvariants().stream()
                 .filter(i -> "iof-non-primitive-requires-fol-and-semiformal".equals(i.id()))
                 .findFirst().orElseThrow().query();
+        assertFalse(iof.prefixes().containsKey("iof-av1"));
         assertTrue(nonPrimQuery.contains("https://spec.industrialontologies.org/ontology/annotation/"));
-        assertTrue(nonPrimQuery.contains("iof-av:firstOrderLogicDefinition"));
-        assertTrue(nonPrimQuery.contains("iof-av:semiFormalNaturalLanguageDefinition"));
-        String primQuery = iof.recommendedInvariants().stream()
-                .filter(i -> "iof-primitive-requires-is-primitive-and-rationale".equals(i.id()))
-                .findFirst().orElseThrow().query();
-        assertTrue(primQuery.contains("iof-av:isPrimitive"));
-        assertTrue(primQuery.contains("iof-av:primitiveRationale"));
-        assertTrue(primQuery.contains("iof-av:firstOrderLogicDefinition"));
+        assertFalse(nonPrimQuery.contains("https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/"));
+        assertEquals(2, obo.recommendedInvariants().size());
+
+        PolicyPreset iof202401 = snapshot.find("iof-202401").orElseThrow();
+        assertEquals("DL", iof202401.owlProfile());
+        assertEquals("https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/",
+                iof202401.prefixes().get("iof-av"));
+        assertEquals(List.of("en"), iof202401.annotations().get("required_languages"));
     }
 
     @Test
@@ -124,6 +125,59 @@ class PolicyPresetRegistryTest {
                 new ByteArrayInputStream(badTtl.getBytes(StandardCharsets.UTF_8)));
         InvariantQcService.Result badResult = InvariantQcService.evaluate(
                 QuerySnapshot.capture(badOnt, java.util.Set.of(badOnt), iof.prefixes()),
+                invariants, 20, 10_000);
+        assertEquals(QcStageVerdict.FAIL, badResult.execution().verdict(),
+                () -> "Expected violation for missing primitiveRationale: " + badResult.execution().details());
+    }
+
+    @Test
+    void iof202401RecommendedInvariantsPassPre202502ExcerptAndCatchViolations() throws Exception {
+        PolicyPreset iof202401 = PolicyPresetRegistry.load(null, null).find("iof-202401").orElseThrow();
+        List<InvariantQcService.Invariant> invariants = iof202401.recommendedInvariants().stream()
+                .map(inv -> new InvariantQcService.Invariant(
+                        inv.id(), inv.description(), "error", inv.query(), false))
+                .toList();
+
+        String conformantTtl = """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+                @prefix bfo: <http://purl.obolibrary.org/obo/> .
+                @prefix iof-av: <https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/> .
+                @prefix ex: <https://example.org/iof1#> .
+
+                <https://example.org/iof1> a owl:Ontology .
+
+                bfo:BFO_0000001 a owl:Class ;
+                  rdfs:label "entity" .
+
+                ex:LegacyArtifact a owl:Class ;
+                  rdfs:subClassOf bfo:BFO_0000001 ;
+                  rdfs:label "legacy artifact"@en ;
+                  iof-av:naturalLanguageDefinition "object created for a task"@en ;
+                  iof-av:isPrimitive "true"^^xsd:boolean ;
+                  iof-av:primitiveRationale "Primitive in legacy IOF 1.0." .
+                """;
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLOntology okOnt = mgr.loadOntologyFromOntologyDocument(
+                new ByteArrayInputStream(conformantTtl.getBytes(StandardCharsets.UTF_8)));
+        InvariantQcService.Result okResult = InvariantQcService.evaluate(
+                QuerySnapshot.capture(okOnt, java.util.Set.of(okOnt), iof202401.prefixes()),
+                invariants, 20, 10_000);
+        assertEquals(QcStageVerdict.PASS, okResult.execution().verdict(),
+                () -> "Expected 0 violations on conformant IOF Release 202401 excerpt, got: "
+                        + okResult.execution().details());
+
+        String badTtl = conformantTtl + """
+                ex:MissingRationale a owl:Class ;
+                  rdfs:label "missing rationale"@en ;
+                  iof-av:isPrimitive "true"^^xsd:boolean .
+                """;
+        OWLOntologyManager badMgr = OWLManager.createOWLOntologyManager();
+        OWLOntology badOnt = badMgr.loadOntologyFromOntologyDocument(
+                new ByteArrayInputStream(badTtl.getBytes(StandardCharsets.UTF_8)));
+        InvariantQcService.Result badResult = InvariantQcService.evaluate(
+                QuerySnapshot.capture(badOnt, java.util.Set.of(badOnt), iof202401.prefixes()),
                 invariants, 20, 10_000);
         assertEquals(QcStageVerdict.FAIL, badResult.execution().verdict(),
                 () -> "Expected violation for missing primitiveRationale: " + badResult.execution().details());

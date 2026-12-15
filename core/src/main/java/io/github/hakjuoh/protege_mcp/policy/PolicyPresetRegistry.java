@@ -33,7 +33,7 @@ import java.util.Optional;
  * <ol>
  *   <li>Project-local external presets: {@code <project_root>/.protege-mcp/policy-presets/*.yaml}</li>
  *   <li>User-global external presets: {@code ~/.protege-mcp/policy-presets/*.yaml}</li>
- *   <li>Built-in classpath presets: {@code general}, {@code obo}, {@code iof}</li>
+ *   <li>Built-in classpath presets: {@code general}, {@code obo}, {@code iof}, {@code iof-202401}</li>
  * </ol>
  * Invalid external preset files fail closed for that file only (skipped with a structured warning)
  * and never block built-in presets or crash startup.
@@ -41,7 +41,7 @@ import java.util.Optional;
 public final class PolicyPresetRegistry {
 
     public static final int MAX_PRESET_BYTES = 256 * 1024;
-    private static final List<String> BUILTIN_IDS = List.of("general", "obo", "iof");
+    private static final String BUILTIN_INDEX_RESOURCE = "/policy-presets/index.txt";
     private static final String SCHEMA_RESOURCE = "/schema/policy-preset-v1.schema.json";
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -87,7 +87,7 @@ public final class PolicyPresetRegistry {
         Map<String, PolicyPreset> merged = new LinkedHashMap<>();
         List<PresetWarning> warnings = new ArrayList<>();
 
-        for (String id : BUILTIN_IDS) {
+        for (String id : loadBuiltinIds(warnings)) {
             loadBuiltin(id, merged, warnings);
         }
         if (userPresetDir != null) {
@@ -107,6 +107,29 @@ public final class PolicyPresetRegistry {
             return null;
         }
         return Path.of(home, ".protege-mcp", "policy-presets");
+    }
+
+    private static List<String> loadBuiltinIds(List<PresetWarning> warnings) {
+        try (InputStream in = PolicyPresetRegistry.class.getResourceAsStream(BUILTIN_INDEX_RESOURCE)) {
+            if (in == null) {
+                warnings.add(new PresetWarning(BUILTIN_INDEX_RESOURCE, "builtin_index_missing",
+                        "Built-in preset index resource missing: " + BUILTIN_INDEX_RESOURCE));
+                return List.of("general");
+            }
+            String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            List<String> ids = new ArrayList<>();
+            for (String line : text.split("\\R")) {
+                String trimmed = line.trim();
+                if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                    ids.add(trimmed);
+                }
+            }
+            return ids.isEmpty() ? List.of("general") : List.copyOf(ids);
+        } catch (IOException e) {
+            warnings.add(new PresetWarning(BUILTIN_INDEX_RESOURCE, "builtin_index_unreadable",
+                    "Failed to read built-in preset index: " + e.getMessage()));
+            return List.of("general");
+        }
     }
 
     private static void loadBuiltin(String id, Map<String, PolicyPreset> out,
@@ -238,15 +261,18 @@ public final class PolicyPresetRegistry {
         Map<String, String> prefixes = stringMap(raw.get("prefixes"));
         Map<String, Object> annotations = objectMap(raw.get("annotations"));
         Map<String, Object> iriPolicy = objectMap(raw.get("iri_policy"));
-        Map<String, String> lifecycle = stringMap(raw.get("lifecycle"));
+        Map<String, Object> lifecycle = objectMap(raw.get("lifecycle"));
         Map<String, Object> validationDefaults = objectMap(raw.get("validation_defaults"));
         List<PolicyPreset.RecommendedInvariant> invariants = parseInvariants(raw.get("recommended_invariants"));
         List<String> guidanceNotes = stringList(raw.get("guidance_notes"));
+        String optionalYamlComments = raw.get("optional_yaml_comments") instanceof String s && !s.isBlank()
+                ? s : null;
 
         return new PolicyPreset(
                 version, id, displayName, description, defaultRootArtifact, owlProfile,
                 defaultReasoner, prefixes, annotations, iriPolicy, lifecycle,
-                validationDefaults, invariants, guidanceNotes, sourceKind, sourceLocation);
+                validationDefaults, invariants, guidanceNotes, optionalYamlComments,
+                sourceKind, sourceLocation);
     }
 
     private static List<PolicyPreset.RecommendedInvariant> parseInvariants(Object raw) {

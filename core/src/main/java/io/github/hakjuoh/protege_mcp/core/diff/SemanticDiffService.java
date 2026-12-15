@@ -372,9 +372,14 @@ public final class SemanticDiffService {
         Map<String, String> result = new TreeMap<>();
         Collection<OWLOntology> ontologies = closure ? ontology.getImportsClosure() : Set.of(ontology);
         for (OWLOntology item : ontologies) {
-            item.getAnnotationAssertionAxioms(subject).forEach(axiom ->
-                    result.put(OwlDocumentSemantics.render(item, axiom),
-                            axiom.getProperty().getIRI() + "=" + axiom.getValue()));
+            item.getAnnotationAssertionAxioms(subject).forEach(axiom -> {
+                String propLabel = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport
+                        .preferredLabel(axiom.getProperty(), ontology.getImportsClosure());
+                String scan = axiom.getProperty().getIRI()
+                        + (propLabel != null && !propLabel.isBlank() ? " " + propLabel : "")
+                        + "=" + axiom.getValue();
+                result.put(OwlDocumentSemantics.render(item, axiom), scan);
+            });
         }
         return result;
     }
@@ -392,7 +397,7 @@ public final class SemanticDiffService {
         if (joined.contains("definition") || joined.contains("comment")) categories.add("definition");
         if (joined.contains("source") || joined.contains("provenance")) categories.add("provenance");
         if (joined.contains("deprecated") || joined.contains("status")) categories.add("lifecycle");
-        if (joined.contains("replaced") || joined.contains("IAO_0100001")) categories.add("replacement");
+        if (joined.contains("replaced")) categories.add("replacement");
         if (categories.isEmpty()) categories.add("other_annotation");
         return categories;
     }

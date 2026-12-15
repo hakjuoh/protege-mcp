@@ -28,40 +28,14 @@ import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
+import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
+import io.github.hakjuoh.protege_mcp.core.qc.OwnedSignature;
+
 /**
  * Shared Protégé-free ontology inspection and WiseOWL ontology-quality metrics summary
  * ({@code get_active_ontology}, {@code summarize_ontology}).
  */
 public final class OntologySummaryService {
-
-    private static final String SKOS_PREF_LABEL =
-            "http://www.w3.org/2004/02/skos/core#prefLabel";
-    private static final String IAO_PREF_LABEL =
-            "http://purl.obolibrary.org/obo/IAO_0000111";
-    private static final String SKOS_DEFINITION =
-            "http://www.w3.org/2004/02/skos/core#definition";
-    private static final String IAO_DEFINITION =
-            "http://purl.obolibrary.org/obo/IAO_0000115";
-    private static final String DCTERMS_DESCRIPTION =
-            "http://purl.org/dc/terms/description";
-    private static final String DC_DESCRIPTION =
-            "http://purl.org/dc/elements/1.1/description";
-    private static final String[] RESERVED_PREFIXES = {
-            "http://www.w3.org/2002/07/owl#",
-            "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-            "http://www.w3.org/2000/01/rdf-schema#",
-            "http://www.w3.org/2001/XMLSchema#"
-    };
-    private static final String[] TOOL_INTERNAL_PREFIXES = {
-            "https://hakjuoh.github.io/protege-mcp/"
-    };
-    private static final String[] WELL_KNOWN_ANNOTATION_PREFIXES = {
-            "http://purl.org/dc/terms/", "http://purl.org/dc/elements/1.1/",
-            "http://www.w3.org/2004/02/skos/core#", "http://xmlns.com/foaf/0.1/",
-            "http://www.w3.org/ns/prov#",
-            "http://www.geneontology.org/formats/oboInOwl#",
-            "http://purl.obolibrary.org/obo/IAO_"
-    };
 
     private OntologySummaryService() {
     }
@@ -223,36 +197,23 @@ public final class OntologySummaryService {
 
     private static Map<String, Object> documentationCoverage(Set<OWLOntology> scope,
             Set<OWLOntology> closure, Set<OWLEntity> signature) {
-        Set<OWLEntity> declaredInScope = declarations(scope);
-        Set<OWLEntity> declaredInClosure = declarations(closure);
+        OwnedSignature owned = OwnedSignature.of(scope, closure);
+        Set<String> labelProps = EntityVocabulary.resolveLabelProperties(closure, EntityVocabulary.PolicyHints.NONE);
+        Set<String> defProps = EntityVocabulary.resolveDefinitionProperties(closure, EntityVocabulary.PolicyHints.NONE);
 
-        int ownedEntities = 0;
-        int definableEntities = 0;
+        int ownedEntities = owned.labelable.size();
+        int definableEntities = owned.definable.size();
         int preferredLabelCount = 0;
         int definitionCount = 0;
 
-        for (OWLEntity entity : signature) {
-            if (isReserved(entity)) {
-                continue;
+        for (OWLEntity entity : owned.labelable) {
+            if (hasPreferredLabel(entity, scope, labelProps)) {
+                preferredLabelCount++;
             }
-            if (!declaredInScope.contains(entity) && declaredInClosure.contains(entity)) {
-                continue;
-            }
-            boolean labelable = entity.isOWLClass() || entity.isOWLObjectProperty()
-                    || entity.isOWLDataProperty() || entity.isOWLNamedIndividual();
-            boolean definable = entity.isOWLClass() || entity.isOWLObjectProperty()
-                    || entity.isOWLDataProperty() || entity.isOWLAnnotationProperty();
-            if (labelable) {
-                ownedEntities++;
-                if (hasPreferredLabel(entity, scope)) {
-                    preferredLabelCount++;
-                }
-            }
-            if (definable) {
-                definableEntities++;
-                if (hasDefinition(entity, scope)) {
-                    definitionCount++;
-                }
+        }
+        for (OWLEntity entity : owned.definable) {
+            if (hasDefinition(entity, scope, defProps)) {
+                definitionCount++;
             }
         }
 
@@ -277,7 +238,7 @@ public final class OntologySummaryService {
         Set<OWLEntity> declaredInClosure = declarations(closure);
         Set<OWLClass> classes = new LinkedHashSet<>();
         for (OWLEntity entity : signature) {
-            if (entity instanceof OWLClass cls && !isReserved(cls)
+            if (entity instanceof OWLClass cls && !EntityVocabulary.isReserved(cls)
                     && (declaredInScope.contains(cls) || !declaredInClosure.contains(cls))) {
                 classes.add(cls);
             }
@@ -399,12 +360,11 @@ public final class OntologySummaryService {
         return declared;
     }
 
-    private static boolean hasPreferredLabel(OWLEntity entity, Set<OWLOntology> scope) {
+    private static boolean hasPreferredLabel(OWLEntity entity, Set<OWLOntology> scope,
+            Set<String> labelProps) {
         for (OWLOntology ont : scope) {
             for (OWLAnnotation ann : EntitySearcher.getAnnotations(entity, ont)) {
-                OWLAnnotationProperty prop = ann.getProperty();
-                String iri = prop.getIRI().toString();
-                if ((prop.isLabel() || SKOS_PREF_LABEL.equals(iri) || IAO_PREF_LABEL.equals(iri))
+                if (EntityVocabulary.isLabelProperty(ann.getProperty(), labelProps)
                         && ann.getValue().asLiteral().isPresent()
                         && !ann.getValue().asLiteral().get().getLiteral().isBlank()) {
                     return true;
@@ -414,20 +374,12 @@ public final class OntologySummaryService {
         return false;
     }
 
-    private static boolean hasDefinition(OWLEntity entity, Set<OWLOntology> scope) {
+    private static boolean hasDefinition(OWLEntity entity, Set<OWLOntology> scope,
+            Set<String> defProps) {
         for (OWLOntology ont : scope) {
             for (OWLAnnotation ann : EntitySearcher.getAnnotations(entity, ont)) {
-                OWLAnnotationProperty prop = ann.getProperty();
-                String iri = prop.getIRI().toString();
-                String shortForm = prop.getIRI().getShortForm();
-                boolean defProp = prop.isComment()
-                        || SKOS_DEFINITION.equals(iri)
-                        || IAO_DEFINITION.equals(iri)
-                        || DCTERMS_DESCRIPTION.equals(iri)
-                        || DC_DESCRIPTION.equals(iri)
-                        || (shortForm != null
-                                && shortForm.toLowerCase(Locale.ROOT).endsWith("definition"));
-                if (defProp && ann.getValue().asLiteral().isPresent()
+                if (EntityVocabulary.isDefinitionProperty(ann.getProperty(), defProps)
+                        && ann.getValue().asLiteral().isPresent()
                         && !ann.getValue().asLiteral().get().getLiteral().isBlank()) {
                     return true;
                 }
@@ -445,31 +397,6 @@ public final class OntologySummaryService {
                             && !sub.getSuperClass().isAnonymous()) {
                         continue;
                     }
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean isReserved(OWLEntity entity) {
-        if (entity.isBuiltIn()) {
-            return true;
-        }
-        String iri = entity.getIRI().toString();
-        for (String prefix : RESERVED_PREFIXES) {
-            if (iri.startsWith(prefix)) {
-                return true;
-            }
-        }
-        for (String prefix : TOOL_INTERNAL_PREFIXES) {
-            if (iri.startsWith(prefix)) {
-                return true;
-            }
-        }
-        if (entity.isOWLAnnotationProperty()) {
-            for (String prefix : WELL_KNOWN_ANNOTATION_PREFIXES) {
-                if (iri.startsWith(prefix)) {
                     return true;
                 }
             }

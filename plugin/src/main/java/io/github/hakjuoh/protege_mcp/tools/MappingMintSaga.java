@@ -74,8 +74,10 @@ final class MappingMintSaga {
             var ont = mm.getActiveOntology();
             var df = mm.getOWLDataFactory();
             List<OWLOntologyChange> changes = new ArrayList<>();
-            var defProp = df.getOWLAnnotationProperty(
-                    IRI.create("http://purl.obolibrary.org/obo/IAO_0000115"));
+            var defProp = df.getOWLAnnotationProperty(IRI.create(
+                    io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.preferredDefinitionProperty(
+                            ont.getImportsClosure(),
+                            io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE)));
             for (var rec : toMint) {
                 var cls = df.getOWLClass(IRI.create(rec.proposedIri()));
                 changes.add(new AddAxiom(ont, df.getOWLDeclarationAxiom(cls)));

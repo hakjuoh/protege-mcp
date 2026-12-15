@@ -49,8 +49,8 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
  */
 final class EntitySearch {
 
-    private static final IRI OBO_RELATED = IRI.create(
-            EntitySearchPolicy.DEFAULT_SYNONYM_PROPERTIES.get(2));
+    private static final IRI SKOS_ALT_IRI = IRI.create(
+            io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.SKOS_ALT_LABEL);
     private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     static final int MAX_LEXICAL_CANDIDATES = 1_000;
@@ -488,7 +488,7 @@ final class EntitySearch {
         candidates.add(Evidence.of(entity.getIRI().getShortForm(), "local_name", null, "", 0,
                 query, nq));
         for (LexicalForm form : lexical.forms.getOrDefault(entity.getIRI(), List.of())) {
-            String source = form.property.equals(OBO_RELATED) ? "related_synonym"
+            String source = isRelatedSynonymProperty(form.property) ? "related_synonym"
                     : form.synonym ? "synonym" : "preferred_label";
             candidates.add(Evidence.of(form.value, source, form.property, form.language,
                     settings.languageAdjustment(form.language), query, nq));
@@ -577,17 +577,37 @@ final class EntitySearch {
 
     // ------------------------------------------------------------------ helpers
 
+    private static boolean isRelatedSynonymProperty(IRI property) {
+        if (property == null) {
+            return false;
+        }
+        String iri = property.toString();
+        int cut = Math.max(iri.lastIndexOf('#'), iri.lastIndexOf('/'));
+        String local = (cut >= 0 ? iri.substring(cut + 1) : iri).toLowerCase(Locale.ROOT);
+        return local.contains("relatedsynonym") || local.contains("related_synonym")
+                || local.contains("broadsynonym") || local.contains("broad_synonym")
+                || local.contains("narrowsynonym") || local.contains("narrow_synonym");
+    }
+
     /** Configured lexical forms plus deterministic entity/collision indexes over the imports closure. */
     private static LexicalIndex lexicalIndex(OWLModelManager mm, Settings settings) {
         Map<IRI, List<LexicalForm>> forms = new LinkedHashMap<>();
         Map<IRI, Set<OWLEntity>> entities = new LinkedHashMap<>();
-        for (OWLOntology o : mm.getActiveOntology().getImportsClosure()) {
+        Set<OWLOntology> closure = mm.getActiveOntology().getImportsClosure();
+        Set<IRI> effectiveSynonyms = settings.synonymProperties;
+        if (settings.synonymProperties.equals(Set.of(SKOS_ALT_IRI))) {
+            effectiveSynonyms = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                    .resolveSynonymProperties(closure,
+                            io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE)
+                    .stream().map(IRI::create).collect(java.util.stream.Collectors.toSet());
+        }
+        for (OWLOntology o : closure) {
             for (OWLEntity entity : o.getSignature()) {
                 entities.computeIfAbsent(entity.getIRI(), ignored -> new LinkedHashSet<>()).add(entity);
             }
             for (OWLAnnotationAssertionAxiom ax : o.getAxioms(AxiomType.ANNOTATION_ASSERTION)) {
                 IRI property = ax.getProperty().getIRI();
-                boolean synonym = settings.synonymProperties.contains(property);
+                boolean synonym = effectiveSynonyms.contains(property);
                 if ((!synonym && !settings.preferredProperties.contains(property))
                         || !ax.getValue().asLiteral().isPresent() || !(ax.getSubject() instanceof IRI)) {
                     continue;
@@ -685,19 +705,15 @@ final class EntitySearch {
         }
     }
 
-    private static final Set<String> SECONDARY_DEF_PROPS = Set.of(
-            "https://spec.industrialontologies.org/ontology/annotation/naturalLanguageDefinition",
-            "https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/naturalLanguageDefinition",
-            "http://purl.obolibrary.org/obo/IAO_0000115",
-            "http://www.w3.org/2004/02/skos/core#definition",
-            "http://www.w3.org/2000/01/rdf-schema#comment");
-    private static final String SKOS_EXAMPLE = "http://www.w3.org/2004/02/skos/core#example";
-    private static final Set<String> IOF_EXPLANATORY_PROPS = Set.of(
-            "https://spec.industrialontologies.org/ontology/annotation/explanatoryNote",
-            "https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/explanatoryNote");
-
     private static Evidence secondaryDefinitionEvidence(OWLEntity e, Set<OWLOntology> closure, String nq) {
         int secondaryScore = Math.max(10, MatchKind.FUZZY.score - 50);
+        Set<String> defProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                .resolveDefinitionProperties(closure,
+                        io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
+        Set<String> exampleProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                .resolveExampleProperties(closure);
+        Set<String> noteProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                .resolveNoteProperties(closure);
         for (OWLOntology ont : closure) {
             for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(e.getIRI())) {
                 if (!(ax.getValue() instanceof OWLLiteral lit)) {
@@ -705,11 +721,11 @@ final class EntitySearch {
                 }
                 String propIri = ax.getProperty().getIRI().toString();
                 String source;
-                if (SECONDARY_DEF_PROPS.contains(propIri)) {
+                if (defProps.contains(propIri)) {
                     source = "definition";
-                } else if (SKOS_EXAMPLE.equals(propIri)) {
+                } else if (exampleProps.contains(propIri)) {
                     source = "example";
-                } else if (IOF_EXPLANATORY_PROPS.contains(propIri)) {
+                } else if (noteProps.contains(propIri)) {
                     source = "explanatory_note";
                 } else {
                     continue;
@@ -787,7 +803,7 @@ final class EntitySearch {
                                     : form.normalized.startsWith(normalizedQuery) ? MatchKind.PREFIX
                                     : MatchKind.SUBSTRING;
                             return Math.max(MatchKind.FUZZY.score, kind.score
-                                    + (form.property.equals(OBO_RELATED) ? -30 : 0)
+                                    + (isRelatedSynonymProperty(form.property) ? -30 : 0)
                                     + settings.languageAdjustment(form.language));
                         }).max().orElse(Integer.MIN_VALUE);
                 if (lexicalScore != Integer.MIN_VALUE) {

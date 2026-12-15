@@ -1,7 +1,7 @@
 preset_version: 1
 id: iof
 display_name: IOF (BFO 2020 / OWL 2 DL)
-description: Industrial Ontologies Foundry (Release 202603 / 2.0) starter policy with IOF AnnotationVocabulary, BFO 2020 prefixes, OWL 2 DL, and conditional IOF logical-definition invariants.
+description: Industrial Ontologies Foundry (Release 202502+ / 202601-202603) starter policy with IOF AnnotationVocabulary, BFO 2020 prefixes, OWL 2 DL, and conditional IOF logical-definition invariants.
 default_root_artifact: ontology.rdf
 owl_profile: DL
 default_reasoner: HermiT
@@ -21,6 +21,9 @@ annotations:
   reject_placeholder_definitions: true
 lifecycle:
   status_property: iof-av:maturity
+  allowed_values:
+    - https://spec.industrialontologies.org/ontology/individual/Provisional
+    - https://spec.industrialontologies.org/ontology/individual/Released
   deprecated_property: owl:deprecated
   replaced_by_property: iof-av:replacedBy
 validation_defaults:
@@ -76,5 +79,5 @@ recommended_invariants:
         FILTER NOT EXISTS { ?cls iof-av:naturalLanguageDefinition ?nld . }
       }
 guidance_notes:
-  - "IOF starter targets IOF Release 202603 / 2.0 (iof-av: https://spec.industrialontologies.org/ontology/annotation/, en-US labels/definitions, iof-ind:Provisional/Released maturity). Legacy IOF 1.0 projects can override iof-av to https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/."
+  - "IOF starter targets IOF Release 202502+ (202601/202603) (iof-av: https://spec.industrialontologies.org/ontology/annotation/, en-US labels/definitions, iof-ind:Provisional/Released maturity). Projects on IOF Release 202401 or pre-202502 IRI layouts should use the built-in 'iof-202401' preset instead."
   - "Uncomment validation.test_suites and validation.conflict_suites when adding ABox qualification or negative integrity fixtures."

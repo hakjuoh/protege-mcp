@@ -29,7 +29,6 @@ import java.util.Map;
 final class ProjectPolicyTemplate {
 
     static final String GENERAL = "general";
-    static final String OBO = "obo";
 
     /** Placeholder root ontology used only when the active ontology is anonymous. */
     private static final String PLACEHOLDER_IRI = "https://example.org/ontology";
@@ -125,8 +124,7 @@ final class ProjectPolicyTemplate {
     static Template render(String profile, String projectId, String rootOntologyIri, int version,
             Path projectRoot) {
         PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
-        String defaultArtifact = preset != null ? preset.defaultRootArtifact()
-                : (OBO.equals(profile) ? "ontology-edit.owl" : "ontology.ttl");
+        String defaultArtifact = preset != null ? preset.defaultRootArtifact() : "ontology.ttl";
         String defaultReasoner = preset != null && preset.defaultReasoner() != null
                 ? preset.defaultReasoner() : "HermiT";
         return render(profile, projectId, rootOntologyIri, version, defaultArtifact, defaultReasoner,
@@ -146,9 +144,8 @@ final class ProjectPolicyTemplate {
         PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
         boolean placeholder = rootOntologyIri == null;
         String rootOntology = placeholder ? PLACEHOLDER_IRI : rootOntologyIri;
-        boolean obo = OBO.equals(profile);
-        String owlProfile = preset != null ? preset.owlProfile() : (obo ? "EL" : "DL");
-        String yaml = header(version, preset)
+        String owlProfile = preset != null ? preset.owlProfile() : "DL";
+        String yaml = header(version)
                 + required(version, yamlScalar(projectId), yamlScalar(rootOntology), rootArtifact,
                         reasoner, owlProfile)
                 + workspaceBlock(version, yamlScalar(rootOntology), rootArtifact, placeholder)
@@ -206,22 +203,14 @@ final class ProjectPolicyTemplate {
 
     // ------------------------------------------------------------------ template sections
 
-    private static String header(int version, PolicyPreset preset) {
-        String presetLine = preset == null
-                ? ""
-                : "# Preset: " + preset.displayName() + " (" + preset.id() + ")\n";
+    private static String header(int version) {
         return ("""
                 # Protégé MCP project policy (v%VERSION%)
-                %PRESET_LINE%#
-                # This file is SOURCE CODE: review it, complete it, and commit it with your ontology.
-                # Protégé MCP discovers it at <project>/.protege-mcp/project.yaml by walking up from the
-                # active ontology document. Unknown fields are rejected, so keep every key spelled
-                # exactly as below. Run validate_project_policy after editing; the commented blocks near
-                # the end stay inert until you uncomment and complete them.
+                # Discovered at <project>/.protege-mcp/project.yaml by walking up from the active ontology.
+                # Unknown fields are rejected; validate with validate_project_policy after updates.
 
                 """)
-                .replace("%VERSION%", Integer.toString(version))
-                .replace("%PRESET_LINE%", presetLine);
+                .replace("%VERSION%", Integer.toString(version));
     }
 
     private static String required(int version, String projectId, String rootOntology, String rootArtifact,
@@ -425,27 +414,23 @@ final class ProjectPolicyTemplate {
                 # ---------------------------------------------------------------------------------------
 
                 """;
-        if (preset != null && "builtin".equals(preset.sourceKind())) {
-            if (OBO.equals(profile)) {
-                return banner + oboOptional();
-            }
-            if (GENERAL.equals(profile)) {
-                return banner + generalOptional(rootOntology);
-            }
+        if (preset != null && preset.optionalYamlComments() != null
+                && !preset.optionalYamlComments().isBlank()) {
+            return banner + preset.optionalYamlComments().replace("%ROOT_ONTOLOGY%", rootOntology);
         }
-        if (preset != null) {
+        if (preset != null && !GENERAL.equals(preset.id())) {
             return banner + presetOptional(preset, rootOntology);
         }
-        return banner + (OBO.equals(profile) ? oboOptional() : generalOptional(rootOntology));
+        return banner + generalOptional(rootOntology);
     }
 
     private static String presetActiveBlocks(String profile, PolicyPreset preset) {
-        if (preset == null || GENERAL.equals(profile) || OBO.equals(profile)) {
+        if (preset == null || GENERAL.equals(profile)
+                || (preset.optionalYamlComments() != null && !preset.optionalYamlComments().isBlank())) {
             return "";
         }
         StringBuilder sb = new StringBuilder();
         if (!preset.prefixes().isEmpty()) {
-            sb.append("# CURIE prefixes from ").append(preset.displayName()).append(" preset.\n");
             sb.append("prefixes:\n");
             for (Map.Entry<String, String> entry : preset.prefixes().entrySet()) {
                 sb.append("  ").append(entry.getKey()).append(": ")
@@ -460,7 +445,6 @@ final class ProjectPolicyTemplate {
             boolean hasLabels = labels instanceof List<?> list && !list.isEmpty();
             boolean hasDefs = defs instanceof List<?> list && !list.isEmpty();
             if (hasLabels || hasDefs) {
-                sb.append("# Annotation governance from ").append(preset.displayName()).append(" preset.\n");
                 sb.append("annotations:\n");
                 if (hasLabels) {
                     sb.append("  labels:\n");
@@ -486,27 +470,27 @@ final class ProjectPolicyTemplate {
 
     private static String presetOptional(PolicyPreset preset, String rootOntology) {
         StringBuilder sb = new StringBuilder();
-        sb.append("# Preset: ").append(preset.displayName()).append(" (").append(preset.id()).append(")\n");
-        sb.append("# ").append(preset.description()).append("\n\n");
         sb.append("# modules:\n");
         sb.append("#   - ontology_iri: ").append(yamlScalar(rootOntology)).append("\n");
         sb.append("#     path: ").append(yamlScalar(preset.defaultRootArtifact())).append("\n\n");
         if (!preset.lifecycle().isEmpty()) {
             sb.append("# Lifecycle / maturity policy.\n# lifecycle:\n");
-            String statusProp = preset.lifecycle().get("status_property");
+            Object statusProp = preset.lifecycle().get("status_property");
             if (statusProp != null) {
-                sb.append("#   status_property: ").append(yamlScalar(statusProp)).append("\n");
-                if ("iof-av:maturity".equals(statusProp)) {
+                sb.append("#   status_property: ").append(yamlScalar(String.valueOf(statusProp))).append("\n");
+                Object allowed = preset.lifecycle().get("allowed_values");
+                if (allowed instanceof List<?> list && !list.isEmpty()) {
                     sb.append("#   allowed_values:\n");
-                    sb.append("#     - https://spec.industrialontologies.org/ontology/individual/Provisional\n");
-                    sb.append("#     - https://spec.industrialontologies.org/ontology/individual/Released\n");
+                    for (Object v : list) {
+                        sb.append("#     - ").append(yamlScalar(String.valueOf(v))).append("\n");
+                    }
                 } else {
                     sb.append("#   allowed_values: [provisional, released]\n");
                 }
             }
-            String repBy = preset.lifecycle().get("replaced_by_property");
+            Object repBy = preset.lifecycle().get("replaced_by_property");
             if (repBy != null) {
-                sb.append("#   replaced_by_properties: [").append(yamlScalar(repBy)).append("]\n");
+                sb.append("#   replaced_by_properties: [").append(yamlScalar(String.valueOf(repBy))).append("]\n");
             }
             sb.append("\n");
         }
@@ -610,70 +594,6 @@ final class ProjectPolicyTemplate {
                 #   require_clean_round_trip: true
                 """
                 .replace("%ROOT_ONTOLOGY%", rootOntology);
-    }
-
-    private static String oboOptional() {
-        return """
-                # CURIE prefixes used by the annotation/lifecycle rules below.
-                # prefixes:
-                #   EXAMPLE: http://purl.obolibrary.org/obo/EXAMPLE_
-                #   IAO: http://purl.obolibrary.org/obo/IAO_
-                #   oboInOwl: http://www.geneontology.org/formats/oboInOwl#
-                #   owl: http://www.w3.org/2002/07/owl#
-                #   rdfs: http://www.w3.org/2000/01/rdf-schema#
-                #   skos: http://www.w3.org/2004/02/skos/core#
-
-                # Governed modules that make up the ontology (each path is a file you maintain).
-                # modules:
-                #   - ontology_iri: http://purl.obolibrary.org/obo/example.owl
-                #     path: ontology-edit.owl
-                #     owned_namespaces:
-                #       - http://purl.obolibrary.org/obo/EXAMPLE_
-
-                # Annotation governance (needs the prefixes above uncommented).
-                # OBO/ODK ontologies commonly use untagged plain literals; leave required_languages
-                # empty unless your project tags rdfs:label and IAO:0000115 with @en.
-                # annotations:
-                #   labels:
-                #     properties: [rdfs:label]
-                #     required_languages: []
-                #     one_preferred_per_language: true
-                #   definitions:
-                #     properties: ['IAO:0000115']
-                #     required: true
-                #     required_languages: []
-                #   required: ['oboInOwl:hasDbXref']
-
-                # Local term discovery. 'und' means an untagged literal; order is priority order.
-                # entity_search:
-                #   preferred_properties: [rdfs:label, skos:prefLabel]
-                #   synonym_properties: [skos:altLabel, oboInOwl:hasExactSynonym,
-                #     oboInOwl:hasRelatedSynonym]
-                #   preferred_languages: [en]
-                #   fallback_languages: [und]
-
-                # IRI shape policy (OBO numeric IDs).
-                # iri_policy:
-                #   required_namespaces:
-                #     - http://purl.obolibrary.org/obo/EXAMPLE_
-                #   pattern: '^http://purl[.]obolibrary[.]org/obo/EXAMPLE_[0-9]{7}$'
-
-                # Lifecycle / deprecation policy (OBO uses owl:deprecated true/false and IAO:0100001
-                # 'term replaced by'; oboInOwl:hasObsolescenceReason records the reason, not status).
-                # lifecycle:
-                #   status_property: owl:deprecated
-                #   allowed_values: ['false', 'true']
-                #   deprecated_values: ['true']
-                #   replaced_by_properties: ['IAO:0100001']
-                #   require_replacement: true
-
-                # Release bundle settings used by run_release_gate / prepare_release.
-                # release:
-                #   format: obo
-                #   output_dir: releases
-                #   require_version_iri: true
-                #   require_clean_round_trip: true
-                """;
     }
 
     // ------------------------------------------------------------------ YAML scalar safety
