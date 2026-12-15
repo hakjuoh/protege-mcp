@@ -386,7 +386,9 @@ Lists the unsatisfiable classes (those the reasoner has found equivalent to `owl
 
 **Arguments**
 
-None.
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `classify_root_causes` | boolean | no | `false` | Partition unsatisfiable classes into `root_unsatisfiable` vs `derived_unsatisfiable` with causal `dependency_edges[]` (tracing `SubClassOf`, `EquivalentClasses` conjuncts, nested `ObjectIntersectionOf`, `someValuesFrom`, and `domain`/`range` propagation). |
 
 **Returns**
 
@@ -394,7 +396,7 @@ None.
 - `items`: array of entities, each `{iri, display, type}`, sorted by display name.
 - `truncated`: integer — number omitted; present only if the list was capped (this tool passes no limit, so effectively absent).
 - `coherent`: boolean — `true` when there are no unsatisfiable classes.
-- `diagnostics`: object — bounded debugging hints (common root culprits, disjointness/domain-range conflicts) when unsatisfiable classes exist.
+- `root_cause_analysis`: object — present when `classify_root_causes=true` and unsatisfiable classes exist: `{root_unsatisfiable, derived_unsatisfiable, dependency_edges}`.
 
 If no reasoner is selected, or it has not produced results yet, the tool returns an error object `{error}`. Over an **inconsistent** ontology it returns a pointed error directing to `explain_inconsistency` (an inconsistent ontology entails everything, and reasoners refuse such queries).
 
@@ -507,11 +509,13 @@ The full axiom schema (same operands as `add_axiom`). `axiom_type` is required; 
 | `domain` | string | no | — | `object_property_domain` / `data_property_domain`: domain class expression; `annotation_property_domain`: domain IRI. |
 | `range` | string | no | — | `object_property_range`: range class expression; `data_property_range` / `datatype_definition`: datatype IRI/name or Manchester data range; `annotation_property_range`: range IRI. |
 | `annotations` | array | no | — | Optional axiom annotations (array of `{property, value \| value_iri, lang, datatype}`). |
+| `diagnose_missing` | boolean | no | `false` | When `entailed=false`, run AST/closure missing-entailment diagnostics (`SubClassOf`, `ClassAssertion`, `EquivalentClasses`) reporting `lacks_equivalent_definition`, `owa_blockers[]`, `missing_conjuncts[]`, and `property_gaps[]`. |
 
 **Returns**
 
 - `entailed`: boolean — whether the reasoner entails the axiom.
 - `axiom`: object `{axiom_type, rendering}` — the axiom that was checked.
+- `missing_entailment_diagnosis`: object — present when `diagnose_missing=true` and `entailed=false`; reports `lacks_equivalent_definition` (boolean), `owa_blockers[]` (`ObjectAllValuesFrom`, `ObjectComplementOf`, `ObjectMaxCardinality`, `DataAllValuesFrom`), `missing_conjuncts[]`, and `property_gaps[]` (missing `inverseOf`, `subPropertyOf`, or domain/range mismatch).
 
 If no reasoner is selected, or it has not produced results yet, the tool returns an error object `{error}`. Over an **inconsistent** ontology it returns a pointed error directing to `explain_inconsistency` (an inconsistent ontology entails everything, and reasoners refuse such queries).
 
@@ -540,6 +544,9 @@ The full axiom schema (same operands as `explain_entailment` / `add_axiom` — s
 | `axiom_type` | string | yes | — | The axiom type to explain (plus the type-specific operands from the axiom schema). |
 | `max` | integer | no | `3` | Maximum number of justifications to compute (`0` = all). Used only for the justification path. |
 | `timeout_ms` | integer | no | `60000` | Max wait in ms for the explanation search. |
+| `include_derivation_steps` | boolean | no | `false` | Attach a dependency-ordered causal derivation chain (`derivation_steps[]`) with structured `role` tags (`premise`, `subclass_chain`, `equivalence_unfolding`, `domain_range_inference`, `existential_propagation`, `property_chain`, `disjointness_clash`, `assertion`). |
+| `include_repair_candidates` | boolean | no | `false` | Compute bounded minimal hitting-set repair plans (`plan_size <= 3`, top 10 plans) across all returned justifications, ranked with owned active-ontology axioms first and lowest `blast_radius` first. |
+| `diagnose_missing` | boolean | no | `false` | When `entailed=false`, attach `missing_entailment_diagnosis` (same AST diagnostics as `explain_entailment`). |
 
 **Returns**
 
@@ -549,6 +556,9 @@ For an explainable `axiom_type` (justification path):
 - `entailed`: boolean — `true` when at least one justification was found.
 - `justification_count`: integer — number of justifications returned.
 - `justifications`: array of rows, each `{size, axioms}` where `axioms` is an array of `{axiom_type, rendering}` sorted by rendering.
+- `derivation_steps`: optional dependency-ordered causal chain when `include_derivation_steps=true`.
+- `repair_candidates`: optional ranked minimal hitting-set plans (`{axioms[], plan_size, justifications_covered, owned_axioms_only, blast_radius}`) when `include_repair_candidates=true`.
+- `missing_entailment_diagnosis`: optional AST missing-entailment diagnostics when `diagnose_missing=true` and `entailed=false`.
 
 For any other `axiom_type` (structural-context fallback):
 
@@ -592,8 +602,8 @@ Explains WHY the ontology is INCONSISTENT: finds a set of asserted logical axiom
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `timeout_ms` | integer | no | `60000` | Time budget in ms for the whole search. On expiry the current still-inconsistent axiom set is returned with `minimal=false`. |
-| `include_derivation_steps` | boolean | no | `false` | Include ordered derivation steps over the inconsistent axiom set. |
-| `include_repair_candidates` | boolean | no | `false` | Include blast-radius-ranked minimal repair candidates. |
+| `include_derivation_steps` | boolean | no | `false` | Include dependency-ordered causal derivation steps over the inconsistent axiom set. |
+| `include_repair_candidates` | boolean | no | `false` | Include minimal hitting-set repair plans (`plan_size <= 3`, ranked by owned axioms and lowest `blast_radius`). |
 
 **Returns**
 

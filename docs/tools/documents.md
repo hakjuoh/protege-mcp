@@ -248,7 +248,7 @@ Inspects the active ontology's complete, currently loaded import graph without f
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `check_framework_conflicts` | boolean | no | false | Detect upper-ontology framework mixing (BFO/IOF, DOLCE, Allotrope, SUMO, OBO/RO, Schema.org, PROV-O) and cross-namespace label collisions. |
+| `check_framework_conflicts` | boolean | no | false | Run ontology-agnostic OWL 2 graph & URI-authority analysis to detect competing upper-ontology hierarchies, ontology version divergence, inline cross-module re-axiomatization, and cross-namespace label collisions. |
 
 **Returns**
 
@@ -263,7 +263,7 @@ Inspects the active ontology's complete, currently loaded import graph without f
 - `missing_imports_clear`: boolean — true when every declaration resolves.
 - `conflicts_clear`: boolean — true when no loaded identity/version/document conflict is present.
 - `import_integrity_ok`: boolean — true only when both preceding conditions are true.
-- `framework_conflicts`: present when `check_framework_conflicts=true`; object `{detected_frameworks, mixed_frameworks, cross_namespace_label_collisions, warnings}`.
+- `framework_conflicts`: present when `check_framework_conflicts=true`; object `{frameworks_detected, upper_frameworks_detected, auxiliary_standards_detected, cross_framework_hazards, label_collisions, clean}`. Uses pure OWL 2 hierarchy structure and RFC 3986 URI-authority normalization (no hardcoded ontology lists): annotation-only vocabularies appear informatively in `auxiliary_standards_detected`, while genuine hazards in `cross_framework_hazards` are typed as `upper_ontology_version_conflict`, `incompatible_upper_frameworks`, or `inline_cross_framework_reaxiomatization`.
 
 **Example**
 

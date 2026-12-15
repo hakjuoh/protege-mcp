@@ -285,6 +285,11 @@ the required reasoner against the one selected at the snapshot boundary, as do `
 - `error`: policy/configuration/assets were invalid, or a required stage was missing, skipped, timed out,
   degraded from requested inferred data, or otherwise could not complete.
 
+For the complete list of what every QC stage detects — including the 11 built-in structural checks,
+all 28 opt-in modeling quality smells, their default severities, and how `validation.structural.disabled`
+and `validation.structural.severity_overrides` control or promote smells into `run_project_qc` gates —
+see [QC checks & smells](tools/qc-checks.html).
+
 An execution `error` takes precedence over a separate policy `fail`, preventing a false release pass. The
 active ontology and its already-loaded imports are copied once behind the EDT boundary. Every stage then reads
 only that private snapshot off the UI thread; a GUI edit made while checks run cannot create a mixed-revision
@@ -511,6 +516,8 @@ to 117 tools + 14 prompts and expanding headless stdio (together with `semantic_
 per-session `tool-profile` negotiation and OAuth `profile:*` scopes.
 
 Version 0.8.5 adds policy presets (`general`, `obo`, `iof` — see [`examples/project-policy/iof.yaml`](https://github.com/hakjuoh/protege-mcp/blob/main/docs/examples/project-policy/iof.yaml)), `validation.test_suites` (positive & negative suites, up to 256 suites) and `competency_questions.suites[]`, CQ `status`/`suite`/`tags` scoping and headless CQ CRUD parity (expanding headless stdio to **48 tools**), batch `search_entities` & `get_entity_context` with Manchester/FOL logical renderings & visual metadata, ontology modeling pattern extraction & quality smells, reasoner debugging diagnostics & framework-mixing detection, incremental/contrastive/reconciled `grounding_signals`, and ROBOT `>A`/`>AT`/`>AL`/`>AI`/`DOMAIN`/`RANGE`/`CHARACTERISTIC` directives while keeping the live server contract at **117 tools and 14 prompts**.
+
+Version 0.8.6 preserves the exact contract (**117 live tools, 14 prompts, 48 headless stdio tools**) while splitting IOF presets cleanly into `iof` (IOF Release 202502+) and `iof-202401` (IOF Release 202401 / pre-202502 IRI layout), adding pure-YAML OBO FP-019 starter invariants to `obo`, centralizing W3C/OWL2-neutral vocabulary resolution (`EntityVocabulary`), expanding opt-in modeling quality smells from 8 to **28** with `validation.structural.severity_overrides` gating in `run_project_qc` (see [QC checks & smells](tools/qc-checks.html)), completing OWL 2 DL & SWRL logical rendering (`fol_style`), upgrading reasoning diagnostics to AST missing-entailment analysis and minimal hitting-set repairs, replacing framework-conflict hardcoding with OWL 2 graph & URI-authority analysis, and adding `ChangeSetStore` preview parity across all four refactoring macros.
 
 Maintainers can generate a new historical baseline with:
 

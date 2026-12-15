@@ -12,20 +12,16 @@ All **117 tools** the MCP server exposes, grouped by task. Each category page do
 its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version 0.8.5 keeps the live public surface at **117 tools and 14 prompts** while expanding headless `stdio`
-parity to **48 tools** (`add_competency_question`, `list_competency_questions`, `remove_competency_question`)
-and adding high-throughput grounding, modeling assistance, quality/debugging diagnostics, and scaled CI/policy
-capabilities across existing tools: policy presets (`general`, `obo`, `iof`), positive & negative
-`validation.test_suites` (up to 256 suites), `competency_questions.suites[]` and CQ lifecycle/scoping (`suite`,
-`status`, `tags`, `check_coverage`), in-place batch `search_entities` (`queries[]`, `include_definitions`,
-`domain`, `range`) and `get_entity_context` (`entities[]`, `include_logical_renderings`,
-`include_visual_metadata`) with deterministic Manchester/semi-formal/FOL renderings, `summarize_ontology`
-`include_patterns`, `validate_ontology` `include_quality_smells` (8 deterministic smells), root-cause /
-derivation-step / repair-candidate reasoning diagnostics, `inspect_imports` `check_framework_conflicts`,
-`analyze_change_impact` `external_mappings` / `dependent_modules` / `include_inferred`, reasoner-backed SSSOM
-triage + `mint_and_map`, incremental/reconciled `grounding_signals`, release-bundle `reindex-delta.json`
-hand-off, ROBOT `>A`/`>AT`/`>AL`/`>AI`/`DOMAIN`/`RANGE`/`CHARACTERISTIC` template directives, and
-`IndustryPortal`/`MatPortal` OntoPortal presets. The server
+Version 0.8.6 keeps the live public surface at **117 tools, 14 prompts, and 48 headless `stdio` tools**
+while hardening ontology-agnostic modeling, quality, reasoning, and refactoring workflows: full OWL 2 DL
+& SWRL logical rendering with `fol_style` (`quantified` | `definition_body`) and `referenced_entities[]`,
+`EquivalentClasses` & `twin_patterns[]` pattern extraction, **28 opt-in modeling quality smells** (see
+[QC checks & smells](qc-checks.html)) with `validation.structural.severity_overrides` gating in
+`run_project_qc`, AST `diagnose_missing` and minimal hitting-set `repair_candidates`, pure OWL 2
+graph & URI-authority framework-conflict analysis, inferred visual edges (`relation_kind: "inferred"`),
+`ChangeSetStore` preview parity across all four refactoring macros (`rename_entity`, `delete_entity`,
+`move_class`, `deprecate_entity` with `strip_logical_axioms` and `label_prefix`), and cleanly split
+`iof` / `iof-202401` plus OBO FP-019 policy presets. The server
 uses the latest Java MCP SDK and MCP 2025-11-25 tool contract: standard boolean annotations classify
 read-only, destructive, idempotent, and open-world behavior, while each tool and input-property
 description carries its exact workflow, argument mapping, and recovery guidance.
@@ -38,15 +34,16 @@ description carries its exact workflow, argument mapping, and recovery guidance.
 
 ---
 
-## Key enhancements in 0.8.5
+## Key enhancements in 0.8.5 – 0.8.6
 
-| Area | Enhanced tools | What 0.8.5 adds |
+| Area | Enhanced tools | What 0.8.5 – 0.8.6 adds |
 | --- | --- | --- |
-| Batch grounding & logical renderings | [`search_entities`](explore-search.html#search_entities), [`get_entity_context`](context-validation.html#get_entity_context) | In-place batch mode (`queries[]` / `entities[]`), `include_definitions`, `domain`/`range` filters, `include_logical_renderings` (Manchester, semi-formal, FOL with `is_primitive`), and `include_visual_metadata`. |
-| Modeling patterns, smells & impact | [`summarize_ontology`](explore-search.html#summarize_ontology), [`validate_ontology`](context-validation.html#validate_ontology), [`analyze_change_impact`](context-validation.html#analyze_change_impact), [`inspect_imports`](documents.html#inspect_imports) | `include_patterns` modeling-pattern extraction, `include_quality_smells` (8 deterministic smells), `external_mappings`/`dependent_modules`/`include_inferred` impact attribution, and `check_framework_conflicts` upper-ontology conflict checks. |
-| Reasoning debugging | [`get_unsatisfiable_classes`](reasoning.html#get_unsatisfiable_classes), [`get_explanations`](reasoning.html#get_explanations), [`explain_inconsistency`](reasoning.html#explain_inconsistency), [`explain_entailment`](reasoning.html#explain_entailment) | `classify_root_causes` (root vs. derived unsatisfiable classes), `include_derivation_steps`, and blast-radius-ranked `include_repair_candidates`. |
+| Batch grounding & logical renderings | [`search_entities`](explore-search.html#search_entities), [`get_entity_context`](context-validation.html#get_entity_context), [`get_axioms_for_entity`](explore-search.html#get_axioms_for_entity) | In-place batch mode (`queries[]` / `entities[]`), `include_definitions`, `domain`/`range` filters, full OWL 2 DL & SWRL `include_logical_renderings` with `fol_style` (`quantified` \| `definition_body`) and `referenced_entities[]`, and `include_visual_metadata` with `relation_kind: "inferred"` edges. |
+| Modeling patterns, smells & impact | [`summarize_ontology`](explore-search.html#summarize_ontology), [`validate_ontology`](context-validation.html#validate_ontology), [`analyze_change_impact`](context-validation.html#analyze_change_impact), [`inspect_imports`](documents.html#inspect_imports) | `include_patterns` (`EquivalentClasses`, `twin_patterns[]`, `coverage_ratio`, anonymous domain/range signatures), `include_quality_smells` (**28 deterministic smells**, see [QC checks & smells](qc-checks.html)), `external_mappings`/`dependent_modules`/`include_inferred` impact attribution, and OWL 2 graph & URI-authority `check_framework_conflicts`. |
+| Reasoning debugging | [`get_unsatisfiable_classes`](reasoning.html#get_unsatisfiable_classes), [`get_explanations`](reasoning.html#get_explanations), [`explain_inconsistency`](reasoning.html#explain_inconsistency), [`explain_entailment`](reasoning.html#explain_entailment) | `classify_root_causes` (root vs. derived unsatisfiable classes), AST `diagnose_missing` (`lacks_equivalent_definition`, `owa_blockers[]`, `missing_conjuncts[]`, `property_gaps[]`), causal `include_derivation_steps`, and minimal hitting-set `include_repair_candidates`. |
+| Refactoring ChangeSet parity | [`rename_entity`](editing.html#rename_entity), [`delete_entity`](editing.html#delete_entity), [`move_class`](editing.html#move_class), [`deprecate_entity`](editing.html#deprecate_entity) | `preview=true` returning cached `change_set_id`, `base_revision`, `preflight`, and `committable` across all four refactoring macros, plus opt-in `strip_logical_axioms` and `label_prefix` on `deprecate_entity`. |
 | SSSOM triage, grounding & release hand-off | [`stage_mapping_candidates`](mappings.html#stage_mapping_candidates), [`preview_mapping_triage`](mappings.html#preview_mapping_triage), [`commit_mapping_triage`](mappings.html#commit_mapping_triage), [`export_grounding_signals`](mappings.html#export_grounding_signals), [`prepare_release`](quality.html#prepare_release) | `mint_candidates` / `mint_and_map` triage, structural disjointness & `semantic_check="reasoner"`, cursor/confidence/prefix filtering, incremental/reconciled `grounding_signals` (`since_sequence`, `since_export_digest`, `reconcile_active`), and opt-in release `reindex-delta.json`. |
-| Policy presets, test suites & CQ scoping | [`write_project_policy_template`](quality.html#write_project_policy_template), [`add_competency_question`](quality.html#add_competency_question), [`list_competency_questions`](quality.html#list_competency_questions), [`run_competency_questions`](quality.html#run_competency_questions), [`remove_competency_question`](quality.html#remove_competency_question) | `general`/`obo`/`iof` policy presets, generalized `validation.test_suites` & `competency_questions.suites[]`, CQ `suite`/`status`/`tags`/`check_coverage`, and 48-tool headless `stdio` CQ CRUD parity. |
+| Policy presets, test suites & CQ scoping | [`write_project_policy_template`](quality.html#write_project_policy_template), [`add_competency_question`](quality.html#add_competency_question), [`list_competency_questions`](quality.html#list_competency_questions), [`run_competency_questions`](quality.html#run_competency_questions), [`remove_competency_question`](quality.html#remove_competency_question) | `general`/`obo`/`iof`/`iof-202401` policy presets (with OBO FP-019 starter invariants), `validation.structural.severity_overrides` smell gating, generalized `validation.test_suites` & `competency_questions.suites[]`, CQ `suite`/`status`/`tags`/`check_coverage`, and 48-tool headless `stdio` CQ CRUD parity. |
 | Templates & terminology registries | [`inspect_ontology_template`](templates.html#inspect_ontology_template), [`compile_ontology_template`](templates.html#compile_ontology_template), [`preview_ontology_template`](templates.html#preview_ontology_template) | ROBOT `>A`/`>AT`/`>AL`/`>AI`, `DOMAIN`, `RANGE`, and `CHARACTERISTIC` directives (`COMPILER_VERSION=0.8.5`), plus `IndustryPortal` and `MatPortal` OntoPortal UI presets. |
 
 ---

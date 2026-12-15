@@ -28,7 +28,7 @@ None.
 
 **Workflow**
 
-1. Call `get_ontology_context` to orient (size, roots, reasoner state).
+1. Call `get_ontology_context` to orient (size, roots, reasoner state), and `inspect_imports(check_framework_conflicts=true)` when auditing multi-module or multi-framework ontologies.
 2. Call `get_project_policy`; when loaded, run `run_project_qc` and treat `gate=error` as an incomplete audit, never a pass/fail policy verdict. With no policy, run the legacy `validate_ontology(include_quality_smells=true)` + `validate_governance` audit and say that it is not a reproducible project gate.
 3. If project QC did not already run a current reasoner stage, call `run_reasoner` for logical problems. If it reports the ontology INCONSISTENT, call `explain_inconsistency` to find the contradicting axioms; otherwise call `get_unsatisfiable_classes`.
 4. For the most important findings, call `get_entity_context` on the offending terms to understand them before suggesting changes.
@@ -88,7 +88,7 @@ None.
 **Workflow**
 
 1. Call `run_reasoner`, then `get_unsatisfiable_classes(classify_root_causes=true)`. If the ontology is wholly INCONSISTENT the per-class tools refuse to run — call `explain_inconsistency` instead for a set of contradicting axioms (its `minimal` flag reports whether the set was fully minimised; `undo_change` with `peek=true` shows whether the last edit is the likely culprit).
-2. For each root unsatisfiable class C, call `get_explanations` (`axiom_type=subclass_of`, `sub=C`, `super="owl:Nothing"`, `include_derivation_steps=true`, `include_repair_candidates=true`) to get minimal justifications, derivation chains, and blast-radius-ranked repair candidates.
+2. For each root unsatisfiable class C, call `get_explanations` (`axiom_type=subclass_of`, `sub=C`, `super="owl:Nothing"`, `include_derivation_steps=true`, `include_repair_candidates=true`) to get minimal justifications, derivation chains, and blast-radius-ranked minimal hitting-set repair candidates. For unexpected missing inferences, call `explain_entailment(diagnose_missing=true)` to inspect OWA blockers, missing conjuncts, and property gaps.
 3. For terms in the justifications, call `get_entity_context` to understand them.
 4. Propose the smallest set of axiom removals/changes that restores satisfiability; use `preview_changes` (`op:remove`) to show exactly what would be removed, and only after you approve apply the batch with `apply_changes` (the same operations array — one undoable transaction) with `verify=report`, which re-classifies and flags anything the fix makes newly unsatisfiable or inconsistent. `get_unsatisfiable_classes` confirms the classes are fixed; a single `undo_change` reverts the whole batch if not.
 
@@ -126,7 +126,7 @@ Models a described domain incrementally: it proposes a small set of terms that f
 
 **Workflow**
 
-1. Call `get_ontology_context` and `summarize_ontology(include_patterns=true)` to see what already exists and which structural patterns the ontology uses (reuse terms, match the naming and IRI style, don't duplicate).
+1. Call `get_ontology_context` and `summarize_ontology(include_patterns=true)` to see what already exists and which recurring `restriction_patterns`, `twin_patterns`, and `relation_signatures` the ontology uses (reuse terms, match the naming and IRI style, don't duplicate).
 2. Propose a small set of classes, properties (with domains/ranges) and any individuals, explaining the modelling choices.
 3. Preview classes with `create_terms preview=true`, properties with `create_properties preview=true`, and remaining axioms with `preview_change_set`; show each complete base revision and preflight gate.
 4. After approval, commit each reviewed preview with `commit_change_set`, refreshing later previews after every commit. Older servers fall back to `preview_changes`/direct batches/`apply_changes`, followed by `run_project_qc` or no-policy `run_qc_suite`.
@@ -190,10 +190,8 @@ Renames, deprecates, deletes or moves a term the safe way: blast radius first, t
 **Workflow**
 
 1. Call `get_entity_context` and `get_axioms_for_entity` to establish the blast radius (how much references the term).
-2. Pick the right tool and confirm the semantics first: `rename_entity` rewrites every reference (if `new_iri` already exists in the signature the two entities MERGE); `deprecate_entity` keeps the term and its axioms, adds `owl:deprecated` plus an optional `replaced_by` pointer; `delete_entity` removes its declaration and every referencing axiom; `move_class` replaces its asserted named parents (unless `keep_other_parents=true`) and the subtree follows.
-3. Prefer `preview_change_set`/`commit_change_set` for exact axiom add/remove portions. For high-level macros,
-   `rename_entity` and `delete_entity` take `preview=true`; review their blast radius. Show exact arguments for
-   `move_class` and `deprecate_entity`, which do not yet emit change sets.
+2. Pick the right tool and confirm the semantics first: `rename_entity` rewrites every reference (if `new_iri` already exists in the signature the two entities MERGE); `deprecate_entity` keeps the term and optionally strips logical axioms via `strip_logical_axioms=true`, adds `owl:deprecated` plus an optional `replaced_by` pointer and `label_prefix` (such as `"obsolete "`); `delete_entity` removes its declaration and every referencing axiom; `move_class` replaces its asserted named parents (unless `keep_other_parents=true`) and the subtree follows.
+3. Prefer `preview_change_set`/`commit_change_set` for exact axiom add/remove portions. All four refactoring macros (`rename_entity`, `delete_entity`, `move_class`, `deprecate_entity`) support `preview=true`, returning `change_set_id`, `base_revision`, `preflight`, `committable`, change counts, sample axioms, and (for rename) `new_iri_already_in_signature`; run `analyze_change_impact(change_set_id=..., include_inferred=true)` when needed before committing via `commit_change_set`.
 4. Apply only after you approve; each operation is a single undo transaction, and `undo_change` with `peek=true` shows what an undo would revert.
 5. Verify with `run_reasoner` and `get_unsatisfiable_classes` (plus `validate_ontology` for a broad change), and report exactly what changed.
 
@@ -259,10 +257,10 @@ Drafts a non-circular Aristotelian (genus + differentia) definition paired with 
 
 **Workflow**
 
-1. Call `get_ontology_context`, `get_entity_context(entity, include_logical_renderings=true)` on the target `entity` (and `genus` if given), `get_axioms_for_entity`, and `get_project_policy` to check required definition annotation properties (e.g. `IAO_0000115` or `skos:definition`; or IOF semi-formal/FOL axiom annotations derived from `logical_renderings`) and label conventions.
+1. Call `get_ontology_context`, `get_entity_context(entity, include_logical_renderings=true, fol_style="definition_body")` on the target `entity` (and `genus` if given), `get_axioms_for_entity`, and `get_project_policy` to check required definition annotation properties (e.g. `skos:definition`, `dcterms:description`, or project-declared definition/logic annotations derived from `logical_renderings`) and label conventions.
 2. Inspect sibling subclasses under the parent genus class so the distinguishing differentiae separate the target from siblings without circularity, disjunctive catch-alls, or negative-only phrasing.
 3. Draft `"A <genus> that <differentiae>."` alongside minimal candidate OWL axioms (`SubClassOf` / `EquivalentClasses` restrictions grounded via `search_entities`).
-4. Dry-run and check alignment before writing with `preview_change_set(strict=true, gates=["reasoner"])` (or `preview_changes` with `strict=true`), running `get_explanations` in a repair loop on any unsatisfiable class or inconsistency, plus `validate_ontology`, `validate_governance` (`required_annotations=["label","definition"]` plus optional `required_namespaces`), and `run_competency_questions` when CQs cover the term.
+4. Dry-run and check alignment before writing with `preview_change_set(strict=true, gates=["reasoner"])` (or `preview_changes` with `strict=true`), running `get_explanations` in a repair loop on any unsatisfiable class or inconsistency, plus `validate_ontology(include_quality_smells=true)` (checking `circular_definition` and `unformalized_definition_mention`), `validate_governance` (`required_annotations=["label","definition"]` plus optional `required_namespaces`), and `run_competency_questions` when CQs cover the term.
 5. Present the candidate definition, candidate axioms, and QC findings clearly and wait for approval before writing with `commit_change_set` / `apply_changes` / `add_annotation`.
 
 ---
@@ -281,7 +279,7 @@ Runs a guided Axiom-by-Axiom (AbA) review of sibling `disjoint_classes`, propert
 **Workflow**
 
 1. Gather vocabulary and diagnostics with `get_ontology_context`, `summarize_ontology`, `sparql_schema`, and `validate_ontology` (`check_profile=true`, `include_quality_smells=true`), plus `get_entity_context` and `get_axioms_for_entity` when a specific focus term or module is targeted.
-2. Audit axiom gaps axiom-by-axiom (AbA): sibling `disjoint_classes` mutual-exclusivity gaps, missing or over-broad object/data property `domain` and `range` axioms, missing `sub_object_property_of` hierarchy links, and high-risk quantifier or equivalence over-commitments (`some` vs `only`, broad `EquivalentClasses`).
+2. Audit axiom gaps axiom-by-axiom (AbA): sibling `disjoint_classes` mutual-exclusivity gaps, missing or over-broad object/data property `domain` and `range` axioms, missing `sub_object_property_of` hierarchy links, quality smells (`asymmetric_inverse_property`, `multiple_domain_or_range`, `subproperty_domain_range_mismatch`, `punning_usage`), and high-risk quantifier or equivalence over-commitments (`some` vs `only`, broad `EquivalentClasses`).
 3. Verify candidate entailments and potential conflicts via `execute_dl_query` and `get_explanations`, and put ambiguous domain choices to the user via `ask_user_choice`.
 4. Dry-run accepted candidate axioms in bounded batches with `preview_change_set(strict=true, gates=["reasoner"])`, repairing any reasoner findings with `get_explanations` before committing via `commit_change_set`.
 

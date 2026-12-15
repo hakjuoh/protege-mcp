@@ -78,7 +78,7 @@ Produces a signature-and-axiom overview of the active ontology: counts of entiti
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `include_imports` | boolean | no | `false` | Also summarize the imports closure. |
-| `include_modeling_patterns` | boolean | no | `false` | Extract recurring axiom/design patterns across the ontology (`class_patterns`, `property_patterns`, `upper_ontology_frameworks`). |
+| `include_patterns` | boolean | no | `false` | Extract recurring OWL 2 modeling patterns across `SubClassOf` and `EquivalentClasses` (`restriction_patterns`, `twin_patterns`, `relation_signatures`, and sibling coverage ratios). |
 | `limit` | integer | no | `80` | Max axiom-type rows to return. |
 
 **Returns**
@@ -98,7 +98,7 @@ Produces a signature-and-axiom overview of the active ontology: counts of entiti
 - `relational_density`: object — taxonomic vs non-taxonomic axiom breakdown: `{sub_class_of_axioms, named_taxonomic_sub_class_of_axioms, restriction_sub_class_of_axioms, non_taxonomic_logical_axioms, object_property_axioms, data_property_axioms, ratio, non_taxonomic_to_taxonomic_ratio}`.
 - `documentation_coverage`: object — label/definition annotation coverage over owned entities: `{owned_entities, definable_entities, preferred_label_count, preferred_label_rate, definition_count, definition_rate}`.
 - `hierarchy_balance`: object — asserted named class tree metrics (cycle-safe, zero-safe): `{class_count, root_class_count, leaf_class_count, max_depth, mean_depth, mean_branching_factor, max_branching_factor, isolated_class_count, isolated_class_ratio}`.
-- `modeling_patterns`: object — present when `include_modeling_patterns=true`; recurring existential/universal/disjointness patterns, property usage, and detected upper-ontology frameworks.
+- `modeling_patterns`: object — present when `include_patterns=true`; recurring `restriction_patterns[]` (with `covered_siblings`, `total_siblings`, `coverage_ratio`), graph-derived `twin_patterns[]` (`(ParentA, Property, ParentB)` patterns across `>= 2` subclasses), and `relation_signatures[]` (preserving anonymous complex domain/range class expressions, `inverse_property`, and `characteristics[]`).
 
 **Example**
 
@@ -258,12 +258,14 @@ so paging never drops or repeats an axiom across a page boundary.
 | `include_imports` | boolean | no | `false` | Also search the imports closure. |
 | `limit` | integer | no | `100` | Max axioms to return in this page. |
 | `offset` | integer | no | `0` | 0-based index of the first axiom to return (for paging). |
+| `include_logical_renderings` | boolean | no | `false` | Include deterministic Manchester, semi-formal English, and FOL renderings (plus `referenced_entities[]`) on each returned logical axiom. |
+| `fol_style` | string | no | `quantified` | FOL rendering style when `include_logical_renderings=true`: `quantified` (default) or `definition_body` (free-variable body form). |
 
 **Returns**
 
 - `entity`: object — the resolved entity as `{iri, display, type}`.
 - `include_imports`: boolean — the effective scope flag.
-- `axioms`: object — a totally-ordered (by rendering, then the axiom's natural order) page `{count, offset, returned, items, next_offset?}`, where each `items` entry is `{axiom_type, rendering}`, `returned` is the page size, and `next_offset` (present only when more remain) is passed back as `offset` to fetch the next page.
+- `axioms`: object — a totally-ordered (by rendering, then the axiom's natural order) page `{count, offset, returned, items, next_offset?}`, where each `items` entry is `{axiom_type, rendering}` (plus `logical_rendering`: `{manchester, semi_formal, fol, referenced_entities, ...}` when `include_logical_renderings=true`), `returned` is the page size, and `next_offset` (present only when more remain) is passed back as `offset` to fetch the next page.
 
 If the entity cannot be resolved, the tool returns an error object of the form `{ "error": "No entity found for '<ref>'." }`.
 

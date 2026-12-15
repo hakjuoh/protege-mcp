@@ -161,6 +161,9 @@ the shared reasoner-reference resolution rule (see `set_reasoner`): a version-le
 `HermiT` matches the installed `HermiT 1.4.3.456`, while a full display name pins the exact version.
 The governance stage also evaluates policy label-language/preferred cardinality, definition
 presence/language/datatype/placeholder, lifecycle status/replacement, and waiver rules against that snapshot.
+The `structural` stage evaluates the 11 built-in structural checks plus any of the 28 opt-in modeling
+quality smells configured in `validation.structural.severity_overrides` (and not listed in `disabled`);
+see [QC checks & smells](qc-checks.html) for the full catalog of what every QC stage detects.
 A live waiver suppresses only its matching rule/focus and remains visible; an expired waiver is itself a finding.
 A completed policy violation is `gate=fail`; invalid configuration, wrong/
 unavailable reasoner, classification failure/timeout, malformed asset, inference degradation, or a skipped/
@@ -372,8 +375,8 @@ bindings are deliberately not written because they are owner-local configuration
 | --- | --- | --- | --- | --- |
 | `path` | string | no | `.protege-mcp/project.yaml` beside the document | Explicit project-relative or absolute policy path to write. |
 | `project_id` | string | no | derived from the sanitized `project_root` directory name, falling back to the ontology IRI's last segment, else `my-project` | Project identifier written into the template. |
-| `profile` | string | no | `general` | Comment and optional-stage style: `general`, `obo`, or `iof`. Uses the saved active ontology and includes a reasoner only when unambiguous. |
-| `preset` | string | no | — | Alias for `profile` (`general`, `obo`, or `iof`). |
+| `profile` | string | no | `general` | Preset/style id: `general`, `obo`, `iof` (IOF Release 202502+), `iof-202401` (IOF Release 202401 / pre-202502 IRI layout), or a custom preset id from `.protege-mcp/policy-presets/*.yaml`. Uses the saved active ontology and includes a reasoner only when unambiguous. |
+| `preset` | string | no | — | Alias for `profile` (`general`, `obo`, `iof`, `iof-202401`, or custom preset id). |
 | `version` | integer | no | `3` | Policy schema to emit: `1`, `2`, or `3`. |
 | `overwrite` | boolean | no | `false` | Replace an existing file; otherwise an existing target is refused with `policy_exists`. |
 
@@ -382,7 +385,7 @@ bindings are deliberately not written because they are owner-local configuration
 - `written`: `true` when the template landed, `false` on a refusal.
 - `path`: the canonical path the template was written to.
 - `project_id`: the identifier written into the template.
-- `profile`: the emitted profile (`general` or `obo`).
+- `profile`: the emitted preset/profile id (`general`, `obo`, `iof`, `iof-202401`, or custom preset id).
 - `schema_version`: the emitted policy schema (`1`, `2`, or `3`).
 - `bytes`: the size in bytes of the written file.
 - `sha256`: the SHA-256 of the written bytes.
@@ -452,7 +455,9 @@ RO-Crate plus the W3C RDFC-1.0 root-dataset identity), `reasoner`
 (consistency + no unsatisfiable classes), `profile` (OWL 2 profile conformance — gated on the violations
 the active ontology OWNS, including ontology-header violations OWLAPI reports without a backing axiom;
 violations inherited from imports are surfaced as `imported_violations` context only), `structural`
-(`validate_ontology`'s modelling-quality checks — only *warning*-severity smells gate), `invariants`
+(`validate_ontology`'s 11 built-in modelling-quality checks — only `warn`/`error` findings gate;
+in strict policy mode, any of the 28 opt-in smells listed in `validation.structural.severity_overrides`
+also run; see [QC checks & smells](qc-checks.html)), `invariants`
 (`verify_ontology`-style SPARQL invariants — pass them in `invariants`), `cqs` (the competency-question
 suite), `governance` (IRI/annotation/import-layering policy), and `shacl` (validate against the SHACL shapes in `shacl_shapes` / `shacl_shapes_path`). A stage
 whose backing data is absent (no selected reasoner, no invariants, no CQs, no SHACL shapes) is

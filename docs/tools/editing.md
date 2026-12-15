@@ -750,6 +750,7 @@ With `preview=true` (nothing is changed; the change list is the same either way,
 - `changes`: number of ontology changes the rename would apply.
 - `new_iri_already_in_signature`: boolean — `true` when the new IRI already occurs in the imports closure's signature, so renaming would **merge** the two entities.
 - `rewritten_axioms_sample`: array of up to 20 axiom objects — how referencing axioms would read after the rename.
+- `change_set_id`, `base_revision`, `preflight`, `committable`: cached `ChangeSetStore` preview token and revision envelope so callers can inspect `analyze_change_impact(change_set_id=..., include_inferred=true)` and commit atomically via `commit_change_set`.
 - `note`: reminder that nothing was changed (and a merge warning when the new IRI collides).
 
 **Example**
@@ -785,6 +786,7 @@ With `preview=true` (nothing is deleted; the change list is the same either way,
 - `would_delete`: array of the targeted entities as JSON objects.
 - `removed_axioms`: number of axioms the delete would remove.
 - `removed_axioms_sample`: array of up to 20 axiom objects — a sample of the axioms that would be removed.
+- `change_set_id`, `base_revision`, `preflight`, `committable`: cached `ChangeSetStore` preview token and revision envelope for `analyze_change_impact` / `commit_change_set`.
 - `note`: reminder that nothing was deleted.
 
 **Example**
@@ -797,9 +799,9 @@ With `preview=true` (nothing is deleted; the change list is the same either way,
 
 ## `deprecate_entity`
 
-Deprecates a term using the standard obsolescence pattern in one undoable step: asserts `owl:deprecated true`, and — when `replaced_by` is given — a "term replaced by" pointer (`IAO_0100001` by default; override with `replaced_by_property`) to the replacement term, plus any extra `annotations` (e.g. a `skos:changeNote`). The term and its axioms are kept — existing usages are NOT rewritten (repoint them with `rename_entity`, or edit each axiom, for a full merge). Re-deprecating with the same annotations is a no-op.
+Deprecates a term using the standard obsolescence pattern in one undoable step: asserts `owl:deprecated true`, and — when `replaced_by` is given — a replacement pointer (auto-resolved from the ontology closure's declared replacement property, falling back to `dcterms:isReplacedBy`; override with `replaced_by_property`) to the replacement term, plus any extra `annotations` (e.g. a `skos:changeNote`). By default the term and its axioms are kept and existing usages are NOT rewritten; pass `strip_logical_axioms=true` to also remove logical axioms referencing the deprecated entity (so obsoleted terms leave the active reasoned hierarchy and satisfy `deprecated_in_use`), and `label_prefix` (e.g. `"obsolete "`) to prepend a prefix to existing preferred labels when not already prefixed. Pass `preview=true` for a read-only `ChangeSetStore` dry-run returning `change_set_id`, `base_revision`, `preflight`, and `committable`. Re-deprecating with the same annotations is a no-op.
 
-*Mutating (undoable)* — each annotation is added only if not already present; edits the active ontology. Returns an error object if the entity is not found.
+*Mutating (undoable)* — each annotation is added only if not already present; edits the active ontology (`preview=true` is read-only and works in read-only mode). Returns an error object if the entity is not found.
 
 **Arguments**
 
@@ -807,8 +809,11 @@ Deprecates a term using the standard obsolescence pattern in one undoable step: 
 | --- | --- | --- | --- | --- |
 | `entity` | string | yes | — | Term to deprecate: an IRI or display name. |
 | `replaced_by` | string | no | — | Replacement term: an IRI or display name. |
-| `replaced_by_property` | string | no | `IAO_0100001` ("term replaced by") | Annotation property for the replacement pointer. |
-| `annotations` | array | no | — | Extra annotations to add (e.g. a change note; array of `{property, value | value_iri, lang, datatype}`). |
+| `replaced_by_property` | string | no | closure-resolved or `dcterms:isReplacedBy` | Annotation property for the replacement pointer. |
+| `annotations` | array | no | — | Extra annotations to add (e.g. a change note; array of `{property, value \| value_iri, lang, datatype}`). |
+| `strip_logical_axioms` | boolean | no | `false` | Also remove logical axioms referencing the deprecated entity so it leaves the active reasoned hierarchy. |
+| `label_prefix` | string | no | — | Optional prefix (e.g. `"obsolete "`) to prepend to existing preferred labels if not already prefixed. |
+| `preview` | boolean | no | `false` | Dry-run in isolated ChangeSet preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
 
 **Returns**
 
@@ -817,19 +822,21 @@ Deprecates a term using the standard obsolescence pattern in one undoable step: 
 - `applied`: number of changes committed.
 - `note`: present only when the term was already deprecated with the requested annotations (with `applied` 0).
 
+With `preview=true`: returns `preview: true`, `change_set_id`, `base_revision`, `preflight`, `committable`, and the planned change summary without mutating the active ontology.
+
 **Example**
 
 ```json
-{ "entity": "OldDog", "replaced_by": "Dog" }
+{ "entity": "OldDog", "replaced_by": "Dog", "strip_logical_axioms": true, "label_prefix": "obsolete ", "preview": true }
 ```
 
 ---
 
 ## `move_class`
 
-Reparents a class — its subtree follows automatically, since subclasses point at it. It removes the class's asserted NAMED superclass axioms and asserts `SubClassOf(class, new_parent)`. Anonymous restriction superclasses are left untouched, and an existing named parent equal to `new_parent` is kept. Pass `keep_other_parents=true` to ADD the new parent without removing the existing ones; omit `new_parent` to detach the class to a root.
+Reparents a class — its subtree follows automatically, since subclasses point at it. It removes the class's asserted NAMED superclass axioms and asserts `SubClassOf(class, new_parent)`. Anonymous restriction superclasses are left untouched, and an existing named parent equal to `new_parent` is kept. Pass `keep_other_parents=true` to ADD the new parent without removing the existing ones; omit `new_parent` to detach the class to a root. Pass `preview=true` for a read-only `ChangeSetStore` dry-run returning `change_set_id`, `base_revision`, `preflight`, and `committable`.
 
-*Mutating (undoable)* — applies as one undoable transaction; edits the active ontology. Returns an error object if `new_parent` is omitted while `keep_other_parents=true` (nothing to do).
+*Mutating (undoable)* — applies as one undoable transaction; edits the active ontology (`preview=true` is read-only and works in read-only mode). Returns an error object if `new_parent` is omitted while `keep_other_parents=true` (nothing to do).
 
 **Arguments**
 
@@ -838,6 +845,7 @@ Reparents a class — its subtree follows automatically, since subclasses point 
 | `entity` | string | yes | — | Class to move: an IRI or display name. |
 | `new_parent` | string | no | — | New superclass: a class name, IRI or Manchester class expression (omit to detach to a root). |
 | `keep_other_parents` | boolean | no | `false` | Add `new_parent` without removing existing named superclasses (default: replace them). |
+| `preview` | boolean | no | `false` | Dry-run in isolated ChangeSet preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
 
 **Returns**
 
@@ -846,6 +854,8 @@ Reparents a class — its subtree follows automatically, since subclasses point 
 - `removed_parents`: number of prior named superclass axioms removed.
 - `applied`: number of changes committed.
 - `note`: present only when there was no change (with `removed_parents`/`applied` 0).
+
+With `preview=true`: returns `preview: true`, `change_set_id`, `base_revision`, `preflight`, `committable`, and the planned change summary without mutating the active ontology.
 
 **Example**
 

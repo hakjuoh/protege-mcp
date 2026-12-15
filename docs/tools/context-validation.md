@@ -68,8 +68,9 @@ An "entity card" for one term in a single call: its type(s), labels/annotations,
 | `max_nodes` | integer | no | 64 | Maximum nodes in expanded neighbourhood (`1`–`256`). |
 | `max_edges` | integer | no | 128 | Maximum edges in expanded neighbourhood (`1`–`512`). |
 | `include_inferred` | boolean | no | false | Include inferred parents/subclasses from the active reasoner. |
-| `include_logical_renderings` | boolean | no | false | Include deterministic Manchester, semi-formal, and FOL renderings of defining axioms. |
-| `include_visual_metadata` | boolean | no | false | Include deterministic visual node/edge rendering hints (`node_kind`, `edge_kind`, `stereotype`, `deprecated`, `hierarchy_depth`). |
+| `include_logical_renderings` | boolean | no | false | Include deterministic Manchester, semi-formal, and FOL renderings of defining axioms (full OWL 2 DL & SWRL coverage, with `referenced_entities[]`). |
+| `fol_style` | string | no | `quantified` | FOL rendering style when `include_logical_renderings=true`: `quantified` (default universally quantified formula) or `definition_body` (free-variable body form for formal-definition workflows). |
+| `include_visual_metadata` | boolean | no | false | Include deterministic visual node/edge rendering hints (`node_kind`, `edge_kind`, `stereotype`, `deprecated`, `hierarchy_depth`). When `include_inferred=true`, also appends bounded inferred `sub_class_of`/`equivalent_to`/`type` edges tagged `relation_kind: "inferred"`. |
 
 **Returns**
 
@@ -81,8 +82,8 @@ An "entity card" for one term in a single call: its type(s), labels/annotations,
 - `siblings`: array of `{iri, display, type}` when `include_siblings=true` (with `siblings_truncated` when bounded).
 - `neighborhood`: bounded `{depth, nodes, edges, truncated}` when `depth=2` (or `include_siblings=true`).
 - `results`: array of per-entity context envelopes when `entities` batch mode is used.
-- `logical_renderings`: object `{manchester, semi_formal, fol, caveats}` when `include_logical_renderings=true`.
-- `visual_metadata`: object `{node_kind, stereotype, hierarchy_depth, edges}` when `include_visual_metadata=true`.
+- `logical_renderings`: object `{manchester, semi_formal, fol, referenced_entities, caveats}` (plus `fol_style` when `definition_body` is used) when `include_logical_renderings=true`.
+- `visual_metadata`: object `{node_kind, stereotype, hierarchy_depth, edges}` when `include_visual_metadata=true` (edges include `relation_kind: "inferred"` entries when `include_inferred=true`).
 
 If no entity resolves, returns an error object (see the shared error shape) suggesting `search_entities`.
 
@@ -126,7 +127,7 @@ ontology-change event. Use the returned `revision` unchanged with `commit_change
 
 ## `validate_ontology`
 
-Audits the active ontology for modelling-quality issues — not logical consistency. It runs structural checks and reports, per check, a count, sample offenders, a severity, and a fix suggestion. The checks (in report order) are: `missing_label`, `missing_definition`, `duplicate_label`, `multiple_labels`, `deprecated_in_use`, `undeclared_entity`, `property_missing_domain`, `property_missing_range`, `self_subclass`, `subclass_cycle`, `isolated_class`. Imported terms declared upstream are not flagged for missing label/definition/domain/range when auditing the active ontology alone; set `include_imports=true` to audit the whole closure as owned. A clean audit is NOT proof of logical consistency — pass `with_reasoner=true` to also fold in the reasoner's verdict.
+Audits the active ontology for modelling-quality issues — not logical consistency. It runs 11 built-in structural checks by default and reports, per check, a count, sample offenders, a severity (`warn` or `info`), and a fix suggestion. The built-in checks (in report order) are: `missing_label`, `missing_definition`, `duplicate_label`, `multiple_labels`, `deprecated_in_use`, `undeclared_entity`, `property_missing_domain`, `property_missing_range`, `self_subclass`, `subclass_cycle`, `isolated_class`. In addition, 28 opt-in deterministic modeling quality smells can be enabled via `include_quality_smells=true` or requested individually via `checks[]`. See [QC checks & smells](qc-checks.html) for the complete catalog of all 11 built-in checks, 28 modeling smells, their default severities, and `project.yaml` gating options. Imported terms declared upstream are not flagged for missing label/definition/domain/range when auditing the active ontology alone (though `deprecated_in_use` checks `owl:deprecated` across the full imports closure); set `include_imports=true` to audit the whole closure as owned. A clean audit is NOT proof of logical consistency — pass `with_reasoner=true` to also fold in the reasoner's verdict.
 
 *Read-only.* Can widen to the imports closure via `include_imports`.
 
@@ -135,11 +136,11 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `include_imports` | boolean | no | false | Audit the imports closure too. |
-| `checks` | string array | no | all | Subset of check ids to run. |
-| `with_reasoner` | boolean | no | false | Also report the reasoner's consistency / unsatisfiable classes (uses the already-classified reasoner; run `run_reasoner` first for a current verdict). |
+| `checks` | string array | no | all 11 built-in | Subset of built-in check IDs and/or any of the 28 opt-in modeling quality smell IDs to run (see [QC checks & smells](qc-checks.html)). |
+| `with_reasoner` | boolean | no | false | Also report the reasoner's consistency / unsatisfiable classes (uses the already-classified reasoner; run `run_reasoner` first for a current verdict), and supply inferred entailments to `redundant_subclass_axiom` when smells are enabled. |
 | `check_profile` | boolean | no | false | Also run bounded OWL 2 profile conformance alongside the structural checks. |
 | `owl_profile` | string | no | active policy or `DL` | Target OWL 2 profile when `check_profile=true`: `DL`, `EL`, `QL`, or `RL`. |
-| `include_modeling_smells` | boolean | no | false | Run deterministic modeling-quality smell detectors (e.g. mixed modeling patterns, label-vs-axiom discrepancies, missing existential/disjointness). |
+| `include_quality_smells` | boolean | no | false | Also run all 28 opt-in deterministic modeling-quality smell checks (appended to `checks[]`; see [QC checks & smells](qc-checks.html)). |
 | `limit` | integer | no | 25 | Max sample offenders/details per check. |
 | `timeout_ms` | integer | no | 60000 | Time budget in ms before the call returns a timeout error. Bounds the caller's wait, not the on-thread work itself. (Non-positive values are coerced back to 60000.) |
 
@@ -147,13 +148,12 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 
 - `scope`: string, `"imports_closure"` or `"active"`.
 - `total_issues`: integer, summed offender counts across the run checks.
-- `checks`: array of per-check rows, each `{id, severity, title, count, suggestion, examples}` and, when present, `details` (array of human-readable lines, e.g. cycle descriptions). `examples` is a capped list of entity rows.
+- `checks`: array of per-check rows (built-in structural checks plus any enabled modeling quality smells), each `{id, severity, title, count, suggestion, examples}` (smells include `summary`, `count`, `examples`, and optional `truncated`) and, when present, `details` (array of human-readable lines, e.g. cycle descriptions). `examples` is a capped list of entity/smell rows.
 - `reasoner`: present only when `with_reasoner=true`; object `{status, results_available, ...}` — when results are current it adds `consistent` and, if consistent, `unsatisfiable_count` and `unsatisfiable_classes`; if inconsistent, a `note`; otherwise a `note` that no current reasoner results exist. May include an `error` string if the reasoner call throws.
 - `profile`: present only when `check_profile=true`; bounded OWL 2 profile conformance details object for the effective `owl_profile`.
 - `recommended_next_step`: object `{tool, policy_present, policy_valid?, reason}` pointing callers either to `run_project_qc` (when a valid project policy exists) or `run_qc_suite`.
 - `batch_remediation_hint`: present when mechanical checks report multiple fixable issues (`>= 3` issues on one check or `>= 5` total across fixable checks); bounded guidance `{total_mechanical_issues, recommended_batch_size, batch_size_range, grouped_counts, suggested_tools, groups, note}`.
 - `reasoner_note`: string guidance pointer.
-- `modeling_smells`: present only when `include_modeling_smells=true`; bounded list of detected modeling-quality smells `{id, severity, title, count, examples}`.
 
 **Example**
 
