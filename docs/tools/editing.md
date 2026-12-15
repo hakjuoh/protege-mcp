@@ -724,9 +724,9 @@ Removes a structured axiom — the same `axiom_type` + operands as `add_axiom`. 
 
 ## `rename_entity`
 
-Changes an entity's IRI throughout the active ontology — every axiom and annotation that references the old IRI is rewritten to the new one. If the IRI is punned across several entity types, all of them are renamed. The `new_iri` must be a full absolute IRI. Use it to repoint references, not to change a display label (see `set_label` for that). Pass `preview=true` to only REPORT what the rename would rewrite, without changing anything.
+Changes an entity's IRI throughout the active ontology (or across `imports_closure` / all `loaded` ontologies via `scope`) — every axiom and annotation that references the old IRI is rewritten to the new one. If the IRI is punned across several entity types, all of them are renamed. The `new_iri` must be a full absolute IRI. Use it to repoint references, not to change a display label (see `set_label` for that). Pass `preview=true` to only REPORT what the rename would rewrite, without changing anything.
 
-*Mutating (undoable)* — operates on the active ontology only (imported ontologies are not edited); with `preview=true` it is a read-only dry-run that works even in read-only mode. Returns an error object if the entity is not found, `new_iri` is not absolute, the IRI is unchanged, or the old IRI is not referenced.
+*Mutating (undoable)* — operates on the active ontology by default (or `imports_closure` / `loaded` when `scope` is set); with `preview=true` it is a read-only dry-run that works even in read-only mode. Returns an error object if the entity is not found, `new_iri` is not absolute, the IRI is unchanged, or the old IRI is not referenced.
 
 **Arguments**
 
@@ -734,6 +734,7 @@ Changes an entity's IRI throughout the active ontology — every axiom and annot
 | --- | --- | --- | --- | --- |
 | `entity` | string | yes | — | Entity to rename: an IRI or display name. |
 | `new_iri` | string | yes | — | New full IRI for the entity. |
+| `scope` | string | no | `active` | Which ontologies to rewrite: `active`, `imports_closure`, or `loaded`. |
 | `preview` | boolean | no | `false` | Dry-run: report the rewrite without applying anything (works in read-only mode). |
 
 **Returns**
@@ -742,11 +743,13 @@ Changes an entity's IRI throughout the active ontology — every axiom and annot
 - `old_iri`: the previous IRI (string).
 - `new_iri`: the new IRI (string).
 - `changes`: number of ontology changes applied.
+- `scope`: target scope (present when non-`active`).
+- `affected_ontologies`: array of affected ontology labels (present when non-`active`).
 
 With `preview=true` (nothing is changed; the change list is the same either way, so the preview is exactly what an apply would do):
 
 - `preview`: `true`.
-- `old_iri` / `new_iri`: as above.
+- `old_iri` / `new_iri` / `scope` / `affected_ontologies`: as above.
 - `changes`: number of ontology changes the rename would apply.
 - `new_iri_already_in_signature`: boolean — `true` when the new IRI already occurs in the imports closure's signature, so renaming would **merge** the two entities.
 - `rewritten_axioms_sample`: array of up to 20 axiom objects — how referencing axioms would read after the rename.
@@ -758,6 +761,85 @@ With `preview=true` (nothing is changed; the change list is the same either way,
 ```json
 { "entity": "Dog", "new_iri": "http://ex.org/pets#Canine" }
 ```
+
+---
+
+## `rename_entities`
+
+Batch-renames multiple entities across the active ontology, its imports closure, or all loaded ontologies. Supports two modes: `search_replace` (substring or regex IRI rewriting) and `iris_to_labels` (converting meaningful IRI local names into label annotations and minting sequential or UUID opaque IRIs). Pass `preview=true` to inspect mappings, collisions, and a committable `change_set_id` without mutating.
+
+*Mutating (undoable)* — applies all renames and generated label axioms in one undoable transaction.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | string | no | `search_replace` | `search_replace` or `iris_to_labels`. |
+| `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
+| `entity_types` | array | no | all | Filter by `class`, `object_property`, `data_property`, `annotation_property`, `individual`, `datatype`. |
+| `namespace_filter` | string | no | — | Only process entities whose IRI starts with this prefix. |
+| `find` | string | no | — | `search_replace`: literal substring or regex pattern to match. |
+| `replace` | string | no | `""` | `search_replace`: replacement text (supports `$1..$N` when `regex=true`). |
+| `regex` | boolean | no | `false` | `search_replace`: treat `find` as a Java regular expression. |
+| `match_target` | string | no | `iri` | `search_replace`: match against full `iri` or `local_name` only. |
+| `id_prefix` | string | no | — | `iris_to_labels`: base IRI namespace for minted opaque IDs. |
+| `id_prefix_token` | string | no | `""` | `iris_to_labels`: optional token before generated IDs (e.g. `ONT_`). |
+| `id_generator` | string | no | `sequential` | `iris_to_labels`: `sequential` or `uuid`. |
+| `id_start` | integer | no | `1` | `iris_to_labels`: starting counter for sequential IDs. |
+| `id_digits` | integer | no | `7` | `iris_to_labels`: zero-padded width for sequential IDs. |
+| `label_property` | string | no | `rdfs:label` | `iris_to_labels`: annotation property for extracted labels. |
+| `lang` | string | no | — | `iris_to_labels`: optional BCP-47 language tag for generated labels. |
+| `word_separator` | string | no | `space` | `iris_to_labels`: split camelCase/`_`/`-` into `space`-separated words or keep `raw`. |
+| `skip_if_labeled` | boolean | no | `false` | `iris_to_labels`: skip adding a label when `label_property` is already present. |
+| `include_already_opaque` | boolean | no | `false` | `iris_to_labels`: also re-mint entities whose local names already look like opaque IDs. |
+| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
+| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
+
+**Returns**
+
+- `preview`: boolean.
+- `mode`: effective mode (`search_replace` or `iris_to_labels`).
+- `scope`: effective scope.
+- `renamed_entities`: number of distinct entity IRIs renamed.
+- `changes`: number of ontology changes.
+- `skipped`: number of entities skipped (e.g. already opaque).
+- `collisions`: array of collision warnings.
+- `affected_ontologies`: array of affected ontology labels.
+- `mappings_sample`: array of up to 20 `{old_iri, new_iri, label}` objects.
+- `note`: summary note.
+- When `preview=true`: also includes `change_set_id`, `base_revision`, `normalized_changes`, `include_impact`, `operations`, `summary`, `preflight`, `committable_reasons`, `expires_at`, `committable`, `satisfiability_checked`, `policy_loaded`, `snapshot_consistent`, `live_mutated`.
+
+---
+
+## `refactor_axioms`
+
+Applies deterministic OWL axiom refactorings across the active ontology, its imports closure, or all loaded ontologies: `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, or `convert_min1_to_some`. Pass `preview=true` to inspect the exact delta and obtain a committable `change_set_id`.
+
+*Mutating (undoable)* — applies all axiom rewrites in one undoable transaction.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | string | yes | — | `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, or `convert_min1_to_some`. |
+| `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
+| `entities` | array | no | all | Optional entity IRIs/names to narrow the refactoring. |
+| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
+| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
+
+**Returns**
+
+- `preview`: boolean.
+- `operation`: operation name.
+- `scope`: effective scope.
+- `changes`: total ontology changes.
+- `axioms_removed`: count of removed axioms.
+- `axioms_added`: count of added axioms.
+- `affected_ontologies`: array of affected ontology labels.
+- `warnings`: array of non-fatal warnings (e.g. retained property declarations still used elsewhere).
+- `removed_axioms_sample` / `added_axioms_sample`: arrays of up to 20 `{axiom_type, rendering}` summaries.
+- `note`: summary note.
+- When `preview=true`: also includes the standard `ChangeSetStore` preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).
 
 ---
 

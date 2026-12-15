@@ -34,7 +34,7 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
- * Method-level tests for the Protégé-free helper cores of {@link EntityRefactorTools}: the private
+ * Method-level tests for the Protégé-free helper cores of {@link RefactorTools}: the private
  * statics ({@code typeKey}, {@code byTypeThenIri}, {@code resolveTargets}, {@code describe}, invoked
  * reflectively) and the package-private tool cores {@code renameEntity}/{@code deleteEntity} (called
  * directly), in both preview and apply mode. Entity resolution and rendering are driven through the
@@ -45,7 +45,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  * not exercised here: they route through {@code WriteTools.write} and the access gate against the
  * live Protégé runtime, which is out of scope for a headless unit test.
  */
-class EntityRefactorToolsTest {
+class RefactorToolsCoreTest {
 
     private static final String NS = "http://example.org/ref#";
 
@@ -53,7 +53,7 @@ class EntityRefactorToolsTest {
 
     private static Method priv(String name, Class<?>... params) {
         try {
-            Method m = EntityRefactorTools.class.getDeclaredMethod(name, params);
+            Method m = RefactorTools.class.getDeclaredMethod(name, params);
             m.setAccessible(true);
             return m;
         } catch (NoSuchMethodException e) {
@@ -436,7 +436,7 @@ class EntityRefactorToolsTest {
         OWLModelManager mm = FakeModelManager.over(o);
         int axiomsBefore = o.getAxiomCount();
 
-        CallToolResult r = EntityRefactorTools.renameEntity(mm, NS + "Widget", NS + "Gizmo", true);
+        CallToolResult r = RefactorTools.renameEntity(mm, NS + "Widget", NS + "Gizmo", true);
         Map<String, Object> res = structured(r);
 
         assertEquals(Boolean.TRUE, res.get("preview"), "preview mode is reported");
@@ -472,7 +472,7 @@ class EntityRefactorToolsTest {
         int axiomsBefore = o.getAxiomCount();
 
         // Device is already declared: renaming Widget onto it would merge the two classes.
-        CallToolResult r = EntityRefactorTools.renameEntity(mm, NS + "Widget", NS + "Device", true);
+        CallToolResult r = RefactorTools.renameEntity(mm, NS + "Widget", NS + "Device", true);
         Map<String, Object> res = structured(r);
 
         assertEquals(Boolean.TRUE, res.get("preview"));
@@ -492,14 +492,14 @@ class EntityRefactorToolsTest {
         // Preview on one fixture...
         OWLModelManager previewMm = FakeModelManager.over(renameFixture());
         int previewedChanges = intOf(structured(
-                EntityRefactorTools.renameEntity(previewMm, NS + "Widget", NS + "Gizmo", true)),
+                RefactorTools.renameEntity(previewMm, NS + "Widget", NS + "Gizmo", true)),
                 "changes");
 
         // ...apply on an identical fixture: same change count, but this time it mutates.
         OWLOntology o = renameFixture();
         OWLModelManager mm = FakeModelManager.over(o);
         int axiomsBefore = o.getAxiomCount();
-        CallToolResult r = EntityRefactorTools.renameEntity(mm, NS + "Widget", NS + "Gizmo", false);
+        CallToolResult r = RefactorTools.renameEntity(mm, NS + "Widget", NS + "Gizmo", false);
         Map<String, Object> res = structured(r);
 
         assertEquals(Boolean.TRUE, res.get("renamed"), "apply mode reports renamed=true");
@@ -523,7 +523,7 @@ class EntityRefactorToolsTest {
         OWLModelManager mm = FakeModelManager.over(o);
         int axiomsBefore = o.getAxiomCount();
 
-        CallToolResult r = EntityRefactorTools.deleteEntity(mm, NS + "A", null, true);
+        CallToolResult r = RefactorTools.deleteEntity(mm, NS + "A", null, true);
         Map<String, Object> res = structured(r);
 
         assertEquals(Boolean.TRUE, res.get("preview"), "preview mode is reported");
@@ -557,9 +557,9 @@ class EntityRefactorToolsTest {
         OWLModelManager mm = FakeModelManager.over(o);
 
         Map<String, Object> res = structured(
-                EntityRefactorTools.deleteEntity(mm, NS + "Hub", null, true));
+                RefactorTools.deleteEntity(mm, NS + "Hub", null, true));
         assertEquals(26, intOf(res, "removed_axioms"), "the count reports the full blast radius");
-        assertEquals(EntityRefactorTools.PREVIEW_SAMPLE_LIMIT,
+        assertEquals(RefactorTools.PREVIEW_SAMPLE_LIMIT,
                 mapList(res, "removed_axioms_sample").size(),
                 "the rendered sample stops at PREVIEW_SAMPLE_LIMIT");
     }
@@ -573,7 +573,7 @@ class EntityRefactorToolsTest {
         OWLClass b = df.getOWLClass(IRI.create(NS + "B"));
         OWLModelManager mm = FakeModelManager.over(o);
 
-        CallToolResult r = EntityRefactorTools.deleteEntity(mm, NS + "A", null, false);
+        CallToolResult r = RefactorTools.deleteEntity(mm, NS + "A", null, false);
         Map<String, Object> res = structured(r);
 
         List<Map<String, Object>> deleted = mapList(res, "deleted");
@@ -601,7 +601,7 @@ class EntityRefactorToolsTest {
 
         // Preview first: only the class pun and its 2 referencing axioms are in scope.
         Map<String, Object> preview = structured(
-                EntityRefactorTools.deleteEntity(mm, pun.toString(), "class", true));
+                RefactorTools.deleteEntity(mm, pun.toString(), "class", true));
         assertEquals(Boolean.TRUE, preview.get("preview"));
         List<Map<String, Object>> wouldDelete = mapList(preview, "would_delete");
         assertEquals(1, wouldDelete.size(), "entity_type=class narrows the pun to one entity");
@@ -612,7 +612,7 @@ class EntityRefactorToolsTest {
 
         // Then apply on the same (untouched) ontology.
         Map<String, Object> res = structured(
-                EntityRefactorTools.deleteEntity(mm, pun.toString(), "class", false));
+                RefactorTools.deleteEntity(mm, pun.toString(), "class", false));
         assertEquals(1, mapList(res, "deleted").size());
         assertEquals("Class", mapList(res, "deleted").get(0).get("type"));
         assertEquals(2, intOf(res, "removed_axioms"));
@@ -635,7 +635,7 @@ class EntityRefactorToolsTest {
     void renameUnknownEntityIsErrorInBothModes() throws OWLOntologyCreationException {
         OWLModelManager mm = FakeModelManager.over(renameFixture());
         for (boolean preview : new boolean[] { true, false }) {
-            CallToolResult r = EntityRefactorTools.renameEntity(
+            CallToolResult r = RefactorTools.renameEntity(
                     mm, NS + "Missing", NS + "Anywhere", preview);
             assertEquals(Boolean.TRUE, r.isError(), "unknown entity is an error (preview=" + preview + ")");
             assertTrue(String.valueOf(structured(r).get("error")).contains("Entity not found"),
@@ -649,7 +649,7 @@ class EntityRefactorToolsTest {
         OWLModelManager mm = FakeModelManager.over(o);
         int axiomsBefore = o.getAxiomCount();
         for (boolean preview : new boolean[] { true, false }) {
-            CallToolResult r = EntityRefactorTools.renameEntity(mm, NS + "Widget", "JustAName", preview);
+            CallToolResult r = RefactorTools.renameEntity(mm, NS + "Widget", "JustAName", preview);
             assertEquals(Boolean.TRUE, r.isError(), "a relative new_iri is refused (preview=" + preview + ")");
             assertTrue(String.valueOf(structured(r).get("error"))
                     .contains("new_iri must be a full absolute IRI"), "the error explains the requirement");
@@ -660,7 +660,7 @@ class EntityRefactorToolsTest {
     @Test
     void renameToIdenticalIriIsError() throws OWLOntologyCreationException {
         OWLModelManager mm = FakeModelManager.over(renameFixture());
-        CallToolResult r = EntityRefactorTools.renameEntity(mm, NS + "Widget", NS + "Widget", false);
+        CallToolResult r = RefactorTools.renameEntity(mm, NS + "Widget", NS + "Widget", false);
         assertEquals(Boolean.TRUE, r.isError(), "renaming to the same IRI is refused");
         assertTrue(String.valueOf(structured(r).get("error")).contains("already has IRI"),
                 "the error says the entity already carries that IRI");
@@ -669,12 +669,12 @@ class EntityRefactorToolsTest {
     @Test
     void deleteUnknownEntityIsErrorAndNamesTheTypeFilter() throws OWLOntologyCreationException {
         OWLModelManager mm = FakeModelManager.over(deleteFixture());
-        CallToolResult r = EntityRefactorTools.deleteEntity(mm, NS + "Missing", null, true);
+        CallToolResult r = RefactorTools.deleteEntity(mm, NS + "Missing", null, true);
         assertEquals(Boolean.TRUE, r.isError(), "unknown entity is an error");
         assertTrue(String.valueOf(structured(r).get("error")).contains("Entity not found"));
 
         // A pun narrowed to a type with no entity of that type also fails, and says which type.
-        CallToolResult typed = EntityRefactorTools.deleteEntity(mm, NS + "A", "individual", false);
+        CallToolResult typed = RefactorTools.deleteEntity(mm, NS + "A", "individual", false);
         assertEquals(Boolean.TRUE, typed.isError(), "no pun of the requested type -> error");
         assertTrue(String.valueOf(structured(typed).get("error")).contains("of type individual"),
                 "the error repeats the entity_type filter");
@@ -691,7 +691,7 @@ class EntityRefactorToolsTest {
         OWLModelManager mm = FakeModelManager.over(o);
 
         for (boolean preview : new boolean[] { true, false }) {
-            CallToolResult r = EntityRefactorTools.deleteEntity(mm, NS + "note", null, preview);
+            CallToolResult r = RefactorTools.deleteEntity(mm, NS + "note", null, preview);
             assertEquals(Boolean.TRUE, r.isError(), "no referencing axioms -> error (preview=" + preview + ")");
             assertTrue(String.valueOf(structured(r).get("error")).contains("Nothing to delete"),
                     "the error explains that no axiom references the entity");

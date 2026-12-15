@@ -77,8 +77,8 @@ class ToolProfileCatalogTest {
                 .map(s -> s.tool().name()).collect(Collectors.toSet());
 
         assertEquals(McpCatalog.get().toolNames(), full);
-        assertEquals(117, full.size());
-        assertEquals(86, authoring.size());
+        assertEquals(121, full.size());
+        assertEquals(88, authoring.size());
         assertEquals(46, qcOnly.size());
         assertEquals(52, readOnly.size());
 
@@ -87,6 +87,12 @@ class ToolProfileCatalogTest {
         assertFalse(authoring.contains("load_ontology"));
         assertTrue(authoring.contains("apply_changes"));
         assertTrue(authoring.contains("create_terms"));
+        assertTrue(authoring.contains("rename_entities"));
+        assertTrue(authoring.contains("refactor_axioms"));
+        assertFalse(authoring.contains("transfer_axioms"));
+        assertFalse(authoring.contains("merge_ontologies"));
+        assertTrue(full.contains("transfer_axioms"));
+        assertTrue(full.contains("merge_ontologies"));
         assertFalse(readOnly.contains("preview_change_set"));
         assertFalse(readOnly.contains("materialize_inferences"));
         assertTrue(readOnly.contains("preview_changes"));

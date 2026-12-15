@@ -191,9 +191,24 @@ final class IsolatedValidationSnapshot {
         if (changes == null || changes.isEmpty()) {
             return this;
         }
-        List<org.semanticweb.owlapi.model.OWLOntologyChange> bound = changes.stream()
-                .map(change -> change.bind(active)).toList();
-        active.getOWLOntologyManager().applyChanges(bound);
+        Map<String, OWLOntology> closureByKey = new LinkedHashMap<>();
+        for (OWLOntology member : closure) {
+            closureByKey.put(ontologyKey(member), member);
+        }
+        List<org.semanticweb.owlapi.model.OWLOntologyChange> bound = new ArrayList<>(changes.size());
+        for (NormalizedChange change : changes) {
+            if (change.targetOntologyKey() == null) {
+                bound.add(change.bind(active));
+            } else {
+                OWLOntology member = closureByKey.get(change.targetOntologyKey());
+                if (member != null) {
+                    bound.add(change.bind(member));
+                }
+            }
+        }
+        if (!bound.isEmpty()) {
+            active.getOWLOntologyManager().applyChanges(bound);
+        }
         SuiteSnapshot updatedQueries = SuiteSnapshot.captureIsolated(active, closure, prefixes);
         // The private copies deliberately carry no import declarations; fingerprint them with the
         // imports captured from the live sources so the delta-preflight fingerprint matches the real

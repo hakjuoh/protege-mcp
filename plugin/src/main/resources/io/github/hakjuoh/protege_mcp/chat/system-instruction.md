@@ -235,8 +235,24 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 - **Related Tools:** `add_subclass_of`, `delete_entity`, `get_entity_context`, `preview_change_set`.
 
 #### `rename_entity`
-- **When to Use:** Use when fixing typo-ridden IRIs, updating namespace conventions, or performing entity refactoring.
-- **Related Tools:** `deprecate_entity`, `delete_entity`, `analyze_change_impact`.
+- **When to Use:** Use when fixing typo-ridden IRIs, updating namespace conventions, or performing entity refactoring (across `active`, `imports_closure`, or `loaded`).
+- **Related Tools:** `rename_entities`, `deprecate_entity`, `delete_entity`, `analyze_change_impact`.
+
+#### `rename_entities`
+- **When to Use:** Use when batch-renaming multiple entities via substring/regex (`mode="search_replace"`) or converting meaningful IRI local names into label annotations and opaque IDs (`mode="iris_to_labels"`).
+- **Related Tools:** `rename_entity`, `set_ontology_id`, `commit_change_set`, `analyze_change_impact`.
+
+#### `refactor_axioms`
+- **When to Use:** Use when applying deterministic OWL axiom refactorings: converting pun assertions to annotations, coercing data property values to range, splitting/amalgamating subclass or disjoint-class axioms, or converting qualified min 1 cardinality to `someValuesFrom`.
+- **Related Tools:** `transfer_axioms`, `commit_change_set`, `validate_ontology`, `run_reasoner`.
+
+#### `transfer_axioms`
+- **When to Use:** Use when copying, moving, or deleting axioms filtered by axiom type, referenced entities, defined entities, or OWL 2 profile violations across loaded workspace ontologies.
+- **Related Tools:** `merge_ontologies`, `extract_module`, `refactor_axioms`, `commit_change_set`.
+
+#### `merge_ontologies`
+- **When to Use:** Use when merging multiple already-loaded workspace ontologies into an existing or new ontology in one undoable step (while cleaning up redundant imports to merged sources).
+- **Related Tools:** `merge_ontology_document`, `transfer_axioms`, `list_ontologies`, `save_ontology`.
 
 #### `delete_entity`
 - **When to Use:** Use when permanently removing an erroneously created entity and all its references.

@@ -83,6 +83,7 @@ class PublicContractSnapshotTest {
     private static final String V084_BASELINE = "0.8.4";
     private static final String V085_BASELINE = "0.8.5";
     private static final String V086_BASELINE = "0.8.6";
+    private static final String V090_BASELINE = "0.9.0";
     private static final String UPDATE_PROPERTY = "protege.contract.snapshot.update";
     private static final String OVERWRITE_PROPERTY = "protege.contract.snapshot.overwrite";
     private static final Pattern RELEASE = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+");
@@ -106,12 +107,16 @@ class PublicContractSnapshotTest {
             "search_entities",
             // add_competency_question and list_competency_questions retain existing behavior while
             // documenting additive query_lang='dl', scoping/filtering, and coverage arguments.
-            "add_competency_question", "list_competency_questions");
+            "add_competency_question", "list_competency_questions",
+            // 0.9.0 Refactor parity extensions: rename_entity adds optional 'scope'; set_ontology_id
+            // adds optional 'update_entity_iris', 'update_imports', 'scope', and 'preview'.
+            "rename_entity", "set_ontology_id");
     /** Reviewed additive 0.8 guidance; the immutable 0.7.2 snapshot itself is never rewritten. */
     private static final Set<String> INTENTIONAL_TOOL_DESCRIPTION_CHANGES_SINCE_V072 = Set.of(
             "add_axiom", "add_competency_question", "add_subclass_of", "apply_changes",
             "commit_change_set", "create_properties", "create_terms", "get_project_policy",
             "inspect_imports", "list_competency_questions", "preview_change_set", "remove_axiom",
+            "rename_entity", "set_ontology_id",
             "validate_project_policy", "run_project_qc",
             // The template now creates the matching interoperability metadata and validates the
             // saved active ontology immediately instead of advertising an intentionally invalid file.
@@ -184,6 +189,8 @@ class PublicContractSnapshotTest {
     private static Map<String, Object> v085Prompts;
     private static Map<String, Object> v086Tools;
     private static Map<String, Object> v086Prompts;
+    private static Map<String, Object> v090Tools;
+    private static Map<String, Object> v090Prompts;
 
     @BeforeAll
     static void captureAndOptionallyWrite() throws IOException {
@@ -226,6 +233,10 @@ class PublicContractSnapshotTest {
         if (Files.exists(toolSnapshot(V086_BASELINE))) {
             v086Tools = read(toolSnapshot(V086_BASELINE));
             v086Prompts = read(promptSnapshot(V086_BASELINE));
+        }
+        if (Files.exists(toolSnapshot(V090_BASELINE))) {
+            v090Tools = read(toolSnapshot(V090_BASELINE));
+            v090Prompts = read(promptSnapshot(V090_BASELINE));
         }
     }
 
@@ -405,21 +416,35 @@ class PublicContractSnapshotTest {
     }
 
     @Test
-    void v086GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
+    void v086GoldensAreCanonicalAndHaveThePublishedCardinality() throws IOException {
         assertNotNull(v086Tools, "0.8.6 tools golden snapshot must exist");
         assertNotNull(v086Prompts, "0.8.6 prompts golden snapshot must exist");
         assertEquals(117, entries(v086Tools, "tools").size(),
-                "0.8.6 release candidate exposes 117 tools");
+                "0.8.6 exposes 117 tools");
         assertEquals(14, entries(v086Prompts, "prompts").size(),
                 "0.8.6 exposes 14 prompts");
-        assertEquals(node(v086Tools.get("tools")), node(currentTools.get("tools")),
-                "the live tool contract drifted from the 0.8.6 golden");
-        assertEquals(node(v086Prompts.get("prompts")), node(currentPrompts.get("prompts")),
-                "the live prompt contract drifted from the 0.8.6 golden");
         assertEquals(canonical(v086Tools), Files.readString(toolSnapshot(V086_BASELINE)));
         assertEquals(canonical(v086Prompts), Files.readString(promptSnapshot(V086_BASELINE)));
         assertUnique(entries(v086Tools, "tools"));
         assertUnique(entries(v086Prompts, "prompts"));
+    }
+
+    @Test
+    void v090GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
+        assertNotNull(v090Tools, "0.9.0 tools golden snapshot must exist");
+        assertNotNull(v090Prompts, "0.9.0 prompts golden snapshot must exist");
+        assertEquals(121, entries(v090Tools, "tools").size(),
+                "0.9.0 release candidate exposes 121 tools");
+        assertEquals(14, entries(v090Prompts, "prompts").size(),
+                "0.9.0 exposes 14 prompts");
+        assertEquals(node(v090Tools.get("tools")), node(currentTools.get("tools")),
+                "the live tool contract drifted from the 0.9.0 golden");
+        assertEquals(node(v090Prompts.get("prompts")), node(currentPrompts.get("prompts")),
+                "the live prompt contract drifted from the 0.9.0 golden");
+        assertEquals(canonical(v090Tools), Files.readString(toolSnapshot(V090_BASELINE)));
+        assertEquals(canonical(v090Prompts), Files.readString(promptSnapshot(V090_BASELINE)));
+        assertUnique(entries(v090Tools, "tools"));
+        assertUnique(entries(v090Prompts, "prompts"));
     }
 
     @Test

@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+
+import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService;
 
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
@@ -45,24 +48,18 @@ public final class OntologyMetadataTools {
                     Map<String, Object> a = Tools.args(req);
                     String ontologyIri = Tools.reqString(a, "ontology_iri");
                     String versionIri = Tools.optString(a, "version_iri");
-                    return WriteTools.write(ctx, ex, "set ontology id " + ontologyIri, mm -> {
-                        OWLOntology ont = mm.getActiveOntology();
-                        OWLOntologyID newId = versionIri != null
-                                ? new OWLOntologyID(IRI.create(ontologyIri), IRI.create(versionIri))
-                                : new OWLOntologyID(IRI.create(ontologyIri));
-                        String collision = idCollision(mm, ont, newId);
-                        if (collision != null) {
-                            return Tools.error(collision);
-                        }
-                        mm.applyChange(new SetOntologyID(ont, newId));
-                        return Tools.json()
-                                .put("ontology_iri", newId.getOntologyIRI().isPresent()
-                                        ? newId.getOntologyIRI().get().toString() : null)
-                                .putIfNotNull("version_iri", newId.getVersionIRI().isPresent()
-                                        ? newId.getVersionIRI().get().toString() : null)
-                                .put("message", "Set ontology id to " + label(newId) + ".")
-                                .result();
-                    });
+                    boolean updateEntityIris = Tools.optBool(a, "update_entity_iris", false);
+                    boolean updateImports = Tools.optBool(a, "update_imports", false);
+                    String scope = RefactorTools.normalizeScope(Tools.optString(a, "scope"));
+                    boolean preview = Tools.optBool(a, "preview", false);
+                    if (preview) {
+                        return ctx.access().compute(mm -> executeSetOntologyId(
+                                mm, ontologyIri, versionIri, updateEntityIris, updateImports,
+                                scope, true));
+                    }
+                    return WriteTools.write(ctx, ex, "set ontology id " + ontologyIri, mm ->
+                            executeSetOntologyId(mm, ontologyIri, versionIri, updateEntityIris,
+                                    updateImports, scope, false));
                 });
         tools.tool("add_import",
                 (ex, req) -> {
@@ -278,6 +275,78 @@ public final class OntologyMetadataTools {
                     + "Protégé (e.g. an import). Choose a different IRI/version.";
         }
         return null;
+    }
+
+    private static CallToolResult executeSetOntologyId(
+            OWLModelManager mm,
+            String ontologyIri,
+            String versionIri,
+            boolean updateEntityIris,
+            boolean updateImports,
+            String scope,
+            boolean preview) {
+        OWLOntology ont = mm.getActiveOntology();
+        OWLOntologyID oldId = ont.getOntologyID();
+        OWLOntologyID newId = versionIri != null
+                ? new OWLOntologyID(IRI.create(ontologyIri), IRI.create(versionIri))
+                : new OWLOntologyID(IRI.create(ontologyIri));
+        String collision = idCollision(mm, ont, newId);
+        if (collision != null) {
+            return Tools.error(collision);
+        }
+        Set<OWLOntology> entityScope = RefactorTools.resolveScope(mm, scope);
+        OntologyRefactorService.OntologyIdChangeResult plan =
+                OntologyRefactorService.planChangeOntologyId(
+                        mm.getOWLOntologyManager(),
+                        mm.getOWLDataFactory(),
+                        ont,
+                        entityScope,
+                        mm.getOntologies(),
+                        newId,
+                        updateEntityIris,
+                        updateImports);
+        if (preview) {
+            List<Map<String, Object>> sample = new ArrayList<>();
+            for (OntologyRefactorService.RenameMapping m : plan.entityRenameSamples()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("old_iri", m.oldIri());
+                row.put("new_iri", m.newIri());
+                sample.add(row);
+            }
+            return Tools.json()
+                    .put("preview", true)
+                    .put("old_ontology_iri", oldId.getOntologyIRI().isPresent()
+                            ? oldId.getOntologyIRI().get().toString() : null)
+                    .putIfNotNull("old_version_iri", oldId.getVersionIRI().isPresent()
+                            ? oldId.getVersionIRI().get().toString() : null)
+                    .put("ontology_iri", newId.getOntologyIRI().isPresent()
+                            ? newId.getOntologyIRI().get().toString() : null)
+                    .putIfNotNull("version_iri", newId.getVersionIRI().isPresent()
+                            ? newId.getVersionIRI().get().toString() : null)
+                    .put("entity_renames", plan.entityRenameCount())
+                    .put("updated_imports", plan.updatedImportCount())
+                    .put("changes", plan.changes().size())
+                    .put("affected_ontologies", plan.affectedOntologies())
+                    .put("entity_renames_sample", sample)
+                    .put("note", "Nothing was changed. Re-run without 'preview' to apply.")
+                    .result();
+        }
+        if (!plan.changes().isEmpty()) {
+            mm.applyChanges(plan.changes());
+        }
+        Tools.Json json = Tools.json()
+                .put("ontology_iri", newId.getOntologyIRI().isPresent()
+                        ? newId.getOntologyIRI().get().toString() : null)
+                .putIfNotNull("version_iri", newId.getVersionIRI().isPresent()
+                        ? newId.getVersionIRI().get().toString() : null)
+                .put("message", "Set ontology id to " + label(newId) + ".");
+        if (updateEntityIris || updateImports) {
+            json.put("entity_renames", plan.entityRenameCount())
+                    .put("updated_imports", plan.updatedImportCount())
+                    .put("changes", plan.changes().size())
+                    .put("affected_ontologies", plan.affectedOntologies());
+        }
+        return json.result();
     }
 
     private static String label(OWLOntologyID id) {

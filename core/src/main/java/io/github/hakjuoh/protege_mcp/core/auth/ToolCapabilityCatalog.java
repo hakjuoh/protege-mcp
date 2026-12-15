@@ -125,13 +125,15 @@ public final class ToolCapabilityCatalog {
                 "remove_axiom", "apply_changes", "set_label", "undo_change", "redo_change",
                 "preview_change_set", "commit_change_set", "discard_change_set", "rebase_change_set",
                 "create_term", "create_terms", "create_property", "create_properties",
-                "deprecate_entity", "move_class", "rename_entity", "delete_entity", "add_rule",
+                "deprecate_entity", "move_class", "rename_entity", "rename_entities",
+                "refactor_axioms", "delete_entity", "add_rule",
                 "remove_rule", "add_competency_question", "remove_competency_question");
         declare(map, curateProjectRead, "preview_ontology_template");
         declare(map, admin,
                 "set_ontology_id", "add_import", "set_prefix", "remove_prefix", "remove_import",
                 "add_ontology_annotation", "remove_ontology_annotation", "set_active_ontology",
-                "create_ontology", "close_ontology", "extract_module", "set_reasoner");
+                "create_ontology", "close_ontology", "extract_module", "transfer_axioms",
+                "merge_ontologies", "set_reasoner");
         declare(map, adminProjectRead, "load_ontology", "merge_ontology_document");
         declare(map, adminProjectWrite, "save_ontology", "write_catalog",
                 "write_project_policy_template", "write_project_policy");

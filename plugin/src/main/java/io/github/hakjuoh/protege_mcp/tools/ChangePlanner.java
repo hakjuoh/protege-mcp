@@ -180,8 +180,14 @@ final class ChangePlanner {
     static Plan prepared(OWLModelManager mm, List<OWLOntologyChange> changes,
             List<? extends OWLEntity> created, String kind, List<String> resolutionOverride) {
         OWLOntology active = mm.getActiveOntology();
-        Set<OWLAxiom> initial = new LinkedHashSet<>(active.getAxioms());
-        Set<OWLAxiom> simulated = new LinkedHashSet<>(initial);
+        Map<String, OWLOntology> targetOntologies = new LinkedHashMap<>();
+        Map<String, Set<OWLAxiom>> initialByTarget = new LinkedHashMap<>();
+        Map<String, Set<OWLAxiom>> simulatedByTarget = new LinkedHashMap<>();
+        targetOntologies.put(null, active);
+        Set<OWLAxiom> activeInitial = new LinkedHashSet<>(active.getAxioms());
+        initialByTarget.put(null, activeInitial);
+        simulatedByTarget.put(null, new LinkedHashSet<>(activeInitial));
+
         List<String> resolved = new ArrayList<>(created.size() + changes.size());
         // The curation resolution product is the minted entity list plus the operand resolution
         // sequence: a spec whose name/expression re-resolves differently, or whose minted IRI is
@@ -196,38 +202,57 @@ final class ChangePlanner {
             if (!change.isAxiomChange()) {
                 throw new ToolArgException("Change-set preflight supports axiom changes only.");
             }
+            OWLOntology ont = change.getOntology();
+            String key = (ont == null || ont.equals(active))
+                    ? null
+                    : io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints.ontologyKey(ont);
+            if (!initialByTarget.containsKey(key)) {
+                targetOntologies.put(key, ont);
+                Set<OWLAxiom> init = new LinkedHashSet<>(ont.getAxioms());
+                initialByTarget.put(key, init);
+                simulatedByTarget.put(key, new LinkedHashSet<>(init));
+            }
             if (resolutionOverride == null) {
                 resolved.add((change.isAddAxiom() ? "add" : "remove")
+                        + (key == null ? "" : "@" + key)
                         + RESOLVED_SEPARATOR + change.getAxiom());
             }
+            Set<OWLAxiom> simulated = simulatedByTarget.get(key);
             if (change.isAddAxiom()) {
                 simulated.add(change.getAxiom());
             } else {
                 simulated.remove(change.getAxiom());
             }
         }
-        Set<OWLAxiom> adds = new LinkedHashSet<>(simulated);
-        adds.removeAll(initial);
-        Set<OWLAxiom> removes = new LinkedHashSet<>(initial);
-        removes.removeAll(simulated);
-        // Bound the FINAL delta, never the raw batch: repeated operands legitimately make the raw
-        // change list several times larger than what survives normalization (e.g. shared parents on
-        // every spec), and the O(n) set simulation above is the cheap part. Validating here still
-        // precedes the per-axiom rendering sort and byte estimate, which the bound exists to protect.
-        ChangeSetStore.validateEntryBounds(adds.size() + removes.size(), 0L);
+        List<NormalizedChange> normalized = new ArrayList<>();
+        Comparator<OWLAxiom> order = Comparator.comparing(Object::toString);
+        int totalAdds = 0;
+        int totalRemoves = 0;
+        List<String> targetKeys = new ArrayList<>(initialByTarget.keySet());
+        targetKeys.sort(Comparator.nullsFirst(Comparator.naturalOrder()));
+        for (String key : targetKeys) {
+            Set<OWLAxiom> initial = initialByTarget.get(key);
+            Set<OWLAxiom> simulated = simulatedByTarget.get(key);
+            Set<OWLAxiom> adds = new LinkedHashSet<>(simulated);
+            adds.removeAll(initial);
+            Set<OWLAxiom> removes = new LinkedHashSet<>(initial);
+            removes.removeAll(simulated);
+            totalAdds += adds.size();
+            totalRemoves += removes.size();
+            ChangeSetStore.validateEntryBounds(totalAdds + totalRemoves, 0L);
+            removes.stream().sorted(order).forEach(ax -> normalized.add(
+                    new NormalizedChange(NormalizedChange.Operation.REMOVE, ax, key)));
+            adds.stream().sorted(order).forEach(ax -> normalized.add(
+                    new NormalizedChange(NormalizedChange.Operation.ADD, ax, key)));
+        }
         // Final-set semantics: every requested operand that does not survive in the normalized
         // delta is a no-op. This counts both halves of add→remove / remove→add cancellation, matching
         // the direct batch path instead of reporting zero no-ops for a net-zero preview.
-        int noOps = changes.size() - adds.size() - removes.size();
-        Comparator<OWLAxiom> order = Comparator.comparing(Object::toString);
-        List<NormalizedChange> normalized = new ArrayList<>();
-        removes.stream().sorted(order).forEach(ax -> normalized.add(
-                new NormalizedChange(NormalizedChange.Operation.REMOVE, ax)));
-        adds.stream().sorted(order).forEach(ax -> normalized.add(
-                new NormalizedChange(NormalizedChange.Operation.ADD, ax)));
+        int noOps = changes.size() - totalAdds - totalRemoves;
         long bytes = 0;
         for (NormalizedChange item : normalized) {
-            bytes += item.axiom().toString().getBytes(StandardCharsets.UTF_8).length + 16L;
+            bytes += item.axiom().toString().getBytes(StandardCharsets.UTF_8).length + 16L
+                    + (item.targetOntologyKey() == null ? 0L : item.targetOntologyKey().length());
         }
         List<Map<String, Object>> rows = new ArrayList<>();
         for (int i = 0; i < created.size(); i++) {
@@ -242,8 +267,8 @@ final class ChangePlanner {
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("requested_" + kind, created.size());
         summary.put("normalized_changes", normalized.size());
-        summary.put("adds", adds.size());
-        summary.put("removes", removes.size());
+        summary.put("adds", totalAdds);
+        summary.put("removes", totalRemoves);
         summary.put("no_ops", noOps);
         summary.put("errors", 0);
         return new Plan(List.copyOf(normalized), List.copyOf(rows), summary, List.of(), bytes,

@@ -84,6 +84,9 @@ public final class ChangeSetTools {
     static final String KIND_CREATE_TERMS = "create_terms";
     static final String KIND_CREATE_PROPERTIES = "create_properties";
     static final String KIND_RENAME_ENTITY = "rename_entity";
+    static final String KIND_RENAME_ENTITIES = "rename_entities";
+    static final String KIND_REFACTOR_AXIOMS = "refactor_axioms";
+    static final String KIND_TRANSFER_AXIOMS = "transfer_axioms";
     static final String KIND_DELETE_ENTITY = "delete_entity";
     static final String KIND_MOVE_CLASS = "move_class";
     static final String KIND_DEPRECATE_ENTITY = "deprecate_entity";
@@ -93,10 +96,15 @@ public final class ChangeSetTools {
     static ChangePlanner.Plan planFromChanges(OWLModelManager mm,
             List<? extends OWLOntologyChange> changes, String kind) {
         List<OWLOntologyChange> copy = new ArrayList<>(changes);
+        OWLOntology active = mm.getActiveOntology();
         List<String> resolved = new ArrayList<>(copy.size());
         for (OWLOntologyChange ch : copy) {
             if (ch.isAxiomChange()) {
-                resolved.add((ch.isAddAxiom() ? "add" : "remove")
+                OWLOntology ont = ch.getOntology();
+                String key = (ont == null || ont.equals(active))
+                        ? ""
+                        : "@" + io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints.ontologyKey(ont);
+                resolved.add((ch.isAddAxiom() ? "add" : "remove") + key
                         + ChangePlanner.RESOLVED_SEPARATOR + ch.getAxiom());
             }
         }
@@ -433,12 +441,22 @@ public final class ChangeSetTools {
             case KIND_RENAME_ENTITY: {
                 String entityRef = Tools.reqString(replay, "entity");
                 String newIri = Tools.reqString(replay, "new_iri");
-                return mm -> EntityRefactorTools.planRename(mm, entityRef, newIri);
+                String scope = Tools.optString(replay, "scope");
+                return mm -> RefactorTools.planRename(mm, entityRef, newIri, scope);
+            }
+            case KIND_RENAME_ENTITIES: {
+                return mm -> RefactorTools.planRenameEntities(mm, replay);
+            }
+            case KIND_REFACTOR_AXIOMS: {
+                return mm -> RefactorTools.planRefactorAxioms(mm, replay);
+            }
+            case KIND_TRANSFER_AXIOMS: {
+                return mm -> RefactorTools.planTransferAxioms(mm, replay);
             }
             case KIND_DELETE_ENTITY: {
                 String entityRef = Tools.reqString(replay, "entity");
                 String entityType = Tools.optString(replay, "entity_type");
-                return mm -> EntityRefactorTools.planDelete(mm, entityRef, entityType);
+                return mm -> RefactorTools.planDelete(mm, entityRef, entityType);
             }
             case KIND_MOVE_CLASS: {
                 String entityRef = Tools.reqString(replay, "entity");
@@ -754,7 +772,14 @@ public final class ChangeSetTools {
             return CommitResult.error("revision_conflict", details);
         }
         OWLOntology target = mm.getActiveOntology();
-        List<OWLOntologyChange> bound = entry.changes.stream().map(change -> change.bind(target)).toList();
+        Map<String, OWLOntology> loadedByKey = new LinkedHashMap<>();
+        for (OWLOntology loaded : mm.getOntologies()) {
+            loadedByKey.put(
+                    io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints.ontologyKey(loaded),
+                    loaded);
+        }
+        List<OWLOntologyChange> bound = entry.changes.stream()
+                .map(change -> change.bind(target, loadedByKey)).toList();
         // The effective-policy verification runs LAST — after the fingerprint comparison above
         // (seconds on a large ontology) and immediately before applyChanges — so the window in which
         // an external rewrite of project.yaml (e.g. a VCS checkout) can slip past undetected is
@@ -880,13 +905,23 @@ public final class ChangeSetTools {
                 String oldIri = Tools.optString(args, "old_iri");
                 String newIri = Tools.optString(args, "new_iri");
                 if (oldIri != null && newIri != null) {
-                    EntityRefactorTools.emitCompensatingSignal(mm, "term_renamed", oldIri,
+                    RefactorTools.emitCompensatingSignal(mm, "term_renamed", oldIri,
                             Map.of("superseded_by", newIri, "action", "rename_entity"));
+                }
+            }
+            case KIND_RENAME_ENTITIES -> {
+                for (Map<String, Object> pair : Tools.objList(args, "renamed_pairs")) {
+                    String oldIri = Tools.optString(pair, "old_iri");
+                    String newIri = Tools.optString(pair, "new_iri");
+                    if (oldIri != null && newIri != null) {
+                        RefactorTools.emitCompensatingSignal(mm, "term_renamed", oldIri,
+                                Map.of("superseded_by", newIri, "action", "rename_entities"));
+                    }
                 }
             }
             case KIND_DELETE_ENTITY -> {
                 for (String iri : Tools.stringList(args, "target_iris")) {
-                    EntityRefactorTools.emitCompensatingSignal(mm, "term_deleted", iri,
+                    RefactorTools.emitCompensatingSignal(mm, "term_deleted", iri,
                             Map.of("action", "delete_entity"));
                 }
             }
@@ -894,7 +929,7 @@ public final class ChangeSetTools {
                 String clsIri = Tools.optString(args, "entity_iri");
                 String supIri = Tools.optString(args, "new_parent_iri");
                 if (clsIri != null) {
-                    EntityRefactorTools.emitCompensatingSignal(mm, "parent_reassigned", clsIri,
+                    RefactorTools.emitCompensatingSignal(mm, "parent_reassigned", clsIri,
                             supIri != null
                                     ? Map.of("action", "move_class", "superseded_by", supIri)
                                     : Map.of("action", "move_class"));
@@ -904,7 +939,7 @@ public final class ChangeSetTools {
                 String targetIri = Tools.optString(args, "entity_iri");
                 String replacedBy = Tools.optString(args, "replaced_by_iri");
                 if (targetIri != null) {
-                    EntityRefactorTools.emitCompensatingSignal(mm, "term_deprecated", targetIri,
+                    RefactorTools.emitCompensatingSignal(mm, "term_deprecated", targetIri,
                             replacedBy != null
                                     ? Map.of("action", "deprecate_entity", "superseded_by", replacedBy)
                                     : Map.of("action", "deprecate_entity"));

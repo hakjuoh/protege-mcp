@@ -251,7 +251,7 @@ public final class CurationTools {
                         }
                         WriteTools.declareMintedFromChanges(mm, ont, changes, target);
                         mm.applyChanges(changes);
-                        EntityRefactorTools.emitCompensatingSignal(mm, "term_deprecated",
+                        RefactorTools.emitCompensatingSignal(mm, "term_deprecated",
                                 target.getIRI().toString(),
                                 replacedBy == null
                                         ? Map.of("action", "deprecate_entity")
@@ -298,7 +298,7 @@ public final class CurationTools {
                         }
                         WriteTools.declareMintedFromChanges(mm, ont, changes, cls);
                         mm.applyChanges(changes);
-                        EntityRefactorTools.emitCompensatingSignal(mm, "parent_reassigned",
+                        RefactorTools.emitCompensatingSignal(mm, "parent_reassigned",
                                 cls.getIRI().toString(),
                                 newParent != null && !newParent.isAnonymous()
                                         ? Map.of("action", "move_class",

@@ -180,7 +180,7 @@ public final class TemplateToolSchemas {
         return object(properties, List.of("code", "message", "severity"));
     }
 
-    private static Map<String, Object> operationSchema() {
+    static Map<String, Object> operationSchema() {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("index", integer(0, 1_000_000));
         properties.put("op", Map.of("type", "string", "enum", List.of("add", "remove")));
@@ -222,7 +222,7 @@ public final class TemplateToolSchemas {
         return Map.of("type", "object", "properties", properties, "additionalProperties", false);
     }
 
-    private static Map<String, Object> revisionSchema() {
+    static Map<String, Object> revisionSchema() {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("workspace_id", string(0, 128));
         properties.put("session_revision", integer(0, 10_000_000));
@@ -242,7 +242,7 @@ public final class TemplateToolSchemas {
         return Map.of("type", "object", "properties", properties, "additionalProperties", false);
     }
 
-    private static Map<String, Object> summarySchema() {
+    static Map<String, Object> summarySchema() {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("requested_operations", integer(0, 1_000_000));
         properties.put("normalized_changes", integer(0, 1_000_000));
@@ -252,12 +252,15 @@ public final class TemplateToolSchemas {
         properties.put("errors", integer(0, 1_000_000));
         properties.put("requested_terms", integer(0, 1_000_000));
         properties.put("requested_properties", integer(0, 1_000_000));
+        properties.put("requested_rename_entities", integer(0, 1_000_000));
+        properties.put("requested_refactor_axioms", integer(0, 1_000_000));
+        properties.put("requested_transfer_axioms", integer(0, 1_000_000));
         properties.put("operations_count", integer(0, 1_000_000));
         properties.put("entities_count", integer(0, 1_000_000));
         return Map.of("type", "object", "properties", properties, "additionalProperties", false);
     }
 
-    private static Map<String, Object> preflightSchema() {
+    static Map<String, Object> preflightSchema() {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("gate", string(0, 64));
         properties.put("policy_loaded", Map.of("type", "boolean"));

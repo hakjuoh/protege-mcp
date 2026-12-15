@@ -19,9 +19,9 @@ Tools that edit the ontology header rather than its axioms: the ontology IRI/ver
 
 ## `set_ontology_id`
 
-Sets the active ontology's IRI and, optionally, its version IRI. Reach for this when you are stamping a fresh ontology with its permanent identifier or cutting a new version IRI. If the requested id is already bound to a *different* ontology loaded in Protégé (for example one of its imports), the call returns an error instead of throwing a rename exception.
+Sets the active ontology's IRI and, optionally, its version IRI. Reach for this when you are stamping a fresh ontology with its permanent identifier or cutting a new version IRI. Optionally set `update_entity_iris=true` to cascade the base IRI change to entities whose IRIs start with the old ontology IRI base, and `update_imports=true` to update `owl:imports` declarations in other loaded ontologies that point to the old ontology/version IRI. If the requested id is already bound to a *different* ontology loaded in Protégé (for example one of its imports), the call returns an error instead of throwing a rename exception.
 
-*Mutating (undoable)* — applied through `OWLModelManager.applyChange`, so it is GUI-visible and joins the undo stack; gated by the read-only/confirm-each-write preferences. Acts on the active ontology only.
+*Mutating (undoable)* — applied through `OWLModelManager.applyChanges`, so it is GUI-visible and joins the undo stack; gated by the read-only/confirm-each-write preferences. With `preview=true`, runs as a read-only dry-run.
 
 **Arguments**
 
@@ -29,12 +29,17 @@ Sets the active ontology's IRI and, optionally, its version IRI. Reach for this 
 | --- | --- | --- | --- | --- |
 | `ontology_iri` | string | yes | — | New ontology IRI. |
 | `version_iri` | string | no | — | Optional version IRI. |
+| `update_entity_iris` | boolean | no | `false` | Rename entities whose IRIs start with the old ontology IRI base. |
+| `update_imports` | boolean | no | `false` | Update `owl:imports` declarations in other loaded ontologies pointing to the old ontology/version IRI. |
+| `scope` | string | no | `active` | When `update_entity_iris=true`, scan `active`, `imports_closure`, or `loaded`. |
+| `preview` | boolean | no | `false` | Dry-run: report the ontology ID change, entity renames, and import updates without applying anything. |
 
 **Returns**
 
 - `ontology_iri`: string — the new ontology IRI (or `null` if anonymous).
 - `version_iri`: string — the new version IRI; present only when a version was set.
 - `message`: string — human-readable confirmation, e.g. `Set ontology id to <iri> version <iri>.`
+- When `update_entity_iris=true` or `update_imports=true` (or `preview=true`): also returns `entity_renames`, `updated_imports`, `changes`, `affected_ontologies` (and `preview`, `old_ontology_iri`, `entity_renames_sample`, `note` when `preview=true`).
 
 On an id collision, an error object is returned instead: `{ "error": "Ontology id ... is already in use by another ontology loaded in Protégé ..." }`.
 

@@ -200,6 +200,72 @@ On an unreadable source or parse failure the call fails with an error object `{e
 }
 ```
 
+## `transfer_axioms`
+
+Copies, moves, or deletes axioms selected by axiom type (`axiom_types`), referenced entities (`referenced_entities`), defined entities (`defined_entities`), or OWL 2 profile violations (`profile_violations`) across loaded workspace ontologies (or into a newly created ontology via `new_ontology_iri`). Pass `preview=true` for a read-only dry-run (and a committable `change_set_id` when targeting existing ontologies or deleting).
+
+*Mutating (undoable)* — applies all axiom additions/removals in one undoable transaction (creating a new target ontology when `new_ontology_iri` is set is not on the undo stack).
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `action` | string | yes | — | `copy`, `move`, or `delete`. |
+| `source_ontologies` | array | no | active | Loaded source ontology IRIs/version IRIs. |
+| `target_ontology` | string | no | — | Existing loaded target ontology IRI/version IRI (`copy`/`move`). |
+| `new_ontology_iri` | string | no | — | Create a new target ontology with this IRI (`copy`/`move`). |
+| `new_version_iri` | string | no | — | Optional version IRI for the newly created target ontology. |
+| `keep_active` | boolean | no | `false` | Keep the previous active ontology selected when creating a new target ontology. |
+| `axiom_types` | array | no | — | Axiom type names (e.g. `SubClassOf`, `AnnotationAssertion`) or groups (`logical`, `tbox`, `abox`, `rbox`, `annotations`). |
+| `referenced_entities` | array | no | — | Match axioms referencing any of these entities. |
+| `defined_entities` | array | no | — | Match axioms defining any of these entities. |
+| `profile_violations` | string | no | — | Match axioms violating `OWL2_EL`, `OWL2_QL`, `OWL2_RL`, or `OWL2_DL`. |
+| `include_all` | boolean | no | `false` | Explicitly allow matching all axioms when no filter is given. |
+| `preview` | boolean | no | `false` | Dry-run (with `ChangeSetStore` caching when `new_ontology_iri` is omitted). |
+
+**Returns**
+
+- `preview`: boolean.
+- `action`: `copy`, `move`, or `delete`.
+- `source_ontologies`: array of matched source ontology labels.
+- `target_ontology`: target ontology label (or `null` for `delete`).
+- `created_new_ontology`: boolean.
+- `matched_axioms` / `axioms_removed` / `axioms_added` / `changes`: exact counts.
+- `axioms_sample`: array of up to 20 `{axiom_type, rendering}` summaries.
+- `note`: summary note.
+- When `preview=true` and `new_ontology_iri` is omitted: also includes the standard `ChangeSetStore` preview envelope.
+
+## `merge_ontologies`
+
+Merges multiple already-loaded workspace ontologies into an existing target ontology (`target_ontology`) or a newly created ontology (`new_ontology_iri`) in a single undoable step. Copies axioms, optional ontology annotations, and external `owl:imports` declarations while optionally removing redundant `owl:imports` pointing to merged sources.
+
+*Mutating (undoable)* — applies all merge changes in one undoable transaction.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `source_ontologies` | array | yes | — | Loaded source ontology IRIs/version IRIs to merge. |
+| `target_ontology` | string | no | — | Existing loaded target ontology IRI/version IRI. |
+| `new_ontology_iri` | string | no | — | Create a new target ontology with this IRI. |
+| `new_version_iri` | string | no | — | Optional version IRI for the newly created target ontology. |
+| `keep_active` | boolean | no | `false` | Keep the previous active ontology selected when creating a new target ontology. |
+| `copy_ontology_annotations` | boolean | no | `true` | Copy ontology header annotations from sources. |
+| `copy_imports` | boolean | no | `true` | Copy non-merged `owl:imports` declarations from sources. |
+| `remove_merged_imports` | boolean | no | `true` | Remove `owl:imports` on the target pointing to merged source IRIs. |
+| `preview` | boolean | no | `false` | Dry-run: report counts and samples without mutating. |
+
+**Returns**
+
+- `preview`: boolean.
+- `merged`: boolean (`true` on apply, `false` on preview).
+- `source_ontologies`: array of merged source ontology labels.
+- `target_ontology`: target ontology label.
+- `created_new_ontology`: boolean.
+- `axioms_added` / `annotations_added` / `imports_added` / `imports_removed` / `changes`: exact counts.
+- `axioms_sample`: array of up to 20 `{axiom_type, rendering}` summaries.
+- `note`: summary note.
+
 ## `create_ontology`
 
 Creates a brand-new empty ontology in the workspace and makes it the active edit target (so `add_axiom` / `create_*` write into it). Give its `ontology_iri` and optionally a `version_iri`. Pass `path` to bind it to a file now (so an argument-less `save_ontology` writes there, and `write_catalog` has a folder); otherwise it stays untitled until you `save_ontology` with a path. Use this to start a new module before adding imports/axioms — `set_ontology_id` changes an existing ontology's id, whereas this mints a new one.

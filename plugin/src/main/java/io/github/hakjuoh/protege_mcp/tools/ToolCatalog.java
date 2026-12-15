@@ -26,7 +26,7 @@ public final class ToolCatalog {
             PreviewTools::register,
             ChangeSetTools::register,
             CurationTools::register,
-            EntityRefactorTools::register,
+            RefactorTools::register,
             OntologyMetadataTools::register,
             OntologyDocumentTools::register,
             ModuleTools::register,
