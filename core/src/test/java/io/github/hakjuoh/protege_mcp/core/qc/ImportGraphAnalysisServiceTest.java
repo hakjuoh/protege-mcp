@@ -145,7 +145,8 @@ class ImportGraphAnalysisServiceTest {
         var mixedRes = ImportGraphAnalysisService.analyzeFrameworkConflicts(mixedUpper);
         assertEquals(false, mixedRes.get("clean"));
         List<Map<String, Object>> mixedHazards = (List<Map<String, Object>>) mixedRes.get("cross_framework_hazards");
-        assertTrue(mixedHazards.stream().anyMatch(h -> "incompatible_upper_frameworks".equals(h.get("kind"))));
+        assertTrue(mixedHazards.stream().anyMatch(h -> "incompatible_upper_frameworks".equals(h.get("kind"))
+                && Boolean.TRUE.equals(h.get("review_required")) && !h.containsKey("recommendation")));
 
         // 4. Version-stem divergence (v1 vs v2 of same ontology stem) -> upper_ontology_version_conflict
         OWLOntology verMixed = mgr.createOntology(IRI.create("https://example.org/ver-mixed"));
@@ -154,7 +155,8 @@ class ImportGraphAnalysisServiceTest {
         var verRes = ImportGraphAnalysisService.analyzeFrameworkConflicts(verMixed);
         assertEquals(false, verRes.get("clean"));
         List<Map<String, Object>> verHazards = (List<Map<String, Object>>) verRes.get("cross_framework_hazards");
-        assertTrue(verHazards.stream().anyMatch(h -> "upper_ontology_version_conflict".equals(h.get("kind"))));
+        assertTrue(verHazards.stream().anyMatch(h -> "upper_ontology_version_conflict".equals(h.get("kind"))
+                && Boolean.TRUE.equals(h.get("review_required")) && !h.containsKey("recommendation")));
 
         // 5. Inline dual-external-authority parenting in root -> inline_cross_framework_reaxiomatization
         OWLOntology inlineBridge = mgr.createOntology(IRI.create("https://example.org/inline-bridge"));
@@ -166,6 +168,21 @@ class ImportGraphAnalysisServiceTest {
         var inlineRes = ImportGraphAnalysisService.analyzeFrameworkConflicts(inlineBridge);
         assertEquals(false, inlineRes.get("clean"));
         List<Map<String, Object>> inlineHazards = (List<Map<String, Object>>) inlineRes.get("cross_framework_hazards");
-        assertTrue(inlineHazards.stream().anyMatch(h -> "inline_cross_framework_reaxiomatization".equals(h.get("kind"))));
+        assertTrue(inlineHazards.stream().anyMatch(h -> "inline_cross_framework_reaxiomatization".equals(h.get("kind"))
+                && Boolean.TRUE.equals(h.get("review_required")) && !h.containsKey("recommendation")));
+
+        // 6. Synthetic OWLAPI parse-error entities must not pollute frameworks_detected / upper_frameworks_detected
+        OWLOntology withError = mgr.createOntology(IRI.create("https://example.org/with-error"));
+        var errA = df.getOWLClass(IRI.create("http://org.semanticweb.owlapi/error#Error1"));
+        var errB = df.getOWLClass(IRI.create("http://org.semanticweb.owlapi/error#Error2"));
+        var errC = df.getOWLClass(IRI.create("http://org.semanticweb.owlapi/error#Error3"));
+        mgr.addAxiom(withError, df.getOWLSubClassOfAxiom(errB, errA));
+        mgr.addAxiom(withError, df.getOWLSubClassOfAxiom(errC, errA));
+        mgr.addAxiom(withError, df.getOWLDisjointClassesAxiom(errB, errC));
+        var errRes = ImportGraphAnalysisService.analyzeFrameworkConflicts(withError);
+        assertTrue(((List<?>) errRes.get("frameworks_detected")).stream()
+                .noneMatch(s -> String.valueOf(s).contains("semanticweb.owlapi/error")));
+        assertTrue(((List<?>) errRes.get("upper_frameworks_detected")).stream()
+                .noneMatch(s -> String.valueOf(s).contains("semanticweb.owlapi/error")));
     }
 }

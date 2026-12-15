@@ -26,6 +26,7 @@ public final class OwnedSignature {
 
     public final Set<OWLEntity> all = new LinkedHashSet<>();
     public final Set<OWLClass> classes = new LinkedHashSet<>();
+    public final Set<OWLClass> ownedClasses = new LinkedHashSet<>();
     public final Set<OWLObjectProperty> objectProperties = new LinkedHashSet<>();
     public final Set<OWLDataProperty> dataProperties = new LinkedHashSet<>();
     public final Set<OWLEntity> labelBearing = new LinkedHashSet<>();
@@ -50,6 +51,9 @@ public final class OwnedSignature {
         Set<OWLEntity> declaredInClosure = new LinkedHashSet<>(declaredInScope);
         declaredInClosure.addAll(declarations(closure));
         signature.declaredInClosure.addAll(declaredInClosure);
+        Set<OWLOntology> imported = new LinkedHashSet<>(closure);
+        imported.removeAll(scope);
+        Set<OWLEntity> declaredInImported = imported.isEmpty() ? Set.of() : declarations(imported);
         Set<String> scopeHosts = scopeHosts(scope, declaredInScope);
         Set<String> scopeStems = scopeOntologyStems(scope);
         String dominantClassPrefix = dominantClassPrefix(declaredInScope, signature.classes);
@@ -74,6 +78,11 @@ public final class OwnedSignature {
                 if (hasUnresolvedImport && !localNamespaces.contains(namespaceOf(iri))) {
                     continue;
                 }
+            } else if (!imported.isEmpty()
+                    && declaredInImported.contains(entity)
+                    && hasOntologyIri(scope)
+                    && !belongsToOntologyNamespace(iri, scope)) {
+                continue;
             } else if (hasUnresolvedImport
                     && !hasAnnotationInScope(entity, scope)
                     && matchesPrefix(iri, unresolvedPrefixes)
@@ -81,6 +90,7 @@ public final class OwnedSignature {
                 continue;
             }
             if (entity.isOWLClass()) {
+                signature.ownedClasses.add(entity.asOWLClass());
                 signature.labelable.add(entity);
                 signature.definable.add(entity);
             } else if (entity.isOWLObjectProperty()) {
@@ -303,6 +313,32 @@ public final class OwnedSignature {
         } catch (Exception ignored) {
             return "";
         }
+    }
+
+    private static boolean hasOntologyIri(Set<OWLOntology> ontologies) {
+        for (OWLOntology ont : ontologies) {
+            if (ont.getOntologyID().getOntologyIRI().isPresent()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean belongsToOntologyNamespace(String iri, Set<OWLOntology> ontologies) {
+        for (OWLOntology ont : ontologies) {
+            var ontIri = ont.getOntologyID().getOntologyIRI();
+            if (ontIri.isPresent()) {
+                String raw = ontIri.get().toString();
+                if (raw.endsWith("/") || raw.endsWith("#")) {
+                    if (iri.startsWith(raw)) {
+                        return true;
+                    }
+                } else if (iri.startsWith(raw + "#") || iri.startsWith(raw + "/")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String localName(String iri) {

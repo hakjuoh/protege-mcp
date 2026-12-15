@@ -7,6 +7,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -317,7 +318,7 @@ public final class StructuralQcService {
                         String propLangKey = annotation.getProperty().getIRI() + "\u0001" + language;
                         byPropAndLang.merge(propLangKey, 1, Integer::sum);
                         distinctValuesByLang.computeIfAbsent(language, ignored -> new LinkedHashSet<>())
-                                .add(lit.getLiteral());
+                                .add(lit.getLiteral().trim().toLowerCase(Locale.ROOT));
                     }
                 }
             }
@@ -424,7 +425,7 @@ public final class StructuralQcService {
         Check check = new Check("isolated_class", "info",
                 "Classes with no asserted parent, child, or logical usage",
                 "Place the class in the hierarchy or remove it.");
-        for (OWLClass clazz : signature.classes) {
+        for (OWLClass clazz : signature.ownedClasses) {
             if (SyntacticImpactService.isDeprecated(clazz, closure)) {
                 continue;
             }

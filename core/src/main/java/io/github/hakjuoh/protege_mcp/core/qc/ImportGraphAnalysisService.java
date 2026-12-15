@@ -597,8 +597,7 @@ public final class ImportGraphAnalysisService {
             hazards.add(Map.of(
                     "kind", "upper_ontology_version_conflict",
                     "frameworks", List.copyOf(versionConflictLabels),
-                    "recommendation", "Standardize the imports closure on a single ontology version "
-                            + "or isolate cross-version alignments in a dedicated bridge module."));
+                    "review_required", true));
         }
 
         // 2. Incompatible upper frameworks: >= 2 foundational upper authorities with no extension link
@@ -619,8 +618,7 @@ public final class ImportGraphAnalysisService {
                 hazards.add(Map.of(
                         "kind", "incompatible_upper_frameworks",
                         "frameworks", List.copyOf(competing),
-                        "recommendation", "Isolate cross-framework alignments in a separate bridge module "
-                                + "and govern equivalence/subclass links via SSSOM mapping triage."));
+                        "review_required", true));
             }
         }
 
@@ -686,8 +684,7 @@ public final class ImportGraphAnalysisService {
             hazards.add(Map.of(
                     "kind", "inline_cross_framework_reaxiomatization",
                     "subjects", reaxiomatizedSubjects.stream().limit(25).toList(),
-                    "recommendation", "Move logical axioms linking or redefining external-framework terms "
-                            + "into a dedicated bridge module."));
+                    "review_required", true));
         }
 
         List<Map<String, Object>> collisions = new ArrayList<>();
@@ -714,7 +711,9 @@ public final class ImportGraphAnalysisService {
         return iri.startsWith("http://www.w3.org/2002/07/owl#")
                 || iri.startsWith("http://www.w3.org/1999/02/22-rdf-syntax-ns#")
                 || iri.startsWith("http://www.w3.org/2000/01/rdf-schema#")
-                || iri.startsWith("http://www.w3.org/2001/XMLSchema#");
+                || iri.startsWith("http://www.w3.org/2001/XMLSchema#")
+                || iri.startsWith("http://org.semanticweb.owlapi/error#")
+                || iri.startsWith("https://org.semanticweb.owlapi/error#");
     }
 
     private static void recordStemVersion(String iri, Map<String, Set<String>> stemToVersions,

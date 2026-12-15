@@ -112,4 +112,70 @@ class EntityContextServiceTest {
         assertTrue(((Number) nb.get("edge_count")).intValue() <= 10);
         assertFalse(entities.get(0).containsKey("inferred"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void computesGranularVisualCategoriesForSingleRootAndMultiRootHierarchies() throws Exception {
+        OWLOntologyManager man = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = man.getOWLDataFactory();
+
+        // 1. BFO-like single-root binary-disjoint hierarchy: Entity -> {Continuant, Occurrent} -> {Process, ...} -> Leaf
+        OWLOntology bfoLike = man.createOntology(IRI.create("https://example.org/bfo-like"));
+        OWLClass entity = df.getOWLClass(IRI.create(NS + "Entity"));
+        OWLClass cont = df.getOWLClass(IRI.create(NS + "Continuant"));
+        OWLClass occ = df.getOWLClass(IRI.create(NS + "Occurrent"));
+        OWLClass proc = df.getOWLClass(IRI.create(NS + "Process"));
+        OWLClass temp = df.getOWLClass(IRI.create(NS + "TemporalRegion"));
+        OWLClass leaf = df.getOWLClass(IRI.create(NS + "TrainingProcess"));
+        man.addAxiom(bfoLike, df.getOWLSubClassOfAxiom(cont, entity));
+        man.addAxiom(bfoLike, df.getOWLSubClassOfAxiom(occ, entity));
+        man.addAxiom(bfoLike, df.getOWLDisjointClassesAxiom(cont, occ));
+        man.addAxiom(bfoLike, df.getOWLSubClassOfAxiom(proc, occ));
+        man.addAxiom(bfoLike, df.getOWLSubClassOfAxiom(temp, occ));
+        man.addAxiom(bfoLike, df.getOWLDisjointClassesAxiom(proc, temp));
+        man.addAxiom(bfoLike, df.getOWLSubClassOfAxiom(leaf, proc));
+
+        assertEquals("Process", visualCategory(bfoLike, leaf));
+        assertEquals("Occurrent", visualCategory(bfoLike, occ));
+        assertEquals("Class", visualCategory(bfoLike, entity));
+
+        // 2. DOLCE-like single-root N-way hierarchy: Particular -> {Abstract, Endurant, Perdurant} -> Leaf
+        OWLOntology dolceLike = man.createOntology(IRI.create("https://example.org/dolce-like"));
+        OWLClass particular = df.getOWLClass(IRI.create(NS + "Particular"));
+        OWLClass abs = df.getOWLClass(IRI.create(NS + "Abstract"));
+        OWLClass endu = df.getOWLClass(IRI.create(NS + "Endurant"));
+        OWLClass perd = df.getOWLClass(IRI.create(NS + "Perdurant"));
+        OWLClass accomp = df.getOWLClass(IRI.create(NS + "Accomplishment"));
+        man.addAxiom(dolceLike, df.getOWLSubClassOfAxiom(abs, particular));
+        man.addAxiom(dolceLike, df.getOWLSubClassOfAxiom(endu, particular));
+        man.addAxiom(dolceLike, df.getOWLSubClassOfAxiom(perd, particular));
+        man.addAxiom(dolceLike, df.getOWLSubClassOfAxiom(accomp, perd));
+
+        assertEquals("Perdurant", visualCategory(dolceLike, accomp));
+
+        // 3. Multi-root hierarchy: Service -> FinancialService, Role -> PartyRole -> Preserves top root
+        OWLOntology multiRoot = man.createOntology(IRI.create("https://example.org/multi-root"));
+        OWLClass svc = df.getOWLClass(IRI.create(NS + "Service"));
+        OWLClass finSvc = df.getOWLClass(IRI.create(NS + "FinancialService"));
+        OWLClass role = df.getOWLClass(IRI.create(NS + "Role"));
+        OWLClass partyRole = df.getOWLClass(IRI.create(NS + "PartyRole"));
+        man.addAxiom(multiRoot, df.getOWLSubClassOfAxiom(finSvc, svc));
+        man.addAxiom(multiRoot, df.getOWLSubClassOfAxiom(partyRole, role));
+
+        assertEquals("Service", visualCategory(multiRoot, finSvc));
+        assertEquals("Role", visualCategory(multiRoot, partyRole));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String visualCategory(OWLOntology ont, OWLClass target) {
+        Map<String, Object> ctx = HeadlessEntitySupport.entityContext(
+                ont, Set.of(ont), target.getIRI().toString(), true, 20,
+                new EntityContextService.Options(false, 1, 32, 64, false, true, false),
+                null, null);
+        List<Map<String, Object>> entities = (List<Map<String, Object>>) ctx.get("entities");
+        Map<String, Object> nb = (Map<String, Object>) entities.get(0).get("neighborhood");
+        List<Map<String, Object>> nodes = (List<Map<String, Object>>) nb.get("nodes");
+        Map<String, Object> visual = (Map<String, Object>) nodes.get(0).get("visual");
+        return String.valueOf(visual.get("category"));
+    }
 }

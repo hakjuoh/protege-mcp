@@ -414,4 +414,202 @@ class ModelingQualitySmellsTest {
                 umbrella, df.getOWLImportsDeclaration(unusedImp.getOntologyID().getOntologyIRI().get())));
         assertTrue(ModelingQualitySmells.run(umbrella, false, Set.of("unused_import"), 25).isEmpty());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void crossEcosystemHardeningGuardsSuppressFalsePositivesAcrossBfoIofDolceEmmoAllotrope() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String impNs = "https://example.org/upstream#";
+        OWLOntology imp = mgr.createOntology(IRI.create("https://example.org/upstream"));
+        OWLAnnotationProperty skosDef = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_DEFINITION));
+        OWLAnnotationProperty semiFormal = df.getOWLAnnotationProperty(
+                IRI.create("https://example.org/av/semiFormalNaturalLanguageDefinition"));
+        OWLAnnotationProperty folDef = df.getOWLAnnotationProperty(
+                IRI.create("https://example.org/av/firstOrderLogicDefinition"));
+        OWLAnnotationProperty dcDesc = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.DCTERMS_DESCRIPTION));
+
+        // Imported classes that should NOT be audited when includeImports=false
+        OWLClass impProc = df.getOWLClass(IRI.create(impNs + "ComputingProcess"));
+        OWLClass impIce = df.getOWLClass(IRI.create(impNs + "InformationContentEntity"));
+        OWLClass impDirIce = df.getOWLClass(IRI.create(impNs + "DirectiveInformationContentEntity"));
+        for (OWLClass c : List.of(impProc, impIce, impDirIce)) {
+            mgr.addAxiom(imp, df.getOWLDeclarationAxiom(c));
+        }
+        mgr.addAxiom(imp, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), impProc.getIRI(), df.getOWLLiteral("computing process", "en")));
+        mgr.addAxiom(imp, df.getOWLAnnotationAssertionAxiom(
+                skosDef, impProc.getIRI(),
+                df.getOWLLiteral("A computing process is a planned process.", "en")));
+        mgr.addAxiom(imp, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), impIce.getIRI(), df.getOWLLiteral("information content entity", "en")));
+        mgr.addAxiom(imp, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), impDirIce.getIRI(), df.getOWLLiteral("directive information content entity", "en")));
+
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/local/"));
+        mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(
+                ont, df.getOWLImportsDeclaration(imp.getOntologyID().getOntologyIRI().get())));
+        // Local stub declaration of impProc
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(impProc));
+
+        // 1. Formal/semi-formal definitions and BFO 2.0 '= Def.' / 'if' / DOLCE '(' must NOT trigger circular_definition
+        OWLClass pipeline = df.getOWLClass(IRI.create("https://example.org/local/DataPipeline"));
+        OWLClass fiatPart = df.getOWLClass(IRI.create("https://example.org/local/FiatObjectPart"));
+        OWLClass atom = df.getOWLClass(IRI.create("https://example.org/local/Atom"));
+        for (OWLClass c : List.of(pipeline, fiatPart, atom)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+        }
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), pipeline.getIRI(), df.getOWLLiteral("data pipeline", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                semiFormal, pipeline.getIRI(),
+                df.getOWLLiteral("every instance of 'data pipeline' is defined as exactly a process", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                folDef, pipeline.getIRI(),
+                df.getOWLLiteral("DataPipeline(x) <-> Process(x)", "en")));
+
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), fiatPart.getIRI(), df.getOWLLiteral("fiat object part", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, fiatPart.getIRI(),
+                df.getOWLLiteral("b is a fiat object part = Def. b is a material entity.", "en")));
+
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), atom.getIRI(), df.getOWLLiteral("Atom", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, atom.getIRI(),
+                df.getOWLLiteral("Atom (atomic Abstract or Perdurant)", "en")));
+
+        // 2. near_duplicate_concepts guards:
+        //    (a) opaque IDs (AFC_0000021 vs AFC_0000050),
+        //    (b) disjoint opposites (material entity vs immaterial entity),
+        //    (c) polarity/role pairs (Agentive Physical Object vs Non-Agentive Physical Object, Assigned vs Assigner),
+        //    (d) ancestor-descendant,
+        //    (e) property-linked twin classes (EncodedAlgorithm -prescribedBy-> Algorithm).
+        OWLClass afc1 = df.getOWLClass(IRI.create("https://example.org/local/AFC_0000021"));
+        OWLClass afc2 = df.getOWLClass(IRI.create("https://example.org/local/AFC_0000050"));
+        OWLClass mat = df.getOWLClass(IRI.create("https://example.org/local/MaterialEntity"));
+        OWLClass immat = df.getOWLClass(IRI.create("https://example.org/local/ImmaterialEntity"));
+        OWLClass agObj = df.getOWLClass(IRI.create("https://example.org/local/AgentivePhysicalObject"));
+        OWLClass nonAgObj = df.getOWLClass(IRI.create("https://example.org/local/NonAgentivePhysicalObject"));
+        OWLClass assigned = df.getOWLClass(IRI.create("https://example.org/local/Assigned"));
+        OWLClass assigner = df.getOWLClass(IRI.create("https://example.org/local/Assigner"));
+        OWLClass algo = df.getOWLClass(IRI.create("https://example.org/local/DataCleaningAlgorithm"));
+        OWLClass encAlgo = df.getOWLClass(IRI.create("https://example.org/local/EncodedDataCleaningAlgorithm"));
+        OWLObjectProperty prescribedBy = df.getOWLObjectProperty(IRI.create("https://example.org/local/prescribedBy"));
+        for (OWLClass c : List.of(afc1, afc2, mat, immat, agObj, nonAgObj, assigned, assigner, algo, encAlgo)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+        }
+        mgr.addAxiom(ont, df.getOWLDisjointClassesAxiom(mat, immat));
+        mgr.addAxiom(ont, df.getOWLDisjointClassesAxiom(agObj, nonAgObj));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(fiatPart, mat));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), mat.getIRI(), df.getOWLLiteral("material entity", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), immat.getIRI(), df.getOWLLiteral("immaterial entity", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), agObj.getIRI(), df.getOWLLiteral("Agentive Physical Object", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), nonAgObj.getIRI(), df.getOWLLiteral("Non-Agentive Physical Object", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), assigned.getIRI(), df.getOWLLiteral("Assigned", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), assigner.getIRI(), df.getOWLLiteral("Assigner", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(skosDef, assigned.getIRI(), df.getOWLLiteral("An item allocated by an agent.", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(skosDef, assigner.getIRI(), df.getOWLLiteral("An agent that allocates an item.", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), algo.getIRI(), df.getOWLLiteral("data cleaning algorithm", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), encAlgo.getIRI(), df.getOWLLiteral("encoded data cleaning algorithm", "en")));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(encAlgo, df.getOWLObjectSomeValuesFrom(prescribedBy, algo)));
+
+        // 3. Individual with dcterms:description must NOT pollute TBox inconsistent_annotation_property
+        var licInd = df.getOWLNamedIndividual(IRI.create("https://example.org/local/cc-by-4"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(licInd));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                dcDesc, licInd.getIRI(), df.getOWLLiteral("Creative Commons License", "en")));
+
+        List<Map<String, Object>> smells = ModelingQualitySmells.run(
+                ont, false, Set.of(
+                        "circular_definition",
+                        "near_duplicate_concepts",
+                        "unformalized_definition_mention",
+                        "inconsistent_annotation_property"),
+                25, null, new EntityVocabulary.PolicyHints(
+                        Set.of(EntityVocabulary.RDFS_LABEL),
+                        Set.of(skosDef.getIRI().toString(), semiFormal.getIRI().toString(), folDef.getIRI().toString()),
+                        List.of("en")));
+        // Only Assigned vs Assigner (no OWL DisjointClasses) should surface as an LLM-review candidate
+        assertEquals(1, smells.size(), () -> "Expected only near_duplicate_concepts review candidate, got: " + smells);
+        Map<String, Object> ndc = smells.get(0);
+        assertEquals("near_duplicate_concepts", ndc.get("id"));
+        assertEquals(Boolean.TRUE, ndc.get("review_required"));
+        assertFalse(ndc.containsKey("review_guidance"));
+        List<Map<String, Object>> ndcExamples = (List<Map<String, Object>>) ndc.get("examples");
+        assertEquals(1, ndcExamples.size());
+        assertTrue(ndcExamples.get(0).containsKey("definitions"));
+        assertTrue(ndcExamples.get(0).containsKey("parents"));
+        assertTrue(ndcExamples.get(0).containsKey("structural_relations"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void semanticReviewSmellsIncludeReviewGuidanceAndStructuredContext() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "https://example.org/rev#";
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/rev"));
+        OWLAnnotationProperty skosDef = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_DEFINITION));
+
+        OWLClass parent = df.getOWLClass(IRI.create(ns + "Process"));
+        OWLClass s1 = df.getOWLClass(IRI.create(ns + "Training"));
+        OWLClass s2 = df.getOWLClass(IRI.create(ns + "Testing"));
+        OWLClass s3 = df.getOWLClass(IRI.create(ns + "Outlier"));
+        OWLClass target = df.getOWLClass(IRI.create(ns + "Dataset"));
+        OWLObjectProperty uses = df.getOWLObjectProperty(IRI.create(ns + "uses"));
+        for (OWLClass c : List.of(parent, s1, s2, s3, target)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+        }
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), parent.getIRI(), df.getOWLLiteral("process", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), target.getIRI(), df.getOWLLiteral("dataset", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), s3.getIRI(), df.getOWLLiteral("outlier", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), uses.getIRI(), df.getOWLLiteral("uses", "en")));
+
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(s1, parent));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(s2, parent));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(s3, parent));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(s1, df.getOWLObjectSomeValuesFrom(uses, target)));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(s2, df.getOWLObjectSomeValuesFrom(uses, target)));
+        mgr.addAxiom(ont, df.getOWLDisjointClassesAxiom(s1, s2));
+
+        // Circular + unformalized mention on s3
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, s3.getIRI(), df.getOWLLiteral("An outlier that involves a dataset and an outlier.", "en")));
+
+        List<Map<String, Object>> smells = ModelingQualitySmells.run(
+                ont, false, Set.of(
+                        "circular_definition",
+                        "unformalized_definition_mention",
+                        "sibling_pattern_asymmetry",
+                        "missing_sibling_disjointness"),
+                25);
+        Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> m : smells) {
+            byId.put(String.valueOf(m.get("id")), m);
+            assertEquals(Boolean.TRUE, m.get("review_required"));
+            assertFalse(m.containsKey("review_guidance"));
+        }
+        Map<String, Object> circEx = ((List<Map<String, Object>>) byId.get("circular_definition").get("examples")).get(0);
+        assertTrue(circEx.containsKey("property"));
+        assertTrue(circEx.containsKey("parents"));
+        assertTrue(circEx.containsKey("formal_axioms"));
+
+        Map<String, Object> unfEx = ((List<Map<String, Object>>) byId.get("unformalized_definition_mention").get("examples")).get(0);
+        assertTrue(unfEx.containsKey("label"));
+        assertTrue(unfEx.containsKey("existing_logical_axioms"));
+        assertTrue(unfEx.containsKey("mentioned_entities"));
+
+        Map<String, Object> sibEx = ((List<Map<String, Object>>) byId.get("sibling_pattern_asymmetry").get("examples")).get(0);
+        assertTrue(sibEx.containsKey("parent_label"));
+        assertTrue(sibEx.containsKey("outlier_label"));
+        assertTrue(sibEx.containsKey("missing_property_label"));
+        assertTrue(sibEx.containsKey("outlier_definition"));
+        assertTrue(sibEx.containsKey("outlier_axioms"));
+
+        Map<String, Object> djEx = ((List<Map<String, Object>>) byId.get("missing_sibling_disjointness").get("examples")).get(0);
+        assertTrue(djEx.containsKey("parent_label"));
+        assertTrue(djEx.containsKey("missing_disjoint_labels"));
+    }
 }

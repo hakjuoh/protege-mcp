@@ -349,6 +349,54 @@ class StructuralQcServiceTest {
                 .findFirst().orElseThrow().get("severity"));
     }
 
+    @Test
+    void ignoresRedeclaredImportedStubsAndCaseOnlyCrossPropertyLabels() throws Exception {
+        Fixture fixture = fixture();
+        IRI importIri = IRI.create("https://example.org/upstream-core/");
+        OWLOntology imported = fixture.manager.createOntology(importIri);
+        var importedCls = fixture.data.getOWLClass(IRI.create(importIri + "PlannedProcess"));
+        fixture.manager.addAxiom(imported, fixture.data.getOWLDeclarationAxiom(importedCls));
+        fixture.manager.addAxiom(imported, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), importedCls.getIRI(),
+                fixture.data.getOWLLiteral("planned process", "en")));
+        fixture.manager.applyChange(new AddImport(fixture.root,
+                fixture.data.getOWLImportsDeclaration(importIri)));
+
+        // Redundant local stub declaration of imported entity (like Protégé/MLLO.rdf)
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(importedCls));
+
+        // Local owned class with case-only cross-property label variants -> NOT multiple_labels
+        var local = fixture.data.getOWLClass(IRI.create("https://example.org/test#AbsorbanceUnit"));
+        var skosPref = fixture.data.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_PREF_LABEL));
+        var defProp = fixture.data.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_DEFINITION));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(local));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubClassOfAxiom(local, importedCls));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), local.getIRI(),
+                fixture.data.getOWLLiteral("Absorbance Unit", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                skosPref, local.getIRI(),
+                fixture.data.getOWLLiteral("absorbance unit", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                defProp, local.getIRI(),
+                fixture.data.getOWLLiteral("A unit for absorbance.", "en")));
+
+        // Owned unlabeled class MUST still be flagged
+        var localUnlabeled = fixture.data.getOWLClass(IRI.create("https://example.org/test#OwnedUnlabeled"));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(localUnlabeled));
+
+        StructuralQcService.InspectionResult inspected = StructuralQcService.inspect(
+                fixture.root, Set.of(fixture.root, imported), false, List.of(), 25, false);
+        Map<String, Map<String, Object>> byId = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> c : inspected.checksJson()) {
+            byId.put(String.valueOf(c.get("id")), c);
+        }
+        assertEquals(1, byId.get("missing_label").get("count"));
+        assertEquals(1, byId.get("missing_definition").get("count"));
+        assertEquals(0, byId.get("multiple_labels").get("count"));
+        assertEquals(1, byId.get("isolated_class").get("count"));
+    }
+
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> checks(StructuralQcService.Result result) {
         return (List<Map<String, Object>>) result.execution().details().get("checks");

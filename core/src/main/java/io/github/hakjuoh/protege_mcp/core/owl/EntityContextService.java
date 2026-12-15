@@ -11,17 +11,22 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDataProperty;
 import org.semanticweb.owlapi.model.OWLDataPropertyExpression;
+import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
+import org.semanticweb.owlapi.model.OWLDisjointUnionAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
+import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLIndividual;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLObjectPropertyExpression;
 import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
@@ -308,8 +313,10 @@ public final class EntityContextService {
         List<Map<String, Object>> edgeRows = new ArrayList<>();
         Set<String> seenEdgeKeys = new LinkedHashSet<>();
 
+        VisualHierarchyContext visualCtx = options.includeVisualMetadata()
+                ? VisualHierarchyContext.of(scope, closure) : null;
         String rootKey = entityKey(root);
-        nodesByIri.put(rootKey, nodeJson(root, 0, scope, closure, options.includeVisualMetadata()));
+        nodesByIri.put(rootKey, nodeJson(root, 0, closure, options.includeVisualMetadata(), visualCtx));
         nodeHop.put(rootKey, 0);
 
         Deque<FrontierItem> queue = new ArrayDeque<>();
@@ -334,8 +341,8 @@ public final class EntityContextService {
                         truncated = true;
                         break;
                     }
-                    nodesByIri.put(targetKey, nodeJson(edge.target, nextHop, scope, closure,
-                            options.includeVisualMetadata()));
+                    nodesByIri.put(targetKey, nodeJson(edge.target, nextHop, closure,
+                            options.includeVisualMetadata(), visualCtx));
                     nodeHop.put(targetKey, nextHop);
                     if (nextHop < options.depth()) {
                         queue.addLast(new FrontierItem(edge.target, nextHop));
@@ -372,7 +379,7 @@ public final class EntityContextService {
                                 truncated = true;
                                 break;
                             }
-                            nodesByIri.put(targetKey, nodeJson(edge.target, 1, scope, closure, true));
+                            nodesByIri.put(targetKey, nodeJson(edge.target, 1, closure, true, visualCtx));
                         }
                         if (edgeRows.size() >= options.maxEdges()) {
                             truncated = true;
@@ -598,7 +605,7 @@ public final class EntityContextService {
     }
 
     private static Map<String, Object> nodeJson(OWLEntity entity, int hop,
-            Set<OWLOntology> scope, Set<OWLOntology> closure, boolean includeVisualMetadata) {
+            Set<OWLOntology> closure, boolean includeVisualMetadata, VisualHierarchyContext visualCtx) {
         Map<String, Object> row = HeadlessEntitySupport.entityJson(entity, closure);
         row.put("hop", hop);
         if (includeVisualMetadata) {
@@ -608,17 +615,9 @@ public final class EntityContextService {
                     .isDeprecated(entity, closure));
             if (entity.isOWLClass()) {
                 OWLClass cls = entity.asOWLClass();
-                visual.put("is_primitive", LogicalRenderingService.isPrimitive(cls, scope));
-                List<String> roots = computeClusterRoots(cls, scope);
-                String category = "Class";
-                if (!roots.isEmpty()) {
-                    OWLClass rootCls = cls.getIRI().getNamespace().equals("http://www.w3.org/2002/07/owl#")
-                            ? cls
-                            : scope.iterator().next().getOWLOntologyManager().getOWLDataFactory()
-                                    .getOWLClass(org.semanticweb.owlapi.model.IRI.create(roots.get(0)));
-                    category = HeadlessEntitySupport.display(rootCls, closure);
-                }
-                visual.put("category", category);
+                visual.put("is_primitive", LogicalRenderingService.isPrimitive(cls,
+                        visualCtx != null ? visualCtx.scope : closure));
+                visual.put("category", visualCtx != null ? visualCtx.categoryFor(cls) : "Class");
             } else {
                 visual.put("is_primitive", true);
                 visual.put("category", entity.getEntityType().getName());
@@ -626,6 +625,160 @@ public final class EntityContextService {
             row.put("visual", visual);
         }
         return row;
+    }
+
+    private static final class VisualHierarchyContext {
+        final Set<OWLOntology> scope;
+        final Set<OWLOntology> closure;
+        final Map<OWLClass, Set<OWLClass>> parents = new LinkedHashMap<>();
+        final Map<OWLClass, Set<OWLClass>> children = new LinkedHashMap<>();
+        final Set<OWLClass> disjointClasses = new LinkedHashSet<>();
+        final Set<OWLClass> topRoots = new LinkedHashSet<>();
+        final Map<OWLClass, Boolean> umbrellaCache = new LinkedHashMap<>();
+
+        private VisualHierarchyContext(Set<OWLOntology> scope, Set<OWLOntology> closure) {
+            this.scope = scope;
+            this.closure = closure;
+        }
+
+        static VisualHierarchyContext of(Set<OWLOntology> scope, Set<OWLOntology> closure) {
+            VisualHierarchyContext ctx = new VisualHierarchyContext(scope, closure);
+            for (OWLOntology ont : scope) {
+                for (OWLSubClassOfAxiom ax : ont.getAxioms(AxiomType.SUBCLASS_OF)) {
+                    if (!ax.getSubClass().isAnonymous() && !ax.getSuperClass().isAnonymous()) {
+                        ctx.addEdge(ax.getSubClass().asOWLClass(), ax.getSuperClass().asOWLClass());
+                    }
+                }
+                for (OWLEquivalentClassesAxiom ax : ont.getAxioms(AxiomType.EQUIVALENT_CLASSES)) {
+                    List<OWLClass> named = new ArrayList<>();
+                    List<OWLClassExpression> anon = new ArrayList<>();
+                    for (OWLClassExpression ce : ax.getClassExpressions()) {
+                        if (!ce.isAnonymous()) named.add(ce.asOWLClass());
+                        else anon.add(ce);
+                    }
+                    for (OWLClass sub : named) {
+                        for (OWLClassExpression ce : anon) {
+                            for (OWLClassExpression conj : ce.asConjunctSet()) {
+                                if (!conj.isAnonymous()) {
+                                    ctx.addEdge(sub, conj.asOWLClass());
+                                }
+                            }
+                        }
+                    }
+                }
+                for (OWLDisjointClassesAxiom ax : ont.getAxioms(AxiomType.DISJOINT_CLASSES)) {
+                    for (OWLClassExpression ce : ax.getClassExpressions()) {
+                        if (!ce.isAnonymous() && !ce.asOWLClass().isBuiltIn()) {
+                            ctx.disjointClasses.add(ce.asOWLClass());
+                        }
+                    }
+                }
+                for (OWLDisjointUnionAxiom ax : ont.getAxioms(AxiomType.DISJOINT_UNION)) {
+                    for (OWLClassExpression ce : ax.getClassExpressions()) {
+                        if (!ce.isAnonymous() && !ce.asOWLClass().isBuiltIn()) {
+                            ctx.disjointClasses.add(ce.asOWLClass());
+                        }
+                    }
+                }
+            }
+            for (OWLClass c : ctx.children.keySet()) {
+                if (ctx.parents.getOrDefault(c, Set.of()).isEmpty()
+                        && !ctx.children.getOrDefault(c, Set.of()).isEmpty()) {
+                    ctx.topRoots.add(c);
+                }
+            }
+            return ctx;
+        }
+
+        private void addEdge(OWLClass sub, OWLClass sup) {
+            if (sub.isBuiltIn() || sup.isBuiltIn() || sub.isOWLThing() || sup.isOWLThing()
+                    || sub.isOWLNothing() || sup.isOWLNothing() || sub.equals(sup)) {
+                return;
+            }
+            parents.computeIfAbsent(sub, k -> new LinkedHashSet<>()).add(sup);
+            children.computeIfAbsent(sup, k -> new LinkedHashSet<>()).add(sub);
+        }
+
+        String categoryFor(OWLClass cls) {
+            if (cls.isBuiltIn() || parents.getOrDefault(cls, Set.of()).isEmpty()) {
+                return "Class";
+            }
+            Map<OWLClass, OWLClass> childDown = new LinkedHashMap<>();
+            Deque<OWLClass> queue = new ArrayDeque<>();
+            Set<OWLClass> visited = new LinkedHashSet<>();
+            queue.add(cls);
+            visited.add(cls);
+            OWLClass foundRoot = null;
+            while (!queue.isEmpty() && visited.size() < 400) {
+                OWLClass cur = queue.poll();
+                Set<OWLClass> sups = parents.getOrDefault(cur, Set.of());
+                if (sups.isEmpty()) {
+                    foundRoot = cur;
+                    break;
+                }
+                List<OWLClass> sortedSups = new ArrayList<>(sups);
+                sortedSups.sort(Comparator.comparing(c -> c.getIRI().toString()));
+                for (OWLClass sup : sortedSups) {
+                    if (visited.add(sup)) {
+                        childDown.put(sup, cur);
+                        queue.add(sup);
+                    }
+                }
+            }
+            if (foundRoot == null) {
+                return "Class";
+            }
+            List<OWLClass> path = new ArrayList<>();
+            OWLClass step = foundRoot;
+            while (step != null && path.size() < 64) {
+                path.add(step);
+                if (step.equals(cls)) break;
+                step = childDown.get(step);
+            }
+            if (path.size() < 2 || !isUmbrellaRoot(foundRoot)) {
+                return HeadlessEntitySupport.display(foundRoot, closure);
+            }
+            OWLClass chosen = path.get(1);
+            if (path.size() >= 3 && children.getOrDefault(foundRoot, Set.of()).size() == 2) {
+                int disjointChildCount = 0;
+                for (OWLClass ch : children.getOrDefault(chosen, Set.of())) {
+                    if (disjointClasses.contains(ch)) {
+                        disjointChildCount++;
+                    }
+                }
+                if (disjointChildCount >= 2) {
+                    chosen = path.get(2);
+                }
+            }
+            return HeadlessEntitySupport.display(chosen, closure);
+        }
+
+        private boolean isUmbrellaRoot(OWLClass root) {
+            Boolean cached = umbrellaCache.get(root);
+            if (cached != null) return cached;
+            if (topRoots.size() == 1) {
+                umbrellaCache.put(root, true);
+                return true;
+            }
+            Set<OWLClass> ch = children.getOrDefault(root, Set.of());
+            if (ch.size() < 2) {
+                umbrellaCache.put(root, false);
+                return false;
+            }
+            Set<OWLClass> desc = new LinkedHashSet<>();
+            Deque<OWLClass> q = new ArrayDeque<>(ch);
+            desc.addAll(ch);
+            while (!q.isEmpty()) {
+                OWLClass cur = q.poll();
+                for (OWLClass next : children.getOrDefault(cur, Set.of())) {
+                    if (desc.add(next)) q.add(next);
+                }
+            }
+            int nonRootCount = Math.max(1, parents.size());
+            boolean res = desc.size() >= 0.70 * nonRootCount;
+            umbrellaCache.put(root, res);
+            return res;
+        }
     }
 
     private static String relationKindForPredicate(String predicate) {

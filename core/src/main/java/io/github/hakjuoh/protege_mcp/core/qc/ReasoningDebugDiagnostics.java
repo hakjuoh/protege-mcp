@@ -165,6 +165,7 @@ public final class ReasoningDebugDiagnostics {
         }
         Set<OWLOntology> closure = active.getImportsClosure();
         diag.put("diagnosed", true);
+        diag.put("review_required", true);
         diag.put("target_axiom_type", target.getAxiomType().getName());
 
         if (target instanceof OWLSubClassOfAxiom sc
@@ -237,7 +238,7 @@ public final class ReasoningDebugDiagnostics {
                         .get("manchester").toString());
                 for (OWLClassExpression conj : expr.asConjunctSet()) {
                     if (!subExprs.contains(conj) && (conj.isAnonymous()
-                            || !subAnc.contains(conj.asOWLClass()))) {
+                            || (!sub.equals(conj.asOWLClass()) && !subAnc.contains(conj.asOWLClass())))) {
                         var ax = active.getOWLOntologyManager().getOWLDataFactory()
                                 .getOWLSubClassOfAxiom(sub, conj);
                         var rendered = LogicalRenderingService.renderAxiom(ax, closure);

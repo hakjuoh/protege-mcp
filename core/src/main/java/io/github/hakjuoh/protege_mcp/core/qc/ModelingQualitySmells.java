@@ -96,6 +96,9 @@ public final class ModelingQualitySmells {
             "missing_ontology_metadata");
 
     private static final int MAX_INDEXED_CLASSES = 5000;
+    private static final Pattern OPAQUE_ID_PATTERN = Pattern.compile(
+            "^[A-Za-z]{1,12}[_-]?[0-9a-fA-F]{3,}(?:[_-][0-9a-fA-F]{3,})*$");
+    private static final Pattern EQ_DEF_PATTERN = Pattern.compile("=\\s*def\\.?");
     private static final Set<String> STOP_WORDS = Set.of(
             "the", "and", "for", "with", "that", "this", "from", "into", "onto",
             "upon", "each", "every", "some", "only", "none", "more", "less", "than",
@@ -127,6 +130,7 @@ public final class ModelingQualitySmells {
                 ? EntityVocabulary.PolicyHints.NONE : policyHints;
         Set<OWLOntology> scope = includeImports ? active.getImportsClosure() : Set.of(active);
         Set<OWLOntology> closure = active.getImportsClosure();
+        OwnedSignature ownedSig = includeImports ? null : OwnedSignature.of(scope, closure);
         Set<String> labelProps = EntityVocabulary.resolveLabelProperties(closure, hints);
         Set<String> defProps = EntityVocabulary.resolveDefinitionProperties(closure, hints);
         int cap = Math.max(1, limit);
@@ -136,31 +140,34 @@ public final class ModelingQualitySmells {
             addIfNonEmpty(findings, checkRedundantSubclassAxiom(scope, cap, classifiedReasoner));
         }
         if (enabledChecks.contains("inconsistent_annotation_property")) {
-            addIfNonEmpty(findings, checkInconsistentAnnotationProperty(scope, defProps, hints, cap));
+            addIfNonEmpty(findings, checkInconsistentAnnotationProperty(scope, closure, defProps, hints, cap));
         }
         if (enabledChecks.contains("inconsistent_language_tags")) {
             addIfNonEmpty(findings, checkInconsistentLanguageTags(scope, labelProps, defProps, hints, cap));
         }
         if (enabledChecks.contains("sibling_pattern_asymmetry")) {
-            addIfNonEmpty(findings, checkSiblingPatternAsymmetry(scope, cap));
+            addIfNonEmpty(findings, checkSiblingPatternAsymmetry(scope, closure, defProps, cap));
         }
         if (enabledChecks.contains("missing_sibling_disjointness")) {
-            addIfNonEmpty(findings, checkMissingSiblingDisjointness(scope, cap));
+            addIfNonEmpty(findings, checkMissingSiblingDisjointness(scope, closure, cap));
         }
         if (enabledChecks.contains("top_property_attachment")) {
             addIfNonEmpty(findings, checkTopPropertyAttachment(active, scope, closure, cap));
         }
         if (enabledChecks.contains("near_duplicate_concepts")) {
-            addIfNonEmpty(findings, checkNearDuplicateConcepts(scope, closure, cap));
+            addIfNonEmpty(findings, checkNearDuplicateConcepts(
+                    scope, closure, includeImports, ownedSig, defProps, cap));
         }
         if (enabledChecks.contains("unformalized_definition_mention")) {
-            addIfNonEmpty(findings, checkUnformalizedDefinitionMention(scope, closure, defProps, cap));
+            addIfNonEmpty(findings, checkUnformalizedDefinitionMention(
+                    scope, closure, includeImports, ownedSig, defProps, cap));
         }
         if (enabledChecks.contains("asymmetric_inverse_property")) {
             addIfNonEmpty(findings, checkAsymmetricInverseProperty(scope, closure, cap));
         }
         if (enabledChecks.contains("redundant_restriction_or_equivalence")) {
-            addIfNonEmpty(findings, checkRedundantRestrictionOrEquivalence(scope, closure, cap));
+            addIfNonEmpty(findings, checkRedundantRestrictionOrEquivalence(
+                    scope, closure, includeImports, ownedSig, cap));
         }
         if (enabledChecks.contains("duplicate_definition")) {
             addIfNonEmpty(findings, checkDuplicateDefinition(scope, defProps, cap));
@@ -175,7 +182,8 @@ public final class ModelingQualitySmells {
             addIfNonEmpty(findings, checkAnnotationWhitespace(scope, labelProps, defProps, cap));
         }
         if (enabledChecks.contains("circular_definition")) {
-            addIfNonEmpty(findings, checkCircularDefinition(scope, closure, defProps, cap));
+            addIfNonEmpty(findings, checkCircularDefinition(
+                    scope, closure, includeImports, ownedSig, defProps, cap));
         }
         if (enabledChecks.contains("subproperty_domain_range_mismatch")) {
             addIfNonEmpty(findings, checkSubpropertyDomainRangeMismatch(scope, closure, cap));
@@ -244,6 +252,16 @@ public final class ModelingQualitySmells {
             m.put("truncated", true);
         }
         m.put("examples", examples);
+        return m;
+    }
+
+    private static Map<String, Object> smellReviewCheck(String id, String severity, String summary,
+            List<Map<String, Object>> examples, boolean truncated) {
+        Map<String, Object> m = smellCheck(id, severity, summary, examples, truncated);
+        if (m == null) {
+            return null;
+        }
+        m.put("review_required", true);
         return m;
     }
 
@@ -364,8 +382,17 @@ public final class ModelingQualitySmells {
 
     /** 2. {@code inconsistent_annotation_property} (policy-aware). */
     private static Map<String, Object> checkInconsistentAnnotationProperty(
-            Set<OWLOntology> scope, Set<String> defProps,
+            Set<OWLOntology> scope, Set<OWLOntology> closure, Set<String> defProps,
             EntityVocabulary.PolicyHints hints, int cap) {
+        Set<IRI> tboxIris = new LinkedHashSet<>();
+        Set<IRI> individualIris = new LinkedHashSet<>();
+        for (OWLOntology ont : closure) {
+            ont.getClassesInSignature().forEach(e -> tboxIris.add(e.getIRI()));
+            ont.getObjectPropertiesInSignature().forEach(e -> tboxIris.add(e.getIRI()));
+            ont.getDataPropertiesInSignature().forEach(e -> tboxIris.add(e.getIRI()));
+            ont.getAnnotationPropertiesInSignature().forEach(e -> tboxIris.add(e.getIRI()));
+            ont.getIndividualsInSignature().forEach(e -> individualIris.add(e.getIRI()));
+        }
         Map<String, Integer> propCounts = new LinkedHashMap<>();
         Map<String, Set<String>> propByEntity = new LinkedHashMap<>();
         Set<String> allDefCandidates = new LinkedHashSet<>(defProps);
@@ -373,6 +400,7 @@ public final class ModelingQualitySmells {
         for (OWLOntology ont : scope) {
             for (OWLAnnotationAssertionAxiom ax : ont.getAxioms(AxiomType.ANNOTATION_ASSERTION)) {
                 if (!(ax.getSubject() instanceof IRI subjIri)) continue;
+                if (individualIris.contains(subjIri) && !tboxIris.contains(subjIri)) continue;
                 String propIri = ax.getProperty().getIRI().toString();
                 if (!allDefCandidates.contains(propIri)) continue;
                 String subj = subjIri.toString();
@@ -498,14 +526,16 @@ public final class ModelingQualitySmells {
     }
 
     /** 4. {@code sibling_pattern_asymmetry} (SubClassOf + EquivalentClasses; some/only/cardinality/data). */
-    private static Map<String, Object> checkSiblingPatternAsymmetry(Set<OWLOntology> scope, int cap) {
+    private static Map<String, Object> checkSiblingPatternAsymmetry(Set<OWLOntology> scope,
+            Set<OWLOntology> closure, Set<String> defProps, int cap) {
         Map<OWLClass, Set<OWLClass>> childrenByParent = new LinkedHashMap<>();
         Map<OWLClass, Set<String>> restrictionsByClass = new LinkedHashMap<>();
+        Map<String, String> propLabels = new LinkedHashMap<>();
         for (OWLOntology ont : scope) {
             for (OWLSubClassOfAxiom ax : ont.getAxioms(AxiomType.SUBCLASS_OF)) {
                 if (ax.getSubClass().isAnonymous()) continue;
                 collectClassPatternProps(ax.getSubClass().asOWLClass(), ax.getSuperClass(),
-                        childrenByParent, restrictionsByClass);
+                        childrenByParent, restrictionsByClass, propLabels, closure);
             }
             for (OWLEquivalentClassesAxiom eq : ont.getAxioms(AxiomType.EQUIVALENT_CLASSES)) {
                 List<OWLClassExpression> list = eq.getClassExpressionsAsList();
@@ -514,7 +544,7 @@ public final class ModelingQualitySmells {
                     for (OWLClassExpression rhs : list) {
                         if (!rhs.equals(lhs)) {
                             collectClassPatternProps(lhs.asOWLClass(), rhs,
-                                    childrenByParent, restrictionsByClass);
+                                    childrenByParent, restrictionsByClass, propLabels, closure);
                         }
                     }
                 }
@@ -538,26 +568,33 @@ public final class ModelingQualitySmells {
                     for (OWLClass sib : siblings) {
                         if (!restrictionsByClass.getOrDefault(sib, Set.of()).contains(pf.getKey())
                                 && examples.size() < cap) {
-                            examples.add(Map.of(
-                                    "parent", entry.getKey().getIRI().toString(),
-                                    "outlier_class", sib.getIRI().toString(),
-                                    "missing_property", pf.getKey(),
-                                    "present_count", present,
-                                    "sibling_count", total,
-                                    "coverage_ratio", ratio));
+                            Map<String, Object> row = new LinkedHashMap<>();
+                            row.put("parent", entry.getKey().getIRI().toString());
+                            row.put("parent_label", HeadlessEntitySupport.display(entry.getKey(), closure));
+                            row.put("outlier_class", sib.getIRI().toString());
+                            row.put("outlier_label", HeadlessEntitySupport.display(sib, closure));
+                            row.put("missing_property", pf.getKey());
+                            row.put("missing_property_label", propLabels.getOrDefault(pf.getKey(), pf.getKey()));
+                            row.put("present_count", present);
+                            row.put("sibling_count", total);
+                            row.put("coverage_ratio", ratio);
+                            row.put("outlier_definition", compactDefOrEmpty(sib, closure, defProps));
+                            row.put("outlier_axioms", sampleFormalAxioms(sib, scope, closure, 6));
+                            examples.add(row);
                         }
                     }
                 }
             }
         }
-        return smellCheck("sibling_pattern_asymmetry", "info",
+        return smellReviewCheck("sibling_pattern_asymmetry", "info",
                 "Sibling class is missing a restriction pattern shared by >=60% of siblings.",
-                examples);
+                examples, false);
     }
 
     private static void collectClassPatternProps(OWLClass sub, OWLClassExpression expr,
             Map<OWLClass, Set<OWLClass>> childrenByParent,
-            Map<OWLClass, Set<String>> restrictionsByClass) {
+            Map<OWLClass, Set<String>> restrictionsByClass,
+            Map<String, String> propLabels, Set<OWLOntology> closure) {
         for (OWLClassExpression c : expr.asConjunctSet()) {
             if (!c.isAnonymous() && !c.asOWLClass().isOWLThing()) {
                 childrenByParent.computeIfAbsent(c.asOWLClass(), ignored -> new LinkedHashSet<>()).add(sub);
@@ -565,6 +602,18 @@ public final class ModelingQualitySmells {
                 String p = restrictionPropertyIri(c);
                 if (p != null) {
                     restrictionsByClass.computeIfAbsent(sub, ignored -> new LinkedHashSet<>()).add(p);
+                    if (!propLabels.containsKey(p)) {
+                        for (OWLProperty prop : c.getObjectPropertiesInSignature()) {
+                            if (prop.getIRI().toString().equals(p)) {
+                                propLabels.put(p, HeadlessEntitySupport.display(prop, closure));
+                            }
+                        }
+                        for (OWLProperty prop : c.getDataPropertiesInSignature()) {
+                            if (prop.getIRI().toString().equals(p)) {
+                                propLabels.put(p, HeadlessEntitySupport.display(prop, closure));
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -605,7 +654,8 @@ public final class ModelingQualitySmells {
     }
 
     /** 5. {@code missing_sibling_disjointness} (recognizes {@code OWLDisjointUnionAxiom}). */
-    private static Map<String, Object> checkMissingSiblingDisjointness(Set<OWLOntology> scope, int cap) {
+    private static Map<String, Object> checkMissingSiblingDisjointness(Set<OWLOntology> scope,
+            Set<OWLOntology> closure, int cap) {
         Map<OWLClass, Set<OWLClass>> children = new LinkedHashMap<>();
         boolean ontologyUsesDisjointness = false;
         for (OWLOntology ont : scope) {
@@ -640,29 +690,38 @@ public final class ModelingQualitySmells {
             List<OWLClass> subs = List.copyOf(entry.getValue());
             if (subs.size() < 2 || examples.size() >= cap) continue;
             int disjointCount = 0;
-            List<String> nonDisjointSubs = new ArrayList<>();
+            List<OWLClass> nonDisjointSubs = new ArrayList<>();
             for (OWLClass s : subs) {
                 if (!Collections.disjoint(disjointNamed(s, scope), subs)) {
                     disjointCount++;
                 } else {
-                    nonDisjointSubs.add(s.getIRI().toString());
+                    nonDisjointSubs.add(s);
                 }
             }
             if (disjointCount == 0) {
-                examples.add(Map.of(
-                        "parent", entry.getKey().getIRI().toString(),
-                        "status", "unpartitioned_siblings",
-                        "subclasses", subs.stream().map(c -> c.getIRI().toString()).toList()));
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("parent", entry.getKey().getIRI().toString());
+                row.put("parent_label", HeadlessEntitySupport.display(entry.getKey(), closure));
+                row.put("status", "unpartitioned_siblings");
+                row.put("subclasses", subs.stream().map(c -> c.getIRI().toString()).toList());
+                row.put("subclass_labels", subs.stream()
+                        .map(c -> HeadlessEntitySupport.display(c, closure)).toList());
+                examples.add(row);
             } else if (!nonDisjointSubs.isEmpty()) {
-                examples.add(Map.of(
-                        "parent", entry.getKey().getIRI().toString(),
-                        "status", "partially_disjoint_siblings",
-                        "missing_disjoint_subclasses", nonDisjointSubs));
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("parent", entry.getKey().getIRI().toString());
+                row.put("parent_label", HeadlessEntitySupport.display(entry.getKey(), closure));
+                row.put("status", "partially_disjoint_siblings");
+                row.put("missing_disjoint_subclasses",
+                        nonDisjointSubs.stream().map(c -> c.getIRI().toString()).toList());
+                row.put("missing_disjoint_labels", nonDisjointSubs.stream()
+                        .map(c -> HeadlessEntitySupport.display(c, closure)).toList());
+                examples.add(row);
             }
         }
-        return smellCheck("missing_sibling_disjointness", "info",
+        return smellReviewCheck("missing_sibling_disjointness", "info",
                 "Sibling partition is partially disjoint or lacks disjointness axioms.",
-                examples);
+                examples, false);
     }
 
     private static Set<OWLClass> disjointNamed(OWLClass cls, Set<OWLOntology> scope) {
@@ -805,7 +864,8 @@ public final class ModelingQualitySmells {
 
     /** 7. {@code near_duplicate_concepts} (bounded token/prefix blocking + synonyms + truncated flag). */
     private static Map<String, Object> checkNearDuplicateConcepts(Set<OWLOntology> scope,
-            Set<OWLOntology> closure, int cap) {
+            Set<OWLOntology> closure, boolean includeImports, OwnedSignature ownedSig,
+            Set<String> defProps, int cap) {
         record LabeledCls(OWLClass cls, String label, String norm, Set<String> tokens) {}
         List<LabeledCls> items = new ArrayList<>();
         Set<IRI> seen = new LinkedHashSet<>();
@@ -822,7 +882,10 @@ public final class ModelingQualitySmells {
                 if (pref != null && !pref.isBlank()) {
                     candidateLabels.add(pref);
                 } else {
-                    candidateLabels.add(cls.getIRI().getShortForm());
+                    String shortForm = cls.getIRI().getShortForm();
+                    if (shortForm != null && !OPAQUE_ID_PATTERN.matcher(shortForm).matches()) {
+                        candidateLabels.add(shortForm);
+                    }
                 }
                 for (OWLOntology o : closure) {
                     for (OWLAnnotationAssertionAxiom ax : o.getAnnotationAssertionAxioms(cls.getIRI())) {
@@ -848,6 +911,9 @@ public final class ModelingQualitySmells {
             }
             if (truncated) break;
         }
+        Set<String> disjointPairs = collectDisjointPairKeys(closure);
+        Set<String> restrictionLinkedPairs = collectRestrictionLinkedPairKeys(closure);
+        Map<IRI, Set<IRI>> ancestorCache = new LinkedHashMap<>();
         Map<String, List<Integer>> buckets = new LinkedHashMap<>();
         for (int i = 0; i < items.size(); i++) {
             LabeledCls it = items.get(i);
@@ -870,25 +936,56 @@ public final class ModelingQualitySmells {
                     String iriA = a.cls().getIRI().toString();
                     String iriB = b.cls().getIRI().toString();
                     if (iriA.equals(iriB)) continue;
-                    String pairKey = iriA.compareTo(iriB) <= 0 ? iriA + "|" + iriB : iriB + "|" + iriA;
+                    if (!isOwnedClass(a.cls(), includeImports, ownedSig)
+                            && !isOwnedClass(b.cls(), includeImports, ownedSig)) {
+                        continue;
+                    }
+                    String pairKey = canonicalPairKey(iriA, iriB);
                     if (!seenPairs.add(pairKey)) continue;
                     boolean exactNorm = a.norm().equals(b.norm());
                     int dist = (!exactNorm && Math.abs(a.norm().length() - b.norm().length()) <= 2
                             && a.norm().length() >= 6)
                             ? levenshtein(a.norm(), b.norm(), 2) : 99;
                     double jaccard = jaccard(a.tokens(), b.tokens());
+                    boolean isDisjoint = disjointPairs.contains(pairKey);
+                    if (!exactNorm && isDisjoint) {
+                        continue;
+                    }
+                    Set<IRI> ancA = ancestorCache.computeIfAbsent(
+                            a.cls().getIRI(), k -> namedAncestors(a.cls(), closure));
+                    Set<IRI> ancB = ancestorCache.computeIfAbsent(
+                            b.cls().getIRI(), k -> namedAncestors(b.cls(), closure));
+                    boolean isAncestorDescendant = ancA.contains(b.cls().getIRI())
+                            || ancB.contains(a.cls().getIRI());
+                    boolean isRestrictionLinked = restrictionLinkedPairs.contains(pairKey);
+                    if (!exactNorm && dist > 2 && (isAncestorDescendant || isRestrictionLinked)) {
+                        continue;
+                    }
                     if (exactNorm || dist <= 2 || (jaccard >= 0.75 && a.tokens().size() >= 2)) {
-                        examples.add(Map.of(
-                                "classes", List.of(iriA, iriB),
-                                "labels", List.of(a.label(), b.label()),
-                                "reason", exactNorm ? "normalized_label_collision"
-                                        : (dist <= 2 ? "edit_distance_" + dist : "high_token_overlap")));
+                        List<String> parentsA = directNamedParentLabels(a.cls(), closure);
+                        List<String> parentsB = directNamedParentLabels(b.cls(), closure);
+                        List<String> rels = new ArrayList<>();
+                        if (isDisjoint) rels.add("disjoint");
+                        if (isAncestorDescendant) rels.add("ancestor_descendant");
+                        if (isRestrictionLinked) rels.add("restriction_linked");
+                        if (!Collections.disjoint(parentsA, parentsB)) rels.add("shared_parent");
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("classes", List.of(iriA, iriB));
+                        row.put("labels", List.of(a.label(), b.label()));
+                        row.put("reason", exactNorm ? "normalized_label_collision"
+                                : (dist <= 2 ? "edit_distance_" + dist : "high_token_overlap"));
+                        row.put("definitions", List.of(
+                                compactDefOrEmpty(a.cls(), closure, defProps),
+                                compactDefOrEmpty(b.cls(), closure, defProps)));
+                        row.put("parents", List.of(parentsA, parentsB));
+                        row.put("structural_relations", rels);
+                        examples.add(row);
                     }
                 }
             }
             if (examples.size() >= cap) break;
         }
-        return smellCheck("near_duplicate_concepts", "warn",
+        return smellReviewCheck("near_duplicate_concepts", "warn",
                 "Distinct classes have identical normalized labels/synonyms, near-typo edit distance, or high token overlap.",
                 examples, truncated);
     }
@@ -932,7 +1029,8 @@ public final class ModelingQualitySmells {
      * absent from all logical axiom signatures), using a bounded inverted token index.
      */
     private static Map<String, Object> checkUnformalizedDefinitionMention(Set<OWLOntology> scope,
-            Set<OWLOntology> closure, Set<String> defProps, int cap) {
+            Set<OWLOntology> closure, boolean includeImports, OwnedSignature ownedSig,
+            Set<String> defProps, int cap) {
         record VocabTerm(IRI iri, String labelLower, Set<String> tokens) {}
         List<VocabTerm> vocab = new ArrayList<>();
         Map<String, List<Integer>> tokenIndex = new LinkedHashMap<>();
@@ -967,6 +1065,7 @@ public final class ModelingQualitySmells {
         for (OWLOntology ont : scope) {
             for (OWLClass cls : ont.getClassesInSignature()) {
                 if (cls.isBuiltIn() || examples.size() >= cap) continue;
+                if (!isOwnedClass(cls, includeImports, ownedSig)) continue;
                 String def = firstDefinitionText(cls, closure, defProps);
                 if (def == null) continue;
                 String lower = def.toLowerCase(Locale.ROOT);
@@ -995,6 +1094,7 @@ public final class ModelingQualitySmells {
                     }
                 }
                 List<String> mentioned = new ArrayList<>();
+                List<Map<String, String>> mentionedEntities = new ArrayList<>();
                 for (int idx : candidates) {
                     VocabTerm vt = vocab.get(idx);
                     if (vt.iri().equals(cls.getIRI()) || ancestors.contains(vt.iri())
@@ -1006,26 +1106,28 @@ public final class ModelingQualitySmells {
                     }
                     if (containsWholePhrase(lower, vt.labelLower())) {
                         mentioned.add(vt.labelLower());
+                        mentionedEntities.add(Map.of(
+                                "iri", vt.iri().toString(),
+                                "label", vt.labelLower()));
                         if (mentioned.size() >= 5) break;
                     }
                 }
-                boolean hasCue = !hasRestriction && (!mentioned.isEmpty() || lower.contains("has part")
-                        || lower.contains("part of") || lower.contains("participates in")
-                        || lower.contains("uses ") || lower.contains("produces "));
-                if (hasCue || (hasRestriction && !mentioned.isEmpty())) {
+                if (!mentioned.isEmpty()) {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("class", cls.getIRI().toString());
+                    row.put("label", HeadlessEntitySupport.display(cls, closure));
                     row.put("status", hasRestriction ? "partially_formalized" : "unformalized");
                     row.put("definition", def);
-                    if (!mentioned.isEmpty()) {
-                        row.put("mentioned_labels", mentioned);
-                    }
+                    row.put("parents", directNamedParentLabels(cls, closure));
+                    row.put("existing_logical_axioms", sampleFormalAxioms(cls, scope, closure, 8));
+                    row.put("mentioned_labels", mentioned);
+                    row.put("mentioned_entities", mentionedEntities);
                     examples.add(row);
                 }
             }
         }
-        return smellCheck("unformalized_definition_mention", "warn",
-                "Natural-language definition mentions ontology terms or relational cues missing from formal restrictions.",
+        return smellReviewCheck("unformalized_definition_mention", "warn",
+                "Natural-language definition mentions ontology terms missing from formal restrictions.",
                 examples, truncated);
     }
 
@@ -1064,11 +1166,13 @@ public final class ModelingQualitySmells {
 
     /** 10. {@code redundant_restriction_or_equivalence}: superclass restriction duplicates & min>=1 vs some. */
     private static Map<String, Object> checkRedundantRestrictionOrEquivalence(
-            Set<OWLOntology> scope, Set<OWLOntology> closure, int cap) {
+            Set<OWLOntology> scope, Set<OWLOntology> closure,
+            boolean includeImports, OwnedSignature ownedSig, int cap) {
         List<Map<String, Object>> examples = new ArrayList<>();
         for (OWLOntology ont : scope) {
             for (OWLClass cls : ont.getClassesInSignature()) {
                 if (cls.isBuiltIn() || examples.size() >= cap) continue;
+                if (!isOwnedClass(cls, includeImports, ownedSig)) continue;
                 Set<OWLClassExpression> ownRestrictions = new LinkedHashSet<>();
                 Set<OWLClass> namedParents = new LinkedHashSet<>();
                 for (OWLClassExpression sup : EntitySearcher.getSuperClasses(cls, scope)) {
@@ -1277,11 +1381,13 @@ public final class ModelingQualitySmells {
 
     /** 15. {@code circular_definition}: definiens body directly contains entity's own preferred label. */
     private static Map<String, Object> checkCircularDefinition(Set<OWLOntology> scope,
-            Set<OWLOntology> closure, Set<String> defProps, int cap) {
+            Set<OWLOntology> closure, boolean includeImports, OwnedSignature ownedSig,
+            Set<String> defProps, int cap) {
         List<Map<String, Object>> examples = new ArrayList<>();
         for (OWLOntology ont : scope) {
             for (OWLClass cls : ont.getClassesInSignature()) {
                 if (cls.isBuiltIn() || examples.size() >= cap) continue;
+                if (!isOwnedClass(cls, includeImports, ownedSig)) continue;
                 String label = HeadlessEntitySupport.preferredLabel(cls, closure);
                 if (label == null || label.trim().length() < 3) continue;
                 String lblLower = label.trim().toLowerCase(Locale.ROOT);
@@ -1289,6 +1395,9 @@ public final class ModelingQualitySmells {
                 List<OWLAnnotationAssertionAxiom> candidates = new ArrayList<>();
                 for (OWLOntology o : closure) {
                     for (OWLAnnotationAssertionAxiom ax : o.getAnnotationAssertionAxioms(cls.getIRI())) {
+                        if (isFormalLogicDefinitionProperty(ax.getProperty(), closure)) {
+                            continue;
+                        }
                         if (EntityVocabulary.isDefinitionProperty(ax.getProperty(), defProps)
                                 && ax.getValue() instanceof OWLLiteral lit
                                 && !lit.getLiteral().isBlank()) {
@@ -1303,26 +1412,24 @@ public final class ModelingQualitySmells {
                     if (hasDedicatedDef && ax.getProperty().isComment()) continue;
                     String def = ((OWLLiteral) ax.getValue()).getLiteral().trim();
                     String defLower = def.toLowerCase(Locale.ROOT);
-                    if (ax.getProperty().isComment()
-                            && (defLower.startsWith("everything that ")
-                                    || defLower.startsWith("if ")
-                                    || defLower.startsWith("for all "))) {
-                        continue;
-                    }
                     String body = definiensBody(defLower, lblLower);
                     if (containsWholePhrase(body, lblLower)) {
-                        examples.add(Map.of(
-                                "entity", cls.getIRI().toString(),
-                                "label", label,
-                                "definition", def));
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("entity", cls.getIRI().toString());
+                        row.put("label", label);
+                        row.put("property", ax.getProperty().getIRI().toString());
+                        row.put("definition", def);
+                        row.put("parents", directNamedParentLabels(cls, closure));
+                        row.put("formal_axioms", sampleFormalAxioms(cls, closure, closure, 5));
+                        examples.add(row);
                         break;
                     }
                 }
             }
         }
-        return smellCheck("circular_definition", "warn",
+        return smellReviewCheck("circular_definition", "warn",
                 "Entity's natural-language definition directly contains its own preferred label.",
-                examples);
+                examples, false);
     }
 
     private static final Pattern PARENTHETICAL_EXAMPLE_START = Pattern.compile(
@@ -1361,23 +1468,18 @@ public final class ModelingQualitySmells {
 
     private static String definiensBody(String defLower, String lblLower) {
         String cleaned = stripParentheticalExamples(defLower);
-        int eqDefIdx = cleaned.indexOf("=def");
-        if (eqDefIdx >= 0) {
-            cleaned = cleaned.substring(eqDefIdx + 4).trim();
+        var eqDefMatcher = EQ_DEF_PATTERN.matcher(cleaned);
+        if (eqDefMatcher.find()) {
+            cleaned = cleaned.substring(eqDefMatcher.end()).trim();
         } else {
-            int eqDefSpIdx = cleaned.indexOf("= def");
-            if (eqDefSpIdx >= 0) {
-                cleaned = cleaned.substring(eqDefSpIdx + 5).trim();
-            } else {
-                Pattern leadingDefiniendum = Pattern.compile(
-                        "^\\s*(?:\\(elucidation\\)\\s*)?(?:[a-z]\\s+is\\s+(?:a|an)\\s+|(?:a|an|the)\\s+)?"
-                                + Pattern.quote(lblLower)
-                                + "(?:\\s+[a-z])?(?:\\s+entity)?"
-                                + "\\s*(?:is\\s+(?:a|an|the)\\b|is\\b|means\\b:?|refers\\s+to\\b|denotes\\b|holds\\s+between\\b|iff\\b|:)");
-                var matcher = leadingDefiniendum.matcher(cleaned);
-                if (matcher.find()) {
-                    cleaned = cleaned.substring(matcher.end()).trim();
-                }
+            Pattern leadingDefiniendum = Pattern.compile(
+                    "^\\s*(?:\\(elucidation\\)\\s*)?(?:[a-z]\\s+is\\s+(?:a|an)\\s+|(?:a|an|the)\\s+)?'?"
+                            + Pattern.quote(lblLower)
+                            + "'?(?:\\s+[a-z])?(?:\\s+entity)?"
+                            + "\\s*(?:is\\s+(?:a|an|the)\\b|is\\b|means\\b:?|refers\\s+to\\b|denotes\\b|holds\\s+between\\b|iff\\b|if\\b|:|\\()");
+            var matcher = leadingDefiniendum.matcher(cleaned);
+            if (matcher.find()) {
+                cleaned = cleaned.substring(matcher.end()).trim();
             }
         }
         Pattern restatement = Pattern.compile(
@@ -2144,5 +2246,143 @@ public final class ModelingQualitySmells {
     private static boolean containsWholePhrase(String haystack, String phrase) {
         Pattern pat = Pattern.compile("(?<![a-z0-9])" + Pattern.quote(phrase) + "(?![a-z0-9])");
         return pat.matcher(haystack).find();
+    }
+
+    private static boolean isOwnedClass(OWLClass cls, boolean includeImports, OwnedSignature ownedSig) {
+        return includeImports || ownedSig == null || ownedSig.ownedClasses.contains(cls);
+    }
+
+    private static boolean isFormalLogicDefinitionProperty(OWLAnnotationProperty prop,
+            Set<OWLOntology> closure) {
+        String sf = prop.getIRI().getShortForm();
+        if (sf != null) {
+            String compact = sf.toLowerCase(Locale.ROOT).replaceAll("[_-]", "");
+            if (compact.contains("firstorderlogic") || compact.contains("semiformal")
+                    || compact.contains("formaldefinition") || compact.contains("foldefinition")
+                    || compact.contains("folaxiom")) {
+                return true;
+            }
+        }
+        String lbl = HeadlessEntitySupport.preferredLabel(prop, closure);
+        if (lbl != null) {
+            String lower = lbl.toLowerCase(Locale.ROOT);
+            return lower.contains("first order logic") || lower.contains("semi-formal")
+                    || lower.contains("semiformal");
+        }
+        return false;
+    }
+
+    private static String canonicalPairKey(String iriA, String iriB) {
+        return iriA.compareTo(iriB) <= 0 ? iriA + "|" + iriB : iriB + "|" + iriA;
+    }
+
+    private static Set<String> collectDisjointPairKeys(Set<OWLOntology> closure) {
+        Set<String> pairs = new LinkedHashSet<>();
+        for (OWLOntology ont : closure) {
+            for (OWLDisjointClassesAxiom ax : ont.getAxioms(AxiomType.DISJOINT_CLASSES)) {
+                addDisjointOperandPairs(ax.getClassExpressions(), pairs);
+            }
+            for (OWLDisjointUnionAxiom ax : ont.getAxioms(AxiomType.DISJOINT_UNION)) {
+                addDisjointOperandPairs(ax.getClassExpressions(), pairs);
+            }
+        }
+        return pairs;
+    }
+
+    private static void addDisjointOperandPairs(Set<OWLClassExpression> exprs, Set<String> pairs) {
+        if (exprs.size() > 32) return;
+        List<String> iris = new ArrayList<>();
+        for (OWLClassExpression ce : exprs) {
+            if (!ce.isAnonymous() && !ce.asOWLClass().isOWLThing() && !ce.asOWLClass().isOWLNothing()) {
+                iris.add(ce.asOWLClass().getIRI().toString());
+            }
+        }
+        for (int i = 0; i < iris.size(); i++) {
+            for (int j = i + 1; j < iris.size(); j++) {
+                pairs.add(canonicalPairKey(iris.get(i), iris.get(j)));
+            }
+        }
+    }
+
+    private static Set<String> collectRestrictionLinkedPairKeys(Set<OWLOntology> closure) {
+        Set<String> pairs = new LinkedHashSet<>();
+        for (OWLOntology ont : closure) {
+            for (OWLSubClassOfAxiom ax : ont.getAxioms(AxiomType.SUBCLASS_OF)) {
+                if (!ax.getSubClass().isAnonymous() && ax.getSuperClass().isAnonymous()) {
+                    addRestrictionLinks(ax.getSubClass().asOWLClass(), ax.getSuperClass(), pairs);
+                }
+            }
+            for (OWLEquivalentClassesAxiom ax : ont.getAxioms(AxiomType.EQUIVALENT_CLASSES)) {
+                List<OWLClass> named = new ArrayList<>();
+                List<OWLClassExpression> anon = new ArrayList<>();
+                for (OWLClassExpression ce : ax.getClassExpressions()) {
+                    if (!ce.isAnonymous()) {
+                        named.add(ce.asOWLClass());
+                    } else {
+                        anon.add(ce);
+                    }
+                }
+                for (OWLClass subj : named) {
+                    for (OWLClassExpression ce : anon) {
+                        addRestrictionLinks(subj, ce, pairs);
+                    }
+                }
+            }
+        }
+        return pairs;
+    }
+
+    private static void addRestrictionLinks(OWLClass subj, OWLClassExpression expr, Set<String> pairs) {
+        if (subj.isBuiltIn()) return;
+        String subjIri = subj.getIRI().toString();
+        for (OWLClassExpression conj : expr.asConjunctSet()) {
+            if (!conj.isAnonymous()) continue;
+            for (OWLClass ref : conj.getClassesInSignature()) {
+                if (!ref.isBuiltIn() && !ref.equals(subj)) {
+                    pairs.add(canonicalPairKey(subjIri, ref.getIRI().toString()));
+                }
+            }
+        }
+    }
+
+    private static String compactDefOrEmpty(OWLClass cls, Set<OWLOntology> closure,
+            Set<String> defProps) {
+        String def = firstDefinitionText(cls, closure, defProps);
+        return def == null ? "" : def;
+    }
+
+    private static List<String> directNamedParentLabels(OWLClass cls, Set<OWLOntology> closure) {
+        Set<String> labels = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (OWLClassExpression sup : EntitySearcher.getSuperClasses(cls, closure)) {
+            if (!sup.isAnonymous() && !sup.asOWLClass().isOWLThing() && !sup.asOWLClass().isOWLNothing()) {
+                labels.add(HeadlessEntitySupport.display(sup.asOWLClass(), closure));
+            }
+        }
+        return labels.stream().limit(10).toList();
+    }
+
+    private static List<String> sampleFormalAxioms(OWLClass cls, Set<OWLOntology> scope,
+            Set<OWLOntology> closure, int max) {
+        List<String> axioms = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (OWLOntology ont : scope) {
+            for (OWLSubClassOfAxiom ax : ont.getSubClassAxiomsForSubClass(cls)) {
+                String rendered = HeadlessEntitySupport.renderObject(ax, closure)
+                        .replaceAll("\\s+", " ").trim();
+                if (seen.add(rendered)) {
+                    axioms.add(rendered);
+                    if (axioms.size() >= max) return axioms;
+                }
+            }
+            for (OWLEquivalentClassesAxiom ax : ont.getEquivalentClassesAxioms(cls)) {
+                String rendered = HeadlessEntitySupport.renderObject(ax, closure)
+                        .replaceAll("\\s+", " ").trim();
+                if (seen.add(rendered)) {
+                    axioms.add(rendered);
+                    if (axioms.size() >= max) return axioms;
+                }
+            }
+        }
+        return axioms;
     }
 }

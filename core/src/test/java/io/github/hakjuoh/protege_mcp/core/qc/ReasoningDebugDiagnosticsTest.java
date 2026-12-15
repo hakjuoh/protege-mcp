@@ -99,10 +99,17 @@ class ReasoningDebugDiagnosticsTest {
 
         Map<String, Object> missing = ReasoningDebugDiagnostics.diagnoseMissingEntailment(
                 ont, df.getOWLSubClassOfAxiom(subProc, definedProc));
+        assertEquals(true, missing.get("review_required"));
         assertEquals(false, missing.get("lacks_equivalent_definition"));
         assertFalse(((List<?>) missing.get("owa_blockers")).isEmpty());
         assertFalse(((List<?>) missing.get("missing_conjuncts")).isEmpty());
         assertFalse(((List<?>) missing.get("property_gaps")).isEmpty());
+
+        Map<String, Object> selfMissing = ReasoningDebugDiagnostics.diagnoseMissingEntailment(
+                ont, df.getOWLSubClassOfAxiom(process, definedProc));
+        assertEquals(true, selfMissing.get("review_required"));
+        List<Map<String, Object>> selfConjuncts = (List<Map<String, Object>>) selfMissing.get("missing_conjuncts");
+        assertTrue(selfConjuncts.stream().noneMatch(c -> "Process".equals(c.get("manchester"))));
 
         // Derivation steps have causal roles
         OWLAxiom j1a = df.getOWLSubClassOfAxiom(root, process);
