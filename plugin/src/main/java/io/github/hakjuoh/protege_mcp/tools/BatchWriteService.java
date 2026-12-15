@@ -45,7 +45,13 @@ final class BatchWriteService {
      */
     static CallToolResult applyBatch(
             OWLModelManager mm, List<Map<String, Object>> operations, boolean strict) {
-        return Tools.ok(applyBatchData(mm, operations, strict));
+        return applyBatch(mm, operations, strict, null);
+    }
+
+    static CallToolResult applyBatch(
+            OWLModelManager mm, List<Map<String, Object>> operations, boolean strict,
+            String defaultOntologyRef) {
+        return Tools.ok(applyBatchData(mm, operations, strict, defaultOntologyRef));
     }
 
     /**
@@ -55,27 +61,42 @@ final class BatchWriteService {
      */
     static Map<String, Object> applyBatchData(
             OWLModelManager mm, List<Map<String, Object>> operations, boolean strict) {
-        return batchData(mm, operations, strict, true);
+        return applyBatchData(mm, operations, strict, null);
+    }
+
+    static Map<String, Object> applyBatchData(
+            OWLModelManager mm, List<Map<String, Object>> operations, boolean strict,
+            String defaultOntologyRef) {
+        return batchData(mm, operations, strict, defaultOntologyRef, true);
     }
 
     /** Build the released apply_changes payload against the live revision without mutating it. */
     static Map<String, Object> simulateBatchData(
             OWLModelManager mm, List<Map<String, Object>> operations, boolean strict) {
-        return batchData(mm, operations, strict, false);
+        return simulateBatchData(mm, operations, strict, null);
+    }
+
+    static Map<String, Object> simulateBatchData(
+            OWLModelManager mm, List<Map<String, Object>> operations, boolean strict,
+            String defaultOntologyRef) {
+        return batchData(mm, operations, strict, defaultOntologyRef, false);
     }
 
     private static Map<String, Object> batchData(
             OWLModelManager mm,
             List<Map<String, Object>> operations,
             boolean strict,
+            String defaultOntologyRef,
             boolean apply) {
-        OWLOntology ont = mm.getActiveOntology();
-        Set<OWLOntology> closure = ont.getImportsClosure();
+        OWLOntology active = mm.getActiveOntology();
+        RefactorTools.resolveTargetOntologyOrActive(mm, null, defaultOntologyRef);
+        Set<OWLOntology> closure = active.getImportsClosure();
         List<Map<String, Object>> rows = new ArrayList<>();
         List<OWLOntologyChange> toApply = new ArrayList<>();
-        Set<OWLAxiom> simAdded = new LinkedHashSet<>(); // net-new axioms this batch plans to add
-        Set<OWLAxiom> simRemoved =
-                new LinkedHashSet<>(); // existing axioms this batch plans to remove
+        Map<OWLOntology, Set<OWLAxiom>> simAddedByOnt = new LinkedHashMap<>();
+        Map<OWLOntology, Set<OWLAxiom>> simRemovedByOnt = new LinkedHashMap<>();
+        Set<OWLAxiom> allSimAdded = new LinkedHashSet<>(); // net-new axioms this batch plans to add
+        boolean multiOntology = false;
         int added = 0;
         int removed = 0;
         int noOps = 0;
@@ -84,6 +105,7 @@ final class BatchWriteService {
             Map<String, Object> item = operations.get(i);
             String opRaw = Tools.optString(item, "op");
             String op = opRaw == null ? "add" : opRaw.toLowerCase();
+            String opOntRef = Tools.optString(item, "ontology");
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("index", i);
             row.put("op", op);
@@ -94,16 +116,30 @@ final class BatchWriteService {
                 continue;
             }
             try {
+                OWLOntology targetOnt = RefactorTools.resolveTargetOntologyOrActive(
+                        mm, opOntRef, defaultOntologyRef);
+                if (!targetOnt.equals(active)) {
+                    multiOntology = true;
+                }
+                if ((opOntRef != null && !opOntRef.isBlank()) || !targetOnt.equals(active)) {
+                    row.put("ontology",
+                            io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService
+                                    .ontologyLabel(targetOnt));
+                }
+                Set<OWLAxiom> simAdded = simAddedByOnt.computeIfAbsent(
+                        targetOnt, k -> new LinkedHashSet<>());
+                Set<OWLAxiom> simRemoved = simRemovedByOnt.computeIfAbsent(
+                        targetOnt, k -> new LinkedHashSet<>());
                 OWLAxiom ax = Axioms.build(mm, item, strict);
                 row.put("axiom", Tools.axiomJson(mm, ax));
-                // Present == in the ontology now, plus/minus what earlier ops in this batch plan.
+                // Present == in the target ontology now, plus/minus what earlier ops in this batch plan.
                 boolean present =
-                        (ont.containsAxiom(ax) || simAdded.contains(ax))
+                        (targetOnt.containsAxiom(ax) || simAdded.contains(ax))
                                 && !simRemoved.contains(ax);
                 if ("remove".equals(op)) {
                     if (present) {
-                        toApply.add(new RemoveAxiom(ont, ax));
-                        if (ont.containsAxiom(ax)) {
+                        toApply.add(new RemoveAxiom(targetOnt, ax));
+                        if (targetOnt.containsAxiom(ax)) {
                             simRemoved.add(ax);
                         }
                         simAdded.remove(ax);
@@ -115,7 +151,7 @@ final class BatchWriteService {
                         noOps++;
                     }
                 } else {
-                    Set<OWLEntity> minted = newEntitiesAfterSimulatedAdds(closure, simAdded, ax);
+                    Set<OWLEntity> minted = newEntitiesAfterSimulatedAdds(closure, allSimAdded, ax);
                     if (strict && !minted.isEmpty()) {
                         row.put(
                                 "error",
@@ -126,8 +162,9 @@ final class BatchWriteService {
                         row.put("note", "already present");
                         noOps++;
                     } else {
-                        toApply.add(new AddAxiom(ont, ax));
+                        toApply.add(new AddAxiom(targetOnt, ax));
                         simAdded.add(ax);
+                        allSimAdded.add(ax);
                         simRemoved.remove(ax);
                         row.put("applied", true);
                         added++;
@@ -153,10 +190,29 @@ final class BatchWriteService {
         // Compute net-new entities before applying changes. Afterwards they already exist in the
         // closure and would incorrectly disappear from summary.new_entities even though the
         // per-operation rows identified them.
-        Set<OWLEntity> mintedAll = newEntitiesIntroducedByAxioms(closure, simAdded);
-        EntityWriteService.declareMinted(
-                mm.getOWLDataFactory(), ont, mintedAll, toApply); // declare side-effect entities
-        EntityWriteService.declareUsedAnnotationProperties(mm.getOWLDataFactory(), ont, toApply);
+        Set<OWLEntity> mintedAll = newEntitiesIntroducedByAxioms(closure, allSimAdded);
+        for (Map.Entry<OWLOntology, Set<OWLAxiom>> entry : simAddedByOnt.entrySet()) {
+            OWLOntology targetOnt = entry.getKey();
+            Set<OWLAxiom> ontAdds = entry.getValue();
+            if (ontAdds.isEmpty()) {
+                continue;
+            }
+            Set<OWLEntity> ontMinted = newEntitiesIntroducedByAxioms(closure, ontAdds);
+            List<OWLOntologyChange> ontDeclPlan = new ArrayList<>();
+            for (OWLAxiom ax : ontAdds) {
+                ontDeclPlan.add(new AddAxiom(targetOnt, ax));
+            }
+            EntityWriteService.declareMinted(
+                    mm.getOWLDataFactory(), targetOnt, ontMinted, ontDeclPlan);
+            EntityWriteService.declareUsedAnnotationProperties(
+                    mm.getOWLDataFactory(), targetOnt, ontDeclPlan);
+            for (OWLOntologyChange ch : ontDeclPlan) {
+                if (ch.isAddAxiom() && ch.getAxiom().isOfType(
+                        org.semanticweb.owlapi.model.AxiomType.DECLARATION)) {
+                    toApply.add(ch);
+                }
+            }
+        }
         if (apply && !toApply.isEmpty()) {
             mm.applyChanges(toApply); // one broadcast → one Protégé undo entry for the whole batch
         }
@@ -168,6 +224,11 @@ final class BatchWriteService {
         summary.put("errors", errors);
         summary.put("single_undo", !toApply.isEmpty());
         summary.put("new_entities", Tools.entityList(mm, mintedAll, Integer.MAX_VALUE));
+        if (multiOntology && !toApply.isEmpty()) {
+            summary.put("affected_ontologies",
+                    io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService
+                            .affectedOntologyLabels(toApply));
+        }
         return Tools.json().put("operations", rows).put("summary", summary).map();
     }
 

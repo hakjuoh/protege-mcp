@@ -30,6 +30,7 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
+import org.semanticweb.owlapi.model.OWLAnnotationValue;
 import org.semanticweb.owlapi.model.OWLAsymmetricObjectPropertyAxiom;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
@@ -87,6 +88,8 @@ import org.semanticweb.owlapi.profiles.Profiles;
 import org.semanticweb.owlapi.util.OWLEntityRenamer;
 import org.semanticweb.owlapi.util.OWLObjectDuplicator;
 
+import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
+
 /**
  * Pure OWLAPI deterministic refactoring engine backing Protégé Refactor-menu parity.
  *
@@ -98,9 +101,12 @@ public final class OntologyRefactorService {
     private static final Pattern CAMEL_BOUNDARY_1 = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])");
     private static final Pattern CAMEL_BOUNDARY_2 = Pattern.compile("(?<=[A-Z])(?=[A-Z][a-z])");
     private static final Pattern MULTI_SPACE = Pattern.compile("\\s+");
-    private static final Pattern DEFAULT_OPAQUE_ID = Pattern.compile("^[A-Za-z][A-Za-z0-9]*[_:]\\d{4,}$");
+    private static final Pattern DEFAULT_OPAQUE_ID = Pattern.compile("^[A-Za-z][A-Za-z0-9]*[_:-]\\d{4,}$");
+    private static final Pattern COMPACT_ZERO_OPAQUE_ID = Pattern.compile("^[A-Za-z]{1,8}0\\d{3,}$");
+    private static final Pattern COMPACT_LONG_OPAQUE_ID = Pattern.compile("^[A-Za-z]{1,6}\\d{5,}$");
     private static final Pattern UUID_PATTERN = Pattern.compile(
-            "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+            "^(?:[A-Za-z][A-Za-z0-9]*[_:-])?[0-9a-fA-F]{8}[_-][0-9a-fA-F]{4}[_-]"
+                    + "[0-9a-fA-F]{4}[_-][0-9a-fA-F]{4}[_-][0-9a-fA-F]{12}$");
 
     private OntologyRefactorService() {
     }
@@ -205,6 +211,34 @@ public final class OntologyRefactorService {
 
     public record AxiomRefactorResult(
             List<OWLOntologyChange> changes,
+            int axiomsRemoved,
+            int axiomsAdded,
+            List<String> affectedOntologies,
+            List<String> warnings) {
+    }
+
+    public record MigrateDeprecatedResult(
+            List<OWLOntologyChange> changes,
+            int migratedAxioms,
+            List<String> affectedOntologies) {
+    }
+
+    public record AnnotationNormalizeConfig(
+            Set<IRI> propertyFilter,
+            Set<IRI> entityFilter,
+            String langFilter,
+            boolean trimWhitespace,
+            boolean collapseWhitespace,
+            String setLang,
+            boolean overwriteLang,
+            boolean stripLang,
+            OWLAnnotationProperty fromProperty,
+            OWLAnnotationProperty toProperty) {
+    }
+
+    public record AnnotationNormalizeResult(
+            List<OWLOntologyChange> changes,
+            int normalizedAxioms,
             int axiomsRemoved,
             int axiomsAdded,
             List<String> affectedOntologies,
@@ -407,8 +441,14 @@ public final class OntologyRefactorService {
         Map<IRI, Set<OWLOntology>> newIriToTargetOntologies = new LinkedHashMap<>();
         int skipped = 0;
 
+        boolean hasNamespaceFilter = config.namespaceFilter() != null && !config.namespaceFilter().isBlank();
+        Set<String> scopeHosts = hasNamespaceFilter ? Set.of() : computeScopeHosts(targets);
         for (Map.Entry<IRI, List<OWLEntity>> entry : byIri.entrySet()) {
             IRI oldIri = entry.getKey();
+            if (!hasNamespaceFilter && isExternalOrReserved(entry.getValue(), scopeHosts)) {
+                skipped++;
+                continue;
+            }
             String local = localName(oldIri);
             if (local.isBlank()) {
                 skipped++;
@@ -1123,13 +1163,8 @@ public final class OntologyRefactorService {
             sourceLabels.add(ontologyLabel(src));
             Set<OWLAxiom> profileViolatingAxioms = null;
             if (filter.profileViolations() != null) {
-                profileViolatingAxioms = new LinkedHashSet<>();
-                OWLProfileReport report = filter.profileViolations().checkOntology(src);
-                for (OWLProfileViolation v : report.getViolations()) {
-                    if (v.getAxiom() != null) {
-                        profileViolatingAxioms.add(v.getAxiom());
-                    }
-                }
+                profileViolatingAxioms = io.github.hakjuoh.protege_mcp.core.qc.ProfileQcService
+                        .ownedViolatingAxioms(src, filter.profileViolations());
             }
             for (OWLAxiom ax : sortedAxioms(src.getAxioms())) {
                 if (!matchesTransferFilter(ax, filter, profileViolatingAxioms)) {
@@ -1538,11 +1573,72 @@ public final class OntologyRefactorService {
         return false;
     }
 
+    private static Set<String> computeScopeHosts(Set<OWLOntology> targets) {
+        Set<String> hosts = new LinkedHashSet<>();
+        for (OWLOntology ont : targets) {
+            var ontIri = ont.getOntologyID().getOntologyIRI();
+            if (ontIri.isPresent()) {
+                String host = hostOf(ontIri.get().toString());
+                if (!host.isEmpty()) {
+                    hosts.add(host);
+                }
+            }
+        }
+        if (hosts.isEmpty()) {
+            for (OWLOntology ont : targets) {
+                for (OWLEntity e : ont.getSignature()) {
+                    if (e.isBuiltIn()) {
+                        continue;
+                    }
+                    if ((e.isOWLClass() || e.isOWLObjectProperty() || e.isOWLDataProperty())
+                            && ont.isDeclared(e)) {
+                        String host = hostOf(e.getIRI().toString());
+                        if (!host.isEmpty()) {
+                            hosts.add(host);
+                        }
+                    }
+                }
+            }
+        }
+        return Set.copyOf(hosts);
+    }
+
+    private static boolean isExternalOrReserved(List<OWLEntity> group, Set<String> scopeHosts) {
+        boolean allAnnotationProps = !group.isEmpty();
+        for (OWLEntity entity : group) {
+            if (EntityVocabulary.isReserved(entity)) {
+                return true;
+            }
+            if (!entity.isOWLAnnotationProperty()) {
+                allAnnotationProps = false;
+            }
+        }
+        if (allAnnotationProps && !scopeHosts.isEmpty()) {
+            String host = hostOf(group.get(0).getIRI().toString());
+            if (!host.isEmpty() && !scopeHosts.contains(host)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String hostOf(String iri) {
+        try {
+            String host = URI.create(iri).getHost();
+            return host == null ? "" : host.toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException ignored) {
+            return "";
+        }
+    }
+
     private static boolean isAlreadyOpaque(String local, Pattern tokenOpaquePattern) {
         if (tokenOpaquePattern != null && tokenOpaquePattern.matcher(local).matches()) {
             return true;
         }
-        return DEFAULT_OPAQUE_ID.matcher(local).matches() || UUID_PATTERN.matcher(local).matches();
+        return DEFAULT_OPAQUE_ID.matcher(local).matches()
+                || COMPACT_ZERO_OPAQUE_ID.matcher(local).matches()
+                || COMPACT_LONG_OPAQUE_ID.matcher(local).matches()
+                || UUID_PATTERN.matcher(local).matches();
     }
 
     static String localNameToLabel(String local, WordSeparator separator) {
@@ -1633,5 +1729,219 @@ public final class OntologyRefactorService {
             return id.getOntologyIRI().get().toString();
         }
         return "(anonymous)";
+    }
+
+    // ------------------------------------------------------------------ 14. Deprecation reference migration
+
+    public static IRI discoverReplacedBy(
+            Set<OWLOntology> closure,
+            IRI entityIri,
+            OWLAnnotationProperty preferredProp) {
+        if (closure == null || entityIri == null) {
+            return null;
+        }
+        Set<IRI> candidateProps = new LinkedHashSet<>();
+        if (preferredProp != null) {
+            candidateProps.add(preferredProp.getIRI());
+        }
+        List<String> discovered = new ArrayList<>();
+        for (String propIri : EntityVocabulary.resolveReplacedByProperties(closure)) {
+            if (!EntityVocabulary.DCTERMS_IS_REPLACED_BY.equals(propIri)) {
+                discovered.add(propIri);
+            }
+        }
+        Collections.sort(discovered);
+        for (String propIri : discovered) {
+            candidateProps.add(IRI.create(propIri));
+        }
+        candidateProps.add(IRI.create(EntityVocabulary.DCTERMS_IS_REPLACED_BY));
+
+        for (IRI propIri : candidateProps) {
+            for (OWLOntology ont : sortedOntologies(closure)) {
+                for (OWLAnnotationAssertionAxiom ax : sortedAxioms(ont.getAnnotationAssertionAxioms(entityIri))) {
+                    if (ax.getProperty().getIRI().equals(propIri)
+                            && ax.getValue() instanceof IRI val) {
+                        return val;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    public static MigrateDeprecatedResult planMigrateDeprecatedReferences(
+            OWLDataFactory df,
+            Set<OWLOntology> targets,
+            OWLEntity deprecatedEntity,
+            IRI replacementIri) {
+        Objects.requireNonNull(df, "df");
+        Objects.requireNonNull(targets, "targets");
+        Objects.requireNonNull(deprecatedEntity, "deprecatedEntity");
+        Objects.requireNonNull(replacementIri, "replacementIri");
+        if (deprecatedEntity.getIRI().equals(replacementIri)) {
+            throw new IllegalArgumentException(
+                    "Replacement IRI must differ from deprecated entity IRI <" + replacementIri + ">.");
+        }
+        OWLObjectDuplicator duplicator = new OWLObjectDuplicator(
+                df, Map.of(deprecatedEntity.getIRI(), replacementIri));
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        int migratedAxioms = 0;
+        for (OWLOntology ont : sortedOntologies(targets)) {
+            Set<OWLAxiom> queuedAdds = new LinkedHashSet<>();
+            for (OWLAxiom ax : sortedAxioms(ont.getReferencingAxioms(deprecatedEntity))) {
+                if (!ax.isLogicalAxiom()) {
+                    continue;
+                }
+                OWLAxiom rewritten = duplicator.duplicateObject(ax);
+                if (rewritten.equals(ax)) {
+                    continue;
+                }
+                changes.add(new RemoveAxiom(ont, ax));
+                if (!ont.containsAxiom(rewritten) && queuedAdds.add(rewritten)) {
+                    changes.add(new AddAxiom(ont, rewritten));
+                }
+                migratedAxioms++;
+            }
+        }
+        return new MigrateDeprecatedResult(
+                List.copyOf(changes),
+                migratedAxioms,
+                affectedOntologyLabels(changes));
+    }
+
+    // ------------------------------------------------------------------ 15. Bulk annotation normalization
+
+    public static AnnotationNormalizeResult planNormalizeAnnotations(
+            OWLDataFactory df,
+            Set<OWLOntology> targets,
+            Set<OWLOntology> closure,
+            AnnotationNormalizeConfig cfg) {
+        Objects.requireNonNull(df, "df");
+        Objects.requireNonNull(targets, "targets");
+        Objects.requireNonNull(cfg, "cfg");
+        Set<OWLOntology> effectiveClosure = closure == null ? targets : closure;
+
+        boolean hasSetLang = cfg.setLang() != null && !cfg.setLang().isBlank();
+        boolean hasPropMove = cfg.fromProperty() != null || cfg.toProperty() != null;
+        if ((cfg.fromProperty() == null) != (cfg.toProperty() == null)) {
+            throw new IllegalArgumentException(
+                    "Both 'from_property' and 'to_property' must be provided together.");
+        }
+        if (cfg.fromProperty() != null && cfg.fromProperty().equals(cfg.toProperty())) {
+            throw new IllegalArgumentException("'from_property' and 'to_property' must differ.");
+        }
+        if (cfg.stripLang() && hasSetLang) {
+            throw new IllegalArgumentException("'set_lang' and 'strip_lang' cannot be used together.");
+        }
+        if (!cfg.trimWhitespace() && !cfg.collapseWhitespace()
+                && !hasSetLang && !cfg.stripLang() && !hasPropMove) {
+            throw new IllegalArgumentException("Specify at least one normalization action "
+                    + "(trim_whitespace, collapse_whitespace, set_lang, strip_lang, or "
+                    + "from_property + to_property).");
+        }
+
+        Set<IRI> propFilter = cfg.propertyFilter() != null ? cfg.propertyFilter() : Set.of();
+        Set<IRI> effectivePropFilter = !propFilter.isEmpty()
+                ? propFilter
+                : (cfg.fromProperty() != null ? Set.of(cfg.fromProperty().getIRI()) : Set.of());
+        Set<IRI> entityFilter = cfg.entityFilter() != null ? cfg.entityFilter() : Set.of();
+        String targetLang = hasSetLang ? cfg.setLang().trim() : null;
+
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        int normalizedAxioms = 0;
+
+        for (OWLOntology ont : sortedOntologies(targets)) {
+            Set<OWLAxiom> queuedAdds = new LinkedHashSet<>();
+            Set<OWLAnnotationProperty> declaredProps = new LinkedHashSet<>();
+            for (OWLAnnotationAssertionAxiom ax : sortedAxioms(ont.getAxioms(AxiomType.ANNOTATION_ASSERTION))) {
+                if (!entityFilter.isEmpty()) {
+                    if (!(ax.getSubject() instanceof IRI subj) || !entityFilter.contains(subj)) {
+                        continue;
+                    }
+                }
+                if (!effectivePropFilter.isEmpty()
+                        && !effectivePropFilter.contains(ax.getProperty().getIRI())) {
+                    continue;
+                }
+                OWLAnnotationProperty newProp =
+                        (cfg.fromProperty() != null && ax.getProperty().equals(cfg.fromProperty()))
+                                ? cfg.toProperty()
+                                : ax.getProperty();
+                OWLAnnotationValue newVal = ax.getValue();
+                if (ax.getValue() instanceof OWLLiteral lit) {
+                    if (cfg.langFilter() != null) {
+                        String lf = cfg.langFilter().trim();
+                        if (lf.isEmpty() || "none".equalsIgnoreCase(lf)) {
+                            if (lit.hasLang()) {
+                                continue;
+                            }
+                        } else if (!lit.hasLang() || !lit.getLang().equalsIgnoreCase(lf)) {
+                            continue;
+                        }
+                    }
+                    boolean isTextLiteral = lit.isRDFPlainLiteral()
+                            || lit.getDatatype().isString()
+                            || lit.hasLang();
+                    if (isTextLiteral) {
+                        String text = lit.getLiteral();
+                        if (cfg.collapseWhitespace()) {
+                            text = MULTI_SPACE.matcher(text.trim()).replaceAll(" ");
+                        } else if (cfg.trimWhitespace()) {
+                            text = text.trim();
+                        }
+                        if (cfg.stripLang()) {
+                            newVal = df.getOWLLiteral(text);
+                        } else if (targetLang != null) {
+                            if (!lit.hasLang() || cfg.overwriteLang()
+                                    || lit.getLang().equalsIgnoreCase(targetLang)) {
+                                newVal = df.getOWLLiteral(text, targetLang);
+                            } else if (!text.equals(lit.getLiteral())) {
+                                newVal = df.getOWLLiteral(text, lit.getLang());
+                            }
+                        } else if (!text.equals(lit.getLiteral())) {
+                            if (lit.hasLang()) {
+                                newVal = df.getOWLLiteral(text, lit.getLang());
+                            } else if (lit.isRDFPlainLiteral()) {
+                                newVal = df.getOWLLiteral(text, (String) null);
+                            } else {
+                                newVal = df.getOWLLiteral(text, lit.getDatatype());
+                            }
+                        }
+                    }
+                } else if (cfg.langFilter() != null) {
+                    continue;
+                }
+
+                OWLAnnotationAssertionAxiom updated = df.getOWLAnnotationAssertionAxiom(
+                        newProp, ax.getSubject(), newVal, ax.getAnnotations());
+                if (!updated.equals(ax)) {
+                    if (!newProp.equals(ax.getProperty()) && !newProp.isBuiltIn()
+                            && !ont.isDeclared(newProp)
+                            && (!effectiveClosure.contains(ont) || !isDeclaredAnywhere(effectiveClosure, newProp))
+                            && declaredProps.add(newProp)) {
+                        changes.add(new AddAxiom(ont, df.getOWLDeclarationAxiom(newProp)));
+                    }
+                    changes.add(new RemoveAxiom(ont, ax));
+                    if (!ont.containsAxiom(updated) && queuedAdds.add(updated)) {
+                        changes.add(new AddAxiom(ont, updated));
+                    }
+                    normalizedAxioms++;
+                }
+            }
+        }
+
+        int removed = 0;
+        int added = 0;
+        for (OWLOntologyChange c : changes) {
+            if (c.isRemoveAxiom()) removed++;
+            else if (c.isAddAxiom()) added++;
+        }
+        return new AnnotationNormalizeResult(
+                List.copyOf(changes),
+                normalizedAxioms,
+                removed,
+                added,
+                affectedOntologyLabels(changes),
+                List.of());
     }
 }

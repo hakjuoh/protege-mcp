@@ -246,6 +246,10 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 - **When to Use:** Use when applying deterministic OWL axiom refactorings: converting pun assertions to annotations, coercing data property values to range, splitting/amalgamating subclass or disjoint-class axioms, or converting qualified min 1 cardinality to `someValuesFrom`.
 - **Related Tools:** `transfer_axioms`, `commit_change_set`, `validate_ontology`, `run_reasoner`.
 
+#### `normalize_annotations`
+- **When to Use:** Use when bulk-normalizing annotation assertion axioms across `active`, `imports_closure`, or `loaded` ontologies: trimming or collapsing whitespace, standardizing or stripping BCP-47 language tags, or migrating annotations from one property to another.
+- **Related Tools:** `add_annotation`, `refactor_axioms`, `deprecate_entity`, `commit_change_set`.
+
 #### `transfer_axioms`
 - **When to Use:** Use when copying, moving, or deleting axioms filtered by axiom type, referenced entities, defined entities, or OWL 2 profile violations across loaded workspace ontologies.
 - **Related Tools:** `merge_ontologies`, `extract_module`, `refactor_axioms`, `commit_change_set`.

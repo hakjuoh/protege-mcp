@@ -252,9 +252,6 @@ public final class TemplateToolSchemas {
         properties.put("errors", integer(0, 1_000_000));
         properties.put("requested_terms", integer(0, 1_000_000));
         properties.put("requested_properties", integer(0, 1_000_000));
-        properties.put("requested_rename_entities", integer(0, 1_000_000));
-        properties.put("requested_refactor_axioms", integer(0, 1_000_000));
-        properties.put("requested_transfer_axioms", integer(0, 1_000_000));
         properties.put("operations_count", integer(0, 1_000_000));
         properties.put("entities_count", integer(0, 1_000_000));
         return Map.of("type", "object", "properties", properties, "additionalProperties", false);
@@ -374,9 +371,10 @@ public final class TemplateToolSchemas {
         return Map.of("type", "object", "properties", properties,
                 "additionalProperties", Map.of("anyOf", List.of(
                         string(0, 4096),
-                        integer(0, 1_000_000),
+                        Map.of("type", "number"),
                         Map.of("type", "boolean"),
                         array(string(0, 4096), 1000),
+                        array(nestedDetailObjectSchema(), 1000),
                         nestedDetailObjectSchema(),
                         Map.of("type", "null")
                 )));
@@ -397,7 +395,7 @@ public final class TemplateToolSchemas {
         return Map.of("type", "object", "properties", properties,
                 "additionalProperties", Map.of("anyOf", List.of(
                         string(0, 4096),
-                        integer(0, 1_000_000),
+                        Map.of("type", "number"),
                         Map.of("type", "boolean"),
                         array(string(0, 4096), 1000),
                         nestedDetailObjectSchema(),
@@ -461,7 +459,7 @@ public final class TemplateToolSchemas {
                 Map.of("type", "object", "maxProperties", 128,
                         "additionalProperties", Map.of("anyOf", List.of(
                                 string(0, 4096),
-                                integer(0, 1_000_000),
+                                Map.of("type", "number"),
                                 Map.of("type", "boolean"),
                                 array(string(0, 4096), 1000),
                                 array(nestedDetailObjectSchema(), 1000),
@@ -476,8 +474,21 @@ public final class TemplateToolSchemas {
     private static Map<String, Object> nestedDetailObjectSchema() {
         return Map.of("type", "object", "maxProperties", 128,
                 "additionalProperties", Map.of("anyOf", List.of(
-                        string(0, 4096),
-                        integer(0, 1_000_000),
+                        string(0, 65536),
+                        Map.of("type", "number"),
+                        Map.of("type", "boolean"),
+                        array(string(0, 4096), 1000),
+                        array(leafDetailObjectSchema(), 1000),
+                        leafDetailObjectSchema(),
+                        Map.of("type", "null")
+                )));
+    }
+
+    private static Map<String, Object> leafDetailObjectSchema() {
+        return Map.of("type", "object", "maxProperties", 128,
+                "additionalProperties", Map.of("anyOf", List.of(
+                        string(0, 65536),
+                        Map.of("type", "number"),
                         Map.of("type", "boolean"),
                         array(string(0, 4096), 1000),
                         Map.of("type", "null")

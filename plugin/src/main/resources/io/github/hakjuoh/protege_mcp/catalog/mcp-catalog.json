@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "list_ontologies",
-      "description": "List EVERY ontology loaded in the Prot\u00e9g\u00e9 workspace \u2014 the active ontology, its imports closure, and any other loaded ontologies. Marks which one is active, which have unsaved changes (dirty), and where each is saved (document).",
+      "description": "List EVERY ontology loaded in the Protégé workspace — the active ontology, its imports closure, and any other loaded ontologies. Marks which one is active, which have unsaved changes (dirty), and where each is saved (document).",
       "annotations": {
         "title": "List Ontologies",
         "readOnlyHint": true,
@@ -62,7 +62,7 @@
     },
     {
       "name": "list_classes",
-      "description": "List named classes in the active ontology's signature (rendering + IRI), display-sorted. Paginated: 'limit' caps the page and 'offset' skips that many classes \u2014 when the result carries 'next_offset', pass it back as 'offset' to fetch the next page and enumerate the whole signature past 'limit'.",
+      "description": "List named classes in the active ontology's signature (rendering + IRI), display-sorted. Paginated: 'limit' caps the page and 'offset' skips that many classes — when the result carries 'next_offset', pass it back as 'offset' to fetch the next page and enumerate the whole signature past 'limit'.",
       "annotations": {
         "title": "List Classes",
         "readOnlyHint": true,
@@ -87,7 +87,7 @@
     },
     {
       "name": "search_entities",
-      "description": "Search entities by name/IRI fragment across the loaded ontologies. 'type' is one of class, object_property, data_property, annotation_property, individual, datatype, all (default all). A plain fragment matches as a substring and '*' is a wildcard; an empty or wildcard-only query lists the active ontology's whole signature. Results are RANKED and synonym-aware: standard RDFS/SKOS/OBO lexical properties plus project-policy overrides are searched, and every hit explains score, source, matched value/property, language, normalization, collision, and review status. Paginated: 'limit' caps the page and 'offset' skips that many ranked hits \u2014 when the result carries 'next_offset', pass it back as 'offset' for the next page. 'best_match' is a guaranteed IRI ground; fuzzy/synonym 'reuse_candidate' values require review and never suppress minting. 'would_mint' is true only for a novel single term, while an exact preferred-name collision sets 'mint_blocked_by_collision' instead of choosing a winner. Large lexical expansions are bounded and report the omitted count.",
+      "description": "Search entities by name/IRI fragment across the loaded ontologies. 'type' is one of class, object_property, data_property, annotation_property, individual, datatype, all (default all). A plain fragment matches as a substring and '*' is a wildcard; an empty or wildcard-only query lists the active ontology's whole signature. Results are RANKED and synonym-aware: standard RDFS/SKOS/OBO lexical properties plus project-policy overrides are searched, and every hit explains score, source, matched value/property, language, normalization, collision, and review status. Paginated: 'limit' caps the page and 'offset' skips that many ranked hits — when the result carries 'next_offset', pass it back as 'offset' for the next page. 'best_match' is a guaranteed IRI ground; fuzzy/synonym 'reuse_candidate' values require review and never suppress minting. 'would_mint' is true only for a novel single term, while an exact preferred-name collision sets 'mint_blocked_by_collision' instead of choosing a winner. Large lexical expansions are bounded and report the omitted count.",
       "annotations": {
         "title": "Search Entities",
         "readOnlyHint": true,
@@ -226,7 +226,7 @@
         "properties": {
           "limit": {
             "type": "integer",
-            "description": "Max items per sampled list \u2014 roots, properties (default 50)."
+            "description": "Max items per sampled list — roots, properties (default 50)."
           }
         },
         "additionalProperties": false
@@ -234,7 +234,7 @@
     },
     {
       "name": "get_entity_context",
-      "description": "An 'entity card' for one term in a single call: its type(s), labels/annotations, whether it is deprecated, and its asserted neighbourhood \u2014 for a class: super/sub/equivalent/disjoint classes and asserted instances; for a property: domains, ranges, super/sub properties, inverses and characteristics; for an individual: types and property assertions. Resolves an IRI or display name; if the name is punned across several entity types, every match gets its own card. Asserted structure only.",
+      "description": "An 'entity card' for one term in a single call: its type(s), labels/annotations, whether it is deprecated, and its asserted neighbourhood — for a class: super/sub/equivalent/disjoint classes and asserted instances; for a property: domains, ranges, super/sub properties, inverses and characteristics; for an individual: types and property assertions. Resolves an IRI or display name; if the name is punned across several entity types, every match gets its own card. Asserted structure only.",
       "annotations": {
         "title": "Get Entity Context",
         "readOnlyHint": true,
@@ -314,7 +314,7 @@
     },
     {
       "name": "get_model_revision",
-      "description": "Return the complete optimistic-concurrency envelope for this Prot\u00e9g\u00e9 window: a per-backend workspace UUID, monotonic session revision, canonical semantic fingerprint, and live document fingerprint. The document coordinate is recomputed on every call, so a prefix-only GUI edit conflicts even though Prot\u00e9g\u00e9 emits no model event. The result also reports active ontology, document, dirty/reasoner state, fingerprint stability, and effective policy digest. Read-only.",
+      "description": "Return the complete optimistic-concurrency envelope for this Protégé window: a per-backend workspace UUID, monotonic session revision, canonical semantic fingerprint, and live document fingerprint. The document coordinate is recomputed on every call, so a prefix-only GUI edit conflicts even though Protégé emits no model event. The result also reports active ontology, document, dirty/reasoner state, fingerprint stability, and effective policy digest. Read-only.",
       "annotations": {
         "title": "Get Model Revision",
         "readOnlyHint": true,
@@ -335,7 +335,7 @@
     },
     {
       "name": "create_class",
-      "description": "Create a named class. Give a full 'iri', or a 'namespace' to mint the IRI in (IRI = namespace + name \u2014 useful when terms live in a shared namespace distinct from the ontology IRI), else the IRI is minted from 'name' using Prot\u00e9g\u00e9's entity-creation settings. An rdfs:label ('label' or 'name', tagged with 'label_lang') is added unless 'no_label'. Optionally set a 'parent' superclass.",
+      "description": "Create a named class. Give a full 'iri', or a 'namespace' to mint the IRI in (IRI = namespace + name — useful when terms live in a shared namespace distinct from the ontology IRI), else the IRI is minted from 'name' using Protégé's entity-creation settings. An rdfs:label ('label' or 'name', tagged with 'label_lang') is added unless 'no_label'. Optionally set a 'parent' superclass.",
       "annotations": {
         "title": "Create Class",
         "readOnlyHint": false,
@@ -348,7 +348,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Short name for the class \u2014 the IRI local part when minting, and the default rdfs:label. Optional when a full 'iri' is given (its local part becomes the name)."
+            "description": "Short name for the class — the IRI local part when minting, and the default rdfs:label. Optional when a full 'iri' is given (its local part becomes the name)."
           },
           "iri": {
             "type": "string",
@@ -397,7 +397,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Short name \u2014 the IRI local part when minting, and the default rdfs:label. Optional when a full 'iri' is given (its local part becomes the name)."
+            "description": "Short name — the IRI local part when minting, and the default rdfs:label. Optional when a full 'iri' is given (its local part becomes the name)."
           },
           "iri": {
             "type": "string",
@@ -539,7 +539,7 @@
     },
     {
       "name": "add_axiom",
-      "description": "Add a structured axiom. axiom_type is one of: subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition. Provide the operands the chosen type needs (sub/super, classes[], class/individual, property/subject/object, property/subject/value[+lang|datatype], property/domain, property/range). Any class operand may be a named class, a full IRI, or a Manchester-syntax class expression such as \"Animal and (hasOwner some Person)\" \u2014 so defined classes and restrictions are expressible via equivalent_classes / subclass_of. Entities introduced as a side effect are reported as 'new_entities'. This is a direct live edit that bypasses change-set preflight; normally submit the same operands through preview_change_set and commit_change_set, and use this tool only after explicit user approval of the bypass.",
+      "description": "Add a structured axiom. axiom_type is one of: subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition. Provide the operands the chosen type needs (sub/super, classes[], class/individual, property/subject/object, property/subject/value[+lang|datatype], property/domain, property/range). Any class operand may be a named class, a full IRI, or a Manchester-syntax class expression such as \"Animal and (hasOwner some Person)\" — so defined classes and restrictions are expressible via equivalent_classes / subclass_of. Entities introduced as a side effect are reported as 'new_entities'. This is a direct live edit that bypasses change-set preflight; normally submit the same operands through preview_change_set and commit_change_set, and use this tool only after explicit user approval of the bypass.",
       "annotations": {
         "title": "Add Axiom",
         "readOnlyHint": false,
@@ -556,22 +556,22 @@
           },
           "sub": {
             "type": "string",
-            "description": "subclass_of: subclass \u2014 name, IRI or Manchester class expression"
+            "description": "subclass_of: subclass — name, IRI or Manchester class expression"
           },
           "super": {
             "type": "string",
-            "description": "subclass_of: superclass \u2014 name, IRI or Manchester class expression"
+            "description": "subclass_of: superclass — name, IRI or Manchester class expression"
           },
           "classes": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes \u2014 names, IRIs or Manchester class expressions"
+            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
           },
           "class": {
             "type": "string",
-            "description": "class_assertion / disjoint_union / has_key: class \u2014 name, IRI or Manchester class expression"
+            "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
           },
           "individual": {
             "type": "string",
@@ -710,22 +710,22 @@
           },
           "sub": {
             "type": "string",
-            "description": "subclass_of: subclass \u2014 name, IRI or Manchester class expression"
+            "description": "subclass_of: subclass — name, IRI or Manchester class expression"
           },
           "super": {
             "type": "string",
-            "description": "subclass_of: superclass \u2014 name, IRI or Manchester class expression"
+            "description": "subclass_of: superclass — name, IRI or Manchester class expression"
           },
           "classes": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes \u2014 names, IRIs or Manchester class expressions"
+            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
           },
           "class": {
             "type": "string",
-            "description": "class_assertion / disjoint_union / has_key: class \u2014 name, IRI or Manchester class expression"
+            "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
           },
           "individual": {
             "type": "string",
@@ -843,7 +843,7 @@
     },
     {
       "name": "apply_changes",
-      "description": "Apply a batch of axiom add/remove operations in ONE direct live call \u2014 the same 'operations' array as preview_change_set (each item: axiom_type + operands, optional op=add|remove, default add). The whole batch is one undoable transaction. Normally call preview_change_set, review its gate, then commit_change_set; use this direct tool only after explicit user approval of the bypass. Never route a failed gate or revision_conflict through this tool. Set strict=true to reject additions that would mint an unrecognized entity. An operation referencing an entity introduced earlier in the same batch must use its full IRI. verify=report runs the isolated gate but still commits; verify=rollback prevents a failing batch from reaching the live ontology (default none has no gate).",
+      "description": "Apply a batch of axiom add/remove operations in ONE direct live call — the same 'operations' array as preview_change_set (each item: axiom_type + operands, optional op=add|remove, default add). The whole batch is one undoable transaction. Normally call preview_change_set, review its gate, then commit_change_set; use this direct tool only after explicit user approval of the bypass. Never route a failed gate or revision_conflict through this tool. Set strict=true to reject additions that would mint an unrecognized entity. An operation referencing an entity introduced earlier in the same batch must use its full IRI. verify=report runs the isolated gate but still commits; verify=rollback prevents a failing batch from reaching the live ontology (default none has no gate).",
       "annotations": {
         "title": "Apply Changes",
         "readOnlyHint": false,
@@ -865,22 +865,22 @@
                 },
                 "sub": {
                   "type": "string",
-                  "description": "subclass_of: subclass \u2014 name, IRI or Manchester class expression"
+                  "description": "subclass_of: subclass — name, IRI or Manchester class expression"
                 },
                 "super": {
                   "type": "string",
-                  "description": "subclass_of: superclass \u2014 name, IRI or Manchester class expression"
+                  "description": "subclass_of: superclass — name, IRI or Manchester class expression"
                 },
                 "classes": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
-                  "description": "equivalent_classes / disjoint_classes / disjoint_union: classes \u2014 names, IRIs or Manchester class expressions"
+                  "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
                 },
                 "class": {
                   "type": "string",
-                  "description": "class_assertion / disjoint_union / has_key: class \u2014 name, IRI or Manchester class expression"
+                  "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
                 },
                 "individual": {
                   "type": "string",
@@ -992,6 +992,10 @@
                 "op": {
                   "type": "string",
                   "description": "add (default) or remove."
+                },
+                "ontology": {
+                  "type": "string",
+                  "description": "Optional target ontology IRI/version for this operation (overrides top-level 'ontology'; defaults to active ontology)."
                 }
               },
               "required": [
@@ -1000,6 +1004,10 @@
               "additionalProperties": false
             },
             "description": "Axiom changes to preview; each item is an add_axiom/remove_axiom operand set plus optional op=add|remove."
+          },
+          "ontology": {
+            "type": "string",
+            "description": "Optional default target ontology IRI/version (must be loaded; defaults to active ontology). Individual operations may override this via operation.ontology."
           },
           "strict": {
             "type": "boolean",
@@ -1022,7 +1030,7 @@
     },
     {
       "name": "set_label",
-      "description": "Set (upsert) an entity's rdfs:label: removes any existing rdfs:label on the entity in the SAME language and adds the new one. Use this to fix a label without hand-removing the old axiom \u2014 rename_entity changes the IRI, not the label.",
+      "description": "Set (upsert) an entity's rdfs:label: removes any existing rdfs:label on the entity in the SAME language and adds the new one. Use this to fix a label without hand-removing the old axiom — rename_entity changes the IRI, not the label.",
       "annotations": {
         "title": "Set Label",
         "readOnlyHint": false,
@@ -1055,7 +1063,7 @@
     },
     {
       "name": "undo_change",
-      "description": "Undo the last change on the shared Prot\u00e9g\u00e9 undo stack. Pass peek=true to instead REPORT what the next undo would revert (the transaction's change count and a sample of its axioms) without undoing anything.",
+      "description": "Undo the last change on the shared Protégé undo stack. Pass peek=true to instead REPORT what the next undo would revert (the transaction's change count and a sample of its axioms) without undoing anything.",
       "annotations": {
         "title": "Undo Change",
         "readOnlyHint": false,
@@ -1076,7 +1084,7 @@
     },
     {
       "name": "redo_change",
-      "description": "Redo the last undone change on the shared Prot\u00e9g\u00e9 undo stack.",
+      "description": "Redo the last undone change on the shared Protégé undo stack.",
       "annotations": {
         "title": "Redo Change",
         "readOnlyHint": false,
@@ -1091,7 +1099,7 @@
     },
     {
       "name": "save_ontology",
-      "description": "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). The serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo \u2014 anything else is an error); a path without an extension keeps the ontology's current format. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document (list_ontologies shows which are dirty). When the chosen format cannot represent the ontology without loss (an OBO term carrying more than one single-valued frame tag \u2014 name/comment/definition) the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true: it writes beside the target, reloads without fetching the import closure, compares ontology id/direct imports/ontology and axiom annotations/normalized asserted axioms, reports round_trip.round_trip_class (byte_for_byte or axiom_identical), rejects anonymous individuals whose blank-node ids cannot survive reload, rechecks the live revision, and only then replaces the target. atomic=true requires an atomic filesystem move; backup=true preserves the previous artifact as <path>.bak.",
+      "description": "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). The serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error); a path without an extension keeps the ontology's current format. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document (list_ontologies shows which are dirty). When the chosen format cannot represent the ontology without loss (an OBO term carrying more than one single-valued frame tag — name/comment/definition) the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true: it writes beside the target, reloads without fetching the import closure, compares ontology id/direct imports/ontology and axiom annotations/normalized asserted axioms, reports round_trip.round_trip_class (byte_for_byte or axiom_identical), rejects anonymous individuals whose blank-node ids cannot survive reload, rechecks the live revision, and only then replaces the target. atomic=true requires an atomic filesystem move; backup=true preserves the previous artifact as <path>.bak.",
       "annotations": {
         "title": "Save Ontology",
         "readOnlyHint": false,
@@ -1108,7 +1116,7 @@
           },
           "all": {
             "type": "boolean",
-            "description": "Save every dirty ontology to its existing document instead of just the active one (default false; cannot be combined with 'path' \u2014 ontologies without a file are reported as skipped)."
+            "description": "Save every dirty ontology to its existing document instead of just the active one (default false; cannot be combined with 'path' — ontologies without a file are reported as skipped)."
           },
           "verify_round_trip": {
             "type": "boolean",
@@ -1132,7 +1140,7 @@
           },
           "policy_bootstrap": {
             "type": "boolean",
-            "description": "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by the same containment-only rule as the documented import-lock bootstrap \u2014 capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored \u2014 so the policy-referenced artifact (e.g. the root_artifact) can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied)."
+            "description": "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by the same containment-only rule as the documented import-lock bootstrap — capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored — so the policy-referenced artifact (e.g. the root_artifact) can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied)."
           }
         },
         "additionalProperties": false
@@ -1140,7 +1148,7 @@
     },
     {
       "name": "preview_changes",
-      "description": "Dry-run a batch of axiom changes WITHOUT applying them. 'operations' is an array; each item takes the same operands as add_axiom/remove_axiom (axiom_type + operands) plus 'op' = add (default) or remove. Reports, per operation, the rendered axiom, whether it is already present, and the new entities an add would introduce. Apply the whole batch in one undoable call with apply_changes (same 'operations' array), or a single change with add_axiom/remove_axiom, once the diff looks right.",
+      "description": "Dry-run a batch of axiom changes WITHOUT applying them. 'operations' is an array; each item takes the same operands as add_axiom/remove_axiom, plus optional 'op' (add/remove, default add) and optional 'ontology' (target loaded ontology, or set top-level 'ontology').",
       "annotations": {
         "title": "Preview Changes",
         "readOnlyHint": true,
@@ -1162,22 +1170,22 @@
                 },
                 "sub": {
                   "type": "string",
-                  "description": "subclass_of: subclass \u2014 name, IRI or Manchester class expression"
+                  "description": "subclass_of: subclass — name, IRI or Manchester class expression"
                 },
                 "super": {
                   "type": "string",
-                  "description": "subclass_of: superclass \u2014 name, IRI or Manchester class expression"
+                  "description": "subclass_of: superclass — name, IRI or Manchester class expression"
                 },
                 "classes": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
-                  "description": "equivalent_classes / disjoint_classes / disjoint_union: classes \u2014 names, IRIs or Manchester class expressions"
+                  "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
                 },
                 "class": {
                   "type": "string",
-                  "description": "class_assertion / disjoint_union / has_key: class \u2014 name, IRI or Manchester class expression"
+                  "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
                 },
                 "individual": {
                   "type": "string",
@@ -1289,6 +1297,10 @@
                 "op": {
                   "type": "string",
                   "description": "add (default) or remove."
+                },
+                "ontology": {
+                  "type": "string",
+                  "description": "Optional target ontology IRI/version for this operation (overrides top-level 'ontology'; defaults to active ontology)."
                 }
               },
               "required": [
@@ -1297,6 +1309,10 @@
               "additionalProperties": false
             },
             "description": "Axiom changes to preview; each item is an add_axiom/remove_axiom operand set plus optional op=add|remove."
+          },
+          "ontology": {
+            "type": "string",
+            "description": "Optional default target ontology IRI/version (must be loaded; defaults to active ontology). Individual operations may override this via operation.ontology."
           },
           "strict": {
             "type": "boolean",
@@ -1333,22 +1349,22 @@
                 },
                 "sub": {
                   "type": "string",
-                  "description": "subclass_of: subclass \u2014 name, IRI or Manchester class expression"
+                  "description": "subclass_of: subclass — name, IRI or Manchester class expression"
                 },
                 "super": {
                   "type": "string",
-                  "description": "subclass_of: superclass \u2014 name, IRI or Manchester class expression"
+                  "description": "subclass_of: superclass — name, IRI or Manchester class expression"
                 },
                 "classes": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
-                  "description": "equivalent_classes / disjoint_classes / disjoint_union: classes \u2014 names, IRIs or Manchester class expressions"
+                  "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
                 },
                 "class": {
                   "type": "string",
-                  "description": "class_assertion / disjoint_union / has_key: class \u2014 name, IRI or Manchester class expression"
+                  "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
                 },
                 "individual": {
                   "type": "string",
@@ -1460,6 +1476,10 @@
                 "op": {
                   "type": "string",
                   "description": "add (default) or remove."
+                },
+                "ontology": {
+                  "type": "string",
+                  "description": "Optional target ontology IRI/version for this operation (overrides top-level 'ontology'; defaults to active ontology)."
                 }
               },
               "required": [
@@ -1468,6 +1488,10 @@
               "additionalProperties": false
             },
             "description": "Axiom changes to preview; each item is an add_axiom/remove_axiom operand set plus optional op=add|remove."
+          },
+          "ontology": {
+            "type": "string",
+            "description": "Optional default target ontology IRI/version (must be loaded; defaults to active ontology). Individual operations may override this via operation.ontology."
           },
           "strict": {
             "type": "boolean",
@@ -1503,7 +1527,7 @@
           },
           "lock_mode": {
             "type": "string",
-            "description": "Optional import-lock verification for the preflight gate: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules \u2014 the policy-declared imports.lockfile, else beside-document imports.lock.json \u2014 skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding, making the preview uncommittable). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source. Retained for rebase_change_set replays.",
+            "description": "Optional import-lock verification for the preflight gate: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding, making the preview uncommittable). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source. Retained for rebase_change_set replays.",
             "enum": [
               "ignore",
               "verify",
@@ -1576,7 +1600,7 @@
     },
     {
       "name": "discard_change_set",
-      "description": "Explicitly remove an uncommitted memory-only preview from this Prot\u00e9g\u00e9 window. Unknown, expired, already committed, or currently committing ids return discarded=false. No ontology state is changed.",
+      "description": "Explicitly remove an uncommitted memory-only preview from this Protégé window. Unknown, expired, already committed, or currently committing ids return discarded=false. No ontology state is changed.",
       "annotations": {
         "title": "Discard Change Set",
         "readOnlyHint": false,
@@ -1600,7 +1624,7 @@
     },
     {
       "name": "rebase_change_set",
-      "description": "Deterministically re-resolve a cached change-set preview against the current ontology revision. Read-only: the live ontology is never modified. When every original request position re-resolves to exactly the same axioms, a NEW preview change set is created at the current base revision with a fresh isolated preflight, and the original preview is kept until discarded or expired (discard it after committing the rebased one). When any referenced name now resolves to a different IRI, an operand newly fails to resolve, or a minted IRI is not deterministic (auto-generated ID preferences), the rebase fails closed with error_code=rebase_conflict listing the differing positions plus both complete revision envelopes for human review \u2014 a revision mismatch is never auto-merged. Previews from preview_change_set, create_terms preview=true, and create_properties preview=true are all rebasable, and the original request's gates/timeout_ms/include_impact are replayed so the rebased preview reproduces the original preflight contract exactly.",
+      "description": "Deterministically re-resolve a cached change-set preview against the current ontology revision. Read-only: the live ontology is never modified. When every original request position re-resolves to exactly the same axioms, a NEW preview change set is created at the current base revision with a fresh isolated preflight, and the original preview is kept until discarded or expired (discard it after committing the rebased one). When any referenced name now resolves to a different IRI, an operand newly fails to resolve, or a minted IRI is not deterministic (auto-generated ID preferences), the rebase fails closed with error_code=rebase_conflict listing the differing positions plus both complete revision envelopes for human review — a revision mismatch is never auto-merged. Previews from preview_change_set, create_terms preview=true, and create_properties preview=true are all rebasable, and the original request's gates/timeout_ms/include_impact are replayed so the rebased preview reproduces the original preflight contract exactly.",
       "annotations": {
         "title": "Rebase Change Set",
         "readOnlyHint": false,
@@ -1628,7 +1652,7 @@
     },
     {
       "name": "create_term",
-      "description": "Create a class WITH its curation suite in one undoable step (vs. create_class + several add_axiom calls): mints the class (same 'iri'/'namespace'/'label'/'label_lang'/'no_label' options as create_class), adds a definition ('definition', default property rdfs:comment \u2014 set 'definition_property' e.g. skos:definition), any extra 'annotations', one or more 'parents' (each a class name, IRI or Manchester restriction such as 'hasPart some Cell'), and optional 'equivalent_to' class expressions for a defined class. Reports the created term and any 'new_entities' the operands introduced; strict=true refuses to mint an unrecognised operand.",
+      "description": "Create a class WITH its curation suite in one undoable step (vs. create_class + several add_axiom calls): mints the class (same 'iri'/'namespace'/'label'/'label_lang'/'no_label' options as create_class), adds a definition ('definition', default property rdfs:comment — set 'definition_property' e.g. skos:definition), any extra 'annotations', one or more 'parents' (each a class name, IRI or Manchester restriction such as 'hasPart some Cell'), and optional 'equivalent_to' class expressions for a defined class. Reports the created term and any 'new_entities' the operands introduced; strict=true refuses to mint an unrecognised operand.",
       "annotations": {
         "title": "Create Term",
         "readOnlyHint": false,
@@ -1641,7 +1665,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Short name \u2014 the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
+            "description": "Short name — the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
           },
           "iri": {
             "type": "string",
@@ -1747,7 +1771,7 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "description": "Short name \u2014 the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
+                  "description": "Short name — the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
                 },
                 "iri": {
                   "type": "string",
@@ -1844,7 +1868,7 @@
           },
           "verify": {
             "type": "string",
-            "description": "none (default) | report | rollback. With report or rollback, classify the reasoner after applying and flag a regression (newly unsatisfiable class, or newly inconsistent ontology); rollback undoes the whole batch on a regression. Requires a reasoner selected in Prot\u00e9g\u00e9; rollback additionally refuses up front (applying nothing) when no pre-apply baseline classification can be established."
+            "description": "none (default) | report | rollback. With report or rollback, classify the reasoner after applying and flag a regression (newly unsatisfiable class, or newly inconsistent ontology); rollback undoes the whole batch on a regression. Requires a reasoner selected in Protégé; rollback additionally refuses up front (applying nothing) when no pre-apply baseline classification can be established."
           },
           "timeout_ms": {
             "type": "integer",
@@ -1860,7 +1884,7 @@
           },
           "gates": {
             "type": "array",
-            "description": "Optional no-policy preview stages (as in preview_change_set): reasoner, profile, governance, structural, cqs. Overrides the default gate \u2014 e.g. to preview in an ontology whose pre-existing unsatisfiable classes would otherwise fail the default reasoner stage. Explicitly listed stages become REQUIRED: a listed stage that cannot run makes the preview uncommittable.",
+            "description": "Optional no-policy preview stages (as in preview_change_set): reasoner, profile, governance, structural, cqs. Overrides the default gate — e.g. to preview in an ontology whose pre-existing unsatisfiable classes would otherwise fail the default reasoner stage. Explicitly listed stages become REQUIRED: a listed stage that cannot run makes the preview uncommittable.",
             "items": {
               "type": "string",
               "description": "QC stage."
@@ -1896,7 +1920,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Short name \u2014 the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
+            "description": "Short name — the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
           },
           "property_type": {
             "type": "string",
@@ -2018,7 +2042,7 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "description": "Short name \u2014 the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
+                  "description": "Short name — the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
                 },
                 "property_type": {
                   "type": "string",
@@ -2135,7 +2159,7 @@
           },
           "verify": {
             "type": "string",
-            "description": "none (default) | report | rollback. With report or rollback, classify the reasoner after applying and flag a regression (newly unsatisfiable class, or newly inconsistent ontology); rollback undoes the whole batch on a regression. Requires a reasoner selected in Prot\u00e9g\u00e9; rollback additionally refuses up front (applying nothing) when no pre-apply baseline classification can be established."
+            "description": "none (default) | report | rollback. With report or rollback, classify the reasoner after applying and flag a regression (newly unsatisfiable class, or newly inconsistent ontology); rollback undoes the whole batch on a regression. Requires a reasoner selected in Protégé; rollback additionally refuses up front (applying nothing) when no pre-apply baseline classification can be established."
           },
           "timeout_ms": {
             "type": "integer",
@@ -2151,7 +2175,7 @@
           },
           "gates": {
             "type": "array",
-            "description": "Optional no-policy preview stages (as in preview_change_set): reasoner, profile, governance, structural, cqs. Overrides the default gate \u2014 e.g. to preview in an ontology whose pre-existing unsatisfiable classes would otherwise fail the default reasoner stage. Explicitly listed stages become REQUIRED: a listed stage that cannot run makes the preview uncommittable.",
+            "description": "Optional no-policy preview stages (as in preview_change_set): reasoner, profile, governance, structural, cqs. Overrides the default gate — e.g. to preview in an ontology whose pre-existing unsatisfiable classes would otherwise fail the default reasoner stage. Explicitly listed stages become REQUIRED: a listed stage that cannot run makes the preview uncommittable.",
             "items": {
               "type": "string",
               "description": "QC stage."
@@ -2174,7 +2198,7 @@
     },
     {
       "name": "deprecate_entity",
-      "description": "Deprecate a term (the standard obsolescence pattern) in one undoable step: asserts owl:deprecated true (the W3C OWL 2 deprecation flag), and \u2014 when 'replaced_by' is given \u2014 a 'term replaced by' pointer (default IAO_0100001, the de-facto OBO Foundry obsolescence convention \u2014 NOT a W3C standard; override with 'replaced_by_property') to the replacement term, plus any extra 'annotations' (e.g. a skos:changeNote). The term and its axioms are kept (existing usages are NOT rewritten \u2014 repoint them with rename_entity or edit each axiom if a full merge is intended).",
+      "description": "Deprecate a term (the standard obsolescence pattern) in one undoable step: asserts owl:deprecated true (the W3C OWL 2 deprecation flag), and optionally records a replaced_by pointer, strips or migrates logical axiom references (across active, imports_closure, or loaded ontologies), and prefixes labels.",
       "annotations": {
         "title": "Deprecate Entity",
         "readOnlyHint": false,
@@ -2195,7 +2219,7 @@
           },
           "replaced_by_property": {
             "type": "string",
-            "description": "Annotation property for the replacement pointer. Default IAO_0100001 'term replaced by' \u2014 the de-facto OBO Foundry obsolescence convention, not a W3C standard; pass e.g. dcterms:isReplacedBy for a vocabulary-neutral alternative."
+            "description": "Annotation property for the replacement pointer. Default IAO_0100001 'term replaced by' — the de-facto OBO Foundry obsolescence convention, not a W3C standard; pass e.g. dcterms:isReplacedBy for a vocabulary-neutral alternative."
           },
           "annotations": {
             "type": "array",
@@ -2238,6 +2262,19 @@
           "preview": {
             "type": "boolean",
             "description": "Dry-run in isolated ChangeSet preflight and return change_set_id without mutating (default false)."
+          },
+          "migrate_references": {
+            "type": "boolean",
+            "description": "Rewrite logical axiom references from the deprecated entity to replaced_by (auto-discovered from existing replacement annotations if omitted) while keeping its declaration and deprecation metadata. Cannot be combined with strip_logical_axioms=true. Default false."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "active",
+              "imports_closure",
+              "loaded"
+            ],
+            "description": "Scope for strip_logical_axioms or migrate_references: active (default), imports_closure, or loaded."
           }
         },
         "required": [
@@ -2284,7 +2321,7 @@
     },
     {
       "name": "rename_entity",
-      "description": "Change an entity's IRI throughout the active ontology (or across imports_closure / all loaded ontologies via 'scope') \u2014 every axiom and annotation that references the old IRI is rewritten to the new one. If the IRI is punned across several entity types, all of them are renamed. The new IRI must be a full absolute IRI. Pass preview=true to only REPORT what the rename would rewrite and return a committable change_set_id, without changing anything.",
+      "description": "Change an entity's IRI throughout the active ontology (or across imports_closure / all loaded ontologies via 'scope') — every axiom and annotation that references the old IRI is rewritten to the new one. If the IRI is punned across several entity types, all of them are renamed. The new IRI must be a full absolute IRI. Pass preview=true to only REPORT what the rename would rewrite and return a committable change_set_id, without changing anything.",
       "annotations": {
         "title": "Rename Entity",
         "readOnlyHint": false,
@@ -2372,8 +2409,136 @@
       }
     },
     {
+      "name": "normalize_annotations",
+      "description": "Deterministically normalize annotation assertion axioms in bulk across the active ontology, imports closure, or all loaded ontologies: trim or collapse literal whitespace, standardize or strip BCP-47 language tags, and migrate annotations from one property to another while preserving axiom annotations. Pass preview=true to inspect the exact delta and committable ChangeSet without mutating.",
+      "annotations": {
+        "title": "Normalize annotations",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "enum": [
+              "active",
+              "imports_closure",
+              "loaded"
+            ],
+            "description": "Which ontologies to normalize: active (default), imports_closure, or loaded."
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 128
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 500
+          },
+          "lang_filter": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 64,
+            "description": "Optional literal language filter: BCP-47 tag (e.g. 'en') or 'none'/empty for untagged literals."
+          },
+          "trim_whitespace": {
+            "type": "boolean",
+            "description": "Trim leading and trailing whitespace on text annotation literals (default false)."
+          },
+          "collapse_whitespace": {
+            "type": "boolean",
+            "description": "Trim and collapse internal whitespace runs to single spaces on text literals (default false)."
+          },
+          "set_lang": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Standardize text annotation literals to this BCP-47 language tag (e.g. 'en')."
+          },
+          "overwrite_lang": {
+            "type": "boolean",
+            "description": "When set_lang is provided, overwrite differing existing language tags instead of only tagging untagged literals (default false)."
+          },
+          "strip_lang": {
+            "type": "boolean",
+            "description": "Remove language tags from text annotation literals, converting them to plain strings (default false)."
+          },
+          "from_property": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Source annotation property IRI/name to migrate from (requires to_property)."
+          },
+          "to_property": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Target annotation property IRI/name to migrate to (requires from_property)."
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "Dry-run: compute the change plan and isolated preflight gate without mutating (works in read-only mode). Default false."
+          },
+          "include_impact": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "enum": [
+              "none",
+              "asserted"
+            ],
+            "description": "When preview=true: include asserted per-operation impact detail (default asserted)."
+          },
+          "gates": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "When preview=true without policy_path: optional preflight QC stages."
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600000,
+            "description": "When preview=true: preflight QC budget in milliseconds."
+          },
+          "ttl_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "When preview=true: ChangeSet cache TTL in seconds (default 900)."
+          },
+          "policy_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "When preview=true: optional project policy path for preflight gating."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "delete_entity",
-      "description": "Delete an entity from the active ontology: removes its declaration and every axiom that references it. If the IRI is punned across several entity types, all are removed unless 'entity_type' narrows it to one. Pass preview=true to only REPORT the blast radius (every axiom the delete would remove), without changing anything.",
+      "description": "Delete an entity from the active ontology (or across the imports closure / all loaded ontologies via 'scope'): removes its declaration and every axiom that references it. If the IRI is punned across several entity types, filter with 'entity_type'.",
       "annotations": {
         "title": "Delete Entity",
         "readOnlyHint": false,
@@ -2395,6 +2560,15 @@
           "preview": {
             "type": "boolean",
             "description": "Dry-run: report what would be removed without applying anything (works in read-only mode). Default false."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "active",
+              "imports_closure",
+              "loaded"
+            ],
+            "description": "Which ontologies to delete from: active (default), imports_closure, or loaded."
           }
         },
         "required": [
@@ -2454,7 +2628,7 @@
     },
     {
       "name": "add_import",
-      "description": "Add an owl:imports declaration to the active ontology. The result's 'resolved' flag reports whether the document actually loaded into the workspace \u2014 an unresolved import is a dangling declaration whose terms stay invisible to lookups and reasoning until it is loaded. Pass 'document' (a path/URL/IRI) to resolve the import NOW by loading that document WITHOUT changing your active edit target.",
+      "description": "Add an owl:imports declaration to the active ontology. The result's 'resolved' flag reports whether the document actually loaded into the workspace — an unresolved import is a dangling declaration whose terms stay invisible to lookups and reasoning until it is loaded. Pass 'document' (a path/URL/IRI) to resolve the import NOW by loading that document WITHOUT changing your active edit target.",
       "annotations": {
         "title": "Add Import",
         "readOnlyHint": false,
@@ -2494,7 +2668,7 @@
     },
     {
       "name": "set_prefix",
-      "description": "Register or update a prefix in the active ontology's prefix map (e.g. prefix 'ex' \u2192 'http://example.org/ns#'), so CURIEs like 'ex:myTerm' render and parse and the document serializes with the prefix. The prefix map lives in the ontology's document format \u2014 this changes no axioms and is NOT on the undo stack.",
+      "description": "Register or update a prefix in the active ontology's prefix map (e.g. prefix 'ex' → 'http://example.org/ns#'), so CURIEs like 'ex:myTerm' render and parse and the document serializes with the prefix. The prefix map lives in the ontology's document format — this changes no axioms and is NOT on the undo stack.",
       "annotations": {
         "title": "Set Prefix",
         "readOnlyHint": false,
@@ -2523,7 +2697,7 @@
     },
     {
       "name": "remove_prefix",
-      "description": "Remove a prefix binding from the active ontology's prefix map (e.g. delete a mistyped 'ex' mapping). This changes no axioms \u2014 entities keep their full IRIs \u2014 but CURIEs using the prefix stop rendering and parsing and the document serializes without it. The prefix map lives in the ontology's document format, so this is NOT on the undo stack; re-add with set_prefix to restore.",
+      "description": "Remove a prefix binding from the active ontology's prefix map (e.g. delete a mistyped 'ex' mapping). This changes no axioms — entities keep their full IRIs — but CURIEs using the prefix stop rendering and parsing and the document serializes without it. The prefix map lives in the ontology's document format, so this is NOT on the undo stack; re-add with set_prefix to restore.",
       "annotations": {
         "title": "Remove Prefix",
         "readOnlyHint": false,
@@ -2705,7 +2879,7 @@
     },
     {
       "name": "load_ontology",
-      "description": "Load an OWL ontology document from a local path or document IRI/URL into the current Prot\u00e9g\u00e9 workspace and make the loaded ontology active. Unlike merge_ontology_document, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. The document is fetched off the UI thread (so a slow remote fetch does not freeze Prot\u00e9g\u00e9). Missing imports default to warn (load succeeds and reports them), can fail closed with missing_imports=error, or can be explicitly silenced. A sibling catalog-v001.xml next to a local-file document first resolves its imports to local files (offline), like Prot\u00e9g\u00e9's own File \u25b8 Open. Note: a load is not an applyChange edit, so it does NOT join the shared undo stack \u2014 undo_change cannot revert it. Pass keep_active=true to load the document (e.g. to resolve an import) WITHOUT changing your current active edit target.",
+      "description": "Load an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and make the loaded ontology active. Unlike merge_ontology_document, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. The document is fetched off the UI thread (so a slow remote fetch does not freeze Protégé). Missing imports default to warn (load succeeds and reports them), can fail closed with missing_imports=error, or can be explicitly silenced. A sibling catalog-v001.xml next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open. Note: a load is not an applyChange edit, so it does NOT join the shared undo stack — undo_change cannot revert it. Pass keep_active=true to load the document (e.g. to resolve an import) WITHOUT changing your current active edit target.",
       "annotations": {
         "title": "Load Ontology",
         "readOnlyHint": false,
@@ -2747,7 +2921,7 @@
           },
           "lock_mode": {
             "type": "string",
-            "description": "Optional import-lock verification of the to-be-loaded closure BEFORE any workspace change: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document \u2014 beside-document imports.lock.json, or the policy-declared lockfile when loading the project's root artifact \u2014 skipping cleanly with a note when it does not exist), or required (additionally refuse the load when no lockfile exists). A mismatch refuses the load and changes nothing; the result labels the lockfile_source.",
+            "description": "Optional import-lock verification of the to-be-loaded closure BEFORE any workspace change: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document — beside-document imports.lock.json, or the policy-declared lockfile when loading the project's root artifact — skipping cleanly with a note when it does not exist), or required (additionally refuse the load when no lockfile exists). A mismatch refuses the load and changes nothing; the result labels the lockfile_source.",
             "enum": [
               "ignore",
               "verify",
@@ -2771,7 +2945,7 @@
     },
     {
       "name": "close_ontology",
-      "description": "Unload a loaded ontology from the Prot\u00e9g\u00e9 workspace cleanly. Targets the active ontology unless ontology_iri is provided. Refuses with dirty_ontology when the target has unsaved edits unless force=true, and refuses with last_ontology_open if it is the sole remaining ontology in Prot\u00e9g\u00e9.",
+      "description": "Unload a loaded ontology from the Protégé workspace cleanly. Targets the active ontology unless ontology_iri is provided. Refuses with dirty_ontology when the target has unsaved edits unless force=true, and refuses with last_ontology_open if it is the sole remaining ontology in Protégé.",
       "annotations": {
         "title": "Close Ontology",
         "readOnlyHint": false,
@@ -2894,7 +3068,7 @@
           },
           "lock_mode": {
             "type": "string",
-            "description": "Optional import-lock verification of the parsed document's closure BEFORE anything is merged: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document \u2014 beside-document imports.lock.json, or the policy-declared lockfile when merging the project's root artifact \u2014 skipping cleanly with a note when it does not exist), or required (additionally refuse the merge when no lockfile exists). A mismatch refuses the merge and changes nothing; the result labels the lockfile_source.",
+            "description": "Optional import-lock verification of the parsed document's closure BEFORE anything is merged: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document — beside-document imports.lock.json, or the policy-declared lockfile when merging the project's root artifact — skipping cleanly with a note when it does not exist), or required (additionally refuse the merge when no lockfile exists). A mismatch refuses the merge and changes nothing; the result labels the lockfile_source.",
             "enum": [
               "ignore",
               "verify",
@@ -2964,7 +3138,7 @@
     },
     {
       "name": "set_active_ontology",
-      "description": "Select which already-loaded ontology is the ACTIVE edit target (every edit tool writes to the active ontology). Resolve by ontology IRI or version IRI (see list_ontologies). Unlike load_ontology this loads/fetches nothing \u2014 it just switches focus among ontologies already in the workspace, e.g. back to your module after load_ontology brought an imported ontology into the workspace.",
+      "description": "Select which already-loaded ontology is the ACTIVE edit target (every edit tool writes to the active ontology). Resolve by ontology IRI or version IRI (see list_ontologies). Unlike load_ontology this loads/fetches nothing — it just switches focus among ontologies already in the workspace, e.g. back to your module after load_ontology brought an imported ontology into the workspace.",
       "annotations": {
         "title": "Set Active Ontology",
         "readOnlyHint": false,
@@ -3024,7 +3198,7 @@
     },
     {
       "name": "extract_module",
-      "description": "Extract a locality-based MODULE \u2014 a self-contained subset of the ontology that preserves everything the seed terms entail \u2014 using syntactic locality (the same technique as robot extract). 'signature' is the seed set: entity names or full IRIs (classes, properties, individuals; punned IRIs bring all senses). 'module_type' is STAR (default \u2014 smallest, both-directions), BOT (\u22a5, subclasses/uses of the seeds) or TOP (\u22a4, superclasses/context). 'source' is imports_closure (default \u2014 extract from the active ontology + its imports) or active (the active ontology only). By default the module is loaded as a NEW ontology in the Prot\u00e9g\u00e9 workspace (give 'iri' to name it); pass 'path' to save it to a file instead (format from the extension: .ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo \u2014 anything else is an error; no extension writes RDF/XML). Reports the module's axiom/entity counts and which seeds resolved.",
+      "description": "Extract a locality-based MODULE — a self-contained subset of the ontology that preserves everything the seed terms entail — using syntactic locality (the same technique as robot extract). 'signature' is the seed set: entity names or full IRIs (classes, properties, individuals; punned IRIs bring all senses). 'module_type' is STAR (default — smallest, both-directions), BOT (⊥, subclasses/uses of the seeds) or TOP (⊤, superclasses/context). 'source' is imports_closure (default — extract from the active ontology + its imports) or active (the active ontology only). By default the module is loaded as a NEW ontology in the Protégé workspace (give 'iri' to name it); pass 'path' to save it to a file instead (format from the extension: .ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error; no extension writes RDF/XML). Reports the module's axiom/entity counts and which seeds resolved.",
       "annotations": {
         "title": "Extract Module",
         "readOnlyHint": false,
@@ -3048,7 +3222,7 @@
           },
           "source": {
             "type": "string",
-            "description": "imports_closure (default) | active \u2014 which axioms to extract from."
+            "description": "imports_closure (default) | active — which axioms to extract from."
           },
           "iri": {
             "type": "string",
@@ -3056,7 +3230,7 @@
           },
           "path": {
             "type": "string",
-            "description": "File to save the module to (save instead of loading into the workspace); format inferred from the extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo \u2014 anything else is an error; no extension writes RDF/XML)."
+            "description": "File to save the module to (save instead of loading into the workspace); format inferred from the extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error; no extension writes RDF/XML)."
           },
           "timeout_ms": {
             "type": "integer",
@@ -3092,7 +3266,7 @@
     },
     {
       "name": "add_rule",
-      "description": "Add a SWRL rule (swrl:Imp) to the active ontology from structured body and head atoms. Each atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name \u2192 variable_namespace+name, ?<IRI> \u2192 that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. The rule is implication body \u2192 head (an empty body is allowed; head must be non-empty).",
+      "description": "Add a SWRL rule (swrl:Imp) to the active ontology from structured body and head atoms. Each atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. The rule is implication body → head (an empty body is allowed; head must be non-empty).",
       "annotations": {
         "title": "Add Rule",
         "readOnlyHint": false,
@@ -3118,7 +3292,7 @@
                 },
                 "predicate_iri": {
                   "type": "string",
-                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present \u2014 lets list_rules output replay verbatim across ontologies)."
+                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
                 },
                 "arg1": {
                   "type": "string",
@@ -3171,7 +3345,7 @@
                 },
                 "predicate_iri": {
                   "type": "string",
-                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present \u2014 lets list_rules output replay verbatim across ontologies)."
+                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
                 },
                 "arg1": {
                   "type": "string",
@@ -3241,7 +3415,7 @@
               },
               "additionalProperties": false
             },
-            "description": "Optional rule-level annotations (rdfs:label, dcterms:description, \u2026)."
+            "description": "Optional rule-level annotations (rdfs:label, dcterms:description, …)."
           }
         },
         "required": [
@@ -3295,7 +3469,7 @@
               },
               "additionalProperties": false
             },
-            "description": "Optional rule-level annotations (rdfs:label, dcterms:description, \u2026)."
+            "description": "Optional rule-level annotations (rdfs:label, dcterms:description, …)."
           },
           "body": {
             "type": "array",
@@ -3312,7 +3486,7 @@
                 },
                 "predicate_iri": {
                   "type": "string",
-                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present \u2014 lets list_rules output replay verbatim across ontologies)."
+                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
                 },
                 "arg1": {
                   "type": "string",
@@ -3365,7 +3539,7 @@
                 },
                 "predicate_iri": {
                   "type": "string",
-                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present \u2014 lets list_rules output replay verbatim across ontologies)."
+                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
                 },
                 "arg1": {
                   "type": "string",
@@ -3488,7 +3662,7 @@
     },
     {
       "name": "validate_catalog",
-      "description": "Parse an OASIS catalog-v001.xml with hardened no-network XML settings and report malformed, duplicate, remote, or missing local URI mappings. uri targets are resolved honoring xml:base, matching Protege's own catalog loading; nextCatalog delegations are reported in next_catalogs but never followed. Optionally compare catalog names with the active import declarations \u2014 an import only reachable through a delegation is reported as delegated_imports (unverified), not as a missing mapping. Read-only.",
+      "description": "Parse an OASIS catalog-v001.xml with hardened no-network XML settings and report malformed, duplicate, remote, or missing local URI mappings. uri targets are resolved honoring xml:base, matching Protege's own catalog loading; nextCatalog delegations are reported in next_catalogs but never followed. Optionally compare catalog names with the active import declarations — an import only reachable through a delegation is reported as delegated_imports (unverified), not as a missing mapping. Read-only.",
       "annotations": {
         "title": "Validate Catalog",
         "readOnlyHint": true,
@@ -3513,7 +3687,7 @@
     },
     {
       "name": "write_catalog",
-      "description": "Write an OASIS catalog-v001.xml next to the active ontology that maps each imported ontology IRI (and version IRI) to the local file it loaded from, so the module re-opens in Prot\u00e9g\u00e9 with imports resolved offline. By default the catalog is written in the folder of the active ontology's saved document and covers its whole imports closure; pass 'path' to choose a target folder or file, and direct_imports_only=true to map just the directly-imported ontologies. Imports that are unresolved or not backed by a local file are reported as skipped. This writes a file and is NOT undoable.",
+      "description": "Write an OASIS catalog-v001.xml next to the active ontology that maps each imported ontology IRI (and version IRI) to the local file it loaded from, so the module re-opens in Protégé with imports resolved offline. By default the catalog is written in the folder of the active ontology's saved document and covers its whole imports closure; pass 'path' to choose a target folder or file, and direct_imports_only=true to map just the directly-imported ontologies. Imports that are unresolved or not backed by a local file are reported as skipped. This writes a file and is NOT undoable.",
       "annotations": {
         "title": "Write Catalog",
         "readOnlyHint": false,
@@ -3538,7 +3712,7 @@
     },
     {
       "name": "diff_ontologies",
-      "description": "Diff two ontologies at the axiom level. 'left' (default the active ontology) and 'right' name loaded ontologies by ontology IRI or version IRI (see list_ontologies); alternatively 'right_document' loads a document (path/URL/IRI) purely to compare against \u2014 without adding it to the workspace. Reports counts and capped samples of axioms only-in-left and only-in-right, and identical=true when the two axiom sets match (a faithful round-trip). Use include_imports to compare imports closures, logical_only to ignore declarations/annotations. Read-only.",
+      "description": "Diff two ontologies at the axiom level. 'left' (default the active ontology) and 'right' name loaded ontologies by ontology IRI or version IRI (see list_ontologies); alternatively 'right_document' loads a document (path/URL/IRI) purely to compare against — without adding it to the workspace. Reports counts and capped samples of axioms only-in-left and only-in-right, and identical=true when the two axiom sets match (a faithful round-trip). Use include_imports to compare imports closures, logical_only to ignore declarations/annotations. Read-only.",
       "annotations": {
         "title": "Diff Ontologies",
         "readOnlyHint": true,
@@ -3587,7 +3761,7 @@
     },
     {
       "name": "semantic_diff",
-      "description": "Classify a semantic diff while retaining diff_ontologies as the fast exact axiom primitive. mode=asserted (default) reports ontology/import/ontology-annotation changes, added and removed entities by type, unique exact-label rename candidates (never automatic rewrites), per-entity annotation/lifecycle/replacement deltas, asserted axioms grouped by type and affected IRI, and a conservative compatibility classification (any logical axiom added or removed is potentially_breaking). mode=inferred|both adds the inferred-diff-v1 entailment set, computed by one explicitly recorded reasoner over both flattened sides: consistency, class satisfiability, named-class subsumption and equivalence closure deltas, named individual types, and candidate-bounded disjointness (asserted DisjointClasses/DisjointUnion candidates only); property hierarchies, characteristics, and assertions are machine-readably excluded, and every category fails closed with an error rather than an empty result. With policy_path, the module_ownership policy delta (modules[].owned_namespaces) and member-level CQ/invariant/SHACL/governance stage_deltas are also reported (the governance delta is scope: policy_rules_only \u2014 rule-driven annotation/lifecycle/waiver checks per side, not run_project_qc's intrinsic or module/import governance checks); errored inferred or stage-delta evidence forces potentially_breaking. Unresolved right_document imports are reported and, with include_imports, force potentially_breaking instead of diffing a silently truncated closure.",
+      "description": "Classify a semantic diff while retaining diff_ontologies as the fast exact axiom primitive. mode=asserted (default) reports ontology/import/ontology-annotation changes, added and removed entities by type, unique exact-label rename candidates (never automatic rewrites), per-entity annotation/lifecycle/replacement deltas, asserted axioms grouped by type and affected IRI, and a conservative compatibility classification (any logical axiom added or removed is potentially_breaking). mode=inferred|both adds the inferred-diff-v1 entailment set, computed by one explicitly recorded reasoner over both flattened sides: consistency, class satisfiability, named-class subsumption and equivalence closure deltas, named individual types, and candidate-bounded disjointness (asserted DisjointClasses/DisjointUnion candidates only); property hierarchies, characteristics, and assertions are machine-readably excluded, and every category fails closed with an error rather than an empty result. With policy_path, the module_ownership policy delta (modules[].owned_namespaces) and member-level CQ/invariant/SHACL/governance stage_deltas are also reported (the governance delta is scope: policy_rules_only — rule-driven annotation/lifecycle/waiver checks per side, not run_project_qc's intrinsic or module/import governance checks); errored inferred or stage-delta evidence forces potentially_breaking. Unresolved right_document imports are reported and, with include_imports, force potentially_breaking instead of diffing a silently truncated closure.",
       "annotations": {
         "title": "Semantic Diff",
         "readOnlyHint": true,
@@ -3625,7 +3799,7 @@
           },
           "reasoner": {
             "type": "string",
-            "description": "Installed Prot\u00e9g\u00e9 reasoner name or id used to classify both sides in mode=inferred|both (default: the current Prot\u00e9g\u00e9 selection; see list_reasoners). A version-less name must resolve to exactly one installed reasoner, like set_reasoner."
+            "description": "Installed Protégé reasoner name or id used to classify both sides in mode=inferred|both (default: the current Protégé selection; see list_reasoners). A version-less name must resolve to exactly one installed reasoner, like set_reasoner."
           },
           "timeout_ms": {
             "type": "integer",
@@ -3653,7 +3827,7 @@
     },
     {
       "name": "analyze_change_impact",
-      "description": "Read-only SYNTACTIC impact analysis of a change. Analyzes exactly one input form: change_set_id (a cached preview from preview_change_set or create_terms/create_properties preview=true \u2014 its stored normalized delta, with the preview's base_revision echoed; reference scans run over the current workspace) OR an asserted diff pair (left, default active, against a loaded right ontology or a privately loaded right_document, like diff_ontologies; reference scans run over the compared ontologies' union, independent of whatever is active). Reports, each with exact counts and bounded samples (limit): directly_affected (every IRI in the delta axioms' signatures \u2014 including annotation subjects/IRI values \u2014 with per-IRI added/removed axiom counts, plus owning-module attribution via the policy's modules[].owned_namespaces when policy_path is given, else available:false), referencing_axioms (in-scope axioms that mention an affected IRI but are NOT part of the delta), downstream_terms (a bounded breadth-first co-occurrence sweep from the affected entities, analysis=syntactic, with disclosed depth/size caps and search_truncated), foreign_reaxiomatization (delta axioms whose SUBJECT entity is declared in an imported closure member rather than an analyzed root ontology \u2014 the import-layering notion of validate_governance; both compared sides' closures contribute in the pair form), deprecated_terms_in_use (owl:deprecated=true terms referenced by the delta or its referencing axioms), validation_references (plain-substring, match=textual occurrences of affected IRIs in the policy-resolved invariants/SHACL/CQ assets and the in-workspace CQ stores; available:false without policy_path), public_api_terms (available:false \u2014 policy v1 does not yet declare public API terms), and external_mappings (available:false \u2014 mapping management is not available in this release). The whole result is analysis=syntactic: it proves NO logical impact, and impact driven by an inferred (reasoner-computed) delta is deliberately deferred \u2014 only the asserted projection of a change is analyzed; run semantic_diff mode=inferred|both for entailment-level evidence. include_imports widens both the pair diff scope and the reference scan; the analyzed change-set entry is claimed for the duration of the (read-only) analysis and remains cached afterwards.",
+      "description": "Read-only SYNTACTIC impact analysis of a change. Analyzes exactly one input form: change_set_id (a cached preview from preview_change_set or create_terms/create_properties preview=true — its stored normalized delta, with the preview's base_revision echoed; reference scans run over the current workspace) OR an asserted diff pair (left, default active, against a loaded right ontology or a privately loaded right_document, like diff_ontologies; reference scans run over the compared ontologies' union, independent of whatever is active). Reports, each with exact counts and bounded samples (limit): directly_affected (every IRI in the delta axioms' signatures — including annotation subjects/IRI values — with per-IRI added/removed axiom counts, plus owning-module attribution via the policy's modules[].owned_namespaces when policy_path is given, else available:false), referencing_axioms (in-scope axioms that mention an affected IRI but are NOT part of the delta), downstream_terms (a bounded breadth-first co-occurrence sweep from the affected entities, analysis=syntactic, with disclosed depth/size caps and search_truncated), foreign_reaxiomatization (delta axioms whose SUBJECT entity is declared in an imported closure member rather than an analyzed root ontology — the import-layering notion of validate_governance; both compared sides' closures contribute in the pair form), deprecated_terms_in_use (owl:deprecated=true terms referenced by the delta or its referencing axioms), validation_references (plain-substring, match=textual occurrences of affected IRIs in the policy-resolved invariants/SHACL/CQ assets and the in-workspace CQ stores; available:false without policy_path), public_api_terms (available:false — policy v1 does not yet declare public API terms), and external_mappings (available:false — mapping management is not available in this release). The whole result is analysis=syntactic: it proves NO logical impact, and impact driven by an inferred (reasoner-computed) delta is deliberately deferred — only the asserted projection of a change is analyzed; run semantic_diff mode=inferred|both for entailment-level evidence. include_imports widens both the pair diff scope and the reference scan; the analyzed change-set entry is claimed for the duration of the (read-only) analysis and remains cached afterwards.",
       "annotations": {
         "title": "Analyze Change Impact",
         "readOnlyHint": true,
@@ -3686,7 +3860,7 @@
           },
           "include_inferred": {
             "type": "boolean",
-            "description": "When change_set_id is given, run isolated inferred-diff-v1 analysis using the selected Prot\u00e9g\u00e9 reasoner (default false; fails closed on reasoner errors)."
+            "description": "When change_set_id is given, run isolated inferred-diff-v1 analysis using the selected Protégé reasoner (default false; fails closed on reasoner errors)."
           },
           "dependent_modules": {
             "type": "array",
@@ -3951,7 +4125,7 @@
     },
     {
       "name": "run_reasoner",
-      "description": "Run the reasoner selected in Prot\u00e9g\u00e9 (classify) and wait for completion. Reports the resulting status and unsatisfiable-class count, and warns when the ontology has SWRL rules the selected reasoner silently ignores (ELK).",
+      "description": "Run the reasoner selected in Protégé (classify) and wait for completion. Reports the resulting status and unsatisfiable-class count, and warns when the ontology has SWRL rules the selected reasoner silently ignores (ELK).",
       "annotations": {
         "title": "Run Reasoner",
         "readOnlyHint": true,
@@ -4042,22 +4216,22 @@
           },
           "sub": {
             "type": "string",
-            "description": "subclass_of: subclass \u2014 name, IRI or Manchester class expression"
+            "description": "subclass_of: subclass — name, IRI or Manchester class expression"
           },
           "super": {
             "type": "string",
-            "description": "subclass_of: superclass \u2014 name, IRI or Manchester class expression"
+            "description": "subclass_of: superclass — name, IRI or Manchester class expression"
           },
           "classes": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes \u2014 names, IRIs or Manchester class expressions"
+            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
           },
           "class": {
             "type": "string",
-            "description": "class_assertion / disjoint_union / has_key: class \u2014 name, IRI or Manchester class expression"
+            "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
           },
           "individual": {
             "type": "string",
@@ -4196,22 +4370,22 @@
           },
           "sub": {
             "type": "string",
-            "description": "subclass_of: subclass \u2014 name, IRI or Manchester class expression"
+            "description": "subclass_of: subclass — name, IRI or Manchester class expression"
           },
           "super": {
             "type": "string",
-            "description": "subclass_of: superclass \u2014 name, IRI or Manchester class expression"
+            "description": "subclass_of: superclass — name, IRI or Manchester class expression"
           },
           "classes": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes \u2014 names, IRIs or Manchester class expressions"
+            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
           },
           "class": {
             "type": "string",
-            "description": "class_assertion / disjoint_union / has_key: class \u2014 name, IRI or Manchester class expression"
+            "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
           },
           "individual": {
             "type": "string",
@@ -4349,7 +4523,7 @@
     },
     {
       "name": "explain_inconsistency",
-      "description": "Explain WHY the ontology is INCONSISTENT: find a set of asserted logical axioms that together cause the contradiction. The result's 'minimal' flag reports whether the set was fully minimized within the time budget (false = still jointly inconsistent, but reduced-not-minimal). Runs the selected reasoner over a private copy of the imports closure (off the UI thread; the live reasoner state is untouched). If the ontology is consistent it says so. Use after run_reasoner reports INCONSISTENT \u2014 the other explanation/query tools cannot run over an inconsistent ontology.",
+      "description": "Explain WHY the ontology is INCONSISTENT: find a set of asserted logical axioms that together cause the contradiction. The result's 'minimal' flag reports whether the set was fully minimized within the time budget (false = still jointly inconsistent, but reduced-not-minimal). Runs the selected reasoner over a private copy of the imports closure (off the UI thread; the live reasoner state is untouched). If the ontology is consistent it says so. Use after run_reasoner reports INCONSISTENT — the other explanation/query tools cannot run over an inconsistent ontology.",
       "annotations": {
         "title": "Explain Inconsistency",
         "readOnlyHint": true,
@@ -4378,7 +4552,7 @@
     },
     {
       "name": "execute_dl_query",
-      "description": "Run a Prot\u00e9g\u00e9 DL Query: given a Manchester-syntax class expression, return the reasoner's equivalent classes, subclasses, superclasses, and instances. 'relation' limits the result (equivalent | subclasses | superclasses | instances | all, default all); 'direct' limits sub/super/instance results to direct ones (default true). Caveat: for a COMPLEX (anonymous) class expression with direct=false, some reasoners \u2014 notably ELK \u2014 can return an INCOMPLETE set of sub/superclasses, omitting the DIRECT level (Prot\u00e9g\u00e9's own DL Query tab shows the same); the response then carries a 'warning'. Set complete=true to reconstruct the exhaustive set (the reasoner's direct results unioned with each direct class's transitive descent, which every reasoner computes reliably for named classes), or classify with a DL reasoner (e.g. HermiT). Call run_reasoner first.",
+      "description": "Run a Protégé DL Query: given a Manchester-syntax class expression, return the reasoner's equivalent classes, subclasses, superclasses, and instances. 'relation' limits the result (equivalent | subclasses | superclasses | instances | all, default all); 'direct' limits sub/super/instance results to direct ones (default true). Caveat: for a COMPLEX (anonymous) class expression with direct=false, some reasoners — notably ELK — can return an INCOMPLETE set of sub/superclasses, omitting the DIRECT level (Protégé's own DL Query tab shows the same); the response then carries a 'warning'. Set complete=true to reconstruct the exhaustive set (the reasoner's direct results unioned with each direct class's transitive descent, which every reasoner computes reliably for named classes), or classify with a DL reasoner (e.g. HermiT). Call run_reasoner first.",
       "annotations": {
         "title": "Execute Dl Query",
         "readOnlyHint": true,
@@ -4418,7 +4592,7 @@
     },
     {
       "name": "list_reasoners",
-      "description": "List every reasoner factory installed in Prot\u00e9g\u00e9 and mark the one currently selected. Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
+      "description": "List every reasoner factory installed in Protégé and mark the one currently selected. Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
       "annotations": {
         "title": "List Reasoners",
         "readOnlyHint": true,
@@ -4433,7 +4607,7 @@
     },
     {
       "name": "set_reasoner",
-      "description": "Select the reasoner Prot\u00e9g\u00e9 will use, by id or name (see list_reasoners). A version-less name (e.g. 'HermiT') resolves against the installed reasoners and is used only when it matches exactly ONE \u2014 zero or several matches fail, with ambiguous candidates listed as name [factory id]; a full display name (e.g. 'HermiT 1.4.3.456') or factory id must match exactly. Policy reasoning.reasoner uses the same name-resolution rule but is name-only; semantic_diff also accepts ids. This does not classify \u2014 call run_reasoner afterwards.",
+      "description": "Select the reasoner Protégé will use, by id or name (see list_reasoners). A version-less name (e.g. 'HermiT') resolves against the installed reasoners and is used only when it matches exactly ONE — zero or several matches fail, with ambiguous candidates listed as name [factory id]; a full display name (e.g. 'HermiT 1.4.3.456') or factory id must match exactly. Policy reasoning.reasoner uses the same name-resolution rule but is name-only; semantic_diff also accepts ids. This does not classify — call run_reasoner afterwards.",
       "annotations": {
         "title": "Set Reasoner",
         "readOnlyHint": false,
@@ -4457,7 +4631,7 @@
     },
     {
       "name": "sparql_query",
-      "description": "Run a SPARQL 1.1 query over the active ontology and its imports closure, using an embedded Jena ARQ engine. Supports the read query forms SELECT, ASK, CONSTRUCT and DESCRIBE; SPARQL UPDATE and SERVICE are rejected (edits go through the write tools; no network access). Prefixes declared in the ontology (plus rdf/rdfs/owl/xsd) are auto-prepended, so queries can use them without their own PREFIX lines. By default the query sees the ASSERTED triples (like Prot\u00e9g\u00e9's SPARQL Query tab); set include_inferred=true to first materialise the active reasoner's inferences (run_reasoner first \u2014 this runs on the UI thread and can be slow on a large ABox). 'limit' caps the rows (SELECT) or triples (CONSTRUCT/DESCRIBE) returned (default 1000).",
+      "description": "Run a SPARQL 1.1 query over the active ontology and its imports closure, using an embedded Jena ARQ engine. Supports the read query forms SELECT, ASK, CONSTRUCT and DESCRIBE; SPARQL UPDATE and SERVICE are rejected (edits go through the write tools; no network access). Prefixes declared in the ontology (plus rdf/rdfs/owl/xsd) are auto-prepended, so queries can use them without their own PREFIX lines. By default the query sees the ASSERTED triples (like Protégé's SPARQL Query tab); set include_inferred=true to first materialise the active reasoner's inferences (run_reasoner first — this runs on the UI thread and can be slow on a large ABox). 'limit' caps the rows (SELECT) or triples (CONSTRUCT/DESCRIBE) returned (default 1000).",
       "annotations": {
         "title": "Sparql Query",
         "readOnlyHint": true,
@@ -4493,7 +4667,7 @@
     },
     {
       "name": "sparql_schema",
-      "description": "Discover the queryable vocabulary for AUTHORING a SPARQL query over the active ontology (its imports closure by default \u2014 the same graph sparql_query sees). Returns the prefix map (plus a ready-to-paste PREFIX block), and capped, sorted lists of classes, object/data properties (with their domains and ranges), named individuals and datatypes \u2014 each with a CURIE (e.g. ex:Widget) and full IRI \u2014 and a set of ready-to-run example queries built from the ontology's own terms. Use 'keyword' to focus on a sub-topic. sparql_query auto-prepends these prefixes, so you can use the CURIEs directly. This is asserted structure; for reasoner-derived triples query with include_inferred=true.",
+      "description": "Discover the queryable vocabulary for AUTHORING a SPARQL query over the active ontology (its imports closure by default — the same graph sparql_query sees). Returns the prefix map (plus a ready-to-paste PREFIX block), and capped, sorted lists of classes, object/data properties (with their domains and ranges), named individuals and datatypes — each with a CURIE (e.g. ex:Widget) and full IRI — and a set of ready-to-run example queries built from the ontology's own terms. Use 'keyword' to focus on a sub-topic. sparql_query auto-prepends these prefixes, so you can use the CURIEs directly. This is asserted structure; for reasoner-derived triples query with include_inferred=true.",
       "annotations": {
         "title": "Sparql Schema",
         "readOnlyHint": true,
@@ -4534,7 +4708,7 @@
     },
     {
       "name": "sparql_validate",
-      "description": "Check a SPARQL query BEFORE running it (it is parsed, not executed, unless dry_run=true). Reports whether it parses, the query form, the projected variables, and whether sparql_query would accept it ('executable' \u2014 a read query with no SERVICE). The ontology's prefixes are auto-prepended just as sparql_query does, so a query that uses declared CURIEs validates without its own PREFIX lines. 'unknown_terms' lists IRIs used in the query (graph patterns, property paths, VALUES, CONSTRUCT template, DESCRIBE targets) that are NOT declared in the ontology \u2014 usually a typo or a term from another vocabulary; catch these before running. A syntax error is reported as valid=false with the engine's message, not as a tool error. Set dry_run=true to also run it with a small LIMIT and return a sample.",
+      "description": "Check a SPARQL query BEFORE running it (it is parsed, not executed, unless dry_run=true). Reports whether it parses, the query form, the projected variables, and whether sparql_query would accept it ('executable' — a read query with no SERVICE). The ontology's prefixes are auto-prepended just as sparql_query does, so a query that uses declared CURIEs validates without its own PREFIX lines. 'unknown_terms' lists IRIs used in the query (graph patterns, property paths, VALUES, CONSTRUCT template, DESCRIBE targets) that are NOT declared in the ontology — usually a typo or a term from another vocabulary; catch these before running. A syntax error is reported as valid=false with the engine's message, not as a tool error. Set dry_run=true to also run it with a small LIMIT and return a sample.",
       "annotations": {
         "title": "Sparql Validate",
         "readOnlyHint": true,
@@ -4570,7 +4744,7 @@
     },
     {
       "name": "validate_ontology",
-      "description": "Audit the active ontology for modelling-quality issues (not logical consistency \u2014 use run_reasoner for that). Runs structural checks and reports, per check, a count, sample offenders, and a fix suggestion. Checks: missing_label, missing_definition, duplicate_label, multiple_labels, deprecated_in_use, undeclared_entity, property_missing_domain, property_missing_range, self_subclass, subclass_cycle, isolated_class. Imported terms (declared upstream) are not flagged for missing label/definition/domain/range when auditing the active ontology alone; set include_imports=true to audit the whole imports closure. Pass 'checks' to run a subset. These are modelling-quality checks only; set with_reasoner=true to also include the reasoner's consistency / unsatisfiable-class verdict (a clean audit is NOT proof of logical consistency).",
+      "description": "Audit the active ontology for modelling-quality issues (not logical consistency — use run_reasoner for that). Runs structural checks and reports, per check, a count, sample offenders, and a fix suggestion. Checks: missing_label, missing_definition, duplicate_label, multiple_labels, deprecated_in_use, undeclared_entity, property_missing_domain, property_missing_range, self_subclass, subclass_cycle, isolated_class. Imported terms (declared upstream) are not flagged for missing label/definition/domain/range when auditing the active ontology alone; set include_imports=true to audit the whole imports closure. Pass 'checks' to run a subset. These are modelling-quality checks only; set with_reasoner=true to also include the reasoner's consistency / unsatisfiable-class verdict (a clean audit is NOT proof of logical consistency).",
       "annotations": {
         "title": "Validate Ontology",
         "readOnlyHint": true,
@@ -4622,7 +4796,7 @@
     },
     {
       "name": "validate_governance",
-      "description": "Audit the active ontology against PROJECT GOVERNANCE rules (complements validate_ontology's generic quality checks and run_reasoner's logic checks). Checks: (1) owl_profile \u2014 OWL 2 profile conformance (default DL; or EL/QL/RL; 'none'/'Full' skips), reporting the axioms that leave the profile; (4) check_ownership (default true) \u2014 the active module must not assert logical axioms about IMPORTED terms (import-layering / module ownership) \u2014 both run BY DEFAULT; (2) required_namespaces / iri_pattern \u2014 every owned entity's IRI must start with one of the namespaces and/or match the regex; and (3) required_annotations \u2014 every owned class/property must carry each listed annotation property (use 'label' and 'definition' for rdfs:label / any definition property) \u2014 are opt-in. Owned = declared in the audited scope, not purely imported. Set include_imports=true to audit the whole imports closure as owned.",
+      "description": "Audit the active ontology against PROJECT GOVERNANCE rules (complements validate_ontology's generic quality checks and run_reasoner's logic checks). Checks: (1) owl_profile — OWL 2 profile conformance (default DL; or EL/QL/RL; 'none'/'Full' skips), reporting the axioms that leave the profile; (4) check_ownership (default true) — the active module must not assert logical axioms about IMPORTED terms (import-layering / module ownership) — both run BY DEFAULT; (2) required_namespaces / iri_pattern — every owned entity's IRI must start with one of the namespaces and/or match the regex; and (3) required_annotations — every owned class/property must carry each listed annotation property (use 'label' and 'definition' for rdfs:label / any definition property) — are opt-in. Owned = declared in the audited scope, not purely imported. Set include_imports=true to audit the whole imports closure as owned.",
       "annotations": {
         "title": "Validate Governance",
         "readOnlyHint": true,
@@ -4661,7 +4835,7 @@
           },
           "check_ownership": {
             "type": "boolean",
-            "description": "Flag logical axioms in the active ontology whose subject is an imported (upstream) term \u2014 an import-layering violation. Default true."
+            "description": "Flag logical axioms in the active ontology whose subject is an imported (upstream) term — an import-layering violation. Default true."
           },
           "limit": {
             "type": "integer",
@@ -4677,7 +4851,7 @@
     },
     {
       "name": "add_competency_question",
-      "description": "Add or update (by id) a competency question \u2014 a SPARQL or Manchester DL query plus an expected result that run_competency_questions later re-checks. Give the 'query' (SPARQL SELECT/ASK or Manchester OWL class expression) and, recommended, the natural-language 'text'. 'expected' is the pass condition: nonEmpty (default) | empty | 'count OP N' (OP one of >=,<=,==,>,<); EXACT_ROWS is authored directly in a sidecar-manifest. Optional provenance metadata ('source_doc', 'stakeholder', 'related_entities') is preserved across stores. 'convention' chooses the store (robot-sparql-dir = the default *.rq writer for ROBOT/CI interop | sidecar-manifest = a full-fidelity JSON file | ontology-annotations = stored inside the ontology, the fallback when it is unsaved); omit it to follow an existing store. This writes a file (or an ontology annotation) and echoes where.",
+      "description": "Add or update (by id) a competency question — a SPARQL or Manchester DL query plus an expected result that run_competency_questions later re-checks. Give the 'query' (SPARQL SELECT/ASK or Manchester OWL class expression) and, recommended, the natural-language 'text'. 'expected' is the pass condition: nonEmpty (default) | empty | 'count OP N' (OP one of >=,<=,==,>,<); EXACT_ROWS is authored directly in a sidecar-manifest. Optional provenance metadata ('source_doc', 'stakeholder', 'related_entities') is preserved across stores. 'convention' chooses the store (robot-sparql-dir = the default *.rq writer for ROBOT/CI interop | sidecar-manifest = a full-fidelity JSON file | ontology-annotations = stored inside the ontology, the fallback when it is unsaved); omit it to follow an existing store. This writes a file (or an ontology annotation) and echoes where.",
       "annotations": {
         "title": "Add Competency Question",
         "readOnlyHint": false,
@@ -4867,7 +5041,7 @@
     },
     {
       "name": "run_competency_questions",
-      "description": "Re-run the competency-question suite against the active ontology and report, per CQ, whether it still passes \u2014 a regression check for curation edits. Each CQ's query runs over a shared point-in-time snapshot (asserted triples, plus the reasoner's inferences for CQs with include_inferred=true when a classified reasoner is available). Judged by its expected result (nonEmpty / empty / count / exactRows). Filter with 'ids' or 'convention'; 'fail_on'=any makes the overall 'gate' fail if any CQ fails (default none = report only). Caveats (open-world EMPTY, truncated results/inferences) are surfaced, never silent.",
+      "description": "Re-run the competency-question suite against the active ontology and report, per CQ, whether it still passes — a regression check for curation edits. Each CQ's query runs over a shared point-in-time snapshot (asserted triples, plus the reasoner's inferences for CQs with include_inferred=true when a classified reasoner is available). Judged by its expected result (nonEmpty / empty / count / exactRows). Filter with 'ids' or 'convention'; 'fail_on'=any makes the overall 'gate' fail if any CQ fails (default none = report only). Caveats (open-world EMPTY, truncated results/inferences) are surfaced, never silent.",
       "annotations": {
         "title": "Run Competency Questions",
         "readOnlyHint": true,
@@ -4948,7 +5122,7 @@
     },
     {
       "name": "verify_ontology",
-      "description": "Run project-defined SPARQL INVARIANTS over the active ontology \u2014 patterns that must NEVER appear (like ROBOT 'verify'). Each queries[] item is a SPARQL SELECT/ASK whose results are VIOLATIONS: any returned row (or ASK true) flags it, at the item's severity (error | warn | info, default error). The overall 'gate' fails when a violation reaches the 'fail_on' severity (none | info | warn | error, default error). Queries run over a shared snapshot (asserted, or the reasoner's inferences for items with include_inferred=true); UPDATE/SERVICE are rejected. Violations are reported as raw SPARQL bindings (a persisted invariant 'profile' is reserved for a later release).",
+      "description": "Run project-defined SPARQL INVARIANTS over the active ontology — patterns that must NEVER appear (like ROBOT 'verify'). Each queries[] item is a SPARQL SELECT/ASK whose results are VIOLATIONS: any returned row (or ASK true) flags it, at the item's severity (error | warn | info, default error). The overall 'gate' fails when a violation reaches the 'fail_on' severity (none | info | warn | error, default error). Queries run over a shared snapshot (asserted, or the reasoner's inferences for items with include_inferred=true); UPDATE/SERVICE are rejected. Violations are reported as raw SPARQL bindings (a persisted invariant 'profile' is reserved for a later release).",
       "annotations": {
         "title": "Verify Ontology",
         "readOnlyHint": true,
@@ -4966,7 +5140,7 @@
               "properties": {
                 "sparql": {
                   "type": "string",
-                  "description": "A SPARQL SELECT or ASK whose results are VIOLATIONS (a returned row / ASK true means the forbidden pattern is present). CONSTRUCT/DESCRIBE are rejected \u2014 a graph-producing form is not a detector; use sparql_query for those."
+                  "description": "A SPARQL SELECT or ASK whose results are VIOLATIONS (a returned row / ASK true means the forbidden pattern is present). CONSTRUCT/DESCRIBE are rejected — a graph-producing form is not a detector; use sparql_query for those."
                 },
                 "id": {
                   "type": "string",
@@ -5035,7 +5209,7 @@
           },
           "include_inferred": {
             "type": "boolean",
-            "description": "Validate over the active reasoner's inferred triples (default false; requires a classified reasoner \u2014 run_reasoner first)."
+            "description": "Validate over the active reasoner's inferred triples (default false; requires a classified reasoner — run_reasoner first)."
           },
           "limit": {
             "type": "integer",
@@ -5114,7 +5288,7 @@
           },
           "lock_mode": {
             "type": "string",
-            "description": "Optional import-lock verification request: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules \u2014 the policy-declared imports.lockfile, else beside-document imports.lock.json \u2014 skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source (policy_declared or beside_document).",
+            "description": "Optional import-lock verification request: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source (policy_declared or beside_document).",
             "enum": [
               "ignore",
               "verify",
@@ -5463,7 +5637,7 @@
     },
     {
       "name": "run_qc_suite",
-      "description": "Run an aggregate quality-control gate over the active ontology and collapse it to ONE verdict. Composable stages (default reasoner + profile + structural): 'interoperability' (project-policy RO-Crate contract plus W3C RDFC-1.0 root-dataset fingerprint), 'reasoner' (consistency + no unsatisfiable classes), 'profile' (OWL 2 profile conformance, owl_profile default DL), 'structural' (validate_ontology's modelling-quality checks), 'governance' (IRI/annotation/import-layering project rules), 'invariants' (verify_ontology-style SPARQL invariants \u2014 pass them in 'invariants'), 'cqs' (the competency-question suite), and 'shacl' (validate against the SHACL shapes supplied in 'shacl_shapes'/'shacl_shapes_path'). Every stage, including reasoning and inferred queries, runs against one isolated shared snapshot. A stage whose backing data is absent (no selected reasoner, no invariants, no CQs, no SHACL shapes) is skipped with a reason in legacy mode. Pass policy_path to run the strict project-policy workflow, where any missing required stage is an error. The overall 'gate' fails when the worst stage reaches 'fail_on' (none | warn | error, default error).",
+      "description": "Run an aggregate quality-control gate over the active ontology and collapse it to ONE verdict. Composable stages (default reasoner + profile + structural): 'interoperability' (project-policy RO-Crate contract plus W3C RDFC-1.0 root-dataset fingerprint), 'reasoner' (consistency + no unsatisfiable classes), 'profile' (OWL 2 profile conformance, owl_profile default DL), 'structural' (validate_ontology's modelling-quality checks), 'governance' (IRI/annotation/import-layering project rules), 'invariants' (verify_ontology-style SPARQL invariants — pass them in 'invariants'), 'cqs' (the competency-question suite), and 'shacl' (validate against the SHACL shapes supplied in 'shacl_shapes'/'shacl_shapes_path'). Every stage, including reasoning and inferred queries, runs against one isolated shared snapshot. A stage whose backing data is absent (no selected reasoner, no invariants, no CQs, no SHACL shapes) is skipped with a reason in legacy mode. Pass policy_path to run the strict project-policy workflow, where any missing required stage is an error. The overall 'gate' fails when the worst stage reaches 'fail_on' (none | warn | error, default error).",
       "annotations": {
         "title": "Run Qc Suite",
         "readOnlyHint": true,
@@ -5577,7 +5751,7 @@
           },
           "lock_mode": {
             "type": "string",
-            "description": "Optional import-lock verification request, honored on the strict policy branch (with policy_path): ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules \u2014 the policy-declared imports.lockfile, else beside-document imports.lock.json \u2014 skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source. Without policy_path the legacy inline gate performs no lock verification, so verify/required is refused with an explicit error, never silently ignored.",
+            "description": "Optional import-lock verification request, honored on the strict policy branch (with policy_path): ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source. Without policy_path the legacy inline gate performs no lock verification, so verify/required is refused with an explicit error, never silently ignored.",
             "enum": [
               "ignore",
               "verify",
@@ -5590,7 +5764,7 @@
     },
     {
       "name": "run_release_gate",
-      "description": "Read-only release gate over the active ontology: runs the strict project-policy QC gate, then the release-only checks and reports what prepare_release WOULD produce, writing nothing. On top of QC it verifies import provenance (under network=deny \u2014 the default \u2014 every closure member must be backed by an authorized local file, else an imports.remote_backed error; network=allow keeps them as a recorded network_caveat), the version IRI (release.require_version_iri), a verified serialization round trip in release.format (release.require_clean_round_trip), fingerprint stability (a session_only fingerprint blocks a stable manifest), and an optional ASSERTED baseline_manifest comparison. The overall gate is error > fail > pass. Returns gate, findings, resolved_imports, round_trip, baseline, a manifest_preview (or manifest_available:false with a reason) and a bounded reports_preview; timestamps read PREVIEW because prepare_release stamps the real created_at.",
+      "description": "Read-only release gate over the active ontology: runs the strict project-policy QC gate, then the release-only checks and reports what prepare_release WOULD produce, writing nothing. On top of QC it verifies import provenance (under network=deny — the default — every closure member must be backed by an authorized local file, else an imports.remote_backed error; network=allow keeps them as a recorded network_caveat), the version IRI (release.require_version_iri), a verified serialization round trip in release.format (release.require_clean_round_trip), fingerprint stability (a session_only fingerprint blocks a stable manifest), and an optional ASSERTED baseline_manifest comparison. The overall gate is error > fail > pass. Returns gate, findings, resolved_imports, round_trip, baseline, a manifest_preview (or manifest_available:false with a reason) and a bounded reports_preview; timestamps read PREVIEW because prepare_release stamps the real created_at.",
       "annotations": {
         "title": "Run Release Gate",
         "readOnlyHint": true,
@@ -5607,7 +5781,7 @@
           },
           "network": {
             "type": "string",
-            "description": "Provenance posture for remote-backed closure members: deny (default \u2014 a non-local member is an imports.remote_backed error) or allow (kept as a recorded network_caveat). allow never overrides a policy network deny.",
+            "description": "Provenance posture for remote-backed closure members: deny (default — a non-local member is an imports.remote_backed error) or allow (kept as a recorded network_caveat). allow never overrides a policy network deny.",
             "enum": [
               "deny",
               "allow"
@@ -5636,7 +5810,7 @@
     },
     {
       "name": "prepare_release",
-      "description": "Produce the release bundle after run_release_gate passes. Dry-run by default: it re-runs the full release gate and, only when the gate passes, computes the verified ontology serialization, the manifest.json, the four reports (reports/qc.json, reports/qc.md, reports/qc.xml, reports/qc.sarif), the RO-Crate metadata, and reports/diff.json when a baseline is given. A gate that does not pass is refused with structured findings and NO writes. dry_run=true (the default) returns the manifest, reports and crate content inline (bounded) and writes nothing. dry_run=false honors Prot\u00e9g\u00e9 read-only mode and the confirm-writes gate, then writes every artifact atomically into the release output directory (policy release.output_dir, or output_dir) via the containment-enforcing artifact store, each with its sha256 recorded in the manifest. No network access is ever performed.",
+      "description": "Produce the release bundle after run_release_gate passes. Dry-run by default: it re-runs the full release gate and, only when the gate passes, computes the verified ontology serialization, the manifest.json, the four reports (reports/qc.json, reports/qc.md, reports/qc.xml, reports/qc.sarif), the RO-Crate metadata, and reports/diff.json when a baseline is given. A gate that does not pass is refused with structured findings and NO writes. dry_run=true (the default) returns the manifest, reports and crate content inline (bounded) and writes nothing. dry_run=false honors Protégé read-only mode and the confirm-writes gate, then writes every artifact atomically into the release output directory (policy release.output_dir, or output_dir) via the containment-enforcing artifact store, each with its sha256 recorded in the manifest. No network access is ever performed.",
       "annotations": {
         "title": "Prepare Release",
         "readOnlyHint": false,
@@ -6793,12 +6967,12 @@
       "arguments": [
         {
           "name": "child",
-          "description": "Subclass \u2014 IRI, name, or Manchester class expression.",
+          "description": "Subclass — IRI, name, or Manchester class expression.",
           "required": true
         },
         {
           "name": "parent",
-          "description": "Superclass \u2014 IRI, name, or Manchester class expression.",
+          "description": "Superclass — IRI, name, or Manchester class expression.",
           "required": true
         }
       ]

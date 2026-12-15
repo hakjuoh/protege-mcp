@@ -183,6 +183,7 @@ public final class WriteTools {
                                         + "(each: axiom_type + operands, optional op=add|remove).");
                     }
                     boolean strict = Tools.optBool(a, "strict", false);
+                    String defaultOnt = Tools.optString(a, "ontology");
                     String verify = ApplyVerify.normalizeMode(Tools.optString(a, "verify"));
                     String summary =
                             "apply "
@@ -192,13 +193,14 @@ public final class WriteTools {
                                             ? ""
                                             : " (verify=" + verify + ")");
                     if (ApplyVerify.MODE_NONE.equals(verify)) {
-                        return write(ctx, ex, summary, mm -> applyBatch(mm, operations, strict));
+                        return write(ctx, ex, summary,
+                                mm -> BatchWriteService.applyBatch(mm, operations, strict, defaultOnt));
                     }
                     Integer requestedTimeout = ChangeSetTools.requestedTimeout(a);
                     int timeout = requestedTimeout == null ? 60_000 : requestedTimeout;
                     DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
                     return ChangeSetApplyVerify.apply(
-                            ctx, ex, verify, timeout, summary, operations, strict);
+                            ctx, ex, verify, timeout, summary, operations, strict, defaultOnt);
                 });
         tools.tool(
                 "set_label",
@@ -618,6 +620,12 @@ public final class WriteTools {
     static Map<String, Object> simulateBatchData(
             OWLModelManager mm, List<Map<String, Object>> operations, boolean strict) {
         return BatchWriteService.simulateBatchData(mm, operations, strict);
+    }
+
+    static Map<String, Object> simulateBatchData(
+            OWLModelManager mm, List<Map<String, Object>> operations, boolean strict,
+            String defaultOntologyRef) {
+        return BatchWriteService.simulateBatchData(mm, operations, strict, defaultOntologyRef);
     }
 
     private static Set<OWLEntity> newEntitiesAfterSimulatedAdds(

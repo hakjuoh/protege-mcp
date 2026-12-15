@@ -42,6 +42,54 @@ public final class RefactorTools {
     /** Axioms rendered in a preview sample before the list is truncated to a count. */
     static final int PREVIEW_SAMPLE_LIMIT = 20;
 
+    static final ChangeSetRecipe REFACTOR_AXIOMS_RECIPE = RefactorTools::planRefactorAxioms;
+    static final ChangeSetRecipe NORMALIZE_ANNOTATIONS_RECIPE = RefactorTools::planNormalizeAnnotations;
+    static final ChangeSetRecipe TRANSFER_AXIOMS_RECIPE = RefactorTools::planTransferAxioms;
+
+    static final ChangeSetRecipe RENAME_ENTITY_RECIPE = ChangeSetRecipe.of(
+            (mm, replay) -> planRename(
+                    mm,
+                    Tools.reqString(replay, "entity"),
+                    Tools.reqString(replay, "new_iri"),
+                    Tools.optString(replay, "scope")),
+            (mm, entry) -> {
+                if (entry.plannerArguments == null) return;
+                String oldIri = Tools.optString(entry.plannerArguments, "old_iri");
+                String newIri = Tools.optString(entry.plannerArguments, "new_iri");
+                if (oldIri != null && newIri != null) {
+                    emitCompensatingSignal(mm, "term_renamed", oldIri,
+                            Map.of("superseded_by", newIri, "action", "rename_entity"));
+                }
+            });
+
+    static final ChangeSetRecipe RENAME_ENTITIES_RECIPE = ChangeSetRecipe.of(
+            RefactorTools::planRenameEntities,
+            (mm, entry) -> {
+                if (entry.plannerArguments == null) return;
+                for (Map<String, Object> pair : Tools.objList(entry.plannerArguments, "renamed_pairs")) {
+                    String oldIri = Tools.optString(pair, "old_iri");
+                    String newIri = Tools.optString(pair, "new_iri");
+                    if (oldIri != null && newIri != null) {
+                        emitCompensatingSignal(mm, "term_renamed", oldIri,
+                                Map.of("superseded_by", newIri, "action", "rename_entities"));
+                    }
+                }
+            });
+
+    static final ChangeSetRecipe DELETE_ENTITY_RECIPE = ChangeSetRecipe.of(
+            (mm, replay) -> planDelete(
+                    mm,
+                    Tools.reqString(replay, "entity"),
+                    Tools.optString(replay, "entity_type"),
+                    Tools.optString(replay, "scope")),
+            (mm, entry) -> {
+                if (entry.plannerArguments == null) return;
+                for (String iri : Tools.stringList(entry.plannerArguments, "target_iris")) {
+                    emitCompensatingSignal(mm, "term_deleted", iri,
+                            Map.of("action", "delete_entity"));
+                }
+            });
+
     private RefactorTools() {
     }
 
@@ -76,12 +124,14 @@ public final class RefactorTools {
                     Map<String, Object> a = Tools.args(req);
                     String entityRef = Tools.reqString(a, "entity");
                     String entityType = Tools.optString(a, "entity_type");
+                    String scope = normalizeScope(Tools.optString(a, "scope"));
                     if (Tools.optBool(a, "preview", false)) {
-                        return previewDelete(ctx, a, entityRef, entityType);
+                        return previewDelete(ctx, a, entityRef, entityType, scope);
                     }
                     return WriteTools.write(ctx, ex, "delete entity " + entityRef
-                            + (entityType != null ? " (" + entityType + ")" : ""),
-                            mm -> deleteEntity(mm, entityRef, entityType, false));
+                            + (entityType != null ? " (" + entityType + ")" : "")
+                            + ("active".equals(scope) ? "" : " (scope=" + scope + ")"),
+                            mm -> deleteEntity(mm, entityRef, entityType, scope, false));
                 });
 
         tools.tool("refactor_axioms",
@@ -94,6 +144,17 @@ public final class RefactorTools {
                     }
                     return WriteTools.write(ctx, ex, "refactor_axioms " + opRaw + " (scope=" + scope + ")",
                             mm -> applyRefactorAxioms(mm, a, opRaw, scope));
+                });
+
+        tools.tool("normalize_annotations",
+                (ex, req) -> {
+                    Map<String, Object> a = Tools.args(req);
+                    String scope = normalizeScope(Tools.optString(a, "scope"));
+                    if (Tools.optBool(a, "preview", false)) {
+                        return previewNormalizeAnnotations(ctx, a, scope);
+                    }
+                    return WriteTools.write(ctx, ex, "normalize_annotations (scope=" + scope + ")",
+                            mm -> applyNormalizeAnnotations(mm, a, scope));
                 });
 
         tools.tool("transfer_axioms",
@@ -163,7 +224,7 @@ public final class RefactorTools {
         String opRaw = Tools.reqString(a, "operation");
         String scope = normalizeScope(Tools.optString(a, "scope"));
         OntologyRefactorService.AxiomRefactorResult res = computeAxiomRefactor(mm, a, opRaw, scope);
-        return ChangeSetTools.planFromChanges(mm, res.changes(), ChangeSetTools.KIND_REFACTOR_AXIOMS);
+        return ChangeSetTools.planFromChanges(mm, res.changes());
     }
 
     private static OntologyRefactorService.AxiomRefactorResult computeAxiomRefactor(
@@ -197,7 +258,7 @@ public final class RefactorTools {
         replay.put("operation", opRaw);
         replay.put("scope", scope);
         return ChangeSetTools.previewPrepared(ctx, a, mm -> planRefactorAxioms(mm, replay),
-                ChangeSetTools.KIND_REFACTOR_AXIOMS, replay, null, meta, null);
+                REFACTOR_AXIOMS_RECIPE, replay, null, meta, null);
     }
 
     private static CallToolResult applyRefactorAxioms(
@@ -244,6 +305,117 @@ public final class RefactorTools {
         return out;
     }
 
+    // ------------------------------------------------------------------ normalize_annotations
+
+    static ChangePlanner.Plan planNormalizeAnnotations(OWLModelManager mm, Map<String, Object> a) {
+        String scope = normalizeScope(Tools.optString(a, "scope"));
+        OntologyRefactorService.AnnotationNormalizeResult res = computeNormalizeAnnotations(mm, a, scope);
+        return ChangeSetTools.planFromChanges(mm, res.changes());
+    }
+
+    private static OntologyRefactorService.AnnotationNormalizeResult computeNormalizeAnnotations(
+            OWLModelManager mm, Map<String, Object> a, String scope) {
+        Set<OWLOntology> targets = resolveScope(mm, scope);
+        Set<IRI> propFilter = resolveAnnotationPropertyIris(mm, Tools.stringList(a, "properties"));
+        Set<IRI> entityFilter = resolveEntityIris(mm, Tools.stringList(a, "entities"));
+        String langFilter = Tools.optString(a, "lang_filter");
+        boolean trimWhitespace = Tools.optBool(a, "trim_whitespace", false);
+        boolean collapseWhitespace = Tools.optBool(a, "collapse_whitespace", false);
+        String setLang = Tools.optString(a, "set_lang");
+        boolean overwriteLang = Tools.optBool(a, "overwrite_lang", false);
+        boolean stripLang = Tools.optBool(a, "strip_lang", false);
+        String fromPropRef = Tools.optString(a, "from_property");
+        String toPropRef = Tools.optString(a, "to_property");
+        OWLAnnotationProperty fromProp = fromPropRef == null
+                ? null : Tools.annotationProperty(mm, fromPropRef, false);
+        OWLAnnotationProperty toProp = toPropRef == null
+                ? null : Tools.annotationProperty(mm, toPropRef, false);
+        var cfg = new OntologyRefactorService.AnnotationNormalizeConfig(
+                propFilter, entityFilter, langFilter, trimWhitespace, collapseWhitespace,
+                setLang, overwriteLang, stripLang, fromProp, toProp);
+        try {
+            return OntologyRefactorService.planNormalizeAnnotations(
+                    mm.getOWLDataFactory(),
+                    targets,
+                    mm.getActiveOntology().getImportsClosure(),
+                    cfg);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
+        }
+    }
+
+    private static Set<IRI> resolveAnnotationPropertyIris(OWLModelManager mm, List<String> refs) {
+        if (refs.isEmpty()) {
+            return Set.of();
+        }
+        Set<IRI> iris = new LinkedHashSet<>();
+        for (String ref : refs) {
+            iris.add(Tools.annotationProperty(mm, ref, false).getIRI());
+        }
+        return Collections.unmodifiableSet(iris);
+    }
+
+    private static CallToolResult previewNormalizeAnnotations(
+            ToolContext ctx, Map<String, Object> a, String scope) {
+        Map<String, Object> meta = ctx.access().compute(mm -> {
+            OntologyRefactorService.AnnotationNormalizeResult res =
+                    computeNormalizeAnnotations(mm, a, scope);
+            return buildNormalizeMeta(mm, scope, res, true,
+                    res.changes().isEmpty()
+                            ? "No annotations matched normalization criteria."
+                            : "Nothing was changed. Call commit_change_set with change_set_id to apply atomically.");
+        });
+        Map<String, Object> replay = new LinkedHashMap<>(a);
+        replay.put("scope", scope);
+        return ChangeSetTools.previewPrepared(ctx, a, mm -> planNormalizeAnnotations(mm, replay),
+                NORMALIZE_ANNOTATIONS_RECIPE, replay, null, meta, null);
+    }
+
+    private static CallToolResult applyNormalizeAnnotations(
+            OWLModelManager mm, Map<String, Object> a, String scope) {
+        OntologyRefactorService.AnnotationNormalizeResult res =
+                computeNormalizeAnnotations(mm, a, scope);
+        if (!res.changes().isEmpty()) {
+            mm.applyChanges(res.changes());
+        }
+        String note = res.changes().isEmpty()
+                ? "No annotations matched normalization criteria."
+                : "Normalized " + res.normalizedAxioms() + " annotation axiom(s) ("
+                        + res.axiomsRemoved() + " removed, " + res.axiomsAdded()
+                        + " added) in one undoable transaction.";
+        return Tools.ok(buildNormalizeMeta(mm, scope, res, false, note));
+    }
+
+    private static Map<String, Object> buildNormalizeMeta(
+            OWLModelManager mm,
+            String scope,
+            OntologyRefactorService.AnnotationNormalizeResult res,
+            boolean preview,
+            String note) {
+        List<Map<String, Object>> removedSample = new ArrayList<>();
+        List<Map<String, Object>> addedSample = new ArrayList<>();
+        for (OWLOntologyChange c : res.changes()) {
+            if (c.isRemoveAxiom() && removedSample.size() < PREVIEW_SAMPLE_LIMIT) {
+                removedSample.add(axiomSummary(mm, c.getAxiom()));
+            } else if (c.isAddAxiom() && addedSample.size() < PREVIEW_SAMPLE_LIMIT) {
+                addedSample.add(axiomSummary(mm, c.getAxiom()));
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("preview", preview);
+        out.put("scope", scope);
+        out.put("normalized_axioms", res.normalizedAxioms());
+        out.put("changes", res.changes().size());
+        out.put("axioms_removed", res.axiomsRemoved());
+        out.put("axioms_added", res.axiomsAdded());
+        out.put("affected_ontologies", res.affectedOntologies());
+        out.put("warnings", res.warnings());
+        out.put("removed_axioms_sample", removedSample);
+        out.put("added_axioms_sample", addedSample);
+        out.put("note", note);
+        return out;
+    }
+
     // ------------------------------------------------------------------ transfer_axioms
 
     static ChangePlanner.Plan planTransferAxioms(OWLModelManager mm, Map<String, Object> a) {
@@ -254,7 +426,7 @@ public final class RefactorTools {
                 ? null : resolveTargetOntology(mm, targetRef);
         OntologyRefactorService.TransferFilter filter = parseTransferFilter(mm, a);
         OntologyRefactorService.TransferResult res = computeTransfer(action, sources, target, filter);
-        return ChangeSetTools.planFromChanges(mm, res.changes(), ChangeSetTools.KIND_TRANSFER_AXIOMS);
+        return ChangeSetTools.planFromChanges(mm, res.changes());
     }
 
     private static CallToolResult previewTransferAxioms(
@@ -274,7 +446,7 @@ public final class RefactorTools {
         });
         Map<String, Object> replay = new LinkedHashMap<>(a);
         return ChangeSetTools.previewPrepared(ctx, a, mm -> planTransferAxioms(mm, replay),
-                ChangeSetTools.KIND_TRANSFER_AXIOMS, replay, null, meta, null);
+                TRANSFER_AXIOMS_RECIPE, replay, null, meta, null);
     }
 
     private static CallToolResult previewTransferToNew(
@@ -578,6 +750,20 @@ public final class RefactorTools {
         return ont;
     }
 
+    static OWLOntology resolveTargetOntologyOrActive(
+            OWLModelManager mm, String opOntRef, String defaultOntRef) {
+        String ref = (opOntRef != null && !opOntRef.isBlank()) ? opOntRef : defaultOntRef;
+        if (ref == null || ref.isBlank()) {
+            return mm.getActiveOntology();
+        }
+        OWLOntology ont = OntologyDocumentTools.findLoadedOntology(mm, ref);
+        if (ont == null) {
+            throw new ToolArgException("No loaded ontology matches ontology='" + ref
+                    + "'. See list_ontologies for loaded ontology ids.");
+        }
+        return ont;
+    }
+
     private static OntologyRefactorService.TransferFilter parseTransferFilter(
             OWLModelManager mm, Map<String, Object> a) {
         try {
@@ -652,26 +838,32 @@ public final class RefactorTools {
             throw new ToolArgException("Nothing to rename: <" + oldIri + "> is not referenced "
                     + "in scope '" + scope + "'.");
         }
-        return ChangeSetTools.planFromChanges(mm, plan.changes(), ChangeSetTools.KIND_RENAME_ENTITY);
+        return ChangeSetTools.planFromChanges(mm, plan.changes());
     }
 
     static ChangePlanner.Plan planDelete(OWLModelManager mm, String entityRef, String entityType) {
+        return planDelete(mm, entityRef, entityType, "active");
+    }
+
+    static ChangePlanner.Plan planDelete(OWLModelManager mm, String entityRef, String entityType,
+            String scopeRaw) {
+        String scope = normalizeScope(scopeRaw);
         Set<OWLEntity> targets = resolveTargets(mm, entityRef, entityType);
         if (targets.isEmpty()) {
             throw new ToolArgException("Entity not found: '" + entityRef + "'"
                     + (entityType != null ? " of type " + entityType : "") + ".");
         }
-        OWLOntology active = mm.getActiveOntology();
-        OWLEntityRemover remover = new OWLEntityRemover(Collections.singleton(active));
+        Set<OWLOntology> ontTargets = resolveScope(mm, scope);
+        OWLEntityRemover remover = new OWLEntityRemover(ontTargets);
         for (OWLEntity e : targets) {
             e.accept(remover);
         }
         List<RemoveAxiom> changes = remover.getChanges();
         if (changes.isEmpty()) {
             throw new ToolArgException("Nothing to delete: " + describe(mm, targets)
-                    + " is not referenced in the active ontology.");
+                    + " is not referenced in scope '" + scope + "'.");
         }
-        return ChangeSetTools.planFromChanges(mm, changes, ChangeSetTools.KIND_DELETE_ENTITY);
+        return ChangeSetTools.planFromChanges(mm, changes);
     }
 
     private static CallToolResult previewRename(ToolContext ctx, Map<String, Object> a,
@@ -722,11 +914,11 @@ public final class RefactorTools {
         replay.put("old_iri", meta.get("old_iri"));
         replay.put("scope", scope);
         return ChangeSetTools.previewPrepared(ctx, a, mm -> planRename(mm, entityRef, newIriRef, scope),
-                ChangeSetTools.KIND_RENAME_ENTITY, replay, null, meta, null);
+                RENAME_ENTITY_RECIPE, replay, null, meta, null);
     }
 
     private static CallToolResult previewDelete(ToolContext ctx, Map<String, Object> a,
-            String entityRef, String entityType) {
+            String entityRef, String entityType, String scope) {
         record DeleteMeta(Map<String, Object> extra, List<String> targetIris) {}
         DeleteMeta meta = ctx.access().compute(mm -> {
             Set<OWLEntity> targets = resolveTargets(mm, entityRef, entityType);
@@ -734,15 +926,15 @@ public final class RefactorTools {
                 throw new ToolArgException("Entity not found: '" + entityRef + "'"
                         + (entityType != null ? " of type " + entityType : "") + ".");
             }
-            OWLOntology active = mm.getActiveOntology();
-            OWLEntityRemover remover = new OWLEntityRemover(Collections.singleton(active));
+            Set<OWLOntology> ontTargets = resolveScope(mm, scope);
+            OWLEntityRemover remover = new OWLEntityRemover(ontTargets);
             for (OWLEntity e : targets) {
                 e.accept(remover);
             }
             List<RemoveAxiom> changes = remover.getChanges();
             if (changes.isEmpty()) {
                 throw new ToolArgException("Nothing to delete: " + describe(mm, targets)
-                        + " is not referenced in the active ontology.");
+                        + " is not referenced in scope '" + scope + "'.");
             }
             List<Map<String, Object>> targetsJson = new ArrayList<>();
             List<String> iris = new ArrayList<>();
@@ -758,6 +950,8 @@ public final class RefactorTools {
             Map<String, Object> extra = new LinkedHashMap<>();
             extra.put("preview", true);
             extra.put("would_delete", targetsJson);
+            extra.put("scope", scope);
+            extra.put("affected_ontologies", OntologyRefactorService.affectedOntologyLabels(changes));
             extra.put("removed_axioms", changes.size());
             extra.put("removed_axioms_sample", sample);
             extra.put("note", "Nothing was deleted. Call commit_change_set with change_set_id "
@@ -767,9 +961,10 @@ public final class RefactorTools {
         Map<String, Object> replay = new LinkedHashMap<>();
         replay.put("entity", entityRef);
         if (entityType != null) replay.put("entity_type", entityType);
+        replay.put("scope", scope);
         replay.put("target_iris", meta.targetIris());
-        return ChangeSetTools.previewPrepared(ctx, a, mm -> planDelete(mm, entityRef, entityType),
-                ChangeSetTools.KIND_DELETE_ENTITY, replay, null, meta.extra(), null);
+        return ChangeSetTools.previewPrepared(ctx, a, mm -> planDelete(mm, entityRef, entityType, scope),
+                DELETE_ENTITY_RECIPE, replay, null, meta.extra(), null);
     }
 
     /**
@@ -852,20 +1047,28 @@ public final class RefactorTools {
      */
     static CallToolResult deleteEntity(OWLModelManager mm, String entityRef, String entityType,
             boolean preview) {
+        return deleteEntity(mm, entityRef, entityType, "active", preview);
+    }
+
+    static CallToolResult deleteEntity(OWLModelManager mm, String entityRef, String entityType,
+            String scopeRaw, boolean preview) {
+        String scope = normalizeScope(scopeRaw);
         Set<OWLEntity> targets = resolveTargets(mm, entityRef, entityType);
         if (targets.isEmpty()) {
             return Tools.error("Entity not found: '" + entityRef + "'"
                     + (entityType != null ? " of type " + entityType : "") + ".");
         }
-        OWLOntology active = mm.getActiveOntology();
-        OWLEntityRemover remover = new OWLEntityRemover(Collections.singleton(active));
+        Set<OWLOntology> ontTargets = resolveScope(mm, scope);
+        OWLEntityRemover remover = new OWLEntityRemover(ontTargets);
         for (OWLEntity e : targets) {
             e.accept(remover);
         }
         List<RemoveAxiom> changes = remover.getChanges();
         if (changes.isEmpty()) {
             return Tools.error("Nothing to delete: " + describe(mm, targets)
-                    + " is not referenced in the active ontology.");
+                    + ("active".equals(scope)
+                            ? " is not referenced in the active ontology."
+                            : " is not referenced in scope '" + scope + "'."));
         }
         List<Map<String, Object>> targetsJson = new ArrayList<>();
         for (OWLEntity e : targets) {
@@ -882,10 +1085,13 @@ public final class RefactorTools {
             return Tools.json()
                     .put("preview", true)
                     .put("would_delete", targetsJson)
+                    .put("scope", scope)
+                    .put("affected_ontologies", OntologyRefactorService.affectedOntologyLabels(changes))
                     .put("removed_axioms", changes.size())
                     .put("removed_axioms_sample", sample)
                     .put("note", "Nothing was deleted. Every counted axiom would be removed from "
-                            + "the active ontology. Re-run without 'preview' to apply.")
+                            + ("active".equals(scope) ? "the active ontology" : "scope '" + scope + "'")
+                            + ". Re-run without 'preview' to apply.")
                     .result();
         }
         mm.applyChanges(new ArrayList<OWLOntologyChange>(changes));
@@ -893,10 +1099,14 @@ public final class RefactorTools {
             emitCompensatingSignal(mm, "term_deleted", target.getIRI().toString(),
                     Map.of("action", "delete_entity"));
         }
-        return Tools.json()
+        Tools.Json json = Tools.json()
                 .put("deleted", targetsJson)
-                .put("removed_axioms", changes.size())
-                .result();
+                .put("removed_axioms", changes.size());
+        if (!"active".equals(scope)) {
+            json.put("scope", scope);
+            json.put("affected_ontologies", OntologyRefactorService.affectedOntologyLabels(changes));
+        }
+        return json.result();
     }
 
     static void emitCompensatingSignal(OWLModelManager mm, String signalType,
@@ -1102,7 +1312,7 @@ public final class RefactorTools {
 
     static ChangePlanner.Plan planRenameEntities(OWLModelManager mm, Map<String, Object> a) {
         OntologyRefactorService.BatchRenameResult res = computeBatchRename(mm, a);
-        return ChangeSetTools.planFromChanges(mm, res.changes(), ChangeSetTools.KIND_RENAME_ENTITIES);
+        return ChangeSetTools.planFromChanges(mm, res.changes());
     }
 
     private static CallToolResult previewRenameEntities(ToolContext ctx, Map<String, Object> a) {
@@ -1145,8 +1355,22 @@ public final class RefactorTools {
         replay.put("mode", mode);
         replay.put("scope", scope);
         replay.put("renamed_pairs", meta.renamedPairs());
-        return ChangeSetTools.previewPrepared(ctx, a, mm -> planRenameEntities(mm, replay),
-                ChangeSetTools.KIND_RENAME_ENTITIES, replay, null, meta.extra(), null);
+        try {
+            return ChangeSetTools.previewPrepared(ctx, a, mm -> planRenameEntities(mm, replay),
+                    RENAME_ENTITIES_RECIPE, replay, null, meta.extra(), null);
+        } catch (ToolArgException e) {
+            String msg = e.getMessage() == null ? "" : e.getMessage();
+            if (!msg.contains("per-preview memory limit")
+                    && !msg.contains("normalized change set is too large")) {
+                throw e;
+            }
+            Map<String, Object> fallback = new LinkedHashMap<>(meta.extra());
+            fallback.put("note", "Nothing was changed. This batch exceeded the cached ChangeSet "
+                    + "preview limit (" + msg + "); narrow the selection with 'namespace_filter' "
+                    + "or 'entity_types' for a committable ChangeSet preview, or re-run without "
+                    + "'preview' to apply in one undoable transaction.");
+            return Tools.ok(fallback);
+        }
     }
 
     private static CallToolResult applyRenameEntities(OWLModelManager mm, Map<String, Object> a) {

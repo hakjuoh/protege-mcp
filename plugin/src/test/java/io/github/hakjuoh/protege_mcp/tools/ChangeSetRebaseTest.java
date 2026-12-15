@@ -187,7 +187,7 @@ class ChangeSetRebaseTest {
         args.put("terms", terms);
         Map<String, Object> preview = structured(ChangeSetTools.previewPrepared(ctx, args,
                 mm -> CurationTools.planTerms(mm, terms, false, null, null),
-                ChangeSetTools.KIND_CREATE_TERMS, replay));
+                CurationTools.CREATE_TERMS_RECIPE, replay));
         assertEquals(Boolean.TRUE, preview.get("committable"), preview::toString);
         String originalId = (String) preview.get("change_set_id");
 
@@ -280,7 +280,7 @@ class ChangeSetRebaseTest {
         args.put("terms", terms);
         Map<String, Object> preview = structured(ChangeSetTools.previewPrepared(ctx, args,
                 mm -> CurationTools.planTerms(mm, terms, false, null, null),
-                ChangeSetTools.KIND_CREATE_TERMS, replay));
+                CurationTools.CREATE_TERMS_RECIPE, replay));
         assertEquals(Boolean.TRUE, preview.get("committable"), preview::toString);
         String originalId = (String) preview.get("change_set_id");
 
@@ -312,7 +312,7 @@ class ChangeSetRebaseTest {
         args.put("properties", properties);
         Map<String, Object> preview = structured(ChangeSetTools.previewPrepared(ctx, args,
                 mm -> CurationTools.planProperties(mm, properties, false, null, null, "object"),
-                ChangeSetTools.KIND_CREATE_PROPERTIES, replay));
+                CurationTools.CREATE_PROPERTIES_RECIPE, replay));
         assertEquals(Boolean.TRUE, preview.get("committable"), preview::toString);
         String originalId = (String) preview.get("change_set_id");
 
@@ -391,7 +391,7 @@ class ChangeSetRebaseTest {
         args.put("terms", terms);
         Map<String, Object> preview = structured(ChangeSetTools.previewPrepared(ctx, args,
                 mm -> CurationTools.planTerms(mm, terms, false, null, null),
-                ChangeSetTools.KIND_CREATE_TERMS, replay));
+                CurationTools.CREATE_TERMS_RECIPE, replay));
         assertEquals(Boolean.TRUE, preview.get("committable"), preview::toString);
         String originalId = (String) preview.get("change_set_id");
 

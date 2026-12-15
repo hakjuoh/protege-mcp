@@ -126,7 +126,7 @@ public final class ToolCapabilityCatalog {
                 "preview_change_set", "commit_change_set", "discard_change_set", "rebase_change_set",
                 "create_term", "create_terms", "create_property", "create_properties",
                 "deprecate_entity", "move_class", "rename_entity", "rename_entities",
-                "refactor_axioms", "delete_entity", "add_rule",
+                "refactor_axioms", "normalize_annotations", "delete_entity", "add_rule",
                 "remove_rule", "add_competency_question", "remove_competency_question");
         declare(map, curateProjectRead, "preview_ontology_template");
         declare(map, admin,

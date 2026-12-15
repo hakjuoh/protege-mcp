@@ -35,13 +35,15 @@ public final class PreviewTools {
                                 + "(each: axiom_type + operands, optional op=add|remove).");
                     }
                     boolean strict = Tools.optBool(a, "strict", false);
-                    return ctx.access().compute(mm -> preview(mm, operations, strict));
+                    String defaultOnt = Tools.optString(a, "ontology");
+                    return ctx.access().compute(mm -> preview(mm, operations, strict, defaultOnt));
                 });
     }
 
     private static io.modelcontextprotocol.spec.McpSchema.CallToolResult preview(OWLModelManager mm,
-            List<Map<String, Object>> operations, boolean strict) {
+            List<Map<String, Object>> operations, boolean strict, String defaultOnt) {
         OWLOntology active = mm.getActiveOntology();
+        RefactorTools.resolveTargetOntologyOrActive(mm, null, defaultOnt);
         Set<OWLOntology> closure = active.getImportsClosure();
         List<Map<String, Object>> rows = new ArrayList<>();
         Set<OWLEntity> allNew = new LinkedHashSet<>();
@@ -54,6 +56,7 @@ public final class PreviewTools {
             Map<String, Object> item = operations.get(i);
             String opRaw = Tools.optString(item, "op");
             String op = opRaw == null ? "add" : opRaw.toLowerCase();
+            String opOntRef = Tools.optString(item, "ontology");
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("index", i);
             row.put("op", op);
@@ -64,9 +67,16 @@ public final class PreviewTools {
                 continue;
             }
             try {
+                OWLOntology targetOnt = RefactorTools.resolveTargetOntologyOrActive(
+                        mm, opOntRef, defaultOnt);
+                if ((opOntRef != null && !opOntRef.isBlank()) || !targetOnt.equals(active)) {
+                    row.put("ontology",
+                            io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService
+                                    .ontologyLabel(targetOnt));
+                }
                 OWLAxiom ax = Axioms.build(mm, item, strict);
                 row.put("axiom", Tools.axiomJson(mm, ax));
-                boolean present = active.containsAxiom(ax);
+                boolean present = targetOnt.containsAxiom(ax);
                 if ("remove".equals(op)) {
                     row.put("present", present);
                     row.put("effect", present ? "would remove" : "no-op (not present)");

@@ -256,20 +256,21 @@ public final class HeadlessParityToolSchemas {
                     "network", enumStr("Network control (always deny in stdio).",
                             List.of("deny", "allow"))),
                     List.of());
-            case "preview_change_set" -> object(Map.of(
-                    "operations", Map.of("type", "array", "items", operationInput(),
-                            "description", "Structured axiom change operations to preview."),
-                    "strict", bool("Reject ambiguous display names or unknown terms (default false)."),
-                    "policy_path", str("Optional fixed project policy path."),
-                    "gates", Map.of("type", "array", "items", Map.of("type", "string"),
-                            "description", "Optional no-policy QC stages."),
-                    "timeout_ms", Map.of("type", "integer", "minimum", 1, "maximum", 3_600_000,
-                            "description", "Preflight time budget in ms."),
-                    "include_impact", str("asserted (default) or none."),
-                    "ttl_seconds", Map.of("type", "integer", "minimum", 1, "maximum", 3_600,
-                            "description", "Preview lifetime in seconds (default 900)."),
-                    "lock_mode", enumStr("Optional import-lock check.",
-                            List.of("ignore", "verify", "required"))),
+            case "preview_change_set" -> object(Map.ofEntries(
+                    Map.entry("operations", Map.of("type", "array", "items", operationInput(),
+                            "description", "Structured axiom change operations to preview.")),
+                    Map.entry("ontology", str("Optional default target ontology IRI/version (defaults to active ontology).")),
+                    Map.entry("strict", bool("Reject ambiguous display names or unknown terms (default false).")),
+                    Map.entry("policy_path", str("Optional fixed project policy path.")),
+                    Map.entry("gates", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "description", "Optional no-policy QC stages.")),
+                    Map.entry("timeout_ms", Map.of("type", "integer", "minimum", 1, "maximum", 3_600_000,
+                            "description", "Preflight time budget in ms.")),
+                    Map.entry("include_impact", str("asserted (default) or none.")),
+                    Map.entry("ttl_seconds", Map.of("type", "integer", "minimum", 1, "maximum", 3_600,
+                            "description", "Preview lifetime in seconds (default 900).")),
+                    Map.entry("lock_mode", enumStr("Optional import-lock check.",
+                            List.of("ignore", "verify", "required")))),
                     List.of("operations"));
             case "list_competency_questions" -> object(Map.of(
                     "tags", Map.of("type", "array", "items", Map.of("type", "string"),
@@ -750,6 +751,7 @@ public final class HeadlessParityToolSchemas {
     private static Map<String, Object> operationInput() {
         Map<String, Object> props = new LinkedHashMap<>(axiomOperandProps());
         props.put("op", str("add (default) or remove."));
+        props.put("ontology", str("Optional target ontology IRI/version for this operation."));
         return object(props, List.of("axiom_type"));
     }
 

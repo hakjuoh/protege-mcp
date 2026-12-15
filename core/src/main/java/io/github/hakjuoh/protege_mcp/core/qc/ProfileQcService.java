@@ -2,10 +2,13 @@ package io.github.hakjuoh.protege_mcp.core.qc;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
@@ -48,6 +51,26 @@ public final class ProfileQcService {
 
     public static OWLOntology flatten(OWLOntology source) {
         return flatten(source.getOntologyID(), source.getImportsClosure());
+    }
+
+    /**
+     * Checks {@code source} against {@code profile} on an isolated flattened closure copy so
+     * imported declarations are visible and axiom-less OWLAPI violations never throw.
+     */
+    public static Set<OWLAxiom> ownedViolatingAxioms(OWLOntology source, Profiles profile) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(profile, "profile");
+        OWLOntology flattened = flatten(source);
+        OWLProfileReport report = profile.checkOntology(flattened);
+        Set<OWLAxiom> ownedAxioms = source.getAxioms();
+        Set<OWLAxiom> violating = new LinkedHashSet<>();
+        for (OWLProfileViolation violation : report.getViolations()) {
+            OWLAxiom ax = violationAxiomOrNull(violation);
+            if (ax != null && ownedAxioms.contains(ax)) {
+                violating.add(ax);
+            }
+        }
+        return Collections.unmodifiableSet(violating);
     }
 
     public static OWLOntology flatten(OWLOntologyID activeId, Collection<OWLOntology> closure) {

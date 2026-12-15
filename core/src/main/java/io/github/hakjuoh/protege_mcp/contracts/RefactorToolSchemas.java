@@ -12,6 +12,7 @@ public final class RefactorToolSchemas {
     public static final Set<String> NAMES = Set.of(
             "rename_entities",
             "refactor_axioms",
+            "normalize_annotations",
             "transfer_axioms",
             "merge_ontologies");
 
@@ -80,6 +81,29 @@ public final class RefactorToolSchemas {
                 p.put("entities", array(string(1, 2048), 500));
                 addChangeSetPreviewArgs(p);
                 required = List.of("operation");
+            }
+            case "normalize_annotations" -> {
+                p.put("scope", boundedEnum(List.of("active", "imports_closure", "loaded"),
+                        "Which ontologies to normalize: active (default), imports_closure, or loaded."));
+                p.put("properties", array(string(1, 2048), 128));
+                p.put("entities", array(string(1, 2048), 500));
+                p.put("lang_filter", stringWithDesc(0, 64,
+                        "Optional literal language filter: BCP-47 tag (e.g. 'en') or 'none'/empty for untagged literals."));
+                p.put("trim_whitespace", bool(
+                        "Trim leading and trailing whitespace on text annotation literals (default false)."));
+                p.put("collapse_whitespace", bool(
+                        "Trim and collapse internal whitespace runs to single spaces on text literals (default false)."));
+                p.put("set_lang", stringWithDesc(1, 64,
+                        "Standardize text annotation literals to this BCP-47 language tag (e.g. 'en')."));
+                p.put("overwrite_lang", bool(
+                        "When set_lang is provided, overwrite differing existing language tags instead of only tagging untagged literals (default false)."));
+                p.put("strip_lang", bool(
+                        "Remove language tags from text annotation literals, converting them to plain strings (default false)."));
+                p.put("from_property", stringWithDesc(1, 2048,
+                        "Source annotation property IRI/name to migrate from (requires to_property)."));
+                p.put("to_property", stringWithDesc(1, 2048,
+                        "Target annotation property IRI/name to migrate to (requires from_property)."));
+                addChangeSetPreviewArgs(p);
             }
             case "transfer_axioms" -> {
                 p.put("action", boundedEnum(List.of("copy", "move", "delete"),
@@ -159,6 +183,20 @@ public final class RefactorToolSchemas {
                 p.put("note", string(0, 4096));
                 addChangeSetOutputFields(p);
             }
+            case "normalize_annotations" -> {
+                p.put("preview", boolType());
+                p.put("scope", string(1, 64));
+                p.put("normalized_axioms", integer(0, 10_000_000));
+                p.put("changes", integer(0, 10_000_000));
+                p.put("axioms_removed", integer(0, 10_000_000));
+                p.put("axioms_added", integer(0, 10_000_000));
+                p.put("affected_ontologies", array(string(0, 4096), 256));
+                p.put("warnings", array(string(0, 4096), 256));
+                p.put("removed_axioms_sample", array(axiomSummarySchema(), 100));
+                p.put("added_axioms_sample", array(axiomSummarySchema(), 100));
+                p.put("note", string(0, 4096));
+                addChangeSetOutputFields(p);
+            }
             case "transfer_axioms" -> {
                 p.put("preview", boolType());
                 p.put("action", string(1, 32));
@@ -205,6 +243,12 @@ public final class RefactorToolSchemas {
                             + "loaded ontologies: convert_pun_assertions_to_annotations, coerce_data_property_values, "
                             + "split_subclass_axioms, amalgamate_subclass_axioms, split_disjoint_classes, "
                             + "amalgamate_disjoint_classes, or convert_min1_to_some. Pass preview=true to inspect the "
+                            + "exact delta and committable ChangeSet without mutating.";
+            case "normalize_annotations" ->
+                    "Deterministically normalize annotation assertion axioms in bulk across the active ontology, "
+                            + "imports closure, or all loaded ontologies: trim or collapse literal whitespace, "
+                            + "standardize or strip BCP-47 language tags, and migrate annotations from one property "
+                            + "to another while preserving axiom annotations. Pass preview=true to inspect the "
                             + "exact delta and committable ChangeSet without mutating.";
             case "transfer_axioms" ->
                     "Copy, move, or delete axioms selected by axiom type, referenced entities, defined entities, "

@@ -5,7 +5,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+
+import org.protege.editor.owl.model.OWLModelManager;
 
 import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
@@ -187,7 +190,7 @@ public final class TemplateTools {
                     context,
                     previewArguments,
                     mm -> ChangePlanner.plan(mm, compiled.operations(), strict),
-                    ChangeSetTools.KIND_TEMPLATE,
+                    TEMPLATE_RECIPE,
                     replayArguments,
                     null,
                     extraResultFields,
@@ -314,13 +317,40 @@ public final class TemplateTools {
         }
     }
 
+    static final ChangeSetRecipe TEMPLATE_RECIPE = new ChangeSetRecipe() {
+        @Override
+        public ChangePlanner.Plan plan(OWLModelManager modelManager,
+                Map<String, Object> replayArguments) {
+            List<Map<String, Object>> operations = Tools.objList(replayArguments, "operations");
+            boolean strict = Tools.optBool(replayArguments, "strict", false);
+            return ChangePlanner.plan(modelManager, operations, strict);
+        }
+
+        @Override
+        public CallToolResult customRebase(
+                ToolContext ctx,
+                io.modelcontextprotocol.server.McpSyncServerExchange ex,
+                ChangeSetStore.Entry source,
+                DirectAccessPolicy.Rules rules,
+                Map<String, Object> previewArguments) {
+            DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
+            return rebaseTemplate(ctx, source, rules, previewArguments);
+        }
+
+        @Override
+        public PreCommitConflict verifyBeforeCommit(ChangeSetStore.Entry entry, ProjectPolicy policy) {
+            Map<String, Object> conflict = verifySourceDigest(entry, policy);
+            return conflict == null ? null : new PreCommitConflict("template_source_conflict", conflict);
+        }
+    };
+
     /**
      * Recheck the exact source bytes captured by a live template preview immediately before commit.
      * A change-set contains operations, not a live file handle, so the source digest is the only
      * safe way to prevent an edited template from being applied under an old review.
      */
     static Map<String, Object> verifySourceDigest(ChangeSetStore.Entry entry, ProjectPolicy policy) {
-        if (!ChangeSetTools.KIND_TEMPLATE.equals(entry.plannerKind)) {
+        if (entry == null || entry.plannerArguments == null) {
             return null;
         }
         String source = Tools.optString(entry.plannerArguments, "source");
@@ -473,7 +503,7 @@ public final class TemplateTools {
                     context,
                     refreshedPreview,
                     mm -> ChangePlanner.plan(mm, compiled.operations(), strict),
-                    ChangeSetTools.KIND_TEMPLATE,
+                    TEMPLATE_RECIPE,
                     replayArguments,
                     source,
                     extra,

@@ -30,6 +30,13 @@ final class ChangeSetApplyVerify {
             io.modelcontextprotocol.server.McpSyncServerExchange exchange,
             String mode, int timeoutMs, String summary,
             List<Map<String, Object>> operations, boolean strict) {
+        return apply(ctx, exchange, mode, timeoutMs, summary, operations, strict, null);
+    }
+
+    static CallToolResult apply(ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String mode, int timeoutMs, String summary,
+            List<Map<String, Object>> operations, boolean strict, String defaultOntologyRef) {
         CallToolResult denied = WriteTools.checkWriteAllowed(ctx, exchange, summary);
         if (denied != null) return denied;
 
@@ -57,10 +64,12 @@ final class ChangeSetApplyVerify {
 
         Captured captured = ctx.access().compute(mm -> {
             ModelRevision revision = ctx.revisions().current(mm, lockDigest, policy.digest()).revision();
-            ChangePlanner.Plan plan = ChangePlanner.planForApply(mm, operations, strict);
+            ChangePlanner.Plan plan = ChangePlanner.planForApply(
+                    mm, operations, strict, defaultOntologyRef);
             // Preserve the released apply_changes payload even when rollback-mode preflight prevents a
             // live apply: run the existing parser/renderer against the pinned revision without applying.
-            Map<String, Object> payload = WriteTools.simulateBatchData(mm, operations, strict);
+            Map<String, Object> payload = WriteTools.simulateBatchData(
+                    mm, operations, strict, defaultOntologyRef);
             return new Captured(revision, plan, payload, ChangeSetTools.reasonerSelection(mm));
         });
 
@@ -131,7 +140,8 @@ final class ChangeSetApplyVerify {
                 // The hop's fingerprints + asset hashing + broadcast legitimately outlive the default
                 // 30 s wait on a large ontology — same workload class and bound as commit_change_set.
                 applied = ctx.access().compute(mm -> applyOnModelThread(ctx, mm, captured,
-                        operations, strict, policy, lockDigest, pinnedPreflightDigest, digestPinned),
+                        operations, strict, defaultOntologyRef,
+                        policy, lockDigest, pinnedPreflightDigest, digestPinned),
                         ChangeSetTools.COMMIT_TIMEOUT_MS);
             } catch (McpAccessException e) {
                 // The bounded wait can expire after the body started, and a running body cannot be
@@ -154,8 +164,8 @@ final class ChangeSetApplyVerify {
 
     private static ApplyResult applyOnModelThread(ToolContext ctx, OWLModelManager mm,
             Captured captured, List<Map<String, Object>> operations, boolean strict,
-            ProjectPolicy pinnedPolicy, String lockDigest, String preflightDigest,
-            boolean digestPinned) {
+            String defaultOntologyRef, ProjectPolicy pinnedPolicy, String lockDigest,
+            String preflightDigest, boolean digestPinned) {
         if (ctx.controller().isReadOnly()) return ApplyResult.error("read_only");
         ModelRevision current = ctx.revisions().current(mm, lockDigest, pinnedPolicy.digest()).revision();
         if (!captured.revision.equals(current)) return ApplyResult.error("revision_conflict");
@@ -181,17 +191,23 @@ final class ChangeSetApplyVerify {
         }
 
         // Re-plan at the pinned revision and require the exact normalized delta evaluated by QC.
-        ChangePlanner.Plan currentPlan = ChangePlanner.planForApply(mm, operations, strict);
+        ChangePlanner.Plan currentPlan = ChangePlanner.planForApply(
+                mm, operations, strict, defaultOntologyRef);
         if (!captured.plan.changes().equals(currentPlan.changes())) {
             return ApplyResult.error("normalized_change_conflict");
         }
         // Land EXACTLY that delta in one broadcast (one undo entry). Re-deriving live changes from
         // the operations (the old applyBatchData path) could add declaration side effects the gate
         // never evaluated — a net-zero cancellation batch would still land Declaration axioms.
-        Map<String, Object> payload = WriteTools.simulateBatchData(mm, operations, strict);
+        Map<String, Object> payload = WriteTools.simulateBatchData(
+                mm, operations, strict, defaultOntologyRef);
         OWLOntology target = mm.getActiveOntology();
+        Map<String, OWLOntology> byKey = new LinkedHashMap<>();
+        for (OWLOntology o : mm.getOntologies()) {
+            byKey.put(io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints.ontologyKey(o), o);
+        }
         List<OWLOntologyChange> bound = currentPlan.changes().stream()
-                .map(change -> change.bind(target)).toList();
+                .map(change -> change.bind(target, byKey)).toList();
         if (!bound.isEmpty()) {
             mm.applyChanges(bound);
         }

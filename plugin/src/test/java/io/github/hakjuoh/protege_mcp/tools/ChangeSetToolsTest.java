@@ -194,7 +194,7 @@ class ChangeSetToolsTest {
                 throw new IllegalStateException(e);
             }
             return ChangePlanner.plan(mm, List.of(op), false);
-        }, ChangeSetTools.KIND_OPERATIONS, Map.of("operations", List.of(op), "strict", false)));
+        }, ChangeSetTools.OPERATIONS_RECIPE, Map.of("operations", List.of(op), "strict", false)));
 
         assertEquals("revision_conflict", failure.code());
         assertEquals(Boolean.TRUE, failure.details().get("preview_invalidated"),
@@ -792,5 +792,26 @@ class ChangeSetToolsTest {
         assertFalse(Boolean.TRUE.equals(result.isError()),
                 () -> String.valueOf(result.structuredContent()));
         return (Map<String, Object>) result.structuredContent();
+    }
+
+    @Test
+    void planFromChangesUsesCompactSha256ResolvedSignature() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY_IRI));
+        OWLDataFactory df = manager.getOWLDataFactory();
+        OWLClass a = df.getOWLClass(IRI.create(ONTOLOGY_IRI + "#A"));
+        OWLClass b = df.getOWLClass(IRI.create(ONTOLOGY_IRI + "#B"));
+        OWLModelManager mm = FakeModelManager.withNoReasonerSelected(ontology);
+
+        var p1 = ChangeSetTools.planFromChanges(mm, List.of(
+                new org.semanticweb.owlapi.model.AddAxiom(ontology, df.getOWLDeclarationAxiom(a))));
+        var p2 = ChangeSetTools.planFromChanges(mm, List.of(
+                new org.semanticweb.owlapi.model.AddAxiom(ontology, df.getOWLDeclarationAxiom(b))));
+
+        assertEquals(1, p1.resolved().size());
+        assertTrue(p1.resolved().get(0).startsWith("changes-sha256:"));
+        assertEquals(1, p2.resolved().size());
+        assertFalse(p1.resolved().equals(p2.resolved()),
+                "Distinct axiom changes must yield distinct resolved digests");
     }
 }

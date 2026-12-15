@@ -99,6 +99,6 @@ class ChangeSetStoreTest {
                 "sha256:" + "a".repeat(64), "sha256:" + "b".repeat(64));
         return new ChangeSetStore.Draft(revision, null, null, null, null, null,
                 Collections.emptyList(), List.of(), Map.of(), null, true, List.of(),
-                ChangeSetTools.KIND_OPERATIONS, Map.of(), List.of(), bytes);
+                ChangeSetTools.OPERATIONS_RECIPE, Map.of(), List.of(), bytes);
     }
 }

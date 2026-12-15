@@ -72,6 +72,53 @@ public final class CurationTools {
     static final IRI TERM_REPLACED_BY = IRI.create(
             io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.DCTERMS_IS_REPLACED_BY);
 
+    static final ChangeSetRecipe CREATE_TERMS_RECIPE = (mm, replay) -> planTerms(
+            mm,
+            Tools.objList(replay, "terms"),
+            Tools.optBool(replay, "strict", false),
+            Tools.optString(replay, "namespace"),
+            Tools.optString(replay, "definition_property"));
+
+    static final ChangeSetRecipe CREATE_PROPERTIES_RECIPE = (mm, replay) -> planProperties(
+            mm,
+            Tools.objList(replay, "properties"),
+            Tools.optBool(replay, "strict", false),
+            Tools.optString(replay, "namespace"),
+            Tools.optString(replay, "definition_property"),
+            Tools.optString(replay, "property_type"));
+
+    static final ChangeSetRecipe MOVE_CLASS_RECIPE = ChangeSetRecipe.of(
+            (mm, replay) -> planMoveClass(
+                    mm,
+                    Tools.reqString(replay, "entity"),
+                    Tools.optString(replay, "new_parent"),
+                    Tools.optBool(replay, "keep_other_parents", false)),
+            (mm, entry) -> {
+                if (entry.plannerArguments == null) return;
+                String clsIri = Tools.optString(entry.plannerArguments, "entity_iri");
+                String supIri = Tools.optString(entry.plannerArguments, "new_parent_iri");
+                if (clsIri != null) {
+                    RefactorTools.emitCompensatingSignal(mm, "parent_reassigned", clsIri,
+                            supIri != null
+                                    ? Map.of("action", "move_class", "superseded_by", supIri)
+                                    : Map.of("action", "move_class"));
+                }
+            });
+
+    static final ChangeSetRecipe DEPRECATE_ENTITY_RECIPE = ChangeSetRecipe.of(
+            CurationTools::planDeprecate,
+            (mm, entry) -> {
+                if (entry.plannerArguments == null) return;
+                String targetIri = Tools.optString(entry.plannerArguments, "entity_iri");
+                String replacedBy = Tools.optString(entry.plannerArguments, "replaced_by_iri");
+                if (targetIri != null) {
+                    RefactorTools.emitCompensatingSignal(mm, "term_deprecated", targetIri,
+                            replacedBy != null
+                                    ? Map.of("action", "deprecate_entity", "superseded_by", replacedBy)
+                                    : Map.of("action", "deprecate_entity"));
+                }
+            });
+
     private static OWLAnnotationProperty defaultReplacedByProperty(OWLDataFactory df, OWLOntology ont) {
         String resolved = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
                 .resolveReplacedByProperty(ont.getImportsClosure(),
@@ -134,7 +181,7 @@ public final class CurationTools {
                         }
                         return ChangeSetTools.previewPrepared(ctx, a,
                                 mm -> planTerms(mm, termSpecs, strict, defaultNamespace, defaultDefProp),
-                                ChangeSetTools.KIND_CREATE_TERMS, replay);
+                                CREATE_TERMS_RECIPE, replay);
                     }
                     String summary = "create_terms (" + termSpecs.size() + ")"
                             + (ApplyVerify.MODE_NONE.equals(verify) ? "" : " (verify=" + verify + ")");
@@ -200,7 +247,7 @@ public final class CurationTools {
                         }
                         return ChangeSetTools.previewPrepared(ctx, a,
                                 mm -> planProperties(mm, specs, strict, defNs, defDef, defType),
-                                ChangeSetTools.KIND_CREATE_PROPERTIES, replay);
+                                CREATE_PROPERTIES_RECIPE, replay);
                     }
                     String summary = "create_properties (" + specs.size() + ")"
                             + (ApplyVerify.MODE_NONE.equals(verify) ? "" : " (verify=" + verify + ")");
@@ -218,9 +265,17 @@ public final class CurationTools {
                     Map<String, Object> a = Tools.args(req);
                     String entityRef = Tools.reqString(a, "entity");
                     boolean stripLogical = Tools.optBool(a, "strip_logical_axioms", false);
+                    boolean migrateRefs = Tools.optBool(a, "migrate_references", false);
+                    String scope = RefactorTools.normalizeScope(Tools.optString(a, "scope"));
+                    if (stripLogical && migrateRefs) {
+                        throw new ToolArgException("Cannot combine strip_logical_axioms=true with "
+                                + "migrate_references=true; use strip_logical_axioms to drop "
+                                + "references or migrate_references to rewrite them to replaced_by.");
+                    }
                     String labelPrefix = Tools.optString(a, "label_prefix");
                     if (Tools.optBool(a, "preview", false)) {
-                        return previewDeprecate(ctx, a, entityRef, stripLogical, labelPrefix);
+                        return previewDeprecate(ctx, a, entityRef, stripLogical, migrateRefs,
+                                scope, labelPrefix);
                     }
                     return WriteTools.write(ctx, ex, "deprecate " + entityRef, mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
@@ -229,24 +284,28 @@ public final class CurationTools {
                         if (target == null) {
                             return Tools.error("Entity not found: '" + entityRef + "'.");
                         }
-                        IRI replacedBy = null;
-                        String replacedByRef = Tools.optString(a, "replaced_by");
-                        if (replacedByRef != null) {
-                            replacedBy = Tools.iriRef(mm, replacedByRef);
-                        }
                         String rbpRef = Tools.optString(a, "replaced_by_property");
                         OWLAnnotationProperty replacedByProp = rbpRef != null
                                 ? Tools.resolveAnnotationProperty(mm, rbpRef)
                                 : defaultReplacedByProperty(df, ont);
+                        IRI replacedBy = resolveDeprecationReplacedBy(
+                                mm, ont, target, a, replacedByProp, migrateRefs);
+                        Set<OWLOntology> scopeOnts = RefactorTools.resolveScope(mm, scope);
                         Set<OWLAnnotation> extra = Tools.annotationSet(mm, a, "annotations");
                         List<OWLOntologyChange> changes = deprecationChanges(df, ont, target, replacedBy,
-                                replacedByProp, extra, stripLogical, labelPrefix);
+                                replacedByProp, extra, stripLogical, migrateRefs, scopeOnts,
+                                labelPrefix);
                         if (changes.isEmpty()) {
-                            return Tools.json()
+                            Tools.Json res = Tools.json()
                                     .put("deprecated", Tools.entityJson(mm, target))
-                                    .put("applied", 0)
-                                    .put("note", "Already deprecated with the requested annotations — "
-                                            + "nothing to change.")
+                                    .put("applied", 0);
+                            if (migrateRefs || !"active".equals(scope)) {
+                                res.put("scope", scope)
+                                        .put("migrated_references", 0);
+                            }
+                            return res.put("note", "Already deprecated with the requested annotations"
+                                    + (migrateRefs ? " and no logical references to migrate" : "")
+                                    + " — nothing to change.")
                                     .result();
                         }
                         WriteTools.declareMintedFromChanges(mm, ont, changes, target);
@@ -257,11 +316,19 @@ public final class CurationTools {
                                         ? Map.of("action", "deprecate_entity")
                                         : Map.of("action", "deprecate_entity",
                                                 "superseded_by", replacedBy.toString()));
-                        return Tools.json()
+                        Tools.Json res = Tools.json()
                                 .put("deprecated", Tools.entityJson(mm, target))
                                 .putIfNotNull("replaced_by", replacedBy == null ? null : replacedBy.toString())
-                                .put("applied", changes.size())
-                                .result();
+                                .put("applied", changes.size());
+                        if (migrateRefs || !"active".equals(scope)) {
+                            int migratedCount = countMigratedLogicalRemovals(changes);
+                            res.put("scope", scope)
+                                    .put("migrated_references", migratedCount)
+                                    .put("affected_ontologies",
+                                            io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService
+                                                    .affectedOntologyLabels(changes));
+                        }
+                        return res.result();
                     });
                 });
         tools.tool("move_class",
@@ -412,6 +479,14 @@ public final class CurationTools {
     static List<OWLOntologyChange> deprecationChanges(OWLDataFactory df, OWLOntology ont,
             OWLEntity target, IRI replacedBy, OWLAnnotationProperty replacedByProp,
             Set<OWLAnnotation> extra, boolean stripLogicalAxioms, String labelPrefix) {
+        return deprecationChanges(df, ont, target, replacedBy, replacedByProp, extra,
+                stripLogicalAxioms, false, Set.of(ont), labelPrefix);
+    }
+
+    static List<OWLOntologyChange> deprecationChanges(OWLDataFactory df, OWLOntology ont,
+            OWLEntity target, IRI replacedBy, OWLAnnotationProperty replacedByProp,
+            Set<OWLAnnotation> extra, boolean stripLogicalAxioms, boolean migrateReferences,
+            Set<OWLOntology> scopeOntologies, String labelPrefix) {
         List<OWLOntologyChange> changes = new ArrayList<>();
         OWLAnnotationProperty deprecated =
                 df.getOWLAnnotationProperty(OWLRDFVocabulary.OWL_DEPRECATED.getIRI());
@@ -425,12 +500,20 @@ public final class CurationTools {
             add(changes, ont, df.getOWLAnnotationAssertionAxiom(ann.getProperty(), target.getIRI(),
                     ann.getValue()));
         }
+        Set<OWLOntology> effectiveScope = (scopeOntologies == null || scopeOntologies.isEmpty())
+                ? Set.of(ont) : scopeOntologies;
         if (stripLogicalAxioms) {
-            for (OWLAxiom ax : ont.getReferencingAxioms(target)) {
-                if (ax.isLogicalAxiom()) {
-                    changes.add(new RemoveAxiom(ont, ax));
+            for (OWLOntology scoped : effectiveScope) {
+                for (OWLAxiom ax : scoped.getReferencingAxioms(target)) {
+                    if (ax.isLogicalAxiom()) {
+                        changes.add(new RemoveAxiom(scoped, ax));
+                    }
                 }
             }
+        } else if (migrateReferences && replacedBy != null) {
+            var migrated = io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService
+                    .planMigrateDeprecatedReferences(df, effectiveScope, target, replacedBy);
+            changes.addAll(migrated.changes());
         }
         if (labelPrefix != null && !labelPrefix.isBlank()) {
             String lowerPrefix = labelPrefix.toLowerCase(Locale.ROOT);
@@ -456,6 +539,38 @@ public final class CurationTools {
         return changes;
     }
 
+    private static IRI resolveDeprecationReplacedBy(
+            OWLModelManager mm, OWLOntology ont, OWLEntity target, Map<String, Object> a,
+            OWLAnnotationProperty replacedByProp, boolean migrateRefs) {
+        IRI replacedBy = null;
+        String replacedByRef = Tools.optString(a, "replaced_by");
+        if (replacedByRef != null) {
+            replacedBy = Tools.iriRef(mm, replacedByRef);
+        } else if (migrateRefs) {
+            replacedBy = io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService
+                    .discoverReplacedBy(ont.getImportsClosure(), target.getIRI(), replacedByProp);
+        }
+        if (migrateRefs && replacedBy == null) {
+            throw new ToolArgException("migrate_references=true requires 'replaced_by' (or an "
+                    + "existing replaced_by annotation on the entity).");
+        }
+        if (migrateRefs && replacedBy.equals(target.getIRI())) {
+            throw new ToolArgException(
+                    "replaced_by must differ from the deprecated entity's own IRI.");
+        }
+        return replacedBy;
+    }
+
+    private static int countMigratedLogicalRemovals(List<OWLOntologyChange> changes) {
+        int count = 0;
+        for (OWLOntologyChange ch : changes) {
+            if (ch.isRemoveAxiom() && ch.getAxiom().isLogicalAxiom()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     static ChangePlanner.Plan planDeprecate(OWLModelManager mm, Map<String, Object> a) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
@@ -464,22 +579,26 @@ public final class CurationTools {
         if (target == null) {
             throw new ToolArgException("Entity not found: '" + entityRef + "'.");
         }
-        IRI replacedBy = null;
-        String replacedByRef = Tools.optString(a, "replaced_by");
-        if (replacedByRef != null) {
-            replacedBy = Tools.iriRef(mm, replacedByRef);
+        boolean stripLogical = Tools.optBool(a, "strip_logical_axioms", false);
+        boolean migrateRefs = Tools.optBool(a, "migrate_references", false);
+        if (stripLogical && migrateRefs) {
+            throw new ToolArgException("Cannot combine strip_logical_axioms=true with "
+                    + "migrate_references=true.");
         }
+        String scope = RefactorTools.normalizeScope(Tools.optString(a, "scope"));
+        Set<OWLOntology> scopeOnts = RefactorTools.resolveScope(mm, scope);
         String rbpRef = Tools.optString(a, "replaced_by_property");
         OWLAnnotationProperty replacedByProp = rbpRef != null
                 ? Tools.resolveAnnotationProperty(mm, rbpRef)
                 : defaultReplacedByProperty(df, ont);
+        IRI replacedBy = resolveDeprecationReplacedBy(
+                mm, ont, target, a, replacedByProp, migrateRefs);
         Set<OWLAnnotation> extra = Tools.annotationSet(mm, a, "annotations");
-        boolean stripLogical = Tools.optBool(a, "strip_logical_axioms", false);
         String labelPrefix = Tools.optString(a, "label_prefix");
         List<OWLOntologyChange> changes = deprecationChanges(df, ont, target, replacedBy,
-                replacedByProp, extra, stripLogical, labelPrefix);
+                replacedByProp, extra, stripLogical, migrateRefs, scopeOnts, labelPrefix);
         WriteTools.declareMintedFromChanges(mm, ont, changes, target);
-        return ChangeSetTools.planFromChanges(mm, changes, ChangeSetTools.KIND_DEPRECATE_ENTITY);
+        return ChangeSetTools.planFromChanges(mm, changes);
     }
 
     static ChangePlanner.Plan planMoveClass(OWLModelManager mm, String entityRef,
@@ -495,11 +614,12 @@ public final class CurationTools {
         }
         List<OWLOntologyChange> changes = moveClassChanges(df, ont, cls, newParent, keepOthers);
         WriteTools.declareMintedFromChanges(mm, ont, changes, cls);
-        return ChangeSetTools.planFromChanges(mm, changes, ChangeSetTools.KIND_MOVE_CLASS);
+        return ChangeSetTools.planFromChanges(mm, changes);
     }
 
     private static CallToolResult previewDeprecate(ToolContext ctx, Map<String, Object> a,
-            String entityRef, boolean stripLogical, String labelPrefix) {
+            String entityRef, boolean stripLogical, boolean migrateRefs, String scope,
+            String labelPrefix) {
         record DepMeta(Map<String, Object> extra, String entityIri, String replacedByIri) {}
         DepMeta meta = ctx.access().compute(mm -> {
             OWLDataFactory df = mm.getOWLDataFactory();
@@ -508,23 +628,28 @@ public final class CurationTools {
             if (target == null) {
                 throw new ToolArgException("Entity not found: '" + entityRef + "'.");
             }
-            IRI replacedBy = null;
-            String replacedByRef = Tools.optString(a, "replaced_by");
-            if (replacedByRef != null) {
-                replacedBy = Tools.iriRef(mm, replacedByRef);
-            }
             String rbpRef = Tools.optString(a, "replaced_by_property");
             OWLAnnotationProperty replacedByProp = rbpRef != null
                     ? Tools.resolveAnnotationProperty(mm, rbpRef)
                     : defaultReplacedByProperty(df, ont);
+            IRI replacedBy = resolveDeprecationReplacedBy(
+                    mm, ont, target, a, replacedByProp, migrateRefs);
+            Set<OWLOntology> scopeOnts = RefactorTools.resolveScope(mm, scope);
             Set<OWLAnnotation> extraAnn = Tools.annotationSet(mm, a, "annotations");
             List<OWLOntologyChange> changes = deprecationChanges(df, ont, target, replacedBy,
-                    replacedByProp, extraAnn, stripLogical, labelPrefix);
+                    replacedByProp, extraAnn, stripLogical, migrateRefs, scopeOnts, labelPrefix);
             Map<String, Object> extra = new LinkedHashMap<>();
             extra.put("preview", true);
             extra.put("would_deprecate", Tools.entityJson(mm, target));
             if (replacedBy != null) {
                 extra.put("replaced_by", replacedBy.toString());
+            }
+            if (migrateRefs || !"active".equals(scope)) {
+                extra.put("scope", scope);
+                extra.put("migrated_references", countMigratedLogicalRemovals(changes));
+                extra.put("affected_ontologies",
+                        io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService
+                                .affectedOntologyLabels(changes));
             }
             extra.put("planned_changes", changes.size());
             return new DepMeta(extra, target.getIRI().toString(),
@@ -540,9 +665,11 @@ public final class CurationTools {
         }
         if (a.containsKey("annotations")) replay.put("annotations", a.get("annotations"));
         replay.put("strip_logical_axioms", stripLogical);
+        replay.put("migrate_references", migrateRefs);
+        replay.put("scope", scope);
         if (labelPrefix != null) replay.put("label_prefix", labelPrefix);
         return ChangeSetTools.previewPrepared(ctx, a, mm -> planDeprecate(mm, replay),
-                ChangeSetTools.KIND_DEPRECATE_ENTITY, replay, null, meta.extra(), null);
+                DEPRECATE_ENTITY_RECIPE, replay, null, meta.extra(), null);
     }
 
     private static CallToolResult previewMoveClass(ToolContext ctx, Map<String, Object> a,
@@ -581,7 +708,7 @@ public final class CurationTools {
         replay.put("keep_other_parents", keepOthers);
         return ChangeSetTools.previewPrepared(ctx, a,
                 mm -> planMoveClass(mm, entityRef, newParentRef, keepOthers),
-                ChangeSetTools.KIND_MOVE_CLASS, replay, null, meta.extra(), null);
+                MOVE_CLASS_RECIPE, replay, null, meta.extra(), null);
     }
 
     /**

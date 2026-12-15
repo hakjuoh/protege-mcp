@@ -72,49 +72,56 @@ public final class ChangeSetTools {
             DirectAccessPolicy.Rules accessRules) {
         List<Map<String, Object>> operations = Tools.objList(arguments, "operations");
         boolean strict = Tools.optBool(arguments, "strict", false);
+        String defaultOnt = Tools.optString(arguments, "ontology");
         Map<String, Object> replay = new LinkedHashMap<>();
         replay.put("operations", operations);
         replay.put("strict", strict);
-        return previewPrepared(ctx, arguments, mm -> ChangePlanner.plan(mm, operations, strict),
-                KIND_OPERATIONS, replay, null, null, accessRules);
+        if (defaultOnt != null && !defaultOnt.isBlank()) {
+            replay.put("ontology", defaultOnt);
+        }
+        return previewPrepared(ctx, arguments,
+                mm -> ChangePlanner.plan(mm, operations, strict, defaultOnt),
+                OPERATIONS_RECIPE, replay, null, null, accessRules);
     }
 
-    /** Planner kinds retained per entry so a rebase can re-run the exact producing pipeline. */
-    static final String KIND_OPERATIONS = "operations";
-    static final String KIND_CREATE_TERMS = "create_terms";
-    static final String KIND_CREATE_PROPERTIES = "create_properties";
-    static final String KIND_RENAME_ENTITY = "rename_entity";
-    static final String KIND_RENAME_ENTITIES = "rename_entities";
-    static final String KIND_REFACTOR_AXIOMS = "refactor_axioms";
-    static final String KIND_TRANSFER_AXIOMS = "transfer_axioms";
-    static final String KIND_DELETE_ENTITY = "delete_entity";
-    static final String KIND_MOVE_CLASS = "move_class";
-    static final String KIND_DEPRECATE_ENTITY = "deprecate_entity";
-    public static final String KIND_TEMPLATE = "template";
+    static final ChangeSetRecipe OPERATIONS_RECIPE = (mm, replay) -> {
+        List<Map<String, Object>> operations = Tools.objList(replay, "operations");
+        boolean strict = Tools.optBool(replay, "strict", false);
+        String defaultOnt = Tools.optString(replay, "ontology");
+        return ChangePlanner.plan(mm, operations, strict, defaultOnt);
+    };
     static final int MAX_PREFLIGHT_TIMEOUT_MS = 3_600_000;
 
     static ChangePlanner.Plan planFromChanges(OWLModelManager mm,
-            List<? extends OWLOntologyChange> changes, String kind) {
+            List<? extends OWLOntologyChange> changes) {
         List<OWLOntologyChange> copy = new ArrayList<>(changes);
         OWLOntology active = mm.getActiveOntology();
-        List<String> resolved = new ArrayList<>(copy.size());
+        final java.security.MessageDigest digest;
+        try {
+            digest = java.security.MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
         for (OWLOntologyChange ch : copy) {
             if (ch.isAxiomChange()) {
                 OWLOntology ont = ch.getOntology();
                 String key = (ont == null || ont.equals(active))
                         ? ""
                         : "@" + io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints.ontologyKey(ont);
-                resolved.add((ch.isAddAxiom() ? "add" : "remove") + key
-                        + ChangePlanner.RESOLVED_SEPARATOR + ch.getAxiom());
+                String entry = (ch.isAddAxiom() ? "add" : "remove") + key
+                        + ChangePlanner.RESOLVED_SEPARATOR + ch.getAxiom() + "\n";
+                digest.update(entry.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
         }
-        return ChangePlanner.prepared(mm, copy, List.of(), kind, resolved);
+        String hex = java.util.HexFormat.of().formatHex(digest.digest());
+        return ChangePlanner.prepared(mm, copy, List.of(), null,
+                List.of("changes-sha256:" + hex));
     }
 
     /** Shared preview/QC/cache pipeline for low-level and high-level curation planners. */
     static CallToolResult previewPrepared(ToolContext ctx, Map<String, Object> arguments,
-            PreparedPlanner planner, String plannerKind, Map<String, Object> replayArguments) {
-        return previewPrepared(ctx, arguments, planner, plannerKind, replayArguments, null, null,
+            PreparedPlanner planner, ChangeSetRecipe recipe, Map<String, Object> replayArguments) {
+        return previewPrepared(ctx, arguments, planner, recipe, replayArguments, null, null,
                 null);
     }
 
@@ -124,7 +131,7 @@ public final class ChangeSetTools {
      * curation planners, whose public schemas carry no lock_mode) fails that resolution closed.
      */
     static CallToolResult previewPrepared(ToolContext ctx, Map<String, Object> arguments,
-            PreparedPlanner planner, String plannerKind, Map<String, Object> replayArguments,
+            PreparedPlanner planner, ChangeSetRecipe recipe, Map<String, Object> replayArguments,
             ChangeSetStore.Entry rebaseSource, Map<String, Object> extraResultFields,
             DirectAccessPolicy.Rules accessRules) {
         String impact = Tools.optString(arguments, "include_impact");
@@ -307,7 +314,7 @@ public final class ChangeSetTools {
                 retainedPolicyPath, policy.digest(), preflightDigest,
                 importLockDigest, captured.plan.changes(), captured.plan.operations(),
                 captured.plan.summary(), preflight, committable, reasons,
-                plannerKind, retainedReplay, captured.plan.resolved(),
+                recipe, retainedReplay, captured.plan.resolved(),
                 captured.plan.estimatedBytes() + estimate(preflight)
                         + estimate(captured.plan.operations()) + estimate(captured.plan.summary())
                         + estimate(reasons) + estimate(configuredPolicyPath)
@@ -368,13 +375,16 @@ public final class ChangeSetTools {
                 preview.put("ttl_seconds", arguments.get("ttl_seconds"));
             }
             preview = rules.authorizedPolicyArguments(preview);
-            if (KIND_TEMPLATE.equals(source.plannerKind)) {
-                DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
-                return TemplateTools.rebaseTemplate(ctx, source, rules, preview);
+            if (source.recipe != null) {
+                CallToolResult custom = source.recipe.customRebase(ctx, ex, source, rules, preview);
+                if (custom != null) {
+                    return custom;
+                }
             }
             Map<String, Object> replay = new LinkedHashMap<>(source.plannerArguments);
 
-            PreparedPlanner planner = plannerFor(source.plannerKind, replay);
+            PreparedPlanner planner = source.recipe == null
+                    ? null : mm -> source.recipe.plan(mm, replay);
             if (planner == null) {
                 Map<String, Object> refused = new LinkedHashMap<>();
                 refused.put("change_set_id", id);
@@ -387,7 +397,7 @@ public final class ChangeSetTools {
             extra.put("rebased_from", id);
             extra.put("resolution_verified", true);
             try {
-                return previewPrepared(ctx, preview, planner, source.plannerKind,
+                return previewPrepared(ctx, preview, planner, source.recipe,
                         source.plannerArguments, source, extra, rules);
             } catch (ToolArgException e) {
                 // A re-plan that cannot even run (a strict minting refusal after a concurrent
@@ -403,72 +413,6 @@ public final class ChangeSetTools {
             }
         } finally {
             ctx.changeSets().release(source);
-        }
-    }
-
-    private static PreparedPlanner plannerFor(String kind, Map<String, Object> replay) {
-        if (kind == null) {
-            return null;
-        }
-        switch (kind) {
-            case KIND_OPERATIONS: {
-                List<Map<String, Object>> operations = Tools.objList(replay, "operations");
-                boolean strict = Tools.optBool(replay, "strict", false);
-                return mm -> ChangePlanner.plan(mm, operations, strict);
-            }
-            case KIND_CREATE_TERMS: {
-                List<Map<String, Object>> terms = Tools.objList(replay, "terms");
-                boolean strict = Tools.optBool(replay, "strict", false);
-                String namespace = Tools.optString(replay, "namespace");
-                String definitionProperty = Tools.optString(replay, "definition_property");
-                return mm -> CurationTools.planTerms(mm, terms, strict, namespace,
-                        definitionProperty);
-            }
-            case KIND_CREATE_PROPERTIES: {
-                List<Map<String, Object>> properties = Tools.objList(replay, "properties");
-                boolean strict = Tools.optBool(replay, "strict", false);
-                String namespace = Tools.optString(replay, "namespace");
-                String definitionProperty = Tools.optString(replay, "definition_property");
-                String propertyType = Tools.optString(replay, "property_type");
-                return mm -> CurationTools.planProperties(mm, properties, strict, namespace,
-                        definitionProperty, propertyType);
-            }
-            case KIND_TEMPLATE: {
-                List<Map<String, Object>> operations = Tools.objList(replay, "operations");
-                boolean strict = Tools.optBool(replay, "strict", false);
-                return mm -> ChangePlanner.plan(mm, operations, strict);
-            }
-            case KIND_RENAME_ENTITY: {
-                String entityRef = Tools.reqString(replay, "entity");
-                String newIri = Tools.reqString(replay, "new_iri");
-                String scope = Tools.optString(replay, "scope");
-                return mm -> RefactorTools.planRename(mm, entityRef, newIri, scope);
-            }
-            case KIND_RENAME_ENTITIES: {
-                return mm -> RefactorTools.planRenameEntities(mm, replay);
-            }
-            case KIND_REFACTOR_AXIOMS: {
-                return mm -> RefactorTools.planRefactorAxioms(mm, replay);
-            }
-            case KIND_TRANSFER_AXIOMS: {
-                return mm -> RefactorTools.planTransferAxioms(mm, replay);
-            }
-            case KIND_DELETE_ENTITY: {
-                String entityRef = Tools.reqString(replay, "entity");
-                String entityType = Tools.optString(replay, "entity_type");
-                return mm -> RefactorTools.planDelete(mm, entityRef, entityType);
-            }
-            case KIND_MOVE_CLASS: {
-                String entityRef = Tools.reqString(replay, "entity");
-                String newParent = Tools.optString(replay, "new_parent");
-                boolean keepOthers = Tools.optBool(replay, "keep_other_parents", false);
-                return mm -> CurationTools.planMoveClass(mm, entityRef, newParent, keepOthers);
-            }
-            case KIND_DEPRECATE_ENTITY: {
-                return mm -> CurationTools.planDeprecate(mm, replay);
-            }
-            default:
-                return null;
         }
     }
 
@@ -807,9 +751,12 @@ public final class ChangeSetTools {
                         RevisionTools.digestImportLock(currentPolicy))) {
             return CommitResult.error("policy_digest_conflict", null);
         }
-        Map<String, Object> templateConflict = TemplateTools.verifySourceDigest(entry, currentPolicy);
-        if (templateConflict != null) {
-            return CommitResult.error("template_source_conflict", templateConflict);
+        if (entry.recipe != null) {
+            ChangeSetRecipe.PreCommitConflict conflict =
+                    entry.recipe.verifyBeforeCommit(entry, currentPolicy);
+            if (conflict != null) {
+                return CommitResult.error(conflict.errorCode(), conflict.details());
+            }
         }
         int before = historyDepth(mm);
         if (!bound.isEmpty()) {
@@ -822,7 +769,9 @@ public final class ChangeSetTools {
                 bound.stream().map(Object::toString).toList());
         recordChangeSetMintSignals(currentPolicy, bound, changeSetDigest,
                 newRevision == null ? null : newRevision.semanticFingerprint());
-        emitRefactoringCompensatingSignals(mm, entry);
+        if (entry.recipe != null) {
+            entry.recipe.afterCommit(mm, entry);
+        }
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("change_set_digest", changeSetDigest);
         details.put("undo_logged", before >= 0 && after == before + 1);
@@ -891,62 +840,6 @@ public final class ChangeSetTools {
             GroundingSignalStore.append(root, store, signals);
         } catch (java.io.IOException | RuntimeException ignored) {
             // Post-commit grounding signal recording is best-effort.
-        }
-    }
-
-    private static void emitRefactoringCompensatingSignals(OWLModelManager mm,
-            ChangeSetStore.Entry entry) {
-        if (entry == null || entry.plannerKind == null || entry.plannerArguments == null) {
-            return;
-        }
-        Map<String, Object> args = entry.plannerArguments;
-        switch (entry.plannerKind) {
-            case KIND_RENAME_ENTITY -> {
-                String oldIri = Tools.optString(args, "old_iri");
-                String newIri = Tools.optString(args, "new_iri");
-                if (oldIri != null && newIri != null) {
-                    RefactorTools.emitCompensatingSignal(mm, "term_renamed", oldIri,
-                            Map.of("superseded_by", newIri, "action", "rename_entity"));
-                }
-            }
-            case KIND_RENAME_ENTITIES -> {
-                for (Map<String, Object> pair : Tools.objList(args, "renamed_pairs")) {
-                    String oldIri = Tools.optString(pair, "old_iri");
-                    String newIri = Tools.optString(pair, "new_iri");
-                    if (oldIri != null && newIri != null) {
-                        RefactorTools.emitCompensatingSignal(mm, "term_renamed", oldIri,
-                                Map.of("superseded_by", newIri, "action", "rename_entities"));
-                    }
-                }
-            }
-            case KIND_DELETE_ENTITY -> {
-                for (String iri : Tools.stringList(args, "target_iris")) {
-                    RefactorTools.emitCompensatingSignal(mm, "term_deleted", iri,
-                            Map.of("action", "delete_entity"));
-                }
-            }
-            case KIND_MOVE_CLASS -> {
-                String clsIri = Tools.optString(args, "entity_iri");
-                String supIri = Tools.optString(args, "new_parent_iri");
-                if (clsIri != null) {
-                    RefactorTools.emitCompensatingSignal(mm, "parent_reassigned", clsIri,
-                            supIri != null
-                                    ? Map.of("action", "move_class", "superseded_by", supIri)
-                                    : Map.of("action", "move_class"));
-                }
-            }
-            case KIND_DEPRECATE_ENTITY -> {
-                String targetIri = Tools.optString(args, "entity_iri");
-                String replacedBy = Tools.optString(args, "replaced_by_iri");
-                if (targetIri != null) {
-                    RefactorTools.emitCompensatingSignal(mm, "term_deprecated", targetIri,
-                            replacedBy != null
-                                    ? Map.of("action", "deprecate_entity", "superseded_by", replacedBy)
-                                    : Map.of("action", "deprecate_entity"));
-                }
-            }
-            default -> {
-            }
         }
     }
 

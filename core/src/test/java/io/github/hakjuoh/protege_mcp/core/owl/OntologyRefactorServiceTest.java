@@ -10,11 +10,14 @@ import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.model.AddImport;
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.EntityType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom;
+import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDataFactory;
@@ -320,5 +323,260 @@ class OntologyRefactorServiceTest {
         om.applyChanges(mergeRes.changes());
         assertTrue(tgt.getImportsDeclarations().contains(df.getOWLImportsDeclaration(extIri)));
         assertFalse(tgt.getImportsDeclarations().contains(df.getOWLImportsDeclaration(srcIri)));
+    }
+
+    @Test
+    void discoverReplacedByAndMigrateDeprecatedReferencesAcrossModules() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology base = om.createOntology(IRI.create("http://example.org/base"));
+        OWLOntology app = om.createOntology(IRI.create("http://example.org/app"));
+        om.applyChange(new AddImport(app, df.getOWLImportsDeclaration(IRI.create("http://example.org/base"))));
+
+        OWLClass oldCls = df.getOWLClass(IRI.create(NS + "OldCls"));
+        OWLClass newCls = df.getOWLClass(IRI.create(NS + "NewCls"));
+        OWLClass parent = df.getOWLClass(IRI.create(NS + "Parent"));
+        OWLObjectProperty rel = df.getOWLObjectProperty(IRI.create(NS + "rel"));
+        OWLAnnotationProperty iaoReplacedBy =
+                df.getOWLAnnotationProperty(IRI.create("http://purl.obolibrary.org/obo/IAO_0100001"));
+        OWLAnnotationProperty dcReplacedBy =
+                df.getOWLAnnotationProperty(IRI.create("http://purl.org/dc/terms/isReplacedBy"));
+
+        om.addAxiom(base, df.getOWLDeclarationAxiom(oldCls));
+        om.addAxiom(base, df.getOWLDeclarationAxiom(iaoReplacedBy));
+        om.addAxiom(base, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), iaoReplacedBy.getIRI(), df.getOWLLiteral("term replaced by")));
+        om.addAxiom(base, df.getOWLAnnotationAssertionAxiom(
+                df.getOWLDeprecated(), oldCls.getIRI(), df.getOWLLiteral(true)));
+        om.addAxiom(base, df.getOWLAnnotationAssertionAxiom(
+                dcReplacedBy, oldCls.getIRI(), IRI.create(NS + "FallbackCls")));
+        om.addAxiom(base, df.getOWLAnnotationAssertionAxiom(
+                iaoReplacedBy, oldCls.getIRI(), newCls.getIRI()));
+        om.addAxiom(base, df.getOWLSubClassOfAxiom(oldCls, parent));
+        om.addAxiom(app, df.getOWLSubClassOfAxiom(
+                parent, df.getOWLObjectSomeValuesFrom(rel, oldCls)));
+
+        // IAO_0100001 takes priority over dcterms:isReplacedBy when preferredProp is null
+        IRI discovered = OntologyRefactorService.discoverReplacedBy(
+                app.getImportsClosure(), oldCls.getIRI(), null);
+        assertEquals(newCls.getIRI(), discovered);
+
+        // Preferred prop takes priority over IAO_0100001
+        assertEquals(IRI.create(NS + "FallbackCls"),
+                OntologyRefactorService.discoverReplacedBy(app.getImportsClosure(), oldCls.getIRI(), dcReplacedBy));
+
+        var migrated = OntologyRefactorService.planMigrateDeprecatedReferences(
+                df, app.getImportsClosure(), oldCls, newCls.getIRI());
+        assertEquals(2, migrated.migratedAxioms());
+        assertEquals(2, migrated.affectedOntologies().size());
+        om.applyChanges(migrated.changes());
+
+        // Logical axioms rewritten in both modules
+        assertTrue(base.containsAxiom(df.getOWLSubClassOfAxiom(newCls, parent)));
+        assertFalse(base.containsAxiom(df.getOWLSubClassOfAxiom(oldCls, parent)));
+        assertTrue(app.containsAxiom(df.getOWLSubClassOfAxiom(
+                parent, df.getOWLObjectSomeValuesFrom(rel, newCls))));
+        assertFalse(app.containsAxiom(df.getOWLSubClassOfAxiom(
+                parent, df.getOWLObjectSomeValuesFrom(rel, oldCls))));
+
+        // Declaration & deprecation metadata preserved
+        assertTrue(base.containsAxiom(df.getOWLDeclarationAxiom(oldCls)));
+        assertTrue(base.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                df.getOWLDeprecated(), oldCls.getIRI(), df.getOWLLiteral(true))));
+        assertTrue(base.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                iaoReplacedBy, oldCls.getIRI(), newCls.getIRI())));
+    }
+
+    @Test
+    void planNormalizeAnnotationsHandlesWhitespaceLangAndPropertyMigration() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/norm"));
+
+        OWLClass cls = df.getOWLClass(IRI.create(NS + "Term"));
+        OWLAnnotationProperty skosDef = df.getOWLAnnotationProperty(
+                IRI.create("http://www.w3.org/2004/02/skos/core#definition"));
+        OWLAnnotation provenance = df.getOWLAnnotation(df.getRDFSComment(), df.getOWLLiteral("keep me"));
+
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), cls.getIRI(), df.getOWLLiteral("  My   Term  ")));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSComment(), cls.getIRI(), df.getOWLLiteral("  Needs   def  ", "fr"),
+                Set.of(provenance)));
+
+        // 1. Collapse whitespace + set_lang="en" (overwrite_lang=false: untagged gets @en, @fr stays @fr)
+        var res1 = OntologyRefactorService.planNormalizeAnnotations(
+                df, Set.of(ont), Set.of(ont),
+                new OntologyRefactorService.AnnotationNormalizeConfig(
+                        Set.of(), Set.of(), null, false, true, "en", false, false, null, null));
+        assertEquals(2, res1.normalizedAxioms());
+        om.applyChanges(res1.changes());
+        assertTrue(ont.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), cls.getIRI(), df.getOWLLiteral("My Term", "en"))));
+        assertTrue(ont.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSComment(), cls.getIRI(), df.getOWLLiteral("Needs def", "fr"),
+                Set.of(provenance))));
+
+        // 2. lang_filter="fr" + strip_lang=true + property migration rdfs:comment -> skos:definition
+        var res2 = OntologyRefactorService.planNormalizeAnnotations(
+                df, Set.of(ont), Set.of(ont),
+                new OntologyRefactorService.AnnotationNormalizeConfig(
+                        Set.of(), Set.of(), "fr", false, false, null, false, true,
+                        df.getRDFSComment(), skosDef));
+        assertEquals(1, res2.normalizedAxioms());
+        om.applyChanges(res2.changes());
+        assertTrue(ont.containsAxiom(df.getOWLDeclarationAxiom(skosDef)),
+                "Target annotation property should be declared for OWL 2 DL safety");
+        assertTrue(ont.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                skosDef, cls.getIRI(), df.getOWLLiteral("Needs def"), Set.of(provenance))),
+                "Axiom annotations should be preserved across property migration");
+        assertFalse(ont.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSComment(), cls.getIRI(), df.getOWLLiteral("Needs def", "fr"),
+                Set.of(provenance))));
+
+        // 3. Invalid configs rejected
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                OntologyRefactorService.planNormalizeAnnotations(
+                        df, Set.of(ont), Set.of(ont),
+                        new OntologyRefactorService.AnnotationNormalizeConfig(
+                                Set.of(), Set.of(), null, false, false, "en", false, true, null, null)));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                OntologyRefactorService.planNormalizeAnnotations(
+                        df, Set.of(ont), Set.of(ont),
+                        new OntologyRefactorService.AnnotationNormalizeConfig(
+                                Set.of(), Set.of(), null, false, false, null, false, false, skosDef, null)));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                OntologyRefactorService.planNormalizeAnnotations(
+                        df, Set.of(ont), Set.of(ont),
+                        new OntologyRefactorService.AnnotationNormalizeConfig(
+                                Set.of(), Set.of(), null, false, false, null, false, false, null, null)));
+    }
+
+    @Test
+    void convertIrisToLabelsSkipsStandardExternalVocabulariesCcoAndEmmoOpaqueIds() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/mixed"));
+
+        OWLClass ccoOpaque = df.getOWLClass(IRI.create("https://www.commoncoreontologies.org/ont00000001"));
+        OWLClass emmoUuid = df.getOWLClass(IRI.create(
+                "https://w3id.org/emmo#EMMO_2856bbc2_96e1_485b_b5f8_2fdfcb0c9b92"));
+        OWLClass widget2024 = df.getOWLClass(IRI.create(NS + "Widget2024"));
+        OWLClass alpha = df.getOWLClass(IRI.create(NS + "AlphaClass"));
+        OWLAnnotationProperty dcContrib = df.getOWLAnnotationProperty(
+                IRI.create("http://purl.org/dc/elements/1.1/contributor"));
+        OWLAnnotationProperty dctermsLicense = df.getOWLAnnotationProperty(
+                IRI.create("http://purl.org/dc/terms/license"));
+        OWLAnnotationProperty skosDef = df.getOWLAnnotationProperty(
+                IRI.create("http://www.w3.org/2004/02/skos/core#definition"));
+        OWLAnnotationProperty foreignExtNote = df.getOWLAnnotationProperty(
+                IRI.create("http://vocab.external.org/ns#externalNote"));
+        OWLAnnotationProperty localNote = df.getOWLAnnotationProperty(
+                IRI.create("http://example.org/mixed#LocalNoteProp"));
+
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(ccoOpaque));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(emmoUuid));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(widget2024));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(alpha));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(dcContrib));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(dctermsLicense));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(skosDef));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(foreignExtNote));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(localNote));
+
+        var res = OntologyRefactorService.planConvertIrisToLabels(
+                om, df, Set.of(ont), Set.of(ont),
+                new OntologyRefactorService.ConvertIrisConfig(
+                        "http://example.org/id/", "EX_",
+                        IdGenerator.SEQUENTIAL, 1, 4,
+                        df.getRDFSLabel(), "en",
+                        WordSeparator.SPACE, false, false, Set.of(), null));
+
+        assertEquals(3, res.mappings().size(),
+                "Only AlphaClass, Widget2024, and same-host LocalNoteProp should be renamed");
+        assertEquals(6, res.skippedCount(),
+                "CCO, EMMO UUID, dc, dcterms, skos, and foreign-host annotation prop should be skipped");
+        List<String> renamedOldIris = res.mappings().stream()
+                .map(OntologyRefactorService.RenameMapping::oldIri).toList();
+        assertTrue(renamedOldIris.contains(alpha.getIRI().toString()));
+        assertTrue(renamedOldIris.contains(widget2024.getIRI().toString()));
+        assertTrue(renamedOldIris.contains(localNote.getIRI().toString()));
+        assertFalse(renamedOldIris.contains(ccoOpaque.getIRI().toString()));
+        assertFalse(renamedOldIris.contains(emmoUuid.getIRI().toString()));
+        assertFalse(renamedOldIris.contains(dcContrib.getIRI().toString()));
+        assertFalse(renamedOldIris.contains(foreignExtNote.getIRI().toString()));
+    }
+
+    @Test
+    void discoverReplacedByIsOntologyAgnostic() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/custom-test"));
+
+        // 1. Local-name discovery (e.g. oboInOwl:replacedBy or custom ex:replacedBy)
+        OWLClass oldLocal = df.getOWLClass(IRI.create(NS + "OldLocal"));
+        IRI newLocal = IRI.create(NS + "NewLocal");
+        OWLAnnotationProperty localProp = df.getOWLAnnotationProperty(
+                IRI.create("http://example.org/custom#replacedBy"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(localProp));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(localProp, oldLocal.getIRI(), newLocal));
+        assertEquals(newLocal, OntologyRefactorService.discoverReplacedBy(
+                Set.of(ont), oldLocal.getIRI(), null));
+
+        // 2. Self-label discovery (arbitrary IRI annotated with rdfs:label "replaced by")
+        OWLClass oldLabel = df.getOWLClass(IRI.create(NS + "OldSelfLabel"));
+        IRI newLabel = IRI.create(NS + "NewSelfLabel");
+        OWLAnnotationProperty customProp = df.getOWLAnnotationProperty(
+                IRI.create("http://example.org/custom#PROP_9999"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(customProp));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), customProp.getIRI(), df.getOWLLiteral("replaced by")));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(customProp, oldLabel.getIRI(), newLabel));
+        assertEquals(newLabel, OntologyRefactorService.discoverReplacedBy(
+                Set.of(ont), oldLabel.getIRI(), null));
+
+        // 3. Universal DCMI dcterms:isReplacedBy fallback
+        OWLClass oldDc = df.getOWLClass(IRI.create(NS + "OldDc"));
+        IRI newDc = IRI.create(NS + "NewDc");
+        OWLAnnotationProperty dcProp = df.getOWLAnnotationProperty(
+                IRI.create("http://purl.org/dc/terms/isReplacedBy"));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(dcProp, oldDc.getIRI(), newDc));
+        assertEquals(newDc, OntologyRefactorService.discoverReplacedBy(
+                Set.of(ont), oldDc.getIRI(), null));
+    }
+
+    @Test
+    void planTransferAxiomsWithProfileViolationsHandlesImportsAndAxiomlessViolations() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology imported = om.createOntology(IRI.create("http://example.org/base"));
+        OWLOntology child = om.createOntology(IRI.create("http://example.org/child"));
+        om.applyChange(new AddImport(child, df.getOWLImportsDeclaration(IRI.create("http://example.org/base"))));
+
+        OWLClass importedParent = df.getOWLClass(IRI.create("http://example.org/base#Parent"));
+        OWLClass localChild = df.getOWLClass(IRI.create("http://example.org/child#Child"));
+        om.addAxiom(imported, df.getOWLDeclarationAxiom(importedParent));
+        om.addAxiom(child, df.getOWLDeclarationAxiom(localChild));
+        om.addAxiom(child, df.getOWLSubClassOfAxiom(localChild, importedParent));
+
+        // Reserved vocabulary as annotation property triggers OWL2_DL violations (including
+        // axiom-less OntologyVersionIRIViolation/IllegalPunning or UseOfReservedVocabularyForAnnotationProperty).
+        OWLAnnotationProperty reservedProp = df.getOWLAnnotationProperty(
+                IRI.create("http://www.w3.org/2002/07/owl#qualifiedCardinality"));
+        org.semanticweb.owlapi.model.OWLAxiom reservedDecl = df.getOWLDeclarationAxiom(reservedProp);
+        om.addAxiom(child, reservedDecl);
+        // Ontology annotation referencing an undeclared entity produces an axiom-less OWL2_DL violation.
+        OWLAnnotationProperty headerProp = df.getOWLAnnotationProperty(
+                IRI.create("http://example.org/child#undeclaredHeaderProp"));
+        om.applyChange(new org.semanticweb.owlapi.model.AddOntologyAnnotation(
+                child, df.getOWLAnnotation(headerProp, df.getOWLLiteral("v1"))));
+
+        var filter = new TransferFilter(Set.of(), Set.of(), Set.of(), Profiles.OWL2_DL, false);
+        var res = OntologyRefactorService.planTransferAxioms(
+                TransferAction.DELETE, List.of(child), null, filter);
+        assertEquals(1, res.matchedAxioms(),
+                "Only the reserved-vocabulary declaration in child should match; imported Parent must not fail undeclared");
+        assertEquals(1, res.changes().size());
+        assertEquals(reservedDecl, res.changes().get(0).getAxiom());
     }
 }

@@ -77,8 +77,8 @@ class ToolProfileCatalogTest {
                 .map(s -> s.tool().name()).collect(Collectors.toSet());
 
         assertEquals(McpCatalog.get().toolNames(), full);
-        assertEquals(121, full.size());
-        assertEquals(88, authoring.size());
+        assertEquals(122, full.size());
+        assertEquals(89, authoring.size());
         assertEquals(46, qcOnly.size());
         assertEquals(52, readOnly.size());
 
@@ -89,6 +89,7 @@ class ToolProfileCatalogTest {
         assertTrue(authoring.contains("create_terms"));
         assertTrue(authoring.contains("rename_entities"));
         assertTrue(authoring.contains("refactor_axioms"));
+        assertTrue(authoring.contains("normalize_annotations"));
         assertFalse(authoring.contains("transfer_axioms"));
         assertFalse(authoring.contains("merge_ontologies"));
         assertTrue(full.contains("transfer_axioms"));

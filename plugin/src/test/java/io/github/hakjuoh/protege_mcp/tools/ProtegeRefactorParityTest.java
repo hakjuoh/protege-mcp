@@ -668,4 +668,45 @@ class ProtegeRefactorParityTest {
         assertEquals(p.protege().active().getImportsDeclarations(),
                 p.mcp().active().getImportsDeclarations());
     }
+
+    @Test
+    void renameEntitiesPreviewHandles250EntitiesAndFallsBackGracefullyWhenOversized() throws Exception {
+        Pair p = pair((om, df, active, imported) -> {
+            OWLClass root = df.getOWLClass(IRI.create(NS + "Root"));
+            om.addAxiom(active, df.getOWLDeclarationAxiom(root));
+            for (int i = 0; i < 250; i++) {
+                OWLClass cls = df.getOWLClass(IRI.create(NS + "Term" + i));
+                om.addAxiom(active, df.getOWLDeclarationAxiom(cls));
+                om.addAxiom(active, df.getOWLSubClassOfAxiom(cls, root));
+            }
+        });
+
+        Map<String, Object> medium = p.mcp().call("rename_entities", Map.of(
+                "mode", "search_replace",
+                "find", NS,
+                "replace", "http://example.org/v2#",
+                "preview", true));
+        assertEquals(Boolean.TRUE, medium.get("preview"));
+        assertEquals(251, ((Number) medium.get("renamed_entities")).intValue());
+        assertNotNull(medium.get("change_set_id"),
+                "251-entity rename preview must fit in ChangeSetStore and return change_set_id");
+
+        // Oversized batch (> 2 MiB ChangeSet entry) falls back cleanly to non-cached dry-run summary
+        Pair huge = pair((om, df, active, imported) -> {
+            String pad = "x".repeat(2000);
+            for (int i = 0; i < 400; i++) {
+                OWLClass cls = df.getOWLClass(IRI.create(NS + pad + i));
+                om.addAxiom(active, df.getOWLDeclarationAxiom(cls));
+            }
+        });
+        Map<String, Object> fallback = huge.mcp().call("rename_entities", Map.of(
+                "mode", "search_replace",
+                "find", NS,
+                "replace", "http://example.org/v2#",
+                "preview", true));
+        assertEquals(Boolean.TRUE, fallback.get("preview"));
+        assertEquals(400, ((Number) fallback.get("renamed_entities")).intValue());
+        org.junit.jupiter.api.Assertions.assertNull(fallback.get("change_set_id"));
+        assertTrue(String.valueOf(fallback.get("note")).contains("ChangeSet preview limit"));
+    }
 }

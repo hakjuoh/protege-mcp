@@ -27,7 +27,8 @@ Dry-runs a batch of axiom add/remove operations **without applying anything** �
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operations` | array | yes | — | Axiom changes to preview; each item is an `add_axiom`/`remove_axiom` operand set (`axiom_type` + operands) plus optional `op` = `add` (default) or `remove`. |
+| `operations` | array | yes | — | Axiom changes to preview; each item is an `add_axiom`/`remove_axiom` operand set (`axiom_type` + operands) plus optional `op` = `add` (default) or `remove` and optional `ontology` (loaded ontology IRI/version). |
+| `ontology` | string | no | active | Optional default target ontology IRI/version for operations that omit `operation.ontology`. |
 | `strict` | boolean | no | `false` | If true, refuse unrecognized entity references (which would mint a brand-new entity) and ambiguous display-name matches (`ambiguous_entity` with bounded candidate IRIs/labels/ontologies/deprecation flags). |
 
 **Returns**
@@ -77,7 +78,8 @@ lock, and exact normalized delta are rechecked.
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operations` | array | yes | — | Axiom changes to apply; each item is an `add_axiom`/`remove_axiom` operand set (`axiom_type` + operands) plus optional `op` = `add`/`remove`. |
+| `operations` | array | yes | — | Axiom changes to apply; each item is an `add_axiom`/`remove_axiom` operand set (`axiom_type` + operands) plus optional `op` = `add`/`remove` and optional `ontology`. |
+| `ontology` | string | no | active | Optional default target ontology IRI/version for operations that omit `operation.ontology`. |
 | `strict` | boolean | no | `false` | If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name. |
 | `verify` | string | no | `none` | `none` \| `report` \| `rollback` — run the isolated change-set gate (see above). |
 | `timeout_ms` | integer | no | 60000 | Time budget in ms for the isolated preflight gate (1–3600000; fractional or out-of-range values are rejected, never coerced). With a policy it can only tighten the policy's `reasoning.timeout_ms`; it never extends it. Ignored with `verify=none` (no preflight runs). |
@@ -85,7 +87,7 @@ lock, and exact normalized delta are rechecked.
 **Returns**
 
 - `operations`: array of per-op rows, each `{index, op, axiom}` plus, for adds, `applied` (bool), optional `note` (e.g. `"already present"`) and `new_entities` (array); for removes, `removed` (bool) and optional `note` (`"not present"`). A failed op carries `error` (including a strict-mint refusal).
-- `summary`: `{operations, added, removed, no_ops, errors, single_undo, new_entities}` — `single_undo` is true when at least one change was applied; `new_entities` is the aggregated introduced-entity list.
+- `summary`: `{operations, added, removed, no_ops, errors, single_undo, new_entities, affected_ontologies?}` — `single_undo` is true when at least one change was applied; `new_entities` is the aggregated introduced-entity list; `affected_ontologies` appears when non-active ontologies are targeted.
 - When a rollback is prevented (or a pre-commit conflict applies nothing), the rows and summary report
   what actually landed — `applied`/`removed` false, `added`/`removed`/`no_ops` 0, `single_undo` false,
   `new_entities` empty — never the simulated predictions; the evaluated delta remains visible in
@@ -138,6 +140,7 @@ pass runs).
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `operations` | object array | yes | — | Same structured operations accepted by `preview_changes`/`apply_changes`, capped at 2,000 per preview. |
+| `ontology` | string | no | active | Optional default target ontology IRI/version for operations that omit `operation.ontology`. |
 | `strict` | boolean | no | false | Reject operations that would mint an unrecognized entity or resolve an ambiguous display label (`ambiguous_entity` with bounded candidate metadata). |
 | `policy_path` | string | no | discovered | Explicit project policy. |
 | `gates` | string array | no | reasoner (when selected), profile, governance, structural | No-policy QC stages. Explicitly listed stages become **required**: a listed stage that cannot run makes the preview uncommittable. |
@@ -843,6 +846,46 @@ Applies deterministic OWL axiom refactorings across the active ontology, its imp
 
 ---
 
+## `normalize_annotations`
+
+Deterministically normalizes annotation assertion axioms in bulk across the active ontology, its imports closure, or all loaded ontologies: trim or collapse literal whitespace, standardize or strip BCP-47 language tags, and migrate annotations from one property to another while preserving axiom annotations. Pass `preview=true` to inspect the exact delta and obtain a committable `change_set_id`.
+
+*Mutating (undoable)* — applies all annotation rewrites (and any needed target `Declaration(AnnotationProperty)` axioms) in one undoable transaction.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
+| `properties` | array | no | all | Annotation property IRIs/names to filter. |
+| `entities` | array | no | all | Subject entity IRIs/names to filter. |
+| `lang_filter` | string | no | — | Literal language filter: BCP-47 tag (e.g. `en`) or `none`/empty for untagged literals. |
+| `trim_whitespace` | boolean | no | `false` | Trim leading/trailing whitespace on text annotation literals. |
+| `collapse_whitespace` | boolean | no | `false` | Trim and collapse internal whitespace runs to single spaces on text literals. |
+| `set_lang` | string | no | — | Standardize text literals to this BCP-47 language tag. |
+| `overwrite_lang` | boolean | no | `false` | When `set_lang` is set, overwrite differing existing language tags instead of only tagging untagged literals. |
+| `strip_lang` | boolean | no | `false` | Remove language tags from text literals. |
+| `from_property` | string | no | — | Source annotation property IRI/name to migrate from (requires `to_property`). |
+| `to_property` | string | no | — | Target annotation property IRI/name to migrate to (requires `from_property`). |
+| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
+| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
+
+**Returns**
+
+- `preview`: boolean.
+- `scope`: effective scope.
+- `normalized_axioms`: count of annotation assertion axioms rewritten.
+- `changes`: total ontology changes.
+- `axioms_removed`: count of removed axioms.
+- `axioms_added`: count of added axioms.
+- `affected_ontologies`: array of affected ontology labels.
+- `warnings`: array of non-fatal warnings.
+- `removed_axioms_sample` / `added_axioms_sample`: arrays of up to 20 `{axiom_type, rendering}` summaries.
+- `note`: summary note.
+- When `preview=true`: also includes the standard `ChangeSetStore` preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).
+
+---
+
 ## `delete_entity`
 
 Deletes an entity from the active ontology: removes its declaration and every axiom that references it. If the IRI is punned across several entity types, all are removed unless `entity_type` narrows it to one. Reach for it to fully retract a term; contrast with `deprecate_entity`, which keeps the term. Pass `preview=true` to only REPORT the blast radius — every axiom the delete would remove — without changing anything.
@@ -855,17 +898,21 @@ Deletes an entity from the active ontology: removes its declaration and every ax
 | --- | --- | --- | --- | --- |
 | `entity` | string | yes | — | Entity to delete: an IRI or display name. |
 | `entity_type` | string | no | — | `class` \| `object_property` \| `data_property` \| `annotation_property` \| `individual` \| `datatype` (narrows a punned IRI). |
+| `scope` | string | no | `active` | Which ontologies to delete from: `active`, `imports_closure`, or `loaded`. |
 | `preview` | boolean | no | `false` | Dry-run: report what would be removed without applying anything (works in read-only mode). |
 
 **Returns**
 
 - `deleted`: array of the removed entities as JSON objects.
 - `removed_axioms`: number of axioms removed.
+- `scope`: target scope (present when non-`active`).
+- `affected_ontologies`: array of affected ontology labels (present when non-`active`).
 
 With `preview=true` (nothing is deleted; the change list is the same either way, so the previewed blast radius is exactly what an apply would remove):
 
 - `preview`: `true`.
 - `would_delete`: array of the targeted entities as JSON objects.
+- `scope` / `affected_ontologies`: target scope and affected ontology labels.
 - `removed_axioms`: number of axioms the delete would remove.
 - `removed_axioms_sample`: array of up to 20 axiom objects — a sample of the axioms that would be removed.
 - `change_set_id`, `base_revision`, `preflight`, `committable`: cached `ChangeSetStore` preview token and revision envelope for `analyze_change_impact` / `commit_change_set`.
@@ -894,14 +941,17 @@ Deprecates a term using the standard obsolescence pattern in one undoable step: 
 | `replaced_by_property` | string | no | closure-resolved or `dcterms:isReplacedBy` | Annotation property for the replacement pointer. |
 | `annotations` | array | no | — | Extra annotations to add (e.g. a change note; array of `{property, value \| value_iri, lang, datatype}`). |
 | `strip_logical_axioms` | boolean | no | `false` | Also remove logical axioms referencing the deprecated entity so it leaves the active reasoned hierarchy. |
+| `migrate_references` | boolean | no | `false` | Rewrite logical axiom references to `replaced_by` (auto-discovered from existing replacement annotations if omitted) while keeping declaration and obsolescence metadata. Cannot combine with `strip_logical_axioms=true`. |
+| `scope` | string | no | `active` | Scope for `strip_logical_axioms` or `migrate_references`: `active`, `imports_closure`, or `loaded`. |
 | `label_prefix` | string | no | — | Optional prefix (e.g. `"obsolete "`) to prepend to existing preferred labels if not already prefixed. |
 | `preview` | boolean | no | `false` | Dry-run in isolated ChangeSet preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
 
 **Returns**
 
 - `deprecated`: the deprecated entity as a JSON object.
-- `replaced_by`: the replacement IRI string, present only if one was given.
+- `replaced_by`: the replacement IRI string, present only if one was given or discovered.
 - `applied`: number of changes committed.
+- `scope` / `migrated_references` / `affected_ontologies`: present when `migrate_references=true` or non-`active` `scope` is used.
 - `note`: present only when the term was already deprecated with the requested annotations (with `applied` 0).
 
 With `preview=true`: returns `preview: true`, `change_set_id`, `base_revision`, `preflight`, `committable`, and the planned change summary without mutating the active ontology.

@@ -246,4 +246,132 @@ class RefactorToolsTest {
         assertEquals(true, mergeApplied.get("merged"));
         assertEquals(1, ((Number) mergeApplied.get("imports_removed")).intValue());
     }
+
+    @Test
+    void multiModuleDeleteEntityAndBatchWriteToolsTargetLoadedOntologies() throws Exception {
+        Harness h = createHarness();
+        OWLClass x = h.df().getOWLClass(IRI.create(NS + "TargetX"));
+        OWLClass y = h.df().getOWLClass(IRI.create(NS + "TargetY"));
+        OWLClass z = h.df().getOWLClass(IRI.create(NS + "TargetZ"));
+        IRI skosDef = IRI.create("http://www.w3.org/2004/02/skos/core#definition");
+        var skosDefProp = h.df().getOWLAnnotationProperty(skosDef);
+        h.om().addAxiom(h.imported(), h.df().getOWLDeclarationAxiom(skosDefProp));
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(skosDefProp));
+
+        // 1. Multi-module preview_changes + apply_changes (mixed per-op ontology and top-level ontology)
+        Map<String, Object> batchPreview = callOk(h, "preview_changes", Map.of(
+                "ontology", "http://example.org/base",
+                "operations", List.of(
+                        Map.of("axiom_type", "declaration", "entity", x.getIRI().toString(), "entity_type", "class"),
+                        Map.of("axiom_type", "declaration", "entity", y.getIRI().toString(), "entity_type", "class",
+                                "ontology", "http://example.org/app"),
+                        Map.of("axiom_type", "subclass_of", "sub", y.getIRI().toString(), "super", x.getIRI().toString(),
+                                "ontology", "http://example.org/app"))));
+        assertEquals(3, ((Number) ((Map<?, ?>) batchPreview.get("summary")).get("adds")).intValue());
+
+        Map<String, Object> batchApplied = callOk(h, "apply_changes", Map.of(
+                "ontology", "http://example.org/base",
+                "operations", List.of(
+                        Map.of("axiom_type", "declaration", "entity", x.getIRI().toString(), "entity_type", "class"),
+                        Map.of("axiom_type", "annotation_assertion", "property", "rdfs:label",
+                                "subject", x.getIRI().toString(), "value", "Target X"),
+                        Map.of("axiom_type", "annotation_assertion", "property", skosDef.toString(),
+                                "subject", x.getIRI().toString(), "value", "Target X definition."),
+                        Map.of("axiom_type", "declaration", "entity", y.getIRI().toString(), "entity_type", "class",
+                                "ontology", "http://example.org/app"),
+                        Map.of("axiom_type", "annotation_assertion", "property", "rdfs:label",
+                                "subject", y.getIRI().toString(), "value", "Target Y",
+                                "ontology", "http://example.org/app"),
+                        Map.of("axiom_type", "annotation_assertion", "property", skosDef.toString(),
+                                "subject", y.getIRI().toString(), "value", "Target Y definition.",
+                                "ontology", "http://example.org/app"),
+                        Map.of("axiom_type", "subclass_of", "sub", y.getIRI().toString(), "super", x.getIRI().toString(),
+                                "ontology", "http://example.org/app"))));
+        assertEquals(7, ((Number) ((Map<?, ?>) batchApplied.get("summary")).get("added")).intValue());
+        assertTrue(h.imported().containsAxiom(h.df().getOWLDeclarationAxiom(x)));
+        assertTrue(h.active().containsAxiom(h.df().getOWLSubClassOfAxiom(y, x)));
+
+        // 2. Multi-module preview_change_set -> commit_change_set
+        Map<String, Object> csPreview = callOk(h, "preview_change_set", Map.of(
+                "ontology", "http://example.org/base",
+                "gates", List.of("profile"),
+                "operations", List.of(
+                        Map.of("axiom_type", "declaration", "entity", z.getIRI().toString(), "entity_type", "class"),
+                        Map.of("axiom_type", "annotation_assertion", "property", "rdfs:label",
+                                "subject", z.getIRI().toString(), "value", "Target Z"),
+                        Map.of("axiom_type", "annotation_assertion", "property", skosDef.toString(),
+                                "subject", z.getIRI().toString(), "value", "Target Z definition."))));
+        assertEquals(true, csPreview.get("committable"),
+                () -> "reasons: " + csPreview.get("committable_reasons"));
+        Map<String, Object> csCommit = callOk(h, "commit_change_set", Map.of(
+                "change_set_id", csPreview.get("change_set_id"),
+                "expected_revision", csPreview.get("base_revision")));
+        assertEquals(true, csCommit.get("committed"));
+        assertTrue(h.imported().containsAxiom(h.df().getOWLDeclarationAxiom(z)));
+
+        // 3. Multi-module delete_entity (scope=imports_closure) preview -> commit_change_set
+        Map<String, Object> delPreview = callOk(h, "delete_entity", Map.of(
+                "entity", x.getIRI().toString(),
+                "scope", "imports_closure",
+                "preview", true));
+        assertEquals("imports_closure", delPreview.get("scope"));
+        assertEquals(5, ((Number) delPreview.get("removed_axioms")).intValue());
+        assertEquals(true, delPreview.get("committable"),
+                () -> "reasons: " + delPreview.get("committable_reasons")
+                        + " preflight: " + delPreview.get("preflight"));
+        callOk(h, "commit_change_set", Map.of(
+                "change_set_id", delPreview.get("change_set_id"),
+                "expected_revision", delPreview.get("base_revision")));
+        assertFalse(h.imported().containsEntityInSignature(x.getIRI()));
+        assertFalse(h.active().containsAxiom(h.df().getOWLSubClassOfAxiom(y, x)));
+    }
+
+    @Test
+    void deprecateEntityMigratesReferencesAndNormalizeAnnotationsValidatesTypedOutput() throws Exception {
+        Harness h = createHarness();
+        OWLClass oldTerm = h.df().getOWLClass(IRI.create(NS + "OldConcept"));
+        OWLClass newTerm = h.df().getOWLClass(IRI.create(NS + "NewConcept"));
+        OWLClass sub = h.df().getOWLClass(IRI.create(NS + "SubConcept"));
+        OWLClass superCls = h.df().getOWLClass(IRI.create(NS + "SuperConcept"));
+        h.om().addAxiom(h.imported(), h.df().getOWLDeclarationAxiom(oldTerm));
+        h.om().addAxiom(h.imported(), h.df().getOWLDeclarationAxiom(newTerm));
+        h.om().addAxiom(h.imported(), h.df().getOWLDeclarationAxiom(superCls));
+        h.om().addAxiom(h.imported(), h.df().getOWLSubClassOfAxiom(oldTerm, superCls));
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(sub));
+        h.om().addAxiom(h.active(), h.df().getOWLSubClassOfAxiom(sub, oldTerm));
+        h.om().addAxiom(h.imported(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), newTerm.getIRI(), h.df().getOWLLiteral("  New   Concept  ")));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSComment(), sub.getIRI(), h.df().getOWLLiteral("  Sub   definition  ")));
+
+        // 1. deprecate_entity with migrate_references=true & scope=imports_closure (direct apply)
+        Map<String, Object> depRes = callOk(h, "deprecate_entity", Map.of(
+                "entity", oldTerm.getIRI().toString(),
+                "replaced_by", newTerm.getIRI().toString(),
+                "migrate_references", true,
+                "scope", "imports_closure"));
+        assertEquals(newTerm.getIRI().toString(), depRes.get("replaced_by"));
+        assertEquals(2, ((Number) depRes.get("migrated_references")).intValue());
+        assertTrue(h.imported().containsAxiom(h.df().getOWLDeclarationAxiom(oldTerm)));
+        assertTrue(h.imported().containsAxiom(h.df().getOWLSubClassOfAxiom(newTerm, superCls)));
+        assertTrue(h.active().containsAxiom(h.df().getOWLSubClassOfAxiom(sub, newTerm)));
+        assertFalse(h.active().containsAxiom(h.df().getOWLSubClassOfAxiom(sub, oldTerm)));
+
+        // 2. normalize_annotations (collapse_whitespace + set_lang + property migration) via preview -> commit
+        Map<String, Object> normPreview = callOk(h, "normalize_annotations", Map.of(
+                "scope", "imports_closure",
+                "properties", List.of("rdfs:label"),
+                "collapse_whitespace", true,
+                "set_lang", "en",
+                "gates", List.of("profile"),
+                "preview", true));
+        assertEquals(true, normPreview.get("preview"));
+        assertEquals(1, ((Number) normPreview.get("normalized_axioms")).intValue());
+        assertEquals(true, normPreview.get("committable"));
+        callOk(h, "commit_change_set", Map.of(
+                "change_set_id", normPreview.get("change_set_id"),
+                "expected_revision", normPreview.get("base_revision")));
+        assertTrue(h.imported().containsAxiom(h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), newTerm.getIRI(), h.df().getOWLLiteral("New Concept", "en"))));
+    }
 }

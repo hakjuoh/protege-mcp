@@ -25,17 +25,27 @@ final class ChangePlanner {
     }
 
     static Plan plan(OWLModelManager mm, List<Map<String, Object>> operations, boolean strict) {
-        return plan(mm, operations, strict, false);
+        return plan(mm, operations, strict, null, false);
+    }
+
+    static Plan plan(OWLModelManager mm, List<Map<String, Object>> operations, boolean strict,
+            String defaultOntologyRef) {
+        return plan(mm, operations, strict, defaultOntologyRef, false);
     }
 
     /** Plan the valid subset retained by released apply_changes partial-error semantics. */
     static Plan planForApply(OWLModelManager mm, List<Map<String, Object>> operations,
             boolean strict) {
-        return plan(mm, operations, strict, true);
+        return plan(mm, operations, strict, null, true);
+    }
+
+    static Plan planForApply(OWLModelManager mm, List<Map<String, Object>> operations,
+            boolean strict, String defaultOntologyRef) {
+        return plan(mm, operations, strict, defaultOntologyRef, true);
     }
 
     private static Plan plan(OWLModelManager mm, List<Map<String, Object>> operations,
-            boolean strict, boolean retainValidSubsetOnError) {
+            boolean strict, String defaultOntologyRef, boolean retainValidSubsetOnError) {
         if (operations.isEmpty()) {
             throw new ToolArgException("Provide at least one operation in 'operations'.");
         }
@@ -46,9 +56,17 @@ final class ChangePlanner {
             throw new ToolArgException("operations exceeds the maximum of " + MAX_OPERATIONS + ".");
         }
         OWLOntology active = mm.getActiveOntology();
+        RefactorTools.resolveTargetOntologyOrActive(mm, null, defaultOntologyRef);
         Set<OWLOntology> closure = active.getImportsClosure();
-        Set<OWLAxiom> initial = new LinkedHashSet<>(active.getAxioms());
-        Set<OWLAxiom> simulated = new LinkedHashSet<>(initial);
+        Map<String, OWLOntology> targetOntologies = new LinkedHashMap<>();
+        Map<String, Set<OWLAxiom>> initialByTarget = new LinkedHashMap<>();
+        Map<String, Set<OWLAxiom>> simulatedByTarget = new LinkedHashMap<>();
+        Set<OWLAxiom> allSimulatedAdds = new LinkedHashSet<>();
+        targetOntologies.put(null, active);
+        Set<OWLAxiom> activeInitial = new LinkedHashSet<>(active.getAxioms());
+        initialByTarget.put(null, activeInitial);
+        simulatedByTarget.put(null, new LinkedHashSet<>(activeInitial));
+
         List<Map<String, Object>> rows = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         String[] resolved = new String[operations.size()];
@@ -57,6 +75,7 @@ final class ChangePlanner {
             Map<String, Object> item = operations.get(i);
             String raw = Tools.optString(item, "op");
             String op = raw == null ? "add" : raw.toLowerCase(java.util.Locale.ROOT);
+            String opOntRef = Tools.optString(item, "ontology");
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("index", i);
             row.put("op", op);
@@ -64,15 +83,36 @@ final class ChangePlanner {
                 if (!"add".equals(op) && !"remove".equals(op)) {
                     throw new ToolArgException("Unsupported op '" + op + "'. Use add or remove.");
                 }
+                OWLOntology targetOnt = RefactorTools.resolveTargetOntologyOrActive(
+                        mm, opOntRef, defaultOntologyRef);
+                String targetKey = targetOnt.equals(active)
+                        ? null
+                        : io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints
+                                .ontologyKey(targetOnt);
+                if (!initialByTarget.containsKey(targetKey)) {
+                    targetOntologies.put(targetKey, targetOnt);
+                    Set<OWLAxiom> init = new LinkedHashSet<>(targetOnt.getAxioms());
+                    initialByTarget.put(targetKey, init);
+                    simulatedByTarget.put(targetKey, new LinkedHashSet<>(init));
+                }
+                if ((opOntRef != null && !opOntRef.isBlank()) || targetKey != null) {
+                    row.put("ontology",
+                            io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService
+                                    .ontologyLabel(targetOnt));
+                }
+                Set<OWLAxiom> initial = initialByTarget.get(targetKey);
+                Set<OWLAxiom> simulated = simulatedByTarget.get(targetKey);
                 OWLAxiom axiom = Axioms.build(mm, item, strict);
                 // PRE-simulation resolution identity: rebase compares this per-request signature
                 // against a later re-plan, so a no-op absorbed by final-set semantics still proves
                 // the operand resolved to the same axiom.
-                resolved[i] = op + RESOLVED_SEPARATOR + axiom;
+                resolved[i] = (targetKey == null ? op : op + "@" + targetKey)
+                        + RESOLVED_SEPARATOR + axiom;
                 row.put("axiom", Tools.axiomJson(mm, axiom));
                 boolean present = simulated.contains(axiom);
                 if ("add".equals(op)) {
-                    Set<OWLEntity> minted = newEntitiesAfterSimulation(closure, simulated, initial, axiom);
+                    Set<OWLEntity> minted = newEntitiesAfterSimulation(
+                            closure, allSimulatedAdds, simulated, initial, axiom);
                     if (strict && !minted.isEmpty()) {
                         throw new ToolArgException("strict: would mint "
                                 + EntityRendering.renderMinted(mm, minted));
@@ -81,6 +121,7 @@ final class ChangePlanner {
                         row.put("effect", "no-op (already present)");
                     } else {
                         simulated.add(axiom);
+                        allSimulatedAdds.add(axiom);
                         row.put("effect", "add");
                     }
                 } else if (!present) {
@@ -106,51 +147,78 @@ final class ChangePlanner {
             rows.add(row);
         }
 
-        Set<OWLAxiom> adds = new LinkedHashSet<>(simulated);
-        adds.removeAll(initial);
-        Set<OWLAxiom> removes = new LinkedHashSet<>(initial);
-        removes.removeAll(simulated);
+        int totalAdds = 0;
+        int totalRemoves = 0;
+        Map<String, Set<OWLAxiom>> addsByTarget = new LinkedHashMap<>();
+        Map<String, Set<OWLAxiom>> removesByTarget = new LinkedHashMap<>();
+        List<String> targetKeys = new ArrayList<>(initialByTarget.keySet());
+        targetKeys.sort(Comparator.nullsFirst(Comparator.naturalOrder()));
+        for (String key : targetKeys) {
+            Set<OWLAxiom> initial = initialByTarget.get(key);
+            Set<OWLAxiom> simulated = simulatedByTarget.get(key);
+            Set<OWLAxiom> adds = new LinkedHashSet<>(simulated);
+            adds.removeAll(initial);
+            Set<OWLAxiom> removes = new LinkedHashSet<>(initial);
+            removes.removeAll(simulated);
+            addsByTarget.put(key, adds);
+            removesByTarget.put(key, removes);
+            totalAdds += adds.size();
+            totalRemoves += removes.size();
+        }
         // FINAL-SET no_ops, aligned with prepared()/the direct batch path: every successful operation
         // that does not survive in the operation-derived delta is a no-op — this counts BOTH halves of
         // an add→remove (or remove→add) cancellation, which the per-operation effect labels above
         // deliberately do not (each row still reports its point-in-sequence effect). Computed before
         // the declaration injection below so injected declarations never join the reconciliation.
-        int summaryNoOps = (operations.size() - errors.size()) - adds.size() - removes.size();
+        int summaryNoOps = (operations.size() - errors.size()) - totalAdds - totalRemoves;
 
         if (errors.isEmpty() || retainValidSubsetOnError) {
-            Set<OWLEntity> minted = new LinkedHashSet<>();
-            for (OWLAxiom axiom : adds) {
-                minted.addAll(PreviewTools.newEntities(closure, axiom));
-            }
-            List<OWLOntologyChange> declarationPlan = new ArrayList<>();
-            for (OWLAxiom axiom : adds) {
-                declarationPlan.add(new AddAxiom(active, axiom));
-            }
-            WriteTools.declareMinted(mm.getOWLDataFactory(), active, minted, declarationPlan);
-            WriteTools.declareUsedAnnotationProperties(mm.getOWLDataFactory(), active, declarationPlan);
-            for (OWLOntologyChange change : declarationPlan) {
-                if (change.isAddAxiom()) {
-                    adds.add(change.getAxiom());
+            for (String key : targetKeys) {
+                Set<OWLAxiom> adds = addsByTarget.get(key);
+                if (adds.isEmpty()) {
+                    continue;
                 }
+                OWLOntology targetOnt = targetOntologies.get(key);
+                Set<OWLEntity> minted = new LinkedHashSet<>();
+                for (OWLAxiom axiom : adds) {
+                    minted.addAll(PreviewTools.newEntities(closure, axiom));
+                }
+                List<OWLOntologyChange> declarationPlan = new ArrayList<>();
+                for (OWLAxiom axiom : adds) {
+                    declarationPlan.add(new AddAxiom(targetOnt, axiom));
+                }
+                WriteTools.declareMinted(mm.getOWLDataFactory(), targetOnt, minted, declarationPlan);
+                WriteTools.declareUsedAnnotationProperties(
+                        mm.getOWLDataFactory(), targetOnt, declarationPlan);
+                int before = adds.size();
+                for (OWLOntologyChange change : declarationPlan) {
+                    if (change.isAddAxiom()) {
+                        adds.add(change.getAxiom());
+                    }
+                }
+                totalAdds += (adds.size() - before);
             }
         }
 
         Comparator<OWLAxiom> order = Comparator.comparing(Object::toString);
         List<NormalizedChange> normalized = new ArrayList<>();
-        removes.stream().sorted(order).forEach(ax -> normalized.add(
-                new NormalizedChange(NormalizedChange.Operation.REMOVE, ax)));
-        adds.stream().sorted(order).forEach(ax -> normalized.add(
-                new NormalizedChange(NormalizedChange.Operation.ADD, ax)));
+        for (String key : targetKeys) {
+            removesByTarget.get(key).stream().sorted(order).forEach(ax -> normalized.add(
+                    new NormalizedChange(NormalizedChange.Operation.REMOVE, ax, key)));
+            addsByTarget.get(key).stream().sorted(order).forEach(ax -> normalized.add(
+                    new NormalizedChange(NormalizedChange.Operation.ADD, ax, key)));
+        }
 
         long estimatedBytes = 0;
         for (NormalizedChange change : normalized) {
-            estimatedBytes += change.axiom().toString().getBytes(StandardCharsets.UTF_8).length + 16L;
+            estimatedBytes += change.axiom().toString().getBytes(StandardCharsets.UTF_8).length + 16L
+                    + (change.targetOntologyKey() == null ? 0L : change.targetOntologyKey().length());
         }
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("requested_operations", operations.size());
         summary.put("normalized_changes", normalized.size());
-        summary.put("adds", adds.size());
-        summary.put("removes", removes.size());
+        summary.put("adds", totalAdds);
+        summary.put("removes", totalRemoves);
         summary.put("no_ops", summaryNoOps);
         summary.put("errors", errors.size());
         return new Plan(List.copyOf(normalized), List.copyOf(rows), summary, List.copyOf(errors),
@@ -265,7 +333,9 @@ final class ChangePlanner {
             rows.add(row);
         }
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("requested_" + kind, created.size());
+        if (kind != null && !kind.isBlank()) {
+            summary.put("requested_" + kind, created.size());
+        }
         summary.put("normalized_changes", normalized.size());
         summary.put("adds", totalAdds);
         summary.put("removes", totalRemoves);
@@ -276,10 +346,14 @@ final class ChangePlanner {
     }
 
     private static Set<OWLEntity> newEntitiesAfterSimulation(Set<OWLOntology> closure,
-            Set<OWLAxiom> simulated, Set<OWLAxiom> initial, OWLAxiom candidate) {
+            Set<OWLAxiom> allSimulatedAdds, Set<OWLAxiom> simulated, Set<OWLAxiom> initial,
+            OWLAxiom candidate) {
         Set<OWLEntity> minted = PreviewTools.newEntities(closure, candidate);
         if (minted.isEmpty()) {
             return minted;
+        }
+        for (OWLAxiom axiom : allSimulatedAdds) {
+            minted.removeAll(axiom.getSignature());
         }
         Set<OWLAxiom> priorAdds = new LinkedHashSet<>(simulated);
         priorAdds.removeAll(initial);
