@@ -230,6 +230,31 @@ class ToolRegistryTest {
     }
 
     @Test
+    void previewCallFailureIsNotClassifiedAsMutationOutcomeUnknown() {
+        ToolRegistry registry = new ToolRegistry();
+        registry.tool("transfer_axioms", (exchange, request) -> {
+            throw new IllegalStateException("preview failed cleanly");
+        });
+
+        var previewRequest = new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
+                "transfer_axioms", Map.of("action", "copy", "preview", true));
+        var previewResult = registry.build().get(0).callHandler().apply(
+                ToolTestExchange.localAdmin(), previewRequest);
+        Map<?, ?> previewBody = (Map<?, ?>) previewResult.structuredContent();
+        assertEquals("internal_error", previewBody.get("code"));
+        Map<?, ?> previewDetails = previewBody.get("details") instanceof Map<?, ?> m ? m : Map.of();
+        assertFalse(Boolean.TRUE.equals(previewDetails.get("mutation_outcome_unknown")));
+        assertFalse(Boolean.TRUE.equals(previewDetails.get("retry_requires_state_check")));
+
+        var applyRequest = new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
+                "transfer_axioms", Map.of("action", "copy", "preview", false));
+        var applyResult = registry.build().get(0).callHandler().apply(
+                ToolTestExchange.localAdmin(), applyRequest);
+        Map<?, ?> applyBody = (Map<?, ?>) applyResult.structuredContent();
+        assertEquals("mutation_outcome_unknown", applyBody.get("code"));
+    }
+
+    @Test
     void nonFiniteTypedResultFailsAtTheCanonicalJsonBoundary() {
         ToolRegistry registry = new ToolRegistry();
         registry.tool("typed_number", "typed number",

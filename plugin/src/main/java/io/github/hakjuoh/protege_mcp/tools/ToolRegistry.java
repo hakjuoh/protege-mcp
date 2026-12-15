@@ -158,6 +158,7 @@ public final class ToolRegistry {
                     Set<String> authorizationRequired =
                             ToolCapabilityCatalog.authorizationRequirements(name,
                                     principal == null ? null : principal.capabilities(), required);
+                    boolean mutation = mutationExpected(required, arguments, safeInput);
                     PrincipalExecutionGate.Lease lease = null;
                     try {
                         requireProfileAllowed(sessionProfiles, principal,
@@ -180,7 +181,7 @@ public final class ToolRegistry {
                         if (audit != null) {
                             try {
                                 audit.denied(name, principal, arguments, authorizationRequired,
-                                        mutationExpected(required));
+                                        mutation);
                             } catch (RuntimeException auditFailure) {
                                 ToolArgException refusal = new ToolArgException(
                                         "audit_failed_while_denied",
@@ -199,7 +200,7 @@ public final class ToolRegistry {
                         try {
                             ticket = audit == null ? null
                                     : audit.begin(name, principal, arguments,
-                                            mutationExpected(required));
+                                            mutation);
                         } catch (RuntimeException auditFailure) {
                             ToolArgException attribution = new ToolArgException(
                                     "audit_failed_before_execution",
@@ -212,10 +213,9 @@ public final class ToolRegistry {
                         final CallToolResult result;
                         try {
                             result = ToolResults.immutableSnapshot(handler.apply(exchange, request));
-                            validateResultContract(name, result, mutationExpected(required),
+                            validateResultContract(name, result, mutation,
                                     successContract, failureContract);
                         } catch (McpAccessException accessFailure) {
-                            boolean mutation = mutationExpected(required);
                             boolean prevented = accessFailure.effectsPrevented();
                             ToolArgException typed = new ToolArgException(
                                     prevented ? "model_access_prevented"
@@ -229,14 +229,13 @@ public final class ToolRegistry {
                                     prevented);
                             throw auditedFailure(ticket, typed, name, mutation);
                         } catch (RuntimeException failure) {
-                            throw auditedFailure(ticket, failure, name, mutationExpected(required));
+                            throw auditedFailure(ticket, failure, name, mutation);
                         }
                         if (audit != null) {
                             try {
                                 audit.complete(ticket, result);
                             } catch (RuntimeException auditFailure) {
                                 boolean failed = Boolean.TRUE.equals(result.isError());
-                                boolean mutation = mutationExpected(required);
                                 ToolArgException attribution = new ToolArgException(
                                         failed ? "audit_failed_while_recording_failure"
                                                 : "audit_failed_after_completion",
@@ -467,6 +466,17 @@ public final class ToolRegistry {
         return required.contains(Capability.ONTOLOGY_CURATE.value())
                 || required.contains(Capability.ONTOLOGY_ADMIN.value())
                 || required.contains(Capability.FILESYSTEM_PROJECT_WRITE.value());
+    }
+
+    private static boolean mutationExpected(Set<String> required, Map<String, Object> arguments,
+            Map<String, Object> inputSchema) {
+        if (inputSchema != null && arguments != null
+                && inputSchema.get("properties") instanceof Map<?, ?> props
+                && props.containsKey("preview")
+                && Boolean.TRUE.equals(arguments.get("preview"))) {
+            return false;
+        }
+        return mutationExpected(required);
     }
 
     private static Set<String> difference(Set<String> left, Set<String> right) {
