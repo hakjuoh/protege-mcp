@@ -286,7 +286,8 @@ public final class QcSuiteTools {
         }
         if (config.stages.contains(STRUCTURAL)) {
             results.add(structuralStage(p1.validationSnapshot, config.disabledStructural,
-                    config.structuralSeverity, config.projectMode));
+                    config.structuralSeverity, config.projectMode,
+                    io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.policyHints(config.policy)));
         }
         int rowLimit = Math.max(config.limit, 1000);
         if (config.stages.contains(INVARIANTS)) {
@@ -818,8 +819,15 @@ public final class QcSuiteTools {
 
     static QcStageResult structuralStage(IsolatedValidationSnapshot snapshot, Set<String> disabled,
             Map<String, String> severityOverrides, boolean surfaceInfo) {
+        return structuralStage(snapshot, disabled, severityOverrides, surfaceInfo,
+                io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
+    }
+
+    static QcStageResult structuralStage(IsolatedValidationSnapshot snapshot, Set<String> disabled,
+            Map<String, String> severityOverrides, boolean surfaceInfo,
+            io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints policyHints) {
         return structuralStage(StructuralQcService.evaluate(snapshot.active(),
-                snapshot.closure(), disabled, severityOverrides, surfaceInfo));
+                snapshot.closure(), disabled, severityOverrides, surfaceInfo, policyHints));
     }
 
     private static QcStageResult structuralStage(StructuralQcService.Result shared) {

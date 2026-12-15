@@ -343,7 +343,7 @@ class ModulePolicyGovernanceTest {
 
         assertEquals(1, checks.size());
         assertEquals("import_cycle", checks.get(0).get("id"));
-        assertEquals("warning", checks.get(0).get("severity"));
+        assertEquals("warn", checks.get(0).get("severity"));
     }
 
     @Test

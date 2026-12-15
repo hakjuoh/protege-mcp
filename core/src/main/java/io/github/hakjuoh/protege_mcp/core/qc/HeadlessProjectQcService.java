@@ -272,7 +272,8 @@ public final class HeadlessProjectQcService {
                                 GovernanceQcService.Presentation.canonical()).execution()));
                 case "structural" -> executions.add(safe(stage, () ->
                         StructuralQcService.evaluate(root, closure, config.disabledStructural,
-                                config.structuralSeverity, true).execution()));
+                                config.structuralSeverity, true,
+                                PolicyGovernanceConfig.policyHints(policy)).execution()));
                 case "invariants" -> executions.add(invariantExecution(finalQueries, invariants,
                         invariantAssetError, querySnapshotError, Math.max(limit, 1000),
                         config.timeoutMs));

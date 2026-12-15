@@ -91,7 +91,15 @@ public final class ValidationTools {
                         Set<OWLOntology> scope = includeImports
                                 ? closure
                                 : Collections.singleton(active);
-                        List<Finding> findings = analyze(scope, closure);
+                        ProjectPolicyTools.PolicyContext policyCtx = ProjectPolicyTools.capture(mm);
+                        ProjectPolicy capturedPolicy = ProjectPolicyLoader.load(null,
+                                policyCtx.documentPath(),
+                                policyCtx.activeOntologyIri(),
+                                policyCtx.installedReasoners());
+                        EntityVocabulary.PolicyHints policyHints =
+                                io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
+                                        .policyHints(capturedPolicy);
+                        List<Finding> findings = analyze(scope, closure, policyHints);
                         List<Map<String, Object>> checksJson = new ArrayList<>();
                         List<ValidationSupport.CheckCount> mechanicalCounts = new ArrayList<>();
                         int totalIssues = 0;
@@ -121,7 +129,7 @@ public final class ValidationTools {
                                             ? rm.getCurrentReasoner()
                                             : null;
                             for (Map<String, Object> smell : io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
-                                    active, includeImports, enabledSmells, limit, classified)) {
+                                    active, includeImports, enabledSmells, limit, classified, policyHints)) {
                                 checksJson.add(smell);
                                 if (smell.get("count") instanceof Number n) {
                                     totalIssues += n.intValue();
@@ -131,7 +139,6 @@ public final class ValidationTools {
                         Map<String, Object> reasonerJson = withReasoner
                                 ? reasonerVerdict(mm, limit)
                                 : null;
-                        ProjectPolicyTools.PolicyContext policyCtx = ProjectPolicyTools.capture(mm);
 
                         OWLOntology flattenedClosure = null;
                         Set<OWLAxiom> ownedAxioms = Collections.emptySet();
@@ -232,7 +239,12 @@ public final class ValidationTools {
     }
 
     static List<Finding> analyze(Set<OWLOntology> scope, Set<OWLOntology> closure) {
-        List<StructuralQcService.Check> checks = StructuralQcService.analyze(scope, closure);
+        return analyze(scope, closure, EntityVocabulary.PolicyHints.NONE);
+    }
+
+    static List<Finding> analyze(Set<OWLOntology> scope, Set<OWLOntology> closure,
+            EntityVocabulary.PolicyHints policyHints) {
+        List<StructuralQcService.Check> checks = StructuralQcService.analyze(scope, closure, policyHints);
         List<Finding> out = new ArrayList<>(checks.size());
         for (StructuralQcService.Check c : checks) {
             Finding f = new Finding(c.id, c.severity, c.title, c.suggestion);

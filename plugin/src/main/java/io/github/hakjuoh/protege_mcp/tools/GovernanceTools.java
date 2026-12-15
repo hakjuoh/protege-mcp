@@ -327,7 +327,7 @@ public final class GovernanceTools {
             rule.append(requiredNamespaces.isEmpty() ? "" : " and ")
                     .append("match /").append(iriPattern.pattern()).append('/');
         }
-        GovFinding f = new GovFinding(mm, "iri_policy", "warning", rule.toString(),
+        GovFinding f = new GovFinding(mm, "iri_policy", "warn", rule.toString(),
                 "Mint the term in the project namespace (create_class/create_entity with 'namespace'), "
                         + "or rename_entity to a conforming IRI.");
         for (OWLEntity e : iriPolicyTargets(sig)) {
@@ -378,7 +378,7 @@ public final class GovernanceTools {
                 labels.add(r.label);
             }
         }
-        GovFinding f = new GovFinding(mm, "required_annotations", "warning",
+        GovFinding f = new GovFinding(mm, "required_annotations", "warn",
                 "Every owned class/property must carry: " + String.join(", ", labels),
                 "Add the missing annotation(s) with add_annotation / create_term (definition), or "
                         + "narrow the requirement.");
@@ -470,7 +470,7 @@ public final class GovernanceTools {
 
     private static GovFinding ownership(OWLModelManager mm, OWLOntology active,
             Set<OWLOntology> closure) {
-        GovFinding f = new GovFinding(mm, "import_layering", "warning",
+        GovFinding f = new GovFinding(mm, "import_layering", "warn",
                 "The active module asserts logical axioms about IMPORTED terms",
                 "Keep upstream terms unchanged: assert such axioms in the module that owns the term, or "
                         + "reference the imported term only in the object position (e.g. as a superclass "

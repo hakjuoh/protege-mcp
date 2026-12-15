@@ -143,7 +143,7 @@ public final class GovernanceQcService {
             rule.append(requiredNamespaces.isEmpty() ? "" : " and ")
                     .append("match /").append(iriPattern.pattern()).append('/');
         }
-        GovFinding finding = new GovFinding(presentation, "iri_policy", "warning",
+        GovFinding finding = new GovFinding(presentation, "iri_policy", "warn",
                 rule.toString(),
                 "Mint the term in the project namespace (create_class/create_entity with 'namespace'), "
                         + "reuse via external_terms (accept_reuse_proposal action='reuse_iri'), "
@@ -188,7 +188,7 @@ public final class GovernanceQcService {
                 labels.add(requirement.label);
             }
         }
-        GovFinding finding = new GovFinding(presentation, "required_annotations", "warning",
+        GovFinding finding = new GovFinding(presentation, "required_annotations", "warn",
                 "Every owned class/property must carry: " + String.join(", ", labels),
                 "Add the missing annotation(s) with add_annotation / create_term (definition), "
                         + "or narrow the requirement.");
@@ -237,7 +237,7 @@ public final class GovernanceQcService {
 
     private static GovFinding ownership(OWLOntology active, Set<OWLOntology> closure,
             Presentation presentation) {
-        GovFinding finding = new GovFinding(presentation, "import_layering", "warning",
+        GovFinding finding = new GovFinding(presentation, "import_layering", "warn",
                 "The active module asserts logical axioms about IMPORTED terms",
                 "Keep upstream terms unchanged: assert such axioms in the module that owns the term, or "
                         + "reference the imported term only in the object position (e.g. as a superclass "

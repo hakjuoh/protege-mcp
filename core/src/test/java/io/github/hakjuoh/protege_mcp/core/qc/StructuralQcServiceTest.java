@@ -101,6 +101,254 @@ class StructuralQcServiceTest {
         assertEquals(QcStageVerdict.WARNING, result.execution().verdict());
     }
 
+    @Test
+    void recognizesSkosPrefLabelIaoDefinitionAndImportedDeprecatedInUse() throws Exception {
+        Fixture fixture = fixture();
+        IRI importIri = IRI.create("https://example.org/upstream-dep");
+        OWLOntology imported = fixture.manager.createOntology(importIri);
+        var upstreamOld = fixture.data.getOWLClass(IRI.create(importIri + "#OldUpstream"));
+        fixture.manager.addAxiom(imported, fixture.data.getOWLDeclarationAxiom(upstreamOld));
+        fixture.manager.addAxiom(imported, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getOWLDeprecated(), upstreamOld.getIRI(), fixture.data.getOWLLiteral(true)));
+        fixture.manager.applyChange(new AddImport(fixture.root,
+                fixture.data.getOWLImportsDeclaration(importIri)));
+
+        var local = fixture.data.getOWLClass(IRI.create("https://example.org/test#SkosLocal"));
+        var skosPref = fixture.data.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_PREF_LABEL));
+        var opaqueDef = fixture.data.getOWLAnnotationProperty(IRI.create("https://example.org/vocab/TERM_0001"));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(local));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(opaqueDef));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), opaqueDef.getIRI(), fixture.data.getOWLLiteral("definition")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubClassOfAxiom(local, upstreamOld));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                skosPref, local.getIRI(), fixture.data.getOWLLiteral("Skos Local", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                opaqueDef, local.getIRI(), fixture.data.getOWLLiteral("A self-labeled opaque-ID defined local class.", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                opaqueDef, opaqueDef.getIRI(), fixture.data.getOWLLiteral("Textual definition property.", "en")));
+
+        StructuralQcService.InspectionResult inspected = StructuralQcService.inspect(
+                fixture.root, Set.of(fixture.root, imported), false, List.of(), 25, false);
+        Map<String, Map<String, Object>> byId = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> c : inspected.checksJson()) {
+            byId.put(String.valueOf(c.get("id")), c);
+        }
+        assertEquals(0, byId.get("missing_label").get("count"));
+        assertEquals(0, byId.get("missing_definition").get("count"));
+        assertEquals(1, byId.get("deprecated_in_use").get("count"));
+    }
+
+    @Test
+    void excludesDeprecatedTopPlacementAndUnresolvedExternalRefsFromNoiseAndHonorsPolicyHints()
+            throws Exception {
+        Fixture fixture = fixture();
+        var obsolete = fixture.data.getOWLClass(IRI.create("https://example.org/test#ObsoleteOnly"));
+        var active = fixture.data.getOWLClass(IRI.create("https://example.org/test#Active"));
+        var ext = fixture.data.getOWLClass(IRI.create("https://example.org/external#UnresolvedParent"));
+        var extStub = fixture.data.getOWLClass(IRI.create("https://example.org/external/StubImported"));
+        fixture.manager.applyChange(new AddImport(fixture.root,
+                fixture.data.getOWLImportsDeclaration(IRI.create("https://example.org/external/"))));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(extStub));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubClassOfAxiom(active, extStub));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(obsolete));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(active));
+        // Obsolete class has only owl:deprecated true and trivial SubClassOf owl:Thing, no label/def.
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubClassOfAxiom(
+                obsolete, fixture.data.getOWLThing()));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getOWLDeprecated(), obsolete.getIRI(), fixture.data.getOWLLiteral(true)));
+        // Active class references unresolved external parent (undeclared_entity only, no missing_label/def).
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubClassOfAxiom(active, ext));
+        var customLabel = fixture.data.getOWLAnnotationProperty(IRI.create("https://example.org/meta#prefName"));
+        var customDef = fixture.data.getOWLAnnotationProperty(IRI.create("https://example.org/meta#nlDef"));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(customLabel));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(customDef));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                customDef, customLabel.getIRI(), fixture.data.getOWLLiteral("Preferred label.", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                customDef, customDef.getIRI(), fixture.data.getOWLLiteral("Natural language definition.", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                customLabel, active.getIRI(), fixture.data.getOWLLiteral("Active", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                customDef, active.getIRI(), fixture.data.getOWLLiteral("An active class.", "en")));
+
+        var hints = new EntityVocabulary.PolicyHints(
+                Set.of(customLabel.getIRI().toString()),
+                Set.of(customDef.getIRI().toString()),
+                List.of("en"));
+        StructuralQcService.Result result = StructuralQcService.evaluate(
+                fixture.root, Set.of(fixture.root), Set.of(), Map.of(), true, hints);
+        Map<String, Map<String, Object>> byId = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> c : checks(result)) {
+            byId.put(String.valueOf(c.get("id")), c);
+        }
+        assertNull(byId.get("deprecated_in_use"));
+        assertNull(byId.get("missing_label"));
+        assertNull(byId.get("missing_definition"));
+        assertNull(byId.get("isolated_class"));
+        assertEquals(1, byId.get("undeclared_entity").get("count"));
+    }
+
+    @Test
+    void multipleLabelsAllowsIdenticalCrossPropertyMirrorButFlagsConflictsOrSamePropertyDuplicates()
+            throws Exception {
+        Fixture fixture = fixture();
+        var skosPref = fixture.data.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_PREF_LABEL));
+        var mirrored = fixture.data.getOWLClass(IRI.create("https://example.org/test#Mirrored"));
+        var conflicting = fixture.data.getOWLClass(IRI.create("https://example.org/test#Conflicting"));
+        var samePropDup = fixture.data.getOWLClass(IRI.create("https://example.org/test#SamePropDup"));
+        for (var c : List.of(mirrored, conflicting, samePropDup)) {
+            fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(c));
+        }
+        // Identical text across rdfs:label and skos:prefLabel in @en -> NOT multiple_labels
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), mirrored.getIRI(), fixture.data.getOWLLiteral("Alpha", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                skosPref, mirrored.getIRI(), fixture.data.getOWLLiteral("Alpha", "en")));
+
+        // Different text across rdfs:label and skos:prefLabel in @en -> multiple_labels
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), conflicting.getIRI(), fixture.data.getOWLLiteral("Beta", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                skosPref, conflicting.getIRI(), fixture.data.getOWLLiteral("Beta Alt", "en")));
+
+        // Duplicate assertions on the same property in @en -> multiple_labels
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), samePropDup.getIRI(), fixture.data.getOWLLiteral("Gamma", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), samePropDup.getIRI(), fixture.data.getOWLLiteral("Gamma 2", "en")));
+
+        StructuralQcService.Result result = StructuralQcService.evaluate(
+                fixture.root, Set.of(fixture.root), Set.of(), Map.of(), true);
+        Map<String, Object> multi = checks(result).stream()
+                .filter(row -> "multiple_labels".equals(row.get("id"))).findFirst().orElseThrow();
+        assertEquals(2, multi.get("count"));
+        assertTrue(result.gatingIdentities().stream().noneMatch(id -> id.contains("Mirrored")));
+        assertTrue(result.gatingIdentities().stream().anyMatch(id -> id.contains("Conflicting")));
+        assertTrue(result.gatingIdentities().stream().anyMatch(id -> id.contains("SamePropDup")));
+    }
+
+    @Test
+    void excludesSkosAltHiddenLabelsAndNonDefinitionRdfsCommentSubproperties() throws Exception {
+        Fixture fixture = fixture();
+        var skosPref = fixture.data.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_PREF_LABEL));
+        var skosAlt = fixture.data.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_ALT_LABEL));
+        var skosHidden = fixture.data.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_HIDDEN_LABEL));
+        var contact = fixture.data.getOWLAnnotationProperty(IRI.create("https://example.org/test#contact"));
+        var elucidation = fixture.data.getOWLAnnotationProperty(IRI.create("https://example.org/test#elucidation"));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubAnnotationPropertyOfAxiom(
+                skosAlt, fixture.data.getRDFSLabel()));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubAnnotationPropertyOfAxiom(
+                skosHidden, fixture.data.getRDFSLabel()));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubAnnotationPropertyOfAxiom(
+                contact, fixture.data.getRDFSComment()));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubAnnotationPropertyOfAxiom(
+                elucidation, fixture.data.getRDFSComment()));
+
+        var factory = fixture.data.getOWLClass(IRI.create("https://example.org/test#Factory"));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(factory));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                skosPref, factory.getIRI(), fixture.data.getOWLLiteral("Factory", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                skosAlt, factory.getIRI(), fixture.data.getOWLLiteral("IndustrialPlant", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                elucidation, factory.getIRI(), fixture.data.getOWLLiteral("A manufacturing facility.", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                elucidation, contact.getIRI(), fixture.data.getOWLLiteral("Contact metadata.", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                elucidation, elucidation.getIRI(), fixture.data.getOWLLiteral("Short elucidation.", "en")));
+
+        Set<OWLOntology> closure = Set.of(fixture.root);
+        Set<String> labelProps = EntityVocabulary.resolveLabelProperties(closure, EntityVocabulary.PolicyHints.NONE);
+        Set<String> defProps = EntityVocabulary.resolveDefinitionProperties(closure, EntityVocabulary.PolicyHints.NONE);
+        assertTrue(labelProps.contains(EntityVocabulary.SKOS_PREF_LABEL));
+        assertTrue(!labelProps.contains(EntityVocabulary.SKOS_ALT_LABEL));
+        assertTrue(!labelProps.contains(EntityVocabulary.SKOS_HIDDEN_LABEL));
+        assertTrue(defProps.contains(elucidation.getIRI().toString()));
+        assertTrue(!defProps.contains(contact.getIRI().toString()));
+
+        StructuralQcService.Result result = StructuralQcService.evaluate(
+                fixture.root, closure, Set.of(), Map.of(), true);
+        assertNull(checks(result).stream().filter(row -> "multiple_labels".equals(row.get("id")))
+                .findFirst().orElse(null));
+        assertNull(checks(result).stream().filter(row -> "missing_definition".equals(row.get("id")))
+                .findFirst().orElse(null));
+    }
+
+    @Test
+    void discoversSynonymsNotesExamplesPreferredDefinitionAndReplacedByNeutrally() throws Exception {
+        Fixture fixture = fixture();
+        var synProp = fixture.data.getOWLAnnotationProperty(IRI.create("https://custom.example/meta/TERM_101"));
+        var noteProp = fixture.data.getOWLAnnotationProperty(IRI.create("https://custom.example/meta/explanatoryNote"));
+        var exProp = fixture.data.getOWLAnnotationProperty(IRI.create("https://custom.example/meta/usageExample"));
+        var defProp = fixture.data.getOWLAnnotationProperty(IRI.create("https://custom.example/meta/TERM_202"));
+        var repProp = fixture.data.getOWLAnnotationProperty(IRI.create("https://custom.example/meta/TERM_303"));
+        for (var p : List.of(synProp, noteProp, exProp, defProp, repProp)) {
+            fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(p));
+        }
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), synProp.getIRI(), fixture.data.getOWLLiteral("exact synonym", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), defProp.getIRI(), fixture.data.getOWLLiteral("natural language definition", "en")));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                fixture.data.getRDFSLabel(), repProp.getIRI(), fixture.data.getOWLLiteral("term replaced by", "en")));
+
+        Set<OWLOntology> closure = Set.of(fixture.root);
+        assertTrue(EntityVocabulary.resolveSynonymProperties(closure, EntityVocabulary.PolicyHints.NONE)
+                .contains(synProp.getIRI().toString()));
+        assertTrue(EntityVocabulary.resolveNoteProperties(closure).contains(noteProp.getIRI().toString()));
+        assertTrue(EntityVocabulary.resolveExampleProperties(closure).contains(exProp.getIRI().toString()));
+        assertEquals(defProp.getIRI().toString(),
+                EntityVocabulary.preferredDefinitionProperty(closure, EntityVocabulary.PolicyHints.NONE));
+        assertEquals(repProp.getIRI().toString(),
+                EntityVocabulary.resolveReplacedByProperty(closure, EntityVocabulary.PolicyHints.NONE));
+
+        // Plain ontology without custom replacement property falls back to DCMI dcterms:isReplacedBy
+        OWLOntology plain = fixture.manager.createOntology(IRI.create("https://custom.example/plain"));
+        assertEquals(EntityVocabulary.DCTERMS_IS_REPLACED_BY,
+                EntityVocabulary.resolveReplacedByProperty(Set.of(plain), EntityVocabulary.PolicyHints.NONE));
+    }
+
+    @Test
+    void emitsWarnSeverityAndSupportsOptInSmellGatingViaSeverityOverrides() throws Exception {
+        Fixture fixture = fixture();
+        var a = fixture.data.getOWLClass(IRI.create("https://example.org/test#PlaceholderCls"));
+        var defProp = fixture.data.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_DEFINITION));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(a));
+        label(fixture, a, "Placeholder");
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLAnnotationAssertionAxiom(
+                defProp, a.getIRI(), fixture.data.getOWLLiteral("TODO", "en")));
+
+        // Default run: opted-out smells do not run
+        StructuralQcService.Result baseline = StructuralQcService.evaluate(
+                fixture.root, Set.of(fixture.root), Set.of(), Map.of(), false);
+        assertEquals(QcStageVerdict.PASS, baseline.execution().verdict());
+
+        // Opt-in smell via severityOverrides -> runs and gates as error
+        StructuralQcService.Result gated = StructuralQcService.evaluate(
+                fixture.root, Set.of(fixture.root), Set.of(),
+                Map.of("placeholder_definition", "error"), false);
+        assertEquals(QcStageVerdict.FAIL, gated.execution().verdict());
+        assertTrue(gated.gatingIdentities().stream()
+                .anyMatch(id -> id.startsWith("placeholder_definition|")));
+
+        // Disabled smell is skipped even if listed in severityOverrides
+        StructuralQcService.Result disabledSmell = StructuralQcService.evaluate(
+                fixture.root, Set.of(fixture.root), Set.of("placeholder_definition"),
+                Map.of("placeholder_definition", "error"), false);
+        assertEquals(QcStageVerdict.PASS, disabledSmell.execution().verdict());
+
+        // Structural warning checks emit "warn" severity
+        var unlabeled = fixture.data.getOWLClass(IRI.create("https://example.org/test#UnlabeledWarn"));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(unlabeled));
+        StructuralQcService.Result warned = StructuralQcService.evaluate(
+                fixture.root, Set.of(fixture.root), Set.of(), Map.of(), false);
+        assertEquals("warn", checks(warned).stream()
+                .filter(c -> "missing_label".equals(c.get("id")))
+                .findFirst().orElseThrow().get("severity"));
+    }
+
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> checks(StructuralQcService.Result result) {
         return (List<Map<String, Object>>) result.execution().details().get("checks");

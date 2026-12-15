@@ -101,7 +101,7 @@ public final class ModuleGovernanceService {
         }
         List<Map<String, Object>> checks = new ArrayList<>();
         if (!cycles.isEmpty()) {
-            checks.add(check("import_cycle", "warning", cycles.size(),
+            checks.add(check("import_cycle", "warn", cycles.size(),
                     "The loaded import graph contains a cycle",
                     "Remove cyclic owl:imports edges or document why the cycle is required.",
                     cycles, limit));

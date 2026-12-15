@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.IRI;
@@ -29,9 +28,6 @@ public final class PolicyGovernanceService {
 
     /** Reserved internal result key; adapters must remove it before serializing checks. */
     public static final String ATTRIBUTION_KEY = "__attribution_identities";
-
-    private static final Pattern PLACEHOLDER = Pattern.compile(
-            "(?i)^(?:todo|tbd|fixme|placeholder|n/?a|not available|to be (?:defined|determined))$|^\\$\\{.+}$");
 
     private PolicyGovernanceService() {
     }
@@ -114,10 +110,10 @@ public final class PolicyGovernanceService {
             List<Finding> findings) {
         if (rules.labelProperties.isEmpty()
                 || (rules.labelLanguages.isEmpty() && !rules.onePreferredPerLanguage)) return;
-        Finding coverage = new Finding("annotation.label.language", "warning",
+        Finding coverage = new Finding("annotation.label.language", "warn",
                 "Required label language coverage",
                 "Add a configured label in every required language.");
-        Finding cardinality = new Finding("annotation.label.cardinality", "warning",
+        Finding cardinality = new Finding("annotation.label.cardinality", "warn",
                 "Exactly one preferred label per language",
                 "Keep exactly one value on the first configured (preferred) label property per language.");
         IRI preferred = rules.labelProperties.get(0);
@@ -149,15 +145,15 @@ public final class PolicyGovernanceService {
             List<Finding> findings) {
         if (rules.definitionProperties.isEmpty()
                 || (!rules.definitionRequired && rules.definitionLanguages.isEmpty())) return;
-        Finding required = new Finding("annotation.definition.required", "warning",
+        Finding required = new Finding("annotation.definition.required", "warn",
                 "Required definition", "Add a non-empty definition using a configured property.");
-        Finding placeholder = new Finding("annotation.definition.placeholder", "warning",
+        Finding placeholder = new Finding("annotation.definition.placeholder", "warn",
                 "Definitions must not be empty or placeholders",
                 "Replace placeholder text with a definition.");
-        Finding language = new Finding("annotation.definition.language", "warning",
+        Finding language = new Finding("annotation.definition.language", "warn",
                 "Required definition language coverage",
                 "Add a definition in every required language.");
-        Finding datatype = new Finding("annotation.definition.datatype", "warning",
+        Finding datatype = new Finding("annotation.definition.datatype", "warn",
                 "Definitions must be xsd:string or language-tagged literals",
                 "Use a plain xsd:string literal or an rdf:langString literal.");
         for (OWLEntity entity : targets) {
@@ -170,8 +166,7 @@ public final class PolicyGovernanceService {
                     datatype.add(entity, "definition value is not a literal");
                     continue;
                 }
-                String text = literal.getLiteral().trim();
-                if (text.isEmpty() || PLACEHOLDER.matcher(text).matches()) {
+                if (EntityVocabulary.isPlaceholderDefinition(literal.getLiteral())) {
                     placeholder.add(entity, "empty/placeholder definition");
                 }
                 String languageTag = normalizeLanguage(literal.getLang());
@@ -214,7 +209,7 @@ public final class PolicyGovernanceService {
         Finding cardinality = new Finding("lifecycle.status.cardinality", "error",
                 "Exactly one lifecycle status is required",
                 "Set exactly one lifecycle status value.");
-        Finding replacementRequired = new Finding("lifecycle.replacement.required", "warning",
+        Finding replacementRequired = new Finding("lifecycle.replacement.required", "warn",
                 "Deprecated terms require migration guidance", "Add a configured replaced_by link.");
         Finding dangling = new Finding("lifecycle.replacement.dangling", "error",
                 "Replacement links must resolve in the loaded closure",
@@ -250,7 +245,7 @@ public final class PolicyGovernanceService {
     }
 
     private static void addExpiredWaivers(Rules rules, LocalDate today, List<Finding> findings) {
-        Finding expired = new Finding("validation.waiver.expired", "warning",
+        Finding expired = new Finding("validation.waiver.expired", "warn",
                 "Expired governance waivers",
                 "Renew with justification or remove the waiver and fix the finding.");
         for (Waiver waiver : rules.waivers) {

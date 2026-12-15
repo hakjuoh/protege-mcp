@@ -1,8 +1,10 @@
 package io.github.hakjuoh.protege_mcp.core.qc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -100,5 +102,316 @@ class ModelingQualitySmellsTest {
         } finally {
             reasoner.dispose();
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void detectsAllElevenNewUniversalSmellsAndRespectsFalsePositiveGuards() throws Exception {
+        assertEquals(28, ModelingQualitySmells.SMELL_IDS.size());
+
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "http://example.org/u#";
+        OWLOntology imp = mgr.createOntology(IRI.create("http://example.org/imp"));
+        OWLClass impCls = df.getOWLClass(IRI.create("http://example.org/imp#UpstreamTerm"));
+        mgr.addAxiom(imp, df.getOWLDeclarationAxiom(impCls));
+        mgr.addAxiom(imp, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), impCls.getIRI(), df.getOWLLiteral("shared term", "en")));
+
+        OWLOntology ont = mgr.createOntology(IRI.create("http://example.org/u"));
+        mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(
+                ont, df.getOWLImportsDeclaration(IRI.create("http://example.org/imp"))));
+
+        OWLClass agent = df.getOWLClass(IRI.create(ns + "Agent"));
+        OWLClass person = df.getOWLClass(IRI.create(ns + "Person"));
+        OWLClass org = df.getOWLClass(IRI.create(ns + "Organization"));
+        OWLClass part = df.getOWLClass(IRI.create(ns + "Part"));
+        OWLClass parent = df.getOWLClass(IRI.create(ns + "Parent"));
+        OWLClass child = df.getOWLClass(IRI.create(ns + "Child"));
+        OWLClass dupA = df.getOWLClass(IRI.create(ns + "DupA"));
+        OWLClass dupB = df.getOWLClass(IRI.create(ns + "DupB"));
+        OWLClass punned = df.getOWLClass(IRI.create(ns + "Punned"));
+        OWLClass unionParent = df.getOWLClass(IRI.create(ns + "UnionParent"));
+        OWLClass unionLeft = df.getOWLClass(IRI.create(ns + "UnionLeft"));
+        OWLClass unionRight = df.getOWLClass(IRI.create(ns + "UnionRight"));
+
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(person, agent));
+        // DisjointUnion (must NOT trigger missing_sibling_disjointness)
+        mgr.addAxiom(ont, df.getOWLDisjointUnionAxiom(unionParent, Set.of(unionLeft, unionRight)));
+
+        // Punning
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(punned));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLNamedIndividual(punned.getIRI())));
+
+        // Inverse asymmetry + multiple domain/range + symmetric mismatch + subproperty mismatch
+        OWLObjectProperty p = df.getOWLObjectProperty(IRI.create(ns + "hasPart"));
+        OWLObjectProperty q = df.getOWLObjectProperty(IRI.create(ns + "partOf"));
+        OWLObjectProperty sym = df.getOWLObjectProperty(IRI.create(ns + "connectedTo"));
+        OWLObjectProperty superRel = df.getOWLObjectProperty(IRI.create(ns + "superRel"));
+        OWLObjectProperty subRel = df.getOWLObjectProperty(IRI.create(ns + "subRel"));
+
+        mgr.addAxiom(ont, df.getOWLInverseObjectPropertiesAxiom(p, q));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(p, person));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(p, org)); // multiple_domain_or_range
+        mgr.addAxiom(ont, df.getOWLObjectPropertyRangeAxiom(p, part));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(q, part));
+        // q omits range -> asymmetric_inverse_property
+
+        mgr.addAxiom(ont, df.getOWLSymmetricObjectPropertyAxiom(sym));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(sym, person));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyRangeAxiom(sym, org)); // symmetric_property_domain_range_mismatch
+
+        mgr.addAxiom(ont, df.getOWLSubObjectPropertyOfAxiom(subRel, superRel));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(superRel, person));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(subRel, agent)); // subproperty_domain_range_mismatch
+
+        // Redundant restriction + cardinality >= 1 vs min 0 guard
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(parent, df.getOWLObjectSomeValuesFrom(p, part)));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(child, parent));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(child, df.getOWLObjectSomeValuesFrom(p, part)));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(child, df.getOWLObjectMinCardinality(2, p, part)));
+
+        OWLClass minZeroOnly = df.getOWLClass(IRI.create(ns + "MinZeroOnly"));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(minZeroOnly, df.getOWLObjectSomeValuesFrom(p, part)));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(minZeroOnly, df.getOWLObjectMinCardinality(0, p, part)));
+
+        // Duplicate definition, multiple definitions, circular definition, whitespace, imported label collision
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(dupA));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(dupB));
+        OWLAnnotationProperty skosDef = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_DEFINITION));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), dupA.getIRI(), df.getOWLLiteral("  Shared Term  ", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), dupA.getIRI(), df.getOWLLiteral("Shared Term", "en-gb"))); // valid multilingualism
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), dupB.getIRI(), df.getOWLLiteral("Dup B", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, dupA.getIRI(), df.getOWLLiteral("A Shared Term is a kind of Shared Term.", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, dupA.getIRI(), df.getOWLLiteral("Second same-language definition.", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, dupB.getIRI(), df.getOWLLiteral("A Shared Term is a kind of Shared Term.", "en")));
+
+        // Valid genus-differentia / elucidation opening must NOT trigger circular_definition
+        OWLClass continuant = df.getOWLClass(IRI.create(ns + "Continuant"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(continuant));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), continuant.getIRI(), df.getOWLLiteral("Continuant", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, continuant.getIRI(), df.getOWLLiteral("A Continuant is an entity that persists through time.", "en")));
+
+        // Partially formalized class: has >=1 restriction on p/part, yet definition also mentions Organization
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), org.getIRI(), df.getOWLLiteral("Organization", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, child.getIRI(), df.getOWLLiteral("A child maintained by an Organization.", "en")));
+
+        List<Map<String, Object>> smells = ModelingQualitySmells.run(
+                ont, false, ModelingQualitySmells.SMELL_IDS, 25);
+        Set<String> ids = smells.stream().map(m -> String.valueOf(m.get("id"))).collect(Collectors.toSet());
+
+        assertTrue(ids.contains("asymmetric_inverse_property"));
+        assertTrue(ids.contains("redundant_restriction_or_equivalence"));
+        assertTrue(ids.contains("duplicate_definition"));
+        assertTrue(ids.contains("multiple_definitions"));
+        assertTrue(ids.contains("imported_label_collision"));
+        assertTrue(ids.contains("annotation_whitespace"));
+        assertTrue(ids.contains("circular_definition"));
+        assertTrue(ids.contains("subproperty_domain_range_mismatch"));
+        assertTrue(ids.contains("multiple_domain_or_range"));
+        assertTrue(ids.contains("symmetric_property_domain_range_mismatch"));
+        assertTrue(ids.contains("punning_usage"));
+        assertTrue(ids.contains("unformalized_definition_mention"));
+        // Standalone/root properties in this ontology must NOT trigger top_property_attachment
+        assertTrue(!ids.contains("top_property_attachment"));
+        // DisjointUnion must NOT trigger missing_sibling_disjointness
+        assertTrue(!ids.contains("missing_sibling_disjointness"));
+        // Multilingual @en + @en-gb on dupA must NOT trigger inconsistent_language_tags
+        assertTrue(!ids.contains("inconsistent_language_tags"));
+
+        Map<String, Object> unformalized = smells.stream()
+                .filter(m -> "unformalized_definition_mention".equals(m.get("id")))
+                .findFirst().orElseThrow();
+        List<Map<String, Object>> unExamples = (List<Map<String, Object>>) unformalized.get("examples");
+        assertTrue(unExamples.stream().anyMatch(e -> "partially_formalized".equals(e.get("status"))));
+        Map<String, Object> circ = smells.stream()
+                .filter(m -> "circular_definition".equals(m.get("id")))
+                .findFirst().orElseThrow();
+        List<Map<String, Object>> circExamples = (List<Map<String, Object>>) circ.get("examples");
+        assertTrue(circExamples.stream().noneMatch(e -> continuant.getIRI().toString().equals(e.get("entity"))));
+    }
+
+    @Test
+    void circularDefinitionIgnoresBfoElucidationsAndDolceExamplesAndRestatements() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "http://example.org/circ#";
+        OWLOntology ont = mgr.createOntology(IRI.create(ns + "onto"));
+        var skosDef = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_DEFINITION));
+
+        OWLClass disposition = df.getOWLClass(IRI.create(ns + "Disposition"));
+        OWLClass region = df.getOWLClass(IRI.create(ns + "Region"));
+        OWLClass interval = df.getOWLClass(IRI.create(ns + "TimeInterval"));
+        OWLClass widget = df.getOWLClass(IRI.create(ns + "Widget"));
+        for (OWLClass c : List.of(disposition, region, interval, widget)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+        }
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), disposition.getIRI(), df.getOWLLiteral("disposition", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, disposition.getIRI(),
+                df.getOWLLiteral("(Elucidation) A disposition b is a realizable entity such that if b ceases to exist then its bearer is physically changed.", "en")));
+
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), region.getIRI(), df.getOWLLiteral("Region", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, region.getIRI(),
+                df.getOWLLiteral("A Region is an abstract entity (examples: the color red is a region in color space, the red of a rose is a (sub)region of the red region).", "en")));
+
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), interval.getIRI(), df.getOWLLiteral("Time Interval", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, interval.getIRI(),
+                df.getOWLLiteral("A Time Interval is a temporal region. A Time Interval can be atomic.", "en")));
+
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), widget.getIRI(), df.getOWLLiteral("Widget", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosDef, widget.getIRI(),
+                df.getOWLLiteral("A Widget is a widget that is manufactured.", "en")));
+
+        List<Map<String, Object>> smells = ModelingQualitySmells.run(
+                ont, false, Set.of("circular_definition"), 25);
+        assertEquals(1, smells.size());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> examples = (List<Map<String, Object>>) smells.get(0).get("examples");
+        assertEquals(1, examples.size());
+        assertEquals(widget.getIRI().toString(), examples.get(0).get("entity"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void detectsAllNineNewUniversalSmellsWithLowFalsePositiveGuardsAndWarnSeverity() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "https://example.org/u9#";
+
+        OWLOntology usedImp = mgr.createOntology(IRI.create("https://example.org/used-imp"));
+        OWLClass usedImpCls = df.getOWLClass(IRI.create("https://example.org/used-imp#Parent"));
+        mgr.addAxiom(usedImp, df.getOWLDeclarationAxiom(usedImpCls));
+
+        OWLOntology unusedImp = mgr.createOntology(IRI.create("https://example.org/unused-imp"));
+        OWLClass unusedImpCls = df.getOWLClass(IRI.create("https://example.org/unused-imp#Orphan"));
+        mgr.addAxiom(unusedImp, df.getOWLDeclarationAxiom(unusedImpCls));
+
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/u9"));
+        mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(
+                ont, df.getOWLImportsDeclaration(usedImp.getOntologyID().getOntologyIRI().get())));
+        mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(
+                ont, df.getOWLImportsDeclaration(unusedImp.getOntologyID().getOntologyIRI().get())));
+
+        // 1. skos_label_disjointness (S13)
+        OWLAnnotationProperty skosPref = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_PREF_LABEL));
+        OWLAnnotationProperty skosAlt = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_ALT_LABEL));
+        OWLAnnotationProperty skosDef = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.SKOS_DEFINITION));
+        OWLAnnotationProperty replacedBy = df.getOWLAnnotationProperty(IRI.create(EntityVocabulary.DCTERMS_IS_REPLACED_BY));
+
+        OWLClass s13Bad = df.getOWLClass(IRI.create(ns + "S13Bad"));
+        OWLClass s13Ok = df.getOWLClass(IRI.create(ns + "S13Ok"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(s13Bad));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(s13Ok));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(skosPref, s13Bad.getIRI(), df.getOWLLiteral("Pump", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(skosAlt, s13Bad.getIRI(), df.getOWLLiteral("Pump", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(skosPref, s13Ok.getIRI(), df.getOWLLiteral("Valve", "en")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(skosAlt, s13Ok.getIRI(), df.getOWLLiteral("Valve", "de")));
+
+        // 2. universal_without_existential
+        OWLObjectProperty hasPart = df.getOWLObjectProperty(IRI.create(ns + "hasPart"));
+        OWLObjectProperty hasDirectPart = df.getOWLObjectProperty(IRI.create(ns + "hasDirectPart"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasPart));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasDirectPart));
+        mgr.addAxiom(ont, df.getOWLSubObjectPropertyOfAxiom(hasDirectPart, hasPart));
+
+        OWLClass defBad = df.getOWLClass(IRI.create(ns + "OnlyBad"));
+        OWLClass defOkSubProp = df.getOWLClass(IRI.create(ns + "OnlyOkSubProp"));
+        OWLClass subLocalRangeOk = df.getOWLClass(IRI.create(ns + "SubLocalRangeOk"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(defBad));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(defOkSubProp));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(subLocalRangeOk));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(defBad, usedImpCls));
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(defBad,
+                df.getOWLObjectIntersectionOf(usedImpCls, df.getOWLObjectAllValuesFrom(hasPart, s13Ok))));
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(defOkSubProp,
+                df.getOWLObjectIntersectionOf(
+                        df.getOWLObjectSomeValuesFrom(hasDirectPart, s13Ok),
+                        df.getOWLObjectAllValuesFrom(hasPart, s13Ok))));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(subLocalRangeOk, df.getOWLObjectAllValuesFrom(hasPart, s13Ok)));
+
+        // 3. property_characteristic_conflict (+ guard: Symmetric + Irreflexive is valid)
+        OWLObjectProperty conflictProp = df.getOWLObjectProperty(IRI.create(ns + "conflictProp"));
+        OWLObjectProperty siblingProp = df.getOWLObjectProperty(IRI.create(ns + "siblingProp"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(conflictProp));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(siblingProp));
+        mgr.addAxiom(ont, df.getOWLInverseObjectPropertiesAxiom(conflictProp, conflictProp));
+        mgr.addAxiom(ont, df.getOWLTransitiveObjectPropertyAxiom(conflictProp));
+        mgr.addAxiom(ont, df.getOWLFunctionalObjectPropertyAxiom(conflictProp));
+        mgr.addAxiom(ont, df.getOWLSymmetricObjectPropertyAxiom(siblingProp));
+        mgr.addAxiom(ont, df.getOWLIrreflexiveObjectPropertyAxiom(siblingProp));
+
+        // 4. placeholder_definition & 5. dangling_replacement
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(skosDef, defBad.getIRI(), df.getOWLLiteral("TODO", "en")));
+        OWLClass oldTerm = df.getOWLClass(IRI.create(ns + "OldTerm"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(oldTerm));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                replacedBy, oldTerm.getIRI(), IRI.create(ns + "DoesNotExist")));
+
+        // 6. vacuous_axiom (+ guard: min 0 is NOT vacuous)
+        OWLObjectProperty vacuousProp = df.getOWLObjectProperty(IRI.create(ns + "vacuousProp"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(vacuousProp));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(vacuousProp, df.getOWLThing()));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(s13Ok, df.getOWLObjectMinCardinality(0, hasPart, s13Ok)));
+
+        // 7. unused_property (vacuousProp has only domain owl:Thing -> unused; siblingProp has characteristics only -> unused;
+        //    hasDirectPart is in SubObjectPropertyOf -> used)
+        // 8. unused_import (unusedImp is never referenced; usedImp is referenced)
+        // 9. missing_ontology_metadata (version_iri, title, description, license all missing)
+
+        List<Map<String, Object>> smells = ModelingQualitySmells.run(
+                ont, false, ModelingQualitySmells.SMELL_IDS, 25);
+        Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> row : smells) {
+            assertFalse("warning".equals(row.get("severity")), "Smells must use 'warn', not 'warning'");
+            byId.put(String.valueOf(row.get("id")), row);
+        }
+
+        assertEquals(1, byId.get("skos_label_disjointness").get("count"));
+        List<Map<String, Object>> uwe = (List<Map<String, Object>>) byId.get("universal_without_existential").get("examples");
+        assertEquals(1, uwe.size());
+        assertEquals(defBad.getIRI().toString(), uwe.get(0).get("class"));
+
+        List<Map<String, Object>> pcc = (List<Map<String, Object>>) byId.get("property_characteristic_conflict").get("examples");
+        assertTrue(pcc.stream().allMatch(e -> conflictProp.getIRI().toString().equals(e.get("property"))));
+        assertTrue(pcc.size() >= 2);
+
+        assertEquals(1, byId.get("placeholder_definition").get("count"));
+        assertEquals(1, byId.get("dangling_replacement").get("count"));
+        assertEquals(1, byId.get("vacuous_axiom").get("count"));
+
+        List<Map<String, Object>> unusedProps = (List<Map<String, Object>>) byId.get("unused_property").get("examples");
+        Set<String> unusedPropIris = unusedProps.stream().map(e -> String.valueOf(e.get("property"))).collect(Collectors.toSet());
+        assertTrue(unusedPropIris.contains(vacuousProp.getIRI().toString()));
+        assertFalse(unusedPropIris.contains(hasDirectPart.getIRI().toString()));
+
+        List<Map<String, Object>> unusedImports = (List<Map<String, Object>>) byId.get("unused_import").get("examples");
+        assertEquals(1, unusedImports.size());
+        assertEquals("https://example.org/unused-imp", unusedImports.get(0).get("imported_iri"));
+
+        assertEquals(4, byId.get("missing_ontology_metadata").get("count"));
+
+        // Umbrella 0-logical-axiom ontology must not trigger unused_import
+        OWLOntology umbrella = mgr.createOntology(IRI.create("https://example.org/umbrella"));
+        mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(
+                umbrella, df.getOWLImportsDeclaration(unusedImp.getOntologyID().getOntologyIRI().get())));
+        assertTrue(ModelingQualitySmells.run(umbrella, false, Set.of("unused_import"), 25).isEmpty());
     }
 }
