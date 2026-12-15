@@ -41,16 +41,4 @@ public final class TemplateLimits {
             }
         };
     }
-
-    /** Appends {@code diagnostic} if {@code diagnostics} has not reached {@link #MAX_DIAGNOSTICS}. */
-    public static boolean addDiagnostic(List<TemplateDiagnostic> diagnostics, TemplateDiagnostic diagnostic) {
-        if (diagnostics == null || diagnostic == null) {
-            return false;
-        }
-        if (diagnostics.size() >= MAX_DIAGNOSTICS) {
-            return false;
-        }
-        diagnostics.add(diagnostic);
-        return true;
-    }
 }

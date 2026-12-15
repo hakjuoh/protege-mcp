@@ -83,6 +83,26 @@ public final class GroundingSignalStore {
             this(dryRun, written, sourcePath, outputPath, recordCount, bytes,
                     exportDigest, jsonl, countsByType, 0L, false);
         }
+
+        public Map<String, Object> toMap(Path projectRoot) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("dry_run", dryRun);
+            result.put("written", written);
+            result.put("source_path",
+                    io.github.hakjuoh.protege_mcp.core.workspace.PortablePaths.relativize(projectRoot, sourcePath));
+            result.put("output_path",
+                    io.github.hakjuoh.protege_mcp.core.workspace.PortablePaths.relativize(projectRoot, outputPath));
+            result.put("record_count", recordCount);
+            result.put("bytes", bytes);
+            result.put("export_digest", exportDigest);
+            result.put("counts_by_type", countsByType);
+            result.put("latest_sequence", latestSequence);
+            result.put("reconciled", reconciled);
+            if (dryRun || bytes <= MAX_BYTES) {
+                result.put("jsonl", jsonl);
+            }
+            return result;
+        }
     }
 
     public static Path resolveStorePath(ProjectPolicy policy, Path projectRoot) {

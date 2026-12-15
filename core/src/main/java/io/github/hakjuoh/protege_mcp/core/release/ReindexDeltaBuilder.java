@@ -48,11 +48,8 @@ public final class ReindexDeltaBuilder {
                 }
                 String iri = e.getIRI().toString();
                 currentIris.add(iri);
-                boolean dep = EntitySearcher.getAnnotationAssertionAxioms(e.getIRI(), activeOntology)
-                        .stream()
-                        .anyMatch(ax -> ax.getProperty().isDeprecated()
-                                && ax.getValue().asLiteral().isPresent()
-                                && "true".equalsIgnoreCase(ax.getValue().asLiteral().get().getLiteral()));
+                boolean dep = io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService
+                        .isDeprecated(e, java.util.Set.of(activeOntology));
                 if (dep) {
                     deprecatedIris.add(iri);
                 }

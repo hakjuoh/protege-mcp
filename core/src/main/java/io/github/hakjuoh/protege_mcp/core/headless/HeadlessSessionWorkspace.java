@@ -18,7 +18,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -26,7 +25,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
 import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.AddImport;
@@ -47,7 +46,6 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 import org.semanticweb.owlapi.model.parameters.OntologyCopy;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
-import org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
 import org.semanticweb.owlapi.util.SimpleIRIMapper;
@@ -199,7 +197,7 @@ final class HeadlessSessionWorkspace {
     Map<String, Object> searchEntities(Map<String, Object> args) throws IOException {
         ensureLoaded();
         String query = optText(args, "query");
-        List<String> queries = strListArg(args, "queries");
+        List<String> queries = stringList(args, "queries");
         boolean hasQuery = args.containsKey("query") && args.get("query") != null;
         boolean hasQueries = args.containsKey("queries") && args.get("queries") != null;
         if (hasQuery && hasQueries) {
@@ -239,7 +237,7 @@ final class HeadlessSessionWorkspace {
     Map<String, Object> getEntityContext(Map<String, Object> args) throws IOException {
         ensureLoaded();
         String ref = optText(args, "entity");
-        List<String> refs = strListArg(args, "entities");
+        List<String> refs = stringList(args, "entities");
         boolean hasEntity = ref != null && !ref.isBlank();
         boolean hasEntities = args.containsKey("entities") && args.get("entities") != null;
         if (hasEntity && hasEntities) {
@@ -596,7 +594,7 @@ final class HeadlessSessionWorkspace {
 
     private ScratchLoaded loadIsolatedDocument(Path targetFile, boolean skipSamePathMapping)
             throws IOException {
-        OWLOntologyManager scratch = OWLManager.createOWLOntologyManager();
+        OWLOntologyManager scratch = OwlManagers.create();
         List<String> resolvedImports = new ArrayList<>();
         List<String> unresolvedImports = new ArrayList<>();
         List<Map<String, Object>> unresolvedDetails = new ArrayList<>();
@@ -795,12 +793,12 @@ final class HeadlessSessionWorkspace {
 
     Map<String, Object> listCompetencyQuestions(Map<String, Object> args) throws IOException {
         ensureLoaded();
-        List<String> filterTags = strListArg(args, "tags");
-        String filterTier = strArg(args, "tier");
-        String filterType = strArg(args, "type");
-        String filterSuite = strArg(args, "suite");
-        String filterDomain = strArg(args, "domain");
-        String filterStatus = strArg(args, "status");
+        List<String> filterTags = stringList(args, "tags");
+        String filterTier = optText(args, "tier");
+        String filterType = optText(args, "type");
+        String filterSuite = optText(args, "suite");
+        String filterDomain = optText(args, "domain");
+        String filterStatus = optText(args, "status");
         boolean checkCoverage = bool(args, "check_coverage", false);
 
         LoadedCqs loaded = loadAllHeadlessCqs();
@@ -830,16 +828,16 @@ final class HeadlessSessionWorkspace {
             throw failure("project_root_required",
                     "add_competency_question requires a valid project_root.", false);
         }
-        String convention = strArg(args, "convention");
+        String convention = optText(args, "convention");
         if ("ontology-annotations".equalsIgnoreCase(convention)) {
             throw failure("ontology_annotations_unsupported_in_headless",
                     "Headless stdio cannot mutate ontology annotations; use 'robot-sparql-dir' "
                             + "or 'sidecar-manifest'.", false);
         }
-        String text = strArg(args, "text");
-        String query = strArg(args, "query");
-        String type = strArg(args, "type");
-        String status = strArg(args, "status");
+        String text = optText(args, "text");
+        String query = optText(args, "query");
+        String type = optText(args, "type");
+        String status = optText(args, "status");
         if (status == null) {
             status = (query == null || query.isBlank()) ? "draft" : "active";
         } else {
@@ -855,18 +853,18 @@ final class HeadlessSessionWorkspace {
             throw failure("invalid_request",
                     "'query' is required unless status='draft' or type='Scoping'.", false);
         }
-        String tier = strArg(args, "tier");
+        String tier = optText(args, "tier");
         if (tier != null && !"release".equalsIgnoreCase(tier) && !"provisional".equalsIgnoreCase(tier)) {
             throw failure("invalid_request",
                     "Invalid tier '" + tier + "'; expected release or provisional.", false);
         }
-        String graphModeStr = strArg(args, "graph_mode");
+        String graphModeStr = optText(args, "graph_mode");
         if (graphModeStr != null) {
             GraphMode.parse(graphModeStr, GraphMode.AUTO);
         }
-        String suite = strArg(args, "suite");
-        String domain = strArg(args, "domain");
-        String queryLang = strArg(args, "query_lang");
+        String suite = optText(args, "suite");
+        String domain = optText(args, "domain");
+        String queryLang = optText(args, "query_lang");
         if (queryLang == null) {
             queryLang = "sparql";
         } else {
@@ -878,10 +876,10 @@ final class HeadlessSessionWorkspace {
         boolean includeInferred = bool(args, "include_inferred", true);
         Object rawExpected = args.get("expected");
         String expectedStr = rawExpected instanceof String s && !s.isBlank() ? s.trim() : "nonEmpty";
-        List<String> tags = strListArg(args, "tags");
-        String sourceDoc = strArg(args, "source_doc");
-        String stakeholder = strArg(args, "stakeholder");
-        List<String> relatedEntities = strListArg(args, "related_entities");
+        List<String> tags = stringList(args, "tags");
+        String sourceDoc = optText(args, "source_doc");
+        String stakeholder = optText(args, "stakeholder");
+        List<String> relatedEntities = stringList(args, "related_entities");
 
         LoadedCqs existing = loadAllHeadlessCqs();
         String targetConv = resolveWriteCqConvention(convention, existing);
@@ -890,7 +888,7 @@ final class HeadlessSessionWorkspace {
                     "Project only has ontology-annotations CQs; pass convention='robot-sparql-dir' "
                             + "or 'sidecar-manifest' in headless mode.", false);
         }
-        String id = strArg(args, "id");
+        String id = optText(args, "id");
         boolean created = false;
         if (id == null) {
             id = mintCqId(existing.entries);
@@ -930,11 +928,11 @@ final class HeadlessSessionWorkspace {
             throw failure("project_root_required",
                     "remove_competency_question requires a valid project_root.", false);
         }
-        String id = strArg(args, "id");
+        String id = optText(args, "id");
         if (id == null) {
             throw failure("invalid_request", "'id' is required.", false);
         }
-        String convention = strArg(args, "convention");
+        String convention = optText(args, "convention");
         if ("ontology-annotations".equalsIgnoreCase(convention)) {
             throw failure("ontology_annotations_unsupported_in_headless",
                     "Headless stdio cannot mutate ontology annotations.", false);
@@ -980,16 +978,16 @@ final class HeadlessSessionWorkspace {
     Map<String, Object> runCompetencyQuestions(Map<String, Object> args) throws IOException {
         ensureLoaded();
         ProjectPolicy policy = policy();
-        String convention = strArg(args, "convention");
+        String convention = optText(args, "convention");
         int limit = integer(args, "limit", 1000, 1, 10_000);
-        String failOn = CompetencyQuestionService.normalizeFailOn(strArg(args, "fail_on"));
-        GraphMode graphMode = GraphMode.parse(strArg(args, "graph_mode"), GraphMode.AUTO);
+        String failOn = CompetencyQuestionService.normalizeFailOn(optText(args, "fail_on"));
+        GraphMode graphMode = GraphMode.parse(optText(args, "graph_mode"), GraphMode.AUTO);
         boolean obfuscate = bool(args, "obfuscate", false);
-        List<String> filterTags = strListArg(args, "tags");
-        String filterTier = strArg(args, "tier");
-        String filterType = strArg(args, "type");
-        String filterSuite = strArg(args, "suite");
-        String filterDomain = strArg(args, "domain");
+        List<String> filterTags = stringList(args, "tags");
+        String filterTier = optText(args, "tier");
+        String filterType = optText(args, "type");
+        String filterSuite = optText(args, "suite");
+        String filterDomain = optText(args, "domain");
 
         List<CompetencyQuestionService.Question> questions;
         String defaultTier = "release";
@@ -1128,30 +1126,20 @@ final class HeadlessSessionWorkspace {
     }
 
     private Path resolveDefaultSparqlDir() throws IOException {
-        ProjectPolicy policy = policy();
-        if (policy != null && policy.valid()) {
-            Object rawVal = policy.effective().get("validation");
-            if (rawVal instanceof Map<?, ?> val
-                    && val.get("competency_questions") instanceof Map<?, ?> cqs
-                    && "robot-sparql-dir".equals(cqs.get("convention"))
-                    && cqs.get("paths") instanceof List<?> paths && !paths.isEmpty()
-                    && paths.get(0) instanceof String first) {
-                Path p = projectRoot.resolve(first).normalize();
-                if (p.startsWith(projectRoot)) {
-                    return p;
-                }
-            }
-        }
-        return projectRoot == null ? null : projectRoot.resolve("sparql").normalize();
+        return resolveDefaultCqPath("robot-sparql-dir", "sparql");
     }
 
     private Path resolveDefaultSidecarFile() throws IOException {
+        return resolveDefaultCqPath("sidecar-manifest", "competency-questions.json");
+    }
+
+    private Path resolveDefaultCqPath(String convention, String defaultRelative) throws IOException {
         ProjectPolicy policy = policy();
         if (policy != null && policy.valid()) {
             Object rawVal = policy.effective().get("validation");
             if (rawVal instanceof Map<?, ?> val
                     && val.get("competency_questions") instanceof Map<?, ?> cqs
-                    && "sidecar-manifest".equals(cqs.get("convention"))
+                    && convention.equals(cqs.get("convention"))
                     && cqs.get("paths") instanceof List<?> paths && !paths.isEmpty()
                     && paths.get(0) instanceof String first) {
                 Path p = projectRoot.resolve(first).normalize();
@@ -1160,7 +1148,7 @@ final class HeadlessSessionWorkspace {
                 }
             }
         }
-        return projectRoot == null ? null : projectRoot.resolve("competency-questions.json").normalize();
+        return projectRoot == null ? null : projectRoot.resolve(defaultRelative).normalize();
     }
 
     private String resolveWriteCqConvention(String requested, LoadedCqs existing) throws IOException {
@@ -1420,25 +1408,6 @@ final class HeadlessSessionWorkspace {
         return cov;
     }
 
-    private static List<String> strListArg(Map<String, Object> args, String key) {
-        Object raw = args.get(key);
-        if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            return List.of();
-        }
-        List<String> out = new ArrayList<>();
-        for (Object item : list) {
-            if (item instanceof String s && !s.isBlank()) {
-                out.add(s.trim());
-            }
-        }
-        return List.copyOf(out);
-    }
-
-    private static String strArg(Map<String, Object> args, String key) {
-        Object value = args.get(key);
-        return value instanceof String s && !s.isBlank() ? s.trim() : null;
-    }
-
     Map<String, Object> getUnsatisfiableClasses(Map<String, Object> args) throws IOException {
         ensureLoaded();
         if (!"INITIALIZED".equals(reasonerStatus) && !"INCONSISTENT".equals(reasonerStatus)) {
@@ -1480,7 +1449,11 @@ final class HeadlessSessionWorkspace {
         OWLAxiom targetAxiom = HeadlessAxiomBuilder.build(activeOntology, closure, args, false);
 
         OWLOntology flattened = HeadlessQcStageService.flatten(activeOntology);
-        TrackingReasonerFactory tracking = new TrackingReasonerFactory(reasonerFactory);
+        io.github.hakjuoh.protege_mcp.reasoner.TrackingReasonerFactory tracking =
+                new io.github.hakjuoh.protege_mcp.reasoner.TrackingReasonerFactory(
+                        reasonerFactory,
+                        () -> new HeadlessExecutionException("explanation_interrupted",
+                                "Explanation search was cancelled.", Map.of(), true, null));
         FutureTask<Map<String, Object>> task = new FutureTask<>(() -> {
             OWLReasoner probe = null;
             try {
@@ -1692,7 +1665,7 @@ final class HeadlessSessionWorkspace {
         List<OWLAxiom> removedAxioms = new ArrayList<>();
         int noOps = 0;
 
-        OWLOntologyManager isolatedMgr = OWLManager.createOWLOntologyManager();
+        OWLOntologyManager isolatedMgr = OwlManagers.create();
         OWLOntology isolatedRoot;
         try {
             isolatedRoot = cloneClosure(isolatedMgr, activeOntology, baseClosure);
@@ -1939,7 +1912,7 @@ final class HeadlessSessionWorkspace {
         this.loadedPolicy = policy;
         this.projectRoot = policy.projectRoot().toRealPath();
         try (WorkspaceSnapshot snapshot = fsWorkspaces.get().capture()) {
-            this.manager = OWLManager.createOWLOntologyManager();
+            this.manager = OwlManagers.create();
             this.activeOntology = cloneClosure(manager, snapshot.root(), snapshot.closure());
             List<Path> rootAssets = policy.assets().getOrDefault("root_artifact", List.of());
             this.activeDocumentPath = rootAssets.isEmpty() ? null : rootAssets.get(0);
@@ -2358,71 +2331,5 @@ final class HeadlessSessionWorkspace {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object v) {
         return v instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
-    }
-
-    private static final class TrackingReasonerFactory implements OWLReasonerFactory {
-        private final OWLReasonerFactory delegate;
-        private final Set<OWLReasoner> instances = ConcurrentHashMap.newKeySet();
-        private volatile boolean cancelled;
-
-        TrackingReasonerFactory(OWLReasonerFactory delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override public String getReasonerName() { return delegate.getReasonerName(); }
-
-        @Override public OWLReasoner createReasoner(OWLOntology ontology) {
-            failIfCancelled();
-            return track(delegate.createReasoner(ontology));
-        }
-
-        @Override public OWLReasoner createNonBufferingReasoner(OWLOntology ontology) {
-            failIfCancelled();
-            return track(delegate.createNonBufferingReasoner(ontology));
-        }
-
-        @Override public OWLReasoner createReasoner(OWLOntology ontology,
-                OWLReasonerConfiguration configuration) {
-            failIfCancelled();
-            return track(delegate.createReasoner(ontology, configuration));
-        }
-
-        @Override public OWLReasoner createNonBufferingReasoner(OWLOntology ontology,
-                OWLReasonerConfiguration configuration) {
-            failIfCancelled();
-            return track(delegate.createNonBufferingReasoner(ontology, configuration));
-        }
-
-        private void failIfCancelled() {
-            if (cancelled) {
-                throw new HeadlessExecutionException("explanation_interrupted",
-                        "Explanation search was cancelled.", Map.of(), true, null);
-            }
-        }
-
-        private OWLReasoner track(OWLReasoner r) {
-            instances.add(r);
-            if (cancelled) {
-                instances.remove(r);
-                try { r.interrupt(); } catch (RuntimeException ignored) { }
-                try { r.dispose(); } catch (RuntimeException ignored) { }
-                failIfCancelled();
-            }
-            return r;
-        }
-
-        void cancel() {
-            cancelled = true;
-            for (OWLReasoner r : instances) {
-                try { r.interrupt(); } catch (RuntimeException ignored) { }
-            }
-        }
-
-        void disposeAll() {
-            for (OWLReasoner r : instances) {
-                try { r.dispose(); } catch (RuntimeException ignored) { }
-            }
-            instances.clear();
-        }
     }
 }

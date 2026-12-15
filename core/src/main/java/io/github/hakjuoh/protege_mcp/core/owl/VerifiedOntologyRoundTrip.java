@@ -9,10 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.io.FileDocumentSource;
 import org.semanticweb.owlapi.io.StreamDocumentTarget;
 import org.semanticweb.owlapi.model.AddImport;
@@ -235,13 +233,7 @@ public final class VerifiedOntologyRoundTrip {
     }
 
     private static OWLOntologyManager createManager() {
-        ClassLoader previous = Thread.currentThread().getContextClassLoader();
-        try {
-            Thread.currentThread().setContextClassLoader(OWLManager.class.getClassLoader());
-            return OWLManager.createOWLOntologyManager();
-        } finally {
-            Thread.currentThread().setContextClassLoader(previous);
-        }
+        return OwlManagers.create();
     }
 
     private static void removeAll(OWLOntologyManager manager) {

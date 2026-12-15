@@ -250,10 +250,6 @@ public final class RevisionTools {
         }
     }
 
-    /** Cap for reads that buffer the whole file into heap (JSON lock, config). NOT applied to the
-     * streaming hash, which is fixed-memory and must accept legitimately large ontology documents. */
-    static final long MAX_BUFFERED_BYTES = 64L * 1024 * 1024;
-
     /**
      * Stream-hash a file in fixed memory (an 8 KiB buffer), rejecting anything that is not a regular
      * file so a FIFO cannot cause an unbounded/blocking read. There is deliberately NO byte cap:

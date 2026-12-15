@@ -1,50 +1,32 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
-import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLOntology;
-import org.protege.editor.owl.model.OWLModelManager;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.FindingSeverity;
 import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
-import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.template.OttrTemplateParser;
 import io.github.hakjuoh.protege_mcp.template.RobotTemplateParser;
-import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
-import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics;
 import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
-import io.github.hakjuoh.protege_mcp.template.TemplatePlanExport;
-import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
 import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
+import io.github.hakjuoh.protege_mcp.template.TemplateToolService;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Live Protege adapter for deterministic ontology template inspection, compilation, and change-set preview. */
 public final class TemplateTools {
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private TemplateTools() {
     }
@@ -73,39 +55,10 @@ public final class TemplateTools {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                     root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
             String formatArg = Tools.optString(args, "format");
-            TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
-            TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                    ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
-                    : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
-
             Map<String, String> prefixMap = collectPrefixes(context, rules.policy());
-            TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap);
-
-            List<Map<String, Object>> columns = new ArrayList<>();
-            for (TemplateColumn col : doc.columns()) {
-                columns.add(Map.of(
-                        "index", col.index(),
-                        "header", col.header(),
-                        "directive", col.rawDirective(),
-                        "type", col.directive().type().name()
-                ));
-            }
-
-            TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("source", sourceArg);
-            result.put("format", doc.profile().id());
-            result.put("template_digest", doc.templateDigest());
-            result.put("valid", !doc.hasErrors() && compiled.success());
-            result.put("row_count", doc.rows().size());
-            result.put("column_count", doc.columns().size());
-            result.put("columns", columns);
-            result.put("entity_count", compiled.generatedEntityCount());
-            result.put("prefix_map", compiled.effectivePrefixes());
-            result.put("diagnostics", rendered.diagnostics());
-            result.put("diagnostics_truncated", rendered.truncated());
-            return Tools.ok(result);
+            TemplateToolService.InspectResult inspected = TemplateToolService.inspect(
+                    sourceArg, captured.bytes(), sourcePath.toString(), formatArg, prefixMap);
+            return Tools.ok(inspected.response());
         } catch (IOException e) {
             throw new ToolArgException("template_io_error", "Failed to read template source: " + e.getMessage(), false);
         }
@@ -131,11 +84,6 @@ public final class TemplateTools {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                     root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
             String formatArg = Tools.optString(args, "format");
-            TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
-            TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                    ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
-                    : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
-
             Map<String, String> prefixMap = collectPrefixes(context, rules.policy());
             int limit = Tools.optInt(args, "limit", TemplateLimits.MAX_OPERATIONS);
             if (limit < 1 || limit > TemplateLimits.MAX_OPERATIONS) {
@@ -143,63 +91,23 @@ public final class TemplateTools {
                         "Parameter 'limit' must be between 1 and " + TemplateLimits.MAX_OPERATIONS + ".",
                         Map.of("effects_prevented", true), false);
             }
-            TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
-
-            TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
-            List<Map<String, Object>> diagnostics = rendered.diagnostics();
-            boolean writeArtifact = !dryRun && outputArg != null && compiled.success();
-            TemplatePlanExport.Prepared exported = TemplatePlanExport.prepare(
-                    sourceArg, doc.profile(), doc.templateDigest(), compiled, writeArtifact);
-
-            String writtenArtifactPath = null;
-            if (writeArtifact) {
-                Path outputResolved = resolveConfinedDestination(outputArg, root);
-                try {
-                    TemplateArtifactWriter.write(root, outputResolved, exported.artifactBytes());
-                } catch (FileAlreadyExistsException exists) {
-                    Map<String, Object> details = new LinkedHashMap<>();
-                    details.put("source", sourceArg);
-                    details.put("format", doc.profile().id());
-                    details.put("template_digest", doc.templateDigest());
-                    details.put("compiler_version", compiled.compilerVersion());
-                    details.put("plan_fingerprint", exported.planFingerprint());
-                    details.put("row_count", compiled.rowCount());
-                    details.put("entity_count", compiled.generatedEntityCount());
-                    details.put("axiom_count", compiled.generatedAxiomCount());
-                    details.put("diagnostics", diagnostics);
-                    details.put("diagnostics_truncated", rendered.truncated());
-                    details.put("artifact_path", outputArg);
-                    details.put("effects_prevented", true);
-                    throw new ToolArgException("output_exists",
-                            "Compiled artifact destination already exists: " + outputArg,
-                            details, false);
-                } catch (IOException writeFailure) {
+            Path outputResolved = (!dryRun && outputArg != null)
+                    ? resolveConfinedDestination(outputArg, root) : null;
+            try {
+                TemplateToolService.CompileResult compiled = TemplateToolService.compile(
+                        sourceArg, captured.bytes(), sourcePath.toString(), formatArg,
+                        prefixMap, limit, dryRun, outputArg, root, outputResolved);
+                return Tools.ok(compiled.response());
+            } catch (TemplateToolService.ArtifactExistsException exists) {
+                throw new ToolArgException("output_exists", exists.getMessage(), exists.details(), false);
+            } catch (IOException writeFailure) {
+                if (outputResolved != null) {
                     throw new ToolArgException("template_io_error",
                             "Failed to write compiled template artifact: " + writeFailure.getMessage(),
                             false);
                 }
-                writtenArtifactPath = outputArg;
+                throw writeFailure;
             }
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("source", sourceArg);
-            result.put("format", doc.profile().id());
-            result.put("template_digest", doc.templateDigest());
-            result.put("compiled", compiled.success());
-            result.put("compiler_version", compiled.compilerVersion());
-            result.put("plan_fingerprint", exported.planFingerprint());
-            result.put("row_count", compiled.rowCount());
-            result.put("entity_count", compiled.generatedEntityCount());
-            result.put("axiom_count", compiled.generatedAxiomCount());
-            result.put("operations", exported.inlineOperations());
-            result.put("operations_truncated", exported.operationsTruncated());
-            result.put("axiom_type_counts", compiled.axiomTypeCounts());
-            if (writtenArtifactPath != null) {
-                result.put("artifact_path", writtenArtifactPath);
-            }
-            result.put("diagnostics", diagnostics);
-            result.put("diagnostics_truncated", rendered.truncated());
-            return Tools.ok(result);
         } catch (ToolArgException e) {
             if ("template_io_error".equals(e.code())
                     && e.getMessage() != null
@@ -353,25 +261,6 @@ public final class TemplateTools {
         return key.endsWith(":") ? key.substring(0, key.length() - 1) : key;
     }
 
-    private static Path getProjectRoot(ToolContext context) {
-        if (context.access() != null) {
-            try {
-                Path dir = context.access().compute(mm -> {
-                    org.semanticweb.owlapi.model.IRI document = mm.getOWLOntologyManager().getOntologyDocumentIRI(mm.getActiveOntology());
-                    if (document == null || !"file".equalsIgnoreCase(document.toURI().getScheme())) return null;
-                    File file = new File(document.toURI());
-                    return file.toPath().toAbsolutePath().normalize().getParent();
-                });
-                if (dir != null) {
-                    return dir;
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        throw new ToolArgException("template_project_unavailable",
-                "No canonical local project directory or file-backed ontology is available.", false);
-    }
-
     private static Path requireTemplateRoot(DirectAccessPolicy.Rules rules) {
         ProjectPolicy policy = rules == null ? null : rules.policy();
         if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
@@ -430,8 +319,7 @@ public final class TemplateTools {
      * A change-set contains operations, not a live file handle, so the source digest is the only
      * safe way to prevent an edited template from being applied under an old review.
      */
-    static Map<String, Object> verifySourceDigest(OWLModelManager mm,
-            ChangeSetStore.Entry entry, ProjectPolicy policy) {
+    static Map<String, Object> verifySourceDigest(ChangeSetStore.Entry entry, ProjectPolicy policy) {
         if (!ChangeSetTools.KIND_TEMPLATE.equals(entry.plannerKind)) {
             return null;
         }

@@ -9,13 +9,13 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
 import io.github.hakjuoh.protege_mcp.reasoner.CapabilityStatus;
 import io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityRegistry;
 import io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityReport;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Per-window live cancellation evidence for exact reasoner configurations.
@@ -46,7 +46,7 @@ final class ReasonerCancellationProbe {
             return false;
         }
         org.semanticweb.owlapi.model.OWLOntologyManager manager =
-                OWLManager.createOWLOntologyManager();
+                OwlManagers.create();
         final OWLOntology ontology;
         try {
             ontology = manager.createOntology();

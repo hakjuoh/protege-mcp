@@ -43,7 +43,15 @@ public record PolicyGovernanceConfig(
         if (policy == null || !policy.loaded() || policy.effective().isEmpty()) {
             return empty();
         }
-        Map<String, Object> root = policy.effective();
+        return fromEffectiveMap(policy.effective(), false);
+    }
+
+    /** Extract governance settings from an effective policy map. */
+    public static PolicyGovernanceConfig fromEffectiveMap(Map<String, Object> root,
+            boolean strictPrefixes) {
+        if (root == null || root.isEmpty()) {
+            return empty();
+        }
         Map<String, String> prefixes = stringMap(object(root.get("prefixes")));
         Map<String, Object> iri = object(root.get("iri_policy"));
         String patternRaw = string(iri, "pattern");
@@ -64,7 +72,7 @@ public record PolicyGovernanceConfig(
         }
         List<String> expandedReq = new ArrayList<>();
         for (String requirement : new LinkedHashSet<>(reqAnn)) {
-            expandedReq.add(expandReference(requirement, prefixes));
+            expandedReq.add(expandReference(requirement, prefixes, strictPrefixes));
         }
 
         Map<String, Object> lifecycle = object(root.get("lifecycle"));
@@ -81,36 +89,41 @@ public record PolicyGovernanceConfig(
                     expires == null ? null : LocalDate.parse(expires)));
         }
         PolicyGovernanceService.Rules rules = new PolicyGovernanceService.Rules(
-                iris(strings(labels.get("properties")), prefixes),
+                iris(strings(labels.get("properties")), prefixes, strictPrefixes),
                 new LinkedHashSet<>(strings(labels.get("required_languages"))),
                 Boolean.TRUE.equals(labels.get("one_preferred_per_language")),
-                iris(strings(definitions.get("properties")), prefixes),
+                iris(strings(definitions.get("properties")), prefixes, strictPrefixes),
                 Boolean.TRUE.equals(definitions.get("required")),
                 new LinkedHashSet<>(strings(definitions.get("required_languages"))),
-                status == null ? null : IRI.create(expandReference(status, prefixes)),
+                status == null ? null : IRI.create(expandReference(status, prefixes, strictPrefixes)),
                 new LinkedHashSet<>(strings(lifecycle.get("allowed_values"))),
                 new LinkedHashSet<>(strings(lifecycle.get("deprecated_values"))),
-                iris(strings(lifecycle.get("replaced_by_properties")), prefixes),
+                iris(strings(lifecycle.get("replaced_by_properties")), prefixes, strictPrefixes),
                 !Boolean.FALSE.equals(lifecycle.get("require_replacement")),
                 waivers);
         return new PolicyGovernanceConfig(iriPattern, requiredNamespaces, expandedReq, rules, prefixes);
     }
 
-    private static List<IRI> iris(List<String> refs, Map<String, String> prefixes) {
+    private static List<IRI> iris(List<String> refs, Map<String, String> prefixes,
+            boolean strictPrefixes) {
         List<IRI> out = new ArrayList<>(refs.size());
         for (String ref : refs) {
-            out.add(IRI.create(expandReference(ref, prefixes)));
+            out.add(IRI.create(expandReference(ref, prefixes, strictPrefixes)));
         }
         return out;
     }
 
-    private static String expandReference(String reference, Map<String, String> prefixes) {
+    private static String expandReference(String reference, Map<String, String> prefixes,
+            boolean strictPrefixes) {
         int colon = reference.indexOf(':');
         if (colon > 0 && !Set.of("http", "https", "urn", "file")
                 .contains(reference.substring(0, colon).toLowerCase(Locale.ROOT))) {
             String namespace = prefixes.get(reference.substring(0, colon));
             if (namespace != null) {
                 return namespace + reference.substring(colon + 1);
+            }
+            if (strictPrefixes) {
+                throw new IllegalArgumentException("unknown policy prefix in " + reference);
             }
         }
         return reference;

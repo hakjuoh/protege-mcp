@@ -24,6 +24,7 @@ import org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.ReasonerInterruptedException;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Containment tests for {@link ReasonerTools.TrackingReasonerFactory} — the get_explanations

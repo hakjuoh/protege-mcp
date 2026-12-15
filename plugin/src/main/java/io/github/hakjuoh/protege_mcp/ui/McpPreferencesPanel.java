@@ -1,7 +1,6 @@
 package io.github.hakjuoh.protege_mcp.ui;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.event.HierarchyEvent;
@@ -119,7 +118,7 @@ public class McpPreferencesPanel extends PreferencesPanel {
                 p.getString(McpConfig.KEY_BIND_ADDRESS, McpConfig.DEFAULT_BIND_ADDRESS)));
         bindCombo.setPrototypeDisplayValue("255.255.255.255.255");
 
-        bindWarning = PreferencesText.helpText(
+        bindWarning = new ResponsiveHelpText(
                 "Warning: a non-loopback bind address exposes the MCP endpoint (and the shared "
                 + "broker) to the network over plain, unencrypted HTTP — the static bearer token "
                 + "transits in clear text, and anyone who captures it gets full MCP access (OAuth "

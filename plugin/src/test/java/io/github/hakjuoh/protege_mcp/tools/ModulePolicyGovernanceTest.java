@@ -17,6 +17,7 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
+import io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
@@ -35,7 +36,7 @@ class ModulePolicyGovernanceTest {
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns/"),
                 module("foreign.ttl", "https://example.org/foreign", null));
 
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(policy, 25);
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(policy, 25);
 
         assertEquals(1, checks.size());
         assertEquals("module_owned_namespace", checks.get(0).get("id"));
@@ -54,7 +55,7 @@ class ModulePolicyGovernanceTest {
         ProjectPolicy policy = writePolicy(temp,
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns/"),
                 module("foreign.ttl", "https://example.org/foreign", "https://example.org/ns/"));
-        assertTrue(ModulePolicyGovernance.moduleChecks(policy, 25).isEmpty());
+        assertTrue(ModuleGovernanceService.moduleChecks(policy, 25).isEmpty());
     }
 
     @Test
@@ -72,7 +73,7 @@ class ModulePolicyGovernanceTest {
         ProjectPolicy policy = writePolicy(temp,
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns/"),
                 module("extension.ttl", "https://example.org/extension", "https://example.org/ext/"));
-        assertTrue(ModulePolicyGovernance.moduleChecks(policy, 25).isEmpty());
+        assertTrue(ModuleGovernanceService.moduleChecks(policy, 25).isEmpty());
     }
 
     @Test
@@ -88,7 +89,7 @@ class ModulePolicyGovernanceTest {
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns/"),
                 module("foreign.ttl", "https://example.org/foreign", "https://example.org/own/"));
 
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(policy, 25);
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(policy, 25);
 
         assertEquals(1, checks.size());
         assertEquals("module_owned_namespace", checks.get(0).get("id"));
@@ -112,7 +113,7 @@ class ModulePolicyGovernanceTest {
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns/"),
                 module("foreign.ttl", "https://example.org/foreign", "https://example.org/own/"));
 
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(policy, 25);
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(policy, 25);
 
         assertEquals(1, checks.size());
         assertEquals("module_owned_namespace", checks.get(0).get("id"));
@@ -138,7 +139,7 @@ class ModulePolicyGovernanceTest {
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns/"),
                 module("foreign.ttl", "https://example.org/foreign", "https://example.org/own/"));
 
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(policy, 25);
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(policy, 25);
 
         assertEquals(1, checks.size());
         assertEquals("module_owned_namespace", checks.get(0).get("id"));
@@ -164,7 +165,7 @@ class ModulePolicyGovernanceTest {
         ProjectPolicy policy = writePolicy(temp,
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns/"),
                 module("extension.ttl", "https://example.org/extension", "https://example.org/own/"));
-        assertTrue(ModulePolicyGovernance.moduleChecks(policy, 25).isEmpty());
+        assertTrue(ModuleGovernanceService.moduleChecks(policy, 25).isEmpty());
     }
 
     @Test
@@ -183,13 +184,13 @@ class ModulePolicyGovernanceTest {
         ProjectPolicy policy = writePolicy(temp,
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns"),
                 module("sibling.ttl", "https://example.org/sibling", null));
-        assertTrue(ModulePolicyGovernance.moduleChecks(policy, 25).isEmpty());
+        assertTrue(ModuleGovernanceService.moduleChecks(policy, 25).isEmpty());
 
         // Structural-separator continuations stay inside the boundary.
         writeModule(temp.resolve("sibling.ttl"), "https://example.org/sibling",
                 "<https://example.org/ns/Slash> a owl:Class .",
                 "<https://example.org/ns/Slash> rdfs:label \"inside via /\" .");
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(reload(temp), 25);
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(reload(temp), 25);
         assertEquals(1, checks.size());
         assertEquals("module_owned_namespace", checks.get(0).get("id"));
         assertTrue(String.valueOf(checks.get(0)).contains("Slash"));
@@ -233,7 +234,7 @@ class ModulePolicyGovernanceTest {
                 module("places.ttl", base + "places", base + "places/"),
                 module("dates.ttl", base + "dates", base + "dates/"));
 
-        assertTrue(ModulePolicyGovernance.moduleChecks(policy, 25).isEmpty());
+        assertTrue(ModuleGovernanceService.moduleChecks(policy, 25).isEmpty());
     }
 
     @Test
@@ -248,12 +249,12 @@ class ModulePolicyGovernanceTest {
         ProjectPolicy policy = writePolicy(temp,
                 module("owner.ttl", "https://example.org/owner", "https://example.org/ns"),
                 module("sibling.ttl", "https://example.org/sibling", "https://example.org/ns2/"));
-        assertTrue(ModulePolicyGovernance.moduleChecks(policy, 25).isEmpty());
+        assertTrue(ModuleGovernanceService.moduleChecks(policy, 25).isEmpty());
 
         writeModule(temp.resolve("sibling.ttl"), "https://example.org/sibling",
                 "<https://example.org/ns#Trespass> a owl:Class .",
                 "<https://example.org/ns#Trespass> rdfs:label \"inside the boundary\" .");
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(
                 reload(temp), 25);
         assertEquals(1, checks.size());
         assertEquals("module_owned_namespace", checks.get(0).get("id"));
@@ -272,13 +273,13 @@ class ModulePolicyGovernanceTest {
                 module("umbrella.ttl", "https://example.org/umbrella", "https://example.org/onto/"),
                 module("sub.ttl", "https://example.org/sub", "https://example.org/onto/sub/"));
         // The submodule's term matches both namespaces; the longest match is the submodule's own.
-        assertTrue(ModulePolicyGovernance.moduleChecks(policy, 25).isEmpty());
+        assertTrue(ModuleGovernanceService.moduleChecks(policy, 25).isEmpty());
 
         // A trespasser into the submodule namespace is attributed to the MOST SPECIFIC owner only.
         writeModule(temp.resolve("umbrella.ttl"), "https://example.org/umbrella",
                 "<https://example.org/onto/sub/Stolen> a owl:Class .",
                 "<https://example.org/onto/sub/Stolen> rdfs:label \"stolen\" .");
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(reload(temp), 25);
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(reload(temp), 25);
         assertEquals(1, checks.size());
         Map<String, Object> example = example(checks.get(0));
         assertEquals("https://example.org/onto/sub/", example.get("owned_namespace"));
@@ -296,7 +297,7 @@ class ModulePolicyGovernanceTest {
                 module("foreign.ttl", "https://example.org/foreign", "https://example.org/own/"));
         Files.writeString(temp.resolve("foreign.ttl"), "@@@ not an ontology @@@\n");
 
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(policy, 25);
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(policy, 25);
 
         assertEquals(1, checks.size());
         assertEquals("module_inspection_failed", checks.get(0).get("id"));
@@ -320,7 +321,7 @@ class ModulePolicyGovernanceTest {
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
         assertTrue(policy.loaded());
 
-        List<Map<String, Object>> checks = ModulePolicyGovernance.moduleChecks(policy, 25);
+        List<Map<String, Object>> checks = ModuleGovernanceService.moduleChecks(policy, 25);
 
         assertEquals(1, checks.size());
         assertEquals("module_inspection_failed", checks.get(0).get("id"));
@@ -336,8 +337,9 @@ class ModulePolicyGovernanceTest {
         imports(manager, a, "https://example.org/b");
         imports(manager, b, "https://example.org/a");
 
-        List<Map<String, Object>> checks = ModulePolicyGovernance.importChecks(
-                ImportTools.analyze(a), 25);
+        ImportTools.ImportReport report = ImportTools.analyze(a);
+        List<Map<String, Object>> checks = ModuleGovernanceService.importChecks(
+                report.cycles, report.conflicts, 25);
 
         assertEquals(1, checks.size());
         assertEquals("import_cycle", checks.get(0).get("id"));
@@ -356,8 +358,9 @@ class ModulePolicyGovernanceTest {
         imports(manager, root, v1);
         imports(manager, root, v2);
 
-        List<Map<String, Object>> checks = ModulePolicyGovernance.importChecks(
-                ImportTools.analyze(root), 25);
+        ImportTools.ImportReport report = ImportTools.analyze(root);
+        List<Map<String, Object>> checks = ModuleGovernanceService.importChecks(
+                report.cycles, report.conflicts, 25);
 
         assertEquals(1, checks.size());
         assertEquals("import_identity_conflict", checks.get(0).get("id"));

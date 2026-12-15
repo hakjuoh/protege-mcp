@@ -124,24 +124,6 @@ final class OAuthSupport {
         return true;
     }
 
-    /**
-     * Gate for metadata discovery: 403 unless the request originated on this machine.
-     */
-    static boolean requireLocal(HttpServletRequest req, HttpServletResponse resp, ObjectMapper mapper)
-            throws IOException {
-        if (isLocalRequest(req)) {
-            return true;
-        }
-        writeError(resp, HttpServletResponse.SC_FORBIDDEN, "access_denied",
-                "OAuth endpoints accept same-machine connections only; remote clients "
-                        + "authenticate with the static bearer token", mapper);
-        return false;
-    }
-
-    /**
-     * Gate for every {@code /oauth/*} endpoint: 403 unless the request is local AND carries a valid
-     * local {@code Host} header (defending against DNS-rebinding attacks).
-     */
     static boolean requireLocalOrigin(HttpServletRequest req, HttpServletResponse resp, ObjectMapper mapper)
             throws IOException {
         if (isLocalRequest(req) && isValidLocalHost(req)) {

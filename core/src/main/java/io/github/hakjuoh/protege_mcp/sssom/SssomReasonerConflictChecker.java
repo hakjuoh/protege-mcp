@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
@@ -37,7 +37,7 @@ public final class SssomReasonerConflictChecker {
         }
         List<Map<String, Object>> findings = new ArrayList<>();
         try {
-            OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+            OWLOntologyManager mgr = OwlManagers.create();
             OWLDataFactory df = mgr.getOWLDataFactory();
             OWLOntology copy = mgr.createOntology();
             for (OWLOntology o : activeOntology.getImportsClosure()) {

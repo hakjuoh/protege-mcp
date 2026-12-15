@@ -27,6 +27,9 @@ import io.github.hakjuoh.protege_mcp.policy.ReasonerNames;
 import io.github.hakjuoh.protege_mcp.core.diff.InferredDiffService.Candidates;
 import io.github.hakjuoh.protege_mcp.core.diff.InferredDiffService.Evaluation;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSignature;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
+import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /**
  * Plugin orchestration for {@code semantic_diff mode=inferred|both} (ADR 0004): captures the
@@ -363,9 +366,9 @@ final class InferredDiffOrchestrator {
         final List<String> stages;
         final Map<String, String> preparationErrors = new java.util.TreeMap<>();
         List<CompetencyQuestion> cqs = List.of();
-        List<Invariants.Invariant> invariants = List.of();
+        List<InvariantQcService.Invariant> invariants = List.of();
         List<java.nio.file.Path> shaclPaths = List.of();
-        PolicyGovernance.Rules governanceRules = PolicyGovernance.Rules.empty();
+        PolicyGovernanceService.Rules governanceRules = PolicyGovernanceService.Rules.empty();
 
         StagePlan(List<String> stages) {
             this.stages = List.copyOf(stages);
@@ -406,7 +409,7 @@ final class InferredDiffOrchestrator {
         }
         if (stages.contains("invariants")) {
             try {
-                plan.invariants = InvariantFiles.load(policy.assets()
+                plan.invariants = Invariants.loadFiles(policy.assets()
                         .getOrDefault("invariants", List.of()));
             } catch (RuntimeException e) {
                 plan.preparationErrors.put("invariants", message(e));
@@ -503,11 +506,12 @@ final class InferredDiffOrchestrator {
             long deadlineNanos) {
         OWLOntology flattened = leftSide ? captured.leftFlattened() : captured.rightFlattened();
         if ("governance".equals(stage)) {
-            List<Map<String, Object>> checks = PolicyGovernance.checks(flattened,
+            List<Map<String, Object>> checks = PolicyGovernanceService.checks(flattened,
                     java.util.Set.of(flattened), plan.governanceRules, today, rowLimit);
             TreeSet<String> identities = new TreeSet<>();
             for (Map<String, Object> check : checks) {
-                ModulePolicyGovernance.drainAttributionIdentities(check, identities);
+                io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService
+                        .drainAttributionIdentities(check, identities);
             }
             return identities;
         }

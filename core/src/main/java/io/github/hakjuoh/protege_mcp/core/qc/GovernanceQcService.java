@@ -3,7 +3,6 @@ package io.github.hakjuoh.protege_mcp.core.qc;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -15,40 +14,18 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.semanticweb.owlapi.apibinding.OWLManager;
-import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
-import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
 import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
-import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSignature;
 
 /** Shared IRI, annotation, import-layering, and policy governance stage. */
 public final class GovernanceQcService {
-
-    private static final String SKOS_DEFINITION =
-            "http://www.w3.org/2004/02/skos/core#definition";
-    private static final String[] RESERVED = {
-            "http://www.w3.org/2002/07/owl#",
-            "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-            "http://www.w3.org/2000/01/rdf-schema#",
-            "http://www.w3.org/2001/XMLSchema#"
-    };
-    private static final String[] TOOL_INTERNAL = {
-            "https://hakjuoh.github.io/protege-mcp/"
-    };
-    private static final String[] WELL_KNOWN = {
-            "http://purl.org/dc/terms/", "http://purl.org/dc/elements/1.1/",
-            "http://www.w3.org/2004/02/skos/core#", "http://xmlns.com/foaf/0.1/",
-            "http://www.w3.org/ns/prov#",
-            "http://www.geneontology.org/formats/oboInOwl#",
-            "http://purl.obolibrary.org/obo/IAO_"
-    };
 
     private GovernanceQcService() {
     }
@@ -133,7 +110,7 @@ public final class GovernanceQcService {
             Set<String> evidencedExternalIris, int limit,
             Presentation presentation, Set<String> gatingIdentities) {
         Set<OWLOntology> scope = Set.of(active);
-        Signature signature = Signature.of(scope, closure);
+        OwnedSignature signature = OwnedSignature.of(scope, closure);
         List<GovFinding> findings = new ArrayList<>();
         if (iriPattern != null || !requiredNamespaces.isEmpty()) {
             findings.add(iriPolicy(signature, iriPattern, requiredNamespaces,
@@ -155,7 +132,7 @@ public final class GovernanceQcService {
         return rendered;
     }
 
-    private static GovFinding iriPolicy(Signature signature, Pattern iriPattern,
+    private static GovFinding iriPolicy(OwnedSignature signature, Pattern iriPattern,
             List<String> requiredNamespaces, Set<String> evidencedExternalIris,
             Presentation presentation) {
         StringBuilder rule = new StringBuilder("Owned entity IRIs must ");
@@ -200,7 +177,7 @@ public final class GovernanceQcService {
         return false;
     }
 
-    private static GovFinding requiredAnnotations(Set<OWLOntology> scope, Signature signature,
+    private static GovFinding requiredAnnotations(Set<OWLOntology> scope, OwnedSignature signature,
             List<String> references, Presentation presentation) {
         List<Requirement> requirements = new ArrayList<>();
         List<String> labels = new ArrayList<>();
@@ -279,24 +256,6 @@ public final class GovernanceQcService {
         return finding;
     }
 
-    private static boolean definitionProperty(OWLAnnotationProperty property) {
-        if (property.isComment()) return true;
-        if (property.getIRI().toString().equals(SKOS_DEFINITION)) return true;
-        String shortForm = property.getIRI().getShortForm();
-        return shortForm != null && shortForm.toLowerCase(Locale.ROOT).endsWith("definition");
-    }
-
-    private static boolean reserved(OWLEntity entity) {
-        if (entity.isBuiltIn()) return true;
-        String iri = entity.getIRI().toString();
-        for (String prefix : RESERVED) if (iri.startsWith(prefix)) return true;
-        for (String prefix : TOOL_INTERNAL) if (iri.startsWith(prefix)) return true;
-        if (entity.isOWLAnnotationProperty()) {
-            for (String prefix : WELL_KNOWN) if (iri.startsWith(prefix)) return true;
-        }
-        return false;
-    }
-
     private static int number(Object value) {
         return value instanceof Number ? ((Number) value).intValue() : 0;
     }
@@ -306,7 +265,7 @@ public final class GovernanceQcService {
         boolean satisfiedBy(List<OWLAnnotationProperty> present) {
             for (OWLAnnotationProperty property : present) {
                 if (labelFamily && property.isLabel()) return true;
-                if (definitionFamily && definitionProperty(property)) return true;
+                if (definitionFamily && EntityVocabulary.isDefinitionProperty(property)) return true;
                 if (exact != null && property.equals(exact)) return true;
             }
             return false;
@@ -371,46 +330,6 @@ public final class GovernanceQcService {
                 out.put("evidenced_reused_terms", evidencedReusedTerms);
             }
             return out;
-        }
-    }
-
-    private static final class Signature {
-        private final Set<OWLEntity> all = new LinkedHashSet<>();
-        private final Set<OWLEntity> labelable = new LinkedHashSet<>();
-        private final Set<OWLEntity> definable = new LinkedHashSet<>();
-
-        static Signature of(Set<OWLOntology> scope, Set<OWLOntology> closure) {
-            Signature signature = new Signature();
-            scope.forEach(ontology -> signature.all.addAll(OwlDocumentSignature.of(ontology)));
-            Set<OWLEntity> declaredInScope = declarations(scope);
-            Set<OWLEntity> declaredInClosure = declarations(closure);
-            for (OWLEntity entity : signature.all) {
-                if (reserved(entity)
-                        || (!declaredInScope.contains(entity)
-                                && declaredInClosure.contains(entity))) continue;
-                if (entity.isOWLClass()) {
-                    signature.labelable.add(entity);
-                    signature.definable.add(entity);
-                } else if (entity.isOWLObjectProperty() || entity.isOWLDataProperty()) {
-                    signature.labelable.add(entity);
-                    signature.definable.add(entity);
-                } else if (entity.isOWLNamedIndividual()) {
-                    signature.labelable.add(entity);
-                } else if (entity.isOWLAnnotationProperty()) {
-                    signature.definable.add(entity);
-                }
-            }
-            return signature;
-        }
-
-        private static Set<OWLEntity> declarations(Set<OWLOntology> ontologies) {
-            Set<OWLEntity> declared = new LinkedHashSet<>();
-            for (OWLOntology ontology : ontologies) {
-                for (OWLDeclarationAxiom axiom : ontology.getAxioms(AxiomType.DECLARATION)) {
-                    declared.add(axiom.getEntity());
-                }
-            }
-            return declared;
         }
     }
 

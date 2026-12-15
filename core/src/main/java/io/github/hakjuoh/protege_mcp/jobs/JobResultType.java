@@ -1,7 +1,5 @@
 package io.github.hakjuoh.protege_mcp.jobs;
 
-import java.util.Locale;
-
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
@@ -31,15 +29,5 @@ public enum JobResultType {
 
     public JobType jobType() {
         return jobType;
-    }
-
-    public static JobResultType fromId(String value) {
-        if (value != null) {
-            String normalized = value.trim().toLowerCase(Locale.ROOT);
-            for (JobResultType type : values()) {
-                if (type.id.equals(normalized)) return type;
-            }
-        }
-        throw new IllegalArgumentException("unknown job result type");
     }
 }

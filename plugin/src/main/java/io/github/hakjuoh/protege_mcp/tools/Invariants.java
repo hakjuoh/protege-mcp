@@ -1,11 +1,13 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
+import io.github.hakjuoh.protege_mcp.core.qc.ValidationAssetLoader;
 
 /**
  * The forbidden-pattern invariant engine behind {@code verify_ontology} (F4) — the ROBOT {@code verify}
@@ -23,32 +25,29 @@ final class Invariants {
     private Invariants() {
     }
 
-    /** One project invariant. */
-    static final class Invariant {
-        final String id;
-        final String message;
-        final String severity;      // error | warn | info
-        final String sparql;
-        final boolean includeInferred;
-
-        Invariant(String id, String message, String severity, String sparql, boolean includeInferred) {
-            this.id = id;
-            this.message = message;
-            this.severity = severity;
-            this.sparql = sparql;
-            this.includeInferred = includeInferred;
+    /** Load all invariant query files, mapping validation failures to {@link ToolArgException}. */
+    static List<InvariantQcService.Invariant> loadFiles(List<Path> paths) {
+        try {
+            return ValidationAssetLoader.loadInvariants(paths);
+        } catch (ValidationAssetLoader.AssetException error) {
+            throw new ToolArgException(error.getMessage());
         }
+    }
 
-        InvariantQcService.Invariant shared() {
-            return new InvariantQcService.Invariant(id, message, severity, sparql, includeInferred);
+    /** Load one invariant query file, mapping validation failures to {@link ToolArgException}. */
+    static InvariantQcService.Invariant readFile(Path path) {
+        try {
+            return ValidationAssetLoader.readInvariant(path);
+        } catch (ValidationAssetLoader.AssetException error) {
+            throw new ToolArgException(error.getMessage());
         }
     }
 
     // ================================================================== parsing
 
     /** Parse + structurally validate the {@code queries[]} array (each needs a {@code sparql}). */
-    static List<Invariant> parse(List<Map<String, Object>> queries) {
-        List<Invariant> out = new ArrayList<>();
+    static List<InvariantQcService.Invariant> parse(List<Map<String, Object>> queries) {
+        List<InvariantQcService.Invariant> out = new ArrayList<>();
         for (int i = 0; i < queries.size(); i++) {
             Map<String, Object> q = queries.get(i);
             String sparql = Tools.optString(q, "sparql");
@@ -66,7 +65,7 @@ final class Invariants {
             }
             String severity = normalizeSeverity(Tools.optString(q, "severity"));
             boolean includeInferred = Tools.optBool(q, "include_inferred", false);
-            out.add(new Invariant(id, message, severity, sparql, includeInferred));
+            out.add(new InvariantQcService.Invariant(id, message, severity, sparql, includeInferred));
         }
         return out;
     }
@@ -74,33 +73,24 @@ final class Invariants {
     // ================================================================== running
 
     /** Run every invariant against {@code snap} and aggregate {@code {invariants, checked, violations, gate}}. */
-    static Map<String, Object> run(SuiteSnapshot snap, List<Invariant> invariants, int limit,
-            long timeoutMs, String failOn) {
-        return InvariantQcService.run(snap.shared(),
-                invariants.stream().map(Invariant::shared).toList(), limit, timeoutMs, failOn);
+    static Map<String, Object> run(SuiteSnapshot snap, List<InvariantQcService.Invariant> invariants,
+            int limit, long timeoutMs, String failOn) {
+        return InvariantQcService.run(snap.shared(), invariants, limit, timeoutMs, failOn);
     }
 
     /** The per-invariant report for an execute result (pure; violation rows are the nodeJson bindings). */
-    static Map<String, Object> judgeExec(Invariant inv, Map<String, Object> exec, int limit) {
-        return InvariantQcService.judgeExecution(inv.shared(), exec);
+    static Map<String, Object> judgeExec(InvariantQcService.Invariant inv, Map<String, Object> exec,
+            int limit) {
+        return InvariantQcService.judgeExecution(inv, exec);
     }
 
     // ================================================================== severity / gate
 
     static String normalizeSeverity(String raw) {
-        if (raw == null || raw.trim().isEmpty()) {
-            return "error";
-        }
-        String s = raw.trim().toLowerCase(Locale.ROOT);
-        switch (s) {
-            case "error":
-            case "warn":
-            case "warning":
-                return s.equals("warning") ? "warn" : s;
-            case "info":
-                return "info";
-            default:
-                throw new ToolArgException("Unknown severity '" + raw + "'. Use error, warn, or info.");
+        try {
+            return InvariantQcService.normalizeSeverity(raw);
+        } catch (IllegalArgumentException error) {
+            throw new ToolArgException(error.getMessage());
         }
     }
 

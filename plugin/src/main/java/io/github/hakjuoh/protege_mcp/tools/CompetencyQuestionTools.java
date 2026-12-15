@@ -452,17 +452,6 @@ public final class CompetencyQuestionTools {
         return new RunLoad(cqs, snapshot, skipped);
     }
 
-    @SuppressWarnings("unused")
-    private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention,
-            int rowLimit, GraphMode graphMode) {
-        return loadForRun(mm, ids, convention, rowLimit, graphMode, List.of(), null, null, null, null);
-    }
-
-    @SuppressWarnings("unused")
-    private static RunLoad loadForRun(OWLModelManager mm, List<String> ids, String convention) {
-        return loadForRun(mm, ids, convention, 1000, GraphMode.AUTO);
-    }
-
     // ================================================================== helpers
 
     private static String describeTarget(CqStore store, CqContext c) {

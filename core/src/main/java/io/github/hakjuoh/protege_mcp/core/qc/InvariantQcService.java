@@ -214,7 +214,7 @@ public final class InvariantQcService {
         return count;
     }
 
-    private static String normalizeSeverity(String raw) {
+    public static String normalizeSeverity(String raw) {
         if (raw == null || raw.trim().isEmpty()) return "error";
         return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
             case "error" -> "error";

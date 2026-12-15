@@ -592,4 +592,71 @@ class SssomAlignmentTriageServiceTest {
         assertEquals(1, committed.get("minted_count"));
         assertTrue(MintCandidateStore.read(root).isEmpty());
     }
+
+    @Test
+    void cursorPaginationWithLimitGreaterThanMaxConflictsNeverDropsOrDuplicatesConflictGroups()
+            throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("cursor-cg")).toRealPath();
+        Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
+        Path candidatesPath = project.resolve(".protege-mcp/mapping-candidates.sssom.tsv");
+        Files.createDirectories(canonicalPath.getParent());
+
+        SssomMappingStore canonicalStore = new SssomMappingStore(project, canonicalPath);
+        SssomMappingStore candidateStore = new SssomMappingStore(project, candidatesPath);
+        SssomValidationPolicy policy = strictPolicy();
+        Set<String> iriPool = new java.util.LinkedHashSet<>();
+        List<Map<String, String>> rows = new ArrayList<>();
+        // 4 conflict groups (subjects C1..C4 each with 2 competing exactMatch targets -> 4 recommended + 4 conflict groups)
+        for (int i = 1; i <= 4; i++) {
+            String s = NS + "C" + i;
+            String o1 = NS + "T" + i + "a";
+            String o2 = NS + "T" + i + "b";
+            iriPool.add(s);
+            iriPool.add(o1);
+            iriPool.add(o2);
+            rows.add(row("ex:cg-" + i + "-win", s, "skos:exactMatch", o1, "0.95"));
+            rows.add(row("ex:cg-" + i + "-lose", s, "skos:exactMatch", o2, "0.80"));
+        }
+        // 2 additional clean non-conflicting rows (total 6 recommended, 4 conflict groups)
+        for (int i = 1; i <= 2; i++) {
+            String s = NS + "U" + i;
+            String o = NS + "V" + i;
+            iriPool.add(s);
+            iriPool.add(o);
+            rows.add(row("ex:clean-" + i, s, "skos:exactMatch", o, "0.90"));
+        }
+        SssomEntityIndex entities = new SssomEntityIndex(iriPool, Set.of());
+        String emptyCandRev = candidateStore.read(policy, entities).mappingRevision();
+        SssomAlignmentTriageService.stage(candidateStore, emptyCandRev, null, rows,
+                Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
+                Map.of("ex", NS), SssomMappingStore.ImportMode.REPLACE, policy, entities,
+                SssomMappingStore.MutationGuard.none());
+
+        List<String> seenRecIds = new ArrayList<>();
+        List<String> seenCgIds = new ArrayList<>();
+        String cursor = null;
+        int pages = 0;
+        do {
+            Map<String, Object> page = SssomAlignmentTriageService.preview(
+                    canonicalStore, candidateStore, policy, entities, 5, 2,
+                    new SssomAlignmentTriageService.PreviewOptions(
+                            cursor, null, null, null, null, null, false, false, "structural"),
+                    null);
+            assertSchema("preview_mapping_triage", page);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> recs = (List<Map<String, Object>>) page.get("recommended_accept");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> cgs = (List<Map<String, Object>>) page.get("conflict_groups");
+            recs.forEach(r -> seenRecIds.add(String.valueOf(r.get("mapping_id"))));
+            cgs.forEach(g -> seenCgIds.add(String.valueOf(g.get("group_id"))));
+            cursor = (String) page.get("next_cursor");
+            pages++;
+            assertTrue(pages <= 5, "pagination loop safety");
+        } while (cursor != null);
+
+        assertEquals(6, seenRecIds.size());
+        assertEquals(6, Set.copyOf(seenRecIds).size());
+        assertEquals(4, seenCgIds.size());
+        assertEquals(4, Set.copyOf(seenCgIds).size());
+    }
 }

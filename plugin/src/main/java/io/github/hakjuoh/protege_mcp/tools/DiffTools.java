@@ -21,6 +21,7 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
 
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.github.hakjuoh.protege_mcp.core.diff.SemanticDiffService;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Axiom-level semantic diff between two ontologies — the round-trip safety net for multi-module

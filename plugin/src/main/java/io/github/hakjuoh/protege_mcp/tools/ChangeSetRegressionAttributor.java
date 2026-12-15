@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
+import io.github.hakjuoh.protege_mcp.core.qc.QcFindingIdentity;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 
 /** Attributes isolated QC findings to the proposed batch rather than the unchanged baseline. */
@@ -34,7 +35,7 @@ final class ChangeSetRegressionAttributor {
             preBaseline = ctx.access().compute(mm ->
                     ctx.revisions().current(mm, lockDigest, policy.digest()).revision());
             baselineExecution = QcSuiteTools.execute(ctx, config);
-            baseline = QcSuiteTools.strictResult(baselineExecution, config.requiredStages, config.failOn,
+            baseline = QcGate.strictResult(baselineExecution, config.requiredStages, config.failOn,
                     0, null, false);
             postBaseline = ctx.access().compute(mm ->
                     ctx.revisions().current(mm, lockDigest, policy.digest()).revision());
@@ -76,8 +77,8 @@ final class ChangeSetRegressionAttributor {
             // public unsatisfiable_classes.items list is capped at config.limit (25), so diffing it
             // would falsely flag pre-existing classes beyond the window as this batch's regression and
             // — worse — force a conservative regression on EVERY batch once >25 classes are unsat.
-            Set<String> fullChanged = QcSuiteTools.reasonerUnsatIris(changedExecution);
-            Set<String> fullBaseline = QcSuiteTools.reasonerUnsatIris(baselineExecution);
+            Set<String> fullChanged = QcGate.reasonerUnsatIris(changedExecution);
+            Set<String> fullBaseline = QcGate.reasonerUnsatIris(baselineExecution);
             if (fullChanged != null && fullBaseline != null) {
                 Set<String> freshIris = new LinkedHashSet<>(fullChanged);
                 freshIris.removeAll(fullBaseline);
@@ -183,8 +184,8 @@ final class ChangeSetRegressionAttributor {
             // batch's regression whatever the TOTAL count did (so a batch that removes two standing
             // findings while adding one different finding — count DOWN — is still caught); a pure
             // removal (changed ⊆ baseline) is an improvement, never misattributed as a regression.
-            Set<String> changedIds = QcSuiteTools.stageAttributionIdentities(changedExecution, stage);
-            Set<String> baselineIds = QcSuiteTools.stageAttributionIdentities(baselineExecution, stage);
+            Set<String> changedIds = QcGate.stageAttributionIdentities(changedExecution, stage);
+            Set<String> baselineIds = QcGate.stageAttributionIdentities(baselineExecution, stage);
             if (changedIds != null && baselineIds != null) {
                 for (String id : changedIds) {
                     if (!baselineIds.contains(id)) {
@@ -279,7 +280,7 @@ final class ChangeSetRegressionAttributor {
     private record CheckIdentity(int count, String digest) {
         static CheckIdentity merge(CheckIdentity left, CheckIdentity right) {
             String combined = left.digest == null || right.digest == null ? null
-                    : FindingIdentity.digest(List.of(left.digest, right.digest));
+                    : QcFindingIdentity.digest(List.of(left.digest, right.digest));
             return new CheckIdentity(left.count + right.count, combined);
         }
     }

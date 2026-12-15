@@ -37,7 +37,7 @@ import org.apache.jena.sparql.algebra.OpVisitorBase;
 import org.apache.jena.sparql.algebra.OpWalker;
 import org.apache.jena.sparql.algebra.op.OpService;
 import org.apache.jena.sys.JenaSystem;
-import org.semanticweb.owlapi.apibinding.OWLManager;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotation;
@@ -755,13 +755,7 @@ public final class RdfQueryService {
     }
 
     private static OWLOntologyManager createManager() {
-        ClassLoader previous = Thread.currentThread().getContextClassLoader();
-        try {
-            Thread.currentThread().setContextClassLoader(OWLManager.class.getClassLoader());
-            return OWLManager.createOWLOntologyManager();
-        } finally {
-            Thread.currentThread().setContextClassLoader(previous);
-        }
+        return OwlManagers.create();
     }
 
     private static String message(Throwable error) {

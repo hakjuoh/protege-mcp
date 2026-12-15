@@ -271,13 +271,13 @@ public final class RuleTools {
             String varNs) {
         String arg2 = Tools.optString(spec, "arg2");
         if (arg2 != null) {
-            return dArgValue(mm, df, arg2, varNs);
+            return dArgValue(df, arg2, varNs);
         }
         return df.getSWRLLiteralArgument(Axioms.literal(mm, spec));
     }
 
     /** A d-argument from a bare reference: a {@code ?}-variable, else a plain (xsd:string) literal. */
-    private static SWRLDArgument dArgValue(OWLModelManager mm, OWLDataFactory df, String ref,
+    private static SWRLDArgument dArgValue(OWLDataFactory df, String ref,
             String varNs) {
         IRI varIri = variableIri(ref, varNs);
         if (varIri != null) {
@@ -297,7 +297,7 @@ public final class RuleTools {
         if (raw instanceof Map) {
             return df.getSWRLLiteralArgument(Axioms.literal(mm, (Map<String, Object>) raw));
         }
-        return dArgValue(mm, df, String.valueOf(raw), varNs);
+        return dArgValue(df, String.valueOf(raw), varNs);
     }
 
     /** The raw (un-coerced) list under {@code key} — builtin args may mix strings and literal objects. */

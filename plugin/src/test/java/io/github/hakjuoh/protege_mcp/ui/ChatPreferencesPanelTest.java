@@ -577,7 +577,7 @@ class ChatPreferencesPanelTest {
         assertFalse(reasoning.getText().contains("(default)"));
         assertEquals("Reasoning: low, medium, high, xhigh, max", reasoning.getText());
 
-        list.setSize(PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX, 52);
+        list.setSize(ResponsiveHelpText.HELP_TEXT_DISPLAY_WIDTH_PX, 52);
         Rectangle selectedBounds = list.getCellBounds(1, 1);
         dispatchPress(list, selectedBounds.x + selectedBounds.width - 64,
                 selectedBounds.y + selectedBounds.height / 2);
@@ -585,7 +585,7 @@ class ChatPreferencesPanelTest {
 
         JScrollPane scroll = field(editor, "modelScroll", JScrollPane.class);
         assertEquals(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER, scroll.getHorizontalScrollBarPolicy());
-        assertEquals(PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX, scroll.getPreferredSize().width);
+        assertEquals(ResponsiveHelpText.HELP_TEXT_DISPLAY_WIDTH_PX, scroll.getPreferredSize().width);
         assertEquals(list.getBackground(), scroll.getViewport().getBackground());
     }
 
@@ -642,7 +642,7 @@ class ChatPreferencesPanelTest {
         setConfirmer.invoke(editor, (java.util.function.Predicate<String>) m -> true);
         JList<?> list = field(editor, "modelList", JList.class);
         onEdt(() -> {
-            list.setSize(PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX, 78);
+            list.setSize(ResponsiveHelpText.HELP_TEXT_DISPLAY_WIDTH_PX, 78);
             list.setSelectedIndex(1);
         });
         Rectangle second = list.getCellBounds(1, 1);
@@ -658,7 +658,7 @@ class ChatPreferencesPanelTest {
         Object editor = newEditor(preferences);
         invoke(editor, "component");
         JList<?> list = field(editor, "modelList", JList.class);
-        list.setSize(PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX, 52);
+        list.setSize(ResponsiveHelpText.HELP_TEXT_DISPLAY_WIDTH_PX, 52);
         Rectangle first = list.getCellBounds(0, 0);
 
         dispatchPress(list, first.x + first.width - 12,

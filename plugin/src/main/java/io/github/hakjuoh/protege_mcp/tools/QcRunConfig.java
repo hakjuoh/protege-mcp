@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
 
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /** Immutable inputs shared by legacy and project-policy QC execution. */
 final class QcRunConfig {
@@ -32,7 +34,7 @@ final class QcRunConfig {
     final String profileName;
     final int limit;
     final int timeout;
-    final List<Invariants.Invariant> invariants;
+    final List<InvariantQcService.Invariant> invariants;
     final List<CompetencyQuestion> policyCqs;
     final String shaclShapes;
     final String shaclShapesPath;
@@ -41,7 +43,7 @@ final class QcRunConfig {
     final List<String> requiredNamespaces;
     final List<String> requiredAnnotations;
     final boolean checkOwnership;
-    final PolicyGovernance.Rules policyGovernance;
+    final PolicyGovernanceService.Rules policyGovernance;
     final Set<String> disabledStructural;
     final Map<String, String> structuralSeverity;
     final boolean projectMode;
@@ -63,11 +65,11 @@ final class QcRunConfig {
     final ProjectPolicy policy;
 
     QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
-            int limit, int timeout, List<Invariants.Invariant> invariants,
+            int limit, int timeout, List<InvariantQcService.Invariant> invariants,
             List<CompetencyQuestion> policyCqs, String shaclShapes, String shaclShapesPath,
             List<Path> shaclPaths, Pattern iriPattern, List<String> requiredNamespaces,
             List<String> requiredAnnotations, boolean checkOwnership,
-            PolicyGovernance.Rules policyGovernance,
+            PolicyGovernanceService.Rules policyGovernance,
             Set<String> disabledStructural, Map<String, String> structuralSeverity,
             boolean projectMode, String requiredReasoner, String requiredOntologyIri,
             QcInteroperabilityConfig interoperability) {
@@ -79,11 +81,11 @@ final class QcRunConfig {
     }
 
     QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
-            int limit, int timeout, List<Invariants.Invariant> invariants,
+            int limit, int timeout, List<InvariantQcService.Invariant> invariants,
             List<CompetencyQuestion> policyCqs, String shaclShapes, String shaclShapesPath,
             List<Path> shaclPaths, Pattern iriPattern, List<String> requiredNamespaces,
             List<String> requiredAnnotations, boolean checkOwnership,
-            PolicyGovernance.Rules policyGovernance,
+            PolicyGovernanceService.Rules policyGovernance,
             Set<String> disabledStructural, Map<String, String> structuralSeverity,
             boolean projectMode, String requiredReasoner, String requiredOntologyIri,
             QcInteroperabilityConfig interoperability,
@@ -92,33 +94,15 @@ final class QcRunConfig {
                 shaclShapes, shaclShapesPath, shaclPaths, iriPattern, requiredNamespaces,
                 requiredAnnotations, checkOwnership, policyGovernance, disabledStructural,
                 structuralSeverity, projectMode, requiredReasoner, requiredOntologyIri,
-                interoperability, projectGovernanceChecks, Map.of());
+                interoperability, projectGovernanceChecks, Map.of(), Set.of());
     }
 
     QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
-            int limit, int timeout, List<Invariants.Invariant> invariants,
+            int limit, int timeout, List<InvariantQcService.Invariant> invariants,
             List<CompetencyQuestion> policyCqs, String shaclShapes, String shaclShapesPath,
             List<Path> shaclPaths, Pattern iriPattern, List<String> requiredNamespaces,
             List<String> requiredAnnotations, boolean checkOwnership,
-            PolicyGovernance.Rules policyGovernance,
-            Set<String> disabledStructural, Map<String, String> structuralSeverity,
-            boolean projectMode, String requiredReasoner, String requiredOntologyIri,
-            QcInteroperabilityConfig interoperability,
-            List<Map<String, Object>> projectGovernanceChecks,
-            Map<String, String> policyPrefixes) {
-        this(stages, requiredStages, failOn, profileName, limit, timeout, invariants, policyCqs,
-                shaclShapes, shaclShapesPath, shaclPaths, iriPattern, requiredNamespaces,
-                requiredAnnotations, checkOwnership, policyGovernance, disabledStructural,
-                structuralSeverity, projectMode, requiredReasoner, requiredOntologyIri,
-                interoperability, projectGovernanceChecks, policyPrefixes, Set.of());
-    }
-
-    QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
-            int limit, int timeout, List<Invariants.Invariant> invariants,
-            List<CompetencyQuestion> policyCqs, String shaclShapes, String shaclShapesPath,
-            List<Path> shaclPaths, Pattern iriPattern, List<String> requiredNamespaces,
-            List<String> requiredAnnotations, boolean checkOwnership,
-            PolicyGovernance.Rules policyGovernance,
+            PolicyGovernanceService.Rules policyGovernance,
             Set<String> disabledStructural, Map<String, String> structuralSeverity,
             boolean projectMode, String requiredReasoner, String requiredOntologyIri,
             QcInteroperabilityConfig interoperability,
@@ -141,7 +125,7 @@ final class QcRunConfig {
         this.requiredAnnotations = List.copyOf(requiredAnnotations);
         this.checkOwnership = checkOwnership;
         this.policyGovernance = policyGovernance == null
-                ? PolicyGovernance.Rules.empty() : policyGovernance;
+                ? PolicyGovernanceService.Rules.empty() : policyGovernance;
         this.disabledStructural = Collections.unmodifiableSet(new LinkedHashSet<>(disabledStructural));
         this.structuralSeverity = Collections.unmodifiableMap(new LinkedHashMap<>(structuralSeverity));
         this.projectMode = projectMode;
@@ -262,7 +246,7 @@ final class QcRunConfig {
         }
         int timeout = Tools.optInt(arguments, "timeout_ms", 120_000);
         timeout = timeout <= 0 ? 120_000 : timeout;
-        List<Invariants.Invariant> invariants = stages.contains(INVARIANTS)
+        List<InvariantQcService.Invariant> invariants = stages.contains(INVARIANTS)
                 ? Invariants.parse(Tools.objList(arguments, "invariants")) : Collections.emptyList();
         Pattern iriPattern = compilePattern(Tools.optString(arguments, "iri_pattern"));
         return new QcRunConfig(stages, required,
@@ -273,7 +257,7 @@ final class QcRunConfig {
                 Collections.emptyList(), iriPattern,
                 Tools.stringList(arguments, "required_namespaces"),
                 Tools.stringList(arguments, "required_annotations"),
-                Tools.optBool(arguments, "check_ownership", true), PolicyGovernance.Rules.empty(),
+                Tools.optBool(arguments, "check_ownership", true), PolicyGovernanceService.Rules.empty(),
                 Collections.emptySet(), Collections.emptyMap(), false, null, null, null, List.of());
     }
 

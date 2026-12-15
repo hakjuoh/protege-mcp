@@ -6,10 +6,7 @@ import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -735,7 +732,7 @@ public final class OttrTemplateParser {
     private static TemplateDocument parseTabularOttr(String content, String sourcePath, String digest,
             Map<String, String> inlinePrefixes, List<TemplateDiagnostic> diagnostics) {
         int[] lineStarts = TemplateSource.buildLineStarts(content);
-        CSVFormat csvFormat = detectFormat(content, sourcePath);
+        CSVFormat csvFormat = detectFormat(sourcePath);
         List<TabularRow> nonComment = new ArrayList<>();
         int totalCells = 0;
         try (CSVParser parser = CSVParser.parse(new StringReader(content), csvFormat)) {
@@ -960,22 +957,12 @@ public final class OttrTemplateParser {
         return true;
     }
 
-    private static CSVFormat detectFormat(String content, String path) {
+    private static CSVFormat detectFormat(String path) {
         String lower = path == null ? "" : path.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".tsv") || lower.endsWith(".tab")) {
             return CSVFormat.TDF.builder().setCommentMarker('#').setIgnoreEmptyLines(true).build();
         }
         return CSVFormat.DEFAULT.builder().setCommentMarker('#').setIgnoreEmptyLines(true).build();
-    }
-
-    private static String computeSha256(String content) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = md.digest(content.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(bytes);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algorithm missing", e);
-        }
     }
 
     /** The intentionally small OTTR definition subset supported by this compiler. */

@@ -24,6 +24,7 @@ import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Read-only syntactic impact analysis over a change — either a cached change-set preview (analyzed
@@ -599,8 +600,8 @@ public final class ImpactTools {
         TreeMap<String, TreeSet<String>> byModule = new TreeMap<>();
         TreeSet<String> unowned = new TreeSet<>();
         for (String iri : affectedIris) {
-            String namespace = ModulePolicyGovernance.mostSpecificOwnedNamespace(iri,
-                    owners.keySet());
+            String namespace = io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService
+                    .mostSpecificOwnedNamespace(iri, owners.keySet());
             if (namespace == null) {
                 unowned.add(iri);
             } else {

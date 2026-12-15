@@ -2,7 +2,6 @@ package io.github.hakjuoh.protege_mcp.core.owl;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -11,7 +10,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLClass;
@@ -97,7 +95,7 @@ public final class EntityContextService {
             card.put("inferred", buildInferred(entity, closure, limit, reasoner, reasonerStatus));
         }
         if (options.includeVisualMetadata()) {
-            card.put("visual_metadata", buildVisualMetadata(entity, scope, closure));
+            card.put("visual_metadata", buildVisualMetadata(entity, scope));
         }
         if (options.includeLogicalRenderings()) {
             if (entity.isOWLClass()) {
@@ -109,7 +107,7 @@ public final class EntityContextService {
     }
 
     private static Map<String, Object> buildVisualMetadata(OWLEntity entity,
-            Set<OWLOntology> scope, Set<OWLOntology> closure) {
+            Set<OWLOntology> scope) {
         Map<String, Object> meta = new LinkedHashMap<>();
         if (entity.isOWLClass()) {
             OWLClass cls = entity.asOWLClass();
@@ -526,7 +524,8 @@ public final class EntityContextService {
         if (includeVisualMetadata) {
             Map<String, Object> visual = new LinkedHashMap<>();
             visual.put("label", HeadlessEntitySupport.display(entity, closure));
-            visual.put("deprecated", isDeprecated(entity, closure));
+            visual.put("deprecated", io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService
+                    .isDeprecated(entity, closure));
             if (entity.isOWLClass()) {
                 OWLClass cls = entity.asOWLClass();
                 visual.put("is_primitive", LogicalRenderingService.isPrimitive(cls, scope));
@@ -547,18 +546,6 @@ public final class EntityContextService {
             row.put("visual", visual);
         }
         return row;
-    }
-
-    private static boolean isDeprecated(OWLEntity entity, Set<OWLOntology> closure) {
-        for (OWLOntology ont : closure) {
-            for (var ann : EntitySearcher.getAnnotationAssertionAxioms(entity.getIRI(), ont)) {
-                if (ann.getProperty().isDeprecated() && ann.getValue().asLiteral().isPresent()
-                        && "true".equalsIgnoreCase(ann.getValue().asLiteral().get().getLiteral())) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private static String relationKindForPredicate(String predicate) {

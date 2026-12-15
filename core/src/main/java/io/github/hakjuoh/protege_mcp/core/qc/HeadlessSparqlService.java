@@ -42,6 +42,7 @@ import org.apache.jena.sparql.syntax.ElementVisitorBase;
 import org.apache.jena.sparql.syntax.ElementWalker;
 import org.apache.jena.update.UpdateFactory;
 import org.apache.jena.update.UpdateRequest;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataProperty;
@@ -225,7 +226,7 @@ public final class HeadlessSparqlService {
         if (dryRun && ins.executable) {
             try {
                 OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
-                        org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager(),
+                        OwlManagers.create(),
                         active.getOntologyID(), closure);
                 sample = RdfQueryService.execute(snapshot, prefixes, query, sampleLimit, timeoutMs);
             } catch (RuntimeException e) {
@@ -277,7 +278,7 @@ public final class HeadlessSparqlService {
         Map<String, String> prefixes = HeadlessEntitySupport.prefixes(active);
         if (!includeInferred) {
             OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
-                    org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager(),
+                    OwlManagers.create(),
                     active.getOntologyID(), closure);
             return RdfQueryService.execute(snapshot, prefixes, query, limit, timeoutMs);
         }

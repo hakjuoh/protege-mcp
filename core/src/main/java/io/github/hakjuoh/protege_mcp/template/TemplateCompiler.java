@@ -13,7 +13,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.github.hakjuoh.protege_mcp.core.owl.EntityGrounding;
 
 /**
  * Deterministic compiler from {@link TemplateDocument} into normalized ontology change operations.
@@ -186,12 +185,7 @@ public final class TemplateCompiler {
             }
 
             // Mint declaration
-            Map<String, Object> decl = new LinkedHashMap<>();
-            decl.put("op", "add");
-            decl.put("axiom_type", "declaration");
-            decl.put("entity_type", entityType);
-            decl.put("entity", entityIri);
-            rawOperations.add(decl);
+            rawOperations.add(declaration(entityType, entityIri));
             mintedEntities.add(entityIri);
             incrementCount(typeCounts, "declaration");
             if (typeAssertion != null) {
@@ -302,7 +296,7 @@ public final class TemplateCompiler {
                         if (val.isEmpty()) continue;
                         compileCellDirective(entityIri, entityType, dir, val, prefixes, rawOperations,
                                 typeCounts, diagnostics, row.rowNumber(), c + 1, col.header(),
-                                classType, classExpressions, equivalentExpressions);
+                                classExpressions, equivalentExpressions);
                     }
                     lastColumnOps.clear();
                     for (int idx = beforeIdx; idx < rawOperations.size(); idx++) {
@@ -323,32 +317,14 @@ public final class TemplateCompiler {
         }
 
         // Deduplicate & deterministically sort operations
-        List<Map<String, Object>> sortedOps = deduplicateAndSort(rawOperations);
-
         warnUnusedRobotColumns(document, diagnostics);
-
-        boolean hasErrors = diagnostics.stream().anyMatch(d -> d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.ERROR);
-        if (hasErrors) {
-            sortedOps = List.of();
-            mintedEntities.clear();
-        }
-        Map<String, Integer> normalizedCounts = operationCounts(sortedOps);
-        int axiomCount = normalizedCounts.entrySet().stream()
-                .filter(e -> !"declaration".equals(e.getKey()))
-                .mapToInt(Map.Entry::getValue).sum();
-        if (!hasErrors) {
-            warnBulkAboxBoundary(normalizedCounts, declaredTypes, document.rows().size(), diagnostics);
-        }
-
-        return new Result(!hasErrors, document.templateDigest(), document.profile(), COMPILER_VERSION,
-                document.rows().size(), mintedEntities.size(), axiomCount,
-                sortedOps, normalizedCounts, mintedEntities, diagnostics, prefixes);
+        return finalizePlan(document, prefixes, rawOperations, mintedEntities, declaredTypes, diagnostics);
     }
 
     private static void compileCellDirective(String entityIri, String entityType, TemplateDirective dir,
             String value, Map<String, String> prefixes, List<Map<String, Object>> ops,
             Map<String, Integer> counts, List<TemplateDiagnostic> diagnostics, int rowNum, int colNum,
-            String header, String classType, List<String> classExpressions,
+            String header, List<String> classExpressions,
             List<String> equivalentExpressions) {
         switch (dir.type()) {
             case LABEL -> {
@@ -424,42 +400,10 @@ public final class TemplateCompiler {
                 ops.add(op);
                 incrementCount(counts, "annotation_assertion");
             }
-            case DOMAIN -> {
-                String expr = resolveIri(value, "%", prefixes);
-                if (!isAbsoluteIri(expr) && !validExpressionReference("%", value, prefixes)) {
-                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
-                            "Unresolved domain reference '" + value + "'.",
-                            rowNum, colNum, header, dir.rawDirective(), value));
-                    return;
-                }
-                String axType = "data_property".equals(entityType)
-                        ? "data_property_domain" : "object_property_domain";
-                Map<String, Object> op = new LinkedHashMap<>();
-                op.put("op", "add");
-                op.put("axiom_type", axType);
-                op.put("property", entityIri);
-                op.put("domain", expr);
-                ops.add(op);
-                incrementCount(counts, axType);
-            }
-            case RANGE -> {
-                String expr = resolveIri(value, "%", prefixes);
-                if (!isAbsoluteIri(expr) && !validExpressionReference("%", value, prefixes)) {
-                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
-                            "Unresolved range reference '" + value + "'.",
-                            rowNum, colNum, header, dir.rawDirective(), value));
-                    return;
-                }
-                String axType = "data_property".equals(entityType)
-                        ? "data_property_range" : "object_property_range";
-                Map<String, Object> op = new LinkedHashMap<>();
-                op.put("op", "add");
-                op.put("axiom_type", axType);
-                op.put("property", entityIri);
-                op.put("range", expr);
-                ops.add(op);
-                incrementCount(counts, axType);
-            }
+            case DOMAIN -> compilePropertyDomainOrRange(
+                    entityIri, entityType, dir, value, prefixes, ops, counts, diagnostics, rowNum, colNum, header, "domain");
+            case RANGE -> compilePropertyDomainOrRange(
+                    entityIri, entityType, dir, value, prefixes, ops, counts, diagnostics, rowNum, colNum, header, "range");
             case CHARACTERISTIC -> {
                 String norm = value.trim().toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
                 String axType = switch (norm) {
@@ -487,7 +431,7 @@ public final class TemplateCompiler {
                 incrementCount(counts, axType);
             }
             case SUBCLASS_OF -> {
-                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                if (!validExpressionReference(value, prefixes)) {
                     diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
                             "Unresolved class expression reference '" + value + "'.",
                             rowNum, colNum, header, dir.rawDirective(), value));
@@ -503,7 +447,7 @@ public final class TemplateCompiler {
                 incrementCount(counts, "subclass_of");
             }
             case CLASS_EXPRESSION -> {
-                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                if (!validExpressionReference(value, prefixes)) {
                     diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
                             "Unresolved class expression reference '" + value + "'.",
                             rowNum, colNum, header, dir.rawDirective(), value));
@@ -512,7 +456,7 @@ public final class TemplateCompiler {
                 classExpressions.add(substituteExpression(dir.expressionTemplate(), value, prefixes));
             }
             case EQUIVALENT_CLASSES -> {
-                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                if (!validExpressionReference(value, prefixes)) {
                     diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
                             "Unresolved class expression reference '" + value + "'.",
                             rowNum, colNum, header, dir.rawDirective(), value));
@@ -521,7 +465,7 @@ public final class TemplateCompiler {
                 equivalentExpressions.add(substituteExpression(dir.expressionTemplate(), value, prefixes));
             }
             case DISJOINT_CLASSES -> {
-                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                if (!validExpressionReference(value, prefixes)) {
                     diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
                             "Unresolved class expression reference '" + value + "'.",
                             rowNum, colNum, header, dir.rawDirective(), value));
@@ -669,60 +613,14 @@ public final class TemplateCompiler {
                 ops.add(op);
                 incrementCount(counts, axiomType);
             }
-            case EQUIVALENT_PROPERTIES -> {
-                String targetIri = resolveIri(value, dir.expressionTemplate(), prefixes);
-                if (!isAbsoluteIri(targetIri)) {
-                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
-                            "Unresolved equivalent-property IRI '" + value + "'.",
-                            rowNum, colNum, header, dir.rawDirective(), value));
-                    return;
-                }
-                Map<String, Object> op = new LinkedHashMap<>();
-                op.put("op", "add");
-                String axiomType = switch (entityType) {
-                    case "data_property" -> "equivalent_data_properties";
-                    case "annotation_property" -> null;
-                    default -> "equivalent_object_properties";
-                };
-                if (axiomType == null) {
-                    diagnostics.add(TemplateDiagnostic.error("unsupported_property_axiom",
-                            "Annotation properties cannot use EP.", rowNum, colNum, header,
-                            dir.rawDirective(), value));
-                    return;
-                }
-                op.put("axiom_type", axiomType);
-                op.put("properties", List.of(entityIri, targetIri));
-                ops.add(op);
-                incrementCount(counts, axiomType);
-            }
-            case DISJOINT_PROPERTIES -> {
-                String targetIri = resolveIri(value, dir.expressionTemplate(), prefixes);
-                if (!isAbsoluteIri(targetIri)) {
-                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
-                            "Unresolved disjoint-property IRI '" + value + "'.",
-                            rowNum, colNum, header, dir.rawDirective(), value));
-                    return;
-                }
-                Map<String, Object> op = new LinkedHashMap<>();
-                op.put("op", "add");
-                String axiomType = switch (entityType) {
-                    case "data_property" -> "disjoint_data_properties";
-                    case "annotation_property" -> null;
-                    default -> "disjoint_object_properties";
-                };
-                if (axiomType == null) {
-                    diagnostics.add(TemplateDiagnostic.error("unsupported_property_axiom",
-                            "Annotation properties cannot use DP.", rowNum, colNum, header,
-                            dir.rawDirective(), value));
-                    return;
-                }
-                op.put("axiom_type", axiomType);
-                op.put("properties", List.of(entityIri, targetIri));
-                ops.add(op);
-                incrementCount(counts, axiomType);
-            }
+            case EQUIVALENT_PROPERTIES -> compileBinaryPropertyRelation(
+                    entityIri, entityType, dir, value, prefixes, ops, counts, diagnostics,
+                    rowNum, colNum, header, "equivalent", "EP");
+            case DISJOINT_PROPERTIES -> compileBinaryPropertyRelation(
+                    entityIri, entityType, dir, value, prefixes, ops, counts, diagnostics,
+                    rowNum, colNum, header, "disjoint", "DP");
             case TYPE_ASSERTION -> {
-                if (!validExpressionReference(dir.expressionTemplate(), value, prefixes)) {
+                if (!validExpressionReference(value, prefixes)) {
                     diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
                             "Unresolved class assertion reference '" + value + "'.",
                             rowNum, colNum, header, dir.rawDirective(), value));
@@ -881,8 +779,6 @@ public final class TemplateCompiler {
                 continue;
             }
 
-            {
-
                 if ("ottr:SubClassOf".equalsIgnoreCase(templateName) || "SubClassOf".equalsIgnoreCase(templateName)) {
                     if (args.size() == 2) {
                         String subIri = resolveIri(args.get(0), "%", prefixes);
@@ -1030,7 +926,6 @@ public final class TemplateCompiler {
                             "OTTR template '" + templateName + "' is not part of the supported primitive profile.",
                             row.rowNumber(), 1, null, templateName, String.join(",", args)));
                 }
-            }
             if (rawOperations.size() > maxOperations) {
                 diagnostics.add(TemplateDiagnostic.error("operation_limit_exceeded",
                         "Compiled operations exceeded maximum limit of " + maxOperations,
@@ -1039,13 +934,20 @@ public final class TemplateCompiler {
             }
         }
 
+        return finalizePlan(document, prefixes, rawOperations, mintedEntities, declaredTypes, diagnostics);
+    }
+
+    private static Result finalizePlan(TemplateDocument document, Map<String, String> prefixes,
+            List<Map<String, Object>> rawOperations, Set<String> mintedEntities,
+            Map<String, String> declaredTypes, List<TemplateDiagnostic> diagnostics) {
         List<Map<String, Object>> sortedOps = deduplicateAndSort(rawOperations);
         Map<String, Integer> normalizedCounts = operationCounts(sortedOps);
         int axiomCount = normalizedCounts.entrySet().stream()
                 .filter(e -> !"declaration".equals(e.getKey()))
                 .mapToInt(Map.Entry::getValue).sum();
 
-        boolean hasErrors = diagnostics.stream().anyMatch(d -> d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.ERROR);
+        boolean hasErrors = diagnostics.stream()
+                .anyMatch(d -> d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.ERROR);
         if (hasErrors) {
             sortedOps = List.of();
             normalizedCounts = Map.of();
@@ -1058,6 +960,59 @@ public final class TemplateCompiler {
         return new Result(!hasErrors, document.templateDigest(), document.profile(), COMPILER_VERSION,
                 document.rows().size(), mintedEntities.size(), axiomCount,
                 sortedOps, normalizedCounts, mintedEntities, diagnostics, prefixes);
+    }
+
+    private static void compilePropertyDomainOrRange(String entityIri, String entityType,
+            TemplateDirective dir, String value, Map<String, String> prefixes,
+            List<Map<String, Object>> ops, Map<String, Integer> counts,
+            List<TemplateDiagnostic> diagnostics, int rowNum, int colNum, String header,
+            String field) {
+        String expr = resolveIri(value, "%", prefixes);
+        if (!isAbsoluteIri(expr) && !validExpressionReference(value, prefixes)) {
+            diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                    "Unresolved " + field + " reference '" + value + "'.",
+                    rowNum, colNum, header, dir.rawDirective(), value));
+            return;
+        }
+        String axType = ("data_property".equals(entityType) ? "data_property_" : "object_property_") + field;
+        Map<String, Object> op = new LinkedHashMap<>();
+        op.put("op", "add");
+        op.put("axiom_type", axType);
+        op.put("property", entityIri);
+        op.put(field, expr);
+        ops.add(op);
+        incrementCount(counts, axType);
+    }
+
+    private static void compileBinaryPropertyRelation(String entityIri, String entityType,
+            TemplateDirective dir, String value, Map<String, String> prefixes,
+            List<Map<String, Object>> ops, Map<String, Integer> counts,
+            List<TemplateDiagnostic> diagnostics, int rowNum, int colNum, String header,
+            String kind, String shortCode) {
+        String targetIri = resolveIri(value, dir.expressionTemplate(), prefixes);
+        if (!isAbsoluteIri(targetIri)) {
+            diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                    "Unresolved " + kind + "-property IRI '" + value + "'.",
+                    rowNum, colNum, header, dir.rawDirective(), value));
+            return;
+        }
+        String axiomType = switch (entityType) {
+            case "data_property" -> kind + "_data_properties";
+            case "annotation_property" -> null;
+            default -> kind + "_object_properties";
+        };
+        if (axiomType == null) {
+            diagnostics.add(TemplateDiagnostic.error("unsupported_property_axiom",
+                    "Annotation properties cannot use " + shortCode + ".", rowNum, colNum, header,
+                    dir.rawDirective(), value));
+            return;
+        }
+        Map<String, Object> op = new LinkedHashMap<>();
+        op.put("op", "add");
+        op.put("axiom_type", axiomType);
+        op.put("properties", List.of(entityIri, targetIri));
+        ops.add(op);
+        incrementCount(counts, axiomType);
     }
 
     private static void warnUnusedRobotColumns(TemplateDocument document,
@@ -1186,7 +1141,7 @@ public final class TemplateCompiler {
         return expandExpressionCuries(template.replace("%", targetVal), prefixes);
     }
 
-    private static boolean validExpressionReference(String template, String value,
+    private static boolean validExpressionReference(String value,
             Map<String, String> prefixes) {
         String resolved = resolveIri(value, "%", prefixes);
         return isAbsoluteIri(resolved) || looksLikeManchesterExpression(value);

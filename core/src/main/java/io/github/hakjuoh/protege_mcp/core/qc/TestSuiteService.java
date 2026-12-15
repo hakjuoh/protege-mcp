@@ -7,18 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
-import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
-import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
-import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
 import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService.Question;
@@ -49,8 +40,7 @@ public final class TestSuiteService {
     }
 
     public static int boundWorkers(int requested) {
-        int cap = Math.min(Runtime.getRuntime().availableProcessors(), 16);
-        return Math.max(1, Math.min(requested, cap));
+        return SuiteExecutionSupport.boundWorkers(requested);
     }
 
     public static List<SuiteSpec> resolveSuites(ProjectPolicy policy,
@@ -100,7 +90,8 @@ public final class TestSuiteService {
                 for (Object dp : rawData) {
                     if (dp instanceof String s && !s.isBlank()) {
                         relData.add(s);
-                        resData.add(mapCaptured(root.resolve(s).normalize(), policyData, capturedData));
+                        resData.add(SuiteExecutionSupport.mapCaptured(
+                                root.resolve(s).normalize(), policyData, capturedData));
                     }
                 }
             }
@@ -108,7 +99,8 @@ public final class TestSuiteService {
             if (m.get("shacl_paths") instanceof List<?> rawShacl && !rawShacl.isEmpty()) {
                 for (Object sp : rawShacl) {
                     if (sp instanceof String s && !s.isBlank()) {
-                        shacl.add(mapCaptured(root.resolve(s).normalize(), policyShacl, capturedShacl));
+                        shacl.add(SuiteExecutionSupport.mapCaptured(
+                                root.resolve(s).normalize(), policyShacl, capturedShacl));
                     }
                 }
             } else {
@@ -117,7 +109,8 @@ public final class TestSuiteService {
             String cqConv = str(m.get("cq_convention"));
             String relCqPath = str(m.get("cq_path"));
             Path resCqPath = relCqPath == null ? null
-                    : mapCaptured(root.resolve(relCqPath).normalize(), policyCqs, capturedCqs);
+                    : SuiteExecutionSupport.mapCaptured(
+                            root.resolve(relCqPath).normalize(), policyCqs, capturedCqs);
             String tier = "provisional".equalsIgnoreCase(str(m.get("tier")))
                     ? "provisional" : "release";
             GraphMode gm = GraphMode.parse(str(m.get("graph_mode")), GraphMode.AUTO);
@@ -145,18 +138,10 @@ public final class TestSuiteService {
                     Map.of("error_code", "empty_base_closure"));
         }
 
-        int workers = boundWorkers(parallel);
-        List<Map<String, Object>> suiteResults;
-        if (workers == 1 || suites.size() <= 1) {
-            suiteResults = new ArrayList<>(suites.size());
-            for (SuiteSpec suite : suites) {
-                suiteResults.add(runOne(suite, baseClosure, reasonerFactory,
-                        requestedGraphMode, timeoutMs, limit));
-            }
-        } else {
-            suiteResults = runParallel(suites, baseClosure, reasonerFactory,
-                    requestedGraphMode, timeoutMs, limit, workers);
-        }
+        List<Map<String, Object>> suiteResults = SuiteExecutionSupport.runSuites(
+                suites, parallel, "protege-mcp-test-suite-worker",
+                suite -> runOne(suite, baseClosure, reasonerFactory, requestedGraphMode, timeoutMs, limit),
+                suite -> errorResult(suite, "Interrupted while running test suite"));
 
         int passed = 0;
         int failed = 0;
@@ -209,49 +194,9 @@ public final class TestSuiteService {
         details.put("domain_summary", domainSummary);
         details.put("suites", suiteResults);
 
-        QcStageVerdict verdict;
-        if (releaseFailed > 0) {
-            verdict = QcStageVerdict.FAIL;
-        } else if (provisionalFailed > 0) {
-            verdict = QcStageVerdict.WARNING;
-            details.put("tier", "provisional");
-        } else {
-            verdict = QcStageVerdict.PASS;
-        }
+        QcStageVerdict verdict = SuiteExecutionSupport.rollupTierVerdict(
+                releaseFailed, provisionalFailed, details);
         return new QcStageExecution("test_suites", verdict, null, details);
-    }
-
-    private static List<Map<String, Object>> runParallel(List<SuiteSpec> suites,
-            Set<OWLOntology> baseClosure, OWLReasonerFactory reasonerFactory,
-            GraphMode requestedGraphMode, long timeoutMs, int limit, int workers) {
-        ExecutorService pool = Executors.newFixedThreadPool(workers, r -> {
-            Thread t = new Thread(r, "protege-mcp-test-suite-worker");
-            t.setDaemon(true);
-            return t;
-        });
-        try {
-            List<Future<Map<String, Object>>> futures = new ArrayList<>(suites.size());
-            for (SuiteSpec suite : suites) {
-                Callable<Map<String, Object>> task = () -> runOne(
-                        suite, baseClosure, reasonerFactory, requestedGraphMode, timeoutMs, limit);
-                futures.add(pool.submit(task));
-            }
-            List<Map<String, Object>> ordered = new ArrayList<>(suites.size());
-            for (int i = 0; i < futures.size(); i++) {
-                try {
-                    ordered.add(futures.get(i).get());
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    ordered.add(errorResult(suites.get(i), "Interrupted while running test suite"));
-                } catch (ExecutionException e) {
-                    Throwable cause = e.getCause() == null ? e : e.getCause();
-                    ordered.add(errorResult(suites.get(i), cause.getMessage()));
-                }
-            }
-            return ordered;
-        } finally {
-            pool.shutdownNow();
-        }
     }
 
     private static Map<String, Object> runOne(SuiteSpec suite, Set<OWLOntology> baseClosure,
@@ -282,21 +227,9 @@ public final class TestSuiteService {
             }
         }
 
-        OWLOntologyManager isolatedManager = OWLManager.createOWLOntologyManager();
-        OWLOntologyLoaderConfiguration loaderConfig = new OWLOntologyLoaderConfiguration()
-                .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
-        isolatedManager.setOntologyLoaderConfiguration(loaderConfig);
-
         OWLOntology merged;
         try {
-            merged = isolatedManager.createOntology();
-            for (OWLOntology base : baseClosure) {
-                isolatedManager.addAxioms(merged, base.getAxioms());
-            }
-            for (Path dataFile : suite.resolvedDataPaths()) {
-                OWLOntology dataOnt = isolatedManager.loadOntologyFromOntologyDocument(dataFile.toFile());
-                isolatedManager.addAxioms(merged, dataOnt.getAxioms());
-            }
+            merged = SuiteExecutionSupport.loadOverlayOntology(baseClosure, suite.resolvedDataPaths());
         } catch (OWLOntologyCreationException e) {
             return errorResult(suite, "Failed to load test suite fixture: " + e.getMessage());
         }
@@ -346,46 +279,14 @@ public final class TestSuiteService {
                 return out;
             }
 
-            int shaclViolations = 0;
-            if (suite.shaclPaths() != null && !suite.shaclPaths().isEmpty()) {
-                byte[] dataTurtle = (effectiveGraphMode == GraphMode.ENTAILED && queries.inferredAvailable())
-                        ? queries.inferredTurtle() : queries.assertedTurtle();
-                ShaclValidationService.Result shacl = ShaclValidationService.evaluatePolicy(
-                        dataTurtle, suite.shaclPaths(), limit, timeoutMs);
-                if (shacl.execution().verdict() == QcStageVerdict.ERROR) {
-                    return errorResult(suite, shacl.execution().message());
-                }
-                shaclViolations = num(shacl.execution().details() == null ? null
-                        : shacl.execution().details().get("violations"), 0);
-                if (effectiveGraphMode == GraphMode.BOTH && queries.inferredAvailable()) {
-                    ShaclValidationService.Result entailedShacl = ShaclValidationService.evaluatePolicy(
-                            queries.inferredTurtle(), suite.shaclPaths(), limit, timeoutMs);
-                    if (entailedShacl.execution().verdict() == QcStageVerdict.ERROR) {
-                        return errorResult(suite, entailedShacl.execution().message());
-                    }
-                    shaclViolations += num(entailedShacl.execution().details() == null ? null
-                            : entailedShacl.execution().details().get("violations"), 0);
-                }
-            }
+            int shaclViolations = evaluateSuiteShacl(
+                    suite, queries, effectiveGraphMode, limit, timeoutMs);
             out.put("shacl_violation_count", shaclViolations);
 
-            int cqTotal = questions.size();
-            int cqPassed = cqTotal;
-            int cqFailed = 0;
-            if (!questions.isEmpty()) {
-                QcStageExecution cqExec = CompetencyQuestionService.evaluate(
-                        queries, questions, limit, timeoutMs,
-                        effectiveGraphMode, suite.tier()).execution();
-                if (cqExec.verdict() == QcStageVerdict.ERROR) {
-                    return errorResult(suite, cqExec.message());
-                }
-                if (cqExec.details() != null) {
-                    cqTotal = num(cqExec.details().get("total"), cqTotal);
-                    cqPassed = num(cqExec.details().get("passed"), 0);
-                    cqFailed = num(cqExec.details().get("failed"), 0);
-                }
-            }
-            out.put("cq_counts", Map.of("total", cqTotal, "passed", cqPassed, "failed", cqFailed));
+            Map<String, Integer> cqCounts = evaluateSuiteCqs(
+                    suite, queries, questions, effectiveGraphMode, limit, timeoutMs);
+            int cqFailed = cqCounts.get("failed");
+            out.put("cq_counts", cqCounts);
 
             boolean passed = consistent && shaclViolations == 0 && cqFailed == 0;
             out.put("status", passed ? "passed" : "failed");
@@ -396,8 +297,64 @@ public final class TestSuiteService {
                         ? "test_suite.shacl_violation" : "test_suite.cq_failed");
             }
             return out;
+        } catch (SuiteStageException e) {
+            return errorResult(suite, e.getMessage());
         } catch (RuntimeException e) {
             return errorResult(suite, e.getMessage());
+        }
+    }
+
+    private static int evaluateSuiteShacl(SuiteSpec suite, QuerySnapshot queries,
+            GraphMode effectiveGraphMode, int limit, long timeoutMs) throws SuiteStageException {
+        if (suite.shaclPaths() == null || suite.shaclPaths().isEmpty()) {
+            return 0;
+        }
+        byte[] dataTurtle = (effectiveGraphMode == GraphMode.ENTAILED && queries.inferredAvailable())
+                ? queries.inferredTurtle() : queries.assertedTurtle();
+        ShaclValidationService.Result shacl = ShaclValidationService.evaluatePolicy(
+                dataTurtle, suite.shaclPaths(), limit, timeoutMs);
+        if (shacl.execution().verdict() == QcStageVerdict.ERROR) {
+            throw new SuiteStageException(shacl.execution().message());
+        }
+        int violations = SuiteExecutionSupport.extractShaclViolations(shacl.execution());
+        if (effectiveGraphMode == GraphMode.BOTH && queries.inferredAvailable()) {
+            ShaclValidationService.Result entailedShacl = ShaclValidationService.evaluatePolicy(
+                    queries.inferredTurtle(), suite.shaclPaths(), limit, timeoutMs);
+            if (entailedShacl.execution().verdict() == QcStageVerdict.ERROR) {
+                throw new SuiteStageException(entailedShacl.execution().message());
+            }
+            violations += SuiteExecutionSupport.extractShaclViolations(entailedShacl.execution());
+        }
+        return violations;
+    }
+
+    private static Map<String, Integer> evaluateSuiteCqs(SuiteSpec suite, QuerySnapshot queries,
+            List<Question> questions, GraphMode effectiveGraphMode, int limit, long timeoutMs)
+            throws SuiteStageException {
+        int cqTotal = questions.size();
+        int cqPassed = cqTotal;
+        int cqFailed = 0;
+        if (!questions.isEmpty()) {
+            QcStageExecution cqExec = CompetencyQuestionService.evaluate(
+                    queries, questions, limit, timeoutMs,
+                    effectiveGraphMode, suite.tier()).execution();
+            if (cqExec.verdict() == QcStageVerdict.ERROR) {
+                throw new SuiteStageException(cqExec.message());
+            }
+            if (cqExec.details() != null) {
+                cqTotal = num(cqExec.details().get("total"), cqTotal);
+                cqPassed = num(cqExec.details().get("passed"), 0);
+                cqFailed = num(cqExec.details().get("failed"), 0);
+            }
+        }
+        return Map.of("total", cqTotal, "passed", cqPassed, "failed", cqFailed);
+    }
+
+    private static final class SuiteStageException extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        SuiteStageException(String message) {
+            super(message);
         }
     }
 
@@ -416,20 +373,6 @@ public final class TestSuiteService {
 
     private static int num(Object val, int fallback) {
         return val instanceof Number n ? n.intValue() : fallback;
-    }
-
-    private static Path mapCaptured(Path resolved, List<Path> policyPaths, List<Path> capturedPaths) {
-        if (policyPaths == null || capturedPaths == null
-                || policyPaths.size() != capturedPaths.size()) {
-            return resolved;
-        }
-        Path norm = resolved.toAbsolutePath().normalize();
-        for (int i = 0; i < policyPaths.size(); i++) {
-            if (policyPaths.get(i).toAbsolutePath().normalize().equals(norm)) {
-                return capturedPaths.get(i);
-            }
-        }
-        return resolved;
     }
 
     private static String str(Object o) {

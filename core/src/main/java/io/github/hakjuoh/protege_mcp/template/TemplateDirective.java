@@ -26,10 +26,6 @@ public record TemplateDirective(
         return new TemplateDirective(DirectiveType.ID, raw, null, expressionTemplate, null, null, null, true);
     }
 
-    public static TemplateDirective label(String raw, String lang, String split) {
-        return new TemplateDirective(DirectiveType.LABEL, raw, "rdfs:label", null, null, lang, split, false);
-    }
-
     public static TemplateDirective entityType(String raw) {
         return new TemplateDirective(DirectiveType.ENTITY_TYPE, raw, null, null, null, null, null, false);
     }

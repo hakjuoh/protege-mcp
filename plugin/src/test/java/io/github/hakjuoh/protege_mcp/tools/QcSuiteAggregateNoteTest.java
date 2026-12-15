@@ -26,7 +26,7 @@ class QcSuiteAggregateNoteTest {
     void zeroRanStagesAnnotatesTheVacuousPass() {
         List<QcStageResult> onlySkipped =
                 List.of(QcStageResult.skipped("shacl", "no SHACL shapes supplied"));
-        Map<String, Object> m = structured(QcSuiteTools.aggregate(onlySkipped, "error"));
+        Map<String, Object> m = structured(QcGate.aggregate(onlySkipped, "error"));
         assertEquals(0, ((Number) m.get("stages_ran")).intValue());
         assertEquals("pass", m.get("gate"));
         assertNotNull(m.get("note"), "a vacuous pass must be annotated");
@@ -36,7 +36,7 @@ class QcSuiteAggregateNoteTest {
     void aStageThatRanCarriesNoVacuousNote() {
         List<QcStageResult> ran =
                 List.of(new QcStageResult("reasoner", true, QcSuiteTools.PASS, null, null));
-        Map<String, Object> m = structured(QcSuiteTools.aggregate(ran, "error"));
+        Map<String, Object> m = structured(QcGate.aggregate(ran, "error"));
         assertEquals(1, ((Number) m.get("stages_ran")).intValue());
         assertNull(m.get("note"));
     }

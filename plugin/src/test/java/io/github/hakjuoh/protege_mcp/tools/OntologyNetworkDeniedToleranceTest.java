@@ -27,6 +27,7 @@ import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 class OntologyNetworkDeniedToleranceTest {
 

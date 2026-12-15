@@ -38,6 +38,7 @@ import io.github.hakjuoh.protege_mcp.contracts.FindingSeverity;
 import io.github.hakjuoh.protege_mcp.contracts.GateResult;
 import io.github.hakjuoh.protege_mcp.contracts.GateStatus;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
+import io.github.hakjuoh.protege_mcp.core.release.ReleaseGateService;
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
@@ -696,12 +697,12 @@ class ReleaseToolsTest {
     void qcMapToGateResultAdapterReproducesTheQcVerdict() {
         String fp = "sha256:" + "a".repeat(64);
         // Passing QC → a passing release gate (the added required "release" stage is clean).
-        GateResult pass = ReleaseGate.aggregate(qcMap(fp, "pass",
+        GateResult pass = ReleaseGateService.aggregate(qcMap(fp, "pass",
                 stage("structural", "pass")), List.of(), "pass");
         assertEquals(GateStatus.PASS, pass.gate());
 
         // Failing QC stage propagates to gate=fail.
-        GateResult fail = ReleaseGate.aggregate(qcMap(fp, "fail",
+        GateResult fail = ReleaseGateService.aggregate(qcMap(fp, "fail",
                 stage("structural", "fail")), List.of(), "fail");
         assertEquals(GateStatus.FAIL, fail.gate());
 
@@ -711,11 +712,11 @@ class ReleaseToolsTest {
         Map<String, Object> optionalFailure = qcMap(fp, "fail", stage("structural", "pass"),
                 stage("cqs", "fail"));
         optionalFailure.put("required_stages", List.of("structural"));
-        GateResult optionalFail = ReleaseGate.aggregate(optionalFailure, List.of(), "fail");
+        GateResult optionalFail = ReleaseGateService.aggregate(optionalFailure, List.of(), "fail");
         assertEquals(GateStatus.FAIL, optionalFail.gate());
 
         // A release-specific ERROR finding forces gate=error even over a passing QC map.
-        GateResult error = ReleaseGate.aggregate(qcMap(fp, "pass", stage("structural", "pass")),
+        GateResult error = ReleaseGateService.aggregate(qcMap(fp, "pass", stage("structural", "pass")),
                 List.of(new Finding("release.version_iri_missing", "release", FindingSeverity.ERROR,
                         "no version IRI", null, null, null, "release.version_iri_missing", null,
                         Map.of())),

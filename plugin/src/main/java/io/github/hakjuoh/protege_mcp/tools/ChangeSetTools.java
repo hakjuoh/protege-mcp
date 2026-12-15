@@ -17,7 +17,6 @@ import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLAxiom;
-import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLOntology;
@@ -214,7 +213,7 @@ public final class ChangeSetTools {
                         captured.plan.changes());
                 int version = policy.loaded() && policy.effective().get("version") instanceof Number
                         ? ((Number) policy.effective().get("version")).intValue() : 0;
-                preflight = QcSuiteTools.strictResult(execution, config.requiredStages, config.failOn,
+                preflight = QcGate.strictResult(execution, config.requiredStages, config.failOn,
                         version, policy.digest(), policy.loaded());
                 // Preview must fail closed on an incomplete import closure exactly like run_project_qc,
                 // so a change set cannot become committable over a truncated closure.
@@ -747,7 +746,7 @@ public final class ChangeSetTools {
                         RevisionTools.digestImportLock(currentPolicy))) {
             return CommitResult.error("policy_digest_conflict", null);
         }
-        Map<String, Object> templateConflict = TemplateTools.verifySourceDigest(mm, entry, currentPolicy);
+        Map<String, Object> templateConflict = TemplateTools.verifySourceDigest(entry, currentPolicy);
         if (templateConflict != null) {
             return CommitResult.error("template_source_conflict", templateConflict);
         }

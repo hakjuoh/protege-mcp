@@ -12,7 +12,6 @@ import java.util.function.Function;
 
 import org.protege.editor.owl.model.OWLModelManager;
 import org.protege.editor.owl.model.history.HistoryManager;
-import org.protege.editor.owl.model.inference.OWLReasonerManager;
 import org.protege.editor.owl.model.inference.ReasonerStatus;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLClass;

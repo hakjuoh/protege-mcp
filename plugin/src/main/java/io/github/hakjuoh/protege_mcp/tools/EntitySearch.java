@@ -428,62 +428,8 @@ final class EntitySearch {
      */
     private static boolean matchesDomainRange(OWLModelManager mm, OWLEntity entity,
             Set<OWLOntology> closure, String domainFilter, String rangeFilter) {
-        if (domainFilter != null && !domainFilter.isBlank()) {
-            if (!entity.isOWLObjectProperty() && !entity.isOWLDataProperty()) {
-                return false;
-            }
-            java.util.Collection<org.semanticweb.owlapi.model.OWLClassExpression> domains = entity.isOWLObjectProperty()
-                    ? org.semanticweb.owlapi.search.EntitySearcher.getDomains(entity.asOWLObjectProperty(), closure)
-                    : org.semanticweb.owlapi.search.EntitySearcher.getDomains(entity.asOWLDataProperty(), closure);
-            if (!matchesClassExpr(mm, domains, domainFilter.trim())) {
-                return false;
-            }
-        }
-        if (rangeFilter != null && !rangeFilter.isBlank()) {
-            if (entity.isOWLObjectProperty()) {
-                if (!matchesClassExpr(mm,
-                        org.semanticweb.owlapi.search.EntitySearcher.getRanges(entity.asOWLObjectProperty(), closure),
-                        rangeFilter.trim())) {
-                    return false;
-                }
-            } else if (entity.isOWLDataProperty()) {
-                String rf = rangeFilter.trim().toLowerCase(Locale.ROOT);
-                boolean matched = false;
-                for (org.semanticweb.owlapi.model.OWLDataRange dr :
-                        org.semanticweb.owlapi.search.EntitySearcher.getRanges(entity.asOWLDataProperty(), closure)) {
-                    if (dr.isDatatype()) {
-                        var dt = dr.asOWLDatatype();
-                        if (dt.getIRI().toString().equalsIgnoreCase(rf)
-                                || dt.getIRI().getShortForm().toLowerCase(Locale.ROOT).contains(rf)) {
-                            matched = true;
-                            break;
-                        }
-                    }
-                }
-                if (!matched) {
-                    return false;
-                }
-            } else {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean matchesClassExpr(OWLModelManager mm,
-            java.util.Collection<org.semanticweb.owlapi.model.OWLClassExpression> exprs, String filter) {
-        String fl = filter.toLowerCase(Locale.ROOT);
-        for (var expr : exprs) {
-            if (!expr.isAnonymous()) {
-                var cls = expr.asOWLClass();
-                if (cls.getIRI().toString().equalsIgnoreCase(filter)
-                        || cls.getIRI().getShortForm().toLowerCase(Locale.ROOT).contains(fl)
-                        || mm.getRendering(cls).toLowerCase(Locale.ROOT).contains(fl)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport.matchesDomainRange(
+                entity, closure, domainFilter, rangeFilter, mm::getRendering);
     }
 
     static boolean typeAllows(OWLEntity e, String typeFilter) {

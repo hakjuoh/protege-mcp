@@ -54,6 +54,10 @@ public final class ValidationSupport {
      * values fail closed with {@link IllegalArgumentException}.
      */
     public static String normalizeOwlProfile(String raw) {
+        return normalizeOwlProfile(raw, false);
+    }
+
+    public static String normalizeOwlProfile(String raw, boolean allowNone) {
         if (raw == null || raw.isBlank()) {
             return DEFAULT_OWL_PROFILE;
         }
@@ -65,8 +69,16 @@ public final class ValidationSupport {
                 .replace(" ", "");
         return switch (normalized) {
             case "DL", "EL", "QL", "RL" -> normalized;
+            case "NONE", "FULL" -> {
+                if (allowNone) {
+                    yield "none";
+                }
+                throw new IllegalArgumentException(
+                        "Unknown owl_profile '" + raw + "'. Use DL, EL, QL, or RL.");
+            }
             default -> throw new IllegalArgumentException(
-                    "Unknown owl_profile '" + raw + "'. Use DL, EL, QL, or RL.");
+                    "Unknown owl_profile '" + raw + "'. Use DL, EL, QL, or RL"
+                            + (allowNone ? ", or 'none' to skip." : "."));
         };
     }
 

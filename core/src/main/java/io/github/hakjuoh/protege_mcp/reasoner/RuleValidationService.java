@@ -16,7 +16,7 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
@@ -229,7 +229,7 @@ public final class RuleValidationService {
         CaptureBudget budget = new CaptureBudget(limits, nanoTime);
         final OWLOntology renderContext;
         try {
-            renderContext = OWLManager.createOWLOntologyManager().createOntology();
+            renderContext = OwlManagers.create().createOntology();
         } catch (org.semanticweb.owlapi.model.OWLOntologyCreationException unavailable) {
             throw new IllegalStateException("cannot create detached canonical rendering context",
                     unavailable);

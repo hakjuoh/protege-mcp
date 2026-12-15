@@ -319,40 +319,6 @@ public final class AssistantSegment {
         return run;
     }
 
-    private List<ChatMarkdown.Run> materializeRuns(List<ChatMarkdown.Run> runs) {
-        if (tableComponentFactory == null || runs.isEmpty()) {
-            return runs;
-        }
-        List<ChatMarkdown.Run> out = new ArrayList<>(runs.size());
-        for (ChatMarkdown.Run run : runs) {
-            Object raw = run.attributes().getAttribute(ChatMarkdown.TABLE_MODEL);
-            if (raw instanceof ChatMarkdown.TableModel model) {
-                JComponent component = tableComponentFactory.apply(model);
-                if (component != null) {
-                    SimpleAttributeSet attrs = new SimpleAttributeSet();
-                    attrs.addAttribute(ChatMarkdown.TABLE_MODEL, model);
-                    StyleConstants.setComponent(attrs, component);
-                    out.add(new ChatMarkdown.Run(" ", attrs));
-                    continue;
-                }
-            }
-            out.add(run);
-        }
-        return out;
-    }
-
-    private static boolean runsEqual(ChatMarkdown.Run a, ChatMarkdown.Run b) {
-        if (!a.text().equals(b.text())) {
-            return false;
-        }
-        Object ta = a.attributes().getAttribute(ChatMarkdown.TABLE_MODEL);
-        Object tb = b.attributes().getAttribute(ChatMarkdown.TABLE_MODEL);
-        if (ta != null || tb != null) {
-            return Objects.equals(ta, tb);
-        }
-        return a.attributes().equals(b.attributes());
-    }
-
     private static int sumChars(List<ChatMarkdown.Run> runs) {
         int total = 0;
         for (ChatMarkdown.Run run : runs) {

@@ -30,6 +30,7 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprint;
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Immutable-by-convention, private OWLAPI copy used by every non-reasoner QC stage.

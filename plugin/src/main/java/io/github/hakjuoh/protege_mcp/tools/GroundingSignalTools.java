@@ -79,21 +79,7 @@ public final class GroundingSignalTools {
             List<ExternalReuseLedger.Entry> reuseEntries = ExternalReuseLedger.verifiedEntries(policy);
             GroundingSignalStore.ExportResult exported = GroundingSignalStore.export(
                     root, source, dest, dryRun, overwrite, expectedTargetDigest, reuseEntries, exportOptions);
-            Tools.Json out = Tools.json()
-                    .put("dry_run", exported.dryRun())
-                    .put("written", exported.written())
-                    .put("source_path", root.relativize(exported.sourcePath()).toString().replace('\\', '/'))
-                    .put("output_path", root.relativize(exported.outputPath()).toString().replace('\\', '/'))
-                    .put("record_count", exported.recordCount())
-                    .put("bytes", exported.bytes())
-                    .put("export_digest", exported.exportDigest())
-                    .put("counts_by_type", exported.countsByType())
-                    .put("latest_sequence", exported.latestSequence())
-                    .put("reconciled", exported.reconciled());
-            if (exported.dryRun() || exported.bytes() <= GroundingSignalStore.MAX_BYTES) {
-                out.put("jsonl", exported.jsonl());
-            }
-            return out.result();
+            return Tools.ok(exported.toMap(root));
         } catch (IOException | IllegalArgumentException e) {
             return Tools.error("Failed to export grounding signals: " + e.getMessage());
         }

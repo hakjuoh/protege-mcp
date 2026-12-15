@@ -1,6 +1,5 @@
 package io.github.hakjuoh.protege_mcp.ui;
 
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Insets;
@@ -14,6 +13,8 @@ import javax.swing.text.View;
 
 /** Read-only Preferences prose whose preferred height follows its currently allocated width. */
 final class ResponsiveHelpText extends JTextArea {
+
+    static final int HELP_TEXT_DISPLAY_WIDTH_PX = 560;
 
     private static final long serialVersionUID = 1L;
 
@@ -51,7 +52,7 @@ final class ResponsiveHelpText extends JTextArea {
     @Override
     public Dimension getPreferredSize() {
         int wrappingWidth = getWidth() > 0
-                ? getWidth() : PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX;
+                ? getWidth() : HELP_TEXT_DISPLAY_WIDTH_PX;
         Insets insets = getInsets();
         View root = getUI().getRootView(this);
         root.setSize(Math.max(1, wrappingWidth - insets.left - insets.right), Integer.MAX_VALUE);
@@ -59,7 +60,7 @@ final class ResponsiveHelpText extends JTextArea {
                 + insets.top + insets.bottom;
         // Keep the initial dialog compact without making this a fixed width: the surrounding
         // GridBag uses fill=HORIZONTAL and may allocate any available width after this hint.
-        return new Dimension(PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX, height);
+        return new Dimension(HELP_TEXT_DISPLAY_WIDTH_PX, height);
     }
 
     @Override

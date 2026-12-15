@@ -21,6 +21,7 @@ import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.profiles.Profiles;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /**
  * A headless, CI-runnable smoke test of the whole authoring flow across tool boundaries — the
@@ -135,7 +136,7 @@ class ToolPipelineTest {
         assertEquals("pass", cqRun.get("gate"), "the requirement still holds after the edit");
 
         // verify_ontology: an invariant that finds nothing → no violation, gate passes.
-        List<Invariants.Invariant> invs = java.util.Collections.singletonList(new Invariants.Invariant(
+        List<InvariantQcService.Invariant> invs = java.util.Collections.singletonList(new InvariantQcService.Invariant(
                 "no-individual", "no individuals allowed", "error",
                 "SELECT ?i WHERE { ?i a owl:NamedIndividual }", false));
         Map<String, Object> verify = Invariants.run(snap, invs, 1000, 30_000, "error");
@@ -144,7 +145,7 @@ class ToolPipelineTest {
         // run_qc_suite structural stage + aggregate: labelled, in-hierarchy → pass.
         QcStageResult structural = QcSuiteTools.structuralStage(mm);
         QcStageResult cqs = QcSuiteTools.cqsStage(snap, loaded, 1000, 30_000);
-        io.modelcontextprotocol.spec.McpSchema.CallToolResult gate = QcSuiteTools.aggregate(
+        io.modelcontextprotocol.spec.McpSchema.CallToolResult gate = QcGate.aggregate(
                 java.util.Arrays.asList(structural, cqs), "error");
         @SuppressWarnings("unchecked")
         Map<String, Object> gateJson = (Map<String, Object>) gate.structuredContent();

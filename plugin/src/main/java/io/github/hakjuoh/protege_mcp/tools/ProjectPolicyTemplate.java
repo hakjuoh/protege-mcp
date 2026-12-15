@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * Pure generator for a commented, schema-valid <em>starter</em> {@code .protege-mcp/project.yaml}.

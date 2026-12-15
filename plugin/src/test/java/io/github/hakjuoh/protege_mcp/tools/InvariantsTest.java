@@ -20,6 +20,7 @@ import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /** Method-level + snapshot tests for the F4 invariant engine {@link Invariants}. */
 class InvariantsTest {
@@ -39,10 +40,10 @@ class InvariantsTest {
     void parseFillsDefaults() {
         Map<String, Object> q = new LinkedHashMap<>();
         q.put("sparql", "ASK { ?s ?p ?o }");
-        Invariants.Invariant inv = Invariants.parse(Arrays.asList(q)).get(0);
-        assertEquals("invariant-1", inv.id, "id defaults to invariant-N");
-        assertEquals("error", inv.severity, "severity defaults to error");
-        assertFalse(inv.includeInferred);
+        InvariantQcService.Invariant inv = Invariants.parse(Arrays.asList(q)).get(0);
+        assertEquals("invariant-1", inv.id(), "id defaults to invariant-N");
+        assertEquals("error", inv.severity(), "severity defaults to error");
+        assertFalse(inv.includeInferred());
     }
 
     @Test
@@ -63,7 +64,7 @@ class InvariantsTest {
 
     @Test
     void judgeExecFlagsSelectRowsAsViolations() {
-        Invariants.Invariant inv = new Invariants.Invariant("x", "msg", "error", "SELECT ...", false);
+        InvariantQcService.Invariant inv = new InvariantQcService.Invariant("x", "msg", "error", "SELECT ...", false);
         Map<String, Object> exec = new LinkedHashMap<>();
         exec.put("query_type", "SELECT");
         exec.put("count", 2);
@@ -76,7 +77,7 @@ class InvariantsTest {
 
     @Test
     void judgeExecEmptySelectIsNoViolation() {
-        Invariants.Invariant inv = new Invariants.Invariant("x", "msg", "error", "SELECT ...", false);
+        InvariantQcService.Invariant inv = new InvariantQcService.Invariant("x", "msg", "error", "SELECT ...", false);
         Map<String, Object> exec = new LinkedHashMap<>();
         exec.put("query_type", "SELECT");
         exec.put("count", 0);
@@ -86,7 +87,7 @@ class InvariantsTest {
 
     @Test
     void judgeExecAskTrueIsViolation() {
-        Invariants.Invariant inv = new Invariants.Invariant("x", "msg", "warn", "ASK ...", false);
+        InvariantQcService.Invariant inv = new InvariantQcService.Invariant("x", "msg", "warn", "ASK ...", false);
         Map<String, Object> yes = new LinkedHashMap<>();
         yes.put("query_type", "ASK");
         yes.put("boolean", true);
@@ -103,7 +104,7 @@ class InvariantsTest {
     void runFlagsViolationAndGatesBySeverity() throws Exception {
         SuiteSnapshot snap = snapshotWithUnlabelledClass();
         // Foo has no rdfs:label → this SELECT returns it → a violation.
-        List<Invariants.Invariant> invs = Arrays.asList(new Invariants.Invariant("labelled",
+        List<InvariantQcService.Invariant> invs = Arrays.asList(new InvariantQcService.Invariant("labelled",
                 "every class needs a label", "error",
                 "SELECT ?c WHERE { ?c a owl:Class . FILTER NOT EXISTS { ?c rdfs:label ?l } }", false));
 
@@ -118,7 +119,7 @@ class InvariantsTest {
     @Test
     void runDoesNotGateWhenSeverityBelowThreshold() throws Exception {
         SuiteSnapshot snap = snapshotWithUnlabelledClass();
-        List<Invariants.Invariant> invs = Arrays.asList(new Invariants.Invariant("labelled",
+        List<InvariantQcService.Invariant> invs = Arrays.asList(new InvariantQcService.Invariant("labelled",
                 "warn only", "warn",
                 "SELECT ?c WHERE { ?c a owl:Class . FILTER NOT EXISTS { ?c rdfs:label ?l } }", false));
         Map<String, Object> result = Invariants.run(snap, invs, 1000, 30_000, "error");
@@ -129,8 +130,8 @@ class InvariantsTest {
     @Test
     void runIsolatesAMalformedInvariantAndGatesFailClosed() throws Exception {
         SuiteSnapshot snap = snapshotWithUnlabelledClass();
-        List<Invariants.Invariant> invs = Arrays.asList(
-                new Invariants.Invariant("broken", "bad sparql", "error", "SELECT {{{ not sparql", false));
+        List<InvariantQcService.Invariant> invs = Arrays.asList(
+                new InvariantQcService.Invariant("broken", "bad sparql", "error", "SELECT {{{ not sparql", false));
         Map<String, Object> result = Invariants.run(snap, invs, 1000, 30_000, "error");
         assertEquals(0, result.get("violations"), "a query that cannot run is not a violation");
         assertEquals(1, result.get("errors"), "the failed check is counted");
@@ -147,7 +148,7 @@ class InvariantsTest {
         // include_inferred=true, but no inferred snapshot exists AND the pattern matches on asserted
         // triples: the OLD behaviour degraded to asserted-only and could report pass — this asserts the
         // new fail-closed contract (a check that cannot run is never a false pass).
-        List<Invariants.Invariant> invs = Arrays.asList(new Invariants.Invariant("inf",
+        List<InvariantQcService.Invariant> invs = Arrays.asList(new InvariantQcService.Invariant("inf",
                 "inference-only pattern", "error",
                 "SELECT ?c WHERE { ?c a owl:Class }", true));
         Map<String, Object> result = Invariants.run(snap, invs, 1000, 30_000, "error");
@@ -170,7 +171,7 @@ class InvariantsTest {
     @Test
     void includeInferredFailClosedDoesNotGateWhenFailOnNone() throws Exception {
         SuiteSnapshot snap = snapshotWithUnlabelledClass();
-        List<Invariants.Invariant> invs = Arrays.asList(new Invariants.Invariant("inf",
+        List<InvariantQcService.Invariant> invs = Arrays.asList(new InvariantQcService.Invariant("inf",
                 "inference-only pattern", "error", "SELECT ?c WHERE { ?c a owl:Class }", true));
         Map<String, Object> result = Invariants.run(snap, invs, 1000, 30_000, "none");
         assertEquals(1, result.get("errors"), "still reported as an un-runnable check");
@@ -182,7 +183,7 @@ class InvariantsTest {
         SuiteSnapshot snap = snapshotWithUnlabelledClass();
         // A CONSTRUCT that matches (Foo/Bar are classes): the OLD code treated its turtle as violation
         // evidence; verify_ontology invariants must be SELECT/ASK, so it is now rejected fail-closed.
-        List<Invariants.Invariant> invs = Arrays.asList(new Invariants.Invariant("graph",
+        List<InvariantQcService.Invariant> invs = Arrays.asList(new InvariantQcService.Invariant("graph",
                 "graph-producing form", "error",
                 "CONSTRUCT { ?c a owl:Class } WHERE { ?c a owl:Class }", false));
         Map<String, Object> result = Invariants.run(snap, invs, 1000, 30_000, "error");
@@ -201,7 +202,7 @@ class InvariantsTest {
     @Test
     void runPassesWhenNoPatternMatches() throws Exception {
         SuiteSnapshot snap = snapshotWithUnlabelledClass();
-        List<Invariants.Invariant> invs = Arrays.asList(new Invariants.Invariant("none",
+        List<InvariantQcService.Invariant> invs = Arrays.asList(new InvariantQcService.Invariant("none",
                 "no NamedIndividual allowed", "error",
                 "SELECT ?i WHERE { ?i a owl:NamedIndividual }", false));
         Map<String, Object> result = Invariants.run(snap, invs, 1000, 30_000, "error");

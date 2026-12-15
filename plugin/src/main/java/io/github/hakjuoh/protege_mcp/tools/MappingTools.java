@@ -612,245 +612,74 @@ public final class MappingTools {
             SssomMappingStore candidateStore,
             Map<String, Object> args,
             SssomMappingStore.MutationGuard guard) throws IOException {
-        String expectedMappingRev = Tools.reqString(args, "expected_mapping_revision");
-        String expectedCandidateRev = Tools.reqString(args, "expected_candidate_revision");
-        List<String> acceptIds = stringList(args.get("accept_mapping_ids"), "accept_mapping_ids");
-        List<String> rejectIds = stringList(args.get("reject_mapping_ids"), "reject_mapping_ids");
-        Map<String, String> rejectReasons = parseRejectReasons(args.get("reject_reasons"));
-        List<String> acceptMintIds = stringList(args.get("accept_mint_ids"), "accept_mint_ids");
-        List<String> rejectMintIds = stringList(args.get("reject_mint_ids"), "reject_mint_ids");
-        Map<String, Object> meta = initialMetadata(args);
-        Map<String, String> prefixMap = stringMap(args.get("prefix_map"), "prefix_map");
-
-        if (acceptMintIds.isEmpty()) {
-            return SssomAlignmentTriageService.commit(store, candidateStore,
-                    expectedMappingRev, expectedCandidateRev, acceptIds, rejectIds,
-                    rejectReasons, acceptMintIds, rejectMintIds, meta, prefixMap,
-                    resolved.validation, resolved.entities, guard);
-        }
-
-        List<io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord> staged =
-                io.github.hakjuoh.protege_mcp.sssom.MintCandidateStore.read(store.projectRoot());
-        Map<String, io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord> byId = new LinkedHashMap<>();
-        for (var rec : staged) {
-            byId.put(rec.mintId(), rec);
-        }
-        List<io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord> toMint = new java.util.ArrayList<>();
-        for (String mid : acceptMintIds) {
-            var rec = byId.get(mid);
-            if (rec == null) {
-                throw new ToolArgException("Accepted mint_id not found in staged mint_candidates: " + mid);
-            }
-            if (rec.proposedIri() == null || rec.proposedIri().isBlank()
-                    || rec.label() == null || rec.label().isBlank()) {
-                throw new ToolArgException("Mint candidate '" + mid + "' requires non-blank proposed_iri and label.");
-            }
-            toMint.add(rec);
-        }
-
-        List<org.semanticweb.owlapi.model.OWLOntologyChange> appliedChanges =
-                context.access().compute(mm -> {
-                    var ont = mm.getActiveOntology();
-                    var df = mm.getOWLDataFactory();
-                    List<org.semanticweb.owlapi.model.OWLOntologyChange> changes = new java.util.ArrayList<>();
-                    var defProp = df.getOWLAnnotationProperty(
-                            org.semanticweb.owlapi.model.IRI.create("http://purl.obolibrary.org/obo/IAO_0000115"));
-                    for (var rec : toMint) {
-                        var cls = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(rec.proposedIri()));
-                        changes.add(new org.semanticweb.owlapi.model.AddAxiom(ont, df.getOWLDeclarationAxiom(cls)));
-                        changes.add(new org.semanticweb.owlapi.model.AddAxiom(ont,
-                                df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), cls.getIRI(),
-                                        df.getOWLLiteral(rec.label(), "en"))));
-                        if (rec.parentIri() != null && !rec.parentIri().isBlank()) {
-                            var parent = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(rec.parentIri()));
-                            changes.add(new org.semanticweb.owlapi.model.AddAxiom(ont,
-                                    df.getOWLSubClassOfAxiom(cls, parent)));
-                        }
-                        if (rec.definition() != null && !rec.definition().isBlank()) {
-                            changes.add(new org.semanticweb.owlapi.model.AddAxiom(ont,
-                                    df.getOWLAnnotationAssertionAxiom(defProp, cls.getIRI(),
-                                            df.getOWLLiteral(rec.definition(), "en"))));
-                        }
-                    }
-                    if (!changes.isEmpty()) {
-                        mm.applyChanges(changes);
-                    }
-                    return changes;
-                });
-
-        try {
-            Map<String, Object> commitResult = SssomAlignmentTriageService.commit(
-                    store, candidateStore, expectedMappingRev, expectedCandidateRev,
-                    acceptIds, rejectIds, rejectReasons, acceptMintIds, rejectMintIds,
-                    meta, prefixMap, resolved.validation, resolved.entities, guard);
-
-            String curMapRev = String.valueOf(commitResult.get("mapping_revision"));
-            for (var rec : toMint) {
-                if (rec.subjectId() != null && !rec.subjectId().isBlank()) {
-                    Map<String, String> row = new LinkedHashMap<>();
-                    row.put("subject_id", rec.subjectId());
-                    row.put("predicate_id", rec.predicateId() != null ? rec.predicateId() : "skos:exactMatch");
-                    row.put("object_id", rec.proposedIri());
-                    row.put("mapping_justification", "semapv:ManualMappingCuration");
-                    Map<String, Object> added = SssomToolService.add(
-                            store, curMapRev, row, meta, prefixMap,
-                            resolved.validation, resolved.entities, guard);
-                    curMapRev = String.valueOf(added.get("mapping_revision"));
-                    commitResult.put("mapping_revision", curMapRev);
-                    commitResult.put("canonical_record_count", added.get("record_count"));
-                }
-            }
-            return commitResult;
-        } catch (IOException | RuntimeException ex) {
-            if (!appliedChanges.isEmpty()) {
-                try {
-                    context.access().compute(mm -> {
-                        List<org.semanticweb.owlapi.model.OWLOntologyChange> undo = new java.util.ArrayList<>();
-                        for (int i = appliedChanges.size() - 1; i >= 0; i--) {
-                            undo.add(appliedChanges.get(i).reverseChange());
-                        }
-                        mm.applyChanges(undo);
-                        return null;
-                    });
-                } catch (RuntimeException ignored) {
-                    // Best-effort saga rollback.
-                }
-            }
-            throw ex;
-        }
+        return MappingMintSaga.commit(
+                context, resolved.validation, resolved.entities, store, candidateStore, args, guard);
     }
 
-    private static Map<String, String> parseRejectReasons(Object raw) {
-        if (raw == null) {
-            return Map.of();
+    static Map<String, String> parseRejectReasons(Object raw) {
+        try {
+            return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.parseRejectReasons(raw);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
-        if (!(raw instanceof Map<?, ?> map) || map.size() > 5_000) {
-            throw new ToolArgException("reject_reasons must be an object with at most 5000 entries");
-        }
-        Map<String, String> result = new LinkedHashMap<>();
-        map.forEach((key, value) -> {
-            if (!(key instanceof String id) || id.isBlank()) {
-                throw new ToolArgException("reject_reasons keys must be non-blank mapping_ids");
-            }
-            if (value instanceof String s) {
-                result.put(id.trim(), s.trim());
-            } else if (value instanceof Map<?, ?> obj) {
-                Object codeObj = obj.get("code");
-                if (!(codeObj instanceof String code) || code.isBlank()) {
-                    throw new ToolArgException("reject_reasons['" + id + "'].code must be a non-blank string");
-                }
-                Object noteObj = obj.get("note");
-                String combined = (noteObj instanceof String note && !note.isBlank())
-                        ? code.trim() + ": " + note.trim()
-                        : code.trim();
-                result.put(id.trim(), combined);
-            } else {
-                throw new ToolArgException("reject_reasons['" + id + "'] must be a code string or {code, note}");
-            }
-        });
-        return result;
     }
 
     private static Double dblArg(Map<String, Object> args, String key) {
-        Object value = args.get(key);
-        if (value == null) return null;
-        if (!(value instanceof Number number)) {
-            throw new ToolArgException(key + " must be a number");
+        try {
+            return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.dblArg(args, key);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
-        return number.doubleValue();
     }
 
     private static List<Map<String, String>> recordList(Object raw) {
-        if (raw == null) return null;
-        if (!(raw instanceof List<?> items) || items.isEmpty() || items.size() > 5_000) {
-            throw new ToolArgException("records must be a non-empty array of at most 5000 rows");
+        try {
+            return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.recordList(raw);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
-        List<Map<String, String>> result = new java.util.ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            result.add(stringMap(items.get(i), "records[" + i + "]"));
-        }
-        return result;
     }
 
-    private static List<String> stringList(Object raw, String field) {
-        if (raw == null) return List.of();
-        if (!(raw instanceof List<?> items) || items.size() > 5_000) {
-            throw new ToolArgException(field + " must be an array of at most 5000 strings");
+    static List<String> stringList(Object raw, String field) {
+        try {
+            return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.stringList(raw, field);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
-        List<String> result = new java.util.ArrayList<>(items.size());
-        for (Object item : items) {
-            if (!(item instanceof String text) || text.isBlank() || text.length() > 65_536) {
-                throw new ToolArgException(field + " entries must be bounded non-blank strings");
-            }
-            result.add(text);
-        }
-        return result;
     }
 
-    private static Map<String, Object> initialMetadata(Map<String, Object> args) {
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        String mappingSet = Tools.optString(args, "mapping_set_id");
-        String license = Tools.optString(args, "license");
-        if (mappingSet != null) metadata.put("mapping_set_id", mappingSet);
-        if (license != null) metadata.put("license", license);
-        return metadata;
+    static Map<String, Object> initialMetadata(Map<String, Object> args) {
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.initialMetadata(args);
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> objectMap(Object raw, String field) {
-        if (raw == null) return Map.of();
-        if (!(raw instanceof Map<?, ?> map) || map.size() > 128) {
-            throw new ToolArgException(field + " must be an object with at most 128 entries");
+        try {
+            return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.objectMap(raw, field);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
-        Map<String, Object> result = new java.util.LinkedHashMap<>();
-        map.forEach((key, value) -> {
-            if (!(key instanceof String name) || name.isBlank()) {
-                throw new ToolArgException(field + " requires non-blank string keys");
-            }
-            result.put(name, value);
-        });
-        return result;
     }
 
-    private static Map<String, String> stringMap(Object raw, String field) {
-        if (raw == null) return Map.of();
-        if (!(raw instanceof Map<?, ?> map) || map.size() > 128) {
-            throw new ToolArgException(field + " must be an object with at most 128 entries");
+    static Map<String, String> stringMap(Object raw, String field) {
+        try {
+            return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.stringMap(raw, field);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
-        Map<String, String> result = new LinkedHashMap<>();
-        map.forEach((key, value) -> {
-            if (!(key instanceof String name) || name.isBlank()
-                    || !(value instanceof String text) || text.length() > 65_536) {
-                throw new ToolArgException(field + " requires bounded string keys and values");
-            }
-            result.put(name, text);
-        });
-        return result;
     }
 
     private static SssomMappingStore.ImportMode importMode(String value) {
-        return switch (value) {
-            case "replace" -> SssomMappingStore.ImportMode.REPLACE;
-            case "merge" -> SssomMappingStore.ImportMode.MERGE;
-            default -> throw new ToolArgException("mode must be replace or merge");
-        };
+        try {
+            return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.importMode(value);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
+        }
     }
 
     private static ToolArgException toolFailure(SssomStoreException failure) {
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("effects_prevented", failure.effectsPrevented());
-        details.put("outcome_unknown", failure.outcomeUnknown());
-        if (failure.outcomeUnknown()) details.put("retry_requires_state_check", true);
-        if (!failure.findings().isEmpty()) {
-            details.put("findings", failure.findings().stream().limit(25)
-                    .map(finding -> finding.toJson()).toList());
-            details.put("findings_truncated", failure.findings().size() > 25);
-        }
-        boolean retryable = Set.of("mapping_revision_conflict", "candidate_revision_conflict",
-                "mapping_existence_conflict",
-                "proposal_input_changed", "project_lock_unavailable",
-                "cursor_revision_conflict").contains(failure.code());
-        return new ToolArgException(failure.code(), failure.getMessage(), details, retryable);
+        io.github.hakjuoh.protege_mcp.sssom.SssomErrorDetails.Mapped mapped =
+                io.github.hakjuoh.protege_mcp.sssom.SssomErrorDetails.from(failure);
+        return new ToolArgException(mapped.code(), mapped.message(), mapped.details(), mapped.retryable());
     }
 
     private record Resolved(ProjectPolicy policy, DirectAccessPolicy.Rules rules,

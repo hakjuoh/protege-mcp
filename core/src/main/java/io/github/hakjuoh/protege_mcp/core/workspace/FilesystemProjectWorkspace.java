@@ -28,7 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
@@ -193,7 +193,7 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
             }
             Map<String, List<Path>> capturedAssets = capturePolicyAssets(policy, projectRoot, context);
 
-            manager = OWLManager.createOWLOntologyManager();
+            manager = OwlManagers.create();
             Path missing = temporaryRoot.resolve("missing-import-do-not-create.ofn");
             IRI missingIri = IRI.create(missing.toUri());
             manager.getIRIMappers().add(ignored -> missingIri);
@@ -761,10 +761,6 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
             }
         }
         return new FileIdentity(hex(digest.digest()), totalBytes);
-    }
-
-    private static List<Path> directoryEntries(Path root) throws IOException {
-        return directoryEntries(root, null);
     }
 
     private static List<Path> directoryEntries(Path root, Path projectRoot) throws IOException {

@@ -4,7 +4,6 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.Optional;
 
 /** Default provider gateway with owner-bound transport, cache, and opaque cursor handling. */

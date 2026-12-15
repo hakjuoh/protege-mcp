@@ -30,6 +30,8 @@ import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
 
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
+import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /** Cross-component tests proving QC reasoning uses the same private closure as every other stage. */
 class IsolatedReasonerQcTest {
@@ -200,7 +202,7 @@ class IsolatedReasonerQcTest {
                         () -> new AssertionError("the inferences-only SWRL gate error was discarded: "
                                 + execution.results.stream().map(r -> r.stage).toList()));
         assertTrue(reasoner.executionError, "the SWRL-ignored verdict must be a stage ERROR");
-        Map<String, Object> gated = QcSuiteTools.strictResult(execution, Set.of("invariants"),
+        Map<String, Object> gated = QcGate.strictResult(execution, Set.of("invariants"),
                 "error", 1, null, true);
         assertEquals("error", gated.get("gate"),
                 "include_inferred invariants must not pass over a SWRL-blind inferred snapshot");
@@ -221,7 +223,7 @@ class IsolatedReasonerQcTest {
         assertEquals(List.of("invariants", "rules"),
                 execution.results.stream().map(result -> result.stage).toList(),
                 "automatic rule validation is distinct from a phantom reasoner stage");
-        assertEquals("pass", QcSuiteTools.strictResult(execution, Set.of("invariants"),
+        assertEquals("pass", QcGate.strictResult(execution, Set.of("invariants"),
                 "error", 1, null, true).get("gate"));
     }
 
@@ -242,12 +244,12 @@ class IsolatedReasonerQcTest {
 
     /** The config shape ProjectQcTools builds for required_stages [invariants] — reasoner NOT scheduled. */
     private static QcRunConfig inferredInvariantsProjectConfig() {
-        List<Invariants.Invariant> invariants = List.of(new Invariants.Invariant("inferred-clean",
+        List<InvariantQcService.Invariant> invariants = List.of(new InvariantQcService.Invariant("inferred-clean",
                 "no instances of Missing", "error",
                 "SELECT ?x WHERE { ?x a <https://example.org/test#Missing> }", true));
         return new QcRunConfig(Set.of("invariants"), Set.of("invariants"), "error", "DL",
                 25, 30_000, invariants, null, null, null, List.of(), null, List.of(), List.of(),
-                true, PolicyGovernance.Rules.empty(), Set.of(), Map.of(), true, null, null, null);
+                true, PolicyGovernanceService.Rules.empty(), Set.of(), Map.of(), true, null, null, null);
     }
 
     private static QcSuiteExecution execute(OWLOntology ontology,

@@ -11,21 +11,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.OWLAnnotation;
-import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
-import org.semanticweb.owlapi.model.OWLDataProperty;
-import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
-import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
-import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSignature;
 import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
 
 /** The shared eleven-rule modelling-quality stage used by live and headless project QC. */
@@ -35,21 +29,6 @@ public final class StructuralQcService {
             "missing_label", "missing_definition", "duplicate_label", "multiple_labels",
             "deprecated_in_use", "undeclared_entity", "property_missing_domain",
             "property_missing_range", "self_subclass", "subclass_cycle", "isolated_class");
-
-    private static final String SKOS_DEFINITION =
-            "http://www.w3.org/2004/02/skos/core#definition";
-    private static final String[] RESERVED = {
-            "http://www.w3.org/2002/07/owl#",
-            "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-            "http://www.w3.org/2000/01/rdf-schema#",
-            "http://www.w3.org/2001/XMLSchema#"};
-    private static final String[] TOOL_INTERNAL = {
-            "https://hakjuoh.github.io/protege-mcp/"};
-    private static final String[] WELL_KNOWN = {
-            "http://purl.org/dc/terms/", "http://purl.org/dc/elements/1.1/",
-            "http://www.w3.org/2004/02/skos/core#", "http://xmlns.com/foaf/0.1/",
-            "http://www.w3.org/ns/prov#", "http://www.geneontology.org/formats/oboInOwl#",
-            "http://purl.obolibrary.org/obo/IAO_"};
 
     private StructuralQcService() {
     }
@@ -98,6 +77,22 @@ public final class StructuralQcService {
                             .map(e -> e.getIRI().toString()).toList();
             mechanical.add(new ValidationSupport.CheckCount(f.id, f.entities.size(), sampleIris));
         }
+        Set<String> enabledSmells = resolveEnabledSmells(requestedChecks, includeQualitySmells);
+        if (!enabledSmells.isEmpty()) {
+            List<Map<String, Object>> smells = ModelingQualitySmells.run(
+                    active, includeImports, enabledSmells, limit);
+            for (Map<String, Object> smell : smells) {
+                checksJson.add(smell);
+                if (smell.get("count") instanceof Number n) {
+                    totalIssues += n.intValue();
+                }
+            }
+        }
+        return new InspectionResult(checksJson, mechanical, totalIssues);
+    }
+
+    public static Set<String> resolveEnabledSmells(List<String> requestedChecks,
+            boolean includeQualitySmells) {
         Set<String> enabledSmells = new LinkedHashSet<>();
         if (includeQualitySmells && (requestedChecks == null || requestedChecks.isEmpty())) {
             enabledSmells.addAll(ModelingQualitySmells.SMELL_IDS);
@@ -111,17 +106,7 @@ public final class StructuralQcService {
                 enabledSmells.addAll(ModelingQualitySmells.SMELL_IDS);
             }
         }
-        if (!enabledSmells.isEmpty()) {
-            List<Map<String, Object>> smells = ModelingQualitySmells.run(
-                    active, includeImports, enabledSmells, limit);
-            for (Map<String, Object> smell : smells) {
-                checksJson.add(smell);
-                if (smell.get("count") instanceof Number n) {
-                    totalIssues += n.intValue();
-                }
-            }
-        }
-        return new InspectionResult(checksJson, mechanical, totalIssues);
+        return enabledSmells;
     }
 
     public static Result evaluate(OWLOntology root, Set<OWLOntology> closure,
@@ -180,8 +165,8 @@ public final class StructuralQcService {
                 gatingIdentities);
     }
 
-    private static List<Check> analyze(Set<OWLOntology> scope, Set<OWLOntology> closure) {
-        Signature signature = Signature.of(scope, closure);
+    public static List<Check> analyze(Set<OWLOntology> scope, Set<OWLOntology> closure) {
+        OwnedSignature signature = OwnedSignature.of(scope, closure);
         return List.of(
                 missingLabel(scope, signature), missingDefinition(scope, signature),
                 duplicateLabel(scope, signature), multipleLabels(scope, signature),
@@ -191,7 +176,7 @@ public final class StructuralQcService {
                 isolatedClass(scope, signature));
     }
 
-    private static Check missingLabel(Set<OWLOntology> scope, Signature signature) {
+    private static Check missingLabel(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("missing_label", "warning", "Entities with no rdfs:label",
                 "Add an rdfs:label.");
         signature.labelable.stream().filter(entity -> labels(entity, scope).isEmpty())
@@ -199,7 +184,7 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static Check missingDefinition(Set<OWLOntology> scope, Signature signature) {
+    private static Check missingDefinition(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("missing_definition", "info",
                 "Classes/properties with no definition annotation", "Add a definition annotation.");
         signature.definable.stream().filter(entity -> !hasDefinition(entity, scope))
@@ -207,7 +192,7 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static Check duplicateLabel(Set<OWLOntology> scope, Signature signature) {
+    private static Check duplicateLabel(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("duplicate_label", "warning",
                 "A label shared by more than one entity", "Make labels unique within a language.");
         Map<String, Set<OWLEntity>> byLabel = new TreeMap<>();
@@ -237,7 +222,7 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static Check multipleLabels(Set<OWLOntology> scope, Signature signature) {
+    private static Check multipleLabels(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("multiple_labels", "warning",
                 "An entity with more than one label in the same language",
                 "Keep one preferred label per language.");
@@ -259,26 +244,26 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static Check deprecatedInUse(Set<OWLOntology> scope, Signature signature) {
+    private static Check deprecatedInUse(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("deprecated_in_use", "warning",
                 "Deprecated entities referenced by logical axioms", "Replace deprecated usages.");
-        signature.all.stream().filter(entity -> !reserved(entity))
+        signature.all.stream().filter(entity -> !EntityVocabulary.isReserved(entity))
                 .filter(entity -> SyntacticImpactService.isDeprecated(entity, scope))
                 .filter(entity -> referencedByLogicalAxiom(entity, scope))
                 .forEach(check.entities::add);
         return check;
     }
 
-    private static Check undeclaredEntity(Signature signature) {
+    private static Check undeclaredEntity(OwnedSignature signature) {
         Check check = new Check("undeclared_entity", "info",
                 "Entities used but never declared", "Add a declaration or fix the IRI.");
-        signature.all.stream().filter(entity -> !reserved(entity))
+        signature.all.stream().filter(entity -> !EntityVocabulary.isReserved(entity))
                 .filter(entity -> !signature.declaredInClosure.contains(entity))
                 .forEach(check.entities::add);
         return check;
     }
 
-    private static Check propertyMissingDomain(Set<OWLOntology> scope, Signature signature) {
+    private static Check propertyMissingDomain(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("property_missing_domain", "info",
                 "Object/data properties with no asserted domain", "Add a property domain.");
         signature.objectProperties.stream().filter(value -> EntitySearcher.getDomains(value, scope).isEmpty())
@@ -288,7 +273,7 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static Check propertyMissingRange(Set<OWLOntology> scope, Signature signature) {
+    private static Check propertyMissingRange(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("property_missing_range", "info",
                 "Object/data properties with no asserted range", "Add a property range.");
         signature.objectProperties.stream().filter(value -> EntitySearcher.getRanges(value, scope).isEmpty())
@@ -298,7 +283,7 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static Check selfSubclass(Set<OWLOntology> scope, Signature signature) {
+    private static Check selfSubclass(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("self_subclass", "warning",
                 "Classes asserted as subclasses of themselves", "Remove the redundant axiom.");
         for (OWLClass clazz : signature.classes) {
@@ -312,7 +297,7 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static Check subclassCycle(Set<OWLOntology> scope, Signature signature) {
+    private static Check subclassCycle(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("subclass_cycle", "warning", "Classes in an asserted subclass cycle",
                 "Break the cycle or assert equivalence explicitly.");
         Map<OWLClass, List<OWLClass>> graph = new LinkedHashMap<>();
@@ -338,7 +323,7 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static Check isolatedClass(Set<OWLOntology> scope, Signature signature) {
+    private static Check isolatedClass(Set<OWLOntology> scope, OwnedSignature signature) {
         Check check = new Check("isolated_class", "info",
                 "Classes with no asserted parent, child, or logical usage",
                 "Place the class in the hierarchy or remove it.");
@@ -353,7 +338,7 @@ public final class StructuralQcService {
         return check;
     }
 
-    private static List<String> labels(OWLEntity entity, Set<OWLOntology> scope) {
+    public static List<String> labels(OWLEntity entity, Set<OWLOntology> scope) {
         List<String> values = new ArrayList<>();
         for (OWLOntology ontology : scope) {
             for (OWLAnnotation annotation : EntitySearcher.getAnnotations(entity, ontology)) {
@@ -369,19 +354,12 @@ public final class StructuralQcService {
     private static boolean hasDefinition(OWLEntity entity, Set<OWLOntology> scope) {
         for (OWLOntology ontology : scope) {
             for (OWLAnnotation annotation : EntitySearcher.getAnnotations(entity, ontology)) {
-                if (definitionProperty(annotation.getProperty())) {
+                if (EntityVocabulary.isDefinitionProperty(annotation.getProperty())) {
                     return true;
                 }
             }
         }
         return false;
-    }
-
-    private static boolean definitionProperty(OWLAnnotationProperty property) {
-        String shortForm = property.getIRI().getShortForm();
-        return property.isComment() || SKOS_DEFINITION.equals(property.getIRI().toString())
-                || shortForm != null && shortForm.toLowerCase(java.util.Locale.ROOT)
-                        .endsWith("definition");
     }
 
     private static boolean referencedByLogicalAxiom(OWLEntity entity, Set<OWLOntology> scope) {
@@ -391,19 +369,6 @@ public final class StructuralQcService {
                     return true;
                 }
             }
-        }
-        return false;
-    }
-
-    private static boolean reserved(OWLEntity entity) {
-        if (entity.isBuiltIn()) {
-            return true;
-        }
-        String iri = entity.getIRI().toString();
-        for (String prefix : RESERVED) if (iri.startsWith(prefix)) return true;
-        for (String prefix : TOOL_INTERNAL) if (iri.startsWith(prefix)) return true;
-        if (entity.isOWLAnnotationProperty()) {
-            for (String prefix : WELL_KNOWN) if (iri.startsWith(prefix)) return true;
         }
         return false;
     }
@@ -418,7 +383,7 @@ public final class StructuralQcService {
         };
     }
 
-    private static List<List<OWLClass>> stronglyConnected(Map<OWLClass, List<OWLClass>> graph) {
+    public static List<List<OWLClass>> stronglyConnected(Map<OWLClass, List<OWLClass>> graph) {
         Map<OWLClass, Integer> index = new LinkedHashMap<>();
         Map<OWLClass, Integer> low = new LinkedHashMap<>();
         Set<OWLClass> onStack = new LinkedHashSet<>();
@@ -483,77 +448,19 @@ public final class StructuralQcService {
         }
     }
 
-    private static final class Check {
-        final String id;
-        final String severity;
-        final String title;
-        final String suggestion;
-        final Set<OWLEntity> entities = new LinkedHashSet<>();
-        final List<String> details = new ArrayList<>();
+    public static final class Check {
+        public final String id;
+        public final String severity;
+        public final String title;
+        public final String suggestion;
+        public final Set<OWLEntity> entities = new LinkedHashSet<>();
+        public final List<String> details = new ArrayList<>();
 
         Check(String id, String severity, String title, String suggestion) {
             this.id = id;
             this.severity = severity;
             this.title = title;
             this.suggestion = suggestion;
-        }
-    }
-
-    private static final class Signature {
-        final Set<OWLEntity> all = new LinkedHashSet<>();
-        final Set<OWLClass> classes = new LinkedHashSet<>();
-        final Set<OWLObjectProperty> objectProperties = new LinkedHashSet<>();
-        final Set<OWLDataProperty> dataProperties = new LinkedHashSet<>();
-        final Set<OWLEntity> labelBearing = new LinkedHashSet<>();
-        final Set<OWLEntity> labelable = new LinkedHashSet<>();
-        final Set<OWLEntity> definable = new LinkedHashSet<>();
-        final Set<OWLEntity> declaredInClosure = new LinkedHashSet<>();
-
-        static Signature of(Set<OWLOntology> scope, Set<OWLOntology> closure) {
-            Signature signature = new Signature();
-            scope.forEach(ontology -> signature.all.addAll(OwlDocumentSignature.of(ontology)));
-            for (OWLOntology ontology : scope) {
-                ontology.getClassesInSignature().stream().filter(value -> !reserved(value))
-                        .forEach(signature.classes::add);
-            }
-            Set<OWLEntity> declaredInScope = declarations(scope);
-            Set<OWLEntity> declaredInClosure = declarations(closure);
-            signature.declaredInClosure.addAll(declaredInClosure);
-            for (OWLEntity entity : signature.all) {
-                if (reserved(entity)) continue;
-                if (entity.isOWLClass() || entity.isOWLObjectProperty() || entity.isOWLDataProperty()
-                        || entity.isOWLNamedIndividual()) {
-                    signature.labelBearing.add(entity);
-                }
-                if (!declaredInScope.contains(entity) && declaredInClosure.contains(entity)) continue;
-                if (entity.isOWLClass()) {
-                    signature.labelable.add(entity);
-                    signature.definable.add(entity);
-                } else if (entity.isOWLObjectProperty()) {
-                    signature.objectProperties.add(entity.asOWLObjectProperty());
-                    signature.labelable.add(entity);
-                    signature.definable.add(entity);
-                } else if (entity.isOWLDataProperty()) {
-                    signature.dataProperties.add(entity.asOWLDataProperty());
-                    signature.labelable.add(entity);
-                    signature.definable.add(entity);
-                } else if (entity.isOWLNamedIndividual()) {
-                    signature.labelable.add(entity);
-                } else if (entity.isOWLAnnotationProperty()) {
-                    signature.definable.add(entity);
-                }
-            }
-            return signature;
-        }
-
-        private static Set<OWLEntity> declarations(Set<OWLOntology> ontologies) {
-            Set<OWLEntity> declared = new LinkedHashSet<>();
-            for (OWLOntology ontology : ontologies) {
-                for (OWLDeclarationAxiom axiom : ontology.getAxioms(AxiomType.DECLARATION)) {
-                    declared.add(axiom.getEntity());
-                }
-            }
-            return declared;
         }
     }
 }

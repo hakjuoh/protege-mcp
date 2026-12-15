@@ -330,12 +330,6 @@ final class OntologyNetworkSupport {
             return first;
         }
 
-        /** Record a blocked resolution so {@link #failIfBlocked} can explain a failed load. */
-        void recordBlocked(String logical, String reason) {
-            blocked.putIfAbsent(logical,
-                    new BlockedImport(logical, "catalog_blocked", reason, true));
-        }
-
         /**
          * Remember that the sibling catalog could not be installed safely. Its mere presence is not
          * an error: the load fails only when the closure needed import resolution at all — an

@@ -399,10 +399,6 @@ final class TerminologyRegistriesPanel extends JPanel {
         clearPendingSecrets();
     }
 
-    ProviderOwnerConfig editedConfig() {
-        return ProviderOwnerConfig.of(origins, credentials);
-    }
-
     private OriginBinding selectedOrigin() {
         int row = originTable.getSelectedRow();
         if (row < 0 || row >= origins.size()) {

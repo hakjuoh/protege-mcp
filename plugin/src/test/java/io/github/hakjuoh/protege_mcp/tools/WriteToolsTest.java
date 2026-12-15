@@ -56,6 +56,7 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Method-level tests for {@link WriteTools}' Protégé-free helpers. The mutating helpers

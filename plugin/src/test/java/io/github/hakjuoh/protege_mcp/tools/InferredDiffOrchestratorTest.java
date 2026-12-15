@@ -24,6 +24,8 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.BufferingMode;
 import org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
+import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /**
  * semantic_diff mode=inferred|both orchestration: same-hop capture with a HermiT-backed reasoner
@@ -300,7 +302,7 @@ class InferredDiffOrchestratorTest {
                 InferredDiffOrchestrator.capture(mm, left, right, false, "HermiT");
         InferredDiffOrchestrator.StagePlan plan = new InferredDiffOrchestrator.StagePlan(
                 java.util.List.of("invariants", "governance"));
-        plan.invariants = java.util.List.of(new Invariants.Invariant("no-animal-subs",
+        plan.invariants = java.util.List.of(new InvariantQcService.Invariant("no-animal-subs",
                 "nothing may specialize Animal", "error",
                 "SELECT ?sub WHERE { ?sub rdfs:subClassOf <" + NS + "Animal> }", false));
 
@@ -342,7 +344,7 @@ class InferredDiffOrchestratorTest {
                 InferredDiffOrchestrator.capture(mm, left, right, false, "HermiT");
         InferredDiffOrchestrator.StagePlan plan =
                 new InferredDiffOrchestrator.StagePlan(java.util.List.of("governance"));
-        plan.governanceRules = new PolicyGovernance.Rules(List.of(), Set.of(), false,
+        plan.governanceRules = new PolicyGovernanceService.Rules(List.of(), Set.of(), false,
                 List.of(IRI.create("http://www.w3.org/2004/02/skos/core#definition")),
                 true, Set.of(), null, Set.of(), Set.of(), List.of(), true, List.of());
 
@@ -367,7 +369,7 @@ class InferredDiffOrchestratorTest {
                 InferredDiffOrchestrator.capture(mm, left, right, false, "HermiT");
         InferredDiffOrchestrator.StagePlan plan =
                 new InferredDiffOrchestrator.StagePlan(java.util.List.of("invariants"));
-        plan.invariants = java.util.List.of(new Invariants.Invariant("inferred-only",
+        plan.invariants = java.util.List.of(new InvariantQcService.Invariant("inferred-only",
                 "needs inferences", "error", "SELECT ?c WHERE { ?c a owl:Class }", true));
 
         Map<String, Object> evaluated = InferredDiffOrchestrator.run(captured, 60_000, 25, plan);

@@ -106,7 +106,7 @@ public final class SwingWriteConfirmer implements WriteConfirmer {
         return scroll;
     }
 
-    static JDialog buildDialog(Component owner, String summary, JOptionPane optionPane) {
+    static JDialog buildDialog(Component owner, JOptionPane optionPane) {
         Window ownerWindow = owner == null ? null
                 : (owner instanceof Window w ? w : SwingUtilities.getWindowAncestor(owner));
         if (ownerWindow != null && ownerWindow.isDisplayable()) {
@@ -136,7 +136,7 @@ public final class SwingWriteConfirmer implements WriteConfirmer {
             return;
         }
         JOptionPane optionPane = createOptionPane(summary);
-        JDialog dialog = buildDialog(owner, summary, optionPane);
+        JDialog dialog = buildDialog(owner, optionPane);
         AtomicBoolean timedOut = new AtomicBoolean(false);
         AtomicReference<Timer> timerRef = new AtomicReference<>();
 

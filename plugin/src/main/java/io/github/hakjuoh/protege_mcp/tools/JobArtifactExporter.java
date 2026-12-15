@@ -11,7 +11,7 @@ import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceTransaction;
 import io.github.hakjuoh.protege_mcp.jobs.JobArtifact;
-import io.github.hakjuoh.protege_mcp.jobs.JobDigests;
+import io.github.hakjuoh.protege_mcp.jobs.JobHashes;
 import io.github.hakjuoh.protege_mcp.jobs.JobException;
 import io.github.hakjuoh.protege_mcp.jobs.JobOwner;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
@@ -238,9 +238,9 @@ final class JobArtifactExporter {
         AuthenticatedPrincipal effective = principal == null
                 ? AuthenticatedPrincipal.staticAdmin() : principal;
         return new JobOwner(context.revisions().workspaceId(),
-                JobDigests.digest(effective.type(), effective.clientId()),
-                JobDigests.digest(effective.clientId()),
-                JobDigests.digest(effective.grantId()));
+                JobHashes.digest(effective.type(), effective.clientId()),
+                JobHashes.digest(effective.clientId()),
+                JobHashes.digest(effective.grantId()));
     }
 
     private static <T> T call(java.util.concurrent.Callable<T> action) {

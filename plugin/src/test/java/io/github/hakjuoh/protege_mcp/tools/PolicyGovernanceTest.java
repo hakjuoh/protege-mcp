@@ -16,6 +16,7 @@ import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
+import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
 
 class PolicyGovernanceTest {
 
@@ -39,7 +40,7 @@ class PolicyGovernanceTest {
         add(manager, ontology, df, term, STATUS, df.getOWLLiteral("retired"));
         add(manager, ontology, df, term, REPLACED_BY, IRI.create("https://example.org/Missing"));
 
-        List<Map<String, Object>> checks = PolicyGovernance.checks(ontology, Set.of(ontology),
+        List<Map<String, Object>> checks = PolicyGovernanceService.checks(ontology, Set.of(ontology),
                 rules(List.of()), LocalDate.of(2026, 7, 13), 25);
 
         assertEquals(1, count(checks, "annotation.label.language"));
@@ -59,13 +60,13 @@ class PolicyGovernanceTest {
         manager.addAxiom(ontology, df.getOWLDeclarationAxiom(term));
         manager.addAxiom(ontology, df.getOWLDeclarationAxiom(replacement));
         add(manager, ontology, df, term, STATUS, df.getOWLLiteral("deprecated"));
-        List<PolicyGovernance.Waiver> waivers = List.of(
-                new PolicyGovernance.Waiver("annotation.definition.required", TERM.toString(),
+        List<PolicyGovernanceService.Waiver> waivers = List.of(
+                new PolicyGovernanceService.Waiver("annotation.definition.required", TERM.toString(),
                         "migration window", "ontology-team", LocalDate.of(2026, 8, 1)),
-                new PolicyGovernance.Waiver("annotation.label.language", null,
+                new PolicyGovernanceService.Waiver("annotation.label.language", null,
                         "old waiver", "ontology-team", LocalDate.of(2026, 1, 1)));
 
-        List<Map<String, Object>> checks = PolicyGovernance.checks(ontology, Set.of(ontology),
+        List<Map<String, Object>> checks = PolicyGovernanceService.checks(ontology, Set.of(ontology),
                 rules(waivers), LocalDate.of(2026, 7, 13), 25);
         Map<String, Object> required = check(checks, "annotation.definition.required");
         assertEquals(1, required.get("count")); // replacement still has no definition
@@ -82,13 +83,13 @@ class PolicyGovernanceTest {
         manager.addAxiom(ontology, df.getOWLDeclarationAxiom(df.getOWLClass(TERM)));
         manager.addAxiom(ontology, df.getOWLDeclarationAxiom(df.getOWLClass(REPLACEMENT)));
         LocalDate today = LocalDate.of(2026, 7, 15);
-        List<PolicyGovernance.Waiver> waivers = List.of(
-                new PolicyGovernance.Waiver("annotation.definition.required", null,
+        List<PolicyGovernanceService.Waiver> waivers = List.of(
+                new PolicyGovernanceService.Waiver("annotation.definition.required", null,
                         "global migration", "ontology-team", today),
-                new PolicyGovernance.Waiver("lifecycle.status.allowed", null,
+                new PolicyGovernanceService.Waiver("lifecycle.status.allowed", null,
                         "different rule", "ontology-team", today.plusDays(1)));
 
-        List<Map<String, Object>> checks = PolicyGovernance.checks(ontology, Set.of(ontology),
+        List<Map<String, Object>> checks = PolicyGovernanceService.checks(ontology, Set.of(ontology),
                 rules(waivers), today, 25);
         Map<String, Object> definitions = check(checks, "annotation.definition.required");
 
@@ -100,8 +101,8 @@ class PolicyGovernanceTest {
                 "a waiver remains active through its expiry date");
     }
 
-    private static PolicyGovernance.Rules rules(List<PolicyGovernance.Waiver> waivers) {
-        return new PolicyGovernance.Rules(List.of(LABEL), Set.of("en", "fr"), true,
+    private static PolicyGovernanceService.Rules rules(List<PolicyGovernanceService.Waiver> waivers) {
+        return new PolicyGovernanceService.Rules(List.of(LABEL), Set.of("en", "fr"), true,
                 List.of(DEFINITION), true, Set.of("en"), STATUS,
                 Set.of("active", "deprecated"), Set.of("deprecated"), List.of(REPLACED_BY), true, waivers);
     }

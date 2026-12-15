@@ -74,10 +74,6 @@ public final class ProviderOwnerConfig {
         return load(ProviderLocalPaths.providers());
     }
 
-    public static void saveDefault(ProviderOwnerConfig config) throws ProviderFailure {
-        save(ProviderLocalPaths.providers(), config);
-    }
-
     public static void save(java.nio.file.Path root, ProviderOwnerConfig config) throws ProviderFailure {
         java.nio.file.Path directory = OwnerOnlyFiles.prepareDirectory(root);
         byte[] body = config.toJsonBytes();

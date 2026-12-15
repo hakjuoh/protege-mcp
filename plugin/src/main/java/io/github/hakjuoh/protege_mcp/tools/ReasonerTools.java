@@ -44,6 +44,7 @@ import com.clarkparsia.owlapi.explanation.util.SilentExplanationProgressMonitor;
 
 import io.github.hakjuoh.protege_mcp.core.qc.SwrlReasonerSupport;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Reasoning tools: select the reasoner, run classification, list unsatisfiable classes, read
@@ -833,102 +834,11 @@ public final class ReasonerTools {
      * that raced past the latch is interrupted, disposed, and dropped rather than returned, so
      * nothing accumulates after cancellation.
      */
-    static final class TrackingReasonerFactory implements OWLReasonerFactory {
-        private final OWLReasonerFactory delegate;
-        private final Set<OWLReasoner> instances = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        private volatile boolean cancelled;
-
+    static final class TrackingReasonerFactory
+            extends io.github.hakjuoh.protege_mcp.reasoner.TrackingReasonerFactory {
         TrackingReasonerFactory(OWLReasonerFactory delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public String getReasonerName() {
-            return delegate.getReasonerName();
-        }
-
-        @Override
-        public OWLReasoner createReasoner(OWLOntology ontology) {
-            failIfCancelled();
-            return track(delegate.createReasoner(ontology));
-        }
-
-        @Override
-        public OWLReasoner createNonBufferingReasoner(OWLOntology ontology) {
-            failIfCancelled();
-            return track(delegate.createNonBufferingReasoner(ontology));
-        }
-
-        @Override
-        public OWLReasoner createReasoner(OWLOntology ontology,
-                org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration configuration) {
-            failIfCancelled();
-            return track(delegate.createReasoner(ontology, configuration));
-        }
-
-        @Override
-        public OWLReasoner createNonBufferingReasoner(OWLOntology ontology,
-                org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration configuration) {
-            failIfCancelled();
-            return track(delegate.createNonBufferingReasoner(ontology, configuration));
-        }
-
-        /** Once cancelled the abandoned search must die at its next reasoner request. */
-        private void failIfCancelled() {
-            if (cancelled) {
-                throw new ReasonerInterruptedException("The private explanation search was "
-                        + "cancelled; it may not create further reasoners.");
-            }
-        }
-
-        private OWLReasoner track(OWLReasoner reasoner) {
-            instances.add(reasoner);
-            // Re-check AFTER registering: a create already in flight when cancel() ran passed the
-            // fail-fast check and may also have registered after the interrupt sweep. Contain it
-            // here — interrupt, dispose, drop — instead of handing it to the abandoned search.
-            if (cancelled) {
-                instances.remove(reasoner);
-                interruptQuietly(reasoner);
-                disposeQuietly(reasoner);
-                failIfCancelled();
-            }
-            return reasoner;
-        }
-
-        /**
-         * Cancel the private search: interrupt every reasoner created so far and refuse all
-         * further creation. Disposal of the swept instances stays with the worker's {@code
-         * finally} ({@link #disposeAll()}) — disposing here could race a probe still inside a
-         * reasoner call; interrupt is the reasoner API's sanctioned cross-thread signal.
-         */
-        void cancel() {
-            cancelled = true;
-            for (OWLReasoner reasoner : instances) {
-                interruptQuietly(reasoner);
-            }
-        }
-
-        void disposeAll() {
-            for (OWLReasoner reasoner : instances) {
-                disposeQuietly(reasoner);
-            }
-            instances.clear();
-        }
-
-        private static void interruptQuietly(OWLReasoner reasoner) {
-            try {
-                reasoner.interrupt();
-            } catch (RuntimeException ignored) {
-                // A non-interruptible reasoner remains confined to the daemon/private workspace.
-            }
-        }
-
-        private static void disposeQuietly(OWLReasoner reasoner) {
-            try {
-                reasoner.dispose();
-            } catch (RuntimeException ignored) {
-                // Cleanup must not replace the explanation result.
-            }
+            super(delegate, () -> new ReasonerInterruptedException(
+                    "The private explanation search was cancelled; it may not create further reasoners."));
         }
     }
 

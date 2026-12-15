@@ -3,7 +3,6 @@ package io.github.hakjuoh.protege_mcp.tools;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -13,21 +12,18 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import org.protege.editor.owl.model.OWLModelManager;
-import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
-import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
-import org.semanticweb.owlapi.profiles.OWLProfileReport;
-import org.semanticweb.owlapi.profiles.OWLProfileViolation;
 import org.semanticweb.owlapi.profiles.Profiles;
-import org.semanticweb.owlapi.profiles.violations.UndeclaredEntityViolation;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
 import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
+import io.github.hakjuoh.protege_mcp.core.qc.QcFindingIdentity;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Project-governance validation: the layer above {@code validate_ontology}'s generic modelling-quality
@@ -556,102 +552,10 @@ public final class GovernanceTools {
     static Map<String, Object> profileCheck(Profiles profile, String profileName, OWLOntology snapshot,
             Set<OWLAxiom> ownedAxioms, Set<OWLAnnotation> ownedAnnotations, int limit,
             Set<String> identityOut) {
-        OWLProfileReport report = profile.checkOntology(snapshot);
-        Set<OWLEntity> ownedHeaderSignature = new HashSet<>();
-        for (OWLAnnotation annotation : ownedAnnotations) {
-            ownedHeaderSignature.addAll(annotation.getSignature());
-        }
-        List<OWLProfileViolation> ownedViolations = new ArrayList<>();
-        int importedCount = 0;
-        for (OWLProfileViolation v : report.getViolations()) {
-            OWLAxiom ax = violationAxiomOrNull(v);
-            boolean owned = ax != null ? ownedAxioms.contains(ax)
-                    : axiomlessIsOwned(v, ownedHeaderSignature);
-            if (owned) {
-                ownedViolations.add(v);
-            } else {
-                importedCount++;   // inherited from an import's axioms or its ontology header
-            }
-        }
-        List<String> samples = new ArrayList<>();
-        for (OWLProfileViolation v : ownedViolations) {
-            if (samples.size() >= Math.max(0, limit)) {
-                break;
-            }
-            samples.add(String.valueOf(v));
-        }
-        boolean ownedInProfile = ownedViolations.isEmpty();
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("id", "owl_profile");
-        m.put("severity", "error");
-        m.put("title", "Conformance to OWL 2 " + profileName);
-        m.put("in_profile", report.isInProfile());     // the whole audited closure conforms
-        m.put("owned_in_profile", ownedInProfile);      // the scope's OWN axioms conform — the actionable bit
-        m.put("count", ownedViolations.size());         // owned violations (respects the audited scope)
-        m.put("identity_digest", FindingIdentity.digest(ownedViolations.stream()
-                .map(violation -> "profile\u0000" + violation.getClass().getName() + "\u0000" + violation)
-                .toList()));
-        if (identityOut != null) {
-            // A consistent per-violation identity for attribution set-diff (need not match the public
-            // digest's encoding — only stability across the changed/baseline runs matters).
-            for (OWLProfileViolation violation : ownedViolations) {
-                identityOut.add(violation.getClass().getName() + "|" + violation);
-            }
-        }
-        if (importedCount > 0) {
-            m.put("imported_violations", importedCount); // inherited from imports (context, not gated)
-        }
-        m.put("suggestion", ownedInProfile
-                ? (report.isInProfile() ? "In profile."
-                        : "The audited scope's own axioms and header are in profile; the " + importedCount
-                                + " remaining violation(s) are inherited from imported ontologies "
-                                + "(their axioms or their ontology headers).")
-                : "Remove or rewrite the offending owned axioms or header annotations, or target a "
-                        + "less restrictive profile.");
-        m.put("examples", samples);
-        if (ownedViolations.size() > samples.size()) {
-            m.put("truncated", ownedViolations.size() - samples.size());
-        }
-        return m;
+        return io.github.hakjuoh.protege_mcp.core.qc.ProfileQcService.profileCheck(
+                profile, profileName, snapshot, ownedAxioms, ownedAnnotations, limit, identityOut);
     }
 
-    /**
-     * OWLAPI 4 annotates the profile-violation axiom as nullable, but its public getter verifies
-     * non-null and throws for ontology-level violations — a reserved/relative ontology IRI, or an
-     * undeclared entity used inside an ontology-header annotation. Those must be attributed by
-     * {@link #axiomlessIsOwned} instead of aborting the QC gate.
-     */
-    private static OWLAxiom violationAxiomOrNull(OWLProfileViolation violation) {
-        try {
-            return violation.getAxiom();
-        } catch (IllegalStateException noAxiom) {
-            return null;
-        }
-    }
-
-    /**
-     * Attribute a violation that carries no axiom. An undeclared-entity violation here comes from an
-     * ontology-header annotation; the violation does not expose which header, so it is owned when the
-     * audited scope's own header references that entity (per-entity attribution — a shared undeclared
-     * term also used by an import's header still charges the scope, which can repair every instance by
-     * declaring it). Every other axiomless kind is about the ontology ID, and both snapshot builders
-     * carry only the audited root's ID — so it is owned, and unknown future kinds fail closed into the
-     * owned gate rather than silently passing as "imported".
-     */
-    private static boolean axiomlessIsOwned(OWLProfileViolation violation,
-            Set<OWLEntity> ownedHeaderSignature) {
-        if (violation instanceof UndeclaredEntityViolation undeclared) {
-            return ownedHeaderSignature.contains(undeclared.getEntity());
-        }
-        return true;
-    }
-
-    /**
-     * Merge an imports closure into a single private ontology (conformance-equivalent, no imports) via
-     * the shared QC snapshot builder, keeping the audited root's {@link OWLOntologyID} and every
-     * member's ontology-header annotations — an anonymous axiom-only merge would silently drop the
-     * ontology-ID and header profile violations from the audit.
-     */
     static OWLOntology flatten(OWLOntologyID activeId, Set<OWLOntology> closure) {
         return SparqlTools.buildSnapshotOntology(OwlManagers.create(), activeId, closure);
     }
@@ -660,46 +564,19 @@ public final class GovernanceTools {
 
     /** Normalise an owl_profile argument to DL/EL/QL/RL/Full, defaulting to {@link #DEFAULT_PROFILE}. */
     static String normalizeProfile(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return DEFAULT_PROFILE;
+        if (raw != null && !raw.isEmpty() && raw.isBlank()) {
+            throw new ToolArgException("Unknown owl_profile '" + raw + "'. Use DL, EL, QL, RL, or 'none' to skip.");
         }
-        String s = raw.trim().toUpperCase(Locale.ROOT).replace("OWL2_", "").replace("OWL2", "")
-                .replace("OWL 2 ", "").replace("-", "").replace(" ", "");
-        switch (s) {
-            case "DL":
-                return "DL";
-            case "EL":
-                return "EL";
-            case "QL":
-                return "QL";
-            case "RL":
-                return "RL";
-            case "NONE":
-            case "FULL":
-                return "none";
-            default:
-                throw new ToolArgException("Unknown owl_profile '" + raw + "'. Use DL, EL, QL, RL, or "
-                        + "'none' to skip.");
+        try {
+            return io.github.hakjuoh.protege_mcp.core.qc.ProfileQcService.normalizeProfile(raw);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
     }
 
     /** Map a normalised profile name to the OWL API {@link Profiles} enum ({@code null} = skip). */
     static Profiles profileFor(String normalized) {
-        if (normalized == null) {
-            return null;
-        }
-        switch (normalized) {
-            case "DL":
-                return Profiles.OWL2_DL;
-            case "EL":
-                return Profiles.OWL2_EL;
-            case "QL":
-                return Profiles.OWL2_QL;
-            case "RL":
-                return Profiles.OWL2_RL;
-            default:
-                return null;
-        }
+        return io.github.hakjuoh.protege_mcp.core.qc.ProfileQcService.profileFor(normalized);
     }
 
     // ================================================================== finding type
@@ -745,22 +622,22 @@ public final class GovernanceTools {
          */
         Set<String> stableIdentities() {
             Set<String> out = new LinkedHashSet<>();
-            entities.forEach(entity -> out.add(FindingIdentity.entity(entity)));
-            axioms.forEach(axiom -> out.add(FindingIdentity.axiom(axiom)));
+            entities.forEach(entity -> out.add(QcFindingIdentity.entity(entity)));
+            axioms.forEach(axiom -> out.add(QcFindingIdentity.axiom(axiom)));
             return out;
         }
 
         Map<String, Object> toJson(int limit) {
             List<String> identities = new ArrayList<>();
-            entities.forEach(entity -> identities.add(FindingIdentity.entity(entity)));
-            axioms.forEach(axiom -> identities.add(FindingIdentity.axiom(axiom)));
+            entities.forEach(entity -> identities.add(QcFindingIdentity.entity(entity)));
+            axioms.forEach(axiom -> identities.add(QcFindingIdentity.axiom(axiom)));
             details.forEach(detail -> identities.add("detail\u0000" + detail));
             Tools.Json json = Tools.json()
                     .put("id", id)
                     .put("severity", severity)
                     .put("title", title)
                     .put("count", count())
-                    .put("identity_digest", FindingIdentity.digest(identities))
+                    .put("identity_digest", QcFindingIdentity.digest(identities))
                     .put("suggestion", suggestion);
             if (!entities.isEmpty()) {
                 json.put("examples", Tools.entityList(mm, entities, limit));

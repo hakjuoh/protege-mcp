@@ -427,10 +427,6 @@ final class OwnerOnlyFiles {
         verifyOwnerOnly(path, false);
     }
 
-    private static void applyOwnerOnly(Path path, boolean directory) throws IOException {
-        applyOwnerOnly(path, directory, false);
-    }
-
     /**
      * @param created inside a store directory this operation has already read as free of extended ACLs, and
      *     created by this call rather than found. macOS gives a new file an ACL only by inheriting one from

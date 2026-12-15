@@ -33,6 +33,7 @@ import org.semanticweb.owlapi.model.SWRLRule;
 import org.semanticweb.owlapi.model.SWRLVariable;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Coverage for two 0.4.3 additions in {@link ReasonerTools}:

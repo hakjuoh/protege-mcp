@@ -4,7 +4,6 @@ import io.github.hakjuoh.protege_mcp.chat.ChatListener;
 import io.github.hakjuoh.protege_mcp.chat.ChatClientPreferences;
 import io.github.hakjuoh.protege_mcp.chat.ChatClientProfile;
 import io.github.hakjuoh.protege_mcp.chat.ChatClientModelCatalog;
-import io.github.hakjuoh.protege_mcp.chat.ChatModelCatalog;
 import io.github.hakjuoh.protege_mcp.chat.ChatProcess;
 import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatRequest;

@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
@@ -401,7 +402,7 @@ public final class MaterializationService {
     public boolean verifyArtifact(MaterializationArtifact artifact) {
         if (artifact == null) return false;
         org.semanticweb.owlapi.model.OWLOntologyManager manager =
-                org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+                OwlManagers.create();
         try {
             OWLOntology context = manager.createOntology();
             Deadline deadline = new Deadline(Math.min(10_000L,

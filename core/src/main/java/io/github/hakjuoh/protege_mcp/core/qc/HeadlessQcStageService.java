@@ -1,10 +1,8 @@
 package io.github.hakjuoh.protege_mcp.core.qc;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
@@ -14,19 +12,10 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
-import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAxiom;
-import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
-import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyID;
-import org.semanticweb.owlapi.model.OWLOntologyManager;
-import org.semanticweb.owlapi.profiles.OWLProfileReport;
-import org.semanticweb.owlapi.profiles.OWLProfileViolation;
-import org.semanticweb.owlapi.profiles.Profiles;
-import org.semanticweb.owlapi.profiles.violations.UndeclaredEntityViolation;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
@@ -101,11 +90,7 @@ public final class HeadlessQcStageService {
 
     /** Check both the full loaded closure and the root document's owned axioms against an OWL profile. */
     public static QcStageExecution profile(OWLOntology root, String profileName, int limit) {
-        if (root == null) {
-            throw new IllegalArgumentException("root must not be null");
-        }
-        return profileSnapshot(flatten(root), root.getAxioms(), root.getAnnotations(),
-                profileName, limit);
+        return ProfileQcService.profile(root, profileName, limit);
     }
 
     /**
@@ -114,61 +99,8 @@ public final class HeadlessQcStageService {
      */
     public static QcStageExecution profileSnapshot(OWLOntology flattened, Set<OWLAxiom> ownedAxioms,
             Set<OWLAnnotation> ownedHeaderAnnotations, String profileName, int limit) {
-        if (flattened == null || ownedAxioms == null || ownedHeaderAnnotations == null) {
-            throw new IllegalArgumentException("flattened, ownedAxioms, and ownedHeaderAnnotations must not be null");
-        }
-        if (limit < 0 || limit > 10_000) {
-            throw new IllegalArgumentException("limit must be between 0 and 10000");
-        }
-        final Profiles profile;
-        try {
-            profile = profile(profileName);
-        } catch (IllegalArgumentException invalid) {
-            return QcStageExecution.error("profile", invalid.getMessage(),
-                    Map.of("owl_profile", String.valueOf(profileName)));
-        }
-        if (profile == null) {
-            return QcStageExecution.skipped("profile",
-                    "profile check skipped (owl_profile=" + profileName + ")");
-        }
-        try {
-            OWLProfileReport closure = profile.checkOntology(flattened);
-            Set<OWLEntity> ownedHeaderSignature = new java.util.LinkedHashSet<>();
-            for (OWLAnnotation annotation : ownedHeaderAnnotations) {
-                ownedHeaderSignature.addAll(annotation.getSignature());
-            }
-            List<OWLProfileViolation> owned = new ArrayList<>();
-            int imported = 0;
-            for (OWLProfileViolation violation : closure.getViolations()) {
-                OWLAxiom axiom = violationAxiom(violation);
-                boolean rootOwned = axiom == null
-                        ? axiomlessOwned(violation, ownedHeaderSignature)
-                        : ownedAxioms.contains(axiom);
-                if (rootOwned) {
-                    owned.add(violation);
-                } else {
-                    imported++;
-                }
-            }
-            List<String> examples = owned.stream().map(Object::toString)
-                    .sorted().limit(limit).toList();
-            Map<String, Object> details = new LinkedHashMap<>();
-            details.put("profile", normalizeProfile(profileName));
-            details.put("in_profile", closure.isInProfile());
-            details.put("owned_in_profile", owned.isEmpty());
-            details.put("violations", owned.size());
-            details.put("imported_violations", imported);
-            details.put("examples", examples);
-            if (owned.size() > examples.size()) {
-                details.put("truncated", owned.size() - examples.size());
-            }
-            return new QcStageExecution("profile",
-                    owned.isEmpty() ? QcStageVerdict.PASS : QcStageVerdict.FAIL,
-                    null, details);
-        } catch (RuntimeException error) {
-            return QcStageExecution.error("profile", "OWL profile check failed: " + message(error),
-                    Map.of("error", message(error)));
-        }
+        return ProfileQcService.profileSnapshot(
+                flattened, ownedAxioms, ownedHeaderAnnotations, profileName, limit);
     }
 
     /** Classify one snapshot with a private reasoner and dispose it on every completion path. */
@@ -341,6 +273,10 @@ public final class HeadlessQcStageService {
         OWLReasoner reasoner = running.getAndSet(null);
         if (reasoner != null) {
             try {
+                reasoner.interrupt();
+            } catch (RuntimeException ignored) {
+            }
+            try {
                 reasoner.dispose();
             } catch (RuntimeException ignored) {
                 // The stage result already records the primary timeout/interruption.
@@ -350,59 +286,12 @@ public final class HeadlessQcStageService {
 
     /** Flatten an ontology's imports closure into an isolated in-memory ontology for profile checks. */
     public static OWLOntology flatten(OWLOntology source) {
-        return flatten(source.getOntologyID(), source.getImportsClosure());
+        return ProfileQcService.flatten(source);
     }
 
     /** Flatten an explicit closure into an isolated in-memory ontology with {@code activeId}. */
     public static OWLOntology flatten(OWLOntologyID activeId, Collection<OWLOntology> closure) {
-        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
-        try {
-            OWLOntology copy = manager.createOntology(activeId);
-            for (OWLOntology member : closure) {
-                manager.addAxioms(copy, member.getAxioms());
-                member.getAnnotations().forEach(annotation -> manager.applyChange(
-                        new AddOntologyAnnotation(copy, annotation)));
-            }
-            return copy;
-        } catch (OWLOntologyCreationException error) {
-            throw new IllegalStateException("could not flatten the profile snapshot", error);
-        }
-    }
-
-    private static OWLAxiom violationAxiom(OWLProfileViolation violation) {
-        try {
-            return violation.getAxiom();
-        } catch (IllegalStateException absent) {
-            return null;
-        }
-    }
-
-    private static boolean axiomlessOwned(OWLProfileViolation violation,
-            Set<OWLEntity> ownedHeaderSignature) {
-        if (violation instanceof UndeclaredEntityViolation undeclared) {
-            return ownedHeaderSignature.contains(undeclared.getEntity());
-        }
-        return true;
-    }
-
-    private static Profiles profile(String value) {
-        return switch (normalizeProfile(value)) {
-            case "DL" -> Profiles.OWL2_DL;
-            case "EL" -> Profiles.OWL2_EL;
-            case "QL" -> Profiles.OWL2_QL;
-            case "RL" -> Profiles.OWL2_RL;
-            case "FULL", "NONE" -> null;
-            default -> throw new IllegalArgumentException("unsupported OWL profile: " + value);
-        };
-    }
-
-    private static String normalizeProfile(String value) {
-        if (value == null || value.isEmpty()) {
-            return "DL";
-        }
-        return value.trim().toUpperCase(Locale.ROOT)
-                .replace("OWL2_", "").replace("OWL2", "")
-                .replace("OWL 2 ", "").replace("-", "").replace(" ", "");
+        return ProfileQcService.flatten(activeId, closure);
     }
 
     @SuppressWarnings("unchecked")

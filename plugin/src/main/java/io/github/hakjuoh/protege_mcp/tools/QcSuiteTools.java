@@ -38,15 +38,14 @@ import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.TestSuiteService;
 import io.github.hakjuoh.protege_mcp.core.qc.QcStageExecution;
-import io.github.hakjuoh.protege_mcp.core.qc.QcStageVerdict;
 import io.github.hakjuoh.protege_mcp.core.qc.GovernanceQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
-import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
 import io.github.hakjuoh.protege_mcp.core.qc.ShaclValidationService;
 import io.github.hakjuoh.protege_mcp.core.qc.StructuralQcService;
 import io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityRegistry;
 import io.github.hakjuoh.protege_mcp.reasoner.RuleValidationService;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
 
 /**
  * {@code run_qc_suite} (F5): one umbrella gate over the already-shipping QC cores — the reasoner verdict,
@@ -107,10 +106,6 @@ public final class QcSuiteTools {
 
     // ================================================================== orchestration
 
-    private static CallToolResult runSuite(ToolContext ctx, Map<String, Object> a) {
-        return runSuite(ctx, a, null);
-    }
-
     private static CallToolResult runSuite(ToolContext ctx, Map<String, Object> a,
             DirectAccessPolicy.Rules rules) {
         // Parsed on BOTH branches: an invalid value is rejected with the same ToolArgException the
@@ -132,10 +127,10 @@ public final class QcSuiteTools {
         boolean strictMissing = Tools.optBool(a, "error_on_missing_required", false);
         if (strictMissing || !config.requiredStages.isEmpty()) {
             Set<String> required = legacyRequiredStages(config, strictMissing);
-            return Tools.ok(strictResult(execution, required, config.failOn,
+            return Tools.ok(QcGate.strictResult(execution, required, config.failOn,
                     0, null, false));
         }
-        return aggregate(execution.results, config.failOn);
+        return QcGate.aggregate(execution.results, config.failOn);
     }
 
     /** Explicit required_stages wins; strict mode promotes all requested stages only as a fallback. */
@@ -280,8 +275,9 @@ public final class QcSuiteTools {
             List<Map<String, Object>> projectChecks = new ArrayList<>(config.projectGovernanceChecks);
             // Project-mode contract only: a legacy gate that captured the import report solely for a
             // request-level lock_mode must not gain module governance checks it never ran before.
-            if (config.projectMode) {
-                projectChecks.addAll(ModulePolicyGovernance.importChecks(p1.importReport, config.limit));
+            if (config.projectMode && p1.importReport != null) {
+                projectChecks.addAll(io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService
+                        .importChecks(p1.importReport.cycles, p1.importReport.conflicts, config.limit));
             }
             results.add(governanceStage(p1.validationSnapshot, config.iriPattern,
                     config.requiredNamespaces, config.requiredAnnotations, config.checkOwnership,
@@ -449,9 +445,6 @@ public final class QcSuiteTools {
         ModelRevision modelRevision;
     }
 
-    private record ExecutionPrecondition(String semanticFingerprint, String closureFingerprint,
-            String selectedReasoner) { }
-
     private static Phase1 phase1(OWLModelManager mm, QcRunConfig config,
             List<NormalizedChange> changes) {
         Phase1 p1 = new Phase1();
@@ -460,7 +453,7 @@ public final class QcSuiteTools {
                 ? null : mm.getActiveOntology().getOntologyID().getOntologyIRI().orNull().toString();
         p1.needInferred = (config.policyCqs != null
                 && config.policyCqs.stream().anyMatch(cq -> cq.includeInferred))
-                || config.invariants.stream().anyMatch(i -> i.includeInferred);
+                || config.invariants.stream().anyMatch(InvariantQcService.Invariant::includeInferred);
         p1.needDl = config.policyCqs != null
                 && config.policyCqs.stream().anyMatch(cq -> "dl".equalsIgnoreCase(cq.queryLang));
         if (config.stages.contains(CQS)) {
@@ -812,41 +805,6 @@ public final class QcSuiteTools {
 
     // ================================================================== stages
 
-    /** Legacy live-reasoner verdict retained for direct method-level compatibility tests. */
-    static QcStageResult reasonerStage(OWLModelManager mm, int limit) {
-        Map<String, Object> v = ValidationTools.reasonerVerdict(mm, limit);
-        if (!Boolean.TRUE.equals(v.get("results_available"))) {
-            String status = String.valueOf(v.get("status"));
-            // No reasoner selected at all is a legitimate skip (the user opted out of reasoning). But a
-            // reasoner that is OUT_OF_SYNC, or was reset to uninitialized because classification failed,
-            // must NOT silently pass the gate — surface it as a ran WARN so fail_on=warn trips and the
-            // JSON is never falsely reassuring about consistency / unsatisfiable classes.
-            if ("NO_REASONER_FACTORY_CHOSEN".equals(status)) {
-                return QcStageResult.skipped(REASONER, "no reasoner is selected in Protégé.");
-            }
-            Map<String, Object> stale = new LinkedHashMap<>();
-            stale.put("status", v.get("status"));
-            stale.put("reason", "no current reasoner results — the reasoner is not classified/in-sync "
-                    + "(run_reasoner was not run, or the last classification failed; see the Protégé log).");
-            return new QcStageResult(REASONER, true, WARN, stale, null);
-        }
-        Object consistent = v.get("consistent");
-        int unsat = v.get("unsatisfiable_count") instanceof Number
-                ? ((Number) v.get("unsatisfiable_count")).intValue() : 0;
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("status", v.get("status"));
-        summary.put("consistent", consistent);
-        summary.put("unsatisfiable_count", unsat);
-        // Like the cqs stage's caveats: surfaced, deliberately not gated — an ELK + SWRL setup can
-        // be intentional, but a pass must never read as "the rules were checked".
-        String swrl = ReasonerTools.swrlIgnoredWarning(mm);
-        if (swrl != null) {
-            summary.put("warning", swrl);
-        }
-        String verdict = (Boolean.TRUE.equals(consistent) && unsat == 0) ? PASS : FAIL;
-        return new QcStageResult(REASONER, true, verdict, summary, null);
-    }
-
     static QcStageResult structuralStage(OWLModelManager mm) {
         return structuralStage(mm, Collections.emptySet(), Collections.emptyMap(), false);
     }
@@ -872,33 +830,16 @@ public final class QcSuiteTools {
         return stage;
     }
 
-    static QcStageResult governanceStage(OWLModelManager mm, Pattern iriPattern,
-            List<String> requiredNamespaces, List<String> requiredAnnotations,
-            boolean checkOwnership, int limit) {
-        OWLOntology active = mm.getActiveOntology();
-        return governanceStage(GovernanceQcService.evaluate(active, active.getImportsClosure(),
-                iriPattern, requiredNamespaces, requiredAnnotations, checkOwnership,
-                PolicyGovernanceService.Rules.empty(), LocalDate.now(ZoneOffset.UTC),
-                List.of(), limit, new GovernancePresentation(mm)));
-    }
-
     static QcStageResult governanceStage(IsolatedValidationSnapshot snapshot, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations,
             boolean checkOwnership, int limit) {
         return governanceStage(snapshot, iriPattern, requiredNamespaces, requiredAnnotations,
-                checkOwnership, PolicyGovernance.Rules.empty(), List.of(), limit);
+                checkOwnership, PolicyGovernanceService.Rules.empty(), List.of(), limit);
     }
 
     static QcStageResult governanceStage(IsolatedValidationSnapshot snapshot, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations,
-            boolean checkOwnership, PolicyGovernance.Rules rules, int limit) {
-        return governanceStage(snapshot, iriPattern, requiredNamespaces, requiredAnnotations,
-                checkOwnership, rules, List.of(), limit);
-    }
-
-    static QcStageResult governanceStage(IsolatedValidationSnapshot snapshot, Pattern iriPattern,
-            List<String> requiredNamespaces, List<String> requiredAnnotations,
-            boolean checkOwnership, PolicyGovernance.Rules rules,
+            boolean checkOwnership, PolicyGovernanceService.Rules rules,
             List<Map<String, Object>> projectChecks, int limit) {
         return governanceStage(snapshot, iriPattern, requiredNamespaces, requiredAnnotations,
                 checkOwnership, rules, projectChecks, Set.of(), limit);
@@ -906,12 +847,12 @@ public final class QcSuiteTools {
 
     static QcStageResult governanceStage(IsolatedValidationSnapshot snapshot, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations,
-            boolean checkOwnership, PolicyGovernance.Rules rules,
+            boolean checkOwnership, PolicyGovernanceService.Rules rules,
             List<Map<String, Object>> projectChecks, Set<String> evidencedExternalIris,
             int limit) {
         return governanceStage(GovernanceQcService.evaluate(snapshot.active(), snapshot.closure(),
                 iriPattern, requiredNamespaces, requiredAnnotations, checkOwnership,
-                rules.shared(), LocalDate.now(ZoneOffset.UTC), projectChecks, evidencedExternalIris,
+                rules, LocalDate.now(ZoneOffset.UTC), projectChecks, evidencedExternalIris,
                 limit, new GovernancePresentation(snapshot.modelManager())));
     }
 
@@ -950,10 +891,10 @@ public final class QcSuiteTools {
         return stage;
     }
 
-    static QcStageResult invariantsStage(SuiteSnapshot snap, List<Invariants.Invariant> invariants,
+    static QcStageResult invariantsStage(SuiteSnapshot snap, List<InvariantQcService.Invariant> invariants,
             int limit, long timeout) {
         InvariantQcService.Result shared = InvariantQcService.evaluate(snap.shared(),
-                invariants.stream().map(Invariants.Invariant::shared).toList(), limit, timeout);
+                invariants, limit, timeout);
         QcStageExecution execution = shared.execution();
         if (!execution.verdict().ran()) {
             return QcStageResult.skipped(INVARIANTS, execution.message());
@@ -1073,53 +1014,6 @@ public final class QcSuiteTools {
 
     private static int num(Object value) {
         return value instanceof Number ? ((Number) value).intValue() : 0;
-    }
-
-    // ================================================================== stage / gate helpers
-
-    /** Compatibility seam for existing package callers; pure gate construction lives in {@link QcGate}. */
-    static CallToolResult aggregate(List<QcStageResult> results, String failOn) {
-        return QcGate.aggregate(results, failOn);
-    }
-
-    static Map<String, Object> strictResult(QcSuiteExecution execution,
-            Set<String> requiredStages, String failOn, int policyVersion, String policyDigest,
-            boolean policyLoaded) {
-        return QcGate.strictResult(execution, requiredStages, failOn, policyVersion, policyDigest,
-                policyLoaded);
-    }
-
-    static Set<String> reasonerUnsatIris(QcSuiteExecution execution) {
-        return QcGate.reasonerUnsatIris(execution);
-    }
-
-    static Set<String> stageAttributionIdentities(QcSuiteExecution execution, String stage) {
-        return QcGate.stageAttributionIdentities(execution, stage);
-    }
-
-    /** Compatibility seams for configuration parsing now owned by {@link QcRunConfig}. */
-    static Set<String> normalizeStages(List<String> requested) {
-        return QcRunConfig.normalizeStages(requested);
-    }
-
-    static Set<String> normalizeOptionalStages(List<String> requested) {
-        return QcRunConfig.normalizeOptionalStages(requested);
-    }
-
-    static String normalizeFailOn(String raw) {
-        return QcRunConfig.normalizeFailOn(raw);
-    }
-
-    static Pattern compilePattern(String raw) {
-        return QcRunConfig.compilePattern(raw);
-    }
-
-    static int level(String verdict) {
-        return QcGate.level(verdict);
-    }
-
-    static int threshold(String failOn) {
-        return QcGate.threshold(failOn);
     }
 
 }

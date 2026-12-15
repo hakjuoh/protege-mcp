@@ -169,11 +169,6 @@ public final class EntityResolver {
     }
 
     private static <T extends OWLEntity> T resolve(OWLModelManager mm, String ref, Class<T> cls,
-            Function<IRI, T> mint, String typeLabel) {
-        return resolve(mm, ref, cls, mint, typeLabel, false);
-    }
-
-    private static <T extends OWLEntity> T resolve(OWLModelManager mm, String ref, Class<T> cls,
             Function<IRI, T> mint, String typeLabel, boolean strict) {
         if (strict && iriFor(mm, ref) == null) {
             requireUnambiguous(mm, ref, cls, typeLabel);

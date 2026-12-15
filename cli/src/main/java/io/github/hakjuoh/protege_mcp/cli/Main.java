@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.io.FileDocumentSource;
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
 import org.semanticweb.owlapi.model.IRI;
@@ -36,7 +35,6 @@ import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
 import io.github.hakjuoh.protege_mcp.contracts.GateStatus;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
-import io.github.hakjuoh.protege_mcp.core.diff.SemanticDiffService;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessReleaseResults;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
@@ -47,7 +45,6 @@ import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
 import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseService;
-import io.github.hakjuoh.protege_mcp.core.release.ReleaseReports;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
@@ -55,16 +52,7 @@ import io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger;
 import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
-import io.github.hakjuoh.protege_mcp.template.OttrTemplateParser;
-import io.github.hakjuoh.protege_mcp.template.RobotTemplateParser;
-import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
-import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
-import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics;
-import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
-import io.github.hakjuoh.protege_mcp.template.TemplatePlanExport;
-import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
-import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 
 /**
  * Java 17 headless surface proving the core has no Protege runtime dependency.
@@ -169,12 +157,12 @@ public final class Main {
         boolean noExternal = opts.flags.contains("--no-external");
         ProjectPolicy policy = ProjectPolicyLoader.load(Path.of(required(opts, "--project")),
                 null, null, null, noExternal);
-        Map<String, Object> result = policyResult(policy);
+        Map<String, Object> result = CliReportFormatter.policyResult(policy);
         recordNoNetwork(opts, result);
         if (noExternal) result.put("no_external_paths", true);
         JSON.writeValue(out, result);
         out.println();
-        return exitFor(policy);
+        return CliReportFormatter.exitFor(policy);
     }
 
     /** Validate policy first, then execute the complete offline project gate with bundled HermiT. */
@@ -235,13 +223,13 @@ public final class Main {
         recordNoNetwork(opts, result);
         if (noExternal) result.put("no_external_paths", true);
         if (obfuscate) result.put("obfuscated", true);
-        String sarifSource = obfuscate ? "ontology" : rootArtifact(policy);
+        String sarifSource = obfuscate ? "ontology" : CliReportFormatter.rootArtifact(policy);
         for (Map.Entry<String, Path> entry : outputFiles.entrySet()) {
-            String rendered = renderProjectQcFormat(entry.getKey(), combined, result, sarifSource);
+            String rendered = CliReportFormatter.renderProjectQcFormat(entry.getKey(), combined, result, sarifSource);
             writeAtomicOutputFile(entry.getValue(), rendered);
         }
         if (writeStdout) {
-            out.print(renderProjectQcFormat(format, combined, result, sarifSource));
+            out.print(CliReportFormatter.renderProjectQcFormat(format, combined, result, sarifSource));
         }
         return switch (combined.gate()) {
             case PASS -> 0;
@@ -287,375 +275,50 @@ public final class Main {
         return resolved;
     }
 
-    private static String renderProjectQcFormat(String format, ProjectQcReport combined,
-            Map<String, Object> result, String sarifSource) throws Exception {
-        return switch (format) {
-            case "json" -> ReleaseReports.projectJson(result) + System.lineSeparator();
-            case "markdown" -> ReleaseReports.projectMarkdown(combined, result, 100);
-            case "junit" -> ReleaseReports.projectJunit(combined, null);
-            case "sarif" -> ReleaseReports.projectSarifJson(combined, sarifSource)
-                    + System.lineSeparator();
-            default -> throw new IllegalStateException("validated format was not handled");
-        };
-    }
-
     private static void writeAtomicOutputFile(Path target, String content) throws IOException {
-        Path parent = target.getParent();
-        Path tmp = Files.createTempFile(parent, "." + target.getFileName() + ".", ".tmp");
-        try {
-            Files.writeString(tmp, content, java.nio.charset.StandardCharsets.UTF_8);
-            try {
-                Files.move(tmp, target,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException fallback) {
-                Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(tmp);
-        }
+        io.github.hakjuoh.protege_mcp.core.workspace.AtomicFiles.writeBytes(
+                target,
+                content.getBytes(StandardCharsets.UTF_8),
+                "." + target.getFileName() + ".");
     }
 
     private static int renderInvalidPolicy(ProjectPolicy policy, String format, Options opts,
             boolean noExternal, PrintStream out, boolean writeStdout,
             Map<String, Path> outputFiles) throws Exception {
-        Map<String, Object> result = policyResult(policy);
+        Map<String, Object> result = CliReportFormatter.policyResult(policy);
         result.put("scope", "policy_validation");
         recordNoNetwork(opts, result);
         if (noExternal) result.put("no_external_paths", true);
+        boolean noNetwork = opts.flags.contains("--no-network");
         for (Map.Entry<String, Path> entry : outputFiles.entrySet()) {
             writeAtomicOutputFile(entry.getValue(),
-                    renderInvalidPolicyFormat(entry.getKey(), policy, result, opts, noExternal));
+                    CliReportFormatter.renderInvalidPolicyFormat(
+                            JSON, entry.getKey(), policy, result, noNetwork, noExternal));
         }
         if (writeStdout) {
-            out.print(renderInvalidPolicyFormat(format, policy, result, opts, noExternal));
+            out.print(CliReportFormatter.renderInvalidPolicyFormat(
+                    JSON, format, policy, result, noNetwork, noExternal));
         }
-        return exitFor(policy);
-    }
-
-    private static String renderInvalidPolicyFormat(String format, ProjectPolicy policy,
-            Map<String, Object> result, Options opts, boolean noExternal) throws Exception {
-        return switch (format) {
-            case "json" -> JSON.writeValueAsString(result) + System.lineSeparator();
-            case "markdown" -> policyMarkdown(policy, opts.flags.contains("--no-network"), noExternal)
-                    + System.lineSeparator();
-            case "junit" -> policyJunit(policy);
-            case "sarif" -> JSON.writeValueAsString(policySarif(policy)) + System.lineSeparator();
-            default -> throw new IllegalStateException("validated format was not handled");
-        };
+        return CliReportFormatter.exitFor(policy);
     }
 
     private static int renderCaptureFailure(ProjectPolicy policy, IOException failure,
             String format, Options opts, boolean noExternal, PrintStream out,
             boolean writeStdout, Map<String, Path> outputFiles) throws Exception {
-        Map<String, Object> result = captureErrorEnvelope(policy, failure, "project_qc",
-                opts, noExternal);
+        Map<String, Object> result = CliReportFormatter.captureErrorEnvelope(
+                policy, failure, "project_qc", noExternal);
+        recordNoNetwork(opts, result);
+        boolean noNetwork = opts.flags.contains("--no-network");
         for (Map.Entry<String, Path> entry : outputFiles.entrySet()) {
             writeAtomicOutputFile(entry.getValue(),
-                    renderCaptureFailureFormat(entry.getKey(), policy, failure, result, opts, noExternal));
+                    CliReportFormatter.renderCaptureFailureFormat(
+                            JSON, entry.getKey(), policy, failure, result, noNetwork, noExternal));
         }
         if (writeStdout) {
-            out.print(renderCaptureFailureFormat(format, policy, failure, result, opts, noExternal));
+            out.print(CliReportFormatter.renderCaptureFailureFormat(
+                    JSON, format, policy, failure, result, noNetwork, noExternal));
         }
         return 3;
-    }
-
-    private static String renderCaptureFailureFormat(String format, ProjectPolicy policy,
-            IOException failure, Map<String, Object> result, Options opts,
-            boolean noExternal) throws Exception {
-        return switch (format) {
-            case "json" -> ReleaseReports.projectJson(result) + System.lineSeparator();
-            case "markdown" -> captureErrorMarkdown(policy, failure, opts, noExternal);
-            case "junit" -> captureErrorJunit(policy, failure);
-            case "sarif" -> JSON.writeValueAsString(captureErrorSarif(policy, failure))
-                    + System.lineSeparator();
-            default -> throw new IllegalStateException("validated format was not handled");
-        };
-    }
-
-    private static Map<String, Object> captureErrorEnvelope(ProjectPolicy policy,
-            IOException failure, String scope, Options opts, boolean noExternal) {
-        String errorMessage = message(failure);
-        boolean lockError = isImportLockError(policy, errorMessage);
-        String source = lockError ? "imports" : "workspace";
-        String findingId = lockError ? "imports.lock" : "workspace.capture";
-        String lockRel = lockRelativePath(policy);
-        Map<String, Object> finding = new LinkedHashMap<>();
-        finding.put("id", findingId);
-        finding.put("source", source);
-        finding.put("severity", "error");
-        finding.put("message", errorMessage);
-        finding.put("focus_iri", null);
-        finding.put("axiom", null);
-        finding.put("path", lockError ? lockRel : rootArtifact(policy));
-        finding.put("rule_id", findingId);
-        finding.put("waiver", null);
-        finding.put("details", Map.of("error", errorMessage));
-
-        Map<String, Object> stage = new LinkedHashMap<>();
-        stage.put("stage", source);
-        stage.put("required", true);
-        stage.put("status", "error");
-        stage.put("message", errorMessage);
-        stage.put("findings", List.of(finding));
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("scope", scope);
-        result.put("gate", "error");
-        result.put("policy_loaded", reportedLoaded(policy));
-        if (policy.version() > 0) result.put("policy_version", policy.version());
-        if (policy.digest() != null) result.put("policy_digest", policy.digest());
-        result.put("project_id", policy.effective().get("project_id"));
-        result.put("policy_path", portablePolicyPath(policy));
-        result.put("project_root", ".");
-        result.put("surface", "headless");
-        result.put("snapshot_consistent", false);
-        result.put("stages_ran", 0);
-        result.put("stages_skipped", 0);
-        result.put("stages", List.of(stage));
-        result.put("findings", List.of(finding));
-        result.put("error", errorMessage);
-        result.put("error_code", lockError ? "import_lock_invalid" : "workspace_capture_failed");
-        if (lockError || isLockedMode(policy)) {
-            Map<String, Object> verification = new LinkedHashMap<>();
-            verification.put("valid", false);
-            verification.put("errors", List.of(errorMessage));
-            if (lockRel != null) verification.put("lockfile", lockRel);
-            result.put("import_lock_verification", verification);
-        }
-        recordNoNetwork(opts, result);
-        if (noExternal) result.put("no_external_paths", true);
-        return result;
-    }
-
-    private static boolean isLockedMode(ProjectPolicy policy) {
-        if (policy == null || !policy.loaded()) return false;
-        Object rawImports = policy.effective().get("imports");
-        return rawImports instanceof Map<?, ?> map && "locked".equals(map.get("mode"));
-    }
-
-    private static boolean isImportLockError(ProjectPolicy policy, String errorMessage) {
-        if (isLockedMode(policy)) return true;
-        return errorMessage != null && errorMessage.toLowerCase(Locale.ROOT).contains("lock");
-    }
-
-    private static String lockRelativePath(ProjectPolicy policy) {
-        if (policy == null) return null;
-        List<Path> locks = policy.assets().getOrDefault("import_lock", List.of());
-        if (locks.size() == 1 && policy.projectRoot() != null) {
-            Path root = policy.projectRoot().toAbsolutePath().normalize();
-            Path lock = locks.get(0).toAbsolutePath().normalize();
-            if (lock.startsWith(root)) {
-                return root.relativize(lock).toString().replace('\\', '/');
-            }
-        }
-        return "imports.lock.json";
-    }
-
-    private static String portablePolicyPath(ProjectPolicy policy) {
-        if (policy == null || policy.path() == null) return null;
-        if (policy.projectRoot() != null) {
-            Path root = policy.projectRoot().toAbsolutePath().normalize();
-            Path path = policy.path().toAbsolutePath().normalize();
-            if (path.startsWith(root)) {
-                return root.relativize(path).toString().replace('\\', '/');
-            }
-        }
-        Path name = policy.path().getFileName();
-        return name == null ? "project.yaml" : name.toString();
-    }
-
-    private static String captureErrorMarkdown(ProjectPolicy policy, IOException failure,
-            Options opts, boolean noExternal) {
-        StringBuilder md = new StringBuilder("# Project QC: error\n\n");
-        md.append("- Project: `").append(policy.effective().get("project_id")).append("`\n");
-        if (opts.flags.contains("--no-network")) md.append("- Network: `deny`\n");
-        if (noExternal) md.append("- External paths: `deny`\n");
-        md.append("- Error: ").append(message(failure)).append('\n');
-        return md.toString();
-    }
-
-    private static String captureErrorJunit(ProjectPolicy policy, IOException failure) {
-        String id = isImportLockError(policy, message(failure)) ? "imports.lock" : "workspace.capture";
-        String msg = message(failure);
-        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                + "<testsuites name=\"protege-mcp-project-qc\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\">\n"
-                + "  <testsuite name=\"" + (isImportLockError(policy, msg) ? "imports" : "workspace")
-                + "\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\" time=\"0\">\n"
-                + "    <testcase name=\"" + id + "\" classname=\"error\" time=\"0\">\n"
-                + "      <error message=\"" + xmlText(msg).replace("\"", "&quot;") + "\">"
-                + xmlText(msg) + "</error>\n"
-                + "    </testcase>\n"
-                + "  </testsuite>\n"
-                + "</testsuites>\n";
-    }
-
-    private static Map<String, Object> captureErrorSarif(ProjectPolicy policy, IOException failure) {
-        String msg = message(failure);
-        String id = isImportLockError(policy, msg) ? "imports.lock" : "workspace.capture";
-        String uri = isImportLockError(policy, msg) ? lockRelativePath(policy) : rootArtifact(policy);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("ruleId", id);
-        result.put("level", "error");
-        result.put("message", Map.of("text", msg));
-        result.put("locations", List.of(Map.of("physicalLocation", Map.of(
-                "artifactLocation", Map.of("uri", uri == null ? "ontology" : uri),
-                "region", Map.of("startLine", 1)))));
-        return Map.of("$schema", "https://json.schemastore.org/sarif-2.1.0.json",
-                "version", "2.1.0", "runs", List.of(Map.of(
-                        "tool", Map.of("driver", Map.of("name", "protege-mcp",
-                                "rules", List.of(Map.of("id", id,
-                                        "shortDescription", Map.of("text", id))))),
-                        "results", List.of(result))));
-    }
-
-    /**
-     * The shared policy-validation JSON body (0.6.1 shape). One honesty refinement:
-     * {@code policy_loaded} reports whether the policy actually reached evaluation (a digest
-     * exists), so a missing or unparseable file -- which the loader deliberately models as a
-     * loaded-invalid result so plugin callers cannot silently fall back -- no longer prints the
-     * contradictory {@code policy_loaded:true} next to {@code policy_not_found}/{@code yaml_invalid}.
-     * This aligns with the exit-code contract, where those states are {@code 2} (never evaluated).
-     */
-    /** Whether the policy actually reached evaluation (see {@link #policyResult}). */
-    private static boolean reportedLoaded(ProjectPolicy policy) {
-        return policy.loaded() && policy.digest() != null;
-    }
-
-    private static Map<String, Object> policyResult(ProjectPolicy policy) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("policy_loaded", reportedLoaded(policy));
-        result.put("valid", policy.valid());
-        result.put("policy_path", policy.path() == null ? null : policy.path().toString());
-        result.put("project_root", policy.projectRoot() == null ? null : policy.projectRoot().toString());
-        result.put("policy_digest", policy.digest());
-        result.put("schema_version", policy.version() == 0 ? null : policy.version());
-        if (policy.migration() != null) {
-            result.put("migration", policy.migration().toJson());
-        }
-        result.put("errors", policy.issues().stream().filter(issue -> "error".equals(issue.severity()))
-                .map(issue -> issue.toJson()).toList());
-        result.put("warnings", policy.issues().stream().filter(issue -> !"error".equals(issue.severity()))
-                .map(issue -> issue.toJson()).toList());
-        return result;
-    }
-
-    private static String policyMarkdown(ProjectPolicy policy, boolean noNetwork, boolean noExternal) {
-        StringBuilder md = new StringBuilder();
-        md.append("# Policy validation: ").append(policy.valid() ? "valid" : "invalid").append("\n\n");
-        md.append("- Scope: `policy_validation`\n");
-        md.append("- Policy loaded: ").append(reportedLoaded(policy)).append("\n");
-        md.append("- Policy path: ").append(policy.path() == null ? "_none_" : "`" + policy.path() + "`")
-                .append("\n");
-        md.append("- Project root: ")
-                .append(policy.projectRoot() == null ? "_none_" : "`" + policy.projectRoot() + "`")
-                .append("\n");
-        md.append("- Policy digest: ")
-                .append(policy.digest() == null ? "_none_" : "`" + policy.digest() + "`").append("\n");
-        if (noNetwork) {
-            md.append("- Network: `deny` (--no-network is a redundant affirmation)\n");
-        }
-        if (noExternal) {
-            md.append("- External paths: `deny` (--no-external caller constraint)\n");
-        }
-        md.append('\n');
-        appendIssueList(md, policy, "error", "Errors");
-        appendIssueList(md, policy, "warning", "Warnings");
-        return md.toString();
-    }
-
-    private static void appendIssueList(StringBuilder md, ProjectPolicy policy, String severity,
-            String heading) {
-        List<io.github.hakjuoh.protege_mcp.policy.PolicyIssue> matching = policy.issues().stream()
-                .filter(issue -> severity.equals(issue.severity())).toList();
-        md.append("## ").append(heading).append(" (").append(matching.size()).append(")\n\n");
-        if (matching.isEmpty()) {
-            md.append("_None._\n\n");
-            return;
-        }
-        for (io.github.hakjuoh.protege_mcp.policy.PolicyIssue issue : matching) {
-            md.append("- **").append(issue.code()).append("**");
-            if (issue.path() != null) {
-                md.append(" `").append(issue.path()).append('`');
-            }
-            md.append(" \u2014 ").append(issue.message().replace("\n", " ")).append('\n');
-        }
-        md.append('\n');
-    }
-
-    private static String rootArtifact(ProjectPolicy policy) {
-        Object value = policy.effective().get("interoperability");
-        if (value instanceof Map<?, ?> interoperability) {
-            Object artifact = interoperability.get("root_artifact");
-            if (artifact instanceof String string && !string.isBlank()) return string;
-        }
-        return "ontology";
-    }
-
-    private static String policyJunit(ProjectPolicy policy) {
-        StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        xml.append("<testsuites name=\"protege-mcp-policy\" tests=\"1\" failures=\"")
-                .append(policy.digest() == null ? 0 : 1).append("\" errors=\"")
-                .append(policy.digest() == null ? 1 : 0).append("\">\n")
-                .append("  <testsuite name=\"policy\" tests=\"1\" failures=\"")
-                .append(policy.digest() == null ? 0 : 1).append("\" errors=\"")
-                .append(policy.digest() == null ? 1 : 0).append("\" skipped=\"0\" time=\"0\">\n")
-                .append("  <testcase name=\"project-policy\" classname=\"policy\" time=\"0\">\n");
-        String body = policy.issues().stream().map(issue -> issue.code() + ": " + issue.message())
-                .reduce((left, right) -> left + "\n" + right).orElse("invalid project policy");
-        String element = policy.digest() == null ? "error" : "failure";
-        xml.append("    <").append(element).append(" message=\"invalid project policy\">")
-                .append(xmlText(body)).append("</").append(element).append(">\n")
-                .append("  </testcase>\n  </testsuite>\n</testsuites>\n");
-        return xml.toString();
-    }
-
-    private static Map<String, Object> policySarif(ProjectPolicy policy) {
-        List<Map<String, Object>> rules = new ArrayList<>();
-        List<Map<String, Object>> results = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
-        for (var issue : policy.issues()) {
-            String id = "policy." + issue.code();
-            if (seen.add(id)) rules.add(Map.of("id", id,
-                    "shortDescription", Map.of("text", issue.code())));
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("ruleId", id);
-            result.put("level", "error".equals(issue.severity()) ? "error" : "warning");
-            result.put("message", Map.of("text", issue.message()));
-            result.put("locations", List.of(Map.of("physicalLocation", Map.of(
-                    "artifactLocation", Map.of("uri", "project-policy"),
-                    "region", Map.of("startLine", 1)))));
-            results.add(result);
-        }
-        return Map.of("$schema", "https://json.schemastore.org/sarif-2.1.0.json",
-                "version", "2.1.0", "runs", List.of(Map.of(
-                        "tool", Map.of("driver", Map.of("name", "protege-mcp", "rules", rules)),
-                        "results", results)));
-    }
-
-    private static String xmlText(String value) {
-        StringBuilder safe = new StringBuilder(value.length());
-        value.codePoints().filter(codePoint -> codePoint == 0x9 || codePoint == 0xA
-                        || codePoint == 0xD || codePoint >= 0x20 && codePoint <= 0xD7FF
-                        || codePoint >= 0xE000 && codePoint <= 0xFFFD
-                        || codePoint >= 0x10000 && codePoint <= 0x10FFFF)
-                .forEach(safe::appendCodePoint);
-        return safe.toString().replace("&", "&amp;").replace("<", "&lt;")
-                .replace(">", "&gt;");
-    }
-
-    /**
-     * A valid policy passes (exit 0). An invalid policy that was still fully evaluated -- parsed,
-     * schema-valid, semantic checks run, so a canonical {@code policy_digest} was computed -- is a
-     * gate-style failure (exit 1). A policy that could not be brought to an evaluable form (missing,
-     * unparseable, schema-invalid, oversized, unreadable) never gets a digest and is a configuration
-     * error (exit 2).
-     */
-    private static int exitFor(ProjectPolicy policy) {
-        if (policy.valid()) {
-            return 0;
-        }
-        return policy.digest() != null ? 1 : 2;
     }
 
     // ===================================================================== imports lock
@@ -710,7 +373,7 @@ public final class Main {
         boolean noExternal = opts.flags.contains("--no-external");
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
         if (!policy.valid()) {
-            Map<String, Object> invalid = policyResult(policy);
+            Map<String, Object> invalid = CliReportFormatter.policyResult(policy);
             invalid.put("scope", "release");
             invalid.put("prepared", false);
             invalid.put("dry_run", dryRun);
@@ -719,7 +382,7 @@ public final class Main {
             if (noExternal) invalid.put("no_external_paths", true);
             JSON.writeValue(out, invalid);
             out.println();
-            return exitFor(policy);
+            return CliReportFormatter.exitFor(policy);
         }
 
         int limit = 100;
@@ -743,8 +406,9 @@ public final class Main {
                             opts.values.get("--created-at"), limit),
                     Clock.systemUTC());
         } catch (IOException captureOrReleaseError) {
-            Map<String, Object> errorResult = captureErrorEnvelope(policy, captureOrReleaseError,
-                    "release", opts, noExternal);
+            Map<String, Object> errorResult = CliReportFormatter.captureErrorEnvelope(
+                    policy, captureOrReleaseError, "release", noExternal);
+            recordNoNetwork(opts, errorResult);
             errorResult.put("prepared", false);
             errorResult.put("dry_run", dryRun);
             errorResult.put("artifacts", List.of());
@@ -798,12 +462,8 @@ public final class Main {
 
         List<String> leftUnresolved = new ArrayList<>();
         List<String> rightUnresolved = new ArrayList<>();
-        OWLOntology leftOntology = includeImports
-                ? loadDocumentWithLocalImports(left, leftUnresolved)
-                : loadDocument(left, leftUnresolved);
-        OWLOntology rightOntology = includeImports
-                ? loadDocumentWithLocalImports(right, rightUnresolved)
-                : loadDocument(right, rightUnresolved);
+        OWLOntology leftOntology = loadDocument(left, leftUnresolved, includeImports);
+        OWLOntology rightOntology = loadDocument(right, rightUnresolved, includeImports);
         Map<String, Object> result = new LinkedHashMap<>(
                 io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService.evaluate(
                         leftOntology, rightOntology, includeImports, mode,
@@ -1059,103 +719,61 @@ public final class Main {
         return real;
     }
 
-    private static OWLOntology loadDocument(ResolvedOperand operand, List<String> unresolvedOut)
-            throws Exception {
-        Path path = operand.document();
-        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
-        // Map every import IRI to ONE private empty placeholder document, so an untrusted checkout
-        // cannot make this asserted-only CLI contact localhost, cloud metadata, the public network,
-        // or any local file it names -- and cannot amplify temp usage either: however many imports a
-        // hostile document declares, the cost is exactly this placeholder file. Each import must
-        // genuinely RESOLVE rather than merely fail under SILENT handling (OWLAPI's Manchester frame
-        // parser dereferences each imported ontology without a null guard), and the placeholder must
-        // stay ANONYMOUS (Turtle/RDF-XML set a root's own ontology IRI only at the END of the
-        // streaming parse -- a placeholder claiming an import IRI would collide with a self-importing
-        // root's trailing SetOntologyID). The first import loads the placeholder; the manager
-        // resolves every further import IRI to that already-loaded ontology by document IRI
-        // (loadImports requests allowExists=true). The primary document is a FileDocumentSource and
-        // does not consult this mapper.
-        Path placeholder = Files.createTempFile("protege-mcp-cli-blocked-imports-", ".ofn");
-        try {
-            Files.writeString(placeholder, "Ontology()\n", StandardCharsets.UTF_8);
-            IRI placeholderIri = IRI.create(placeholder.toUri());
-            manager.getIRIMappers().add(importIri -> placeholderIri);
-            OWLOntologyLoaderConfiguration config = new OWLOntologyLoaderConfiguration()
-                    .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
-                    .setFollowRedirects(false);
-            // A manifest-verified operand parses the EXACT bytes its sha256 covered; a plain
-            // document operand streams from the file as before.
-            org.semanticweb.owlapi.io.OWLOntologyDocumentSource source =
-                    operand.verifiedBytes() != null
-                            ? new org.semanticweb.owlapi.io.StreamDocumentSource(
-                                    new java.io.ByteArrayInputStream(operand.verifiedBytes()),
-                                    IRI.create(path.toUri()))
-                            : new FileDocumentSource(path.toFile());
-            OWLOntology ontology = manager.loadOntologyFromOntologyDocument(source, config);
-            // Every declared import was deliberately satisfied WITHOUT fetching its axioms; report
-            // them all, sorted, so the omitted closure stays visible in the output.
-            ontology.getImportsDeclarations().stream()
-                    .map(declaration -> declaration.getIRI().toString())
-                    .sorted()
-                    .forEach(unresolvedOut::add);
-            return ontology;
-        } finally {
-            try {
-                Files.deleteIfExists(placeholder);
-            } catch (IOException bestEffortTempCleanup) {
-                // Cleanup of the private placeholder must neither fail a successful diff nor mask
-                // the real load error.
-            }
-        }
-    }
-
-    private static OWLOntology loadDocumentWithLocalImports(ResolvedOperand operand,
-            List<String> unresolvedOut) throws Exception {
+    private static OWLOntology loadDocument(ResolvedOperand operand, List<String> unresolvedOut,
+            boolean allowLocalCatalog) throws Exception {
         Path path = operand.document().toAbsolutePath().normalize();
-        Path parentDir = path.getParent();
-        Path realParent = parentDir == null ? null : parentDir.toRealPath();
-        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntologyManager manager = io.github.hakjuoh.protege_mcp.core.owl.OwlManagers.create();
         Map<String, Path> localMappings = new LinkedHashMap<>();
-        if (realParent != null) {
-            Path siblingCatalog = realParent.resolve("catalog-v001.xml");
-            if (Files.isRegularFile(siblingCatalog, LinkOption.NOFOLLOW_LINKS)
-                    && !Files.isSymbolicLink(siblingCatalog)) {
-                var catDoc = io.github.hakjuoh.protege_mcp.core.workspace.OfflineCatalog.read(
-                        siblingCatalog.toRealPath());
-                for (var entry : catDoc.entries()) {
-                    var resolved = entry.resolved();
-                    if (resolved != null && "file".equalsIgnoreCase(resolved.getScheme())) {
-                        Path target = Path.of(resolved).toAbsolutePath().normalize();
-                        if (!Files.isSymbolicLink(target)
-                                && Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
-                            Path realTarget = target.toRealPath();
-                            if (realTarget.startsWith(realParent)) {
-                                localMappings.putIfAbsent(entry.name(), realTarget);
+        if (allowLocalCatalog) {
+            Path parentDir = path.getParent();
+            Path realParent = parentDir == null ? null : parentDir.toRealPath();
+            if (realParent != null) {
+                Path siblingCatalog = realParent.resolve("catalog-v001.xml");
+                if (Files.isRegularFile(siblingCatalog, LinkOption.NOFOLLOW_LINKS)
+                        && !Files.isSymbolicLink(siblingCatalog)) {
+                    var catDoc = io.github.hakjuoh.protege_mcp.core.workspace.OfflineCatalog.read(
+                            siblingCatalog.toRealPath());
+                    for (var entry : catDoc.entries()) {
+                        var resolved = entry.resolved();
+                        if (resolved != null && "file".equalsIgnoreCase(resolved.getScheme())) {
+                            Path target = Path.of(resolved).toAbsolutePath().normalize();
+                            if (!Files.isSymbolicLink(target)
+                                    && Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                                Path realTarget = target.toRealPath();
+                                if (realTarget.startsWith(realParent)) {
+                                    localMappings.putIfAbsent(entry.name(), realTarget);
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        Path sentinelFile = Files.createTempFile("protege-mcp-cli-missing-imports-", ".ofn");
+        // Map blocked/network imports to ONE private empty placeholder document so an untrusted
+        // checkout cannot contact the network or leak local files; placeholder stays ANONYMOUS.
+        Path placeholder = Files.createTempFile("protege-mcp-cli-blocked-imports-", ".ofn");
         try {
-            Files.writeString(sentinelFile, "Ontology()\n", StandardCharsets.UTF_8);
-            IRI sentinelIri = IRI.create(sentinelFile.toUri());
+            Files.writeString(placeholder, "Ontology()\n", StandardCharsets.UTF_8);
+            IRI placeholderIri = IRI.create(placeholder.toUri());
             for (var m : localMappings.entrySet()) {
                 manager.getIRIMappers().add(new org.semanticweb.owlapi.util.SimpleIRIMapper(
                         IRI.create(m.getKey()), IRI.create(m.getValue().toUri())));
             }
-            manager.getIRIMappers().add(iri -> {
-                String text = iri.toString();
-                if (!localMappings.containsKey(text)) {
-                    String low = text.toLowerCase(Locale.ROOT);
-                    if (low.startsWith("http://") || low.startsWith("https://")
-                            || low.startsWith("ftp://")) {
-                        return sentinelIri;
+            if (allowLocalCatalog) {
+                manager.getIRIMappers().add(iri -> {
+                    String text = iri.toString();
+                    if (!localMappings.containsKey(text)) {
+                        String low = text.toLowerCase(Locale.ROOT);
+                        if (low.startsWith("http://") || low.startsWith("https://")
+                                || low.startsWith("ftp://")) {
+                            return placeholderIri;
+                        }
                     }
-                }
-                return null;
-            });
+                    return null;
+                });
+            } else {
+                manager.getIRIMappers().add(importIri -> placeholderIri);
+            }
             OWLOntologyLoaderConfiguration config = new OWLOntologyLoaderConfiguration()
                     .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
                     .setFollowRedirects(false);
@@ -1166,24 +784,32 @@ public final class Main {
                                     IRI.create(path.toUri()))
                             : new FileDocumentSource(path.toFile());
             OWLOntology ontology = manager.loadOntologyFromOntologyDocument(source, config);
-            for (var decl : ontology.getImportsDeclarations()) {
-                String declIri = decl.getIRI().toString();
-                OWLOntology imp = manager.getImportedOntology(decl);
-                if (imp == null || sentinelIri.equals(manager.getOntologyDocumentIRI(imp))) {
-                    if (imp != null && manager.contains(imp)) {
-                        manager.removeOntology(imp);
-                    }
-                    if (!unresolvedOut.contains(declIri)) {
-                        unresolvedOut.add(declIri);
+            if (!allowLocalCatalog) {
+                ontology.getImportsDeclarations().stream()
+                        .map(declaration -> declaration.getIRI().toString())
+                        .sorted()
+                        .forEach(unresolvedOut::add);
+            } else {
+                for (var decl : ontology.getImportsDeclarations()) {
+                    String declIri = decl.getIRI().toString();
+                    OWLOntology imp = manager.getImportedOntology(decl);
+                    if (imp == null || placeholderIri.equals(manager.getOntologyDocumentIRI(imp))) {
+                        if (imp != null && manager.contains(imp)) {
+                            manager.removeOntology(imp);
+                        }
+                        if (!unresolvedOut.contains(declIri)) {
+                            unresolvedOut.add(declIri);
+                        }
                     }
                 }
+                java.util.Collections.sort(unresolvedOut);
             }
-            java.util.Collections.sort(unresolvedOut);
             return ontology;
         } finally {
             try {
-                Files.deleteIfExists(sentinelFile);
-            } catch (IOException ignored) {
+                Files.deleteIfExists(placeholder);
+            } catch (IOException bestEffortTempCleanup) {
+                // Best-effort temp cleanup.
             }
         }
     }
@@ -1314,50 +940,15 @@ public final class Main {
         Path sourcePath = templateSourcePath(source, projectRoot);
         byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
         String formatArg = opts.values.getOrDefault("--format", "auto");
-        TemplateProfile profile = TemplateProfile.resolve(formatArg, source);
-        TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                ? OttrTemplateParser.parse(rawBytes, source)
-                : RobotTemplateParser.parse(rawBytes, source);
-
-        Map<String, String> prefixMap = new LinkedHashMap<>();
-        if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
-            for (Map.Entry<?, ?> e : pMap.entrySet()) {
-                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
-                    prefixMap.put(k, v);
-                }
-            }
-        }
-        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap);
-
-        List<Map<String, Object>> columns = new ArrayList<>();
-        for (TemplateColumn col : doc.columns()) {
-            columns.add(Map.of(
-                    "index", col.index(),
-                    "header", col.header(),
-                    "directive", col.rawDirective(),
-                    "type", col.directive().type().name()
-            ));
-        }
-
-        TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("source", source);
-        result.put("format", doc.profile().id());
-        result.put("template_digest", doc.templateDigest());
-        result.put("valid", !doc.hasErrors() && compiled.success());
-        result.put("row_count", doc.rows().size());
-        result.put("column_count", doc.columns().size());
-        result.put("columns", columns);
-        result.put("entity_count", compiled.generatedEntityCount());
-        result.put("prefix_map", compiled.effectivePrefixes());
-        result.put("diagnostics", rendered.diagnostics());
-        result.put("diagnostics_truncated", rendered.truncated());
-
+        io.github.hakjuoh.protege_mcp.template.TemplateToolService.InspectResult inspected =
+                io.github.hakjuoh.protege_mcp.template.TemplateToolService.inspect(
+                        source, rawBytes, source, formatArg,
+                        io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy));
+        Map<String, Object> result = new LinkedHashMap<>(inspected.response());
         recordNoNetwork(opts, result);
         JSON.writeValue(out, result);
         out.println();
-        return (!doc.hasErrors() && compiled.success()) ? 0 : 1;
+        return inspected.valid() ? 0 : 1;
     }
 
     private static int templateCompile(String[] args, PrintStream out) throws Exception {
@@ -1369,69 +960,22 @@ public final class Main {
         Path sourcePath = templateSourcePath(source, projectRoot);
         byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
         String formatArg = opts.values.getOrDefault("--format", "auto");
-        TemplateProfile profile = TemplateProfile.resolve(formatArg, source);
-        TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                ? OttrTemplateParser.parse(rawBytes, source)
-                : RobotTemplateParser.parse(rawBytes, source);
-
-        Map<String, String> prefixMap = new LinkedHashMap<>();
-        if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
-            for (Map.Entry<?, ?> e : pMap.entrySet()) {
-                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
-                    prefixMap.put(k, v);
-                }
-            }
-        }
-        int limit = 10_000;
-        if (opts.values.containsKey("--limit")) {
-            try {
-                limit = Integer.parseInt(opts.values.get("--limit"));
-            } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("--limit must be an integer between 1 and 10000");
-            }
-            if (limit < 1 || limit > 10_000) {
-                throw new IllegalArgumentException("--limit must be between 1 and 10000");
-            }
-        }
-        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
-
+        int limit = opts.values.containsKey("--limit")
+                ? parseBoundedInt(opts.values.get("--limit"), "--limit", 1, 10_000)
+                : 10_000;
         String outputArg = opts.values.get("--output");
         boolean dryRun = opts.flags.contains("--dry-run") || outputArg == null;
-        boolean writeArtifact = !dryRun && outputArg != null && compiled.success();
-        TemplatePlanExport.Prepared exported = TemplatePlanExport.prepare(
-                source, doc.profile(), doc.templateDigest(), compiled, writeArtifact);
-        String writtenArtifactPath = null;
-        if (writeArtifact) {
-            Path outputPath = templateOutputPath(outputArg, projectRoot);
-            TemplateArtifactWriter.write(projectRoot, outputPath, exported.artifactBytes());
-            writtenArtifactPath = outputArg;
-        }
-
-        TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("source", source);
-        result.put("format", doc.profile().id());
-        result.put("template_digest", doc.templateDigest());
-        result.put("compiled", compiled.success());
-        result.put("compiler_version", compiled.compilerVersion());
-        result.put("plan_fingerprint", exported.planFingerprint());
-        result.put("row_count", compiled.rowCount());
-        result.put("entity_count", compiled.generatedEntityCount());
-        result.put("axiom_count", compiled.generatedAxiomCount());
-        result.put("operations", exported.inlineOperations());
-        result.put("operations_truncated", exported.operationsTruncated());
-        result.put("axiom_type_counts", compiled.axiomTypeCounts());
-        if (writtenArtifactPath != null) {
-            result.put("artifact_path", writtenArtifactPath);
-        }
-        result.put("diagnostics", rendered.diagnostics());
-        result.put("diagnostics_truncated", rendered.truncated());
-
+        Path outputPath = (!dryRun && outputArg != null) ? templateOutputPath(outputArg, projectRoot) : null;
+        io.github.hakjuoh.protege_mcp.template.TemplateToolService.CompileResult compiled =
+                io.github.hakjuoh.protege_mcp.template.TemplateToolService.compile(
+                        source, rawBytes, source, formatArg,
+                        io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy),
+                        limit, dryRun, outputArg, projectRoot, outputPath);
+        Map<String, Object> result = new LinkedHashMap<>(compiled.response());
         recordNoNetwork(opts, result);
         JSON.writeValue(out, result);
         out.println();
-        return compiled.success() ? 0 : 1;
+        return compiled.compiled() ? 0 : 1;
     }
 
     // ===================================================================== shared helpers
@@ -1488,21 +1032,7 @@ public final class Main {
             out.print(exported.jsonl());
             return 0;
         }
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("dry_run", exported.dryRun());
-        result.put("written", exported.written());
-        result.put("source_path", root.relativize(exported.sourcePath()).toString().replace('\\', '/'));
-        result.put("output_path", root.relativize(exported.outputPath()).toString().replace('\\', '/'));
-        result.put("record_count", exported.recordCount());
-        result.put("bytes", exported.bytes());
-        result.put("export_digest", exported.exportDigest());
-        result.put("counts_by_type", exported.countsByType());
-        result.put("latest_sequence", exported.latestSequence());
-        result.put("reconciled", exported.reconciled());
-        if (exported.dryRun() || exported.bytes() <= GroundingSignalStore.MAX_BYTES) {
-            result.put("jsonl", exported.jsonl());
-        }
-        JSON.writeValue(out, result);
+        JSON.writeValue(out, exported.toMap(root));
         out.println();
         return 0;
     }

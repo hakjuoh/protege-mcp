@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.channels.Channels;
 import java.nio.channels.SeekableByteChannel;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.FileVisitor;
@@ -40,7 +39,6 @@ import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -432,7 +430,7 @@ public final class ProjectPolicyLoader {
                     Collections.emptyMap(), issues);
         }
         Map<String, List<Path>> assets = new LinkedHashMap<>();
-        semanticValidation(effective, path, projectRoot, activeOntologyIri, installedReasoners,
+        semanticValidation(effective, path, projectRoot, installedReasoners,
                 !authoredRoCrateFormat, forbidExternalPaths, assets, issues);
         try {
             afterSemanticValidation.run();
@@ -590,7 +588,7 @@ public final class ProjectPolicyLoader {
     }
 
     private static void semanticValidation(Map<String, Object> policy, Path policyPath, Path projectRoot,
-            String activeOntologyIri, Collection<String> installedReasoners,
+            Collection<String> installedReasoners,
             boolean inferRoCrateVersion, boolean forbidExternalPaths,
             Map<String, List<Path>> assets,
             List<PolicyIssue> issues) {
@@ -1014,7 +1012,7 @@ public final class ProjectPolicyLoader {
         int index = 0;
         for (String configured : strings(block.get("paths"))) {
             String field = "validation." + key + ".paths[" + index + "]";
-            if (hasGlob(configured)) {
+            if (containsGlobMeta(configured)) {
                 resolved.addAll(expandGlob(configured, projectRoot, allowExternal, field, issues,
                         assetBudget));
             } else {
@@ -1199,57 +1197,31 @@ public final class ProjectPolicyLoader {
         }
 
         Map<String, Object> mappings = object(policy, "mappings");
-        String mappingPath = string(mappings, "path");
-        Path resolvedMapping = mappingPath == null ? null
-                : resolveAsset(mappingPath, projectRoot, false, false, "mappings.path", issues);
-        if (resolvedMapping != null && conflictsWithReservedPath(resolvedMapping, policyPath, assets)) {
-            issues.add(error("mapping_path_collision", "mappings.path",
-                    "Mapping output must be a dedicated sidecar and cannot reuse the policy or another "
-                            + "declared project asset path."));
-            resolvedMapping = null;
-        }
+        Path resolvedMapping = validateDedicatedSidecar(string(mappings, "path"),
+                projectRoot, policyPath, assets, "mappings.path", "mapping_path_collision",
+                "Mapping output must be a dedicated sidecar and cannot reuse the policy or another "
+                        + "declared project asset path.",
+                true, List.of(), issues);
         if (resolvedMapping != null && Files.exists(resolvedMapping)
-                && requireRegularFile(resolvedMapping, "mappings.path", issues)) {
+                && Files.isRegularFile(resolvedMapping)) {
             assets.put("mapping_store", List.of(resolvedMapping));
         }
-        String candidatesPath = string(mappings, "candidates_path");
-        Path resolvedCandidates = null;
-        if (candidatesPath != null) {
-            resolvedCandidates = resolveAsset(candidatesPath, projectRoot, false, false,
-                    "mappings.candidates_path", issues);
-            if (resolvedCandidates != null && (conflictsWithReservedPath(resolvedCandidates,
-                    policyPath, assets) || (resolvedMapping != null
-                    && resolvedCandidates.toAbsolutePath().normalize()
-                            .equals(resolvedMapping.toAbsolutePath().normalize())))) {
-                issues.add(error("mapping_candidates_path_collision", "mappings.candidates_path",
-                        "Candidate mapping store must be a dedicated sidecar separate from the "
-                                + "canonical mapping store and other declared project assets."));
-            } else if (resolvedCandidates != null && Files.exists(resolvedCandidates)) {
-                requireRegularFile(resolvedCandidates, "mappings.candidates_path", issues);
-            }
-        }
+        Path resolvedCandidates = validateDedicatedSidecar(string(mappings, "candidates_path"),
+                projectRoot, policyPath, assets, "mappings.candidates_path",
+                "mapping_candidates_path_collision",
+                "Candidate mapping store must be a dedicated sidecar separate from the "
+                        + "canonical mapping store and other declared project assets.",
+                true, resolvedMapping == null ? List.of() : List.of(resolvedMapping), issues);
         Map<String, Object> externalTerms = object(policy, "external_terms");
-        String receiptsPath = string(externalTerms, "receipts_path");
-        if (receiptsPath != null) {
-            Path resolvedReceipts = resolveAsset(receiptsPath, projectRoot, false, false,
-                    "external_terms.receipts_path", issues);
-            Path normReceipts = resolvedReceipts == null ? null
-                    : resolvedReceipts.toAbsolutePath().normalize();
-            boolean collidesWithMapping = normReceipts != null
-                    && ((resolvedMapping != null
-                            && normReceipts.equals(resolvedMapping.toAbsolutePath().normalize()))
-                    || (resolvedCandidates != null
-                            && normReceipts.equals(resolvedCandidates.toAbsolutePath().normalize())));
-            if (resolvedReceipts != null
-                    && (collidesWithMapping
-                            || conflictsWithReservedPath(resolvedReceipts, policyPath, assets))) {
-                issues.add(error("external_reuse_path_collision", "external_terms.receipts_path",
-                        "External-reuse receipts path must be a dedicated sidecar and cannot reuse "
-                                + "the policy or another declared project asset path."));
-            } else if (resolvedReceipts != null && Files.exists(resolvedReceipts)) {
-                requireRegularFile(resolvedReceipts, "external_terms.receipts_path", issues);
-            }
-        }
+        List<Path> mappingSidecars = new ArrayList<>();
+        if (resolvedMapping != null) mappingSidecars.add(resolvedMapping);
+        if (resolvedCandidates != null) mappingSidecars.add(resolvedCandidates);
+        validateDedicatedSidecar(string(externalTerms, "receipts_path"),
+                projectRoot, policyPath, assets, "external_terms.receipts_path",
+                "external_reuse_path_collision",
+                "External-reuse receipts path must be a dedicated sidecar and cannot reuse "
+                        + "the policy or another declared project asset path.",
+                true, mappingSidecars, issues);
         validateTermReferenceList(strings(mappings.get("allowed_predicates")),
                 object(policy, "prefixes"), "mappings.allowed_predicates", issues);
         int ruleIndex = 0;
@@ -1459,35 +1431,52 @@ public final class ProjectPolicyLoader {
                     "Enabled entailment_cache requires either key_env or credential_id; "
                             + "raw key material must never be stored in project.yaml."));
         }
-        String cachePath = string(cache, "path");
-        if (cachePath != null) {
-            Path resolved = resolveAsset(cachePath, projectRoot, false, false,
-                    "validation.entailment_cache.path", issues);
-            if (resolved != null && conflictsWithReservedPath(resolved, policyPath, assets)) {
-                issues.add(error("entailment_cache_path_collision",
-                        "validation.entailment_cache.path",
-                        "Entailment cache path must be dedicated and cannot reuse the policy or "
-                                + "another declared project asset path."));
-            }
-        }
+        validateDedicatedSidecar(string(cache, "path"), projectRoot, policyPath, assets,
+                "validation.entailment_cache.path", "entailment_cache_path_collision",
+                "Entailment cache path must be dedicated and cannot reuse the policy or "
+                        + "another declared project asset path.",
+                false, List.of(), issues);
     }
 
     private static void validateGroundingSignals(Map<String, Object> policy, Path policyPath,
             Path projectRoot, Map<String, List<Path>> assets, List<PolicyIssue> issues) {
         Map<String, Object> signals = object(policy, "grounding_signals");
-        String signalPath = string(signals, "path");
-        if (signalPath != null) {
-            Path resolved = resolveAsset(signalPath, projectRoot, false, false,
-                    "grounding_signals.path", issues);
-            if (resolved != null && conflictsWithReservedPath(resolved, policyPath, assets)) {
-                issues.add(error("grounding_signals_path_collision",
-                        "grounding_signals.path",
-                        "Grounding signals path must be a dedicated sidecar and cannot reuse "
-                                + "the policy or another declared project asset path."));
-            } else if (resolved != null && Files.exists(resolved)) {
-                requireRegularFile(resolved, "grounding_signals.path", issues);
+        validateDedicatedSidecar(string(signals, "path"), projectRoot, policyPath, assets,
+                "grounding_signals.path", "grounding_signals_path_collision",
+                "Grounding signals path must be a dedicated sidecar and cannot reuse "
+                        + "the policy or another declared project asset path.",
+                true, List.of(), issues);
+    }
+
+    private static Path validateDedicatedSidecar(String configuredPath, Path projectRoot,
+            Path policyPath, Map<String, List<Path>> assets, String field, String collisionCode,
+            String collisionMessage, boolean checkRegularFile, List<Path> extraForbidden,
+            List<PolicyIssue> issues) {
+        if (configuredPath == null) {
+            return null;
+        }
+        Path resolved = resolveAsset(configuredPath, projectRoot, false, false, field, issues);
+        if (resolved == null) {
+            return null;
+        }
+        Path norm = resolved.toAbsolutePath().normalize();
+        boolean collides = conflictsWithReservedPath(resolved, policyPath, assets);
+        if (!collides && extraForbidden != null) {
+            for (Path forbidden : extraForbidden) {
+                if (forbidden != null && norm.equals(forbidden.toAbsolutePath().normalize())) {
+                    collides = true;
+                    break;
+                }
             }
         }
+        if (collides) {
+            issues.add(error(collisionCode, field, collisionMessage));
+            return null;
+        }
+        if (checkRegularFile && Files.exists(resolved)) {
+            requireRegularFile(resolved, field, issues);
+        }
+        return resolved;
     }
 
     private static boolean requireRegularFile(Path path, String field, List<PolicyIssue> issues) {
@@ -1627,11 +1616,6 @@ public final class ProjectPolicyLoader {
     private static boolean isPortableAbsolute(String value) {
         return Path.of(value).isAbsolute() || WINDOWS_ABSOLUTE.matcher(value).matches()
                 || value.startsWith("\\\\");
-    }
-
-    private static boolean hasGlob(String value) {
-        return value.indexOf('*') >= 0 || value.indexOf('?') >= 0 || value.indexOf('[') >= 0
-                || value.indexOf('{') >= 0;
     }
 
     @SuppressWarnings("unchecked")
@@ -2034,14 +2018,6 @@ public final class ProjectPolicyLoader {
     private static String message(Throwable error) {
         String message = error.getMessage();
         return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
-    }
-
-    private static boolean isAbsoluteIri(String value) {
-        try {
-            return java.net.URI.create(value).isAbsolute();
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
     }
 
     @SuppressWarnings("unchecked")

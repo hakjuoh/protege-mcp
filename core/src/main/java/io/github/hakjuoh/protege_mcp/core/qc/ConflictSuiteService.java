@@ -1,6 +1,5 @@
 package io.github.hakjuoh.protege_mcp.core.qc;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,18 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
-import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
-import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
-import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
@@ -87,13 +77,15 @@ public final class ConflictSuiteService {
             String expectedFailure = str(m.get("expected_failure"));
             boolean privateData = m.get("private_data") == null
                     || Boolean.TRUE.equals(m.get("private_data"));
-            Path resolved = mapCaptured(root.resolve(relPath).normalize(), policySuites, capturedSuites);
+            Path resolved = SuiteExecutionSupport.mapCaptured(
+                    root.resolve(relPath).normalize(), policySuites, capturedSuites);
 
             List<Path> shacl = new ArrayList<>();
             if (m.get("shacl_paths") instanceof List<?> rawShacl && !rawShacl.isEmpty()) {
                 for (Object sp : rawShacl) {
                     if (sp instanceof String s && !s.isBlank()) {
-                        shacl.add(mapCaptured(root.resolve(s).normalize(), policyShacl, capturedShacl));
+                        shacl.add(SuiteExecutionSupport.mapCaptured(
+                                root.resolve(s).normalize(), policyShacl, capturedShacl));
                     }
                 }
             } else {
@@ -125,16 +117,17 @@ public final class ConflictSuiteService {
                     Map.of("error_code", "empty_base_closure"));
         }
 
-        int workers = TestSuiteService.boundWorkers(parallel);
-        List<Map<String, Object>> suiteResults;
-        if (workers == 1 || suites.size() <= 1) {
-            suiteResults = new ArrayList<>(suites.size());
-            for (SuiteSpec suite : suites) {
-                suiteResults.add(runOne(suite, baseClosure, reasonerFactory, timeoutMs, limit));
-            }
-        } else {
-            suiteResults = runParallel(suites, baseClosure, reasonerFactory, timeoutMs, limit, workers);
-        }
+        List<Map<String, Object>> suiteResults = SuiteExecutionSupport.runSuites(
+                suites, parallel, "protege-mcp-conflict-suite-worker",
+                suite -> runOne(suite, baseClosure, reasonerFactory, timeoutMs, limit),
+                suite -> {
+                    Map<String, Object> err = new LinkedHashMap<>();
+                    err.put("id", suite.id());
+                    err.put("status", "error");
+                    err.put("passed", false);
+                    err.put("error", "Interrupted while running conflict suite");
+                    return err;
+                });
 
         int passed = 0;
         int failed = 0;
@@ -170,59 +163,9 @@ public final class ConflictSuiteService {
         details.put("provisional_failed", provisionalFailed);
         details.put("suites", suiteResults);
 
-        QcStageVerdict verdict;
-        if (releaseFailed > 0) {
-            verdict = QcStageVerdict.FAIL;
-        } else if (provisionalFailed > 0) {
-            verdict = QcStageVerdict.WARNING;
-            details.put("tier", "provisional");
-        } else {
-            verdict = QcStageVerdict.PASS;
-        }
+        QcStageVerdict verdict = SuiteExecutionSupport.rollupTierVerdict(
+                releaseFailed, provisionalFailed, details);
         return new QcStageExecution("conflict_suites", verdict, null, details);
-    }
-
-    private static List<Map<String, Object>> runParallel(List<SuiteSpec> suites,
-            Set<OWLOntology> baseClosure, OWLReasonerFactory reasonerFactory,
-            long timeoutMs, int limit, int workers) {
-        ExecutorService pool = Executors.newFixedThreadPool(workers, r -> {
-            Thread t = new Thread(r, "protege-mcp-conflict-suite-worker");
-            t.setDaemon(true);
-            return t;
-        });
-        try {
-            List<Future<Map<String, Object>>> futures = new ArrayList<>(suites.size());
-            for (SuiteSpec suite : suites) {
-                Callable<Map<String, Object>> task = () -> runOne(
-                        suite, baseClosure, reasonerFactory, timeoutMs, limit);
-                futures.add(pool.submit(task));
-            }
-            List<Map<String, Object>> ordered = new ArrayList<>(suites.size());
-            for (int i = 0; i < futures.size(); i++) {
-                try {
-                    ordered.add(futures.get(i).get());
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    Map<String, Object> err = new LinkedHashMap<>();
-                    err.put("id", suites.get(i).id());
-                    err.put("status", "error");
-                    err.put("passed", false);
-                    err.put("error", "Interrupted while running conflict suite");
-                    ordered.add(err);
-                } catch (ExecutionException e) {
-                    Throwable cause = e.getCause() == null ? e : e.getCause();
-                    Map<String, Object> err = new LinkedHashMap<>();
-                    err.put("id", suites.get(i).id());
-                    err.put("status", "error");
-                    err.put("passed", false);
-                    err.put("error", cause.getMessage());
-                    ordered.add(err);
-                }
-            }
-            return ordered;
-        } finally {
-            pool.shutdownNow();
-        }
     }
 
     private static Map<String, Object> runOne(SuiteSpec suite, Set<OWLOntology> baseClosure,
@@ -262,20 +205,9 @@ public final class ConflictSuiteService {
             return out;
         }
 
-        OWLOntologyManager isolatedManager = OWLManager.createOWLOntologyManager();
-        OWLOntologyLoaderConfiguration loaderConfig = new OWLOntologyLoaderConfiguration()
-                .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
-        isolatedManager.setOntologyLoaderConfiguration(loaderConfig);
-
         OWLOntology merged;
         try {
-            merged = isolatedManager.createOntology();
-            for (OWLOntology base : baseClosure) {
-                isolatedManager.addAxioms(merged, base.getAxioms());
-            }
-            OWLOntology conflictOnt = isolatedManager.loadOntologyFromOntologyDocument(
-                    suite.resolvedPath().toFile());
-            isolatedManager.addAxioms(merged, conflictOnt.getAxioms());
+            merged = SuiteExecutionSupport.loadOverlayOntology(baseClosure, List.of(suite.resolvedPath()));
         } catch (OWLOntologyCreationException e) {
             out.put("status", "error");
             out.put("passed", false);
@@ -310,9 +242,7 @@ public final class ConflictSuiteService {
                     out.put("error", shacl.execution().message());
                     return out;
                 }
-                Object rawCount = shacl.execution().details() == null ? null
-                        : shacl.execution().details().get("violation_count");
-                violationCount = rawCount instanceof Number n ? n.intValue() : 0;
+                violationCount = SuiteExecutionSupport.extractShaclViolations(shacl.execution());
                 shaclViolated = shacl.execution().verdict() != QcStageVerdict.PASS
                         || violationCount > 0;
             } catch (RuntimeException e) {
@@ -344,18 +274,6 @@ public final class ConflictSuiteService {
             out.put("finding_code", "conflict_suite.bad_data_accepted");
         }
         return out;
-    }
-
-    private static Path mapCaptured(Path resolved, List<Path> policyList, List<Path> capturedList) {
-        if (resolved == null || policyList.isEmpty() || capturedList.isEmpty()) {
-            return resolved;
-        }
-        for (int i = 0; i < Math.min(policyList.size(), capturedList.size()); i++) {
-            if (policyList.get(i).toAbsolutePath().normalize().equals(resolved)) {
-                return capturedList.get(i);
-            }
-        }
-        return resolved;
     }
 
     private static String str(Object value) {

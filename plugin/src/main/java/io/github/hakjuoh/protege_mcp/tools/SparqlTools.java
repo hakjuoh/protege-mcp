@@ -1,7 +1,6 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.protege.editor.owl.model.OWLModelManager;

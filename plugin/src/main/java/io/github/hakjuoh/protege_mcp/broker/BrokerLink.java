@@ -35,7 +35,7 @@ import io.github.hakjuoh.protege_mcp.server.McpServerManager;
  * this - only the registration is redone.
  *
  * <p>Threading: the mutating flows ({@code attach}/{@code detach}/{@code beat}) serialize on this
- * object, but the read-side used by the EDT ({@link #brokerMcpUrl()}, {@link #isAttached}) is
+ * object, but the read-side used by the EDT ({@link #brokerMcpUrl()}) is
  * lock-free - a slow spawn/discovery must never stall the UI.
  */
 public final class BrokerLink {
@@ -153,11 +153,6 @@ public final class BrokerLink {
     public String brokerMcpUrl() {
         String base = brokerBaseUrl;
         return base == null ? null : base + "/mcp";
-    }
-
-    /** Lock-free: called from the EDT. */
-    public boolean isAttached(McpServerController controller) {
-        return windows.containsKey(controller);
     }
 
     /** Push a heartbeat soon (e.g. right after a token regeneration) instead of waiting a tick. */

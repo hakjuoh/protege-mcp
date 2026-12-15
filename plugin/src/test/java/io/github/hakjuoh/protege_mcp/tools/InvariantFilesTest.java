@@ -12,6 +12,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
+
 /** Persisted ROBOT-style invariant parsing and fail-closed metadata tests. */
 class InvariantFilesTest {
 
@@ -26,23 +28,23 @@ class InvariantFilesTest {
                 + "  # this SPARQL comment is query content, not metadata\n"
                 + "  ?c a owl:Class\n"
                 + "}\n");
-        Invariants.Invariant invariant = InvariantFiles.read(path);
-        assertEquals("required-label", invariant.id);
-        assertEquals("Every class needs a label.", invariant.message);
-        assertEquals("warn", invariant.severity);
-        assertTrue(invariant.includeInferred);
-        assertTrue(invariant.sparql.contains("this SPARQL comment"));
+        InvariantQcService.Invariant invariant = Invariants.readFile(path);
+        assertEquals("required-label", invariant.id());
+        assertEquals("Every class needs a label.", invariant.message());
+        assertEquals("warn", invariant.severity());
+        assertTrue(invariant.includeInferred());
+        assertTrue(invariant.sparql().contains("this SPARQL comment"));
     }
 
     @Test
     void defaultsToFilenameErrorAndAUsefulMessage(@TempDir Path temp) throws Exception {
         Path path = temp.resolve("no-orphans.rq");
         Files.writeString(path, "ASK { ?x a owl:Nothing }\n");
-        Invariants.Invariant invariant = InvariantFiles.read(path);
-        assertEquals("no-orphans", invariant.id);
-        assertEquals("error", invariant.severity);
-        assertFalse(invariant.includeInferred);
-        assertTrue(invariant.message.contains("no-orphans"));
+        InvariantQcService.Invariant invariant = Invariants.readFile(path);
+        assertEquals("no-orphans", invariant.id());
+        assertEquals("error", invariant.severity());
+        assertFalse(invariant.includeInferred());
+        assertTrue(invariant.message().contains("no-orphans"));
     }
 
     @Test
@@ -51,21 +53,21 @@ class InvariantFilesTest {
         Path two = temp.resolve("two.rq");
         Files.writeString(one, "# id: same\nASK {}\n");
         Files.writeString(two, "# id: same\nSELECT * WHERE {}\n");
-        assertThrows(ToolArgException.class, () -> InvariantFiles.load(List.of(one, two)));
+        assertThrows(ToolArgException.class, () -> Invariants.loadFiles(List.of(one, two)));
 
         Path invalid = temp.resolve("invalid.rq");
         Files.writeString(invalid, "# include_inferred: perhaps\nASK {}\n");
-        assertThrows(ToolArgException.class, () -> InvariantFiles.read(invalid));
+        assertThrows(ToolArgException.class, () -> Invariants.readFile(invalid));
     }
 
     @Test
     void emptyAndOversizedQueriesFailClosed(@TempDir Path temp) throws Exception {
         Path empty = temp.resolve("empty.rq");
         Files.writeString(empty, "# id: empty\n");
-        assertThrows(ToolArgException.class, () -> InvariantFiles.read(empty));
+        assertThrows(ToolArgException.class, () -> Invariants.readFile(empty));
 
         Path huge = temp.resolve("huge.rq");
         Files.write(huge, new byte[1_048_577]);
-        assertThrows(ToolArgException.class, () -> InvariantFiles.read(huge));
+        assertThrows(ToolArgException.class, () -> Invariants.readFile(huge));
     }
 }

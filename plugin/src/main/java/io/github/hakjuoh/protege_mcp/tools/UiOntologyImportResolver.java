@@ -50,6 +50,7 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
 import io.github.hakjuoh.protege_mcp.core.workspace.OfflineCatalog;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Swing-free helpers for interactive import resolution when opening local ontologies from the UI:

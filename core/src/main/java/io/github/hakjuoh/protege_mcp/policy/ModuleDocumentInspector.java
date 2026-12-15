@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.IRI;
@@ -65,7 +66,6 @@ import org.semanticweb.owlapi.model.SWRLIndividualArgument;
 import org.semanticweb.owlapi.model.SWRLObjectPropertyAtom;
 import org.semanticweb.owlapi.model.SWRLRule;
 import org.semanticweb.owlapi.model.SWRLSameIndividualAtom;
-import org.semanticweb.owlapi.apibinding.OWLManager;
 
 /** Bounded-to-one-document, no-network inspection of a policy-declared module file. */
 public final class ModuleDocumentInspector {
@@ -187,7 +187,7 @@ public final class ModuleDocumentInspector {
         Path placeholder = Files.createTempFile("protege-mcp-module-import-", ".ofn");
         try {
             Files.writeString(placeholder, "Ontology()\n", StandardCharsets.UTF_8);
-            OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+            OWLOntologyManager manager = OwlManagers.create();
             IRI placeholderIri = IRI.create(placeholder.toUri());
             OWLOntologyIRIMapper noNetworkImports = ignored -> placeholderIri;
             manager.getIRIMappers().add(noNetworkImports);

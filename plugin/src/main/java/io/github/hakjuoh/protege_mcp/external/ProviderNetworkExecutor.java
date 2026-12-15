@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import io.github.hakjuoh.protege_mcp.core.net.NetworkAddressPolicy;
 import io.github.hakjuoh.protege_mcp.server.McpAccessException;
 
 /** Central HTTPS-only provider transport with pinned DNS, bounded retries, and secret redaction. */
@@ -293,7 +294,7 @@ public final class ProviderNetworkExecutor implements ProviderTransport {
         }
         InetAddress[] copy = values.clone();
         for (InetAddress address : copy) {
-            if (!ProviderAddressPolicy.allowed(address,
+            if (!NetworkAddressPolicy.allowed(address,
                     authority.origin().testOnlyLoopback())) {
                 throw new ProviderFailure("provider_address_refused",
                         "Provider address is outside the authorized network class", false);

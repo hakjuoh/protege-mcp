@@ -11,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.protege.editor.owl.model.OWLModelManager;
@@ -27,6 +26,7 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.profiles.Profiles;
 
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /** Adversarial tests for the one-copy validation boundary used by project QC and future preflight. */
 class IsolatedValidationSnapshotTest {
@@ -78,7 +78,7 @@ class IsolatedValidationSnapshotTest {
         assertTrue(checkCount(governance, "import_layering") > 0,
                 "module ownership uses the isolated imported declarations");
 
-        Invariants.Invariant invariant = new Invariants.Invariant("labels", "classes need labels", "error",
+        InvariantQcService.Invariant invariant = new InvariantQcService.Invariant("labels", "classes need labels", "error",
                 "SELECT ?c WHERE { ?c a owl:Class . FILTER NOT EXISTS { ?c rdfs:label ?label } }", false);
         QcStageResult invariants = QcSuiteTools.invariantsStage(snapshot.queries(),
                 List.of(invariant), 1000, 30_000);

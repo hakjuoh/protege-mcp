@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /** Loads an ontology document off the EDT and attaches its complete import closure to Protégé. */
 public final class OntologyDocumentLoader {
@@ -288,11 +289,6 @@ public final class OntologyDocumentLoader {
      * refresh).
      */
     private static final long LOAD_TIMEOUT_MS = 120_000L;
-
-    /**
-     * Wait bound for applying a whole document's changes on the EDT (see merge_ontology_document).
-     */
-    private static final long MERGE_TIMEOUT_MS = 120_000L;
 
     // ------------------------------------------------------------------ load_ontology
 

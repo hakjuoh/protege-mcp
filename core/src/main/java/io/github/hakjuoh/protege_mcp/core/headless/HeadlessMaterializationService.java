@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
 import org.semanticweb.owlapi.io.FileDocumentSource;
 import org.semanticweb.owlapi.model.IRI;
@@ -92,7 +92,7 @@ final class HeadlessMaterializationService {
                     snapshotAssetDigest(snapshot),
                     policy.path() == null ? null : policy.path().toString(), profile.identity());
             long timeout = HeadlessReasonerProfiles.timeoutMillis(policy);
-            OWLOntologyManager isolatedManager = OWLManager.createOWLOntologyManager();
+            OWLOntologyManager isolatedManager = OwlManagers.create();
             OWLOntology isolated = RdfQueryService.buildSnapshotOntology(
                     isolatedManager, snapshot.root().getOntologyID(), snapshot.closure());
             MaterializationArtifact artifact = materializations.preview(isolated,
@@ -160,7 +160,7 @@ final class HeadlessMaterializationService {
                     throw failure("materialization_target_changed",
                             "The destination digest differs from expected_target_digest.", true);
                 }
-                OWLOntologyManager outputManager = OWLManager.createOWLOntologyManager();
+                OWLOntologyManager outputManager = OwlManagers.create();
                 try {
                     OWLOntology output = exists
                             ? loadLocalOntology(outputManager, transaction.snapshotTarget(

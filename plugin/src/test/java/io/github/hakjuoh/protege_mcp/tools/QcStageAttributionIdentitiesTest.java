@@ -22,6 +22,8 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
+import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /**
  * ADR 0004 decision 3: the CQ, invariant, SHACL, and rule-driven governance result cores publish
@@ -36,7 +38,7 @@ class QcStageAttributionIdentitiesTest {
     @Test
     void invariantsStageExposesTheViolatedRowIdentities() throws Exception {
         SuiteSnapshot snap = snapshot();
-        List<Invariants.Invariant> invariants = List.of(new Invariants.Invariant(
+        List<InvariantQcService.Invariant> invariants = List.of(new InvariantQcService.Invariant(
                 "no-unlabelled", "classes need labels", "error",
                 "SELECT ?c WHERE { ?c a owl:Class . FILTER NOT EXISTS { ?c rdfs:label ?l } }",
                 false));
@@ -96,7 +98,7 @@ class QcStageAttributionIdentitiesTest {
     void governanceStageExposesRuleAndModuleRowIdentitiesWithoutLeakingTheSideChannel(
             @TempDir Path temp) throws Exception {
         // Rule-driven PolicyGovernance rows: a declared class without the required definition.
-        PolicyGovernance.Rules rules = new PolicyGovernance.Rules(List.of(), Set.of(), false,
+        PolicyGovernanceService.Rules rules = new PolicyGovernanceService.Rules(List.of(), Set.of(), false,
                 List.of(IRI.create("http://www.w3.org/2004/02/skos/core#definition")), true,
                 Set.of(), null, Set.of(), Set.of(), List.of(), true, List.of());
         // Module project checks: a term defined outside its owning module.
@@ -117,7 +119,8 @@ class QcStageAttributionIdentitiesTest {
                         + "validation:\n  required_stages: [governance]\n");
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
         assertTrue(policy.valid(), () -> policy.issues().toString());
-        List<Map<String, Object>> projectChecks = ModulePolicyGovernance.moduleChecks(policy, 25);
+        List<Map<String, Object>> projectChecks = io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService
+                .moduleChecks(policy, 25);
         assertFalse(projectChecks.isEmpty());
 
         IsolatedValidationSnapshot snapshot =
@@ -137,11 +140,11 @@ class QcStageAttributionIdentitiesTest {
         List<Map<String, Object>> serialized =
                 (List<Map<String, Object>>) stage.summary.get("checks");
         assertTrue(serialized.stream()
-                        .noneMatch(check -> check.containsKey(ModulePolicyGovernance.ATTRIBUTION_KEY)),
+                        .noneMatch(check -> check.containsKey(io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService.ATTRIBUTION_KEY)),
                 "the reserved side-channel key must never be serialized");
         // ...and the config-owned module check maps stay intact for the baseline re-run.
         assertTrue(projectChecks.stream()
-                        .anyMatch(check -> check.containsKey(ModulePolicyGovernance.ATTRIBUTION_KEY)),
+                        .anyMatch(check -> check.containsKey(io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService.ATTRIBUTION_KEY)),
                 "governanceStage must not drain the caller's maps");
     }
 

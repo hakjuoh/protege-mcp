@@ -1,7 +1,6 @@
 package io.github.hakjuoh.protege_mcp.template;
 
 import java.util.List;
-import java.util.Objects;
 
 /** Complete data row in a tabular template. */
 public record TemplateRow(

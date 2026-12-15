@@ -12,7 +12,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,6 +31,7 @@ import org.semanticweb.owlapi.model.OWLOntologyStorageException;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSemantics;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /** Protégé-free temporary serialization, isolated reload, normalized comparison and atomic install. */
 final class VerifiedOntologyWriter {

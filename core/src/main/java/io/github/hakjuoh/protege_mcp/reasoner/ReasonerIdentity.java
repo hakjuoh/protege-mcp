@@ -388,11 +388,6 @@ public record ReasonerIdentity(
         return knownConfigurationExtension(configuration, new CaptureBudget(), true);
     }
 
-    private static Map<String, Object> knownSemanticExtension(Object configuration,
-            CaptureBudget budget) {
-        return knownConfigurationExtension(configuration, budget, true);
-    }
-
     private static Map<String, Object> knownConfigurationExtension(Object configuration,
             CaptureBudget budget, boolean semanticOnly) {
         if (!budget.claim()) return Map.of("captured", false, "reason", "node_budget");

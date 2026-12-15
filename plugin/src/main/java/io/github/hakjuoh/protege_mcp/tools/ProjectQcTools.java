@@ -1,16 +1,12 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
-import java.io.File;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -24,6 +20,8 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.policy.ReasonerNames;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /** Strict policy-backed QC orchestration, shared by run_project_qc and run_qc_suite(policy_path). */
 final class ProjectQcTools {
@@ -74,7 +72,7 @@ final class ProjectQcTools {
             QcRunConfig config = config(policy, live, arguments);
             QcSuiteExecution execution = QcSuiteTools.execute(ctx, config);
             int version = ((Number) policy.effective().get("version")).intValue();
-            Map<String, Object> result = QcSuiteTools.strictResult(execution, config.requiredStages,
+            Map<String, Object> result = QcGate.strictResult(execution, config.requiredStages,
                     config.failOn, version, policy.digest(), true);
             execution.results.stream()
                     .filter(stage -> "rules".equals(stage.stage) && stage.summary != null)
@@ -153,7 +151,7 @@ final class ProjectQcTools {
         try {
             QcSuiteExecution execution = QcSuiteTools.execute(job.captured);
             int version = ((Number) job.policy.effective().get("version")).intValue();
-            Map<String, Object> result = QcSuiteTools.strictResult(execution,
+            Map<String, Object> result = QcGate.strictResult(execution,
                     job.config.requiredStages, job.config.failOn, version,
                     job.policy.digest(), true);
             execution.results.stream()
@@ -285,15 +283,15 @@ final class ProjectQcTools {
                     + "' selected. Select the policy reasoner before running project QC.");
         }
 
-        List<Invariants.Invariant> invariants = stages.contains("invariants")
-                ? InvariantFiles.load(policy.assets().getOrDefault("invariants", Collections.emptyList()))
+        List<InvariantQcService.Invariant> invariants = stages.contains("invariants")
+                ? Invariants.loadFiles(policy.assets().getOrDefault("invariants", Collections.emptyList()))
                 : Collections.emptyList();
         List<CompetencyQuestion> cqs = stages.contains("cqs") ? loadPolicyCqs(policy) : null;
         List<Path> shacl = stages.contains("shacl")
                 ? policy.assets().getOrDefault("shacl", Collections.emptyList()) : Collections.emptyList();
 
         Map<String, Object> iri = object(root, "iri_policy");
-        Pattern iriPattern = QcSuiteTools.compilePattern(string(iri, "pattern"));
+        Pattern iriPattern = QcRunConfig.compilePattern(string(iri, "pattern"));
         List<String> namespaces = strings(iri.get("required_namespaces"));
         List<String> requiredAnnotations = annotationRequirements(root);
         Map<String, Object> structural = object(validation, "structural");
@@ -321,7 +319,7 @@ final class ProjectQcTools {
         var reuseVerification = io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger
                 .verify(policy);
         List<Map<String, Object>> projectChecks = new ArrayList<>(
-                ModulePolicyGovernance.moduleChecks(policy, limit));
+                io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService.moduleChecks(policy, limit));
         Map<String, Object> reuseFailure = io.github.hakjuoh.protege_mcp.external
                 .ExternalReuseLedger.ledgerFailureRow(reuseVerification, limit, true);
         if (reuseFailure != null) {
@@ -529,73 +527,13 @@ final class ProjectQcTools {
     }
 
     private static List<String> annotationRequirements(Map<String, Object> root) {
-        Map<String, Object> annotations = object(root, "annotations");
-        List<String> requirements = new ArrayList<>(strings(annotations.get("required")));
-        Map<String, Object> labels = object(annotations, "labels");
-        if (!strings(labels.get("required_languages")).isEmpty()
-                || Boolean.TRUE.equals(labels.get("one_preferred_per_language"))) {
-            requirements.addAll(strings(labels.get("properties")));
-        }
-        Map<String, Object> definitions = object(annotations, "definitions");
-        if (Boolean.TRUE.equals(definitions.get("required"))
-                || !strings(definitions.get("required_languages")).isEmpty()) {
-            requirements.addAll(strings(definitions.get("properties")));
-        }
-        Map<String, Object> prefixes = object(root, "prefixes");
-        List<String> expanded = new ArrayList<>();
-        for (String requirement : new LinkedHashSet<>(requirements)) {
-            expanded.add(expandReference(requirement, prefixes));
-        }
-        return expanded;
+        return io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
+                .fromEffectiveMap(root, false).requiredAnnotations();
     }
 
-    static PolicyGovernance.Rules governanceRules(Map<String, Object> root) {
-        Map<String, Object> prefixes = object(root, "prefixes");
-        Map<String, Object> annotations = object(root, "annotations");
-        Map<String, Object> labels = object(annotations, "labels");
-        Map<String, Object> definitions = object(annotations, "definitions");
-        Map<String, Object> lifecycle = object(root, "lifecycle");
-        Map<String, Object> validation = object(root, "validation");
-
-        List<org.semanticweb.owlapi.model.IRI> labelProperties = iris(strings(labels.get("properties")), prefixes);
-        List<org.semanticweb.owlapi.model.IRI> definitionProperties =
-                iris(strings(definitions.get("properties")), prefixes);
-        String status = string(lifecycle, "status_property");
-        List<org.semanticweb.owlapi.model.IRI> replacements =
-                iris(strings(lifecycle.get("replaced_by_properties")), prefixes);
-        List<PolicyGovernance.Waiver> waivers = new ArrayList<>();
-        for (Map<String, Object> waiver : objects(validation.get("waivers"))) {
-            String expires = string(waiver, "expires");
-            waivers.add(new PolicyGovernance.Waiver(string(waiver, "rule_id"),
-                    string(waiver, "focus_iri"), string(waiver, "reason"),
-                    string(waiver, "owner"), expires == null ? null : LocalDate.parse(expires)));
-        }
-        return new PolicyGovernance.Rules(labelProperties,
-                new LinkedHashSet<>(strings(labels.get("required_languages"))),
-                Boolean.TRUE.equals(labels.get("one_preferred_per_language")), definitionProperties,
-                Boolean.TRUE.equals(definitions.get("required")),
-                new LinkedHashSet<>(strings(definitions.get("required_languages"))),
-                status == null ? null : org.semanticweb.owlapi.model.IRI.create(expandReference(status, prefixes)),
-                new LinkedHashSet<>(strings(lifecycle.get("allowed_values"))),
-                new LinkedHashSet<>(strings(lifecycle.get("deprecated_values"))), replacements,
-                !Boolean.FALSE.equals(lifecycle.get("require_replacement")), waivers);
-    }
-
-    private static List<org.semanticweb.owlapi.model.IRI> iris(List<String> refs,
-            Map<String, Object> prefixes) {
-        List<org.semanticweb.owlapi.model.IRI> out = new ArrayList<>();
-        for (String ref : refs) out.add(org.semanticweb.owlapi.model.IRI.create(expandReference(ref, prefixes)));
-        return out;
-    }
-
-    private static String expandReference(String reference, Map<String, Object> prefixes) {
-        int colon = reference.indexOf(':');
-        if (colon > 0 && !Set.of("http", "https", "urn", "file")
-                .contains(reference.substring(0, colon).toLowerCase(Locale.ROOT))) {
-            String namespace = string(prefixes, reference.substring(0, colon));
-            return namespace + reference.substring(colon + 1);
-        }
-        return reference;
+    static PolicyGovernanceService.Rules governanceRules(Map<String, Object> root) {
+        return io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
+                .fromEffectiveMap(root, false).rules();
     }
 
     private static Map<String, Object> policyErrors(ToolContext ctx, ProjectPolicy policy) {

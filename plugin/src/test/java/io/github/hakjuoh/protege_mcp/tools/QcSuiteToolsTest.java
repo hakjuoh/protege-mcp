@@ -29,6 +29,7 @@ import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /** Method-level tests for the F5 aggregate gate {@link QcSuiteTools} (stages composed headless). */
 class QcSuiteToolsTest {
@@ -40,7 +41,7 @@ class QcSuiteToolsTest {
     @Test
     void stagesDefaultToReasonerProfileStructural() {
         assertEquals(new java.util.LinkedHashSet<>(Arrays.asList("reasoner", "profile", "structural")),
-                QcSuiteTools.normalizeStages(null));
+                QcRunConfig.normalizeStages(null));
     }
 
     @Test
@@ -81,7 +82,7 @@ class QcSuiteToolsTest {
                 .findFirst().orElseThrow();
         assertTrue(unavailable.executionError);
         assertEquals("provider_evidence_unavailable", unavailable.summary.get("error_code"));
-        Map<String, Object> strict = QcSuiteTools.strictResult(execution,
+        Map<String, Object> strict = QcGate.strictResult(execution,
                 config.requiredStages, config.failOn, 2, "sha256:" + "0".repeat(64), true);
         assertEquals("error", strict.get("gate"));
         assertTrue(String.valueOf(strict).contains("provider_evidence_unavailable"));
@@ -118,9 +119,9 @@ class QcSuiteToolsTest {
         assertEquals(7, config.limit);
         assertEquals(120_000, config.timeout, "non-positive timeout uses the documented default");
         assertEquals(1, config.invariants.size());
-        assertEquals("no-legacy", config.invariants.get(0).id);
-        assertEquals("warn", config.invariants.get(0).severity);
-        assertTrue(config.invariants.get(0).includeInferred);
+        assertEquals("no-legacy", config.invariants.get(0).id());
+        assertEquals("warn", config.invariants.get(0).severity());
+        assertTrue(config.invariants.get(0).includeInferred());
         assertEquals("@prefix sh: <http://www.w3.org/ns/shacl#> .", config.shaclShapes);
         assertEquals("shapes/project.ttl", config.shaclShapesPath);
         assertTrue(config.iriPattern.matcher("https://example.org/Term").find());
@@ -192,7 +193,7 @@ class QcSuiteToolsTest {
     @Test
     void unknownStageThrows() {
         assertThrows(ToolArgException.class,
-                () -> QcSuiteTools.normalizeStages(Arrays.asList("reasoner", "bogus")));
+                () -> QcRunConfig.normalizeStages(Arrays.asList("reasoner", "bogus")));
     }
 
     @Test
@@ -216,16 +217,16 @@ class QcSuiteToolsTest {
 
     @Test
     void failOnValidates() {
-        assertEquals("error", QcSuiteTools.normalizeFailOn(null));
-        assertEquals("warn", QcSuiteTools.normalizeFailOn("Warn"));
-        assertThrows(ToolArgException.class, () -> QcSuiteTools.normalizeFailOn("critical"));
+        assertEquals("error", QcRunConfig.normalizeFailOn(null));
+        assertEquals("warn", QcRunConfig.normalizeFailOn("Warn"));
+        assertThrows(ToolArgException.class, () -> QcRunConfig.normalizeFailOn("critical"));
     }
 
     @Test
     void levelAndThresholdOrder() {
-        assertTrue(QcSuiteTools.level(QcSuiteTools.FAIL) > QcSuiteTools.level(QcSuiteTools.WARN));
-        assertTrue(QcSuiteTools.level(QcSuiteTools.WARN) > QcSuiteTools.level(QcSuiteTools.PASS));
-        assertTrue(QcSuiteTools.threshold("none") > QcSuiteTools.threshold("error"));
+        assertTrue(QcGate.level(QcSuiteTools.FAIL) > QcGate.level(QcSuiteTools.WARN));
+        assertTrue(QcGate.level(QcSuiteTools.WARN) > QcGate.level(QcSuiteTools.PASS));
+        assertTrue(QcGate.threshold("none") > QcGate.threshold("error"));
     }
 
     // ------------------------------------------------------------------ aggregate
@@ -235,7 +236,7 @@ class QcSuiteToolsTest {
         List<QcStageResult> stages = Arrays.asList(
                 new QcStageResult("a", true, QcSuiteTools.PASS, null, null),
                 new QcStageResult("b", true, QcSuiteTools.PASS, null, null));
-        assertEquals("pass", gate(QcSuiteTools.aggregate(stages, "error")));
+        assertEquals("pass", gate(QcGate.aggregate(stages, "error")));
     }
 
     @Test
@@ -243,16 +244,16 @@ class QcSuiteToolsTest {
         List<QcStageResult> stages = Arrays.asList(
                 new QcStageResult("a", true, QcSuiteTools.PASS, null, null),
                 new QcStageResult("b", true, QcSuiteTools.FAIL, null, null));
-        assertEquals("fail", gate(QcSuiteTools.aggregate(stages, "error")));
+        assertEquals("fail", gate(QcGate.aggregate(stages, "error")));
     }
 
     @Test
     void warnStageOnlyTripsWarnGate() {
         List<QcStageResult> stages = Collections.singletonList(
                 new QcStageResult("a", true, QcSuiteTools.WARN, null, null));
-        assertEquals("pass", gate(QcSuiteTools.aggregate(stages, "error")),
+        assertEquals("pass", gate(QcGate.aggregate(stages, "error")),
                 "a warn stage does not trip fail_on=error");
-        assertEquals("fail", gate(QcSuiteTools.aggregate(stages, "warn")),
+        assertEquals("fail", gate(QcGate.aggregate(stages, "warn")),
                 "a warn stage trips fail_on=warn");
     }
 
@@ -261,7 +262,7 @@ class QcSuiteToolsTest {
         List<QcStageResult> stages = Arrays.asList(
                 QcStageResult.skipped("reasoner", "no results"),
                 new QcStageResult("structural", true, QcSuiteTools.PASS, null, null));
-        Map<String, Object> r = structured(QcSuiteTools.aggregate(stages, "error"));
+        Map<String, Object> r = structured(QcGate.aggregate(stages, "error"));
         assertEquals("pass", r.get("gate"));
         assertEquals(1, r.get("stages_ran"), "only the ran stage counts");
     }
@@ -271,7 +272,7 @@ class QcSuiteToolsTest {
         QcSuiteExecution skipped = execution(List.of(
                 QcStageResult.skipped("reasoner", "none selected"),
                 new QcStageResult("structural", true, QcSuiteTools.FAIL, Map.of(), null)));
-        Map<String, Object> result = QcSuiteTools.strictResult(skipped,
+        Map<String, Object> result = QcGate.strictResult(skipped,
                 new java.util.LinkedHashSet<>(List.of("reasoner", "structural")), "error",
                 1, "sha256:" + "2".repeat(64), true);
         assertEquals("error", result.get("gate"), "execution inability takes precedence over violations");
@@ -279,7 +280,7 @@ class QcSuiteToolsTest {
 
         QcSuiteExecution errored = execution(List.of(
                 QcStageResult.errored("shacl", "bad shapes")));
-        assertEquals("error", QcSuiteTools.strictResult(errored, Set.of("shacl"), "error",
+        assertEquals("error", QcGate.strictResult(errored, Set.of("shacl"), "error",
                 1, null, true).get("gate"));
     }
 
@@ -288,21 +289,21 @@ class QcSuiteToolsTest {
         QcSuiteExecution execution = execution(List.of(
                 QcStageResult.skipped("shacl", "optional"),
                 new QcStageResult("structural", true, QcSuiteTools.INFO, Map.of(), null)));
-        Map<String, Object> pass = QcSuiteTools.strictResult(execution, Set.of("structural"), "warn",
+        Map<String, Object> pass = QcGate.strictResult(execution, Set.of("structural"), "warn",
                 1, null, true);
         assertEquals("pass", pass.get("gate"));
         @SuppressWarnings("unchecked")
         Map<String, Object> snapshot = (Map<String, Object>) pass.get("validation_snapshot");
         assertEquals(List.of("structural"), snapshot.get("stages"),
                 "a skipped stage must not be claimed as having consumed the snapshot");
-        Map<String, Object> fail = QcSuiteTools.strictResult(execution, Set.of("structural"), "info",
+        Map<String, Object> fail = QcGate.strictResult(execution, Set.of("structural"), "info",
                 1, null, true);
         assertEquals("fail", fail.get("gate"));
     }
 
     @Test
     void strictUnscheduledRequiredStageCannotVacuouslyPass() {
-        Map<String, Object> result = QcSuiteTools.strictResult(execution(Collections.emptyList()),
+        Map<String, Object> result = QcGate.strictResult(execution(Collections.emptyList()),
                 Set.of("invariants"), "error", 1, null, true);
         assertEquals("error", result.get("gate"));
         assertEquals(1, result.get("stages_skipped"));
@@ -316,7 +317,7 @@ class QcSuiteToolsTest {
         var execution = new QcSuiteExecution(List.of(
                 new QcStageResult("structural", true, QcSuiteTools.PASS, Map.of(), null)),
                 fingerprint, false, "HermiT", null);
-        Map<String, Object> result = QcSuiteTools.strictResult(execution, Set.of("structural"),
+        Map<String, Object> result = QcGate.strictResult(execution, Set.of("structural"),
                 "warn", 1, null, true);
         assertEquals("error", result.get("gate"));
         assertEquals(false, result.get("snapshot_consistent"));
@@ -353,7 +354,7 @@ class QcSuiteToolsTest {
     @Test
     void invariantsStageFailsOnErrorViolation() throws Exception {
         SuiteSnapshot snap = snapshot(false);   // Foo unlabelled
-        List<Invariants.Invariant> invs = Collections.singletonList(new Invariants.Invariant(
+        List<InvariantQcService.Invariant> invs = Collections.singletonList(new InvariantQcService.Invariant(
                 "labelled", "every class needs a label", "error",
                 "SELECT ?c WHERE { ?c a owl:Class . FILTER NOT EXISTS { ?c rdfs:label ?l } }", false));
         QcStageResult r = QcSuiteTools.invariantsStage(snap, invs, 1000, 30_000);
@@ -366,7 +367,7 @@ class QcSuiteToolsTest {
         // include_inferred=true but the suite snapshot has no inferred materialisation (no reasoner):
         // the fail-closed invariant must propagate to a FAIL stage verdict, never a silent pass.
         SuiteSnapshot snap = snapshot(false);
-        List<Invariants.Invariant> invs = Collections.singletonList(new Invariants.Invariant(
+        List<InvariantQcService.Invariant> invs = Collections.singletonList(new InvariantQcService.Invariant(
                 "inf", "inference-only pattern", "error", "SELECT ?c WHERE { ?c a owl:Class }", true));
         QcStageResult r = QcSuiteTools.invariantsStage(snap, invs, 1000, 30_000);
         assertTrue(r.ran);
@@ -381,16 +382,16 @@ class QcSuiteToolsTest {
         // to surface as WARN so the suite's fail_on=warn can trip it. Regression for the run_qc_suite
         // false-pass where a warn/info fail-closed invariant was swallowed.
         SuiteSnapshot snap = snapshot(false);
-        List<Invariants.Invariant> invs = Collections.singletonList(new Invariants.Invariant(
+        List<InvariantQcService.Invariant> invs = Collections.singletonList(new InvariantQcService.Invariant(
                 "inf-warn", "inference-only, warn", "warn", "SELECT ?c WHERE { ?c a owl:Class }", true));
         QcStageResult r = QcSuiteTools.invariantsStage(snap, invs, 1000, 30_000);
         assertTrue(r.ran);
         assertEquals("warn", r.verdict, "a warn-severity check that could not run is a WARN, never PASS");
         assertEquals(1, r.summary.get("errors"));
         // aggregate then honours the SUITE fail_on over the WARN verdict.
-        assertEquals("fail", gate(QcSuiteTools.aggregate(Collections.singletonList(r), "warn")),
+        assertEquals("fail", gate(QcGate.aggregate(Collections.singletonList(r), "warn")),
                 "fail_on=warn trips on the WARN stage");
-        assertEquals("pass", gate(QcSuiteTools.aggregate(Collections.singletonList(r), "error")),
+        assertEquals("pass", gate(QcGate.aggregate(Collections.singletonList(r), "error")),
                 "fail_on=error does not — the author declared it warn severity");
     }
 
@@ -436,9 +437,9 @@ class QcSuiteToolsTest {
     @Test
     void checksLessStagesDistinguishDifferentFailuresAtTheSameCount() throws Exception {
         SuiteSnapshot snap = snapshot(false);
-        Invariants.Invariant missingLabel = new Invariants.Invariant("missing-label", "label", "error",
+        InvariantQcService.Invariant missingLabel = new InvariantQcService.Invariant("missing-label", "label", "error",
                 "SELECT ?c WHERE { ?c a owl:Class . FILTER NOT EXISTS { ?c rdfs:label ?l } }", false);
-        Invariants.Invariant anyClass = new Invariants.Invariant("any-class", "class", "error",
+        InvariantQcService.Invariant anyClass = new InvariantQcService.Invariant("any-class", "class", "error",
                 "ASK { ?c a owl:Class }", false);
         QcStageResult firstInvariant = QcSuiteTools.invariantsStage(snap,
                 List.of(missingLabel), 1000, 30_000);

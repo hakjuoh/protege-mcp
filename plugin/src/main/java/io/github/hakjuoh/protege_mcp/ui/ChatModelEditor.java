@@ -274,7 +274,7 @@ final class ChatModelEditor {
         updateApplyButton();
         root.setPreferredSize(
                 new Dimension(
-                        PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX,
+                        ResponsiveHelpText.HELP_TEXT_DISPLAY_WIDTH_PX,
                         root.getPreferredSize().height));
         root.addHierarchyListener(
                 event -> {
@@ -420,7 +420,7 @@ final class ChatModelEditor {
         }
         modelScroll.setPreferredSize(
                 new Dimension(
-                        PreferencesText.HELP_TEXT_DISPLAY_WIDTH_PX,
+                        ResponsiveHelpText.HELP_TEXT_DISPLAY_WIDTH_PX,
                         CELL_HEIGHT * modelList.getVisibleRowCount() + 3));
         modelScroll.revalidate();
         modelList.revalidate();

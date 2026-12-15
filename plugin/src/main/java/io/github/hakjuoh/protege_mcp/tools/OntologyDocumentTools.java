@@ -34,6 +34,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Tools that load complete OWL documents into the workspace: {@code load_ontology} opens a document

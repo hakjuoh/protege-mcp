@@ -2,11 +2,8 @@ package io.github.hakjuoh.protege_mcp.sssom;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -134,19 +131,8 @@ public final class SssomAlignmentTriageService {
                     : candidateStore.stageDocument(expectedCandidateRevision,
                             documentFromRecords(records, initialMetadata, initialPrefixes),
                             mode, policy, entities, guard);
-            SssomMappingStore.Mutation mutation = staged.mutation();
-            result.put("committed", mutation.committed());
-            result.put("path", mutation.path().toString());
-            result.put("previous_candidate_revision", mutation.previousRevision());
-            result.put("candidate_revision", mutation.mappingRevision());
-            result.put("record_count", mutation.recordCount());
-            result.put("bytes", mutation.bytes());
-            if (mutation.backupPath() != null) {
-                result.put("backup_path", mutation.backupPath().toString());
-            }
-            result.put("mode", mode.name().toLowerCase(Locale.ROOT));
+            putStageMutationFields(result, staged.mutation(), mode);
             result.put("source_records", staged.sourceRecords());
-            SssomToolService.putValidation(result, mutation.validation());
         } else {
             SssomMappingStore.Snapshot snap = candidateStore.read(
                     policy == null ? SssomValidationPolicy.structural() : policy,
@@ -180,8 +166,17 @@ public final class SssomAlignmentTriageService {
         }
         SssomMappingStore.FileImport staged = candidateStore.stageDocument(
                 expectedCandidateRevision, extracted.document(), mode, policy, entities, guard);
-        SssomMappingStore.Mutation mutation = staged.mutation();
         Map<String, Object> result = new LinkedHashMap<>();
+        putStageMutationFields(result, staged.mutation(), mode);
+        result.put("extracted_count", extracted.extractedCount());
+        result.put("skipped_count", extracted.skippedCount());
+        result.put("truncated", extracted.truncated());
+        result.put("unresolved_prefixes", extracted.unresolvedPrefixes());
+        return result;
+    }
+
+    private static void putStageMutationFields(Map<String, Object> result,
+            SssomMappingStore.Mutation mutation, SssomMappingStore.ImportMode mode) {
         result.put("committed", mutation.committed());
         result.put("path", mutation.path().toString());
         result.put("previous_candidate_revision", mutation.previousRevision());
@@ -192,12 +187,7 @@ public final class SssomAlignmentTriageService {
             result.put("backup_path", mutation.backupPath().toString());
         }
         result.put("mode", mode.name().toLowerCase(Locale.ROOT));
-        result.put("extracted_count", extracted.extractedCount());
-        result.put("skipped_count", extracted.skippedCount());
-        result.put("truncated", extracted.truncated());
-        result.put("unresolved_prefixes", extracted.unresolvedPrefixes());
         SssomToolService.putValidation(result, mutation.validation());
-        return result;
     }
 
     public record PreviewOptions(
@@ -248,7 +238,7 @@ public final class SssomAlignmentTriageService {
         SssomMappingStore.Snapshot canonicalSnap = canonicalStore.read(rules, entityIndex);
         SssomMappingStore.Snapshot candidateSnap = candidateStore.read(rules, entityIndex);
         String revToken = cursorRevisionToken(canonicalSnap.mappingRevision(), candidateSnap.mappingRevision());
-        int cursorOffset = parseCursor(opts.cursor(), revToken);
+        CursorOffsets cursorOffsets = parseCursor(opts.cursor(), revToken);
 
         CanonicalIndex canonicalIndex = CanonicalIndex.build(
                 canonicalSnap.validation().document(), rules, entityIndex);
@@ -300,19 +290,19 @@ public final class SssomAlignmentTriageService {
                 .filter(g -> g.candidates().stream().anyMatch(m -> matchesPreviewFilter(m.record, opts)))
                 .toList();
 
-        int off = Math.min(cursorOffset, filteredRecommended.size());
+        int off = Math.min(cursorOffsets.recommended(), filteredRecommended.size());
         int end = Math.min(filteredRecommended.size(), off + boundedLimit);
         List<AnalyzedCandidate> pageRecommended = filteredRecommended.subList(off, end);
 
-        int cgOff = Math.min(cursorOffset, filteredConflicts.size());
+        int cgOff = Math.min(cursorOffsets.conflicts(), filteredConflicts.size());
         int cgEnd = Math.min(filteredConflicts.size(), cgOff + boundedConflicts);
         List<ConflictGroup> pageConflicts = filteredConflicts.subList(cgOff, cgEnd);
 
-        int defOff = Math.min(cursorOffset, deferred.size());
+        int defOff = Math.min(cursorOffsets.deferred(), deferred.size());
         int defEnd = Math.min(deferred.size(), defOff + boundedLimit);
         List<DeferredEntry> pageDeferred = deferred.subList(defOff, defEnd);
 
-        int blkOff = Math.min(cursorOffset, blocked.size());
+        int blkOff = Math.min(cursorOffsets.blocked(), blocked.size());
         int blkEnd = Math.min(blocked.size(), blkOff + boundedLimit);
         List<BlockedEntry> pageBlocked = blocked.subList(blkOff, blkEnd);
 
@@ -320,17 +310,11 @@ public final class SssomAlignmentTriageService {
                 || cgEnd < filteredConflicts.size()
                 || defEnd < deferred.size()
                 || blkEnd < blocked.size();
-        int nextOff = cursorOffset + Math.min(boundedLimit, boundedConflicts);
-        if (end > off) {
-            nextOff = end;
-        } else if (cgEnd > cgOff) {
-            nextOff = cgEnd;
-        } else if (defEnd > defOff) {
-            nextOff = defEnd;
-        } else if (blkEnd > blkOff) {
-            nextOff = blkEnd;
-        }
-        String nextCursor = hasMore ? ("rev:" + revToken + ":" + nextOff) : null;
+        String nextCursor = hasMore ? encodeNextCursor(revToken,
+                end, end < filteredRecommended.size(),
+                cgEnd, cgEnd < filteredConflicts.size(),
+                defEnd, defEnd < deferred.size(),
+                blkEnd, blkEnd < blocked.size()) : null;
         boolean truncated = hasMore;
 
         List<Map<String, Object>> recommendedJson = new ArrayList<>(pageRecommended.size());
@@ -506,24 +490,13 @@ public final class SssomAlignmentTriageService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         if (committed != null) {
-            result.put("committed", committed.committed());
-            result.put("mapping_path", committed.canonicalPath().toString());
-            result.put("candidates_path", committed.candidatePath().toString());
-            result.put("previous_mapping_revision", committed.previousMappingRevision());
-            result.put("mapping_revision", committed.mappingRevision());
-            result.put("previous_candidate_revision", committed.previousCandidateRevision());
-            result.put("candidate_revision", committed.candidateRevision());
-            result.put("promoted_count", committed.promotedCount());
-            result.put("rejected_count", committed.rejectedCount());
-            result.put("remaining_candidate_count", committed.remainingCandidateCount());
-            result.put("canonical_record_count", committed.canonicalRecordCount());
-            if (committed.canonicalBackupPath() != null) {
-                result.put("mapping_backup_path", committed.canonicalBackupPath().toString());
-            }
-            if (committed.candidateBackupPath() != null) {
-                result.put("candidate_backup_path", committed.candidateBackupPath().toString());
-            }
-            SssomToolService.putValidation(result, committed.canonicalReport());
+            putCommitMetrics(result, committed.committed(), committed.canonicalPath(),
+                    committed.candidatePath(), committed.previousMappingRevision(),
+                    committed.mappingRevision(), committed.previousCandidateRevision(),
+                    committed.candidateRevision(), committed.promotedCount(),
+                    committed.rejectedCount(), committed.remainingCandidateCount(),
+                    committed.canonicalRecordCount(), committed.canonicalBackupPath(),
+                    committed.candidateBackupPath(), committed.canonicalReport());
             if (committed.committed()) {
                 recordTriageSignals(canonicalStore.projectRoot(),
                         committed.mappingRevision(), committed.candidateRevision(),
@@ -534,18 +507,13 @@ public final class SssomAlignmentTriageService {
             SssomEntityIndex entityIndex = entities == null ? SssomEntityIndex.unavailable() : entities;
             SssomMappingStore.Snapshot canSnap = canonicalStore.read(rules, entityIndex);
             SssomMappingStore.Snapshot candSnap = candidateStore.read(rules, entityIndex);
-            result.put("committed", true);
-            result.put("mapping_path", canSnap.path().toString());
-            result.put("candidates_path", candSnap.path().toString());
-            result.put("previous_mapping_revision", canSnap.mappingRevision());
-            result.put("mapping_revision", canSnap.mappingRevision());
-            result.put("previous_candidate_revision", candSnap.mappingRevision());
-            result.put("candidate_revision", candSnap.mappingRevision());
-            result.put("promoted_count", 0);
-            result.put("rejected_count", 0);
-            result.put("remaining_candidate_count", candSnap.validation().document().records().size());
-            result.put("canonical_record_count", canSnap.validation().document().records().size());
-            SssomToolService.putValidation(result, canSnap.validation());
+            putCommitMetrics(result, true, canSnap.path(), candSnap.path(),
+                    canSnap.mappingRevision(), canSnap.mappingRevision(),
+                    candSnap.mappingRevision(), candSnap.mappingRevision(),
+                    0, 0,
+                    candSnap.validation().document().records().size(),
+                    canSnap.validation().document().records().size(),
+                    null, null, canSnap.validation());
         }
         if (!decidedMints.accepted().isEmpty() || !decidedMints.rejected().isEmpty()) {
             result.put("minted_count", decidedMints.accepted().size());
@@ -554,6 +522,31 @@ public final class SssomAlignmentTriageService {
                     .map(MintCandidateRecord::toJson).toList());
         }
         return result;
+    }
+
+    private static void putCommitMetrics(Map<String, Object> result, boolean committedFlag,
+            Path mappingPath, Path candidatesPath, String prevMapRev, String mapRev,
+            String prevCandRev, String candRev, int promoted, int rejected,
+            int remainingCandidates, int canonicalCount, Path mapBackup, Path candBackup,
+            SssomValidator.Report report) {
+        result.put("committed", committedFlag);
+        result.put("mapping_path", mappingPath.toString());
+        result.put("candidates_path", candidatesPath.toString());
+        result.put("previous_mapping_revision", prevMapRev);
+        result.put("mapping_revision", mapRev);
+        result.put("previous_candidate_revision", prevCandRev);
+        result.put("candidate_revision", candRev);
+        result.put("promoted_count", promoted);
+        result.put("rejected_count", rejected);
+        result.put("remaining_candidate_count", remainingCandidates);
+        result.put("canonical_record_count", canonicalCount);
+        if (mapBackup != null) {
+            result.put("mapping_backup_path", mapBackup.toString());
+        }
+        if (candBackup != null) {
+            result.put("candidate_backup_path", candBackup.toString());
+        }
+        SssomToolService.putValidation(result, report);
     }
 
     private static void recordTriageSignals(Path projectRoot, String sssomRevision,
@@ -644,9 +637,38 @@ public final class SssomAlignmentTriageService {
         return raw.substring("sha256:".length(), "sha256:".length() + 16);
     }
 
-    private static int parseCursor(String cursor, String expectedRevToken) {
+    private record CursorOffsets(int recommended, int conflicts, int deferred, int blocked) {
+    }
+
+    private static String encodeNextCursor(String revToken,
+            int end, boolean recMore,
+            int cgEnd, boolean cgMore,
+            int defEnd, boolean defMore,
+            int blkEnd, boolean blkMore) {
+        Integer common = null;
+        boolean same = true;
+        int[] vals = { end, cgEnd, defEnd, blkEnd };
+        boolean[] more = { recMore, cgMore, defMore, blkMore };
+        for (int i = 0; i < 4; i++) {
+            if (!more[i]) {
+                continue;
+            }
+            if (common == null) {
+                common = vals[i];
+            } else if (common != vals[i]) {
+                same = false;
+                break;
+            }
+        }
+        if (same && common != null) {
+            return "rev:" + revToken + ":" + common;
+        }
+        return "rev:" + revToken + ":" + end + "," + cgEnd + "," + defEnd + "," + blkEnd;
+    }
+
+    private static CursorOffsets parseCursor(String cursor, String expectedRevToken) {
         if (cursor == null || cursor.isBlank()) {
-            return 0;
+            return new CursorOffsets(0, 0, 0, 0);
         }
         String trimmed = cursor.trim();
         if (trimmed.startsWith("rev:")) {
@@ -662,14 +684,30 @@ public final class SssomAlignmentTriageService {
             trimmed = trimmed.substring(secondColon + 1);
         }
         try {
-            int val = Integer.parseInt(trimmed);
-            if (val < 0) {
-                throw new IllegalArgumentException("cursor must be >= 0");
+            if (trimmed.contains(",")) {
+                String[] parts = trimmed.split(",", -1);
+                if (parts.length != 4) {
+                    throw new IllegalArgumentException("Invalid pagination cursor: " + cursor);
+                }
+                int rec = parseNonNegativeInt(parts[0]);
+                int cg = parseNonNegativeInt(parts[1]);
+                int def = parseNonNegativeInt(parts[2]);
+                int blk = parseNonNegativeInt(parts[3]);
+                return new CursorOffsets(rec, cg, def, blk);
             }
-            return val;
+            int val = parseNonNegativeInt(trimmed);
+            return new CursorOffsets(val, val, val, val);
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException("Invalid pagination cursor: " + cursor);
         }
+    }
+
+    private static int parseNonNegativeInt(String raw) {
+        int val = Integer.parseInt(raw.trim());
+        if (val < 0) {
+            throw new IllegalArgumentException("cursor must be >= 0");
+        }
+        return val;
     }
 
     private static boolean matchesPreviewFilter(MappingRecord r, PreviewOptions opts) {
@@ -864,18 +902,8 @@ public final class SssomAlignmentTriageService {
         if (def != null) {
             ctx.put("definition", def);
         }
-        boolean deprecated = false;
-        for (org.semanticweb.owlapi.model.OWLOntology ont : closure) {
-            for (var ann : org.semanticweb.owlapi.search.EntitySearcher
-                    .getAnnotationAssertionAxioms(iri, ont)) {
-                if (ann.getProperty().isDeprecated()
-                        && ann.getValue().asLiteral().isPresent()
-                        && "true".equalsIgnoreCase(ann.getValue().asLiteral().get().getLiteral())) {
-                    deprecated = true;
-                    break;
-                }
-            }
-        }
+        boolean deprecated = io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService
+                .isDeprecated(entity, closure);
         ctx.put("deprecated", deprecated);
         if (entity.isOWLClass()) {
             org.semanticweb.owlapi.model.OWLClass cls = entity.asOWLClass();
@@ -1291,18 +1319,7 @@ public final class SssomAlignmentTriageService {
     }
 
     private static String sha256(String input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder("sha256:");
-            for (byte b : bytes) {
-                hex.append(Character.forDigit((b >>> 4) & 0xf, 16));
-                hex.append(Character.forDigit(b & 0xf, 16));
-            }
-            return hex.toString();
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+        return "sha256:" + io.github.hakjuoh.protege_mcp.contracts.Digests.sha256Hex(input);
     }
 
     private static int boundedRange(int value, int min, int max, String field) {

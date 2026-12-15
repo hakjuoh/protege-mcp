@@ -3,39 +3,33 @@ package io.github.hakjuoh.protege_mcp.jobs;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.TreeSet;
 
-final class JobHashes {
+import io.github.hakjuoh.protege_mcp.contracts.Digests;
+
+/** Length-delimited SHA-256 identities and deterministic set helpers used by job contracts. */
+public final class JobHashes {
     private JobHashes() {
     }
 
-    static String digest(String... values) {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
-        for (String value : values) {
+    public static String digest(String... values) {
+        String[] inputs = values == null ? new String[] { null } : values;
+        MessageDigest digest = Digests.newSha256();
+        for (String value : inputs) {
             byte[] bytes = (value == null ? "<absent>" : value)
                     .getBytes(StandardCharsets.UTF_8);
             digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
             digest.update(bytes);
         }
-        return "sha256:" + hex(digest.digest());
+        return "sha256:" + Digests.hex(digest.digest());
     }
 
-    static String digest(byte[] bytes) {
-        try {
-            return "sha256:" + hex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+    public static String digest(byte[] bytes) {
+        return "sha256:" + Digests.sha256Hex(bytes);
     }
 
     static String requireDigest(String value, String field) {
@@ -48,15 +42,5 @@ final class JobHashes {
     static <T extends Comparable<? super T>> Set<T> immutableSortedSet(
             Collection<? extends T> values) {
         return Collections.unmodifiableSet(new LinkedHashSet<>(new TreeSet<>(values)));
-    }
-
-    private static String hex(byte[] bytes) {
-        StringBuilder result = new StringBuilder(bytes.length * 2);
-        for (byte value : bytes) {
-            int unsigned = value & 0xff;
-            result.append(Character.forDigit(unsigned >>> 4, 16));
-            result.append(Character.forDigit(unsigned & 0x0f, 16));
-        }
-        return result.toString();
     }
 }

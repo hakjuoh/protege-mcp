@@ -8,14 +8,13 @@ import javax.swing.JTextArea;
 import org.junit.jupiter.api.Test;
 
 /**
- * Headless unit tests for {@link PreferencesText}. Same-package placement reaches the
- * package-private class and its static members.
+ * Headless unit tests for {@link ResponsiveHelpText}.
  */
 class PreferencesTextTest {
 
     @Test
     void helpTextUsesNativeResponsiveWordWrapping() {
-        JTextArea help = PreferencesText.helpText("some help");
+        JTextArea help = new ResponsiveHelpText("some help");
         assertTrue(help.getLineWrap());
         assertTrue(help.getWrapStyleWord());
         assertFalse(help.isEditable());
@@ -26,13 +25,13 @@ class PreferencesTextTest {
     @Test
     void helpTextPreservesPlainUnicodeAndMarkupLookingProse() {
         String prose = "Protégé windows — use <html> & Preferences ▸ MCP";
-        JTextArea help = PreferencesText.helpText(prose);
+        JTextArea help = new ResponsiveHelpText(prose);
         assertTrue(help.getText().equals(prose));
     }
 
     @Test
     void preferredHeightReflowsWhenTheAllocatedWidthChanges() {
-        JTextArea help = PreferencesText.helpText(
+        JTextArea help = new ResponsiveHelpText(
                 "A sufficiently long help paragraph should occupy more lines at a narrow width "
                 + "and fewer lines when the Preferences dialog grows wider.");
         help.setSize(280, 1000);

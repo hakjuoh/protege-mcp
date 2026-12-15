@@ -14,11 +14,6 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.protege.editor.owl.model.OWLModelManager;
-import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
-import org.semanticweb.owlapi.formats.OBODocumentFormat;
-import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
-import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
-import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
@@ -396,7 +391,7 @@ final class ReleaseGate {
 
         // Adapt the QC result map into core stages + a synthetic required "release" stage, then
         // aggregate under strict semantics (error > fail > pass).
-        GateResult gate = aggregate(qc, releaseFindings, qcGate);
+        GateResult gate = ReleaseGateService.aggregate(qc, releaseFindings, qcGate);
 
         Outcome.Builder b = new Outcome.Builder();
         b.gate = gate;
@@ -434,34 +429,14 @@ final class ReleaseGate {
         return b.build();
     }
 
-    // ================================================================== QC → core GateResult adapter
-
-    /** Plugin compatibility seam over the Protégé-free release aggregation service. */
-    static GateResult aggregate(Map<String, Object> qc, List<Finding> releaseFindings, String qcGate) {
-        return ReleaseGateService.aggregate(qc, releaseFindings, qcGate);
-    }
-
     // ================================================================== provenance + baseline
 
     static List<Map<String, Object>> provenance(ImportTools.ImportReport report) {
-        List<Map<String, Object>> members = new ArrayList<>();
         if (report == null) {
-            return members;
+            return List.of();
         }
-        for (Map<String, Object> ontology : report.ontologies) {
-            if ("root".equals(ontology.get("role"))) {
-                continue;
-            }
-            String sourceType = str(ontology.get("source_type"));
-            Map<String, Object> member = new LinkedHashMap<>();
-            member.put("ontology_iri", ontology.get("ontology_iri"));
-            member.put("version_iri", ontology.get("version_iri"));
-            member.put("document", ontology.get("document_iri"));
-            member.put("source_type", sourceType);
-            member.put("backed_by", "local".equals(sourceType) ? LOCAL_FILE : sourceType);
-            members.add(member);
-        }
-        return members;
+        return io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec
+                .provenance(report.ontologies, null);
     }
 
     private record BaselineResult(Map<String, Object> summary, Map<String, Object> diff) {
@@ -794,37 +769,8 @@ final class ReleaseGate {
 
     /** Copy the reviewed root Dataset license from the validated project RO-Crate. */
     private static Object releaseLicense(ProjectPolicy policy) {
-        List<Path> manifests = policy.assets().getOrDefault("interoperability_manifest", List.of());
-        if (manifests.size() != 1) {
-            return null;
-        }
-        Path manifest = manifests.get(0);
-        try {
-            if (!Files.isRegularFile(manifest)
-                    || Files.size(manifest)
-                            > io.github.hakjuoh.protege_mcp.ro_crate.RoCrateProjectProfileValidator.MAX_BYTES) {
-                return null;
-            }
-        } catch (IOException e) {
-            return null;
-        }
-        try (var in = Files.newInputStream(manifest)) {
-            com.fasterxml.jackson.databind.JsonNode crate = ContractJson.mapper().readTree(in);
-            com.fasterxml.jackson.databind.JsonNode graph = crate == null ? null : crate.get("@graph");
-            if (graph == null || !graph.isArray()) {
-                return null;
-            }
-            for (com.fasterxml.jackson.databind.JsonNode entity : graph) {
-                if ("./".equals(entity.path("@id").asText())) {
-                    com.fasterxml.jackson.databind.JsonNode license = entity.get("license");
-                    return license == null || license.isNull() ? null
-                            : ContractJson.mapper().convertValue(license, Object.class);
-                }
-            }
-            return null;
-        } catch (IOException | IllegalArgumentException e) {
-            return null;
-        }
+        return io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec
+                .extractRoCrateLicense(policy.assets().getOrDefault("interoperability_manifest", List.of()));
     }
 
     // ================================================================== formats + helpers
@@ -833,15 +779,12 @@ final class ReleaseGate {
     }
 
     private static FormatSpec formatSpec(String name) {
-        return switch (name.toLowerCase(Locale.ROOT)) {
-            case "turtle" -> new FormatSpec(new TurtleDocumentFormat(), ".ttl", "text/turtle");
-            case "rdfxml" -> new FormatSpec(new RDFXMLDocumentFormat(), ".owl", "application/rdf+xml");
-            case "functional" -> new FormatSpec(new FunctionalSyntaxDocumentFormat(), ".ofn",
-                    "application/owl-functional");
-            case "owlxml" -> new FormatSpec(new OWLXMLDocumentFormat(), ".owx", "application/owl+xml");
-            case "obo" -> new FormatSpec(new OBODocumentFormat(), ".obo", "text/obo");
-            default -> throw new ToolArgException("Unsupported release.format '" + name + "'.");
-        };
+        try {
+            var spec = io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec.of(name);
+            return new FormatSpec(spec.format(), spec.extension(), spec.mediaType());
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException("Unsupported release.format '" + name + "'.");
+        }
     }
 
     private static Finding finding(String id, String source, FindingSeverity severity, String message,
@@ -859,11 +802,6 @@ final class ReleaseGate {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Map<String, Object> map, String key) {
         Object value = map == null ? null : map.get(key);
-        return value instanceof Map ? (Map<String, Object>) value : Collections.emptyMap();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> object(Object value) {
         return value instanceof Map ? (Map<String, Object>) value : Collections.emptyMap();
     }
 

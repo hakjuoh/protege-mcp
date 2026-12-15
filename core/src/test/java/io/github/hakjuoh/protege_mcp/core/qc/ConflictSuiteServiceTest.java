@@ -134,6 +134,17 @@ class ConflictSuiteServiceTest {
         assertEquals(GateStatus.PASS, res.report().gate());
         assertEquals(beforeOnt, Files.readString(dir.resolve("ontology.ttl")));
 
+        ProjectQcStageReport conflictStage = res.report().stages().stream()
+                .filter(s -> "conflict_suites".equals(s.execution().stage()))
+                .findFirst().orElseThrow();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> suites = (List<Map<String, Object>>) conflictStage.execution().details().get("suites");
+        Map<String, Object> shaclSuite = suites.stream()
+                .filter(s -> "shacl-purity".equals(s.get("id")))
+                .findFirst().orElseThrow();
+        assertTrue(((Number) shaclSuite.get("violation_count")).intValue() > 0,
+                () -> "Expected violation_count > 0, got " + shaclSuite);
+
         // Verify base closure in memory wasn't polluted either
         OWLOntologyManager checkMan = OWLManager.createOWLOntologyManager();
         OWLOntology checkOnt = checkMan.loadOntologyFromOntologyDocument(dir.resolve("ontology.ttl").toFile());

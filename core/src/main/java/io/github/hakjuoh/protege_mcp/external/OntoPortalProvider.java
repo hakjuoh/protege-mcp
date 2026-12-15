@@ -134,7 +134,7 @@ public final class OntoPortalProvider implements ExternalTermProvider {
             if (!doc.isObject()) throw malformed("OntoPortal search result is not an object");
 
             String iri = absolute(doc, "@id");
-            String ontology = extractOntology(doc, request.ontologies());
+            String ontology = extractOntology(doc);
             if (!request.ontologies().isEmpty()
                     && !request.ontologies().stream().anyMatch(o -> o.equalsIgnoreCase(ontology))) {
                 throw malformed("OntoPortal result escaped the requested ontology filter");
@@ -246,7 +246,7 @@ public final class OntoPortalProvider implements ExternalTermProvider {
         }
     }
 
-    private static String extractOntology(JsonNode doc, List<String> requestedOntologies)
+    private static String extractOntology(JsonNode doc)
             throws ProviderFailure {
         JsonNode links = doc.get("links");
         if (links != null && links.isObject()) {

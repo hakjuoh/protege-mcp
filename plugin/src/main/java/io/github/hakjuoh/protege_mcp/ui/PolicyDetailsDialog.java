@@ -13,10 +13,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 import javax.swing.BorderFactory;
-import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
@@ -25,31 +23,6 @@ import javax.swing.SwingUtilities;
 final class PolicyDetailsDialog {
 
     private PolicyDetailsDialog() { }
-
-    static void show(Component owner, ProjectPolicy policy, Path documentPath,
-            List<PolicyIssue> issues) {
-        Window window = owner == null ? null : SwingUtilities.getWindowAncestor(owner);
-        JDialog dialog = new JDialog(window, "Project Policy Details",
-                java.awt.Dialog.ModalityType.APPLICATION_MODAL);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        dialog.setLayout(new BorderLayout(8, 8));
-        dialog.getRootPane().setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-
-        dialog.add(detailsPane(text(policy, documentPath, issues)), BorderLayout.CENTER);
-
-        JButton close = new JButton("Close");
-        close.addActionListener(event -> dialog.dispose());
-        JPanel actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 0, 0));
-        actions.add(close);
-        dialog.add(actions, BorderLayout.SOUTH);
-        dialog.getRootPane().setDefaultButton(close);
-
-        Dimension size = boundedSize(owner);
-        dialog.setSize(size);
-        dialog.setMinimumSize(new Dimension(Math.min(420, size.width), Math.min(260, size.height)));
-        dialog.setLocationRelativeTo(owner);
-        dialog.setVisible(true);
-    }
 
     static void showEditor(
             Component owner,

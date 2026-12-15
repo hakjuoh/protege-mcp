@@ -12,7 +12,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -774,6 +773,13 @@ public final class HeadlessEntitySupport {
 
     private static boolean matchesDomainRange(OWLEntity entity, Set<OWLOntology> closure,
             String domainFilter, String rangeFilter) {
+        return matchesDomainRange(entity, closure, domainFilter, rangeFilter,
+                cls -> preferredLabel(cls, closure));
+    }
+
+    public static boolean matchesDomainRange(OWLEntity entity, Set<OWLOntology> closure,
+            String domainFilter, String rangeFilter,
+            java.util.function.Function<OWLClass, String> classLabeler) {
         if (domainFilter != null && !domainFilter.isBlank()) {
             if (!entity.isOWLObjectProperty() && !entity.isOWLDataProperty()) {
                 return false;
@@ -781,7 +787,7 @@ public final class HeadlessEntitySupport {
             Collection<OWLClassExpression> domains = entity.isOWLObjectProperty()
                     ? EntitySearcher.getDomains(entity.asOWLObjectProperty(), closure)
                     : EntitySearcher.getDomains(entity.asOWLDataProperty(), closure);
-            if (!matchesClassExprFilter(domains, closure, domainFilter.trim())) {
+            if (!matchesClassExprFilter(domains, domainFilter.trim(), classLabeler)) {
                 return false;
             }
         }
@@ -789,7 +795,7 @@ public final class HeadlessEntitySupport {
             if (entity.isOWLObjectProperty()) {
                 if (!matchesClassExprFilter(
                         EntitySearcher.getRanges(entity.asOWLObjectProperty(), closure),
-                        closure, rangeFilter.trim())) {
+                        rangeFilter.trim(), classLabeler)) {
                     return false;
                 }
             } else if (entity.isOWLDataProperty()) {
@@ -816,7 +822,7 @@ public final class HeadlessEntitySupport {
     }
 
     private static boolean matchesClassExprFilter(Collection<OWLClassExpression> exprs,
-            Set<OWLOntology> closure, String filter) {
+            String filter, java.util.function.Function<OWLClass, String> classLabeler) {
         String fl = filter.toLowerCase(Locale.ROOT);
         for (OWLClassExpression expr : exprs) {
             if (!expr.isAnonymous()) {
@@ -825,7 +831,7 @@ public final class HeadlessEntitySupport {
                         || cls.getIRI().getShortForm().toLowerCase(Locale.ROOT).contains(fl)) {
                     return true;
                 }
-                String pref = preferredLabel(cls, closure);
+                String pref = classLabeler == null ? null : classLabeler.apply(cls);
                 if (pref != null && pref.toLowerCase(Locale.ROOT).contains(fl)) {
                     return true;
                 }
@@ -938,6 +944,9 @@ public final class HeadlessEntitySupport {
         out.put("include_imports", includeImports);
         out.put("axioms", axiomPage(axioms, closure, offset, limit));
         if (includeLogicalRenderings) {
+            if (entity.isOWLClass()) {
+                out.put("is_primitive", LogicalRenderingService.isPrimitive(entity, scope));
+            }
             out.put("logical_renderings", LogicalRenderingService.renderForEntity(
                     entity, scope, closure, limit));
         }

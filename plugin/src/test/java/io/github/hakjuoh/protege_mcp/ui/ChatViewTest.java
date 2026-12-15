@@ -358,7 +358,7 @@ class ChatViewTest {
             javax.swing.JPanel right = new javax.swing.JPanel();
             right.setPreferredSize(new java.awt.Dimension(200, 24));
 
-            ChatView.ResponsiveTopBar bar = new ChatView.ResponsiveTopBar(left, right);
+            ResponsiveTopBar bar = new ResponsiveTopBar(left, right);
             assertFalse(bar.isWrapped(600), "wide container does not wrap");
             assertEquals(24, bar.getPreferredSize().height, "1 row height when wide");
 

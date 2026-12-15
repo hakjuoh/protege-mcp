@@ -5,13 +5,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.InferenceType;
@@ -31,9 +29,8 @@ import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
 import io.github.hakjuoh.protege_mcp.jobs.JobArtifact;
 import io.github.hakjuoh.protege_mcp.jobs.JobAdmission;
 import io.github.hakjuoh.protege_mcp.jobs.JobCancelResult;
-import io.github.hakjuoh.protege_mcp.jobs.JobCommitLease;
 import io.github.hakjuoh.protege_mcp.jobs.JobDescriptor;
-import io.github.hakjuoh.protege_mcp.jobs.JobDigests;
+import io.github.hakjuoh.protege_mcp.jobs.JobHashes;
 import io.github.hakjuoh.protege_mcp.jobs.JobException;
 import io.github.hakjuoh.protege_mcp.jobs.JobInputIdentity;
 import io.github.hakjuoh.protege_mcp.jobs.JobOwner;
@@ -55,6 +52,7 @@ import io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityReport;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /** Live-only public adapter for the bounded per-window asynchronous job runtime. */
 public final class JobTools {
@@ -154,7 +152,7 @@ public final class JobTools {
             throw prevented("invalid_request",
                     "classification limit must be between 0 and 10000.", false);
         }
-        ProjectCoordinates project = project(context, access.policy());
+        ProjectCoordinates project = project(access.policy());
         ClassificationCapture captured = context.access().compute(manager -> {
             OWLOntology active = manager.getActiveOntology();
             requireSnapshotBound(active);
@@ -168,7 +166,7 @@ public final class JobTools {
                     manager, project.importLockDigest(), project.policy().digest()).revision();
             String closure = WorkspaceFingerprints.closure(active.getImportsClosure());
             OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
-                    OWLManager.createOWLOntologyManager(), active.getOntologyID(),
+                    OwlManagers.create(), active.getOntologyID(),
                     active.getImportsClosure());
             return new ClassificationCapture(revision, closure, spec, snapshot);
         });
@@ -276,7 +274,7 @@ public final class JobTools {
         try (CaptureOwner captures = new CaptureOwner()
                 .add(() -> ProjectQcTools.discardJob(captured))) {
             ProjectPolicy policy = captured.policy();
-            ProjectCoordinates currentProject = project(context, policy);
+            ProjectCoordinates currentProject = project(policy);
             if (!captured.preflightAssetDigest().equals(
                     currentProject.preflightAssetDigest())
                     || !Objects.equals(captured.importLockDigest(),
@@ -367,11 +365,11 @@ public final class JobTools {
                     false);
         }
         Path rightPath = Path.of(source.value()).toAbsolutePath().normalize();
-        ProjectCoordinates project = project(context, access.policy());
+        ProjectCoordinates project = project(access.policy());
         byte[] rightBytes = readBounded(
                 project.policy().projectRoot(), rightPath);
-        String rightDigest = JobDigests.digest(rightBytes);
-        String provenanceDigest = JobDigests.digest(rightPath.toString());
+        String rightDigest = JobHashes.digest(rightBytes);
+        String provenanceDigest = JobHashes.digest(rightPath.toString());
         List<String> unresolved = new ArrayList<>();
         try (CaptureOwner captures = new CaptureOwner()) {
             OWLOntology right = DiffTools.loadRootDocument(
@@ -384,7 +382,7 @@ public final class JobTools {
                         manager, project.importLockDigest(), project.policy().digest()).revision();
                 String closure = WorkspaceFingerprints.closure(active.getImportsClosure());
                 OWLOntology left = RdfQueryService.buildSnapshotOntology(
-                        OWLManager.createOWLOntologyManager(), active.getOntologyID(),
+                        OwlManagers.create(), active.getOntologyID(),
                         Set.of(active));
                 return new SemanticCapture(revision, closure, left, right, unresolved);
             });
@@ -449,7 +447,7 @@ public final class JobTools {
                     materialization.policyAssetDigest(),
                     materialization.reasonerIdentity().profileKey(),
                     requestDigest(request), List.of());
-            ProjectCoordinates project = project(context, captured.policy());
+            ProjectCoordinates project = project(captured.policy());
             boolean cancellation = context.reasonerCancellation()
                     .proven(captured.reasonerSpec());
             if (!cancellation) {
@@ -532,12 +530,12 @@ public final class JobTools {
                     byte[] bytes = readBounded(
                             current.policy().projectRoot(), secondary.path());
                     inputs = List.of(new JobInputIdentity.SecondaryInput(
-                            "right_document", JobDigests.digest(bytes),
+                            "right_document", JobHashes.digest(bytes),
                             secondary.provenanceDigest()));
                 }
                 JobInputIdentity actual = identity(current, live.revision(),
                         live.closureFingerprint(), live.reasonerDigest(),
-                        Map.of(), inputs, expected.normalizedRequestDigest());
+                        inputs, expected.normalizedRequestDigest());
                 if (!expected.identityDigest().equals(actual.identityDigest())) {
                     throw new JobException("job_input_changed",
                             "Ontology, policy, mapping, reasoner, or secondary input changed "
@@ -552,13 +550,6 @@ public final class JobTools {
         };
     }
 
-    private static ProjectCoordinates project(ToolContext context,
-            McpSyncServerExchange exchange, String policyPath) {
-        DirectAccessPolicy.Rules rules =
-                DirectAccessPolicy.resolve(context, exchange, policyPath);
-        return project(context, rules.policy());
-    }
-
     private static ProjectCoordinates project(ToolContext context, String policyPath) {
         RevisionTools.PolicyState state =
                 RevisionTools.resolvePolicy(context, policyPath);
@@ -566,11 +557,10 @@ public final class JobTools {
             throw prevented("job_policy_unavailable",
                     "The project policy could not be resolved.", true);
         }
-        return project(context, state.policy());
+        return project(state.policy());
     }
 
-    private static ProjectCoordinates project(
-            ToolContext context, ProjectPolicy policy) {
+    private static ProjectCoordinates project(ProjectPolicy policy) {
         if (policy == null || !policy.loaded() || !policy.valid()
                 || policy.digest() == null || policy.projectRoot() == null) {
             throw prevented("job_policy_required",
@@ -586,13 +576,12 @@ public final class JobTools {
             ModelRevision revision, String closure, String reasonerDigest,
             Map<String, Object> request,
             List<JobInputIdentity.SecondaryInput> secondaryInputs) {
-        return identity(project, revision, closure, reasonerDigest, request,
+        return identity(project, revision, closure, reasonerDigest,
                 secondaryInputs, requestDigest(request));
     }
 
     private static JobInputIdentity identity(ProjectCoordinates project,
             ModelRevision revision, String closure, String reasonerDigest,
-            Map<String, Object> request,
             List<JobInputIdentity.SecondaryInput> secondaryInputs,
             String normalizedRequestDigest) {
         return new JobInputIdentity(revision, closure,
@@ -602,7 +591,7 @@ public final class JobTools {
     }
 
     private static String requestDigest(Map<String, Object> request) {
-        return JobDigests.digest(jsonBytes(canonicalJson(
+        return JobHashes.digest(jsonBytes(canonicalJson(
                 request == null ? Map.of() : request)));
     }
 
@@ -653,9 +642,9 @@ public final class JobTools {
         AuthenticatedPrincipal effective = principal == null
                 ? AuthenticatedPrincipal.staticAdmin() : principal;
         return new JobOwner(context.revisions().workspaceId(),
-                JobDigests.digest(effective.type(), effective.clientId()),
-                JobDigests.digest(effective.clientId()),
-                JobDigests.digest(effective.grantId()));
+                JobHashes.digest(effective.type(), effective.clientId()),
+                JobHashes.digest(effective.clientId()),
+                JobHashes.digest(effective.grantId()));
     }
 
     private static AuthenticatedPrincipal principal(McpSyncServerExchange exchange) {

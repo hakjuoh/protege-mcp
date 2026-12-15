@@ -15,7 +15,6 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
-import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
@@ -444,8 +443,10 @@ public final class HeadlessProjectQcService {
                 Map<String, Object> merged = new LinkedHashMap<>();
                 if (entailedExec.details() != null) merged.putAll(entailedExec.details());
                 merged.put("graph_mode", "both");
-                merged.put("asserted_violation_count", number(assertedExec.details(), "violation_count"));
-                merged.put("entailed_violation_count", number(entailedExec.details(), "violation_count"));
+                merged.put("asserted_violation_count",
+                        SuiteExecutionSupport.extractShaclViolations(assertedExec));
+                merged.put("entailed_violation_count",
+                        SuiteExecutionSupport.extractShaclViolations(entailedExec));
                 QcStageVerdict verdict = (assertedExec.verdict() == QcStageVerdict.FAIL
                         || entailedExec.verdict() == QcStageVerdict.FAIL)
                         ? QcStageVerdict.FAIL
@@ -595,7 +596,7 @@ public final class HeadlessProjectQcService {
                         "validation.required_stages must not be empty for project QC");
             }
             String failOn = normalizeFailOn(string(validation.get("fail_on")));
-            String profile = normalizeProfile(string(reasoning.get("owl_profile")));
+            String profile = ValidationSupport.normalizeOwlProfile(string(reasoning.get("owl_profile")), true);
             long timeout = integer(reasoning.get("timeout_ms"), DEFAULT_TIMEOUT_MS);
             if (timeout <= 0) throw new IllegalArgumentException("reasoning.timeout_ms must be positive");
             Map<String, Object> iri = object(root.get("iri_policy"));
@@ -604,10 +605,11 @@ public final class HeadlessProjectQcService {
             Map<String, Object> cqs = object(validation.get("competency_questions"));
             String cqTier = "provisional".equalsIgnoreCase(string(cqs.get("tier")))
                     ? "provisional" : "release";
+            PolicyGovernanceConfig gov = PolicyGovernanceConfig.fromEffectiveMap(root, true);
             return new Configuration(Collections.unmodifiableSet(stages), failOn, profile,
                     timeout, string(reasoning.get("reasoner")), iriPattern,
-                    strings(iri.get("required_namespaces")), annotationRequirements(root),
-                    HeadlessProjectQcService.governanceRules(root),
+                    strings(iri.get("required_namespaces")), gov.requiredAnnotations(),
+                    gov.rules(),
                     new LinkedHashSet<>(strings(structural.get("disabled"))),
                     stringMap(object(structural.get("severity_overrides"))),
                     ((Number) root.get("version")).intValue(),
@@ -634,18 +636,6 @@ public final class HeadlessProjectQcService {
         throw new IllegalArgumentException("unknown policy fail_on: " + value);
     }
 
-    private static String normalizeProfile(String value) {
-        if (value == null || value.isBlank()) return "DL";
-        String normalized = value.trim().toUpperCase(Locale.ROOT)
-                .replace("OWL2_", "").replace("OWL2", "")
-                .replace("OWL 2 ", "").replace("-", "").replace(" ", "");
-        return switch (normalized) {
-            case "DL", "EL", "QL", "RL" -> normalized;
-            case "NONE", "FULL" -> "none";
-            default -> throw new IllegalArgumentException("unknown owl_profile: " + value);
-        };
-    }
-
     private static Pattern compilePattern(String value) {
         if (value == null) return null;
         try {
@@ -654,72 +644,6 @@ public final class HeadlessProjectQcService {
             throw new IllegalArgumentException("iri_policy.pattern is invalid: "
                     + error.getMessage(), error);
         }
-    }
-
-    private static List<String> annotationRequirements(Map<String, Object> root) {
-        Map<String, Object> annotations = object(root.get("annotations"));
-        List<String> requirements = new ArrayList<>(strings(annotations.get("required")));
-        Map<String, Object> labels = object(annotations.get("labels"));
-        if (!strings(labels.get("required_languages")).isEmpty()
-                || Boolean.TRUE.equals(labels.get("one_preferred_per_language"))) {
-            requirements.addAll(strings(labels.get("properties")));
-        }
-        Map<String, Object> definitions = object(annotations.get("definitions"));
-        if (Boolean.TRUE.equals(definitions.get("required"))
-                || !strings(definitions.get("required_languages")).isEmpty()) {
-            requirements.addAll(strings(definitions.get("properties")));
-        }
-        Map<String, Object> prefixes = object(root.get("prefixes"));
-        return new LinkedHashSet<>(requirements).stream()
-                .map(reference -> expandReference(reference, prefixes)).toList();
-    }
-
-    private static PolicyGovernanceService.Rules governanceRules(Map<String, Object> root) {
-        Map<String, Object> prefixes = object(root.get("prefixes"));
-        Map<String, Object> annotations = object(root.get("annotations"));
-        Map<String, Object> labels = object(annotations.get("labels"));
-        Map<String, Object> definitions = object(annotations.get("definitions"));
-        Map<String, Object> lifecycle = object(root.get("lifecycle"));
-        Map<String, Object> validation = object(root.get("validation"));
-        String status = string(lifecycle.get("status_property"));
-        List<PolicyGovernanceService.Waiver> waivers = new ArrayList<>();
-        for (Map<String, Object> waiver : objects(validation.get("waivers"))) {
-            String expires = string(waiver.get("expires"));
-            waivers.add(new PolicyGovernanceService.Waiver(string(waiver.get("rule_id")),
-                    string(waiver.get("focus_iri")), string(waiver.get("reason")),
-                    string(waiver.get("owner")),
-                    expires == null ? null : LocalDate.parse(expires)));
-        }
-        return new PolicyGovernanceService.Rules(
-                iris(strings(labels.get("properties")), prefixes),
-                new LinkedHashSet<>(strings(labels.get("required_languages"))),
-                Boolean.TRUE.equals(labels.get("one_preferred_per_language")),
-                iris(strings(definitions.get("properties")), prefixes),
-                Boolean.TRUE.equals(definitions.get("required")),
-                new LinkedHashSet<>(strings(definitions.get("required_languages"))),
-                status == null ? null : IRI.create(expandReference(status, prefixes)),
-                new LinkedHashSet<>(strings(lifecycle.get("allowed_values"))),
-                new LinkedHashSet<>(strings(lifecycle.get("deprecated_values"))),
-                iris(strings(lifecycle.get("replaced_by_properties")), prefixes),
-                !Boolean.FALSE.equals(lifecycle.get("require_replacement")), waivers);
-    }
-
-    private static List<IRI> iris(List<String> references, Map<String, Object> prefixes) {
-        return references.stream().map(reference -> IRI.create(
-                expandReference(reference, prefixes))).toList();
-    }
-
-    private static String expandReference(String reference, Map<String, Object> prefixes) {
-        int colon = reference.indexOf(':');
-        if (colon > 0 && !Set.of("http", "https", "urn", "file")
-                .contains(reference.substring(0, colon).toLowerCase(Locale.ROOT))) {
-            String namespace = string(prefixes.get(reference.substring(0, colon)));
-            if (namespace == null) {
-                throw new IllegalArgumentException("unknown policy prefix in " + reference);
-            }
-            return namespace + reference.substring(colon + 1);
-        }
-        return reference;
     }
 
     private static Map<String, String> stringMap(Map<String, Object> values) {

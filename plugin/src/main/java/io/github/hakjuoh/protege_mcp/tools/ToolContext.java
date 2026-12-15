@@ -16,7 +16,7 @@ import io.github.hakjuoh.protege_mcp.external.ExternalProviderGateway;
 import io.github.hakjuoh.protege_mcp.external.ReuseProposalStore;
 import io.github.hakjuoh.protege_mcp.reasoner.MaterializationArtifactStore;
 import io.github.hakjuoh.protege_mcp.reasoner.MaterializationService;
-import io.github.hakjuoh.protege_mcp.jobs.JobDigests;
+import io.github.hakjuoh.protege_mcp.jobs.JobHashes;
 import io.github.hakjuoh.protege_mcp.jobs.JobAdmission;
 import io.github.hakjuoh.protege_mcp.jobs.JobOwner;
 import io.github.hakjuoh.protege_mcp.jobs.JobService;
@@ -244,7 +244,7 @@ public final class ToolContext {
             turnWriteAllowances.entrySet().removeIf(entry -> clientId.equals(entry.getValue()));
         }
         return externalProviders.revokeClient(clientId) + reuseProposals.revokeClient(clientId)
-                + jobs().revokeClient(JobDigests.digest(clientId))
+                + jobs().revokeClient(JobHashes.digest(clientId))
                 + assistantGrants.revokeForClient(clientId);
     }
 
@@ -256,7 +256,7 @@ public final class ToolContext {
         return externalProviders.revokeGrant(clientId, grantId)
                 + reuseProposals.revokeGrant(clientId, grantId)
                 + jobs().revokeGrant(
-                        JobDigests.digest(clientId), JobDigests.digest(grantId))
+                        JobHashes.digest(clientId), JobHashes.digest(grantId))
                 + assistantGrants.revokeForTurn(clientId, grantId);
     }
 

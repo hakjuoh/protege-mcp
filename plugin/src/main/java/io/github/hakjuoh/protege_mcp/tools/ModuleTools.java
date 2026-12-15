@@ -27,6 +27,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 import uk.ac.manchester.cs.owlapi.modularity.ModuleType;
 import uk.ac.manchester.cs.owlapi.modularity.SyntacticLocalityModuleExtractor;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Signature-based module extraction: {@code extract_module} pulls a self-contained subset of the

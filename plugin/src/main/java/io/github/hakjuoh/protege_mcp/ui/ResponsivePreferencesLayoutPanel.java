@@ -70,6 +70,6 @@ final class ResponsivePreferencesLayoutPanel extends JPanel {
     }
 
     void addHelpText(String helpText) {
-        addGroupComponent(PreferencesText.helpText(helpText));
+        addGroupComponent(new ResponsiveHelpText(helpText));
     }
 }

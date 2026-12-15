@@ -19,7 +19,6 @@ import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDataProperty;
 import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
-import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
@@ -183,7 +182,7 @@ public final class ModelingQualitySmells {
                             "sub_class", sub.getIRI().toString(),
                             "redundant_super_class", sup.getIRI().toString(),
                             "reason", "entailed_by_equivalent_class_conjunct"));
-                } else if (parents.size() >= 2 && reachableViaOtherParent(sub, sup, parents, directParents)) {
+                } else if (parents.size() >= 2 && reachableViaOtherParent(sup, parents, directParents)) {
                     seenPairs.add(pairKey);
                     examples.add(Map.of(
                             "sub_class", sub.getIRI().toString(),
@@ -223,7 +222,7 @@ public final class ModelingQualitySmells {
                 examples);
     }
 
-    private static boolean reachableViaOtherParent(OWLClass sub, OWLClass target,
+    private static boolean reachableViaOtherParent(OWLClass target,
             Set<OWLClass> direct, Map<OWLClass, Set<OWLClass>> graph) {
         Set<OWLClass> visited = new LinkedHashSet<>();
         Deque<OWLClass> queue = new ArrayDeque<>();
@@ -487,52 +486,44 @@ public final class ModelingQualitySmells {
         }
         List<Map<String, Object>> examples = new ArrayList<>();
         if (hasNonTopObjSuper) {
-            for (OWLObjectProperty op : ops) {
-                if (op.isBuiltIn() || examples.size() >= cap) continue;
-                boolean attachedToNonTop = false;
-                boolean explicitlyTop = false;
-                for (OWLOntology ont : closure) {
-                    for (OWLSubObjectPropertyOfAxiom ax : ont.getObjectSubPropertyAxiomsForSubProperty(op)) {
-                        if (!ax.getSuperProperty().isAnonymous()) {
-                            if (ax.getSuperProperty().asOWLObjectProperty().isOWLTopObjectProperty()) {
-                                explicitlyTop = true;
-                            } else {
-                                attachedToNonTop = true;
-                            }
-                        }
-                    }
-                }
-                if (!attachedToNonTop && explicitlyTop) {
-                    examples.add(Map.of("property", op.getIRI().toString(),
-                            "kind", "object_property",
-                            "attached_to", "owl:topObjectProperty"));
-                }
-            }
+            collectTopPropertyAttachments(ops, "object_property", "owl:topObjectProperty", cap, examples,
+                    op -> closure.stream()
+                            .flatMap(ont -> ont.getObjectSubPropertyAxiomsForSubProperty(op).stream())
+                            .filter(ax -> !ax.getSuperProperty().isAnonymous())
+                            .map(ax -> ax.getSuperProperty().asOWLObjectProperty().isOWLTopObjectProperty()));
         }
         if (hasNonTopDataSuper) {
-            for (OWLDataProperty dp : dps) {
-                if (dp.isBuiltIn() || examples.size() >= cap) continue;
-                boolean attachedToNonTop = false;
-                boolean explicitlyTop = false;
-                for (OWLOntology ont : closure) {
-                    for (OWLSubDataPropertyOfAxiom ax : ont.getDataSubPropertyAxiomsForSubProperty(dp)) {
-                        if (ax.getSuperProperty().isOWLTopDataProperty()) {
-                            explicitlyTop = true;
-                        } else {
-                            attachedToNonTop = true;
-                        }
-                    }
-                }
-                if (!attachedToNonTop && explicitlyTop) {
-                    examples.add(Map.of("property", dp.getIRI().toString(),
-                            "kind", "data_property",
-                            "attached_to", "owl:topDataProperty"));
-                }
-            }
+            collectTopPropertyAttachments(dps, "data_property", "owl:topDataProperty", cap, examples,
+                    dp -> closure.stream()
+                            .flatMap(ont -> ont.getDataSubPropertyAxiomsForSubProperty(dp).stream())
+                            .map(ax -> ax.getSuperProperty().isOWLTopDataProperty()));
         }
         return smellCheck("top_property_attachment", "warn",
                 "Owned property attaches directly to owl:topObjectProperty/topDataProperty while sibling properties use upper-ontology super-properties.",
                 examples);
+    }
+
+    private static <P extends org.semanticweb.owlapi.model.OWLProperty> void collectTopPropertyAttachments(
+            Set<P> props, String kind, String topName, int cap, List<Map<String, Object>> examples,
+            java.util.function.Function<P, java.util.stream.Stream<Boolean>> superIsTopStream) {
+        for (P prop : props) {
+            if (prop.isBuiltIn() || examples.size() >= cap) {
+                continue;
+            }
+            boolean[] flags = { false, false }; // [explicitlyTop, attachedToNonTop]
+            superIsTopStream.apply(prop).forEach(isTop -> {
+                if (isTop) {
+                    flags[0] = true;
+                } else {
+                    flags[1] = true;
+                }
+            });
+            if (!flags[1] && flags[0]) {
+                examples.add(Map.of("property", prop.getIRI().toString(),
+                        "kind", kind,
+                        "attached_to", topName));
+            }
+        }
     }
 
     /**

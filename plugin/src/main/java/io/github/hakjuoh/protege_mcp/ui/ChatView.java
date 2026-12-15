@@ -44,7 +44,6 @@ import org.slf4j.LoggerFactory;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -188,7 +187,6 @@ public class ChatView extends AbstractOWLViewComponent {
     private JLabel statusLabel;
     private JLabel usageLabel;
     private JLabel workingLabel;
-    private JPanel providerBar;
 
     private Timer statusTimer;
 
@@ -2451,82 +2449,6 @@ public class ChatView extends AbstractOWLViewComponent {
             List<PolicyIssue> issues,
             boolean synchronizationRequired,
             List<String> omittedBindings) {}
-
-    static final class ResponsiveTopBar extends JPanel {
-        private static final long serialVersionUID = 1L;
-        private final JComponent left;
-        private final JComponent right;
-
-        ResponsiveTopBar(JComponent left, JComponent right) {
-            this.left = left;
-            this.right = right;
-            setLayout(null);
-            setOpaque(false);
-            add(left);
-            add(right);
-            addComponentListener(new java.awt.event.ComponentAdapter() {
-                private boolean lastWrapped = false;
-
-                @Override
-                public void componentResized(java.awt.event.ComponentEvent e) {
-                    boolean wrapped = isWrapped(getWidth());
-                    if (wrapped != lastWrapped) {
-                        lastWrapped = wrapped;
-                        revalidate();
-                        repaint();
-                    }
-                }
-            });
-        }
-
-        boolean isWrapped(int width) {
-            int leftW = left.getPreferredSize().width;
-            int rightW = right.getPreferredSize().width;
-            return width > 0 && width < (leftW + rightW + 8);
-        }
-
-        @Override
-        public Dimension getPreferredSize() {
-            int leftW = left.getPreferredSize().width;
-            int rightW = right.getPreferredSize().width;
-            int leftH = left.getPreferredSize().height;
-            int rightH = right.getPreferredSize().height;
-            int rowH = Math.max(leftH, rightH);
-            int parentW = getWidth();
-            if (parentW == 0 && getParent() != null) {
-                parentW = getParent().getWidth();
-            }
-            if (isWrapped(parentW)) {
-                return new Dimension(Math.max(leftW, rightW), rowH * 2 + 4);
-            }
-            return new Dimension(leftW + rightW + 8, rowH);
-        }
-
-        @Override
-        public Dimension getMinimumSize() {
-            return getPreferredSize();
-        }
-
-        @Override
-        public void doLayout() {
-            Insets insets = getInsets();
-            int availW = getWidth() - insets.left - insets.right;
-            int leftW = left.getPreferredSize().width;
-            int rightW = right.getPreferredSize().width;
-            int leftH = left.getPreferredSize().height;
-            int rightH = right.getPreferredSize().height;
-            int rowH = Math.max(leftH, rightH);
-
-            if (isWrapped(availW)) {
-                left.setBounds(insets.left, insets.top, Math.min(leftW, availW), leftH);
-                right.setBounds(insets.left, insets.top + rowH + 4, Math.min(rightW, availW), rightH);
-            } else {
-                left.setBounds(insets.left, insets.top + (rowH - leftH) / 2, leftW, leftH);
-                int rightX = insets.left + availW - rightW;
-                right.setBounds(Math.max(insets.left + leftW + 6, rightX), insets.top + (rowH - rightH) / 2, rightW, rightH);
-            }
-        }
-    }
 
     @Override
     protected void disposeOWLView() {

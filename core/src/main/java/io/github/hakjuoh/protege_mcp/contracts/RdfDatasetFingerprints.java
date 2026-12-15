@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.formats.NQuadsDocumentFormat;
 import org.semanticweb.owlapi.model.AddImport;
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
@@ -89,7 +89,7 @@ public final class RdfDatasetFingerprints {
     }
 
     private static String serializeRootDataset(OWLOntology source, List<String> importIriOverride) {
-        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntologyManager manager = OwlManagers.create();
         try {
             OWLOntology copy = manager.createOntology(source.getOntologyID());
             manager.addAxioms(copy, source.getAxioms());

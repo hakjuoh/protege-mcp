@@ -1,7 +1,6 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -11,10 +10,8 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.protege.editor.owl.model.OWLModelManager;
-import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.IRI;
-import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyID;
@@ -42,6 +39,7 @@ import io.github.hakjuoh.protege_mcp.reasoner.ReasonerIdentity;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /** Live preview and single-broadcast commit adapter for inference materialization. */
 public final class MaterializationTools {
@@ -171,7 +169,7 @@ public final class MaterializationTools {
         WorkspaceRevisionTracker.RevisionSnapshot revision = context.revisions().current(
                 manager, importLockDigest, policy.digest());
         String closureFingerprint = WorkspaceFingerprints.closure(active.getImportsClosure());
-        OWLOntologyManager isolatedManager = OWLManager.createOWLOntologyManager();
+        OWLOntologyManager isolatedManager = OwlManagers.create();
         OWLOntology isolated = RdfQueryService.buildSnapshotOntology(
                 isolatedManager, active.getOntologyID(), active.getImportsClosure());
         return new CapturedSnapshot(spec, isolated, revision.revision(), closureFingerprint);

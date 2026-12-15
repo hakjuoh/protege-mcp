@@ -16,20 +16,13 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-import org.semanticweb.owlapi.apibinding.OWLManager;
-import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
-import org.semanticweb.owlapi.formats.OBODocumentFormat;
-import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
-import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
-import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
-import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
@@ -53,7 +46,6 @@ import io.github.hakjuoh.protege_mcp.core.qc.ImportGraphAnalysisService;
 import io.github.hakjuoh.protege_mcp.core.workspace.ProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
-import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateProjectProfileValidator;
 
 /**
  * Read-only headless release gate and bundle preparation over one captured workspace snapshot.
@@ -120,7 +112,7 @@ public final class HeadlessReleaseGateService {
         Map<String, Object> releasePolicy = object(policy.effective().get("release"));
         String formatName = string(releasePolicy.get("format"));
         if (formatName == null) formatName = "turtle";
-        FormatSpec format = format(formatName);
+        ReleaseFormatSpec format = format(formatName);
         boolean requireVersion = !Boolean.FALSE.equals(releasePolicy.get("require_version_iri"));
         boolean requireClean = !Boolean.FALSE.equals(
                 releasePolicy.get("require_clean_round_trip"));
@@ -332,7 +324,7 @@ public final class HeadlessReleaseGateService {
 
     private static OWLOntology loadOffline(byte[] bytes, Path path, List<String> unresolved)
             throws IOException {
-        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntologyManager manager = OwlManagers.create();
         Path placeholder = Files.createTempFile("protege-mcp-baseline-imports-", ".ofn");
         try {
             Files.writeString(placeholder, "Ontology()\n");
@@ -433,43 +425,13 @@ public final class HeadlessReleaseGateService {
 
     private static List<Map<String, Object>> provenance(ImportGraphAnalysisService.Report report,
             ProjectPolicy policy) {
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (Map<String, Object> ontology : report.ontologies()) {
-            if ("root".equals(ontology.get("role"))) continue;
-            String source = string(ontology.get("source_type"));
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("ontology_iri", ontology.get("ontology_iri"));
-            row.put("version_iri", ontology.get("version_iri"));
-            row.put("document", portableDocument(policy, string(ontology.get("document_iri"))));
-            row.put("source_type", source);
-            row.put("backed_by", "local".equals(source) ? "local_file" : source);
-            result.add(row);
-        }
-        return result;
+        return ReleaseFormatSpec.provenance(report.ontologies(),
+                doc -> portableDocument(policy, doc));
     }
 
     private static Object releaseLicense(WorkspaceSnapshot snapshot) {
-        List<Path> manifests = snapshot.capturedAssets()
-                .getOrDefault("interoperability_manifest", List.of());
-        if (manifests.size() != 1) return null;
-        try {
-            Path manifest = manifests.get(0);
-            if (!Files.isRegularFile(manifest)
-                    || Files.size(manifest) > RoCrateProjectProfileValidator.MAX_BYTES) return null;
-            var crate = ContractJson.mapper().readTree(manifest.toFile());
-            var graph = crate == null ? null : crate.get("@graph");
-            if (graph == null || !graph.isArray()) return null;
-            for (var entity : graph) {
-                if ("./".equals(entity.path("@id").asText())) {
-                    var license = entity.get("license");
-                    return license == null || license.isNull() ? null
-                            : ContractJson.mapper().convertValue(license, Object.class);
-                }
-            }
-        } catch (IOException | RuntimeException ignored) {
-            return null;
-        }
-        return null;
+        return ReleaseFormatSpec.extractRoCrateLicense(
+                snapshot.capturedAssets().getOrDefault("interoperability_manifest", List.of()));
     }
 
     private static Finding finding(String id, String message, Map<String, Object> details) {
@@ -482,21 +444,12 @@ public final class HeadlessReleaseGateService {
                 null, null, null, id, null, details);
     }
 
-    private record FormatSpec(OWLDocumentFormat format, String extension, String mediaType) {
-    }
-
-    private static FormatSpec format(String value) {
-        return switch (value.toLowerCase(Locale.ROOT)) {
-            case "turtle" -> new FormatSpec(new TurtleDocumentFormat(), ".ttl", "text/turtle");
-            case "rdfxml" -> new FormatSpec(new RDFXMLDocumentFormat(), ".owl",
-                    "application/rdf+xml");
-            case "functional" -> new FormatSpec(new FunctionalSyntaxDocumentFormat(), ".ofn",
-                    "application/owl-functional");
-            case "owlxml" -> new FormatSpec(new OWLXMLDocumentFormat(), ".owx",
-                    "application/owl+xml");
-            case "obo" -> new FormatSpec(new OBODocumentFormat(), ".obo", "text/obo");
-            default -> throw new IllegalArgumentException("unsupported release format: " + value);
-        };
+    private static ReleaseFormatSpec format(String value) {
+        try {
+            return ReleaseFormatSpec.of(value);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("unsupported release format: " + value);
+        }
     }
 
     private record BaselineEvidence(Map<String, Object> summary, Map<String, Object> diff,

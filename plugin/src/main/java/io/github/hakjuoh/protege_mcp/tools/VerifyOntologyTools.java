@@ -1,10 +1,10 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /**
  * {@code verify_ontology} (F4): run project-defined SPARQL <em>invariants</em> — patterns that must never
@@ -44,8 +44,8 @@ public final class VerifyOntologyTools {
         if (timeout <= 0) {
             timeout = 120_000;
         }
-        List<Invariants.Invariant> invariants = Invariants.parse(queries);   // structural validation
-        boolean needInferred = invariants.stream().anyMatch(i -> i.includeInferred);
+        List<InvariantQcService.Invariant> invariants = Invariants.parse(queries);   // structural validation
+        boolean needInferred = invariants.stream().anyMatch(InvariantQcService.Invariant::includeInferred);
         SuiteSnapshot snap = ctx.access().compute(mm -> SuiteSnapshot.capture(mm, needInferred));
         Map<String, Object> result = Invariants.run(snap, invariants, limit, timeout, failOn);
         if (profile != null) {

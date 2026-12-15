@@ -7,7 +7,6 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Point;
-import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -336,7 +335,6 @@ final class ChatTranscriptPane extends JTextPane {
         doc.insertString(pos, statusLine, barStyle);
         pos += statusLine.length();
 
-        int bodyStart = pos;
         if (!body.isEmpty()) {
             String indentedBody = indentBlock(body, "    ") + "\n";
             doc.insertString(pos, indentedBody, bodyStyle);

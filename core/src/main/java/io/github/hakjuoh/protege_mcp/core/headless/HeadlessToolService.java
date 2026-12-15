@@ -1,8 +1,6 @@
 package io.github.hakjuoh.protege_mcp.core.headless;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -11,7 +9,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -25,16 +22,7 @@ import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
 import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
-import io.github.hakjuoh.protege_mcp.template.OttrTemplateParser;
-import io.github.hakjuoh.protege_mcp.template.RobotTemplateParser;
-import io.github.hakjuoh.protege_mcp.template.TemplateColumn;
-import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
-import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics;
-import io.github.hakjuoh.protege_mcp.template.TemplateDocument;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
-import io.github.hakjuoh.protege_mcp.template.TemplatePlanExport;
-import io.github.hakjuoh.protege_mcp.template.TemplateArtifactWriter;
-import io.github.hakjuoh.protege_mcp.template.TemplateProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditEvent;
@@ -81,6 +69,12 @@ public final class HeadlessToolService {
                             HeadlessToolCatalog.Definition::name,
                             definition -> ToolSchemaValidator.compile(
                                     definition.inputSchema())));
+    private static final Map<String, ToolSchemaValidator.Compiled> OUTPUT_CONTRACTS =
+            HeadlessToolCatalog.definitions().stream().collect(
+                    java.util.stream.Collectors.toUnmodifiableMap(
+                            HeadlessToolCatalog.Definition::name,
+                            definition -> ToolSchemaValidator.compile(
+                                    definition.outputSchema())));
 
     public static final Set<String> DEFAULT_CAPABILITIES = Set.of(
             Capability.ONTOLOGY_READ.value(), Capability.ONTOLOGY_CURATE.value(),
@@ -267,8 +261,9 @@ public final class HeadlessToolService {
                     "Tool '" + tool + "' returned a result that is not canonical JSON.",
                     Map.of("outcome_unknown", mutation), false, nonJson);
         }
-        List<String> violations = ToolSchemaValidator
-                .compile(HeadlessToolCatalog.definition(tool).outputSchema())
+        ToolSchemaValidator.Compiled outputContract = OUTPUT_CONTRACTS.get(tool);
+        List<String> violations = (outputContract != null ? outputContract
+                : ToolSchemaValidator.compile(HeadlessToolCatalog.definition(tool).outputSchema()))
                 .violations(snapshot);
         if (!violations.isEmpty()) {
             throw new HeadlessExecutionException("result_contract_violation",
@@ -670,11 +665,7 @@ public final class HeadlessToolService {
     }
 
     private static SssomMappingStore.ImportMode importMode(String value) {
-        return switch (value) {
-            case "replace" -> SssomMappingStore.ImportMode.REPLACE;
-            case "merge" -> SssomMappingStore.ImportMode.MERGE;
-            default -> throw new IllegalArgumentException("mode must be replace or merge");
-        };
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.importMode(value);
     }
 
     private static int mappingLimit(Map<String, Object> args) {
@@ -682,120 +673,35 @@ public final class HeadlessToolService {
     }
 
     private static int intArg(Map<String, Object> args, String key, int defaultValue) {
-        Object value = args.get(key);
-        if (value == null) return defaultValue;
-        if (!(value instanceof Number number) || number.doubleValue() != number.intValue()) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        return number.intValue();
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.intArg(args, key, defaultValue);
     }
 
     private static Double dblArg(Map<String, Object> args, String key) {
-        Object value = args.get(key);
-        if (value == null) return null;
-        if (!(value instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a number");
-        }
-        return number.doubleValue();
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.dblArg(args, key);
     }
 
     private static List<Map<String, String>> recordList(Object raw) {
-        if (raw == null) return null;
-        if (!(raw instanceof List<?> items) || items.isEmpty() || items.size() > 5_000) {
-            throw new IllegalArgumentException("records must be a non-empty array of at most 5000 rows");
-        }
-        List<Map<String, String>> result = new ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            result.add(stringMap(items.get(i), "records[" + i + "]"));
-        }
-        return result;
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.recordList(raw);
     }
 
     private static List<String> stringList(Object raw, String field) {
-        if (raw == null) return List.of();
-        if (!(raw instanceof List<?> items) || items.size() > 5_000) {
-            throw new IllegalArgumentException(field + " must be an array of at most 5000 strings");
-        }
-        List<String> result = new ArrayList<>(items.size());
-        for (Object item : items) {
-            if (!(item instanceof String text) || text.isBlank() || text.length() > 65_536) {
-                throw new IllegalArgumentException(field + " entries must be bounded non-blank strings");
-            }
-            result.add(text);
-        }
-        return result;
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.stringList(raw, field);
     }
 
     private static Map<String, Object> initialMetadata(Map<String, Object> args) {
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        String set = string(args, "mapping_set_id");
-        String license = string(args, "license");
-        if (set != null) metadata.put("mapping_set_id", set);
-        if (license != null) metadata.put("license", license);
-        return metadata;
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.initialMetadata(args);
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> objectMap(Object raw, String field) {
-        if (raw == null) return Map.of();
-        if (!(raw instanceof Map<?, ?> map) || map.size() > 128) {
-            throw new IllegalArgumentException(field + " must be an object with at most 128 entries");
-        }
-        Map<String, Object> result = new LinkedHashMap<>();
-        map.forEach((key, value) -> {
-            if (!(key instanceof String name) || name.isBlank()) {
-                throw new IllegalArgumentException(field + " requires non-blank string keys");
-            }
-            result.put(name, value);
-        });
-        return result;
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.objectMap(raw, field);
     }
 
     private static Map<String, String> parseRejectReasons(Object raw) {
-        if (raw == null) {
-            return Map.of();
-        }
-        if (!(raw instanceof Map<?, ?> map) || map.size() > 5_000) {
-            throw new IllegalArgumentException("reject_reasons must be an object with at most 5000 entries");
-        }
-        Map<String, String> result = new LinkedHashMap<>();
-        map.forEach((key, value) -> {
-            if (!(key instanceof String id) || id.isBlank()) {
-                throw new IllegalArgumentException("reject_reasons keys must be non-blank mapping_ids");
-            }
-            if (value instanceof String s) {
-                result.put(id.trim(), s.trim());
-            } else if (value instanceof Map<?, ?> obj) {
-                Object codeObj = obj.get("code");
-                if (!(codeObj instanceof String code) || code.isBlank()) {
-                    throw new IllegalArgumentException("reject_reasons['" + id + "'].code must be a non-blank string");
-                }
-                Object noteObj = obj.get("note");
-                String combined = (noteObj instanceof String note && !note.isBlank())
-                        ? code.trim() + ": " + note.trim()
-                        : code.trim();
-                result.put(id.trim(), combined);
-            } else {
-                throw new IllegalArgumentException("reject_reasons['" + id + "'] must be a code string or {code, note}");
-            }
-        });
-        return result;
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.parseRejectReasons(raw);
     }
 
     private static Map<String, String> stringMap(Object raw, String field) {
-        if (raw == null) return Map.of();
-        if (!(raw instanceof Map<?, ?> map) || map.size() > 128) {
-            throw new IllegalArgumentException(field + " must be an object with at most 128 entries");
-        }
-        Map<String, String> result = new LinkedHashMap<>();
-        map.forEach((key, value) -> {
-            if (!(key instanceof String name) || name.isBlank()
-                    || !(value instanceof String text) || text.length() > 65_536) {
-                throw new IllegalArgumentException(field + " requires bounded string keys and values");
-            }
-            result.put(name, text);
-        });
-        return result;
+        return io.github.hakjuoh.protege_mcp.sssom.SssomRequestArgs.stringMap(raw, field);
     }
 
     private static String requiredString(Map<String, Object> args, String key) {
@@ -814,19 +720,10 @@ public final class HeadlessToolService {
     }
 
     private static HeadlessExecutionException mappingFailure(SssomStoreException failure) {
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("effects_prevented", failure.effectsPrevented());
-        details.put("outcome_unknown", failure.outcomeUnknown());
-        if (failure.outcomeUnknown()) details.put("retry_requires_state_check", true);
-        if (!failure.findings().isEmpty()) {
-            details.put("findings", failure.findings().stream().limit(25)
-                    .map(finding -> finding.toJson()).toList());
-            details.put("findings_truncated", failure.findings().size() > 25);
-        }
-        boolean retryable = Set.of("mapping_revision_conflict", "candidate_revision_conflict",
-                "project_lock_unavailable", "cursor_revision_conflict").contains(failure.code());
-        return new HeadlessExecutionException(failure.code(), failure.getMessage(),
-                details, retryable, failure);
+        io.github.hakjuoh.protege_mcp.sssom.SssomErrorDetails.Mapped mapped =
+                io.github.hakjuoh.protege_mcp.sssom.SssomErrorDetails.from(failure);
+        return new HeadlessExecutionException(mapped.code(), mapped.message(),
+                mapped.details(), mapped.retryable(), failure);
     }
 
     private Map<String, Object> verifyImportLock() {
@@ -944,21 +841,7 @@ public final class HeadlessToolService {
                 root, source, dest, dryRun, overwrite, expectedTargetDigest, reuseEntries,
                 new GroundingSignalStore.ExportOptions(
                         signalTypes, sinceSequence, sinceExportDigest, reconcileActive));
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("dry_run", exported.dryRun());
-        result.put("written", exported.written());
-        result.put("source_path", root.relativize(exported.sourcePath()).toString().replace('\\', '/'));
-        result.put("output_path", root.relativize(exported.outputPath()).toString().replace('\\', '/'));
-        result.put("record_count", exported.recordCount());
-        result.put("bytes", exported.bytes());
-        result.put("export_digest", exported.exportDigest());
-        result.put("counts_by_type", exported.countsByType());
-        result.put("latest_sequence", exported.latestSequence());
-        result.put("reconciled", exported.reconciled());
-        if (exported.dryRun() || exported.bytes() <= GroundingSignalStore.MAX_BYTES) {
-            result.put("jsonl", exported.jsonl());
-        }
-        return result;
+        return exported.toMap(root);
     }
 
     private Map<String, Object> inspectTemplate(Map<String, Object> args) throws IOException {
@@ -968,47 +851,11 @@ public final class HeadlessToolService {
         Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
         SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                 root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
-        String formatArg = string(args, "format");
-        TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
-        TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
-                : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
-
-        Map<String, String> prefixMap = new LinkedHashMap<>();
-        if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
-            for (Map.Entry<?, ?> e : pMap.entrySet()) {
-                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
-                    prefixMap.put(k, v);
-                }
-            }
-        }
-        TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap);
-
-        List<Map<String, Object>> columns = new ArrayList<>();
-        for (TemplateColumn col : doc.columns()) {
-            columns.add(Map.of(
-                    "index", col.index(),
-                    "header", col.header(),
-                    "directive", col.rawDirective(),
-                    "type", col.directive().type().name()
-            ));
-        }
-
-        TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("source", string(args, "source"));
-        result.put("format", doc.profile().id());
-        result.put("template_digest", doc.templateDigest());
-        result.put("valid", !doc.hasErrors() && compiled.success());
-        result.put("row_count", doc.rows().size());
-        result.put("column_count", doc.columns().size());
-        result.put("columns", columns);
-        result.put("entity_count", compiled.generatedEntityCount());
-        result.put("prefix_map", compiled.effectivePrefixes());
-        result.put("diagnostics", rendered.diagnostics());
-        result.put("diagnostics_truncated", rendered.truncated());
-        return result;
+        return io.github.hakjuoh.protege_mcp.template.TemplateToolService.inspect(
+                string(args, "source"), captured.bytes(), sourcePath.toString(),
+                string(args, "format"),
+                io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy))
+                .response();
     }
 
     private Map<String, Object> compileTemplate(Map<String, Object> args) throws IOException {
@@ -1019,71 +866,31 @@ public final class HeadlessToolService {
             Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                     root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
-            String formatArg = string(args, "format");
-            TemplateProfile profile = TemplateProfile.resolve(formatArg, sourcePath.toString());
-            TemplateDocument doc = profile == TemplateProfile.OTTR_1_0
-                    ? OttrTemplateParser.parse(captured.bytes(), sourcePath.toString())
-                    : RobotTemplateParser.parse(captured.bytes(), sourcePath.toString());
-
-            Map<String, String> prefixMap = new LinkedHashMap<>();
-            if (policy.effective() != null && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
-                for (Map.Entry<?, ?> e : pMap.entrySet()) {
-                    if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
-                        prefixMap.put(k, v);
-                    }
-                }
-            }
             int limit = integer(args, "limit", TemplateLimits.MAX_OPERATIONS, 1, TemplateLimits.MAX_OPERATIONS);
-            TemplateCompiler.Result compiled = TemplateCompiler.compile(doc, prefixMap, limit);
-
             String outputArg = string(args, "output");
             boolean dryRun = bool(args, "dry_run", true);
-            boolean writeArtifact = !dryRun && outputArg != null && compiled.success();
-            TemplatePlanExport.Prepared exported = TemplatePlanExport.prepare(
-                    string(args, "source"), doc.profile(), doc.templateDigest(), compiled, writeArtifact);
-            String writtenArtifactPath = null;
-
-            if (writeArtifact) {
-                Path outputResolved = confinedDestination(outputArg, root);
-                try {
-                    TemplateArtifactWriter.write(root, outputResolved, exported.artifactBytes());
-                } catch (FileAlreadyExistsException exists) {
-                    throw new HeadlessExecutionException(
-                            "output_exists",
-                            "Compiled artifact destination already exists: " + outputArg,
-                            Map.of("artifact_path", outputArg, "effects_prevented", true),
-                            false, exists);
-                } catch (IOException writeFailure) {
+            Path outputResolved = (!dryRun && outputArg != null)
+                    ? confinedDestination(outputArg, root) : null;
+            try {
+                return io.github.hakjuoh.protege_mcp.template.TemplateToolService.compile(
+                        string(args, "source"), captured.bytes(), sourcePath.toString(),
+                        string(args, "format"),
+                        io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy),
+                        limit, dryRun, outputArg, root, outputResolved).response();
+            } catch (io.github.hakjuoh.protege_mcp.template.TemplateToolService.ArtifactExistsException exists) {
+                throw new HeadlessExecutionException(
+                        "output_exists", exists.getMessage(),
+                        Map.of("artifact_path", outputArg, "effects_prevented", true),
+                        false, exists);
+            } catch (IOException writeFailure) {
+                if (outputResolved != null) {
                     throw new HeadlessExecutionException(
                             "template_io_error",
                             "Failed to write compiled template artifact: " + writeFailure.getMessage(),
-                            Map.of(),
-                            false, writeFailure);
+                            Map.of(), false, writeFailure);
                 }
-                writtenArtifactPath = outputArg;
+                throw writeFailure;
             }
-
-            TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(compiled.diagnostics());
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("source", string(args, "source"));
-            result.put("format", doc.profile().id());
-            result.put("template_digest", doc.templateDigest());
-            result.put("compiled", compiled.success());
-            result.put("compiler_version", compiled.compilerVersion());
-            result.put("plan_fingerprint", exported.planFingerprint());
-            result.put("row_count", compiled.rowCount());
-            result.put("entity_count", compiled.generatedEntityCount());
-            result.put("axiom_count", compiled.generatedAxiomCount());
-            result.put("operations", exported.inlineOperations());
-            result.put("operations_truncated", exported.operationsTruncated());
-            result.put("axiom_type_counts", compiled.axiomTypeCounts());
-            if (writtenArtifactPath != null) {
-                result.put("artifact_path", writtenArtifactPath);
-            }
-            result.put("diagnostics", rendered.diagnostics());
-            result.put("diagnostics_truncated", rendered.truncated());
-            return result;
         } catch (HeadlessExecutionException typed) {
             throw typed;
         } catch (IllegalArgumentException | IOException failure) {

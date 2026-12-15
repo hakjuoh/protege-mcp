@@ -44,11 +44,6 @@ public final class ToolContractSchemas {
         return Collections.unmodifiableMap(schema);
     }
 
-    public static Map<String, Object> outputSchemaMeta(Map<String, Object> successSchema) {
-        return Map.of(SUCCESS_SCHEMA_META_KEY, ImmutableJson.map(successSchema),
-                ERROR_SCHEMA_META_KEY, ERROR);
-    }
-
     private static Map<String, Object> legacySuccess() {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
