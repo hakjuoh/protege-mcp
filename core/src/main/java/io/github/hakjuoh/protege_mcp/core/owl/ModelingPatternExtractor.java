@@ -11,22 +11,37 @@ import java.util.Set;
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLDataAllValuesFrom;
+import org.semanticweb.owlapi.model.OWLDataExactCardinality;
+import org.semanticweb.owlapi.model.OWLDataMaxCardinality;
+import org.semanticweb.owlapi.model.OWLDataMinCardinality;
+import org.semanticweb.owlapi.model.OWLDataSomeValuesFrom;
+import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLObjectAllValuesFrom;
+import org.semanticweb.owlapi.model.OWLObjectExactCardinality;
+import org.semanticweb.owlapi.model.OWLObjectIntersectionOf;
+import org.semanticweb.owlapi.model.OWLObjectMaxCardinality;
+import org.semanticweb.owlapi.model.OWLObjectMinCardinality;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
+import org.semanticweb.owlapi.model.OWLObjectPropertyExpression;
 import org.semanticweb.owlapi.model.OWLObjectSomeValuesFrom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
 /**
- * Extracts recurring structural modeling patterns (restriction templates and relation signatures)
- * from an OWL ontology or imports closure.
+ * Extracts recurring structural modeling patterns (restriction templates, twin-class patterns,
+ * sibling coverage ratios, and relation signatures) from an OWL ontology or imports closure.
  */
 public final class ModelingPatternExtractor {
 
     private static final int MAX_PATTERNS = 50;
+    private static final int MAX_FILLER_DEPTH = 2;
 
     private record PatternKey(String parentIri, String propertyIri, String quantifier, String fillerIri) {
+    }
+
+    private record TwinKey(String sourceParentIri, String propertyIri, String targetParentIri) {
     }
 
     private ModelingPatternExtractor() {
@@ -34,45 +49,129 @@ public final class ModelingPatternExtractor {
 
     public static Map<String, Object> extract(OWLOntology active, boolean includeImports) {
         if (active == null) {
-            return Map.of("restriction_patterns", List.of(), "relation_signatures", List.of());
+            return Map.of(
+                    "restriction_patterns", List.of(),
+                    "twin_patterns", List.of(),
+                    "relation_signatures", List.of());
         }
         Set<OWLOntology> scope = includeImports ? active.getImportsClosure() : Set.of(active);
         Set<OWLOntology> closure = active.getImportsClosure();
 
-        Map<PatternKey, List<String>> patternClasses = new LinkedHashMap<>();
+        Map<String, String> parentByClass = new LinkedHashMap<>();
+        Map<String, Set<String>> siblingsByParent = new LinkedHashMap<>();
+        for (OWLOntology ont : scope) {
+            for (OWLClass cls : ont.getClassesInSignature()) {
+                if (cls.isBuiltIn()) {
+                    continue;
+                }
+                String clsIri = cls.getIRI().toString();
+                if (!parentByClass.containsKey(clsIri)) {
+                    String parentIri = findNamedParent(cls, scope);
+                    parentByClass.put(clsIri, parentIri);
+                    if (parentIri != null) {
+                        siblingsByParent.computeIfAbsent(parentIri, ignored -> new LinkedHashSet<>())
+                                .add(clsIri);
+                    }
+                }
+            }
+        }
+
+        Map<PatternKey, Set<String>> patternClasses = new LinkedHashMap<>();
+        Map<TwinKey, Set<String>> twinSubjects = new LinkedHashMap<>();
+        Map<TwinKey, Set<String>> twinExamples = new LinkedHashMap<>();
+
         for (OWLOntology ont : scope) {
             for (OWLSubClassOfAxiom ax : ont.getAxioms(AxiomType.SUBCLASS_OF)) {
                 if (ax.getSubClass().isAnonymous()) {
                     continue;
                 }
                 OWLClass sub = ax.getSubClass().asOWLClass();
-                String parentIri = findNamedParent(sub, scope);
-                collectRestrictionPatterns(sub.getIRI().toString(), parentIri,
-                        ax.getSuperClass(), patternClasses);
+                String subIri = sub.getIRI().toString();
+                String parentIri = parentByClass.get(subIri);
+                collectRestrictionPatterns(subIri, parentIri, ax.getSuperClass(), 0,
+                        scope, closure, parentByClass, patternClasses, twinSubjects, twinExamples);
+            }
+            for (OWLEquivalentClassesAxiom ax : ont.getAxioms(AxiomType.EQUIVALENT_CLASSES)) {
+                List<OWLClassExpression> exprs = ax.getClassExpressionsAsList();
+                for (OWLClassExpression lhs : exprs) {
+                    if (lhs.isAnonymous()) {
+                        continue;
+                    }
+                    OWLClass sub = lhs.asOWLClass();
+                    String subIri = sub.getIRI().toString();
+                    String parentIri = parentByClass.get(subIri);
+                    for (OWLClassExpression rhs : exprs) {
+                        if (!rhs.equals(lhs)) {
+                            collectRestrictionPatterns(subIri, parentIri, rhs, 0,
+                                    scope, closure, parentByClass, patternClasses,
+                                    twinSubjects, twinExamples);
+                        }
+                    }
+                }
             }
         }
 
         List<Map<String, Object>> restrictionPatterns = patternClasses.entrySet().stream()
                 .filter(e -> e.getValue().size() >= 2)
-                .sorted(Comparator.<Map.Entry<PatternKey, List<String>>>comparingInt(
+                .sorted(Comparator.<Map.Entry<PatternKey, Set<String>>>comparingInt(
                                 e -> e.getValue().size()).reversed()
                         .thenComparing(e -> e.getKey().propertyIri())
                         .thenComparing(e -> e.getKey().fillerIri()))
                 .limit(MAX_PATTERNS)
                 .map(e -> {
+                    String parentIri = e.getKey().parentIri();
+                    int covered = e.getValue().size();
                     Map<String, Object> m = new LinkedHashMap<>();
-                    if (e.getKey().parentIri() != null) {
-                        m.put("parent_iri", e.getKey().parentIri());
+                    if (parentIri != null) {
+                        m.put("parent_iri", parentIri);
+                        int totalSiblings = siblingsByParent
+                                .getOrDefault(parentIri, Set.of()).size();
+                        m.put("covered_siblings", covered);
+                        m.put("total_siblings", totalSiblings);
+                        if (totalSiblings > 0) {
+                            m.put("coverage_ratio", round4((double) covered / totalSiblings));
+                        }
                     }
                     m.put("property_iri", e.getKey().propertyIri());
                     m.put("quantifier", e.getKey().quantifier());
                     m.put("filler_iri", e.getKey().fillerIri());
-                    m.put("support_count", e.getValue().size());
+                    m.put("support_count", covered);
                     m.put("example_classes", e.getValue().stream().limit(5).toList());
                     return m;
                 })
                 .toList();
 
+        List<Map<String, Object>> twinPatterns = twinSubjects.entrySet().stream()
+                .filter(e -> e.getValue().size() >= 2)
+                .sorted(Comparator.<Map.Entry<TwinKey, Set<String>>>comparingInt(
+                                e -> e.getValue().size()).reversed()
+                        .thenComparing(e -> e.getKey().sourceParentIri())
+                        .thenComparing(e -> e.getKey().propertyIri())
+                        .thenComparing(e -> e.getKey().targetParentIri()))
+                .limit(MAX_PATTERNS)
+                .map(e -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("source_parent_iri", e.getKey().sourceParentIri());
+                    m.put("property_iri", e.getKey().propertyIri());
+                    m.put("target_parent_iri", e.getKey().targetParentIri());
+                    m.put("support_count", e.getValue().size());
+                    m.put("example_pairs", twinExamples.getOrDefault(e.getKey(), Set.of())
+                            .stream().limit(5).toList());
+                    return m;
+                })
+                .toList();
+
+        List<Map<String, Object>> relationSignatures = buildRelationSignatures(scope, closure);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("restriction_patterns", restrictionPatterns);
+        out.put("twin_patterns", twinPatterns);
+        out.put("relation_signatures", relationSignatures);
+        return out;
+    }
+
+    private static List<Map<String, Object>> buildRelationSignatures(Set<OWLOntology> scope,
+            Set<OWLOntology> closure) {
         List<Map<String, Object>> relationSignatures = new ArrayList<>();
         Set<OWLObjectProperty> seenProps = new LinkedHashSet<>();
         for (OWLOntology ont : scope) {
@@ -82,15 +181,19 @@ public final class ModelingPatternExtractor {
             if (op.isBuiltIn() || relationSignatures.size() >= MAX_PATTERNS) {
                 continue;
             }
-            List<String> domains = EntitySearcher.getDomains(op, scope).stream()
-                    .filter(d -> !d.isAnonymous())
-                    .map(d -> d.asOWLClass().getIRI().toString())
+            Set<OWLClassExpression> domExprs = new LinkedHashSet<>(EntitySearcher.getDomains(op, scope));
+            Set<OWLClassExpression> rngExprs = new LinkedHashSet<>(EntitySearcher.getRanges(op, scope));
+            List<String> domains = domExprs.stream()
+                    .map(d -> classExprKey(d, closure))
                     .distinct().sorted().toList();
-            List<String> ranges = EntitySearcher.getRanges(op, scope).stream()
-                    .filter(r -> !r.isAnonymous())
-                    .map(r -> r.asOWLClass().getIRI().toString())
+            List<String> ranges = rngExprs.stream()
+                    .map(r -> classExprKey(r, closure))
                     .distinct().sorted().toList();
-            if (!domains.isEmpty() || !ranges.isEmpty()) {
+            List<String> characteristics = propertyCharacteristics(op, scope);
+            OWLObjectProperty inverseProp = findNamedInverse(op, scope);
+
+            if (!domains.isEmpty() || !ranges.isEmpty()
+                    || inverseProp != null || !characteristics.isEmpty()) {
                 Map<String, Object> sig = new LinkedHashMap<>();
                 sig.put("property_iri", op.getIRI().toString());
                 String label = HeadlessEntitySupport.preferredLabel(op, closure);
@@ -99,14 +202,47 @@ public final class ModelingPatternExtractor {
                 }
                 sig.put("domains", domains);
                 sig.put("ranges", ranges);
+                if (!characteristics.isEmpty()) {
+                    sig.put("characteristics", characteristics);
+                }
+                if (inverseProp != null) {
+                    sig.put("inverse_property", inverseProp.getIRI().toString());
+                    Set<OWLClassExpression> invDom = new LinkedHashSet<>(
+                            EntitySearcher.getDomains(inverseProp, scope));
+                    Set<OWLClassExpression> invRng = new LinkedHashSet<>(
+                            EntitySearcher.getRanges(inverseProp, scope));
+                    if (!domExprs.isEmpty() || !rngExprs.isEmpty()
+                            || !invDom.isEmpty() || !invRng.isEmpty()) {
+                        boolean symmetric = domExprs.equals(invRng) && rngExprs.equals(invDom);
+                        sig.put("inverse_symmetry_note",
+                                symmetric ? "symmetric_domain_range" : "asymmetric_domain_range");
+                    }
+                }
                 relationSignatures.add(sig);
             }
         }
+        return relationSignatures;
+    }
 
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("restriction_patterns", restrictionPatterns);
-        out.put("relation_signatures", relationSignatures);
-        return out;
+    private static List<String> propertyCharacteristics(OWLObjectProperty op, Set<OWLOntology> scope) {
+        List<String> list = new ArrayList<>();
+        if (EntitySearcher.isFunctional(op, scope)) list.add("functional");
+        if (EntitySearcher.isInverseFunctional(op, scope)) list.add("inverse_functional");
+        if (EntitySearcher.isTransitive(op, scope)) list.add("transitive");
+        if (EntitySearcher.isSymmetric(op, scope)) list.add("symmetric");
+        if (EntitySearcher.isAsymmetric(op, scope)) list.add("asymmetric");
+        if (EntitySearcher.isReflexive(op, scope)) list.add("reflexive");
+        if (EntitySearcher.isIrreflexive(op, scope)) list.add("irreflexive");
+        return list;
+    }
+
+    private static OWLObjectProperty findNamedInverse(OWLObjectProperty op, Set<OWLOntology> scope) {
+        for (OWLObjectPropertyExpression inv : EntitySearcher.getInverses(op, scope)) {
+            if (!inv.isAnonymous()) {
+                return inv.asOWLObjectProperty();
+            }
+        }
+        return null;
     }
 
     private static String findNamedParent(OWLClass sub, Set<OWLOntology> scope) {
@@ -119,23 +255,113 @@ public final class ModelingPatternExtractor {
     }
 
     private static void collectRestrictionPatterns(String subIri, String parentIri,
-            OWLClassExpression expr, Map<PatternKey, List<String>> out) {
+            OWLClassExpression expr, int depth, Set<OWLOntology> scope, Set<OWLOntology> closure,
+            Map<String, String> parentByClass, Map<PatternKey, Set<String>> out,
+            Map<TwinKey, Set<String>> twinSubjects, Map<TwinKey, Set<String>> twinExamples) {
+        if (expr == null || depth > MAX_FILLER_DEPTH) {
+            return;
+        }
         for (OWLClassExpression conjunct : expr.asConjunctSet()) {
-            if (conjunct instanceof OWLObjectSomeValuesFrom sv
-                    && !sv.getProperty().isAnonymous()
-                    && !sv.getFiller().isAnonymous()) {
+            if (conjunct instanceof OWLObjectIntersectionOf and) {
+                for (OWLClassExpression op : and.getOperands()) {
+                    collectRestrictionPatterns(subIri, parentIri, op, depth + 1,
+                            scope, closure, parentByClass, out, twinSubjects, twinExamples);
+                }
+            } else if (conjunct instanceof OWLObjectSomeValuesFrom sv) {
+                recordObjectRestriction(subIri, parentIri, sv.getProperty(), "some",
+                        sv.getFiller(), depth, closure, parentByClass, out,
+                        twinSubjects, twinExamples);
+            } else if (conjunct instanceof OWLObjectAllValuesFrom av) {
+                recordObjectRestriction(subIri, parentIri, av.getProperty(), "only",
+                        av.getFiller(), depth, closure, parentByClass, out,
+                        twinSubjects, twinExamples);
+            } else if (conjunct instanceof OWLObjectMinCardinality mc) {
+                recordObjectRestriction(subIri, parentIri, mc.getProperty(),
+                        "min_" + mc.getCardinality(), mc.getFiller(), depth, closure,
+                        parentByClass, out, twinSubjects, twinExamples);
+            } else if (conjunct instanceof OWLObjectMaxCardinality mc) {
+                recordObjectRestriction(subIri, parentIri, mc.getProperty(),
+                        "max_" + mc.getCardinality(), mc.getFiller(), depth, closure,
+                        parentByClass, out, twinSubjects, twinExamples);
+            } else if (conjunct instanceof OWLObjectExactCardinality ec) {
+                recordObjectRestriction(subIri, parentIri, ec.getProperty(),
+                        "exact_" + ec.getCardinality(), ec.getFiller(), depth, closure,
+                        parentByClass, out, twinSubjects, twinExamples);
+            } else if (conjunct instanceof OWLDataSomeValuesFrom dsv
+                    && !dsv.getProperty().isAnonymous()) {
                 PatternKey key = new PatternKey(parentIri,
-                        sv.getProperty().asOWLObjectProperty().getIRI().toString(),
-                        "some", sv.getFiller().asOWLClass().getIRI().toString());
-                out.computeIfAbsent(key, ignored -> new ArrayList<>()).add(subIri);
-            } else if (conjunct instanceof OWLObjectAllValuesFrom av
-                    && !av.getProperty().isAnonymous()
-                    && !av.getFiller().isAnonymous()) {
+                        dsv.getProperty().asOWLDataProperty().getIRI().toString(),
+                        "data_some", HeadlessEntitySupport.renderObject(dsv.getFiller(), closure));
+                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+            } else if (conjunct instanceof OWLDataAllValuesFrom dav
+                    && !dav.getProperty().isAnonymous()) {
                 PatternKey key = new PatternKey(parentIri,
-                        av.getProperty().asOWLObjectProperty().getIRI().toString(),
-                        "only", av.getFiller().asOWLClass().getIRI().toString());
-                out.computeIfAbsent(key, ignored -> new ArrayList<>()).add(subIri);
+                        dav.getProperty().asOWLDataProperty().getIRI().toString(),
+                        "data_only", HeadlessEntitySupport.renderObject(dav.getFiller(), closure));
+                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+            } else if (conjunct instanceof OWLDataMinCardinality dmc
+                    && !dmc.getProperty().isAnonymous()) {
+                PatternKey key = new PatternKey(parentIri,
+                        dmc.getProperty().asOWLDataProperty().getIRI().toString(),
+                        "data_min_" + dmc.getCardinality(),
+                        HeadlessEntitySupport.renderObject(dmc.getFiller(), closure));
+                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+            } else if (conjunct instanceof OWLDataMaxCardinality dmc
+                    && !dmc.getProperty().isAnonymous()) {
+                PatternKey key = new PatternKey(parentIri,
+                        dmc.getProperty().asOWLDataProperty().getIRI().toString(),
+                        "data_max_" + dmc.getCardinality(),
+                        HeadlessEntitySupport.renderObject(dmc.getFiller(), closure));
+                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+            } else if (conjunct instanceof OWLDataExactCardinality dec
+                    && !dec.getProperty().isAnonymous()) {
+                PatternKey key = new PatternKey(parentIri,
+                        dec.getProperty().asOWLDataProperty().getIRI().toString(),
+                        "data_exact_" + dec.getCardinality(),
+                        HeadlessEntitySupport.renderObject(dec.getFiller(), closure));
+                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
             }
         }
+    }
+
+    private static void recordObjectRestriction(String subIri, String parentIri,
+            OWLObjectPropertyExpression prop, String quantifier, OWLClassExpression filler,
+            int depth, Set<OWLOntology> closure, Map<String, String> parentByClass,
+            Map<PatternKey, Set<String>> out, Map<TwinKey, Set<String>> twinSubjects,
+            Map<TwinKey, Set<String>> twinExamples) {
+        if (filler.isAnonymous() && depth >= MAX_FILLER_DEPTH) {
+            return;
+        }
+        String propKey = objectPropKey(prop);
+        String fillerKey = classExprKey(filler, closure);
+        PatternKey key = new PatternKey(parentIri, propKey, quantifier, fillerKey);
+        out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+
+        if (parentIri != null && !filler.isAnonymous()) {
+            String targetIri = filler.asOWLClass().getIRI().toString();
+            String targetParent = parentByClass.get(targetIri);
+            if (targetParent != null) {
+                TwinKey tk = new TwinKey(parentIri, propKey, targetParent);
+                twinSubjects.computeIfAbsent(tk, ignored -> new LinkedHashSet<>()).add(subIri);
+                twinExamples.computeIfAbsent(tk, ignored -> new LinkedHashSet<>())
+                        .add(subIri + " -> " + targetIri);
+            }
+        }
+    }
+
+    private static String objectPropKey(OWLObjectPropertyExpression prop) {
+        return prop.isAnonymous()
+                ? "inverse(" + prop.getNamedProperty().getIRI() + ")"
+                : prop.asOWLObjectProperty().getIRI().toString();
+    }
+
+    private static String classExprKey(OWLClassExpression expr, Set<OWLOntology> closure) {
+        return !expr.isAnonymous()
+                ? expr.asOWLClass().getIRI().toString()
+                : HeadlessEntitySupport.renderObject(expr, closure);
+    }
+
+    private static double round4(double value) {
+        return Math.round(value * 10_000.0) / 10_000.0;
     }
 }
