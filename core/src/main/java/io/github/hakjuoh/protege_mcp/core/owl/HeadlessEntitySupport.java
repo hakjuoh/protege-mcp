@@ -62,9 +62,9 @@ import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxOWLOb
 public final class HeadlessEntitySupport {
 
     private static final String SKOS_PREF_LABEL =
-            "http://www.w3.org/2004/02/skos/core#prefLabel";
+            io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.SKOS_PREF_LABEL;
     private static final String SKOS_ALT_LABEL =
-            "http://www.w3.org/2004/02/skos/core#altLabel";
+            io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.SKOS_ALT_LABEL;
     private static final Pattern CURIE_PATTERN =
             Pattern.compile("(?<![\\w:<\"'])([A-Za-z_][\\w.-]*):([\\w][\\w.-]*)");
 
@@ -746,29 +746,34 @@ public final class HeadlessEntitySupport {
         return out;
     }
 
-    private static final List<IRI> DEFINITION_PROP_IRIS = List.of(
-            IRI.create("https://spec.industrialontologies.org/ontology/annotation/naturalLanguageDefinition"),
-            IRI.create("https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/naturalLanguageDefinition"),
-            IRI.create("http://purl.obolibrary.org/obo/IAO_0000115"),
-            IRI.create("http://www.w3.org/2004/02/skos/core#definition"),
-            IRI.create("http://purl.org/dc/terms/description"),
-            IRI.create("http://www.w3.org/2000/01/rdf-schema#comment"));
-
     public static String compactDefinition(OWLEntity entity, Set<OWLOntology> closure) {
-        for (IRI propIri : DEFINITION_PROP_IRIS) {
-            for (OWLOntology ont : closure) {
-                for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(entity.getIRI())) {
-                    if (ax.getProperty().getIRI().equals(propIri)
-                            && ax.getValue() instanceof OWLLiteral lit) {
-                        String val = lit.getLiteral().trim().replaceAll("\\s+", " ");
-                        if (!val.isEmpty()) {
-                            return val.length() <= 240 ? val : val.substring(0, 237) + "...";
-                        }
+        Set<String> defProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                .resolveDefinitionProperties(closure,
+                        io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
+        String commentFallback = null;
+        for (OWLOntology ont : closure) {
+            for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(entity.getIRI())) {
+                if (ax.getValue() instanceof OWLLiteral lit) {
+                    OWLAnnotationProperty prop = ax.getProperty();
+                    if (!io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                            .isDefinitionProperty(prop, defProps)) {
+                        continue;
+                    }
+                    String val = lit.getLiteral().trim().replaceAll("\\s+", " ");
+                    if (val.isEmpty()) {
+                        continue;
+                    }
+                    String clipped = val.length() <= 240 ? val : val.substring(0, 237) + "...";
+                    if (!prop.isComment()) {
+                        return clipped;
+                    }
+                    if (commentFallback == null) {
+                        commentFallback = clipped;
                     }
                 }
             }
         }
-        return null;
+        return commentFallback;
     }
 
     private static boolean matchesDomainRange(OWLEntity entity, Set<OWLOntology> closure,
@@ -933,6 +938,13 @@ public final class HeadlessEntitySupport {
     public static Map<String, Object> axiomsForEntity(OWLOntology active, Set<OWLOntology> closure,
             String ref, boolean includeImports, int offset, int limit,
             boolean includeLogicalRenderings) {
+        return axiomsForEntity(active, closure, ref, includeImports, offset, limit,
+                includeLogicalRenderings, LogicalRenderingService.FOL_STYLE_QUANTIFIED);
+    }
+
+    public static Map<String, Object> axiomsForEntity(OWLOntology active, Set<OWLOntology> closure,
+            String ref, boolean includeImports, int offset, int limit,
+            boolean includeLogicalRenderings, String folStyle) {
         OWLEntity entity = resolveEntity(active, closure, ref, null, false, false);
         Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
         Set<OWLAxiom> axioms = new LinkedHashSet<>();
@@ -948,7 +960,7 @@ public final class HeadlessEntitySupport {
                 out.put("is_primitive", LogicalRenderingService.isPrimitive(entity, scope));
             }
             out.put("logical_renderings", LogicalRenderingService.renderForEntity(
-                    entity, scope, closure, limit));
+                    entity, scope, closure, limit, folStyle));
         }
         return out;
     }

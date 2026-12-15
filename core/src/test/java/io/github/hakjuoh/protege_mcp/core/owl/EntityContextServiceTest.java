@@ -69,6 +69,19 @@ class EntityContextServiceTest {
             @SuppressWarnings("unchecked")
             Map<String, Object> inferred = (Map<String, Object>) card.get("inferred");
             assertEquals(true, inferred.get("available"));
+
+            var visCtx = HeadlessEntitySupport.entityContext(
+                    ont, Set.of(ont), NS + "Target", true, 50,
+                    new EntityContextService.Options(false, 1, 64, 128, true, true, false),
+                    reasoner, "INITIALIZED");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> visEntities = (List<Map<String, Object>>) visCtx.get("entities");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> visNb = (Map<String, Object>) visEntities.get(0).get("neighborhood");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> visEdges = (List<Map<String, Object>>) visNb.get("edges");
+            assertTrue(visEdges.stream().anyMatch(e -> "inferred".equals(e.get("relation_kind"))
+                    && (NS + "Root").equals(e.get("target"))));
         } finally {
             reasoner.dispose();
         }

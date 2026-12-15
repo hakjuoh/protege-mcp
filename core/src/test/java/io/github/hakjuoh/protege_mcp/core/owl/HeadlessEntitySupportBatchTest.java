@@ -71,5 +71,13 @@ class HeadlessEntitySupportBatchTest {
         assertNotNull(visual);
         assertTrue(((List<?>) visual.get("outgoing_object_properties")).contains(uses.getIRI().toString()));
         assertTrue(((List<?>) visual.get("cluster_roots")).contains(root.getIRI().toString()));
+
+        Map<String, Object> defBodyAxioms = HeadlessEntitySupport.axiomsForEntity(
+                ont, closure, "MachiningProcess", false, 0, 20, true,
+                LogicalRenderingService.FOL_STYLE_DEFINITION_BODY);
+        List<Map<String, Object>> renderings =
+                (List<Map<String, Object>>) defBodyAxioms.get("logical_renderings");
+        assertFalse(renderings.isEmpty());
+        assertFalse(((List<?>) renderings.get(0).get("referenced_entities")).isEmpty());
     }
 }

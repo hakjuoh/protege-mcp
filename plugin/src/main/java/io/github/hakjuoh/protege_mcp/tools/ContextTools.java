@@ -82,9 +82,16 @@ public final class ContextTools {
                     boolean includeInferred = Tools.optBool(a, "include_inferred", false);
                     boolean includeVisualMetadata = Tools.optBool(a, "include_visual_metadata", false);
                     boolean includeLogicalRenderings = Tools.optBool(a, "include_logical_renderings", false);
+                    String folStyle;
+                    try {
+                        folStyle = io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
+                                .normalizeFolStyle(Tools.optString(a, "fol_style"));
+                    } catch (IllegalArgumentException invalid) {
+                        throw new ToolArgException(invalid.getMessage());
+                    }
                     var options = new io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.Options(
                             includeSiblings, depth, maxNodes, maxEdges, includeInferred,
-                            includeVisualMetadata, includeLogicalRenderings);
+                            includeVisualMetadata, includeLogicalRenderings, folStyle);
                     return ctx.access().compute(mm -> {
                         OWLOntology active = mm.getActiveOntology();
                         Set<OWLOntology> closure = active.getImportsClosure();

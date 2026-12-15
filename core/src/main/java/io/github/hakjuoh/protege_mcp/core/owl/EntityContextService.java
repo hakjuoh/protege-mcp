@@ -48,7 +48,8 @@ public final class EntityContextService {
             int maxEdges,
             boolean includeInferred,
             boolean includeVisualMetadata,
-            boolean includeLogicalRenderings) {
+            boolean includeLogicalRenderings,
+            String folStyle) {
 
         public Options(
                 boolean includeSiblings,
@@ -56,7 +57,21 @@ public final class EntityContextService {
                 int maxNodes,
                 int maxEdges,
                 boolean includeInferred) {
-            this(includeSiblings, depth, maxNodes, maxEdges, includeInferred, false, false);
+            this(includeSiblings, depth, maxNodes, maxEdges, includeInferred, false, false,
+                    LogicalRenderingService.FOL_STYLE_QUANTIFIED);
+        }
+
+        public Options(
+                boolean includeSiblings,
+                int depth,
+                int maxNodes,
+                int maxEdges,
+                boolean includeInferred,
+                boolean includeVisualMetadata,
+                boolean includeLogicalRenderings) {
+            this(includeSiblings, depth, maxNodes, maxEdges, includeInferred,
+                    includeVisualMetadata, includeLogicalRenderings,
+                    LogicalRenderingService.FOL_STYLE_QUANTIFIED);
         }
 
         public Options {
@@ -72,10 +87,12 @@ public final class EntityContextService {
                 throw new IllegalArgumentException(
                         "max_edges must be between 1 and " + MAX_EDGES_CAP + " (got " + maxEdges + ")");
             }
+            folStyle = LogicalRenderingService.normalizeFolStyle(folStyle);
         }
 
         public static Options defaults() {
-            return new Options(false, DEFAULT_DEPTH, DEFAULT_MAX_NODES, DEFAULT_MAX_EDGES, false, false, false);
+            return new Options(false, DEFAULT_DEPTH, DEFAULT_MAX_NODES, DEFAULT_MAX_EDGES, false,
+                    false, false, LogicalRenderingService.FOL_STYLE_QUANTIFIED);
         }
     }
 
@@ -89,7 +106,8 @@ public final class EntityContextService {
             attachSiblings(card, entity.asOWLClass(), scope, closure, options.maxNodes());
         }
         if (options.depth() > 1 || options.includeVisualMetadata()) {
-            card.put("neighborhood", buildNeighborhood(entity, scope, closure, options));
+            card.put("neighborhood", buildNeighborhood(entity, scope, closure, options,
+                    reasoner, reasonerStatus));
         }
         if (options.includeInferred()) {
             card.put("inferred", buildInferred(entity, closure, limit, reasoner, reasonerStatus));
@@ -102,7 +120,7 @@ public final class EntityContextService {
                 card.put("is_primitive", LogicalRenderingService.isPrimitive(entity, scope));
             }
             card.put("logical_renderings", LogicalRenderingService.renderForEntity(
-                    entity, scope, closure, limit));
+                    entity, scope, closure, limit, options.folStyle()));
         }
     }
 
@@ -283,7 +301,8 @@ public final class EntityContextService {
     }
 
     private static Map<String, Object> buildNeighborhood(OWLEntity root,
-            Set<OWLOntology> scope, Set<OWLOntology> closure, Options options) {
+            Set<OWLOntology> scope, Set<OWLOntology> closure, Options options,
+            OWLReasoner reasoner, String reasonerStatus) {
         Map<String, Map<String, Object>> nodesByIri = new LinkedHashMap<>();
         Map<String, Integer> nodeHop = new LinkedHashMap<>();
         List<Map<String, Object>> edgeRows = new ArrayList<>();
@@ -338,6 +357,41 @@ public final class EntityContextService {
             }
         }
 
+        if (!truncated && options.includeInferred() && options.includeVisualMetadata()
+                && reasoner != null && ("INITIALIZED".equals(reasonerStatus)
+                        || "INCONSISTENT".equals(reasonerStatus))) {
+            try {
+                if (reasoner.isConsistent()) {
+                    List<Edge> inferredEdges = collectInferredEdges(root, reasoner, closure);
+                    for (Edge edge : inferredEdges) {
+                        String targetKey = entityKey(edge.target);
+                        String edgeKey = entityKey(edge.source) + "|" + edge.predicate + "|" + targetKey;
+                        if (!seenEdgeKeys.add(edgeKey)) continue;
+                        if (!nodesByIri.containsKey(targetKey)) {
+                            if (nodesByIri.size() >= options.maxNodes()) {
+                                truncated = true;
+                                break;
+                            }
+                            nodesByIri.put(targetKey, nodeJson(edge.target, 1, scope, closure, true));
+                        }
+                        if (edgeRows.size() >= options.maxEdges()) {
+                            truncated = true;
+                            break;
+                        }
+                        Map<String, Object> edgeMap = new LinkedHashMap<>();
+                        edgeMap.put("source", edge.source.getIRI().toString());
+                        edgeMap.put("predicate", edge.predicate);
+                        edgeMap.put("target", edge.target.getIRI().toString());
+                        edgeMap.put("hop", 1);
+                        edgeMap.put("relation_kind", "inferred");
+                        edgeRows.add(edgeMap);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Non-fatal: keep asserted neighborhood if reasoner fails.
+            }
+        }
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("depth", options.depth());
         out.put("nodes", List.copyOf(nodesByIri.values()));
@@ -347,6 +401,32 @@ public final class EntityContextService {
         out.put("max_nodes", options.maxNodes());
         out.put("max_edges", options.maxEdges());
         out.put("truncated", truncated);
+        return out;
+    }
+
+    private static List<Edge> collectInferredEdges(OWLEntity root, OWLReasoner reasoner,
+            Set<OWLOntology> closure) {
+        List<Edge> out = new ArrayList<>();
+        if (root.isOWLClass()) {
+            OWLClass cls = root.asOWLClass();
+            reasoner.getSuperClasses(cls, false).getFlattened().stream()
+                    .filter(s -> !s.isOWLThing() && !s.isOWLNothing() && !s.equals(cls))
+                    .sorted(entityComparator(closure))
+                    .limit(25)
+                    .forEach(s -> out.add(new Edge(root, "sub_class_of", s, 1)));
+            reasoner.getEquivalentClasses(cls).getEntities().stream()
+                    .filter(e -> !e.isOWLNothing() && !e.equals(cls))
+                    .sorted(entityComparator(closure))
+                    .limit(25)
+                    .forEach(e -> out.add(new Edge(root, "equivalent_to", e, 1)));
+        } else if (root.isOWLNamedIndividual()) {
+            OWLNamedIndividual ind = root.asOWLNamedIndividual();
+            reasoner.getTypes(ind, false).getFlattened().stream()
+                    .filter(t -> !t.isOWLThing() && !t.isOWLNothing())
+                    .sorted(entityComparator(closure))
+                    .limit(25)
+                    .forEach(t -> out.add(new Edge(root, "type", t, 1)));
+        }
         return out;
     }
 

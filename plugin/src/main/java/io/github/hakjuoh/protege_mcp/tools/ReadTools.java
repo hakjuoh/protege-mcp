@@ -178,6 +178,13 @@ public final class ReadTools {
                     int limit = Tools.optInt(a, "limit", 100);
                     int offset = Tools.optInt(a, "offset", 0);
                     boolean includeLogicalRenderings = Tools.optBool(a, "include_logical_renderings", false);
+                    String folStyle;
+                    try {
+                        folStyle = io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
+                                .normalizeFolStyle(Tools.optString(a, "fol_style"));
+                    } catch (IllegalArgumentException invalid) {
+                        throw new ToolArgException(invalid.getMessage());
+                    }
                     return ctx.access().compute(mm -> {
                         OWLEntity e = Tools.findEntity(mm, ref);
                         if (e == null) {
@@ -203,7 +210,8 @@ public final class ReadTools {
                             }
                             out.put("logical_renderings",
                                     io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
-                                            .renderForEntity(e, scope, active.getImportsClosure(), limit));
+                                            .renderForEntity(e, scope, active.getImportsClosure(), limit,
+                                                    folStyle));
                         }
                         return out.result();
                     });
