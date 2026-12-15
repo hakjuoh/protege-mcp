@@ -96,8 +96,9 @@ class PolicyDetailsDialogTest {
                 Runnable::run,
                 Runnable::run);
 
-        assertFalse(panel.saveButton().isEnabled());
+        assertTrue(panel.saveButton().isEnabled());
         assertTrue(panel.statusLabel().getText().contains("No project policy"));
+        assertFalse(panel.yamlArea().getText().isBlank());
 
         panel.generateStarter("general");
         assertTrue(panel.saveButton().isEnabled());
