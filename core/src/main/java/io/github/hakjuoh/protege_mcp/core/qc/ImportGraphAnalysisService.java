@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.core.qc;
 import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -10,15 +11,39 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLDataPropertyDomainAxiom;
+import org.semanticweb.owlapi.model.OWLDataPropertyRangeAxiom;
+import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
+import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
+import org.semanticweb.owlapi.model.OWLDisjointUnionAxiom;
+import org.semanticweb.owlapi.model.OWLEntity;
+import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
+import org.semanticweb.owlapi.model.OWLEquivalentObjectPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLImportsDeclaration;
+import org.semanticweb.owlapi.model.OWLObjectIntersectionOf;
+import org.semanticweb.owlapi.model.OWLObjectPropertyDomainAxiom;
+import org.semanticweb.owlapi.model.OWLObjectPropertyRangeAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
+import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
+import org.semanticweb.owlapi.model.OWLSubDataPropertyOfAxiom;
+import org.semanticweb.owlapi.model.OWLSubObjectPropertyOfAxiom;
+
+import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
+import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 
 /** Deterministic, read-only analysis of an already-loaded OWL import graph. */
 public final class ImportGraphAnalysisService {
@@ -302,45 +327,369 @@ public final class ImportGraphAnalysisService {
         }
     }
 
+    private static final Pattern NUMERIC_ID_SEGMENT = Pattern.compile("^([A-Za-z][A-Za-z0-9-]*)_[0-9]+$");
+    private static final Pattern ISO_DATE_TOKEN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
+    private static final Pattern YEAR_TOKEN = Pattern.compile("^(?:19|20)\\d{2}$");
+    private static final Pattern YYYYMM_TOKEN = Pattern.compile("^(?:19|20)\\d{4}$");
+    private static final Pattern V_VERSION_TOKEN = Pattern.compile("^v\\d+(?:\\.\\d+)*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SEMVER_TOKEN = Pattern.compile("^\\d+\\.\\d+(?:\\.\\d+)*$");
+    private static final Pattern MONTH_TOKEN = Pattern.compile("^(?:0[1-9]|1[0-2])$");
+    private static final Pattern FILENAME_VERSION_SUFFIX = Pattern.compile(
+            "^(.*?)[-_]((?:19|20)\\d{2}|\\d+-\\d+|v\\d+(?:\\.\\d+)*)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EXTENSION_SUFFIX = Pattern.compile("\\.(owl|rdf|ttl|ofn|omn|xml)$", Pattern.CASE_INSENSITIVE);
+    private static final Set<String> CONTAINER_SEGMENTS = Set.of("obo", "ns", "spec");
+    private static final Set<String> WRAPPER_SEGMENTS = Set.of("ontology", "ontologies", "voc", "schema");
+
+    private record StemAndVersion(String stem, String version) {
+    }
+
     /**
-     * Detect upper-ontology framework mixing across {@code root}'s imports closure
-     * (BFO/IOF, DOLCE, SUMO, Allotrope/AFO, OBO/RO, Schema.org, PROV-O), label collisions,
-     * and bridge-module recommendations when {@code check_framework_conflicts=true}.
+     * Ontology-agnostic OWL 2 graph, URI-authority, and version-divergence conflict analysis across
+     * {@code root}'s imports closure when {@code check_framework_conflicts=true}.
      */
     public static Map<String, Object> analyzeFrameworkConflicts(OWLOntology root) {
         if (root == null) {
             throw new IllegalArgumentException("root must not be null");
         }
         Set<OWLOntology> closure = root.getImportsClosure();
-        Set<String> frameworksDetected = new LinkedHashSet<>();
+        OWLOntologyManager manager = root.getOWLOntologyManager();
+
+        Set<String> allAuthorities = new LinkedHashSet<>();
+        Set<String> logicalAuthorities = new LinkedHashSet<>();
+        Set<String> headerAndImportAuthorities = new LinkedHashSet<>();
+        Set<String> rootAuthorities = new LinkedHashSet<>();
+        Map<String, Set<String>> stemToVersions = new LinkedHashMap<>();
+        Map<String, Set<String>> stemToRawIris = new LinkedHashMap<>();
         Map<String, Set<String>> labelToIris = new LinkedHashMap<>();
+        Map<OWLOntology, Set<String>> ontAuthorities = new LinkedHashMap<>();
 
         for (OWLOntology ont : closure) {
-            String ontIri = ont.getOntologyID().getOntologyIRI().isPresent()
-                    ? ont.getOntologyID().getOntologyIRI().get().toString() : "";
-            classifyFramework(ontIri, frameworksDetected);
-            for (var decl : ont.getImportsDeclarations()) {
-                classifyFramework(decl.getIRI().toString(), frameworksDetected);
+            String ontIri = ontologyIri(ont.getOntologyID());
+            String verIri = versionIri(ont.getOntologyID());
+            String docIri = documentIri(manager, ont);
+            boolean isRoot = ont.equals(root);
+
+            Set<String> thisOntAuths = new LinkedHashSet<>();
+            for (String raw : new String[] { verIri, ontIri, docIri }) {
+                if (raw == null || raw.isBlank() || isCoreBuiltinNamespace(raw)) continue;
+                String auth = canonicalAuthority(raw);
+                if (!auth.isEmpty()) {
+                    allAuthorities.add(auth);
+                    headerAndImportAuthorities.add(auth);
+                    thisOntAuths.add(auth);
+                    if (isRoot) rootAuthorities.add(auth);
+                }
+                recordStemVersion(raw, stemToVersions, stemToRawIris);
             }
-            for (var entity : ont.getSignature()) {
-                if (entity.isBuiltIn()) continue;
-                classifyFramework(entity.getIRI().toString(), frameworksDetected);
-                String lbl = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport
-                        .preferredLabel(entity, closure);
+            for (OWLImportsDeclaration decl : ont.getImportsDeclarations()) {
+                String raw = decl.getIRI().toString();
+                if (isCoreBuiltinNamespace(raw)) continue;
+                String auth = canonicalAuthority(raw);
+                if (!auth.isEmpty()) {
+                    allAuthorities.add(auth);
+                    headerAndImportAuthorities.add(auth);
+                }
+                recordStemVersion(raw, stemToVersions, stemToRawIris);
+            }
+            for (OWLEntity entity : ont.getSignature()) {
+                if (isCoreBuiltin(entity)) continue;
+                String iri = entity.getIRI().toString();
+                String auth = canonicalAuthority(iri);
+                if (!auth.isEmpty()) {
+                    allAuthorities.add(auth);
+                    if (!entity.isOWLAnnotationProperty()) {
+                        logicalAuthorities.add(auth);
+                    }
+                }
+                String lbl = HeadlessEntitySupport.preferredLabel(entity, closure);
                 if (lbl != null && !lbl.isBlank()) {
-                    labelToIris.computeIfAbsent(lbl.toLowerCase(java.util.Locale.ROOT),
-                            ignored -> new LinkedHashSet<>()).add(entity.getIRI().toString());
+                    labelToIris.computeIfAbsent(lbl.toLowerCase(Locale.ROOT),
+                            ignored -> new LinkedHashSet<>()).add(iri);
+                }
+            }
+            if (isRoot && rootAuthorities.isEmpty()) {
+                for (OWLDeclarationAxiom decl : ont.getAxioms(AxiomType.DECLARATION)) {
+                    OWLEntity e = decl.getEntity();
+                    if (!EntityVocabulary.isReserved(e) && !e.isOWLAnnotationProperty()) {
+                        String auth = canonicalAuthority(e.getIRI().toString());
+                        if (!auth.isEmpty()) rootAuthorities.add(auth);
+                    }
+                }
+            }
+            ontAuthorities.put(ont, thisOntAuths);
+        }
+
+        // Build asserted named superclass graph and disjointness participation across closure
+        Map<OWLClass, Set<OWLClass>> parents = new LinkedHashMap<>();
+        Map<OWLClass, Set<OWLClass>> children = new LinkedHashMap<>();
+        Set<OWLClass> allClasses = new LinkedHashSet<>();
+        Set<OWLClass> deprecatedClasses = new LinkedHashSet<>();
+        Set<OWLClass> disjointParticipants = new LinkedHashSet<>();
+
+        for (OWLOntology ont : closure) {
+            for (OWLClass c : ont.getClassesInSignature()) {
+                if (!EntityVocabulary.isReserved(c)) {
+                    allClasses.add(c);
+                }
+            }
+            for (OWLSubClassOfAxiom ax : ont.getAxioms(AxiomType.SUBCLASS_OF)) {
+                if (!ax.getSubClass().isAnonymous()) {
+                    OWLClass sub = ax.getSubClass().asOWLClass();
+                    if (!EntityVocabulary.isReserved(sub)) {
+                        for (OWLClass sup : namedConjuncts(ax.getSuperClass())) {
+                            if (!EntityVocabulary.isReserved(sup) && !sup.equals(sub)) {
+                                parents.computeIfAbsent(sub, k -> new LinkedHashSet<>()).add(sup);
+                                children.computeIfAbsent(sup, k -> new LinkedHashSet<>()).add(sub);
+                            }
+                        }
+                    }
+                }
+            }
+            for (OWLEquivalentClassesAxiom ax : ont.getAxioms(AxiomType.EQUIVALENT_CLASSES)) {
+                List<OWLClassExpression> exprs = ax.getClassExpressionsAsList();
+                for (OWLClassExpression lhs : exprs) {
+                    if (!lhs.isAnonymous()) {
+                        OWLClass sub = lhs.asOWLClass();
+                        if (!EntityVocabulary.isReserved(sub)) {
+                            for (OWLClassExpression rhs : exprs) {
+                                if (rhs.equals(lhs)) continue;
+                                for (OWLClass sup : namedConjuncts(rhs)) {
+                                    if (!EntityVocabulary.isReserved(sup) && !sup.equals(sub)) {
+                                        parents.computeIfAbsent(sub, k -> new LinkedHashSet<>()).add(sup);
+                                        children.computeIfAbsent(sup, k -> new LinkedHashSet<>()).add(sub);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (OWLDisjointClassesAxiom ax : ont.getAxioms(AxiomType.DISJOINT_CLASSES)) {
+                for (OWLClassExpression ce : ax.getClassExpressions()) {
+                    if (!ce.isAnonymous() && !EntityVocabulary.isReserved(ce.asOWLClass())) {
+                        disjointParticipants.add(ce.asOWLClass());
+                    }
+                }
+            }
+            for (OWLDisjointUnionAxiom ax : ont.getAxioms(AxiomType.DISJOINT_UNION)) {
+                if (!EntityVocabulary.isReserved(ax.getOWLClass())) {
+                    disjointParticipants.add(ax.getOWLClass());
+                }
+                for (OWLClassExpression ce : ax.getClassExpressions()) {
+                    if (!ce.isAnonymous() && !EntityVocabulary.isReserved(ce.asOWLClass())) {
+                        disjointParticipants.add(ce.asOWLClass());
+                    }
                 }
             }
         }
-        List<Map<String, Object>> hazards = new ArrayList<>();
-        if (frameworksDetected.size() > 1) {
-            hazards.add(Map.of(
-                    "kind", "multiple_upper_frameworks",
-                    "frameworks", List.copyOf(frameworksDetected),
-                    "recommendation", "Isolate cross-framework alignments in a separate bridge module "
-                            + "and govern equivalence/subclass links via SSSOM mapping triage."));
+        for (OWLClass c : allClasses) {
+            if (SyntacticImpactService.isDeprecated(c, closure)) {
+                deprecatedClasses.add(c);
+            }
         }
+
+        // Identify foundational upper-ontology root trees (subtree >= 3 with disjointness near root)
+        Set<String> upperAuthorities = new LinkedHashSet<>();
+        for (OWLClass c : allClasses) {
+            if (deprecatedClasses.contains(c)) continue;
+            boolean hasActiveParent = false;
+            for (OWLClass p : parents.getOrDefault(c, Set.of())) {
+                if (!deprecatedClasses.contains(p)) {
+                    hasActiveParent = true;
+                    break;
+                }
+            }
+            if (hasActiveParent) continue;
+            Map<OWLClass, Integer> depthMap = new LinkedHashMap<>();
+            Deque<OWLClass> queue = new ArrayDeque<>();
+            depthMap.put(c, 0);
+            queue.add(c);
+            boolean hasUpperDisjoint = disjointParticipants.contains(c);
+            while (!queue.isEmpty()) {
+                OWLClass cur = queue.poll();
+                int d = depthMap.get(cur);
+                if (d <= 2 && disjointParticipants.contains(cur)) {
+                    hasUpperDisjoint = true;
+                }
+                for (OWLClass ch : children.getOrDefault(cur, Set.of())) {
+                    if (!deprecatedClasses.contains(ch) && !depthMap.containsKey(ch)) {
+                        depthMap.put(ch, d + 1);
+                        queue.add(ch);
+                    }
+                }
+            }
+            if (depthMap.size() >= 3 && hasUpperDisjoint) {
+                String auth = canonicalAuthority(c.getIRI().toString());
+                if (!auth.isEmpty()) {
+                    upperAuthorities.add(auth);
+                }
+            }
+        }
+
+        // Authority extension graph: A extends B if A imports B or any class in A subclasses a class in B
+        Map<String, Set<String>> extendsAuth = new LinkedHashMap<>();
+        for (OWLOntology ont : closure) {
+            Set<String> srcAuths = ontAuthorities.getOrDefault(ont, Set.of());
+            for (OWLOntology imp : ont.getDirectImports()) {
+                Set<String> tgtAuths = ontAuthorities.getOrDefault(imp, Set.of());
+                for (String sa : srcAuths) {
+                    for (String ta : tgtAuths) {
+                        if (!sa.equals(ta)) {
+                            extendsAuth.computeIfAbsent(sa, k -> new LinkedHashSet<>()).add(ta);
+                        }
+                    }
+                }
+            }
+        }
+        for (var entry : parents.entrySet()) {
+            String subAuth = canonicalAuthority(entry.getKey().getIRI().toString());
+            if (subAuth.isEmpty()) continue;
+            for (OWLClass sup : entry.getValue()) {
+                String supAuth = canonicalAuthority(sup.getIRI().toString());
+                if (!supAuth.isEmpty() && !subAuth.equals(supAuth)) {
+                    extendsAuth.computeIfAbsent(subAuth, k -> new LinkedHashSet<>()).add(supAuth);
+                }
+            }
+        }
+
+        Set<String> auxiliaryStandards = new LinkedHashSet<>();
+        Set<String> frameworksDetected = new LinkedHashSet<>();
+        for (String auth : allAuthorities) {
+            boolean isLogicalOrHeader = logicalAuthorities.contains(auth)
+                    || headerAndImportAuthorities.contains(auth);
+            if (!isLogicalOrHeader && !rootAuthorities.contains(auth)) {
+                auxiliaryStandards.add(auth);
+            } else {
+                frameworksDetected.add(auth);
+            }
+        }
+
+        List<Map<String, Object>> hazards = new ArrayList<>();
+
+        // 1. Version conflicts (multiple loaded versions of same ontology IRI OR version-stem divergence)
+        Set<String> versionConflictLabels = new LinkedHashSet<>();
+        for (Map<String, Object> c : conflicts(manager, closure)) {
+            if ("multiple_versions".equals(c.get("type"))) {
+                versionConflictLabels.add(String.valueOf(c.get("value")));
+            }
+        }
+        for (var entry : stemToVersions.entrySet()) {
+            if (entry.getValue().size() > 1) {
+                versionConflictLabels.add(entry.getKey() + " (" + String.join(" vs ", entry.getValue()) + ")");
+            }
+        }
+        if (versionConflictLabels.isEmpty() && closure.size() > 1) {
+            List<OWLOntology> list = new ArrayList<>(closure);
+            for (int i = 0; i < list.size(); i++) {
+                for (int j = i + 1; j < list.size(); j++) {
+                    OWLOntology o1 = list.get(i);
+                    OWLOntology o2 = list.get(j);
+                    if (o1.getImportsClosure().contains(o2) || o2.getImportsClosure().contains(o1)) {
+                        continue;
+                    }
+                    if (isDuplicateOntologyCopy(o1, o2)) {
+                        versionConflictLabels.add(ontologyRef(manager, o1) + " vs " + ontologyRef(manager, o2));
+                    }
+                }
+            }
+        }
+        if (!versionConflictLabels.isEmpty()) {
+            hazards.add(Map.of(
+                    "kind", "upper_ontology_version_conflict",
+                    "frameworks", List.copyOf(versionConflictLabels),
+                    "recommendation", "Standardize the imports closure on a single ontology version "
+                            + "or isolate cross-version alignments in a dedicated bridge module."));
+        }
+
+        // 2. Incompatible upper frameworks: >= 2 foundational upper authorities with no extension link
+        if (upperAuthorities.size() > 1) {
+            List<String> upperList = List.copyOf(upperAuthorities);
+            Set<String> competing = new LinkedHashSet<>();
+            for (int i = 0; i < upperList.size(); i++) {
+                for (int j = i + 1; j < upperList.size(); j++) {
+                    String a = upperList.get(i);
+                    String b = upperList.get(j);
+                    if (!reaches(extendsAuth, a, b) && !reaches(extendsAuth, b, a)) {
+                        competing.add(a);
+                        competing.add(b);
+                    }
+                }
+            }
+            if (competing.size() > 1) {
+                hazards.add(Map.of(
+                        "kind", "incompatible_upper_frameworks",
+                        "frameworks", List.copyOf(competing),
+                        "recommendation", "Isolate cross-framework alignments in a separate bridge module "
+                                + "and govern equivalence/subclass links via SSSOM mapping triage."));
+            }
+        }
+
+        // 3. Inline cross-framework re-axiomatization or dual-external-authority mixing in root
+        Set<OWLOntology> imported = new LinkedHashSet<>(closure);
+        imported.remove(root);
+        Set<String> reaxiomatizedSubjects = new LinkedHashSet<>();
+        Map<OWLClass, Set<String>> localExternalParentAuths = new LinkedHashMap<>();
+        for (OWLAxiom ax : root.getLogicalAxioms()) {
+            OWLEntity subj = axiomSubject(ax);
+            if (subj == null || isCoreBuiltin(subj)) continue;
+            String subjIri = subj.getIRI().toString();
+            String subjAuth = canonicalAuthority(subjIri);
+            boolean subjInImported = !imported.isEmpty()
+                    && imported.stream().anyMatch(o -> o.containsEntityInSignature(subj));
+
+            if (subjInImported && !subjAuth.isEmpty() && !rootAuthorities.contains(subjAuth)) {
+                if (ax instanceof OWLEquivalentClassesAxiom || ax instanceof OWLDisjointClassesAxiom) {
+                    reaxiomatizedSubjects.add(subjIri);
+                    continue;
+                }
+            }
+
+            if (!subjInImported && subj instanceof OWLClass localCls) {
+                if (ax instanceof OWLSubClassOfAxiom sc && !sc.getSuperClass().isAnonymous()) {
+                    OWLClass sup = sc.getSuperClass().asOWLClass();
+                    if (!isCoreBuiltin(sup)) {
+                        String supAuth = canonicalAuthority(sup.getIRI().toString());
+                        if (!supAuth.isEmpty() && !rootAuthorities.contains(supAuth)) {
+                            localExternalParentAuths
+                                    .computeIfAbsent(localCls, k -> new LinkedHashSet<>()).add(supAuth);
+                        }
+                    }
+                } else if (ax instanceof OWLEquivalentClassesAxiom eq) {
+                    for (OWLClassExpression expr : eq.getClassExpressions()) {
+                        if (expr.equals(localCls)) continue;
+                        for (OWLClass sup : namedConjuncts(expr)) {
+                            if (!isCoreBuiltin(sup)) {
+                                String supAuth = canonicalAuthority(sup.getIRI().toString());
+                                if (!supAuth.isEmpty() && !rootAuthorities.contains(supAuth)) {
+                                    localExternalParentAuths
+                                            .computeIfAbsent(localCls, k -> new LinkedHashSet<>()).add(supAuth);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (var entry : localExternalParentAuths.entrySet()) {
+            List<String> extAuths = List.copyOf(entry.getValue());
+            for (int i = 0; i < extAuths.size(); i++) {
+                for (int j = i + 1; j < extAuths.size(); j++) {
+                    String a = extAuths.get(i);
+                    String b = extAuths.get(j);
+                    if (!reaches(extendsAuth, a, b) && !reaches(extendsAuth, b, a)) {
+                        reaxiomatizedSubjects.add(entry.getKey().getIRI().toString());
+                    }
+                }
+            }
+        }
+        if (!reaxiomatizedSubjects.isEmpty()) {
+            hazards.add(Map.of(
+                    "kind", "inline_cross_framework_reaxiomatization",
+                    "subjects", reaxiomatizedSubjects.stream().limit(25).toList(),
+                    "recommendation", "Move logical axioms linking or redefining external-framework terms "
+                            + "into a dedicated bridge module."));
+        }
+
         List<Map<String, Object>> collisions = new ArrayList<>();
         for (var e : labelToIris.entrySet()) {
             if (e.getValue().size() > 1 && collisions.size() < 25) {
@@ -349,23 +698,226 @@ public final class ImportGraphAnalysisService {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("frameworks_detected", List.copyOf(frameworksDetected));
+        out.put("upper_frameworks_detected", List.copyOf(upperAuthorities));
+        out.put("auxiliary_standards_detected", List.copyOf(auxiliaryStandards));
         out.put("cross_framework_hazards", hazards);
         out.put("label_collisions", collisions);
         out.put("clean", hazards.isEmpty());
         return out;
     }
 
-    private static void classifyFramework(String iri, Set<String> out) {
-        if (iri == null || iri.isBlank()) return;
-        String lower = iri.toLowerCase(java.util.Locale.ROOT);
-        if (lower.contains("bfo") || lower.contains("obo/bfo_")) out.add("BFO");
-        if (lower.contains("industrialontologies.org")) out.add("IOF");
-        if (lower.contains("allotrope.org") || lower.contains("/af-")) out.add("Allotrope/AFO");
-        if (lower.contains("dolce") || lower.contains("ontologydesignpatterns.org/ont/dul")) out.add("DOLCE");
-        if (lower.contains("adampease.org") || lower.contains("sumo")) out.add("SUMO");
-        if (lower.contains("purl.obolibrary.org/obo/ro_")) out.add("OBO/RO");
-        if (lower.contains("schema.org")) out.add("Schema.org");
-        if (lower.contains("w3.org/ns/prov")) out.add("PROV-O");
+    private static boolean isCoreBuiltin(OWLEntity entity) {
+        return entity == null || entity.isBuiltIn() || isCoreBuiltinNamespace(entity.getIRI().toString());
+    }
+
+    private static boolean isCoreBuiltinNamespace(String iri) {
+        return iri.startsWith("http://www.w3.org/2002/07/owl#")
+                || iri.startsWith("http://www.w3.org/1999/02/22-rdf-syntax-ns#")
+                || iri.startsWith("http://www.w3.org/2000/01/rdf-schema#")
+                || iri.startsWith("http://www.w3.org/2001/XMLSchema#");
+    }
+
+    private static void recordStemVersion(String iri, Map<String, Set<String>> stemToVersions,
+            Map<String, Set<String>> stemToRawIris) {
+        StemAndVersion sv = stripVersionTokens(iri);
+        if (sv.stem().isEmpty() || sv.version().isEmpty()) {
+            return;
+        }
+        stemToVersions.computeIfAbsent(sv.stem(), k -> new LinkedHashSet<>()).add(sv.version());
+        stemToRawIris.computeIfAbsent(sv.stem(), k -> new LinkedHashSet<>()).add(iri);
+    }
+
+    static StemAndVersion stripVersionTokens(String iri) {
+        if (iri == null || iri.isBlank()) {
+            return new StemAndVersion("", "");
+        }
+        try {
+            URI uri = new URI(iri);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            path = EXTENSION_SUFFIX.matcher(path).replaceFirst("");
+            String[] rawSegs = path.split("/");
+            List<String> kept = new ArrayList<>();
+            List<String> versions = new ArrayList<>();
+            boolean prevWasYear = false;
+            for (int i = 0; i < rawSegs.length; i++) {
+                String seg = rawSegs[i];
+                if (seg.isEmpty()) continue;
+                String lower = seg.toLowerCase(Locale.ROOT);
+                if (ISO_DATE_TOKEN.matcher(lower).matches()
+                        || YEAR_TOKEN.matcher(lower).matches()
+                        || YYYYMM_TOKEN.matcher(lower).matches()
+                        || V_VERSION_TOKEN.matcher(lower).matches()
+                        || SEMVER_TOKEN.matcher(lower).matches()
+                        || (prevWasYear && MONTH_TOKEN.matcher(lower).matches())) {
+                    versions.add(lower);
+                    prevWasYear = YEAR_TOKEN.matcher(lower).matches();
+                    continue;
+                }
+                prevWasYear = false;
+                if (i == rawSegs.length - 1) {
+                    Matcher m = FILENAME_VERSION_SUFFIX.matcher(lower);
+                    if (m.matches() && !m.group(1).isEmpty()) {
+                        kept.add(m.group(1));
+                        versions.add(m.group(2));
+                        continue;
+                    }
+                }
+                kept.add(lower);
+            }
+            String stem = host + (kept.isEmpty() ? "" : "/" + String.join("/", kept));
+            return new StemAndVersion(stem, String.join("/", versions));
+        } catch (Exception ignored) {
+            return new StemAndVersion("", "");
+        }
+    }
+
+    static String canonicalAuthority(String iri) {
+        if (iri == null || iri.isBlank() || isCoreBuiltinNamespace(iri)) {
+            return "";
+        }
+        try {
+            URI uri = new URI(iri);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            if (host.isEmpty()) return "";
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            path = EXTENSION_SUFFIX.matcher(path).replaceFirst("");
+            String[] rawSegs = path.split("/");
+            List<String> segs = new ArrayList<>();
+            boolean skippingLeadingNumbers = true;
+            for (String s : rawSegs) {
+                if (s.isEmpty()) continue;
+                String lower = s.toLowerCase(Locale.ROOT);
+                if (skippingLeadingNumbers && lower.matches("\\d+(?:-\\d+)*")) {
+                    continue;
+                }
+                skippingLeadingNumbers = false;
+                segs.add(lower);
+            }
+            if (segs.isEmpty()) {
+                return host;
+            }
+            String s0 = segs.get(0);
+            if (CONTAINER_SEGMENTS.contains(s0) && segs.size() > 1) {
+                return host + "/" + s0 + "/" + normalizeIdPrefix(segs.get(1));
+            }
+            if (WRAPPER_SEGMENTS.contains(s0)) {
+                return host;
+            }
+            if (segs.size() >= 2 || uri.getRawFragment() != null || path.endsWith("/")) {
+                return host + "/" + normalizeIdPrefix(s0);
+            }
+            return host;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private static String normalizeIdPrefix(String segment) {
+        Matcher m = NUMERIC_ID_SEGMENT.matcher(segment);
+        if (m.matches()) {
+            return m.group(1).toLowerCase(Locale.ROOT);
+        }
+        return segment;
+    }
+
+    private static List<OWLClass> namedConjuncts(OWLClassExpression expr) {
+        if (!expr.isAnonymous()) {
+            return List.of(expr.asOWLClass());
+        }
+        if (expr instanceof OWLObjectIntersectionOf inter) {
+            List<OWLClass> out = new ArrayList<>();
+            for (OWLClassExpression op : inter.getOperands()) {
+                if (!op.isAnonymous()) {
+                    out.add(op.asOWLClass());
+                }
+            }
+            return out;
+        }
+        return List.of();
+    }
+
+    private static boolean reaches(Map<String, Set<String>> graph, String from, String target) {
+        if (from.equals(target)) return true;
+        Set<String> visited = new HashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        queue.add(from);
+        visited.add(from);
+        while (!queue.isEmpty()) {
+            String cur = queue.poll();
+            for (String next : graph.getOrDefault(cur, Set.of())) {
+                if (next.equals(target)) return true;
+                if (visited.add(next)) queue.add(next);
+            }
+        }
+        return false;
+    }
+
+    private static boolean isDuplicateOntologyCopy(OWLOntology o1, OWLOntology o2) {
+        Set<OWLEntity> d1 = new HashSet<>();
+        for (OWLDeclarationAxiom ax : o1.getAxioms(AxiomType.DECLARATION)) {
+            OWLEntity e = ax.getEntity();
+            if (!isCoreBuiltin(e) && !e.isOWLAnnotationProperty()) {
+                d1.add(e);
+            }
+        }
+        Set<OWLEntity> d2 = new HashSet<>();
+        for (OWLDeclarationAxiom ax : o2.getAxioms(AxiomType.DECLARATION)) {
+            OWLEntity e = ax.getEntity();
+            if (!isCoreBuiltin(e) && !e.isOWLAnnotationProperty()) {
+                d2.add(e);
+            }
+        }
+        int minSize = Math.min(d1.size(), d2.size());
+        if (minSize < 10) {
+            return false;
+        }
+        int shared = 0;
+        for (OWLEntity e : d2) {
+            if (d1.contains(e)) {
+                shared++;
+            }
+        }
+        return shared >= 10 && shared * 2 >= minSize;
+    }
+
+    private static OWLEntity axiomSubject(OWLAxiom ax) {
+        if (ax instanceof OWLSubClassOfAxiom sc) {
+            return !sc.getSubClass().isAnonymous() ? sc.getSubClass().asOWLClass() : null;
+        }
+        if (ax instanceof OWLSubObjectPropertyOfAxiom sp) {
+            return !sp.getSubProperty().isAnonymous() ? sp.getSubProperty().asOWLObjectProperty() : null;
+        }
+        if (ax instanceof OWLSubDataPropertyOfAxiom sdp) {
+            return !sdp.getSubProperty().isAnonymous() ? sdp.getSubProperty().asOWLDataProperty() : null;
+        }
+        if (ax instanceof OWLObjectPropertyDomainAxiom d) {
+            return !d.getProperty().isAnonymous() ? d.getProperty().asOWLObjectProperty() : null;
+        }
+        if (ax instanceof OWLObjectPropertyRangeAxiom r) {
+            return !r.getProperty().isAnonymous() ? r.getProperty().asOWLObjectProperty() : null;
+        }
+        if (ax instanceof OWLDataPropertyDomainAxiom dd) {
+            return !dd.getProperty().isAnonymous() ? dd.getProperty().asOWLDataProperty() : null;
+        }
+        if (ax instanceof OWLDataPropertyRangeAxiom dr) {
+            return !dr.getProperty().isAnonymous() ? dr.getProperty().asOWLDataProperty() : null;
+        }
+        if (ax instanceof OWLEquivalentClassesAxiom eq) {
+            var named = eq.getClassExpressionsAsList().stream()
+                    .filter(e -> !e.isAnonymous()).map(OWLClassExpression::asOWLClass).toList();
+            if (named.size() == 1) {
+                return named.get(0);
+            }
+        }
+        if (ax instanceof OWLEquivalentObjectPropertiesAxiom ep) {
+            var named = ep.getProperties().stream()
+                    .filter(p -> !p.isAnonymous()).map(p -> p.asOWLObjectProperty()).toList();
+            if (named.size() == 1) {
+                return named.get(0);
+            }
+        }
+        return null;
     }
 
     private static final class Tarjan {

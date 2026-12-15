@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.semanticweb.owlapi.apibinding.OWLManager;
@@ -82,15 +83,89 @@ class ImportGraphAnalysisServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void detectsCrossFrameworkMixingAcrossBfoIofAndAllotrope() throws Exception {
+    void detectsCompetingUpperHierarchiesVersionDivergenceAndInlineCrossModuleBridgingNeutrally()
+            throws Exception {
         OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
-        OWLOntology root = mgr.createOntology(IRI.create("https://example.org/bridge"));
-        imports(mgr, root, "https://spec.industrialontologies.org/ontology/core/Core");
-        imports(mgr, root, "http://purl.allotrope.org/ontologies/role");
-        java.util.Map<String, Object> conflicts = ImportGraphAnalysisService.analyzeFrameworkConflicts(root);
-        assertEquals(false, conflicts.get("clean"));
-        java.util.List<String> frameworks = (java.util.List<String>) conflicts.get("frameworks_detected");
-        assertTrue(frameworks.contains("IOF"));
-        assertTrue(frameworks.contains("Allotrope/AFO"));
+        var df = mgr.getOWLDataFactory();
+
+        // 1. Compatible vertical stack: foundational root tree + extension + annotation-only auxiliaries -> clean: true
+        OWLOntology base = mgr.createOntology(IRI.create("https://upper.example/core"));
+        var uRoot = df.getOWLClass(IRI.create("https://upper.example/core#Entity"));
+        var uA = df.getOWLClass(IRI.create("https://upper.example/core#Continuant"));
+        var uB = df.getOWLClass(IRI.create("https://upper.example/core#Occurrent"));
+        mgr.addAxiom(base, df.getOWLSubClassOfAxiom(uA, uRoot));
+        mgr.addAxiom(base, df.getOWLSubClassOfAxiom(uB, uRoot));
+        mgr.addAxiom(base, df.getOWLDisjointClassesAxiom(uA, uB));
+
+        OWLOntology ext = mgr.createOntology(IRI.create("https://domain.example/ontology/mfg"));
+        imports(mgr, ext, "https://upper.example/core");
+        var localArtifact = df.getOWLClass(IRI.create("https://domain.example/ontology/mfg#Artifact"));
+        mgr.addAxiom(ext, df.getOWLSubClassOfAxiom(localArtifact, uA));
+        mgr.addAxiom(ext, df.getOWLAnnotationAssertionAxiom(
+                df.getOWLAnnotationProperty(IRI.create("http://www.w3.org/2004/02/skos/core#prefLabel")),
+                localArtifact.getIRI(), df.getOWLLiteral("Artifact", "en")));
+        mgr.addAxiom(ext, df.getOWLAnnotationAssertionAxiom(
+                df.getOWLAnnotationProperty(IRI.create("http://www.w3.org/ns/prov#wasAttributedTo")),
+                localArtifact.getIRI(), df.getOWLLiteral("team")));
+
+        var extRes = ImportGraphAnalysisService.analyzeFrameworkConflicts(ext);
+        assertEquals(true, extRes.get("clean"), () -> "Expected clean vertical stack, got: " + extRes);
+        assertTrue(((List<?>) extRes.get("upper_frameworks_detected")).contains("upper.example/core"));
+        assertTrue(((List<?>) extRes.get("auxiliary_standards_detected")).contains("www.w3.org/skos"));
+        assertTrue(((List<?>) extRes.get("auxiliary_standards_detected")).contains("www.w3.org/ns/prov"));
+
+        // 2. Same-authority multi-module extension -> clean: true
+        OWLOntology mod1 = mgr.createOntology(IRI.create("https://w3id.org/alpha/OWL/AlphaBasic"));
+        var aRoot = df.getOWLClass(IRI.create("https://w3id.org/alpha/OWL/AlphaBasic#Entity"));
+        var a1 = df.getOWLClass(IRI.create("https://w3id.org/alpha/OWL/AlphaBasic#Endurant"));
+        var a2 = df.getOWLClass(IRI.create("https://w3id.org/alpha/OWL/AlphaBasic#Perdurant"));
+        mgr.addAxiom(mod1, df.getOWLSubClassOfAxiom(a1, aRoot));
+        mgr.addAxiom(mod1, df.getOWLSubClassOfAxiom(a2, aRoot));
+        mgr.addAxiom(mod1, df.getOWLDisjointClassesAxiom(a1, a2));
+
+        OWLOntology mod2 = mgr.createOntology(IRI.create("https://w3id.org/alpha/OWL/AlphaRel"));
+        imports(mgr, mod2, "https://w3id.org/alpha/OWL/AlphaBasic");
+        mgr.addAxiom(mod2, df.getOWLSubClassOfAxiom(
+                df.getOWLClass(IRI.create("https://w3id.org/alpha/OWL/AlphaRel#Participation")), a1));
+        var mod2Res = ImportGraphAnalysisService.analyzeFrameworkConflicts(mod2);
+        assertEquals(true, mod2Res.get("clean"));
+
+        // 3. Two competing foundational upper hierarchies with no extension link -> incompatible_upper_frameworks
+        OWLOntology beta = mgr.createOntology(IRI.create("https://beta.example/upper"));
+        var bRoot = df.getOWLClass(IRI.create("https://beta.example/upper#Thing"));
+        var b1 = df.getOWLClass(IRI.create("https://beta.example/upper#Concrete"));
+        var b2 = df.getOWLClass(IRI.create("https://beta.example/upper#Abstract"));
+        mgr.addAxiom(beta, df.getOWLSubClassOfAxiom(b1, bRoot));
+        mgr.addAxiom(beta, df.getOWLSubClassOfAxiom(b2, bRoot));
+        mgr.addAxiom(beta, df.getOWLDisjointClassesAxiom(b1, b2));
+
+        OWLOntology mixedUpper = mgr.createOntology(IRI.create("https://bridge.example/mixed"));
+        imports(mgr, mixedUpper, "https://upper.example/core");
+        imports(mgr, mixedUpper, "https://beta.example/upper");
+        var mixedRes = ImportGraphAnalysisService.analyzeFrameworkConflicts(mixedUpper);
+        assertEquals(false, mixedRes.get("clean"));
+        List<Map<String, Object>> mixedHazards = (List<Map<String, Object>>) mixedRes.get("cross_framework_hazards");
+        assertTrue(mixedHazards.stream().anyMatch(h -> "incompatible_upper_frameworks".equals(h.get("kind"))));
+
+        // 4. Version-stem divergence (v1 vs v2 of same ontology stem) -> upper_ontology_version_conflict
+        OWLOntology verMixed = mgr.createOntology(IRI.create("https://example.org/ver-mixed"));
+        imports(mgr, verMixed, "https://acme.example/v1/core.ttl");
+        imports(mgr, verMixed, "https://acme.example/v2/core.ttl");
+        var verRes = ImportGraphAnalysisService.analyzeFrameworkConflicts(verMixed);
+        assertEquals(false, verRes.get("clean"));
+        List<Map<String, Object>> verHazards = (List<Map<String, Object>>) verRes.get("cross_framework_hazards");
+        assertTrue(verHazards.stream().anyMatch(h -> "upper_ontology_version_conflict".equals(h.get("kind"))));
+
+        // 5. Inline dual-external-authority parenting in root -> inline_cross_framework_reaxiomatization
+        OWLOntology inlineBridge = mgr.createOntology(IRI.create("https://example.org/inline-bridge"));
+        var ext1 = df.getOWLClass(IRI.create("https://first.example/onto#TopA"));
+        var ext2 = df.getOWLClass(IRI.create("https://second.example/onto#TopB"));
+        var localMixed = df.getOWLClass(IRI.create("https://example.org/inline-bridge#Mixed"));
+        mgr.addAxiom(inlineBridge, df.getOWLSubClassOfAxiom(localMixed, ext1));
+        mgr.addAxiom(inlineBridge, df.getOWLSubClassOfAxiom(localMixed, ext2));
+        var inlineRes = ImportGraphAnalysisService.analyzeFrameworkConflicts(inlineBridge);
+        assertEquals(false, inlineRes.get("clean"));
+        List<Map<String, Object>> inlineHazards = (List<Map<String, Object>>) inlineRes.get("cross_framework_hazards");
+        assertTrue(inlineHazards.stream().anyMatch(h -> "inline_cross_framework_reaxiomatization".equals(h.get("kind"))));
     }
 }
