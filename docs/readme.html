@@ -52,6 +52,16 @@ host are Java 17 bytecode, and the OSGi manifest declares
 
 <h3>Version information</h3>
 
+<h4>v0.8.6</h4>
+<ul>
+    <li>Hardened <code>LogicalRenderingService</code> for complete OWL 2 DL rendering (<code>OWLObjectInverseOf</code> argument-swapping across restrictions, sub-properties, and property chains; counting quantifiers and <code>min 0</code> optional handling; <code>HasSelf</code>, <code>OneOf</code>, <code>DataOneOf</code>, datatype facets, boolean data ranges, <code>DisjointUnion</code>, <code>HasKey</code>, property equivalence/disjointness/data-subproperties, ABox assertions, and GCIs), added <code>fol_style</code> (<code>quantified</code> | <code>definition_body</code>) and <code>referenced_entities[]</code>, split IOF policy presets cleanly into <code>iof</code> (Release 202502+) and <code>iof-202401</code> (Release 202401 / pre-202502 IRI layout), and added OBO FP-019 starter invariants to <code>obo.yaml</code> (ADR 0016).</li>
+    <li>Extended <code>ModelingPatternExtractor</code> to scan both <code>SubClassOf</code> and <code>EquivalentClasses</code>, extract generic graph-derived <code>twin_patterns[]</code> and sibling coverage ratios, and preserve anonymous complex domains/ranges alongside inverse properties and characteristics.</li>
+    <li>Centralized 3-tier ontology-agnostic label/definition resolution in <code>EntityVocabulary</code> across <code>StructuralQcService</code> (including <code>run_project_qc</code>), <code>ModelingQualitySmells</code>, <code>OntologySummaryService</code>, <code>HeadlessEntitySupport</code>, and <code>EntitySearch</code>; eliminated obsolete-term and unresolved-external-reference noise; and expanded opt-in smells from 8 to <b>19</b> while keeping default <code>validate_ontology()</code> backward-compatible.</li>
+    <li>Upgraded <code>ReasoningDebugDiagnostics</code> with AST-level <code>diagnoseMissingEntailment</code> (<code>owa_blockers</code>, <code>missing_conjuncts</code>, <code>property_gaps</code>), dependency-ordered <code>derivation_steps</code>, bounded minimal hitting-set <code>repair_candidates</code>, and <code>EquivalentClasses</code>/domain/range root-cause propagation.</li>
+    <li>Upgraded <code>ImportGraphAnalysisService.analyzeFrameworkConflicts</code> to a 3-tier compatibility classifier (distinguishing competing upper frameworks, compatible bound/domain suites, and orthogonal standards, plus BFO 2.0 vs. 2020 version detection and subject-scoped re-axiomatization checks).</li>
+    <li>Added inferred visual edges (<code>relation_kind: "inferred"</code>) on <code>get_entity_context</code>, added <code>preview=true</code> / <code>ChangeSetStore</code> parity to all four refactoring macros (<code>rename_entity</code>, <code>delete_entity</code>, <code>move_class</code>, <code>deprecate_entity</code>) plus opt-in <code>strip_logical_axioms</code> and <code>label_prefix</code> on <code>deprecate_entity</code>, and refreshed workflow prompts while keeping the live server contract at <b>117 tools, 14 prompts, and 48 headless stdio tools</b>.</li>
+</ul>
+
 <h4>v0.8.5</h4>
 <ul>
     <li>Added project-policy preset registry (<code>general</code>, <code>obo</code>, <code>iof</code>) across

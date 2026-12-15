@@ -1,6 +1,6 @@
-# Protégé MCP Post-0.8.5 Roadmap
+# Protégé MCP Post-0.8.6 Roadmap
 
-> Status: roadmap for post-0.8.5 tracks (`0.9.0+` new-tool tracks: `M6B`, `M9`, LinkML interoperability, dedicated scoping/suite/coverage tools, cross-framework bridge modules, formal FOL/abduction tools, and Protégé GUI/visualization bridges); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, `0.8.4` shipped in 0.8.4, and `0.8.5` (ADRs 0013–0015) shipped in 0.8.5.
+> Status: roadmap for post-0.8.6 tracks (`0.9.0+` new-tool tracks: `M6B`, `M9`, LinkML interoperability, dedicated scoping/suite/coverage tools, cross-framework bridge modules, formal FOL/abduction tools, bulk remediation & Protégé Refactor parity, and Protégé GUI/visualization bridges); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, `0.8.4` shipped in 0.8.4, `M6B` remains post-0.8.6, `0.8.5` (ADRs 0013–0015) shipped in 0.8.5, and `0.8.6` (ADR 0016) shipped in 0.8.6.
 > Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
@@ -150,7 +150,7 @@ Support projects that author data models in LinkML YAML alongside OWL ontologies
 
 ## 5. Dedicated Scoping, Authoring, Triage UI, and Coverage Tools (`0.9.0` target — new MCP tools & SME UI)
 
-Any capability requiring **new MCP tools** or dedicated Protégé Desktop adjudication UI beyond the `0.8.5` zero-new-tool boundary is deferred to `0.9.0` alongside `M6B` (§2) and `M9` (§3), preserving full backward compatibility with all `0.8.x` policies, CQ stores, and tool contracts:
+Any capability requiring **new MCP tools** or dedicated Protégé Desktop adjudication UI beyond the `0.8.6` zero-new-tool boundary is deferred to `0.9.0` alongside `M6B` (§2) and `M9` (§3), preserving full backward compatibility with all `0.8.x` policies, CQ stores, and tool contracts (`0.8.6` provides the hardened ontology-agnostic core, logical renderings, quality smells, minimal hitting-set debugging, framework-conflict classifier, and refactoring change-set parity that `0.9.0` builds on):
 
 - **Dedicated positive/negative suite & ABox fixture authoring tools**:
   - Provisional tools: `add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`.
@@ -176,8 +176,12 @@ Any capability requiring **new MCP tools** or dedicated Protégé Desktop adjudi
 - **Protégé GUI navigation sync & interactive visual-component bridge**:
   - Provisional live-only tool: `focus_entity_in_ui` + standardized visualization view contracts.
   - Select/highlight discussed entities and justification axioms directly inside Protégé Desktop, and expose stable JSON graph contracts for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
-- **Change-set parity for high-level refactoring macros**:
-  - Extend `move_class`, `deprecate_entity`, `rename_entity`, and `delete_entity` to emit previewable, revision-checked `ChangeSet` entries that flow through `analyze_change_impact` and `commit_change_set`.
+- **Multi-module editing, bulk annotation remediation, and Protégé Refactor menu parity**:
+  - Address the three remaining practical QC-remediation constraints beyond single-axiom/single-module edits:
+    1. Multi-module refactoring scope across loaded imports (extending `rename_entity`, `delete_entity`, and `apply_changes` beyond the active ontology, plus updating `owl:imports` references across loaded modules on `set_ontology_id`).
+    2. Deterministic bulk annotation normalization (batch whitespace cleanup, language-tag standardization, and annotation property migration without 1-by-1 `remove_axiom` + `add_axiom` LLM assembly).
+    3. Dedicated `deprecated_in_use` logical-reference migration (rewriting logical axiom references to the `replaced_by` target while preserving the deprecated entity declaration and metadata).
+  - Add deterministic Protégé `Refactor` menu parity macros (under `ChangeSet` preview/commit): `rename_multiple_entities` (pattern/prefix/namespace batch rename), `convert_iris_to_labels`, `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, `convert_min1_to_some`, filtered axiom copy/move across loaded ontologies, and in-memory multi-ontology merge.
 
 Required completion conditions:
 
@@ -188,13 +192,13 @@ Required completion conditions:
 
 Before a deferred track begins, create its applicable ADRs:
 
-1. Governed-lifecycle state representation, transition authority, and audit/provenance model (`M6B`).
-2. Minimum remote concurrency primitive for a writable target profile (`M9`).
-3. Mapping of ontology/release identity to repository, named graph, and vendor project coordinates (`M9`).
-4. Whether the first reverse-flow slice stops at immutable `pull_snapshot` or includes governed local apply (`M9`).
-5. Target-platform approval evidence and promote/rollback integration, limited to official maintainable APIs (`M9`).
+1. Governed-lifecycle state representation, transition authority, and audit/provenance model (`M6B`, `§2`).
+2. Minimum remote concurrency primitive for a writable target profile (`M9`, `§3`).
+3. Mapping of ontology/release identity to repository, named graph, and vendor project coordinates (`M9`, `§3`).
+4. Whether the first reverse-flow slice stops at immutable `pull_snapshot` or includes governed local apply (`M9`, `§3`).
+5. Target-platform approval evidence and promote/rollback integration, limited to official maintainable APIs (`M9`, `§3`).
 6. Lightweight LinkML ↔ OWL/SSSOM interoperability ADR: read-only LinkML YAML inspection scope, OWL cross-validation findings, SSSOM extension JSON Schema binding, and opt-in external CLI bridge boundaries (`§4`).
-7. Dedicated `0.9.0` scoping, suite/fixture/pattern authoring, Batch Mapping Triage UI, full TBox coverage auditing, cross-framework bridge modules, formal FOL/abduction tools, Protégé GUI/visualization bridges, and refactoring change-set parity ADR (`add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`, `analyze_cq_coverage`, `instantiate_design_pattern`, `preview_bridge_module`, `compile_bridge_module`, `simulate_framework_merge`, `validate_fol_alignment`, `diagnose_missing_inference`, `focus_entity_in_ui`, Swing Batch Mapping Triage View) and its integration contracts with `M6B` and `M9` (`§5`).
+7. Dedicated `0.9.0` scoping, suite/fixture/pattern authoring, Batch Mapping Triage UI, full TBox coverage auditing, cross-framework bridge modules, formal FOL/abduction tools, bulk remediation & Protégé Refactor menu parity, and Protégé GUI/visualization bridges ADR (`add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`, `analyze_cq_coverage`, `instantiate_design_pattern`, `preview_bridge_module`, `compile_bridge_module`, `simulate_framework_merge`, `validate_fol_alignment`, `diagnose_missing_inference`, `focus_entity_in_ui`, bulk/Refactor macros, Swing Batch Mapping Triage View) and its integration contracts with `M6B` and `M9` (`§5`).
 
 ## 7. Testing and definition of done
 

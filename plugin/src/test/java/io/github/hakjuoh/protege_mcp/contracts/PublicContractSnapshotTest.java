@@ -82,6 +82,7 @@ class PublicContractSnapshotTest {
     private static final String V083_BASELINE = "0.8.3";
     private static final String V084_BASELINE = "0.8.4";
     private static final String V085_BASELINE = "0.8.5";
+    private static final String V086_BASELINE = "0.8.6";
     private static final String UPDATE_PROPERTY = "protege.contract.snapshot.update";
     private static final String OVERWRITE_PROPERTY = "protege.contract.snapshot.overwrite";
     private static final Pattern RELEASE = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+");
@@ -181,6 +182,8 @@ class PublicContractSnapshotTest {
     private static Map<String, Object> v084Prompts;
     private static Map<String, Object> v085Tools;
     private static Map<String, Object> v085Prompts;
+    private static Map<String, Object> v086Tools;
+    private static Map<String, Object> v086Prompts;
 
     @BeforeAll
     static void captureAndOptionallyWrite() throws IOException {
@@ -219,6 +222,10 @@ class PublicContractSnapshotTest {
         if (Files.exists(toolSnapshot(V085_BASELINE))) {
             v085Tools = read(toolSnapshot(V085_BASELINE));
             v085Prompts = read(promptSnapshot(V085_BASELINE));
+        }
+        if (Files.exists(toolSnapshot(V086_BASELINE))) {
+            v086Tools = read(toolSnapshot(V086_BASELINE));
+            v086Prompts = read(promptSnapshot(V086_BASELINE));
         }
     }
 
@@ -384,21 +391,35 @@ class PublicContractSnapshotTest {
     }
 
     @Test
-    void v085GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
+    void v085GoldensAreCanonicalAndHaveThePublishedCardinality() throws IOException {
         assertNotNull(v085Tools, "0.8.5 tools golden snapshot must exist");
         assertNotNull(v085Prompts, "0.8.5 prompts golden snapshot must exist");
         assertEquals(117, entries(v085Tools, "tools").size(),
-                "0.8.5 release candidate exposes 117 tools");
+                "0.8.5 exposes 117 tools");
         assertEquals(14, entries(v085Prompts, "prompts").size(),
                 "0.8.5 exposes 14 prompts");
-        assertEquals(node(v085Tools.get("tools")), node(currentTools.get("tools")),
-                "the live tool contract drifted from the 0.8.5 golden");
-        assertEquals(node(v085Prompts.get("prompts")), node(currentPrompts.get("prompts")),
-                "the live prompt contract drifted from the 0.8.5 golden");
         assertEquals(canonical(v085Tools), Files.readString(toolSnapshot(V085_BASELINE)));
         assertEquals(canonical(v085Prompts), Files.readString(promptSnapshot(V085_BASELINE)));
         assertUnique(entries(v085Tools, "tools"));
         assertUnique(entries(v085Prompts, "prompts"));
+    }
+
+    @Test
+    void v086GoldensFreezeTheCurrentReleaseCandidateSurface() throws IOException {
+        assertNotNull(v086Tools, "0.8.6 tools golden snapshot must exist");
+        assertNotNull(v086Prompts, "0.8.6 prompts golden snapshot must exist");
+        assertEquals(117, entries(v086Tools, "tools").size(),
+                "0.8.6 release candidate exposes 117 tools");
+        assertEquals(14, entries(v086Prompts, "prompts").size(),
+                "0.8.6 exposes 14 prompts");
+        assertEquals(node(v086Tools.get("tools")), node(currentTools.get("tools")),
+                "the live tool contract drifted from the 0.8.6 golden");
+        assertEquals(node(v086Prompts.get("prompts")), node(currentPrompts.get("prompts")),
+                "the live prompt contract drifted from the 0.8.6 golden");
+        assertEquals(canonical(v086Tools), Files.readString(toolSnapshot(V086_BASELINE)));
+        assertEquals(canonical(v086Prompts), Files.readString(promptSnapshot(V086_BASELINE)));
+        assertUnique(entries(v086Tools, "tools"));
+        assertUnique(entries(v086Prompts, "prompts"));
     }
 
     @Test
