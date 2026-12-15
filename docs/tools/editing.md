@@ -474,7 +474,7 @@ The batch form of `create_term`: creates many classes, each with its full curati
 
 ## `create_property`
 
-Creates an object or data property WITH its axioms in one undoable step. It mints the property (`property_type` `object`|`data`, default `object`; same `iri`/`namespace`/`label`/`label_lang`/`no_label` options), and optionally adds a `definition`, extra `annotations`, a `domain` (class expression), a `range` (a class expression for object; a datatype / Manchester data range such as `xsd:integer[>= 0]` for data), `super_properties`, `characteristics` (object: `functional`, `inverse_functional`, `transitive`, `symmetric`, `asymmetric`, `reflexive`, `irreflexive`; data: `functional`) and an `inverse_of` (object only). Reach for it to declare a fully-specified property in one call.
+Creates an object or data property WITH its axioms in one undoable step. It mints the property (`property_type` `object`/`data`, default `object`; same `iri`/`namespace`/`label`/`label_lang`/`no_label` options), and optionally adds a `definition`, extra `annotations`, a `domain` (class expression), a `range` (a class expression for object; a datatype / Manchester data range such as `xsd:integer[>= 0]` for data), `super_properties`, `characteristics` (object: `functional`, `inverse_functional`, `transitive`, `symmetric`, `asymmetric`, `reflexive`, `irreflexive`; data: `functional`) and an `inverse_of` (object only). Reach for it to declare a fully-specified property in one call.
 
 *Mutating (undoable)* — applies as one undoable transaction; honours `strict` (refuses to mint an unrecognised operand) and reports `new_entities`. New-entity detection is against the imports closure. Note: `inverse_of` on a data property is an error.
 

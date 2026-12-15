@@ -14,7 +14,7 @@ its **arguments** and **returns**.
 
 Version 0.8.6 keeps the live public surface at **117 tools, 14 prompts, and 48 headless `stdio` tools**
 while hardening ontology-agnostic modeling, quality, reasoning, and refactoring workflows: full OWL 2 DL
-& SWRL logical rendering with `fol_style` (`quantified` | `definition_body`) and `referenced_entities[]`,
+& SWRL logical rendering with `fol_style` (`quantified`/`definition_body`) and `referenced_entities[]`,
 `EquivalentClasses` & `twin_patterns[]` pattern extraction, **28 opt-in modeling quality smells** (see
 [QC checks & smells](qc-checks.html)) with `validation.structural.severity_overrides` gating in
 `run_project_qc`, AST `diagnose_missing` and minimal hitting-set `repair_candidates`, pure OWL 2

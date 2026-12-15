@@ -34,7 +34,7 @@ Lists every SWRL rule (`swrl:Imp` axiom) in the active ontology as structured bo
 - `count`: integer — number of rules returned.
 - `rules`: array of rule objects, each `{index, body, head, variables, annotations?, rendering}`, where:
   - `index`: integer — 0-based position in the rendering-sorted order (usable as `remove_rule`'s `index` when called without `include_imports`).
-  - `body` / `head`: arrays of atom objects. Each atom is `{type, ...}`; e.g. a `class` atom carries `predicate`, `predicate_iri` (when not anonymous), and `arg1`; `object_property` adds `arg2`; `data_property` carries `arg1` plus `value`(+`lang`|`datatype`) or `arg2`; `same_as`/`different_from` carry `arg1`, `arg2`; `builtin` carries `builtin` and `args` (each a `?variable`/plain-literal string or a `{value, datatype|lang}` object).
+  - `body` / `head`: arrays of atom objects. Each atom is `{type, ...}`; e.g. a `class` atom carries `predicate`, `predicate_iri` (when not anonymous), and `arg1`; `object_property` adds `arg2`; `data_property` carries `arg1` plus `value`(+`lang`/`datatype`) or `arg2`; `same_as`/`different_from` carry `arg1`, `arg2`; `builtin` carries `builtin` and `args` (each a `?variable`/plain-literal string or a `{value, datatype|lang}` object).
   - `variables`: array of strings — the rule's variable IRIs.
   - `annotations`: array of annotation objects — present only when the rule has rule-level annotations.
   - `rendering`: string — the axiom's text rendering under the active renderer.
