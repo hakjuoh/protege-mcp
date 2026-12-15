@@ -48,5 +48,16 @@ class ToolProfileTest {
         assertFalse(ToolProfile.AUTHORING.allows("prepare_release"));
         assertTrue(ToolProfile.AUTHORING.allows("apply_changes"));
         assertTrue(ToolProfile.FULL.allows("prepare_release"));
+
+        for (BuiltInTool tool : BuiltInTool.liveTools()) {
+            assertTrue(ToolCapabilityCatalog.names().contains(tool.wireName()),
+                    () -> "Missing live tool in ToolCapabilityCatalog: " + tool.wireName());
+            assertEquals(tool, BuiltInTool.fromWireName(tool.wireName()).orElseThrow());
+        }
+        for (ToolFamily family : ToolFamily.values()) {
+            assertFalse(family.tools().isEmpty(),
+                    () -> "Empty ToolFamily: " + family.id());
+            assertEquals(family, ToolFamily.parse(family.id()));
+        }
     }
 }

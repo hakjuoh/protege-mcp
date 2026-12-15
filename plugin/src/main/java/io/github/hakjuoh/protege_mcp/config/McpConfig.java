@@ -6,6 +6,7 @@ import java.util.Base64;
 import org.protege.editor.core.prefs.Preferences;
 import org.protege.editor.core.prefs.PreferencesManager;
 
+import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 
 /**
@@ -44,6 +45,8 @@ public final class McpConfig {
     public static final String KEY_REQUIRE_OAUTH_DIALOG = "requireOAuthDialog";
     /** Selectable advertised MCP tool profile ({@code full}, {@code authoring}, {@code qc-only}, {@code read-only}). */
     public static final String KEY_TOOL_PROFILE = "toolProfile";
+    /** Advertised MCP output-schema profile ({@code full}, {@code compact}, or {@code off}). */
+    public static final String KEY_OUTPUT_SCHEMA_PROFILE = "outputSchemaProfile";
     /** Keep the pre-policy direct-path behavior for local-admin sessions (default true). */
     public static final String KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS =
             "allowUnrestrictedNoPolicyPaths";
@@ -104,11 +107,13 @@ public final class McpConfig {
     private final boolean confirmWrites;
     private final boolean requireOAuthDialog;
     private final ToolProfile toolProfile;
+    private final OutputSchemaProfile outputSchemaProfile;
     private final String token;
 
     private McpConfig(int port, String bindAddress, boolean autoStart, boolean sharedBroker,
             int brokerLingerSeconds, boolean readOnly, boolean confirmWrites,
-            boolean requireOAuthDialog, ToolProfile toolProfile, String token) {
+            boolean requireOAuthDialog, ToolProfile toolProfile,
+            OutputSchemaProfile outputSchemaProfile, String token) {
         this.port = port;
         this.bindAddress = bindAddress;
         this.autoStart = autoStart;
@@ -118,6 +123,8 @@ public final class McpConfig {
         this.confirmWrites = confirmWrites;
         this.requireOAuthDialog = requireOAuthDialog;
         this.toolProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
+        this.outputSchemaProfile = outputSchemaProfile == null
+                ? OutputSchemaProfile.FULL : outputSchemaProfile;
         this.token = token;
     }
 
@@ -150,13 +157,16 @@ public final class McpConfig {
         boolean confirmWrites = p.getBoolean(KEY_CONFIRM_WRITES, false);
         boolean requireOAuthDialog = p.getBoolean(KEY_REQUIRE_OAUTH_DIALOG, false);
         ToolProfile toolProfile = ToolProfile.fromConfig(p.getString(KEY_TOOL_PROFILE, ""));
+        OutputSchemaProfile outputSchemaProfile = OutputSchemaProfile.fromConfig(
+                p.getString(KEY_OUTPUT_SCHEMA_PROFILE, ""));
         String token = p.getString(KEY_TOKEN, "");
         if (token == null || token.trim().isEmpty()) {
             token = generateToken();
             p.putString(KEY_TOKEN, token);
         }
         return new McpConfig(port, bindAddress, autoStart, sharedBroker, brokerLingerSeconds,
-                readOnly, confirmWrites, requireOAuthDialog, toolProfile, token);
+                readOnly, confirmWrites, requireOAuthDialog, toolProfile,
+                outputSchemaProfile, token);
     }
 
     /** Clamp a stored/typed linger into {@code 0..}{@value #MAX_BROKER_LINGER_SECONDS} seconds. */
@@ -244,6 +254,11 @@ public final class McpConfig {
     /** Selected MCP tool profile ceiling filtering exposed tools at server start. */
     public ToolProfile getToolProfile() {
         return toolProfile;
+    }
+
+    /** Advertised MCP output-schema profile ({@code full}, {@code compact}, or {@code off}). */
+    public OutputSchemaProfile getOutputSchemaProfile() {
+        return outputSchemaProfile;
     }
 
     /** Clamp {@code requested} so it never exceeds {@code ceiling} under set-inclusion semantics. */

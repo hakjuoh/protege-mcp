@@ -2690,8 +2690,8 @@
       "readOnlyHint" : false,
       "title" : "Save Ontology"
     },
-    "description" : "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). By default the serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error), or pass 'format' (rdf_xml, turtle, owl_xml, manchester, functional, obo) to override it explicitly. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document. Pass gather_dir to export copies of the imports closure (or all loaded ontologies via scope='loaded') into one directory with an offline catalog-v001.xml (write_catalog=true by default) without rebinding the live workspace's document IRIs. When the chosen format cannot represent the ontology without loss, the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true.",
-    "documented_result_fields" : [ "saved", "path", "format", "gathered", "gather_dir", "ontology_count", "catalog", "catalog_entry_count", "lossy_format_warning", "obo_compatibility", "policy_bootstrap", "verified", "bytes", "sha256", "round_trip", "atomic", "backup_path", "revision", "error_code", "base_revision", "current_revision", "skipped", "message" ],
+    "description" : "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). By default the serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error), or pass 'format' (rdf_xml, turtle, owl_xml, manchester, functional, obo) to override it explicitly. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document. When the chosen format cannot represent the ontology without loss, the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true.",
+    "documented_result_fields" : [ "saved", "path", "format", "lossy_format_warning", "obo_compatibility", "policy_bootstrap", "verified", "bytes", "sha256", "round_trip", "atomic", "backup_path", "revision", "error_code", "base_revision", "current_revision", "skipped", "message" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -2709,12 +2709,8 @@
           "type" : "boolean"
         },
         "format" : {
-          "description" : "Optional explicit serialization format (overrides extension inference for save/save-as and sets the target format for gather_dir).",
+          "description" : "Optional explicit serialization format (overrides file-extension inference).",
           "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo" ],
-          "type" : "string"
-        },
-        "gather_dir" : {
-          "description" : "Optional directory path to gather copies of the active ontology's imports closure (or all loaded ontologies via scope='loaded') plus an offline catalog-v001.xml without rebinding live document IRIs.",
           "type" : "string"
         },
         "on_lossy" : {
@@ -2730,17 +2726,8 @@
           "description" : "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by the same containment-only rule as the documented import-lock bootstrap — capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored — so the policy-referenced artifact (e.g. the root_artifact) can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied).",
           "type" : "boolean"
         },
-        "scope" : {
-          "description" : "Ontology scope when gather_dir is set: 'imports_closure' (default) or 'loaded'.",
-          "enum" : [ "imports_closure", "loaded" ],
-          "type" : "string"
-        },
         "verify_round_trip" : {
           "description" : "Use a temporary isolated reload and normalized document comparison before replacing the target; imports are not fetched and anonymous individuals are unsupported (default false for compatibility).",
-          "type" : "boolean"
-        },
-        "write_catalog" : {
-          "description" : "Write catalog-v001.xml inside gather_dir (default true; applies only when gather_dir is set).",
           "type" : "boolean"
         }
       },
@@ -2790,6 +2777,339 @@
       "anyOf" : [ {
         "additionalProperties" : true,
         "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:write", "ontology:admin" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Gather Ontologies"
+    },
+    "description" : "Gather copies of the active ontology's imports closure (or all loaded ontologies via scope='loaded') into one directory with an offline catalog-v001.xml (write_catalog=true by default) without rebinding the live workspace's document IRIs.",
+    "documented_result_fields" : [ "gathered", "gather_dir", "scope", "ontology_count", "saved", "catalog", "catalog_entry_count", "skipped" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "format" : {
+          "description" : "Optional explicit target serialization format for gathered files.",
+          "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo" ],
+          "type" : "string"
+        },
+        "gather_dir" : {
+          "description" : "Directory path to write the gathered ontology copies and catalog-v001.xml into.",
+          "type" : "string"
+        },
+        "on_lossy" : {
+          "description" : "How to handle a target format that cannot represent an ontology without loss (default warn; 'fail' refuses before writing).",
+          "enum" : [ "warn", "fail" ],
+          "type" : "string"
+        },
+        "scope" : {
+          "description" : "Ontology scope to gather: 'imports_closure' (default) or 'loaded'.",
+          "enum" : [ "imports_closure", "loaded" ],
+          "type" : "string"
+        },
+        "write_catalog" : {
+          "description" : "Write catalog-v001.xml inside gather_dir (default true).",
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "gather_dir" ],
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "catalog" : {
+            "type" : "string"
+          },
+          "catalog_entry_count" : {
+            "type" : "integer"
+          },
+          "gather_dir" : {
+            "type" : "string"
+          },
+          "gathered" : {
+            "type" : "boolean"
+          },
+          "ontology_count" : {
+            "type" : "integer"
+          },
+          "saved" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "format" : {
+                  "type" : "string"
+                },
+                "lossy_format_warning" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "format" : {
+                      "type" : "string"
+                    },
+                    "reasons" : {
+                      "items" : {
+                        "type" : "string"
+                      },
+                      "type" : "array"
+                    },
+                    "recommendation" : {
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "obo_compatibility" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "compatible" : {
+                      "type" : "boolean"
+                    },
+                    "counts" : {
+                      "additionalProperties" : {
+                        "type" : "integer"
+                      },
+                      "type" : "object"
+                    },
+                    "issues" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "detail" : {
+                            "type" : "string"
+                          },
+                          "focus_iri" : {
+                            "type" : "string"
+                          },
+                          "kind" : {
+                            "type" : "string"
+                          }
+                        },
+                        "type" : "object"
+                      },
+                      "type" : "array"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "ontology" : {
+                  "type" : "string"
+                },
+                "path" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "ontology", "path", "format" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "skipped" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "import" : {
+                  "type" : "string"
+                },
+                "reason" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "import", "reason" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "gathered", "gather_dir", "scope", "ontology_count", "saved" ],
+        "type" : "object"
+      }
+    },
+    "name" : "gather_ontologies",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "catalog" : {
+            "type" : "string"
+          },
+          "catalog_entry_count" : {
+            "type" : "integer"
+          },
+          "gather_dir" : {
+            "type" : "string"
+          },
+          "gathered" : {
+            "type" : "boolean"
+          },
+          "ontology_count" : {
+            "type" : "integer"
+          },
+          "saved" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "format" : {
+                  "type" : "string"
+                },
+                "lossy_format_warning" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "format" : {
+                      "type" : "string"
+                    },
+                    "reasons" : {
+                      "items" : {
+                        "type" : "string"
+                      },
+                      "type" : "array"
+                    },
+                    "recommendation" : {
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "obo_compatibility" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "compatible" : {
+                      "type" : "boolean"
+                    },
+                    "counts" : {
+                      "additionalProperties" : {
+                        "type" : "integer"
+                      },
+                      "type" : "object"
+                    },
+                    "issues" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "detail" : {
+                            "type" : "string"
+                          },
+                          "focus_iri" : {
+                            "type" : "string"
+                          },
+                          "kind" : {
+                            "type" : "string"
+                          }
+                        },
+                        "type" : "object"
+                      },
+                      "type" : "array"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "ontology" : {
+                  "type" : "string"
+                },
+                "path" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "ontology", "path", "format" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "skipped" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "import" : {
+                  "type" : "string"
+                },
+                "reason" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "import", "reason" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "gathered", "gather_dir", "scope", "ontology_count", "saved" ],
         "type" : "object"
       }, {
         "additionalProperties" : false,

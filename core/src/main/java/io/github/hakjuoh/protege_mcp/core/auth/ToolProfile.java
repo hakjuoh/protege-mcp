@@ -1,89 +1,32 @@
 package io.github.hakjuoh.protege_mcp.core.auth;
 
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
 /**
  * Named MCP tool-surface profiles filtering advertised and callable tools across live Protégé and
- * headless stdio servers (ADR 0010 decision 1). Unknown profile identifiers fail closed.
+ * headless stdio servers (ADR 0010 decision 1). Composed from {@link ToolFamily} and
+ * {@link BuiltInTool} SSOT declarations; unknown profile identifiers fail closed.
  */
 public enum ToolProfile {
-    FULL("full", Set.of()),
-    AUTHORING("authoring", Set.of(
-            "list_ontologies", "get_active_ontology", "summarize_ontology", "list_classes",
-            "search_entities", "get_entity", "get_axioms_for_entity", "get_ontology_context",
-            "get_entity_context", "get_model_revision",
-            "create_class", "create_entity", "add_subclass_of", "add_annotation", "add_axiom",
-            "remove_axiom", "apply_changes", "set_label", "undo_change", "redo_change",
-            "save_ontology", "preview_changes", "preview_change_set", "commit_change_set",
-            "discard_change_set", "rebase_change_set", "create_term", "create_terms",
-            "create_property", "create_properties", "deprecate_entity", "move_class",
-            "rename_entity", "rename_entities", "refactor_axioms", "normalize_annotations", "delete_entity", "set_prefix", "remove_prefix",
-            "add_ontology_annotation", "remove_ontology_annotation",
-            "run_reasoner", "get_unsatisfiable_classes", "get_inferred_superclasses",
-            "explain_entailment", "get_explanations", "explain_inconsistency",
-            "execute_dl_query", "list_reasoners", "set_reasoner",
-            "sparql_query", "sparql_schema", "sparql_validate",
-            "validate_ontology", "validate_governance", "add_competency_question",
-            "list_competency_questions", "remove_competency_question",
-            "run_competency_questions", "verify_ontology", "shacl_validate",
-            "run_project_qc", "run_qc_suite", "diff_ontologies", "semantic_diff",
-            "analyze_change_impact",
-            "list_mappings", "add_mapping", "update_mapping", "remove_mapping",
-            "update_mapping_set_metadata", "extract_mappings_from_ontology", "validate_mappings",
-            "stage_mapping_candidates", "preview_mapping_triage", "commit_mapping_triage",
-            "export_grounding_signals",
-            "search_external_terms", "inspect_external_term", "propose_term_reuse",
-            "accept_reuse_proposal",
-            "start_job", "get_job", "cancel_job", "list_jobs",
-            "inspect_ontology_template", "compile_ontology_template", "preview_ontology_template",
-            "ask_user_choice",
-            "get_headless_capabilities")),
-    QC_ONLY("qc-only", Set.of(
-            "list_ontologies", "get_active_ontology", "summarize_ontology", "list_classes",
-            "search_entities", "get_entity", "get_axioms_for_entity", "get_ontology_context",
-            "get_entity_context", "get_model_revision",
-            "run_reasoner", "get_unsatisfiable_classes", "get_inferred_superclasses",
-            "explain_entailment", "get_explanations", "explain_inconsistency",
-            "execute_dl_query", "list_reasoners", "get_reasoner_capabilities", "validate_rules",
-            "sparql_query", "sparql_schema", "sparql_validate",
-            "validate_ontology", "validate_governance", "list_competency_questions",
-            "run_competency_questions", "verify_ontology", "shacl_validate",
-            "get_project_policy", "validate_project_policy", "run_project_qc", "run_qc_suite",
-            "run_release_gate", "inspect_imports", "verify_import_lock", "validate_catalog",
-            "list_mappings", "validate_mappings", "preview_mapping_triage",
-            "inspect_ontology_template",
-            "diff_ontologies", "semantic_diff", "analyze_change_impact",
-            "get_job", "list_jobs",
-            "get_headless_capabilities")),
-    READ_ONLY("read-only", Set.of(
-            "list_ontologies", "get_active_ontology", "summarize_ontology", "list_classes",
-            "search_entities", "get_entity", "get_axioms_for_entity", "get_ontology_context",
-            "get_entity_context", "get_model_revision",
-            "preview_changes", "inspect_ontology_template", "ask_user_choice",
-            "sparql_query", "sparql_schema", "sparql_validate",
-            "run_reasoner", "get_unsatisfiable_classes", "get_inferred_superclasses",
-            "explain_entailment", "get_explanations", "explain_inconsistency",
-            "execute_dl_query", "list_reasoners", "get_reasoner_capabilities",
-            "list_rules", "validate_rules",
-            "validate_ontology", "validate_governance", "list_competency_questions",
-            "run_competency_questions", "verify_ontology", "shacl_validate",
-            "get_project_policy", "validate_project_policy", "run_project_qc", "run_qc_suite",
-            "run_release_gate", "inspect_imports", "verify_import_lock", "validate_catalog",
-            "list_mappings", "validate_mappings", "preview_mapping_triage",
-            "diff_ontologies", "semantic_diff", "analyze_change_impact",
-            "search_external_terms", "inspect_external_term", "propose_term_reuse",
-            "get_job", "list_jobs",
-            "get_headless_capabilities"));
+    FULL("full", EnumSet.noneOf(BuiltInTool.class)),
+    AUTHORING("authoring", authoringTools()),
+    QC_ONLY("qc-only", qcOnlyTools()),
+    READ_ONLY("read-only", readOnlyTools());
 
     private final String id;
     private final Set<String> allowedTools;
 
-    ToolProfile(String id, Set<String> allowedTools) {
+    ToolProfile(String id, Set<BuiltInTool> allowedTools) {
         this.id = id;
-        this.allowedTools = Collections.unmodifiableSet(new LinkedHashSet<>(allowedTools));
+        Set<String> wireNames = new LinkedHashSet<>(allowedTools.size());
+        for (BuiltInTool tool : allowedTools) {
+            wireNames.add(tool.wireName());
+        }
+        this.allowedTools = Collections.unmodifiableSet(wireNames);
     }
 
     /** Stable lowercase wire/CLI identifier ({@code full}, {@code authoring}, {@code qc-only}, {@code read-only}). */
@@ -129,5 +72,93 @@ public enum ToolProfile {
     /** Explicit non-full allowlist, or an empty set for {@link #FULL}. */
     public Set<String> explicitAllowedTools() {
         return allowedTools;
+    }
+
+    private static Set<BuiltInTool> qcOnlyTools() {
+        return union(
+                ToolFamily.ONTOLOGY_INSPECT.tools(),
+                ToolFamily.REASONING_READ.tools(),
+                ToolFamily.SPARQL.tools(),
+                without(ToolFamily.QUALITY_AND_DIFF.tools(),
+                        BuiltInTool.ADD_COMPETENCY_QUESTION,
+                        BuiltInTool.REMOVE_COMPETENCY_QUESTION),
+                EnumSet.of(
+                        BuiltInTool.GET_PROJECT_POLICY,
+                        BuiltInTool.VALIDATE_PROJECT_POLICY,
+                        BuiltInTool.RUN_PROJECT_QC,
+                        BuiltInTool.RUN_QC_SUITE,
+                        BuiltInTool.RUN_RELEASE_GATE,
+                        BuiltInTool.INSPECT_IMPORTS,
+                        BuiltInTool.VERIFY_IMPORT_LOCK,
+                        BuiltInTool.VALIDATE_CATALOG,
+                        BuiltInTool.LIST_MAPPINGS,
+                        BuiltInTool.VALIDATE_MAPPINGS,
+                        BuiltInTool.PREVIEW_MAPPING_TRIAGE,
+                        BuiltInTool.INSPECT_ONTOLOGY_TEMPLATE,
+                        BuiltInTool.VALIDATE_RULES,
+                        BuiltInTool.GET_JOB,
+                        BuiltInTool.LIST_JOBS,
+                        BuiltInTool.GET_HEADLESS_CAPABILITIES));
+    }
+
+    private static Set<BuiltInTool> readOnlyTools() {
+        return union(
+                qcOnlyTools(),
+                EnumSet.of(
+                        BuiltInTool.PREVIEW_CHANGES,
+                        BuiltInTool.ASK_USER_CHOICE,
+                        BuiltInTool.LIST_RULES,
+                        BuiltInTool.SEARCH_EXTERNAL_TERMS,
+                        BuiltInTool.INSPECT_EXTERNAL_TERM,
+                        BuiltInTool.PROPOSE_TERM_REUSE));
+    }
+
+    private static Set<BuiltInTool> authoringTools() {
+        return union(
+                ToolFamily.ONTOLOGY_INSPECT.tools(),
+                ToolFamily.ENTITY_AUTHORING.tools(),
+                ToolFamily.AXIOM_AND_CHANGE_SETS.tools(),
+                ToolFamily.BULK_REFACTOR.tools(),
+                without(ToolFamily.REASONING_READ.tools(), BuiltInTool.GET_REASONER_CAPABILITIES),
+                ToolFamily.SPARQL.tools(),
+                ToolFamily.QUALITY_AND_DIFF.tools(),
+                without(ToolFamily.MAPPINGS.tools(),
+                        BuiltInTool.IMPORT_SSSOM,
+                        BuiltInTool.EXPORT_SSSOM),
+                ToolFamily.TEMPLATES.tools(),
+                ToolFamily.EXTERNAL_TERMS.tools(),
+                EnumSet.of(
+                        BuiltInTool.SAVE_ONTOLOGY,
+                        BuiltInTool.SET_PREFIX,
+                        BuiltInTool.REMOVE_PREFIX,
+                        BuiltInTool.ADD_ONTOLOGY_ANNOTATION,
+                        BuiltInTool.REMOVE_ONTOLOGY_ANNOTATION,
+                        BuiltInTool.SET_REASONER,
+                        BuiltInTool.RUN_PROJECT_QC,
+                        BuiltInTool.RUN_QC_SUITE,
+                        BuiltInTool.START_JOB,
+                        BuiltInTool.GET_JOB,
+                        BuiltInTool.CANCEL_JOB,
+                        BuiltInTool.LIST_JOBS,
+                        BuiltInTool.EXPORT_GROUNDING_SIGNALS,
+                        BuiltInTool.ASK_USER_CHOICE,
+                        BuiltInTool.GET_HEADLESS_CAPABILITIES));
+    }
+
+    @SafeVarargs
+    private static Set<BuiltInTool> union(Set<BuiltInTool>... sets) {
+        EnumSet<BuiltInTool> combined = EnumSet.noneOf(BuiltInTool.class);
+        for (Set<BuiltInTool> set : sets) {
+            combined.addAll(set);
+        }
+        return Collections.unmodifiableSet(combined);
+    }
+
+    private static Set<BuiltInTool> without(Set<BuiltInTool> base, BuiltInTool... excluded) {
+        EnumSet<BuiltInTool> copy = EnumSet.copyOf(base);
+        for (BuiltInTool tool : excluded) {
+            copy.remove(tool);
+        }
+        return Collections.unmodifiableSet(copy);
     }
 }

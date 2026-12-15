@@ -160,7 +160,7 @@ public final class McpServerController implements ManagedServer {
                     context, ceiling, sessionProfiles);
 
             serverManager = new McpServerManager();
-            serverManager.build(tools, sessionProfiles);
+            serverManager.build(tools, sessionProfiles, config.getOutputSchemaProfile());
 
             ObjectMapper objectMapper = new ObjectMapper();
             // Persist OAuth clients + tokens to the preferences store so a client that connected once

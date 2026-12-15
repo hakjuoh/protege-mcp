@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
+import io.github.hakjuoh.protege_mcp.contracts.ToolNameSuggester;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.InitializeChannels;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiatedProfile;
@@ -38,11 +40,23 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
 
     private final McpStreamableServerTransportProvider delegate;
     private final SessionToolProfileRegistry registry;
+    private final OutputSchemaProfile outputSchemaProfile;
+    private final List<Tool> registeredTools;
 
     ProfileFilteringTransportProvider(McpStreamableServerTransportProvider delegate,
             SessionToolProfileRegistry registry) {
+        this(delegate, registry, OutputSchemaProfile.FULL, List.of());
+    }
+
+    ProfileFilteringTransportProvider(McpStreamableServerTransportProvider delegate,
+            SessionToolProfileRegistry registry,
+            OutputSchemaProfile outputSchemaProfile,
+            List<Tool> registeredTools) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
         this.registry = Objects.requireNonNull(registry, "registry");
+        this.outputSchemaProfile = outputSchemaProfile == null
+                ? OutputSchemaProfile.FULL : outputSchemaProfile;
+        this.registeredTools = registeredTools == null ? List.of() : List.copyOf(registeredTools);
     }
 
     @Override
@@ -72,8 +86,15 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
                     sessionFactory.startSession(initRequest);
             McpStreamableServerSession delegateSession = init.session();
             registry.bind(delegateSession.getId(), profile);
+            NegotiatedProfile resolvedProfile = profile;
+            List<ToolNameSuggester.Candidate> inScopeCandidates = ToolNameSuggester.fromTools(
+                    registeredTools.stream()
+                            .filter(tool -> resolvedProfile.allows(tool.name()))
+                            .toList());
             return new McpStreamableServerSession.McpStreamableServerSessionInit(
-                    new ProfileFilteringSession(delegateSession, registry, profile),
+                    new ProfileFilteringSession(
+                            delegateSession, registry, resolvedProfile, outputSchemaProfile,
+                            inScopeCandidates),
                     init.initResult());
         });
     }
@@ -108,9 +129,13 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
         private final McpStreamableServerSession delegate;
         private final SessionToolProfileRegistry registry;
         private final NegotiatedProfile profile;
+        private final OutputSchemaProfile outputSchemaProfile;
+        private final List<ToolNameSuggester.Candidate> inScopeCandidates;
 
         ProfileFilteringSession(McpStreamableServerSession delegate,
-                SessionToolProfileRegistry registry, NegotiatedProfile profile) {
+                SessionToolProfileRegistry registry, NegotiatedProfile profile,
+                OutputSchemaProfile outputSchemaProfile,
+                List<ToolNameSuggester.Candidate> inScopeCandidates) {
             super(delegate.getId(),
                     (ClientCapabilities) null,
                     (Implementation) null,
@@ -120,6 +145,8 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
             this.delegate = delegate;
             this.registry = registry;
             this.profile = profile;
+            this.outputSchemaProfile = outputSchemaProfile;
+            this.inScopeCandidates = inScopeCandidates;
         }
 
         @Override
@@ -174,7 +201,27 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
                 McpStreamableServerTransport transport) {
             if (request != null && "tools/list".equals(request.method())) {
                 return delegate.responseStream(
-                        request, new FilteringTransport(transport, profile));
+                        request, new FilteringTransport(transport, profile, outputSchemaProfile));
+            }
+            if (request != null && "tools/call".equals(request.method())
+                    && request.params() instanceof Map<?, ?> params
+                    && params.get("name") instanceof String toolName) {
+                if (!registry.registeredTools().isEmpty()
+                        && !registry.registeredTools().contains(toolName)) {
+                    List<String> suggestions = ToolNameSuggester.suggest(
+                            toolName, inScopeCandidates,
+                            ToolNameSuggester.DEFAULT_MAX_SUGGESTIONS);
+                    String msg = ToolNameSuggester.formatUnknownToolMessage(
+                            toolName, inScopeCandidates);
+                    return transport.sendMessage(JSONRPCResponse.error(
+                            request.id(),
+                            new JSONRPCResponse.JSONRPCError(
+                                    JSONRPC_INVALID_PARAMS,
+                                    msg,
+                                    Map.of("error", "unknown_tool",
+                                            "tool", toolName,
+                                            "suggestions", suggestions))));
+                }
             }
             return delegate.responseStream(request, transport);
         }
@@ -206,10 +253,13 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
 
         private final McpStreamableServerTransport delegate;
         private final NegotiatedProfile profile;
+        private final OutputSchemaProfile outputSchemaProfile;
 
-        FilteringTransport(McpStreamableServerTransport delegate, NegotiatedProfile profile) {
+        FilteringTransport(McpStreamableServerTransport delegate, NegotiatedProfile profile,
+                OutputSchemaProfile outputSchemaProfile) {
             this.delegate = delegate;
             this.profile = profile;
+            this.outputSchemaProfile = outputSchemaProfile;
         }
 
         @Override
@@ -249,6 +299,7 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
             }
             List<Tool> filtered = listTools.tools().stream()
                     .filter(tool -> profile.allows(tool.name()))
+                    .map(outputSchemaProfile::project)
                     .toList();
             ListToolsResult filteredResult = new ListToolsResult(
                     filtered, listTools.nextCursor(), listTools.meta());

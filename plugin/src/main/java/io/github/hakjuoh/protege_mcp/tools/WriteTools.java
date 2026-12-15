@@ -1,5 +1,6 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat;
 import io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
@@ -339,41 +340,14 @@ public final class WriteTools {
                             return Tools.error(invalid.getMessage());
                         }
                     }
-                    String gatherDirRaw = Tools.optString(a, "gather_dir");
-                    String scopeRaw = Tools.optString(a, "scope");
-                    boolean hasWriteCatalog = a.containsKey("write_catalog")
-                            && a.get("write_catalog") != null;
-                    boolean writeCatalog = Tools.optBool(a, "write_catalog", true);
-                    if (gatherDirRaw == null && (scopeRaw != null || hasWriteCatalog)) {
-                        return Tools.error(
-                                "'scope' and 'write_catalog' apply only when 'gather_dir' is set.");
-                    }
-                    WorkspaceScope gatherScope = WorkspaceScope.IMPORTS_CLOSURE;
-                    if (scopeRaw != null) {
-                        try {
-                            gatherScope = WorkspaceScope.parse(scopeRaw, WorkspaceScope.IMPORTS_CLOSURE);
-                        } catch (IllegalArgumentException invalid) {
-                            return Tools.error(invalid.getMessage());
-                        }
-                        if (gatherScope == WorkspaceScope.ACTIVE) {
-                            return Tools.error(
-                                    "'scope=active' is not valid for gather_dir; use 'imports_closure' (default) or 'loaded'.");
-                        }
-                    }
                     String onLossy = normalizeOnLossy(Tools.optString(a, "on_lossy"));
                     if (onLossy == null) {
                         return Tools.error("'on_lossy' must be 'warn' (default) or 'fail'.");
                     }
-                    if (all && (configuredPath != null || requestedFormat != null || gatherDirRaw != null)) {
+                    if (all && (configuredPath != null || requestedFormat != null)) {
                         return Tools.error(
                                 "'all' saves every dirty ontology to its own existing document and"
-                                    + " cannot be combined with 'path', 'format', or 'gather_dir'.");
-                    }
-                    if (gatherDirRaw != null && (configuredPath != null || policyBootstrap
-                            || verifyRoundTrip || atomic || backup)) {
-                        return Tools.error(
-                                "'gather_dir' cannot be combined with 'path', 'policy_bootstrap',"
-                                    + " 'verify_round_trip', 'atomic', or 'backup'.");
+                                    + " cannot be combined with 'path' or 'format'.");
                     }
                     if (policyBootstrap && configuredPath == null) {
                         return Tools.error(
@@ -467,20 +441,6 @@ public final class WriteTools {
                                 WriteTools::saveAllDirty,
                                 SAVE_TIMEOUT_MS);
                     }
-                    if (gatherDirRaw != null) {
-                        java.nio.file.Path gatherDir = accessRules.writePath(gatherDirRaw);
-                        final WorkspaceScope finalGatherScope = gatherScope;
-                        final OntologySerializationFormat finalFormat = requestedFormat;
-                        final String lossyMode = onLossy;
-                        return write(
-                                ctx,
-                                ex,
-                                "gather ontologies into " + gatherDir,
-                                mm -> OntologySaveService.gatherOntologies(
-                                        mm, gatherDir, finalGatherScope, finalFormat,
-                                        writeCatalog, lossyMode),
-                                SAVE_TIMEOUT_MS);
-                    }
                     String summary =
                             path != null
                                     ? "save the active ontology to " + path
@@ -498,6 +458,49 @@ public final class WriteTools {
                             ex,
                             summary,
                             mm -> saveOntology(mm, path, lossyMode, bootstrapInfo, finalFormat),
+                            SAVE_TIMEOUT_MS);
+                });
+
+        tools.tool(
+                BuiltInTool.GATHER_ONTOLOGIES.wireName(),
+                (ex, req) -> {
+                    Map<String, Object> a = Tools.args(req);
+                    String gatherDirRaw = Tools.reqString(a, "gather_dir");
+                    String scopeRaw = Tools.optString(a, "scope");
+                    WorkspaceScope gatherScope;
+                    try {
+                        gatherScope = WorkspaceScope.parse(scopeRaw, WorkspaceScope.IMPORTS_CLOSURE);
+                    } catch (IllegalArgumentException invalid) {
+                        return Tools.error(invalid.getMessage());
+                    }
+                    if (gatherScope == WorkspaceScope.ACTIVE) {
+                        return Tools.error(
+                                "'scope=active' is not valid for gather_ontologies; use 'imports_closure' (default) or 'loaded'.");
+                    }
+                    String formatRaw = Tools.optString(a, "format");
+                    OntologySerializationFormat requestedFormat = null;
+                    if (formatRaw != null) {
+                        try {
+                            requestedFormat = OntologySerializationFormat.parse(formatRaw);
+                        } catch (IllegalArgumentException invalid) {
+                            return Tools.error(invalid.getMessage());
+                        }
+                    }
+                    boolean writeCatalog = Tools.optBool(a, "write_catalog", true);
+                    String onLossy = normalizeOnLossy(Tools.optString(a, "on_lossy"));
+                    if (onLossy == null) {
+                        return Tools.error("'on_lossy' must be 'warn' (default) or 'fail'.");
+                    }
+                    DirectAccessPolicy.Rules accessRules = DirectAccessPolicy.resolve(ctx, ex);
+                    java.nio.file.Path gatherDir = accessRules.writePath(gatherDirRaw);
+                    final OntologySerializationFormat finalFormat = requestedFormat;
+                    return write(
+                            ctx,
+                            ex,
+                            "gather ontologies into " + gatherDir,
+                            mm -> OntologySaveService.gatherOntologies(
+                                    mm, gatherDir, gatherScope, finalFormat,
+                                    writeCatalog, onLossy),
                             SAVE_TIMEOUT_MS);
                 });
     }

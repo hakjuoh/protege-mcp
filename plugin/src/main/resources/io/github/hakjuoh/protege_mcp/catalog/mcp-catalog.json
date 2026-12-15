@@ -1116,7 +1116,7 @@
     },
     {
       "name": "save_ontology",
-      "description": "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). By default the serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error), or pass 'format' (rdf_xml, turtle, owl_xml, manchester, functional, obo) to override it explicitly. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document. Pass gather_dir to export copies of the imports closure (or all loaded ontologies via scope='loaded') into one directory with an offline catalog-v001.xml (write_catalog=true by default) without rebinding the live workspace's document IRIs. When the chosen format cannot represent the ontology without loss, the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true.",
+      "description": "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). By default the serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error), or pass 'format' (rdf_xml, turtle, owl_xml, manchester, functional, obo) to override it explicitly. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document. When the chosen format cannot represent the ontology without loss, the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true.",
       "annotations": {
         "title": "Save Ontology",
         "readOnlyHint": false,
@@ -1141,23 +1141,7 @@
               "functional",
               "obo"
             ],
-            "description": "Optional explicit serialization format (overrides extension inference for save/save-as and sets the target format for gather_dir)."
-          },
-          "gather_dir": {
-            "type": "string",
-            "description": "Optional directory path to gather copies of the active ontology's imports closure (or all loaded ontologies via scope='loaded') plus an offline catalog-v001.xml without rebinding live document IRIs."
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "imports_closure",
-              "loaded"
-            ],
-            "description": "Ontology scope when gather_dir is set: 'imports_closure' (default) or 'loaded'."
-          },
-          "write_catalog": {
-            "type": "boolean",
-            "description": "Write catalog-v001.xml inside gather_dir (default true; applies only when gather_dir is set)."
+            "description": "Optional explicit serialization format (overrides file-extension inference)."
           },
           "all": {
             "type": "boolean",
@@ -1188,6 +1172,186 @@
             "description": "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by the same containment-only rule as the documented import-lock bootstrap — capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored — so the policy-referenced artifact (e.g. the root_artifact) can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied)."
           }
         },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "gather_ontologies",
+      "description": "Gather copies of the active ontology's imports closure (or all loaded ontologies via scope='loaded') into one directory with an offline catalog-v001.xml (write_catalog=true by default) without rebinding the live workspace's document IRIs.",
+      "annotations": {
+        "title": "Gather Ontologies",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "gather_dir": {
+            "type": "string",
+            "description": "Directory path to write the gathered ontology copies and catalog-v001.xml into."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "imports_closure",
+              "loaded"
+            ],
+            "description": "Ontology scope to gather: 'imports_closure' (default) or 'loaded'."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "rdf_xml",
+              "turtle",
+              "owl_xml",
+              "manchester",
+              "functional",
+              "obo"
+            ],
+            "description": "Optional explicit target serialization format for gathered files."
+          },
+          "write_catalog": {
+            "type": "boolean",
+            "description": "Write catalog-v001.xml inside gather_dir (default true)."
+          },
+          "on_lossy": {
+            "type": "string",
+            "enum": [
+              "warn",
+              "fail"
+            ],
+            "description": "How to handle a target format that cannot represent an ontology without loss (default warn; 'fail' refuses before writing)."
+          }
+        },
+        "required": [
+          "gather_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "gathered": {
+            "type": "boolean"
+          },
+          "gather_dir": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "ontology_count": {
+            "type": "integer"
+          },
+          "saved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ontology": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": "string"
+                },
+                "lossy_format_warning": {
+                  "type": "object",
+                  "properties": {
+                    "format": {
+                      "type": "string"
+                    },
+                    "recommendation": {
+                      "type": "string"
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "obo_compatibility": {
+                  "type": "object",
+                  "properties": {
+                    "compatible": {
+                      "type": "boolean"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "focus_iri": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "ontology",
+                "path",
+                "format"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "catalog": {
+            "type": "string"
+          },
+          "catalog_entry_count": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "import": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "import",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "gathered",
+          "gather_dir",
+          "scope",
+          "ontology_count",
+          "saved"
+        ],
         "additionalProperties": false
       }
     },

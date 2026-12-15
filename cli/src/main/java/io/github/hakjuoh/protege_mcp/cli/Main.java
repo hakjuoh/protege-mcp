@@ -34,6 +34,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
 import io.github.hakjuoh.protege_mcp.contracts.GateStatus;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
+import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessReleaseResults;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
@@ -818,7 +819,8 @@ public final class Main {
 
     private static int serve(String[] args, InputStream in, PrintStream out) throws Exception {
         Options opts = parse(args,
-                Set.of("--transport", "--project", "--capabilities", "--tool-profile"),
+                Set.of("--transport", "--project", "--capabilities", "--tool-profile",
+                        "--output-schema"),
                 Set.of());
         String transport = required(opts, "--transport");
         if (!"stdio".equals(transport)) {
@@ -832,9 +834,13 @@ public final class Main {
         ToolProfile toolProfile = opts.values.containsKey("--tool-profile")
                 ? ToolProfile.parse(opts.values.get("--tool-profile"))
                 : ToolProfile.FULL;
+        OutputSchemaProfile outputSchemaProfile = opts.values.containsKey("--output-schema")
+                ? OutputSchemaProfile.parse(opts.values.get("--output-schema"))
+                : OutputSchemaProfile.fromConfig(System.getenv("PROTEGE_MCP_OUTPUT_SCHEMA"));
         HeadlessToolService service = new HeadlessToolService(policyPath,
                 new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
-        return HeadlessStdioServer.serve(in, out, service, capabilities, toolProfile);
+        return HeadlessStdioServer.serve(
+                in, out, service, capabilities, toolProfile, outputSchemaProfile);
     }
 
     private static Set<String> parseCapabilities(String value) {
@@ -1050,7 +1056,7 @@ public final class Main {
                 "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]",
                 "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]",
                 "  protege-mcp-cli export-grounding-signals --project FILE [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--no-network]",
-                "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE]",
+                "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE] [--output-schema full|compact|off]",
                 "      LEFT/RIGHT is an ontology document or a release manifest.json (resolved to its",
                 "      primary ontology artifact after sha256 + containment verification).",
                 "      stdio is always offline and project-confined; CAP values are exact public",

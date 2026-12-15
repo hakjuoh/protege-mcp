@@ -8,6 +8,8 @@ import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
+import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
 
 import io.modelcontextprotocol.server.McpServer;
@@ -68,6 +70,12 @@ public final class McpServerManager {
 
     public void build(List<SyncToolSpecification> tools,
             SessionToolProfileRegistry sessionProfiles) {
+        build(tools, sessionProfiles, OutputSchemaProfile.FULL);
+    }
+
+    public void build(List<SyncToolSpecification> tools,
+            SessionToolProfileRegistry sessionProfiles,
+            OutputSchemaProfile outputSchemaProfile) {
         // Construct the JSON mapper AND the JSON-schema validator explicitly. The SDK otherwise
         // resolves both via java.util.ServiceLoader (McpJsonDefaults), which fails under Protégé's
         // OSGi classloading ("No JsonSchemaValidatorSupplier available"). The server's build() runs
@@ -89,12 +97,29 @@ public final class McpServerManager {
                 })
                 .build();
 
+        OutputSchemaProfile effectiveOutputProfile = outputSchemaProfile == null
+                ? OutputSchemaProfile.FULL : outputSchemaProfile;
+        SessionToolProfileRegistry effectiveRegistry = sessionProfiles;
+        if (effectiveRegistry == null && effectiveOutputProfile != OutputSchemaProfile.FULL) {
+            java.util.Set<String> toolNames = tools.stream()
+                    .map(s -> s.tool().name())
+                    .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+            effectiveRegistry = new SessionToolProfileRegistry(ToolProfile.FULL, toolNames);
+        }
+        List<io.modelcontextprotocol.spec.McpSchema.Tool> registeredTools = tools.stream()
+                .map(SyncToolSpecification::tool)
+                .toList();
         io.modelcontextprotocol.spec.McpStreamableServerTransportProvider serverTransport =
-                sessionProfiles == null ? this.transport
-                        : new ProfileFilteringTransportProvider(this.transport, sessionProfiles);
+                effectiveRegistry == null ? this.transport
+                        : new ProfileFilteringTransportProvider(
+                                this.transport, effectiveRegistry,
+                                effectiveOutputProfile, registeredTools);
         this.server = McpServer.sync(serverTransport)
                 .serverInfo(SERVER_NAME, SERVER_VERSION)
-                .capabilities(ServerCapabilities.builder().tools(false).prompts(false).build())
+                .capabilities(ServerCapabilities.builder()
+                        .tools(false)
+                        .prompts(false)
+                        .build())
                 .instructions(INSTRUCTIONS)
                 .immediateExecution(true)
                 .validateToolInputs(false)

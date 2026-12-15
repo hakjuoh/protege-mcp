@@ -30,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -139,6 +140,93 @@ class ToolProfileCliTest {
             JsonNode deniedCall = JSON.readTree(responses.readLine());
             assertTrue(deniedCall.has("error") || deniedCall.path("result").path("isError").asBoolean(),
                     () -> "excluded tool call must fail: " + deniedCall);
+        }
+
+        server.join(10_000L);
+        assertFalse(server.isAlive());
+        assertEquals(null, failure.get());
+        assertEquals(0, exit.get());
+    }
+
+    @Test
+    void cliRejectsUnknownOutputSchemaFailClosed(@TempDir Path temp) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int badOutput = Main.run(
+                new String[] {
+                        "serve", "--transport", "stdio",
+                        "--project", temp.resolve("project.yaml").toString(),
+                        "--output-schema", "bogus"
+                },
+                new ByteArrayInputStream(new byte[0]),
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8));
+        assertNotEquals(0, badOutput);
+        assertTrue(err.toString(StandardCharsets.UTF_8).contains("Unknown output schema profile"));
+    }
+
+    @Test
+    void stdioServeFullFlatWithOutputSchemaOffAndUnknownToolSuggestions(@TempDir Path temp)
+            throws Exception {
+        Path policy = writeValidMinimalPolicy(temp);
+        PipedInputStream serverInput = new PipedInputStream(64 * 1024);
+        PipedOutputStream clientOutput = new PipedOutputStream(serverInput);
+        PipedInputStream clientInput = new PipedInputStream(64 * 1024);
+        PipedOutputStream serverOutput = new PipedOutputStream(clientInput);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        AtomicInteger exit = new AtomicInteger(-1);
+        HeadlessToolService service = new HeadlessToolService(policy,
+                new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
+        Thread server = new Thread(() -> {
+            try {
+                exit.set(HeadlessStdioServer.serve(serverInput, serverOutput, service,
+                        HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL,
+                        OutputSchemaProfile.OFF));
+            } catch (Throwable error) {
+                failure.set(error);
+            } finally {
+                try {
+                    serverOutput.close();
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        server.start();
+
+        try (PrintWriter requests = new PrintWriter(
+                new OutputStreamWriter(clientOutput, StandardCharsets.UTF_8), true);
+                BufferedReader responses = new BufferedReader(
+                        new InputStreamReader(clientInput, StandardCharsets.UTF_8))) {
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
+                    + "\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},"
+                    + "\"clientInfo\":{\"name\":\"flat-off-test\",\"version\":\"1.0\"}}}");
+            JsonNode init = JSON.readTree(responses.readLine());
+            assertFalse(init.path("result").path("capabilities").path("tools")
+                    .path("listChanged").asBoolean());
+            requests.println("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+            JsonNode listed = JSON.readTree(responses.readLine());
+            Set<String> advertised = new LinkedHashSet<>();
+            for (JsonNode tool : listed.path("result").path("tools")) {
+                advertised.add(tool.path("name").asText());
+                assertTrue(tool.path("outputSchema").isMissingNode(),
+                        () -> "outputSchema should be omitted under OutputSchemaProfile.OFF: "
+                                + tool.path("name").asText());
+            }
+            assertEquals(48, advertised.size());
+            assertTrue(advertised.contains("get_headless_capabilities"));
+            assertTrue(advertised.contains("run_release_gate"));
+            assertFalse(advertised.contains("discover_tools"));
+
+            // Unknown tool returns -32602 with ranked suggestions.
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"release_gates\",\"arguments\":{}}}");
+            JsonNode unknownErr = JSON.readTree(responses.readLine());
+            assertEquals(-32602, unknownErr.path("error").path("code").asInt());
+            assertEquals("unknown_tool", unknownErr.path("error").path("data").path("error").asText());
+            assertTrue(unknownErr.path("error").path("data").path("suggestions").toString()
+                    .contains("run_release_gate"));
         }
 
         server.join(10_000L);

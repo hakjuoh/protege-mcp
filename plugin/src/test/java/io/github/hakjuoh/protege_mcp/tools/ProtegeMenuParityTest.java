@@ -306,7 +306,9 @@ class ProtegeMenuParityTest {
                 </catalog>
                 """);
         IRI liveActiveDocBefore = om.getOntologyDocumentIRI(active);
-        Map<String, Object> gathered = h.callOk("save_ontology", Map.of(
+        assertTrue(h.callRaw("save_ontology", Map.of(
+                "gather_dir", gatherDir.toString())).isError());
+        Map<String, Object> gathered = h.callOk("gather_ontologies", Map.of(
                 "gather_dir", gatherDir.toString(),
                 "scope", "imports_closure",
                 "format", "turtle",

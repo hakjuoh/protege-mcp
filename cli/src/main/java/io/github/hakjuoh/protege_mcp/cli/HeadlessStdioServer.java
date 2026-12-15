@@ -19,6 +19,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
+import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
+import io.github.hakjuoh.protege_mcp.contracts.ToolNameSuggester;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.InitializeChannels;
@@ -66,6 +68,13 @@ final class HeadlessStdioServer {
     static int serve(InputStream input, OutputStream output, HeadlessToolService service,
             Set<String> capabilities, ToolProfile toolProfile)
             throws IOException, InterruptedException {
+        return serve(input, output, service, capabilities, toolProfile, OutputSchemaProfile.FULL);
+    }
+
+    static int serve(InputStream input, OutputStream output, HeadlessToolService service,
+            Set<String> capabilities, ToolProfile toolProfile,
+            OutputSchemaProfile outputSchemaProfile)
+            throws IOException, InterruptedException {
         ObjectMapper objectMapper = JsonMapper.builder()
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -78,6 +87,8 @@ final class HeadlessStdioServer {
         JsonSchemaValidator schemaValidator = new DefaultJsonSchemaValidator(objectMapper);
         StdioServerTransportProvider rawTransport = new StdioServerTransportProvider(
                 jsonMapper, boundedInput, boundedOutput);
+        OutputSchemaProfile effectiveOutputProfile = outputSchemaProfile == null
+                ? OutputSchemaProfile.FULL : outputSchemaProfile;
         ToolProfile ceiling = toolProfile == null ? ToolProfile.FULL : toolProfile;
         Set<String> catalogTools = HeadlessToolCatalog.supportedNames();
         NegotiatedProfile initialProfile = ToolProfileNegotiator.negotiate(
@@ -88,11 +99,22 @@ final class HeadlessStdioServer {
                 List.of(),
                 InitializeChannels.none());
         AtomicReference<NegotiatedProfile> sessionProfile = new AtomicReference<>(initialProfile);
+        var specs = HeadlessToolRegistry.buildWithNegotiatedProfile(service, capabilities,
+                ceiling, sessionProfile::get,
+                MAX_INBOUND_MESSAGE_BYTES, MAX_OUTBOUND_MESSAGE_BYTES);
+        List<Tool> registeredTools = specs.stream()
+                .map(io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification::tool)
+                .toList();
+        AtomicReference<List<ToolNameSuggester.Candidate>> inScopeCandidatesRef =
+                new AtomicReference<>(candidatesFor(initialProfile, registeredTools));
         McpServerTransportProvider transport = new ProfileFilteringStdioTransportProvider(
-                rawTransport, ceiling, capabilities, catalogTools, sessionProfile);
+                rawTransport, ceiling, capabilities, catalogTools, sessionProfile,
+                effectiveOutputProfile, registeredTools, inScopeCandidatesRef);
         McpSyncServer server = McpServer.sync(transport)
                 .serverInfo("protege-mcp-headless", Main.VERSION)
-                .capabilities(ServerCapabilities.builder().tools(false).build())
+                .capabilities(ServerCapabilities.builder()
+                        .tools(false)
+                        .build())
                 .instructions("Offline, project-confined ontology QC, import-lock, and release tools. "
                         + "Call get_headless_capabilities before assuming a live Protégé operation exists.")
                 // Stdio has one blocking reader. Inline handlers stop that reader until the result is
@@ -101,9 +123,7 @@ final class HeadlessStdioServer {
                 .validateToolInputs(true)
                 .jsonMapper(jsonMapper)
                 .jsonSchemaValidator(schemaValidator)
-                .tools(HeadlessToolRegistry.buildWithNegotiatedProfile(service, capabilities,
-                        ceiling, sessionProfile::get,
-                        MAX_INBOUND_MESSAGE_BYTES, MAX_OUTBOUND_MESSAGE_BYTES))
+                .tools(specs)
                 .build();
         try {
             try {
@@ -128,6 +148,14 @@ final class HeadlessStdioServer {
         }
     }
 
+    private static List<ToolNameSuggester.Candidate> candidatesFor(
+            NegotiatedProfile profile,
+            List<Tool> registeredTools) {
+        return ToolNameSuggester.fromTools(registeredTools.stream()
+                .filter(tool -> profile == null || profile.allows(tool.name()))
+                .toList());
+    }
+
     private static final class ProfileFilteringStdioTransportProvider
             implements McpServerTransportProvider {
 
@@ -138,26 +166,36 @@ final class HeadlessStdioServer {
         private final Set<String> grantedCapabilities;
         private final Set<String> registeredToolNames;
         private final AtomicReference<NegotiatedProfile> sessionProfile;
+        private final OutputSchemaProfile outputSchemaProfile;
+        private final List<Tool> registeredTools;
+        private final AtomicReference<List<ToolNameSuggester.Candidate>> inScopeCandidatesRef;
 
         ProfileFilteringStdioTransportProvider(StdioServerTransportProvider delegate,
                 ToolProfile ceiling, Set<String> grantedCapabilities,
-                Set<String> registeredToolNames, AtomicReference<NegotiatedProfile> sessionProfile) {
+                Set<String> registeredToolNames, AtomicReference<NegotiatedProfile> sessionProfile,
+                OutputSchemaProfile outputSchemaProfile,
+                List<Tool> registeredTools,
+                AtomicReference<List<ToolNameSuggester.Candidate>> inScopeCandidatesRef) {
             this.delegate = delegate;
             this.ceiling = ceiling;
             this.grantedCapabilities = grantedCapabilities == null ? Set.of() : grantedCapabilities;
             this.registeredToolNames = registeredToolNames;
             this.sessionProfile = sessionProfile;
+            this.outputSchemaProfile = outputSchemaProfile;
+            this.registeredTools = registeredTools;
+            this.inScopeCandidatesRef = inScopeCandidatesRef;
         }
 
         @Override
         public void setSessionFactory(McpServerSession.Factory sessionFactory) {
             delegate.setSessionFactory(transport -> {
                 McpServerTransport filteredTransport = new FilteringStdioTransport(
-                        transport, sessionProfile);
+                        transport, sessionProfile, outputSchemaProfile);
                 McpServerSession delegateSession = sessionFactory.create(filteredTransport);
                 return new ProfileNegotiatingStdioSession(
                         delegateSession, filteredTransport, ceiling, grantedCapabilities,
-                        registeredToolNames, sessionProfile);
+                        registeredToolNames, sessionProfile,
+                        registeredTools, inScopeCandidatesRef);
             });
         }
 
@@ -195,10 +233,14 @@ final class HeadlessStdioServer {
         private final Set<String> grantedCapabilities;
         private final Set<String> registeredToolNames;
         private final AtomicReference<NegotiatedProfile> sessionProfile;
+        private final List<Tool> registeredTools;
+        private final AtomicReference<List<ToolNameSuggester.Candidate>> inScopeCandidatesRef;
 
         ProfileNegotiatingStdioSession(McpServerSession delegate, McpServerTransport transport,
                 ToolProfile ceiling, Set<String> grantedCapabilities,
-                Set<String> registeredToolNames, AtomicReference<NegotiatedProfile> sessionProfile) {
+                Set<String> registeredToolNames, AtomicReference<NegotiatedProfile> sessionProfile,
+                List<Tool> registeredTools,
+                AtomicReference<List<ToolNameSuggester.Candidate>> inScopeCandidatesRef) {
             super(delegate.getId(), Duration.ofSeconds(30), transport, null, Map.of(), Map.of());
             this.delegate = delegate;
             this.transport = transport;
@@ -206,6 +248,8 @@ final class HeadlessStdioServer {
             this.grantedCapabilities = grantedCapabilities;
             this.registeredToolNames = registeredToolNames;
             this.sessionProfile = sessionProfile;
+            this.registeredTools = registeredTools;
+            this.inScopeCandidatesRef = inScopeCandidatesRef;
         }
 
         @Override
@@ -256,6 +300,7 @@ final class HeadlessStdioServer {
                                 List.of(),
                                 InitializeChannels.fromInitializeParams(request.params()));
                         sessionProfile.set(negotiated);
+                        inScopeCandidatesRef.set(candidatesFor(negotiated, registeredTools));
                     } catch (NegotiationException rejected) {
                         return transport.sendMessage(JSONRPCResponse.error(
                                 request.id(),
@@ -270,6 +315,21 @@ final class HeadlessStdioServer {
                         && params.get("name") instanceof String toolName) {
                     NegotiatedProfile active = sessionProfile.get();
                     if (active != null && !active.allows(toolName)) {
+                        if (!registeredToolNames.contains(toolName)) {
+                            List<ToolNameSuggester.Candidate> candidates = inScopeCandidatesRef.get();
+                            List<String> suggestions = ToolNameSuggester.suggest(
+                                    toolName, candidates, ToolNameSuggester.DEFAULT_MAX_SUGGESTIONS);
+                            String msg = ToolNameSuggester.formatUnknownToolMessage(
+                                    toolName, candidates);
+                            return transport.sendMessage(JSONRPCResponse.error(
+                                    request.id(),
+                                    new JSONRPCResponse.JSONRPCError(
+                                            ProfileFilteringStdioTransportProvider.JSONRPC_INVALID_PARAMS,
+                                            msg,
+                                            Map.of("error", "unknown_tool",
+                                                    "tool", toolName,
+                                                    "suggestions", suggestions))));
+                        }
                         String msg = "Tool '" + toolName + "' is excluded by active tool profile '"
                                 + active.effectiveId() + "'.";
                         return transport.sendMessage(JSONRPCResponse.error(
@@ -301,11 +361,14 @@ final class HeadlessStdioServer {
 
         private final McpServerTransport delegate;
         private final AtomicReference<NegotiatedProfile> sessionProfile;
+        private final OutputSchemaProfile outputSchemaProfile;
 
         FilteringStdioTransport(McpServerTransport delegate,
-                AtomicReference<NegotiatedProfile> sessionProfile) {
+                AtomicReference<NegotiatedProfile> sessionProfile,
+                OutputSchemaProfile outputSchemaProfile) {
             this.delegate = delegate;
             this.sessionProfile = sessionProfile;
+            this.outputSchemaProfile = outputSchemaProfile;
         }
 
         @Override
@@ -315,6 +378,7 @@ final class HeadlessStdioServer {
                 NegotiatedProfile active = sessionProfile.get();
                 List<Tool> filtered = listTools.tools().stream()
                         .filter(tool -> active.allows(tool.name()))
+                        .map(outputSchemaProfile::project)
                         .toList();
                 return delegate.sendMessage(new JSONRPCResponse(
                         response.jsonrpc(),
