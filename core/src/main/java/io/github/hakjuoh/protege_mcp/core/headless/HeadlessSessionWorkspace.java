@@ -267,9 +267,16 @@ final class HeadlessSessionWorkspace {
         boolean includeInferred = bool(args, "include_inferred", false);
         boolean includeVisualMetadata = bool(args, "include_visual_metadata", false);
         boolean includeLogicalRenderings = bool(args, "include_logical_renderings", false);
+        String folStyle;
+        try {
+            folStyle = io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
+                    .normalizeFolStyle(optText(args, "fol_style"));
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
         var options = new io.github.hakjuoh.protege_mcp.core.owl.EntityContextService.Options(
                 includeSiblings, depth, maxNodes, maxEdges, includeInferred,
-                includeVisualMetadata, includeLogicalRenderings);
+                includeVisualMetadata, includeLogicalRenderings, folStyle);
         org.semanticweb.owlapi.reasoner.OWLReasoner tempReasoner = null;
         try {
             if (includeInferred && "INITIALIZED".equals(reasonerStatus) && reasonerFactory != null) {
@@ -300,9 +307,16 @@ final class HeadlessSessionWorkspace {
         int offset = integer(args, "offset", 0, 0, 100_000);
         int limit = integer(args, "limit", 100, 0, 1000);
         boolean includeLogicalRenderings = bool(args, "include_logical_renderings", false);
+        String folStyle;
+        try {
+            folStyle = io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
+                    .normalizeFolStyle(optText(args, "fol_style"));
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
         return HeadlessEntitySupport.axiomsForEntity(
                 activeOntology, activeOntology.getImportsClosure(), ref, includeImports, offset, limit,
-                includeLogicalRenderings);
+                includeLogicalRenderings, folStyle);
     }
 
     Map<String, Object> sparqlSchema(Map<String, Object> args) throws IOException {
@@ -1570,9 +1584,11 @@ final class HeadlessSessionWorkspace {
         int limit = integer(args, "limit", 25, 0, 10_000);
 
         Set<OWLOntology> closure = activeOntology.getImportsClosure();
+        io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints policyHints =
+                io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.policyHints(loadedPolicy);
         StructuralQcService.InspectionResult inspected = StructuralQcService.inspect(
                 activeOntology, closure, includeImports, requestedChecks, limit,
-                includeQualitySmells);
+                includeQualitySmells, policyHints);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("scope", includeImports ? "imports_closure" : "active");
@@ -1867,7 +1883,9 @@ final class HeadlessSessionWorkspace {
         }
         if (stages.contains("structural")) {
             executions.add(StructuralQcService.evaluate(
-                    isolatedRoot, closure, Set.of(), Map.of(), true).execution());
+                    isolatedRoot, closure, Set.of(), Map.of(), true,
+                    io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.policyHints(loadedPolicy))
+                    .execution());
         }
         if (stages.contains("interoperability") && loadedPolicy != null && loadedPolicy.valid()) {
             executions.add(HeadlessQcStageService.interoperability(isolatedRoot, loadedPolicy));

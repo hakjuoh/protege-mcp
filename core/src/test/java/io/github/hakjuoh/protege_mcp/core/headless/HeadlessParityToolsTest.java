@@ -298,6 +298,8 @@ class HeadlessParityToolsTest {
                     @prefix obo: <http://purl.obolibrary.org/obo/> .
 
                     <https://example.org/ontology> a owl:Ontology .
+                    obo:IAO_0000115 a owl:AnnotationProperty ;
+                      rdfs:label "definition" .
                     :Animal a owl:Class ;
                       rdfs:label "Animal" ;
                       obo:IAO_0000115 "Living organism." .
@@ -359,6 +361,8 @@ class HeadlessParityToolsTest {
                 @prefix obo: <http://purl.obolibrary.org/obo/> .
 
                 <https://example.org/ontology> a owl:Ontology .
+                obo:IAO_0000115 a owl:AnnotationProperty ;
+                  rdfs:label "definition" .
                 :Animal a owl:Class ;
                   rdfs:label "Animal" ;
                   obo:IAO_0000115 "Living organism." .

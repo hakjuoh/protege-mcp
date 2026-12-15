@@ -186,6 +186,11 @@
         "include_logical_renderings" : {
           "type" : "boolean",
           "description" : "Include deterministic Manchester, semi-formal, and FOL renderings (default false)."
+        },
+        "fol_style" : {
+          "type" : "string",
+          "enum" : [ "quantified", "definition_body" ],
+          "description" : "FOL style when include_logical_renderings=true: quantified (default) or definition_body."
         }
       },
       "required" : [ "entity" ],
@@ -278,6 +283,11 @@
         "include_logical_renderings" : {
           "type" : "boolean",
           "description" : "Include deterministic Manchester, semi-formal, and FOL axiom renderings (default false)."
+        },
+        "fol_style" : {
+          "type" : "string",
+          "enum" : [ "quantified", "definition_body" ],
+          "description" : "FOL style when include_logical_renderings=true: quantified (default) or definition_body."
         }
       },
       "additionalProperties" : false
@@ -2126,6 +2136,18 @@
             "additionalProperties" : false
           },
           "description" : "Extra annotations to add (e.g. a change note; array of {property, value | value_iri, lang, datatype})."
+        },
+        "strip_logical_axioms" : {
+          "type" : "boolean",
+          "description" : "Also remove logical axioms referencing the deprecated entity (default false)."
+        },
+        "label_prefix" : {
+          "type" : "string",
+          "description" : "Optional prefix (e.g. 'obsolete ') to prepend to existing preferred labels if not already prefixed."
+        },
+        "preview" : {
+          "type" : "boolean",
+          "description" : "Dry-run in isolated ChangeSet preflight and return change_set_id without mutating (default false)."
         }
       },
       "required" : [ "entity" ],
@@ -2155,6 +2177,10 @@
         "keep_other_parents" : {
           "type" : "boolean",
           "description" : "Add new_parent without removing existing named superclasses (default false: replace them)."
+        },
+        "preview" : {
+          "type" : "boolean",
+          "description" : "Dry-run in isolated ChangeSet preflight and return change_set_id without mutating (default false)."
         }
       },
       "required" : [ "entity" ],
@@ -3097,7 +3123,7 @@
       "properties" : {
         "check_framework_conflicts" : {
           "type" : "boolean",
-          "description" : "Detect upper-ontology framework mixing (BFO/IOF, DOLCE, Allotrope, SUMO, OBO/RO, Schema.org, PROV-O) and cross-namespace label collisions (default false)."
+          "description" : "Detect competing upper-ontology hierarchies, ontology version divergence, inline cross-module re-axiomatization, and cross-namespace label collisions (default false)."
         }
       },
       "additionalProperties" : false
@@ -4114,7 +4140,7 @@
         },
         "include_quality_smells" : {
           "type" : "boolean",
-          "description" : "Also run the 8 opt-in modeling quality smell checks (default false)."
+          "description" : "Also run the 28 opt-in modeling quality smell checks (default false)."
         },
         "with_reasoner" : {
           "type" : "boolean",
@@ -4631,7 +4657,7 @@
         },
         "profile" : {
           "type" : "string",
-          "description" : "Preset/style id: general, obo, iof, or a custom preset id from .protege-mcp/policy-presets/*.yaml. Uses the saved active ontology as root_artifact and includes a reasoner only when uniquely identified. Default general."
+          "description" : "Preset/style id: general, obo, iof, iof-202401, or a custom preset id from .protege-mcp/policy-presets/*.yaml. Uses the saved active ontology as root_artifact and includes a reasoner only when uniquely identified. Default general."
         },
         "version" : {
           "type" : "integer",

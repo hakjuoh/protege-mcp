@@ -505,6 +505,27 @@ class CurationToolsTest {
         return (String) ((Map<String, Object>) prop).get("description");
     }
 
+    @Test
+    void deprecationChangesSupportsStripLogicalAxiomsAndLabelPrefix() throws Exception {
+        var mgr = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var df = mgr.getOWLDataFactory();
+        var ont = mgr.createOntology(IRI.create("https://example.org/dep"));
+        var parent = df.getOWLClass(IRI.create("https://example.org/dep#Parent"));
+        var target = df.getOWLClass(IRI.create("https://example.org/dep#OldTerm"));
+        var subAx = df.getOWLSubClassOfAxiom(target, parent);
+        var lblAx = df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), target.getIRI(),
+                df.getOWLLiteral("Old Term", "en"));
+        mgr.addAxiom(ont, subAx);
+        mgr.addAxiom(ont, lblAx);
+
+        List<OWLOntologyChange> changes = CurationTools.deprecationChanges(
+                df, ont, target, null, null, Set.of(), true, "obsolete ");
+        assertTrue(changes.stream().anyMatch(ch -> ch.isRemoveAxiom() && ch.getAxiom().equals(subAx)));
+        assertTrue(changes.stream().anyMatch(ch -> ch.isRemoveAxiom() && ch.getAxiom().equals(lblAx)));
+        assertTrue(changes.stream().anyMatch(ch -> ch.isAddAxiom()
+                && ch.getAxiom().toString().contains("obsolete Old Term")));
+    }
+
     private boolean contains(List<OWLOntologyChange> changes, OWLAxiom ax) {
         for (OWLOntologyChange ch : changes) {
             if (ch instanceof AddAxiom && ((AddAxiom) ch).getAxiom().equals(ax)) {

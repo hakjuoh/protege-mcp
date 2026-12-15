@@ -83,8 +83,25 @@ public final class ChangeSetTools {
     static final String KIND_OPERATIONS = "operations";
     static final String KIND_CREATE_TERMS = "create_terms";
     static final String KIND_CREATE_PROPERTIES = "create_properties";
+    static final String KIND_RENAME_ENTITY = "rename_entity";
+    static final String KIND_DELETE_ENTITY = "delete_entity";
+    static final String KIND_MOVE_CLASS = "move_class";
+    static final String KIND_DEPRECATE_ENTITY = "deprecate_entity";
     public static final String KIND_TEMPLATE = "template";
     static final int MAX_PREFLIGHT_TIMEOUT_MS = 3_600_000;
+
+    static ChangePlanner.Plan planFromChanges(OWLModelManager mm,
+            List<? extends OWLOntologyChange> changes, String kind) {
+        List<OWLOntologyChange> copy = new ArrayList<>(changes);
+        List<String> resolved = new ArrayList<>(copy.size());
+        for (OWLOntologyChange ch : copy) {
+            if (ch.isAxiomChange()) {
+                resolved.add((ch.isAddAxiom() ? "add" : "remove")
+                        + ChangePlanner.RESOLVED_SEPARATOR + ch.getAxiom());
+            }
+        }
+        return ChangePlanner.prepared(mm, copy, List.of(), kind, resolved);
+    }
 
     /** Shared preview/QC/cache pipeline for low-level and high-level curation planners. */
     static CallToolResult previewPrepared(ToolContext ctx, Map<String, Object> arguments,
@@ -412,6 +429,25 @@ public final class ChangeSetTools {
                 List<Map<String, Object>> operations = Tools.objList(replay, "operations");
                 boolean strict = Tools.optBool(replay, "strict", false);
                 return mm -> ChangePlanner.plan(mm, operations, strict);
+            }
+            case KIND_RENAME_ENTITY: {
+                String entityRef = Tools.reqString(replay, "entity");
+                String newIri = Tools.reqString(replay, "new_iri");
+                return mm -> EntityRefactorTools.planRename(mm, entityRef, newIri);
+            }
+            case KIND_DELETE_ENTITY: {
+                String entityRef = Tools.reqString(replay, "entity");
+                String entityType = Tools.optString(replay, "entity_type");
+                return mm -> EntityRefactorTools.planDelete(mm, entityRef, entityType);
+            }
+            case KIND_MOVE_CLASS: {
+                String entityRef = Tools.reqString(replay, "entity");
+                String newParent = Tools.optString(replay, "new_parent");
+                boolean keepOthers = Tools.optBool(replay, "keep_other_parents", false);
+                return mm -> CurationTools.planMoveClass(mm, entityRef, newParent, keepOthers);
+            }
+            case KIND_DEPRECATE_ENTITY: {
+                return mm -> CurationTools.planDeprecate(mm, replay);
             }
             default:
                 return null;
@@ -761,6 +797,7 @@ public final class ChangeSetTools {
                 bound.stream().map(Object::toString).toList());
         recordChangeSetMintSignals(currentPolicy, bound, changeSetDigest,
                 newRevision == null ? null : newRevision.semanticFingerprint());
+        emitRefactoringCompensatingSignals(mm, entry);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("change_set_digest", changeSetDigest);
         details.put("undo_logged", before >= 0 && after == before + 1);
@@ -829,6 +866,52 @@ public final class ChangeSetTools {
             GroundingSignalStore.append(root, store, signals);
         } catch (java.io.IOException | RuntimeException ignored) {
             // Post-commit grounding signal recording is best-effort.
+        }
+    }
+
+    private static void emitRefactoringCompensatingSignals(OWLModelManager mm,
+            ChangeSetStore.Entry entry) {
+        if (entry == null || entry.plannerKind == null || entry.plannerArguments == null) {
+            return;
+        }
+        Map<String, Object> args = entry.plannerArguments;
+        switch (entry.plannerKind) {
+            case KIND_RENAME_ENTITY -> {
+                String oldIri = Tools.optString(args, "old_iri");
+                String newIri = Tools.optString(args, "new_iri");
+                if (oldIri != null && newIri != null) {
+                    EntityRefactorTools.emitCompensatingSignal(mm, "term_renamed", oldIri,
+                            Map.of("superseded_by", newIri, "action", "rename_entity"));
+                }
+            }
+            case KIND_DELETE_ENTITY -> {
+                for (String iri : Tools.stringList(args, "target_iris")) {
+                    EntityRefactorTools.emitCompensatingSignal(mm, "term_deleted", iri,
+                            Map.of("action", "delete_entity"));
+                }
+            }
+            case KIND_MOVE_CLASS -> {
+                String clsIri = Tools.optString(args, "entity_iri");
+                String supIri = Tools.optString(args, "new_parent_iri");
+                if (clsIri != null) {
+                    EntityRefactorTools.emitCompensatingSignal(mm, "parent_reassigned", clsIri,
+                            supIri != null
+                                    ? Map.of("action", "move_class", "superseded_by", supIri)
+                                    : Map.of("action", "move_class"));
+                }
+            }
+            case KIND_DEPRECATE_ENTITY -> {
+                String targetIri = Tools.optString(args, "entity_iri");
+                String replacedBy = Tools.optString(args, "replaced_by_iri");
+                if (targetIri != null) {
+                    EntityRefactorTools.emitCompensatingSignal(mm, "term_deprecated", targetIri,
+                            replacedBy != null
+                                    ? Map.of("action", "deprecate_entity", "superseded_by", replacedBy)
+                                    : Map.of("action", "deprecate_entity"));
+                }
+            }
+            default -> {
+            }
         }
     }
 

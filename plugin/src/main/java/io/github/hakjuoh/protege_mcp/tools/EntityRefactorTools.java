@@ -40,7 +40,7 @@ public final class EntityRefactorTools {
                     String entityRef = Tools.reqString(a, "entity");
                     String newIriRef = Tools.reqString(a, "new_iri");
                     if (Tools.optBool(a, "preview", false)) {
-                        return ctx.access().compute(mm -> renameEntity(mm, entityRef, newIriRef, true));
+                        return previewRename(ctx, a, entityRef, newIriRef);
                     }
                     return WriteTools.write(ctx, ex, "rename " + entityRef + " to " + newIriRef,
                             mm -> renameEntity(mm, entityRef, newIriRef, false));
@@ -51,12 +51,156 @@ public final class EntityRefactorTools {
                     String entityRef = Tools.reqString(a, "entity");
                     String entityType = Tools.optString(a, "entity_type");
                     if (Tools.optBool(a, "preview", false)) {
-                        return ctx.access().compute(mm -> deleteEntity(mm, entityRef, entityType, true));
+                        return previewDelete(ctx, a, entityRef, entityType);
                     }
                     return WriteTools.write(ctx, ex, "delete entity " + entityRef
                             + (entityType != null ? " (" + entityType + ")" : ""),
                             mm -> deleteEntity(mm, entityRef, entityType, false));
                 });
+    }
+
+    static ChangePlanner.Plan planRename(OWLModelManager mm, String entityRef, String newIriRef) {
+        OWLEntity entity = Tools.findEntity(mm, entityRef);
+        if (entity == null) {
+            throw new ToolArgException("Entity not found: '" + entityRef + "'.");
+        }
+        IRI newIri = Tools.asIri(newIriRef);
+        if (newIri == null) {
+            throw new ToolArgException("new_iri must be a full absolute IRI: '" + newIriRef + "'.");
+        }
+        IRI oldIri = entity.getIRI();
+        if (oldIri.equals(newIri)) {
+            throw new ToolArgException("The entity already has IRI <" + newIri + ">.");
+        }
+        OWLOntology active = mm.getActiveOntology();
+        OWLEntityRenamer renamer = new OWLEntityRenamer(
+                mm.getOWLOntologyManager(), Collections.singleton(active));
+        List<OWLOntologyChange> changes = renamer.changeIRI(oldIri, newIri);
+        if (changes.isEmpty()) {
+            throw new ToolArgException("Nothing to rename: <" + oldIri + "> is not referenced "
+                    + "in the active ontology.");
+        }
+        return ChangeSetTools.planFromChanges(mm, changes, ChangeSetTools.KIND_RENAME_ENTITY);
+    }
+
+    static ChangePlanner.Plan planDelete(OWLModelManager mm, String entityRef, String entityType) {
+        Set<OWLEntity> targets = resolveTargets(mm, entityRef, entityType);
+        if (targets.isEmpty()) {
+            throw new ToolArgException("Entity not found: '" + entityRef + "'"
+                    + (entityType != null ? " of type " + entityType : "") + ".");
+        }
+        OWLOntology active = mm.getActiveOntology();
+        OWLEntityRemover remover = new OWLEntityRemover(Collections.singleton(active));
+        for (OWLEntity e : targets) {
+            e.accept(remover);
+        }
+        List<RemoveAxiom> changes = remover.getChanges();
+        if (changes.isEmpty()) {
+            throw new ToolArgException("Nothing to delete: " + describe(mm, targets)
+                    + " is not referenced in the active ontology.");
+        }
+        return ChangeSetTools.planFromChanges(mm, changes, ChangeSetTools.KIND_DELETE_ENTITY);
+    }
+
+    private static CallToolResult previewRename(ToolContext ctx, Map<String, Object> a,
+            String entityRef, String newIriRef) {
+        Map<String, Object> meta = ctx.access().compute(mm -> {
+            OWLEntity entity = Tools.findEntity(mm, entityRef);
+            if (entity == null) {
+                throw new ToolArgException("Entity not found: '" + entityRef + "'.");
+            }
+            IRI newIri = Tools.asIri(newIriRef);
+            if (newIri == null) {
+                throw new ToolArgException("new_iri must be a full absolute IRI: '" + newIriRef + "'.");
+            }
+            IRI oldIri = entity.getIRI();
+            if (oldIri.equals(newIri)) {
+                throw new ToolArgException("The entity already has IRI <" + newIri + ">.");
+            }
+            OWLOntology active = mm.getActiveOntology();
+            OWLEntityRenamer renamer = new OWLEntityRenamer(
+                    mm.getOWLOntologyManager(), Collections.singleton(active));
+            List<OWLOntologyChange> changes = renamer.changeIRI(oldIri, newIri);
+            if (changes.isEmpty()) {
+                throw new ToolArgException("Nothing to rename: <" + oldIri + "> is not referenced "
+                        + "in the active ontology.");
+            }
+            boolean collision = false;
+            for (OWLOntology o : active.getImportsClosure()) {
+                if (o.containsEntityInSignature(newIri)) {
+                    collision = true;
+                    break;
+                }
+            }
+            List<Map<String, Object>> sample = new ArrayList<>();
+            for (OWLOntologyChange c : changes) {
+                if (sample.size() >= PREVIEW_SAMPLE_LIMIT) break;
+                if (c.isAddAxiom()) sample.add(Tools.axiomJson(mm, c.getAxiom()));
+            }
+            Map<String, Object> extra = new java.util.LinkedHashMap<>();
+            extra.put("preview", true);
+            extra.put("old_iri", oldIri.toString());
+            extra.put("new_iri", newIri.toString());
+            extra.put("changes", changes.size());
+            extra.put("new_iri_already_in_signature", collision);
+            extra.put("rewritten_axioms_sample", sample);
+            extra.put("note", "Nothing was changed. Call commit_change_set with change_set_id "
+                    + "to apply atomically.");
+            return extra;
+        });
+        Map<String, Object> replay = new java.util.LinkedHashMap<>();
+        replay.put("entity", entityRef);
+        replay.put("new_iri", newIriRef);
+        replay.put("old_iri", meta.get("old_iri"));
+        return ChangeSetTools.previewPrepared(ctx, a, mm -> planRename(mm, entityRef, newIriRef),
+                ChangeSetTools.KIND_RENAME_ENTITY, replay, null, meta, null);
+    }
+
+    private static CallToolResult previewDelete(ToolContext ctx, Map<String, Object> a,
+            String entityRef, String entityType) {
+        record DeleteMeta(Map<String, Object> extra, List<String> targetIris) {}
+        DeleteMeta meta = ctx.access().compute(mm -> {
+            Set<OWLEntity> targets = resolveTargets(mm, entityRef, entityType);
+            if (targets.isEmpty()) {
+                throw new ToolArgException("Entity not found: '" + entityRef + "'"
+                        + (entityType != null ? " of type " + entityType : "") + ".");
+            }
+            OWLOntology active = mm.getActiveOntology();
+            OWLEntityRemover remover = new OWLEntityRemover(Collections.singleton(active));
+            for (OWLEntity e : targets) {
+                e.accept(remover);
+            }
+            List<RemoveAxiom> changes = remover.getChanges();
+            if (changes.isEmpty()) {
+                throw new ToolArgException("Nothing to delete: " + describe(mm, targets)
+                        + " is not referenced in the active ontology.");
+            }
+            List<Map<String, Object>> targetsJson = new ArrayList<>();
+            List<String> iris = new ArrayList<>();
+            for (OWLEntity e : targets) {
+                targetsJson.add(Tools.entityJson(mm, e));
+                iris.add(e.getIRI().toString());
+            }
+            List<Map<String, Object>> sample = new ArrayList<>();
+            for (RemoveAxiom c : changes) {
+                if (sample.size() >= PREVIEW_SAMPLE_LIMIT) break;
+                sample.add(Tools.axiomJson(mm, c.getAxiom()));
+            }
+            Map<String, Object> extra = new java.util.LinkedHashMap<>();
+            extra.put("preview", true);
+            extra.put("would_delete", targetsJson);
+            extra.put("removed_axioms", changes.size());
+            extra.put("removed_axioms_sample", sample);
+            extra.put("note", "Nothing was deleted. Call commit_change_set with change_set_id "
+                    + "to apply atomically.");
+            return new DeleteMeta(extra, iris);
+        });
+        Map<String, Object> replay = new java.util.LinkedHashMap<>();
+        replay.put("entity", entityRef);
+        if (entityType != null) replay.put("entity_type", entityType);
+        replay.put("target_iris", meta.targetIris());
+        return ChangeSetTools.previewPrepared(ctx, a, mm -> planDelete(mm, entityRef, entityType),
+                ChangeSetTools.KIND_DELETE_ENTITY, replay, null, meta.extra(), null);
     }
 
     /**

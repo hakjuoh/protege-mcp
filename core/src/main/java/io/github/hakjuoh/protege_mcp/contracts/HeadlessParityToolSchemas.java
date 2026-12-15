@@ -190,14 +190,18 @@ public final class HeadlessParityToolSchemas {
                             "description", "Max edges in depth=2 neighbourhood (default 128, max 500).")),
                     Map.entry("include_inferred", bool("Include bounded inferred parents/equivalents when classified.")),
                     Map.entry("include_visual_metadata", bool("Include hierarchy_depth, child_count, property edges, and cluster_roots (default false).")),
-                    Map.entry("include_logical_renderings", bool("Include deterministic Manchester, semi-formal, and FOL axiom renderings (default false)."))),
+                    Map.entry("include_logical_renderings", bool("Include deterministic Manchester, semi-formal, and FOL axiom renderings (default false).")),
+                    Map.entry("fol_style", enumStr("FOL style when include_logical_renderings=true: quantified (default) or definition_body.",
+                            List.of("quantified", "definition_body")))),
                     List.of());
             case "get_axioms_for_entity" -> object(Map.of(
                     "entity", str("Entity IRI or display name."),
                     "include_imports", bool("Also search imports closure (default false)."),
                     "limit", integer("Max axioms per page (default 100)."),
                     "offset", integer("0-based starting offset (default 0)."),
-                    "include_logical_renderings", bool("Include deterministic Manchester, semi-formal, and FOL renderings (default false).")),
+                    "include_logical_renderings", bool("Include deterministic Manchester, semi-formal, and FOL renderings (default false)."),
+                    "fol_style", enumStr("FOL style when include_logical_renderings=true: quantified (default) or definition_body.",
+                            List.of("quantified", "definition_body"))),
                     List.of("entity"));
             case "sparql_schema" -> object(Map.of(
                     "keyword", str("Case-insensitive label/IRI filter."),
@@ -231,7 +235,7 @@ public final class HeadlessParityToolSchemas {
                     "include_imports", bool("Audit imports closure too (default false)."),
                     "checks", Map.of("type", "array", "items", Map.of("type", "string"),
                             "description", "Subset of check ids."),
-                    "include_quality_smells", bool("Also run the 8 opt-in modeling quality smell checks (default false)."),
+                    "include_quality_smells", bool("Also run the 28 opt-in modeling quality smell checks (default false)."),
                     "with_reasoner", bool("Include classified reasoner verdict (default false)."),
                     "check_profile", bool("Also check OWL 2 profile conformance (default false)."),
                     "owl_profile", str("Target OWL 2 profile (DL, EL, QL, RL)."),
