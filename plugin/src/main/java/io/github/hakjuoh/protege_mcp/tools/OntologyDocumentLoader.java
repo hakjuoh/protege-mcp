@@ -5,8 +5,14 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
+import org.protege.editor.core.ui.view.View;
+import org.protege.editor.core.ui.workspace.WorkspaceTab;
+import org.protege.editor.core.ui.workspace.WorkspaceViewsTab;
+import org.protege.editor.owl.OWLEditorKit;
 import org.protege.editor.owl.model.OWLModelManager;
+import org.protege.editor.owl.model.OWLWorkspace;
 import org.protege.editor.owl.model.event.EventType;
+import org.protege.editor.owl.ui.metrics.MetricsPanel;
 import org.semanticweb.owlapi.model.AddImport;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLImportsDeclaration;
@@ -21,9 +27,13 @@ import org.semanticweb.owlapi.model.UnloadableImportException;
 import org.semanticweb.owlapi.model.parameters.OntologyCopy;
 import org.semanticweb.owlapi.util.SimpleIRIMapper;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -570,11 +580,12 @@ public final class OntologyDocumentLoader {
                 }
                 mm.setActiveOntology(temporaryActive);
             }
+            rebindMetricsPanelsBeforeRemoval(ctx, stalePrimary, mm.getActiveOntology());
             if (!mm.removeOntology(stalePrimary)) {
                 if (wasStaleActive) {
                     mm.setActiveOntology(stalePrimary);
                 }
-                removePlaceholderQuietly(mm, target, placeholder);
+                removePlaceholderQuietly(ctx, mm, target, placeholder);
                 throw new ToolArgException("reload_failed",
                         "Protégé refused to unload '"
                                 + OntologyImportResolver.ontologyLabel(stalePrimary.getOntologyID())
@@ -603,7 +614,7 @@ public final class OntologyDocumentLoader {
                 try {
                     target.copyOntology(parsed, OntologyCopy.MOVE);
                 } catch (OWLOntologyCreationException e) {
-                    removePlaceholderQuietly(mm, target, placeholder);
+                    removePlaceholderQuietly(ctx, mm, target, placeholder);
                     throw new ToolArgException(
                             "Could not add the loaded ontology to the workspace: "
                                     + (e.getMessage() == null
@@ -643,7 +654,7 @@ public final class OntologyDocumentLoader {
                     }
                 }
             }
-            removePlaceholderQuietly(mm, target, placeholder);
+            removePlaceholderQuietly(ctx, mm, target, placeholder);
             throw failure;
         }
 
@@ -653,7 +664,7 @@ public final class OntologyDocumentLoader {
         // firing ACTIVE_ONTOLOGY_CHANGED while keeping the active ontology is not enough.
         mm.setActiveOntology(primaryManaged);
         mm.fireEvent(EventType.ONTOLOGY_LOADED);
-        removePlaceholderQuietly(mm, target, placeholder);
+        removePlaceholderQuietly(ctx, mm, target, placeholder);
         // Register the primary logical -> document IRI mapping so later direct loads/save find it.
         if (!primaryId.isAnonymous()
                 && doc.documentIri != null
@@ -777,6 +788,7 @@ public final class OntologyDocumentLoader {
             if (wasActive) {
                 mm.setActiveOntology(fallback);
             }
+            rebindMetricsPanelsBeforeRemoval(ctx, target, fallback);
             if (!mm.removeOntology(target)) {
                 if (wasActive && currentActive != null) {
                     mm.setActiveOntology(currentActive);
@@ -873,16 +885,102 @@ public final class OntologyDocumentLoader {
     }
 
     private static void removePlaceholderQuietly(
-            OWLModelManager mm, OWLOntologyManager mgr, OWLOntology placeholder) {
+            ToolContext ctx,
+            OWLModelManager mm,
+            OWLOntologyManager mgr,
+            OWLOntology placeholder) {
         if (placeholder == null) {
             return;
         }
+        rebindMetricsPanelsBeforeRemoval(ctx, placeholder, mm.getActiveOntology());
         try {
             if (!mm.removeOntology(placeholder) && mgr.contains(placeholder)) {
                 mgr.removeOntology(placeholder);
             }
         } catch (RuntimeException ignored) {
             // Cleanup after active swap must never obscure the primary outcome.
+        }
+    }
+
+    /**
+     * Rebind every {@link MetricsPanel} in the workspace to {@code replacement} before an ontology
+     * is removed from {@link OWLOntologyManager}.
+     *
+     * <p>Protégé's {@code AbstractActiveOntologyViewComponent} defers {@code updateView()} while
+     * its tab is hidden ({@code !isShowing()}). If the ontology held by a hidden
+     * {@link MetricsPanel} is removed from its manager first, OWLAPI's
+     * {@code AbstractOWLMetric.setOntology()} later throws {@code IllegalStateException}
+     * ("Manager on ontology ... is null") while removing its listener from the detached ontology,
+     * permanently stranding the metric and breaking Active ontology tab switches and repaints.
+     */
+    static void rebindMetricsPanelsBeforeRemoval(
+            ToolContext ctx, OWLOntology ontologyBeingRemoved, OWLOntology replacement) {
+        if (ctx == null
+                || ctx.access() == null
+                || replacement == null
+                || replacement.equals(ontologyBeingRemoved)) {
+            return;
+        }
+        OWLEditorKit editorKit = ctx.access().getEditorKit();
+        if (editorKit == null) {
+            return;
+        }
+        OWLWorkspace workspace;
+        try {
+            workspace = editorKit.getOWLWorkspace();
+        } catch (RuntimeException ignored) {
+            // Partially initialized/disposed kits or headless test doubles may have a null workspaceManager.
+            return;
+        }
+        if (workspace == null) {
+            return;
+        }
+        rebindMetricsPanelsInWorkspace(workspace, replacement);
+    }
+
+    static void rebindMetricsPanelsInWorkspace(OWLWorkspace workspace, OWLOntology replacement) {
+        if (workspace == null || replacement == null) {
+            return;
+        }
+        Set<MetricsPanel> panels = Collections.newSetFromMap(new IdentityHashMap<>());
+        collectMetricsPanels(workspace, panels);
+        Set<WorkspaceTab> tabs = workspace.getWorkspaceTabs();
+        if (tabs != null) {
+            for (WorkspaceTab tab : tabs) {
+                collectMetricsPanels(tab, panels);
+                if (tab instanceof WorkspaceViewsTab viewsTab && viewsTab.getViewsPane() != null) {
+                    Set<View> views = viewsTab.getViewsPane().getViews();
+                    if (views != null) {
+                        for (View view : views) {
+                            collectMetricsPanels(view, panels);
+                            if (view != null) {
+                                collectMetricsPanels(view.getViewComponent(), panels);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (MetricsPanel panel : panels) {
+            try {
+                panel.updateView(replacement);
+            } catch (RuntimeException ignored) {
+                // Best-effort guard: a broken or already-disposed metrics panel must not abort reload/close.
+            }
+        }
+    }
+
+    private static void collectMetricsPanels(Component component, Set<MetricsPanel> out) {
+        if (component == null) {
+            return;
+        }
+        if (component instanceof MetricsPanel panel) {
+            out.add(panel);
+        }
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                collectMetricsPanels(child, out);
+            }
         }
     }
 
