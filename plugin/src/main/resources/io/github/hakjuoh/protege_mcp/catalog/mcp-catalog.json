@@ -33,7 +33,7 @@
     },
     {
       "name": "summarize_ontology",
-      "description": "Summarize the active ontology: signature counts, ontology annotations, imports and axiom-type counts. Set include_imports=true to summarize the imports closure.",
+      "description": "Summarize the active ontology: signature counts, ontology annotations, imports, axiom-type counts, and general class axiom count. Set include_imports=true to summarize the imports closure or include_general_class_axioms=true to list GCIs.",
       "annotations": {
         "title": "Summarize Ontology",
         "readOnlyHint": true,
@@ -55,6 +55,10 @@
           "include_patterns": {
             "type": "boolean",
             "description": "Extract recurring restriction patterns and relation signatures (default false)."
+          },
+          "include_general_class_axioms": {
+            "type": "boolean",
+            "description": "Include general class axioms (GCIs) rendered in Manchester syntax (default false)."
           }
         },
         "additionalProperties": false
@@ -2247,7 +2251,7 @@
     },
     {
       "name": "deprecate_entity",
-      "description": "Deprecate a term (the standard obsolescence pattern) in one undoable step: asserts owl:deprecated true (the W3C OWL 2 deprecation flag), and optionally records a replaced_by pointer, strips or migrates logical axiom references (across active, imports_closure, or loaded ontologies), and prefixes labels.",
+      "description": "Deprecate a term (the standard obsolescence pattern) in one undoable step: asserts owl:deprecated true (the W3C OWL 2 deprecation flag), and optionally records a replaced_by pointer, strips or migrates logical axiom references, copies non-deprecation annotations to replaced_by (across active, imports_closure, or loaded ontologies), and prefixes labels.",
       "annotations": {
         "title": "Deprecate Entity",
         "readOnlyHint": false,
@@ -2316,6 +2320,10 @@
             "type": "boolean",
             "description": "Rewrite logical axiom references from the deprecated entity to replaced_by (auto-discovered from existing replacement annotations if omitted) while keeping its declaration and deprecation metadata. Cannot be combined with strip_logical_axioms=true. Default false."
           },
+          "copy_annotations": {
+            "type": "boolean",
+            "description": "Copy non-deprecation annotations from the deprecated entity to replaced_by for Protégé Merge-into-entity parity (skips owl:deprecated, replaced_by_property, duplicates, and conflicting primary labels when replaced_by already has one). Requires replaced_by (or existing replacement pointer). Default false."
+          },
           "scope": {
             "type": "string",
             "enum": [
@@ -2323,7 +2331,7 @@
               "imports_closure",
               "loaded"
             ],
-            "description": "Scope for strip_logical_axioms or migrate_references: active (default), imports_closure, or loaded."
+            "description": "Scope for strip_logical_axioms, migrate_references, or copy_annotations: active (default), imports_closure, or loaded."
           }
         },
         "required": [

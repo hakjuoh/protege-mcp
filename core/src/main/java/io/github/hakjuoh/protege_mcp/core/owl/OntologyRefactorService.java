@@ -124,31 +124,56 @@ public final class OntologyRefactorService {
     }
 
     public enum AxiomRefactorOperation {
-        CONVERT_PUN_ASSERTIONS_TO_ANNOTATIONS,
-        COERCE_DATA_PROPERTY_VALUES,
-        SPLIT_SUBCLASS_AXIOMS,
-        AMALGAMATE_SUBCLASS_AXIOMS,
-        SPLIT_DISJOINT_CLASSES,
-        AMALGAMATE_DISJOINT_CLASSES,
-        CONVERT_MIN1_TO_SOME;
+        CONVERT_PUN_ASSERTIONS_TO_ANNOTATIONS("convert_pun_assertions_to_annotations"),
+        COERCE_DATA_PROPERTY_VALUES("coerce_data_property_values"),
+        SPLIT_SUBCLASS_AXIOMS("split_subclass_axioms"),
+        AMALGAMATE_SUBCLASS_AXIOMS("amalgamate_subclass_axioms"),
+        SPLIT_DISJOINT_CLASSES("split_disjoint_classes"),
+        AMALGAMATE_DISJOINT_CLASSES("amalgamate_disjoint_classes"),
+        CONVERT_MIN1_TO_SOME("convert_min1_to_some"),
+        CONVERT_TO_PRIMITIVE("convert_to_primitive"),
+        CONVERT_TO_DEFINED("convert_to_defined"),
+        ADD_COVERING_AXIOM("add_covering_axiom"),
+        REMOVE_DISJOINT_AXIOMS("remove_disjoint_axioms");
+
+        private static final Map<String, AxiomRefactorOperation> BY_WIRE_NAME;
+        private static final List<String> WIRE_NAMES;
+
+        static {
+            Map<String, AxiomRefactorOperation> byName = new LinkedHashMap<>();
+            List<String> names = new ArrayList<>();
+            for (AxiomRefactorOperation op : values()) {
+                byName.put(op.wireName, op);
+                names.add(op.wireName);
+            }
+            BY_WIRE_NAME = Collections.unmodifiableMap(byName);
+            WIRE_NAMES = Collections.unmodifiableList(names);
+        }
+
+        private final String wireName;
+
+        AxiomRefactorOperation(String wireName) {
+            this.wireName = wireName;
+        }
+
+        public String wireName() {
+            return wireName;
+        }
+
+        public static List<String> allWireNames() {
+            return WIRE_NAMES;
+        }
 
         public static AxiomRefactorOperation parse(String raw) {
             if (raw == null || raw.isBlank()) {
                 throw new IllegalArgumentException("operation is required.");
             }
-            return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-                case "convert_pun_assertions_to_annotations" -> CONVERT_PUN_ASSERTIONS_TO_ANNOTATIONS;
-                case "coerce_data_property_values" -> COERCE_DATA_PROPERTY_VALUES;
-                case "split_subclass_axioms" -> SPLIT_SUBCLASS_AXIOMS;
-                case "amalgamate_subclass_axioms" -> AMALGAMATE_SUBCLASS_AXIOMS;
-                case "split_disjoint_classes" -> SPLIT_DISJOINT_CLASSES;
-                case "amalgamate_disjoint_classes" -> AMALGAMATE_DISJOINT_CLASSES;
-                case "convert_min1_to_some" -> CONVERT_MIN1_TO_SOME;
-                default -> throw new IllegalArgumentException("Unknown refactor operation '" + raw
-                        + "'. Use convert_pun_assertions_to_annotations, coerce_data_property_values,"
-                        + " split_subclass_axioms, amalgamate_subclass_axioms, split_disjoint_classes,"
-                        + " amalgamate_disjoint_classes, or convert_min1_to_some.");
-            };
+            AxiomRefactorOperation parsed = BY_WIRE_NAME.get(raw.trim().toLowerCase(Locale.ROOT));
+            if (parsed == null) {
+                throw new IllegalArgumentException("Unknown refactor operation '" + raw
+                        + "'. Use " + String.join(", ", WIRE_NAMES) + ".");
+            }
+            return parsed;
         }
     }
 
@@ -643,6 +668,18 @@ public final class OntologyRefactorService {
             Set<OWLOntology> targets,
             Set<OWLOntology> closure,
             Set<IRI> entityFilter) {
+        OWLOntology defaultActive = (targets == null || targets.isEmpty())
+                ? null : sortedOntologies(targets).get(0);
+        return planAxiomRefactoring(op, df, defaultActive, targets, closure, entityFilter);
+    }
+
+    public static AxiomRefactorResult planAxiomRefactoring(
+            AxiomRefactorOperation op,
+            OWLDataFactory df,
+            OWLOntology activeOntology,
+            Set<OWLOntology> targets,
+            Set<OWLOntology> closure,
+            Set<IRI> entityFilter) {
         Objects.requireNonNull(op, "op");
         Objects.requireNonNull(df, "df");
         Objects.requireNonNull(targets, "targets");
@@ -664,6 +701,14 @@ public final class OntologyRefactorService {
                     planAmalgamateDisjointClasses(df, targets, filter);
             case CONVERT_MIN1_TO_SOME ->
                     planConvertMin1ToSome(df, targets, filter);
+            case CONVERT_TO_PRIMITIVE ->
+                    planConvertToPrimitive(df, targets, filter);
+            case CONVERT_TO_DEFINED ->
+                    planConvertToDefined(df, activeOntology, targets, filter);
+            case ADD_COVERING_AXIOM ->
+                    planAddCoveringAxiom(df, activeOntology, targets, filter);
+            case REMOVE_DISJOINT_AXIOMS ->
+                    planRemoveDisjointAxioms(df, targets, filter);
         };
     }
 
@@ -1072,6 +1117,207 @@ public final class OntologyRefactorService {
             }
         }
         return summarizeAxiomChanges(changes, List.of());
+    }
+
+    private static AxiomRefactorResult planConvertToPrimitive(
+            OWLDataFactory df, Set<OWLOntology> targets, Set<IRI> filter) {
+        if (filter.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "convert_to_primitive requires at least one class in 'entities'.");
+        }
+        List<IRI> sortedIris = sortedIris(filter);
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        for (OWLOntology ont : sortedOntologies(targets)) {
+            Set<OWLAxiom> scheduledAdds = new LinkedHashSet<>();
+            for (IRI iri : sortedIris) {
+                OWLClass cls = df.getOWLClass(iri);
+                for (OWLEquivalentClassesAxiom ax : sortedAxioms(ont.getEquivalentClassesAxioms(cls))) {
+                    changes.add(new RemoveAxiom(ont, ax));
+                    List<OWLClassExpression> exprs = new ArrayList<>(ax.getClassExpressions());
+                    exprs.sort(Comparator.comparing(Object::toString));
+                    for (OWLClassExpression expr : exprs) {
+                        if (expr.equals(cls)) {
+                            continue;
+                        }
+                        if (expr instanceof OWLObjectIntersectionOf inter) {
+                            List<OWLClassExpression> ops = new ArrayList<>(inter.getOperands());
+                            ops.sort(Comparator.comparing(Object::toString));
+                            for (OWLClassExpression opExpr : ops) {
+                                addSubClassIfAbsent(df, ont, cls, opExpr, ax.getAnnotations(),
+                                        scheduledAdds, changes);
+                            }
+                        } else {
+                            addSubClassIfAbsent(df, ont, cls, expr, ax.getAnnotations(),
+                                    scheduledAdds, changes);
+                        }
+                    }
+                }
+            }
+        }
+        return summarizeAxiomChanges(changes, List.of());
+    }
+
+    private static void addSubClassIfAbsent(
+            OWLDataFactory df,
+            OWLOntology ont,
+            OWLClass sub,
+            OWLClassExpression sup,
+            Set<OWLAnnotation> annotations,
+            Set<OWLAxiom> scheduledAdds,
+            List<OWLOntologyChange> changes) {
+        OWLSubClassOfAxiom ax = annotations.isEmpty()
+                ? df.getOWLSubClassOfAxiom(sub, sup)
+                : df.getOWLSubClassOfAxiom(sub, sup, annotations);
+        if (!ont.containsAxiom(ax) && scheduledAdds.add(ax)) {
+            changes.add(new AddAxiom(ont, ax));
+        }
+    }
+
+    private static AxiomRefactorResult planConvertToDefined(
+            OWLDataFactory df, OWLOntology activeOntology, Set<OWLOntology> targets, Set<IRI> filter) {
+        if (filter.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "convert_to_defined requires at least one class in 'entities'.");
+        }
+        if (targets.isEmpty()) {
+            return summarizeAxiomChanges(List.of(), List.of());
+        }
+        OWLOntology dest = activeOntology != null ? activeOntology : sortedOntologies(targets).get(0);
+        List<OWLOntology> orderedTargets = sortedOntologies(targets);
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        Set<OWLAxiom> scheduledAdds = new LinkedHashSet<>();
+        for (IRI iri : sortedIris(filter)) {
+            OWLClass cls = df.getOWLClass(iri);
+            Set<OWLClassExpression> supers = new LinkedHashSet<>();
+            Set<OWLAnnotation> mergedAnns = new LinkedHashSet<>();
+            for (OWLOntology ont : orderedTargets) {
+                for (OWLSubClassOfAxiom ax : sortedAxioms(ont.getSubClassAxiomsForSubClass(cls))) {
+                    changes.add(new RemoveAxiom(ont, ax));
+                    supers.add(ax.getSuperClass());
+                    mergedAnns.addAll(ax.getAnnotations());
+                }
+            }
+            if (!supers.isEmpty()) {
+                OWLClassExpression rhs = supers.size() == 1
+                        ? supers.iterator().next()
+                        : df.getOWLObjectIntersectionOf(supers);
+                OWLEquivalentClassesAxiom eq = mergedAnns.isEmpty()
+                        ? df.getOWLEquivalentClassesAxiom(cls, rhs)
+                        : df.getOWLEquivalentClassesAxiom(Set.of(cls, rhs), mergedAnns);
+                if (!dest.containsAxiom(eq) && scheduledAdds.add(eq)) {
+                    changes.add(new AddAxiom(dest, eq));
+                }
+            }
+        }
+        return summarizeAxiomChanges(changes, List.of());
+    }
+
+    private static AxiomRefactorResult planAddCoveringAxiom(
+            OWLDataFactory df, OWLOntology activeOntology, Set<OWLOntology> targets, Set<IRI> filter) {
+        if (filter.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "add_covering_axiom requires at least one parent class in 'entities'.");
+        }
+        if (targets.isEmpty()) {
+            return summarizeAxiomChanges(List.of(), List.of());
+        }
+        OWLOntology dest = activeOntology != null ? activeOntology : sortedOntologies(targets).get(0);
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        Set<OWLAxiom> scheduledAdds = new LinkedHashSet<>();
+        for (IRI iri : sortedIris(filter)) {
+            OWLClass parent = df.getOWLClass(iri);
+            Set<OWLClass> children = directAssertedNamedSubclasses(parent, targets);
+            if (children.size() < 2) {
+                warnings.add("Skipped covering axiom for " + parent.getIRI()
+                        + ": requires at least 2 direct asserted subclasses (found "
+                        + children.size() + ").");
+                continue;
+            }
+            OWLSubClassOfAxiom covering = df.getOWLSubClassOfAxiom(
+                    parent, df.getOWLObjectUnionOf(children));
+            if (!dest.containsAxiomIgnoreAnnotations(covering) && scheduledAdds.add(covering)) {
+                changes.add(new AddAxiom(dest, covering));
+            }
+        }
+        return summarizeAxiomChanges(changes, warnings);
+    }
+
+    private static AxiomRefactorResult planRemoveDisjointAxioms(
+            OWLDataFactory df, Set<OWLOntology> targets, Set<IRI> filter) {
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        if (filter.isEmpty()) {
+            for (OWLOntology ont : sortedOntologies(targets)) {
+                for (OWLDisjointClassesAxiom ax : sortedAxioms(ont.getAxioms(AxiomType.DISJOINT_CLASSES))) {
+                    changes.add(new RemoveAxiom(ont, ax));
+                }
+            }
+            return summarizeAxiomChanges(changes, List.of());
+        }
+        Set<OWLClassExpression> matchTargets = new LinkedHashSet<>();
+        for (IRI iri : sortedIris(filter)) {
+            OWLClass cls = df.getOWLClass(iri);
+            Set<OWLClass> children = directAssertedNamedSubclasses(cls, targets);
+            if (!children.isEmpty()) {
+                matchTargets.addAll(children);
+            } else {
+                matchTargets.add(cls);
+            }
+        }
+        for (OWLOntology ont : sortedOntologies(targets)) {
+            for (OWLDisjointClassesAxiom ax : sortedAxioms(ont.getAxioms(AxiomType.DISJOINT_CLASSES))) {
+                boolean matches = false;
+                for (OWLClassExpression expr : ax.getClassExpressions()) {
+                    if (matchTargets.contains(expr)) {
+                        matches = true;
+                        break;
+                    }
+                }
+                if (matches) {
+                    changes.add(new RemoveAxiom(ont, ax));
+                }
+            }
+        }
+        return summarizeAxiomChanges(changes, List.of());
+    }
+
+    private static Set<OWLClass> directAssertedNamedSubclasses(
+            OWLClass parent, Set<OWLOntology> ontologies) {
+        Set<OWLClass> children = new TreeSet<>(Comparator.comparing(c -> c.getIRI().toString()));
+        for (OWLOntology ont : ontologies) {
+            for (OWLSubClassOfAxiom ax : ont.getSubClassAxiomsForSuperClass(parent)) {
+                if (!ax.getSubClass().isAnonymous()) {
+                    OWLClass child = ax.getSubClass().asOWLClass();
+                    if (!child.equals(parent) && !child.isOWLNothing()) {
+                        children.add(child);
+                    }
+                }
+            }
+            for (OWLEquivalentClassesAxiom ax : ont.getAxioms(AxiomType.EQUIVALENT_CLASSES)) {
+                boolean hasParentIntersection = false;
+                for (OWLClassExpression expr : ax.getClassExpressions()) {
+                    if (expr instanceof OWLObjectIntersectionOf inter
+                            && inter.getOperands().contains(parent)) {
+                        hasParentIntersection = true;
+                        break;
+                    }
+                }
+                if (hasParentIntersection) {
+                    for (OWLClass named : ax.getNamedClasses()) {
+                        if (!named.equals(parent) && !named.isOWLNothing()) {
+                            children.add(named);
+                        }
+                    }
+                }
+            }
+        }
+        return children;
+    }
+
+    private static List<IRI> sortedIris(Set<IRI> iris) {
+        List<IRI> list = new ArrayList<>(iris);
+        list.sort(Comparator.comparing(IRI::toString));
+        return list;
     }
 
     // ------------------------------------------------------------------ 12. Copy / Move / Delete axioms

@@ -188,7 +188,9 @@ final class HeadlessSessionWorkspace {
         boolean includeImports = bool(args, "include_imports", false);
         int limit = integer(args, "limit", 80, 0, 1000);
         boolean includePatterns = bool(args, "include_patterns", false);
-        return OntologySummaryService.summarize(activeOntology, includeImports, limit, includePatterns);
+        boolean includeGcis = bool(args, "include_general_class_axioms", false);
+        return OntologySummaryService.summarize(
+                activeOntology, includeImports, limit, includePatterns, includeGcis);
     }
 
     Map<String, Object> getOntologyContext(Map<String, Object> args) throws IOException {

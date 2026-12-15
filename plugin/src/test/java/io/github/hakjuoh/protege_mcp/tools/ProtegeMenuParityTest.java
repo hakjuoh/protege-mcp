@@ -520,6 +520,182 @@ class ProtegeMenuParityTest {
         return policy;
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void editMacrosGciSummaryAndMergeCopyAnnotations() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology active = om.createOntology(IRI.create("https://example.org/slice4"));
+        OWLClass animal = df.getOWLClass(IRI.create(NS + "Animal"));
+        OWLClass mammal = df.getOWLClass(IRI.create(NS + "Mammal"));
+        OWLClass plant = df.getOWLClass(IRI.create(NS + "Plant"));
+        OWLClass dog = df.getOWLClass(IRI.create(NS + "Dog"));
+        OWLClass cat = df.getOWLClass(IRI.create(NS + "Cat"));
+        OWLClass oldPet = df.getOWLClass(IRI.create(NS + "OldPet"));
+        OWLClass newPet = df.getOWLClass(IRI.create(NS + "NewPet"));
+        OWLClass solo = df.getOWLClass(IRI.create(NS + "Solo"));
+        OWLClass soloChild = df.getOWLClass(IRI.create(NS + "SoloChild"));
+        var noteProp = df.getOWLAnnotationProperty(IRI.create(NS + "curatorNote"));
+
+        om.addAxiom(active, df.getOWLDeclarationAxiom(noteProp));
+        for (OWLClass c : List.of(animal, mammal, plant, dog, cat, oldPet, newPet, solo, soloChild)) {
+            om.addAxiom(active, df.getOWLDeclarationAxiom(c));
+        }
+        for (OWLClass c : List.of(animal, mammal, plant, dog, cat, solo, soloChild)) {
+            om.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                    df.getRDFSLabel(), c.getIRI(),
+                    df.getOWLLiteral(c.getIRI().getShortForm())));
+        }
+        om.addAxiom(active, df.getOWLEquivalentClassesAxiom(
+                mammal, df.getOWLObjectIntersectionOf(animal, plant)));
+        om.addAxiom(active, df.getOWLSubClassOfAxiom(dog, mammal));
+        om.addAxiom(active, df.getOWLSubClassOfAxiom(cat, mammal));
+        om.addAxiom(active, df.getOWLSubClassOfAxiom(soloChild, solo));
+        om.addAxiom(active, df.getOWLDisjointClassesAxiom(dog, cat));
+        om.addAxiom(active, df.getOWLDisjointClassesAxiom(mammal, plant));
+        om.addAxiom(active, df.getOWLSubClassOfAxiom(
+                df.getOWLObjectIntersectionOf(dog, cat), df.getOWLNothing()));
+        om.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), oldPet.getIRI(), df.getOWLLiteral("Old Pet")));
+        om.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSComment(), oldPet.getIRI(), df.getOWLLiteral("Legacy pet term")));
+        om.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                noteProp, oldPet.getIRI(), df.getOWLLiteral("Curated note")));
+        om.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), newPet.getIRI(), df.getOWLLiteral("New Pet")));
+        om.addAxiom(active, df.getOWLSubClassOfAxiom(oldPet, animal));
+
+        Harness h = harness(om, df, active);
+
+        // 1. summarize_ontology GCI support
+        Map<String, Object> sumDefault = h.callOk("summarize_ontology", Map.of());
+        assertEquals(1, sumDefault.get("general_class_axioms_count"));
+        assertFalse(sumDefault.containsKey("general_class_axioms"));
+        Map<String, Object> sumGcis = h.callOk("summarize_ontology", Map.of(
+                "include_general_class_axioms", true));
+        List<Map<String, Object>> gcis = (List<Map<String, Object>>) sumGcis.get("general_class_axioms");
+        assertEquals(1, gcis.size());
+        assertEquals("SubClassOf", gcis.get(0).get("axiom_type"));
+
+        // 2. convert_to_primitive & convert_to_defined
+        assertTrue(h.callRaw("refactor_axioms", Map.of("operation", "convert_to_primitive")).isError());
+        Map<String, Object> prim = h.callOk("refactor_axioms", Map.of(
+                "operation", "convert_to_primitive",
+                "entities", List.of(mammal.getIRI().toString())));
+        assertEquals(1, prim.get("axioms_removed"));
+        assertEquals(2, prim.get("axioms_added"));
+        assertTrue(active.getEquivalentClassesAxioms(mammal).isEmpty());
+        assertTrue(active.containsAxiom(df.getOWLSubClassOfAxiom(mammal, animal)));
+        assertTrue(active.containsAxiom(df.getOWLSubClassOfAxiom(mammal, plant)));
+
+        Map<String, Object> def = h.callOk("refactor_axioms", Map.of(
+                "operation", "convert_to_defined",
+                "entities", List.of(mammal.getIRI().toString())));
+        assertEquals(2, def.get("axioms_removed"));
+        assertEquals(1, def.get("axioms_added"));
+        assertFalse(active.getEquivalentClassesAxioms(mammal).isEmpty());
+
+        // Single-superclass convert_to_defined (no singleton OWLObjectIntersectionOf) + preview/commit convert_to_primitive
+        Map<String, Object> singleDef = h.callOk("refactor_axioms", Map.of(
+                "operation", "convert_to_defined",
+                "entities", List.of(soloChild.getIRI().toString())));
+        assertEquals(1, singleDef.get("axioms_removed"));
+        assertEquals(1, singleDef.get("axioms_added"));
+        assertTrue(active.containsAxiom(df.getOWLEquivalentClassesAxiom(soloChild, solo)));
+
+        Map<String, Object> primPreview = h.callOk("refactor_axioms", Map.of(
+                "operation", "convert_to_primitive",
+                "entities", List.of(soloChild.getIRI().toString()),
+                "preview", true));
+        assertEquals(true, primPreview.get("committable"),
+                () -> "primPreview=" + primPreview);
+        Map<String, Object> primCommit = h.callOk("commit_change_set", Map.of(
+                "change_set_id", primPreview.get("change_set_id"),
+                "expected_revision", primPreview.get("base_revision")));
+        assertEquals(true, primCommit.get("committed"),
+                () -> "primCommit=" + primCommit);
+        assertTrue(active.containsAxiom(df.getOWLSubClassOfAxiom(soloChild, solo)));
+
+        // 3. add_covering_axiom (>=2 children succeeds, <2 warns and skips)
+        Map<String, Object> cov = h.callOk("refactor_axioms", Map.of(
+                "operation", "add_covering_axiom",
+                "entities", List.of(mammal.getIRI().toString(), solo.getIRI().toString())));
+        assertEquals(1, cov.get("axioms_added"));
+        assertEquals(1, ((List<?>) cov.get("warnings")).size());
+        assertTrue(active.containsAxiom(
+                df.getOWLSubClassOfAxiom(mammal, df.getOWLObjectUnionOf(dog, cat))));
+
+        // 4. remove_disjoint_axioms: local to Mammal leaves DisjointClasses(Mammal, Plant) intact
+        Map<String, Object> rmLocal = h.callOk("refactor_axioms", Map.of(
+                "operation", "remove_disjoint_axioms",
+                "entities", List.of(mammal.getIRI().toString())));
+        assertEquals(1, rmLocal.get("axioms_removed"));
+        assertFalse(active.containsAxiom(df.getOWLDisjointClassesAxiom(dog, cat)));
+        assertTrue(active.containsAxiom(df.getOWLDisjointClassesAxiom(mammal, plant)));
+
+        // Leaf-class fallback: passing leaf Plant removes DisjointClasses(Mammal, Plant)
+        Map<String, Object> rmLeaf = h.callOk("refactor_axioms", Map.of(
+                "operation", "remove_disjoint_axioms",
+                "entities", List.of(plant.getIRI().toString())));
+        assertEquals(1, rmLeaf.get("axioms_removed"));
+        assertTrue(active.getAxioms(org.semanticweb.owlapi.model.AxiomType.DISJOINT_CLASSES).isEmpty());
+
+        // Add another disjoint axiom and omit entities -> removes all DisjointClasses
+        om.addAxiom(active, df.getOWLDisjointClassesAxiom(dog, cat));
+        Map<String, Object> rmAll = h.callOk("refactor_axioms", Map.of(
+                "operation", "remove_disjoint_axioms"));
+        assertEquals(1, rmAll.get("axioms_removed"));
+        assertTrue(active.getAxioms(org.semanticweb.owlapi.model.AxiomType.DISJOINT_CLASSES).isEmpty());
+
+        // 5. deprecate_entity with copy_annotations=true (via preview + commit_change_set)
+        assertTrue(h.callRaw("deprecate_entity", Map.of(
+                "entity", oldPet.getIRI().toString(),
+                "copy_annotations", true)).isError());
+
+        Map<String, Object> depPreview = h.callOk("deprecate_entity", Map.of(
+                "entity", oldPet.getIRI().toString(),
+                "replaced_by", newPet.getIRI().toString(),
+                "migrate_references", true,
+                "copy_annotations", true,
+                "preview", true));
+        assertEquals(2, depPreview.get("copied_annotations"));
+        assertEquals(1, depPreview.get("migrated_references"));
+        Map<String, Object> depCommit = h.callOk("commit_change_set", Map.of(
+                "change_set_id", depPreview.get("change_set_id"),
+                "expected_revision", depPreview.get("base_revision")));
+        assertEquals(true, depCommit.get("committed"),
+                () -> "depPreview=" + depPreview + " depCommit=" + depCommit);
+
+        assertTrue(active.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSComment(), newPet.getIRI(), df.getOWLLiteral("Legacy pet term"))));
+        assertTrue(active.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                noteProp, newPet.getIRI(), df.getOWLLiteral("Curated note"))));
+        assertFalse(active.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), newPet.getIRI(), df.getOWLLiteral("Old Pet"))));
+        assertTrue(active.containsAxiom(df.getOWLSubClassOfAxiom(newPet, animal)));
+
+        // Copy onto a replacement entity that lacks rdfs:label -> label IS copied (with axiom annotations),
+        // while owl:deprecated and replaced_by are never copied
+        OWLClass unlabelledSrc = df.getOWLClass(IRI.create(NS + "UnlabelledSrc"));
+        OWLClass unlabelledDst = df.getOWLClass(IRI.create(NS + "UnlabelledDst"));
+        om.addAxiom(active, df.getOWLDeclarationAxiom(unlabelledSrc));
+        om.addAxiom(active, df.getOWLDeclarationAxiom(unlabelledDst));
+        var axAnn = df.getOWLAnnotation(df.getRDFSComment(), df.getOWLLiteral("provenance"));
+        om.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), unlabelledSrc.getIRI(), df.getOWLLiteral("Copied Label"),
+                Set.of(axAnn)));
+        Map<String, Object> copyLabelRes = h.callOk("deprecate_entity", Map.of(
+                "entity", unlabelledSrc.getIRI().toString(),
+                "replaced_by", unlabelledDst.getIRI().toString(),
+                "copy_annotations", true));
+        assertEquals(1, copyLabelRes.get("copied_annotations"));
+        assertTrue(active.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), unlabelledDst.getIRI(), df.getOWLLiteral("Copied Label"),
+                Set.of(axAnn))));
+        assertTrue(active.getAnnotationAssertionAxioms(unlabelledDst.getIRI()).stream()
+                .noneMatch(ax -> ax.getProperty().isDeprecated()));
+    }
+
     private Harness harness(OWLOntologyManager om, OWLDataFactory df, OWLOntology active) {
         OWLModelManager baseMm = FakeModelManager.withNoReasonerSelected(active);
         HistoryManager history = new HistoryManagerImpl(om);

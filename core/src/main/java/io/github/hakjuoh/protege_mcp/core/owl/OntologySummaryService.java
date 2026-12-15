@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,6 +20,7 @@ import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLClassAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
@@ -75,6 +77,11 @@ public final class OntologySummaryService {
 
     public static Map<String, Object> summarize(OWLOntology active, boolean includeImports,
             int limit, boolean includePatterns) {
+        return summarize(active, includeImports, limit, includePatterns, false);
+    }
+
+    public static Map<String, Object> summarize(OWLOntology active, boolean includeImports,
+            int limit, boolean includePatterns, boolean includeGeneralClassAxioms) {
         if (active == null) {
             throw new IllegalArgumentException("active ontology must not be null");
         }
@@ -130,6 +137,7 @@ public final class OntologySummaryService {
         result.put("relational_density", relationalDensity(axioms, logicalAxioms));
         result.put("documentation_coverage", documentationCoverage(scope, closure, signature));
         result.put("hierarchy_balance", hierarchyBalance(scope, closure, signature));
+        addGeneralClassAxioms(result, active, scope, closure, max, includeGeneralClassAxioms);
         if (includePatterns) {
             result.put("modeling_patterns", ModelingPatternExtractor.extract(active, includeImports));
         }
@@ -419,6 +427,64 @@ public final class OntologySummaryService {
 
     public static void increment(Map<String, Integer> counts, String key) {
         counts.merge(key, 1, Integer::sum);
+    }
+
+    private static void addGeneralClassAxioms(
+            Map<String, Object> result,
+            OWLOntology active,
+            Set<OWLOntology> scope,
+            Set<OWLOntology> closure,
+            int max,
+            boolean includeDetails) {
+        List<OWLOntology> orderedScope = new ArrayList<>();
+        orderedScope.add(active);
+        List<OWLOntology> others = new ArrayList<>();
+        for (OWLOntology ont : scope) {
+            if (!ont.equals(active)) {
+                others.add(ont);
+            }
+        }
+        others.sort(Comparator.comparing(OntologySummaryService::ontologyLabel));
+        orderedScope.addAll(others);
+
+        Set<OWLClassAxiom> uniqueGcis = new LinkedHashSet<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (OWLOntology ont : orderedScope) {
+            String label = ontologyLabel(ont);
+            for (OWLClassAxiom ax : ont.getGeneralClassAxioms()) {
+                uniqueGcis.add(ax);
+                if (includeDetails) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("axiom_type", ax.getAxiomType().getName());
+                    row.put("rendering", HeadlessEntitySupport.renderAxiom(ax, closure));
+                    row.put("ontology", label);
+                    rows.add(row);
+                }
+            }
+        }
+        result.put("general_class_axioms_count", uniqueGcis.size());
+        if (includeDetails) {
+            rows.sort(Comparator
+                    .comparing((Map<String, Object> r) -> String.valueOf(r.get("rendering")))
+                    .thenComparing(r -> String.valueOf(r.get("axiom_type")))
+                    .thenComparing(r -> String.valueOf(r.get("ontology"))));
+            int shown = Math.min(max, rows.size());
+            result.put("general_class_axioms", rows.subList(0, shown));
+            if (rows.size() > shown) {
+                result.put("general_class_axioms_truncated", rows.size() - shown);
+            }
+        }
+    }
+
+    private static String ontologyLabel(OWLOntology ont) {
+        OWLOntologyID id = ont.getOntologyID();
+        if (id.getOntologyIRI().isPresent()) {
+            return id.getOntologyIRI().get().toString();
+        }
+        if (id.getVersionIRI().isPresent()) {
+            return id.getVersionIRI().get().toString();
+        }
+        return "<anonymous>";
     }
 
     private static double round4(double value) {

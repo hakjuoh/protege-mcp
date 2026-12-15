@@ -237,12 +237,17 @@ public final class RefactorTools {
         }
         Set<OWLOntology> targets = resolveScope(mm, scope);
         Set<IRI> filter = resolveEntityIris(mm, Tools.stringList(a, "entities"));
-        return OntologyRefactorService.planAxiomRefactoring(
-                op,
-                mm.getOWLDataFactory(),
-                targets,
-                mm.getActiveOntology().getImportsClosure(),
-                filter);
+        try {
+            return OntologyRefactorService.planAxiomRefactoring(
+                    op,
+                    mm.getOWLDataFactory(),
+                    mm.getActiveOntology(),
+                    targets,
+                    mm.getActiveOntology().getImportsClosure(),
+                    filter);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
+        }
     }
 
     private static CallToolResult previewRefactorAxioms(

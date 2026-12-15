@@ -115,7 +115,7 @@ class PublicContractSnapshotTest {
             // Slice 3 adds File/Tools/Reasoner parity to run_reasoner, get_axioms_for_entity,
             // load_ontology, save_ontology, and list_reasoners.
             "rename_entity", "set_ontology_id", "delete_entity", "preview_changes", "deprecate_entity",
-            "run_reasoner", "get_axioms_for_entity");
+            "run_reasoner", "get_axioms_for_entity", "summarize_ontology");
     /** Reviewed additive 0.8 guidance; the immutable 0.7.2 snapshot itself is never rewritten. */
     private static final Set<String> INTENTIONAL_TOOL_DESCRIPTION_CHANGES_SINCE_V072 = Set.of(
             "add_axiom", "add_competency_question", "add_subclass_of", "apply_changes",
@@ -123,7 +123,7 @@ class PublicContractSnapshotTest {
             "inspect_imports", "list_competency_questions", "preview_change_set", "remove_axiom",
             "rename_entity", "set_ontology_id", "delete_entity", "preview_changes", "deprecate_entity",
             "run_reasoner", "get_axioms_for_entity", "load_ontology", "save_ontology", "list_reasoners",
-            "validate_project_policy", "run_project_qc",
+            "summarize_ontology", "validate_project_policy", "run_project_qc",
             // The template now creates the matching interoperability metadata and validates the
             // saved active ontology immediately instead of advertising an intentionally invalid file.
             "write_project_policy_template");

@@ -199,12 +199,16 @@
       "readOnlyHint" : true,
       "title" : "Summarize Ontology"
     },
-    "description" : "Summarize the active ontology: signature counts, ontology annotations, imports and axiom-type counts. Set include_imports=true to summarize the imports closure.",
-    "documented_result_fields" : [ "scope", "ontologies", "axioms", "logical_axioms", "ontology_annotations", "import_declarations", "signature_entities", "entity_types", "axiom_types", "axiom_types_truncated", "relational_density", "documentation_coverage", "hierarchy_balance", "modeling_patterns" ],
+    "description" : "Summarize the active ontology: signature counts, ontology annotations, imports, axiom-type counts, and general class axiom count. Set include_imports=true to summarize the imports closure or include_general_class_axioms=true to list GCIs.",
+    "documented_result_fields" : [ "scope", "ontologies", "axioms", "logical_axioms", "ontology_annotations", "import_declarations", "signature_entities", "entity_types", "axiom_types", "axiom_types_truncated", "relational_density", "documentation_coverage", "hierarchy_balance", "general_class_axioms_count", "general_class_axioms", "general_class_axioms_truncated", "modeling_patterns" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "include_general_class_axioms" : {
+          "description" : "Include general class axioms (GCIs) rendered in Manchester syntax (default false).",
+          "type" : "boolean"
+        },
         "include_imports" : {
           "description" : "Also summarize the imports closure (default false).",
           "type" : "boolean"
@@ -4580,8 +4584,8 @@
       "readOnlyHint" : false,
       "title" : "Deprecate Entity"
     },
-    "description" : "Deprecate a term (the standard obsolescence pattern) in one undoable step: asserts owl:deprecated true (the W3C OWL 2 deprecation flag), and optionally records a replaced_by pointer, strips or migrates logical axiom references (across active, imports_closure, or loaded ontologies), and prefixes labels.",
-    "documented_result_fields" : [ "deprecated", "replaced_by", "applied", "scope", "migrated_references", "affected_ontologies", "note" ],
+    "description" : "Deprecate a term (the standard obsolescence pattern) in one undoable step: asserts owl:deprecated true (the W3C OWL 2 deprecation flag), and optionally records a replaced_by pointer, strips or migrates logical axiom references, copies non-deprecation annotations to replaced_by (across active, imports_closure, or loaded ontologies), and prefixes labels.",
+    "documented_result_fields" : [ "deprecated", "replaced_by", "applied", "scope", "migrated_references", "copied_annotations", "affected_ontologies", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -4616,6 +4620,10 @@
           },
           "type" : "array"
         },
+        "copy_annotations" : {
+          "description" : "Copy non-deprecation annotations from the deprecated entity to replaced_by for Protégé Merge-into-entity parity (skips owl:deprecated, replaced_by_property, duplicates, and conflicting primary labels when replaced_by already has one). Requires replaced_by (or existing replacement pointer). Default false.",
+          "type" : "boolean"
+        },
         "entity" : {
           "description" : "Term to deprecate: an IRI or display name.",
           "type" : "string"
@@ -4641,7 +4649,7 @@
           "type" : "string"
         },
         "scope" : {
-          "description" : "Scope for strip_logical_axioms or migrate_references: active (default), imports_closure, or loaded.",
+          "description" : "Scope for strip_logical_axioms, migrate_references, or copy_annotations: active (default), imports_closure, or loaded.",
           "enum" : [ "active", "imports_closure", "loaded" ],
           "type" : "string"
         },
@@ -12061,13 +12069,14 @@
       "readOnlyHint" : false,
       "title" : "Refactor Axioms"
     },
-    "description" : "Apply deterministic OWL axiom refactorings across the active ontology, imports closure, or all loaded ontologies: convert_pun_assertions_to_annotations, coerce_data_property_values, split_subclass_axioms, amalgamate_subclass_axioms, split_disjoint_classes, amalgamate_disjoint_classes, or convert_min1_to_some. Pass preview=true to inspect the exact delta and committable ChangeSet without mutating.",
+    "description" : "Apply deterministic OWL axiom refactorings across the active ontology, imports closure, or all loaded ontologies: convert_pun_assertions_to_annotations, coerce_data_property_values, split_subclass_axioms, amalgamate_subclass_axioms, split_disjoint_classes, amalgamate_disjoint_classes, convert_min1_to_some, convert_to_primitive, convert_to_defined, add_covering_axiom, or remove_disjoint_axioms. Pass preview=true to inspect the exact delta and committable ChangeSet without mutating.",
     "documented_result_fields" : [ "preview", "operation", "scope", "changes", "axioms_removed", "axioms_added", "affected_ontologies", "warnings", "removed_axioms_sample", "added_axioms_sample", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
         "entities" : {
+          "description" : "Target entity IRIs/names. Required for convert_to_primitive, convert_to_defined, and add_covering_axiom; for remove_disjoint_axioms, pass parent class(es) to remove local subclass disjoints or omit to remove all disjoint axioms; optional filter for all other operations.",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -12095,7 +12104,7 @@
         },
         "operation" : {
           "description" : "Deterministic axiom refactoring operation to apply.",
-          "enum" : [ "convert_pun_assertions_to_annotations", "coerce_data_property_values", "split_subclass_axioms", "amalgamate_subclass_axioms", "split_disjoint_classes", "amalgamate_disjoint_classes", "convert_min1_to_some" ],
+          "enum" : [ "convert_pun_assertions_to_annotations", "coerce_data_property_values", "split_subclass_axioms", "amalgamate_subclass_axioms", "split_disjoint_classes", "amalgamate_disjoint_classes", "convert_min1_to_some", "convert_to_primitive", "convert_to_defined", "add_covering_axiom", "remove_disjoint_axioms" ],
           "maxLength" : 64,
           "minLength" : 1,
           "type" : "string"

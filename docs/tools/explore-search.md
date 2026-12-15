@@ -79,7 +79,8 @@ Produces a signature-and-axiom overview of the active ontology: counts of entiti
 | --- | --- | --- | --- | --- |
 | `include_imports` | boolean | no | `false` | Also summarize the imports closure. |
 | `include_patterns` | boolean | no | `false` | Extract recurring OWL 2 modeling patterns across `SubClassOf` and `EquivalentClasses` (`restriction_patterns`, `twin_patterns`, `relation_signatures`, and sibling coverage ratios). |
-| `limit` | integer | no | `80` | Max axiom-type rows to return. |
+| `include_general_class_axioms` | boolean | no | `false` | Include general class axioms (GCIs) rendered in Manchester syntax (`general_class_axioms`, capped by `limit`). |
+| `limit` | integer | no | `80` | Max axiom-type (and GCI) rows to return. |
 
 **Returns**
 
@@ -98,6 +99,9 @@ Produces a signature-and-axiom overview of the active ontology: counts of entiti
 - `relational_density`: object — taxonomic vs non-taxonomic axiom breakdown: `{sub_class_of_axioms, named_taxonomic_sub_class_of_axioms, restriction_sub_class_of_axioms, non_taxonomic_logical_axioms, object_property_axioms, data_property_axioms, ratio, non_taxonomic_to_taxonomic_ratio}`.
 - `documentation_coverage`: object — label/definition annotation coverage over owned entities: `{owned_entities, definable_entities, preferred_label_count, preferred_label_rate, definition_count, definition_rate}`.
 - `hierarchy_balance`: object — asserted named class tree metrics (cycle-safe, zero-safe): `{class_count, root_class_count, leaf_class_count, max_depth, mean_depth, mean_branching_factor, max_branching_factor, isolated_class_count, isolated_class_ratio}`.
+- `general_class_axioms_count`: integer — count of unique general class axioms (GCIs) across the selected scope.
+- `general_class_axioms`: array — present when `include_general_class_axioms=true`; up to `limit` GCI entries (`{axiom_type, rendering, ontology}`).
+- `general_class_axioms_truncated`: integer — present only when `general_class_axioms` was capped by `limit`; how many GCI rows were omitted.
 - `modeling_patterns`: object — present when `include_patterns=true`; recurring `restriction_patterns[]` (with `covered_siblings`, `total_siblings`, `coverage_ratio`), graph-derived `twin_patterns[]` (`(ParentA, Property, ParentB)` patterns across `>= 2` subclasses), and `relation_signatures[]` (preserving anonymous complex domain/range class expressions, `inverse_property`, and `characteristics[]`).
 
 **Example**

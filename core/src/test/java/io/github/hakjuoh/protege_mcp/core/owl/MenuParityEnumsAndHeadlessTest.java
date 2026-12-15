@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.core.owl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,18 +12,23 @@ import java.time.Clock;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 import org.semanticweb.HermiT.ReasonerFactory;
+import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
 import org.semanticweb.owlapi.formats.ManchesterSyntaxDocumentFormat;
 import org.semanticweb.owlapi.formats.OBODocumentFormat;
 import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
+import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.InferenceType;
 
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
@@ -192,6 +198,30 @@ class MenuParityEnumsAndHeadlessTest {
             assertEquals(true, reloaded.get("reloaded"));
             Map<String, Object> cat = exec(service, "get_entity", Map.of("entity", "Cat"));
             assertEquals(1, cat.get("count"));
+
+            Files.writeString(ontFile, Files.readString(ontFile) + """
+                    :B a owl:Class .
+                    [ a owl:Class ; owl:intersectionOf ( :Dog :Cat ) ] rdfs:subClassOf :B .
+                    """);
+            exec(service, "load_ontology", Map.of("reload", true));
+            Map<String, Object> defaultSummary = exec(service, "summarize_ontology", Map.of());
+            assertEquals(1, defaultSummary.get("general_class_axioms_count"));
+            assertFalse(defaultSummary.containsKey("general_class_axioms"));
+
+            Map<String, Object> gciSummary = exec(service, "summarize_ontology", Map.of(
+                    "include_general_class_axioms", true));
+            assertEquals(1, gciSummary.get("general_class_axioms_count"));
+            List<Map<String, Object>> gcis =
+                    (List<Map<String, Object>>) gciSummary.get("general_class_axioms");
+            assertEquals(1, gcis.size());
+            assertEquals("SubClassOf", gcis.get(0).get("axiom_type"));
+            assertEquals("https://example.org/ontology", gcis.get(0).get("ontology"));
+
+            Map<String, Object> cappedSummary = exec(service, "summarize_ontology", Map.of(
+                    "include_general_class_axioms", true,
+                    "limit", 0));
+            assertEquals(List.of(), cappedSummary.get("general_class_axioms"));
+            assertEquals(1, cappedSummary.get("general_class_axioms_truncated"));
         } finally {
             if (prevHome == null) {
                 System.clearProperty("user.home");
@@ -207,5 +237,20 @@ class MenuParityEnumsAndHeadlessTest {
         return service.execute(
                 tool, args, HeadlessToolService.DEFAULT_CAPABILITIES,
                 ToolProfile.FULL, 4096, 65536);
+    }
+
+    @Test
+    void slice4RefactorOperationsRequireEntitiesWhenAppropriate() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLOntology ont = om.createOntology(IRI.create("https://example.org/slice4"));
+        var df = om.getOWLDataFactory();
+        for (var op : List.of(
+                OntologyRefactorService.AxiomRefactorOperation.CONVERT_TO_PRIMITIVE,
+                OntologyRefactorService.AxiomRefactorOperation.CONVERT_TO_DEFINED,
+                OntologyRefactorService.AxiomRefactorOperation.ADD_COVERING_AXIOM)) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    OntologyRefactorService.planAxiomRefactoring(
+                            op, df, ont, Set.of(ont), Set.of(ont), Set.of()));
+        }
     }
 }

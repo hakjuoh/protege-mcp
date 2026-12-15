@@ -820,7 +820,7 @@ Batch-renames multiple entities across the active ontology, its imports closure,
 
 ## `refactor_axioms`
 
-Applies deterministic OWL axiom refactorings across the active ontology, its imports closure, or all loaded ontologies: `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, or `convert_min1_to_some`. Pass `preview=true` to inspect the exact delta and obtain a committable `change_set_id`.
+Applies deterministic OWL axiom refactorings across the active ontology, its imports closure, or all loaded ontologies: `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, `convert_min1_to_some`, `convert_to_primitive`, `convert_to_defined`, `add_covering_axiom`, or `remove_disjoint_axioms`. Pass `preview=true` to inspect the exact delta and obtain a committable `change_set_id`.
 
 *Mutating (undoable)* — applies all axiom rewrites in one undoable transaction.
 
@@ -828,9 +828,9 @@ Applies deterministic OWL axiom refactorings across the active ontology, its imp
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operation` | string | yes | — | `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, or `convert_min1_to_some`. |
+| `operation` | string | yes | — | `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, `convert_min1_to_some`, `convert_to_primitive`, `convert_to_defined`, `add_covering_axiom`, or `remove_disjoint_axioms`. |
 | `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
-| `entities` | array | no | all | Optional entity IRIs/names to narrow the refactoring. |
+| `entities` | array | no | all | Target entity IRIs/names. Required for `convert_to_primitive`, `convert_to_defined`, and `add_covering_axiom`; for `remove_disjoint_axioms`, pass parent class(es) to remove local subclass disjoints or omit to remove all disjoint axioms; optional filter for all other operations. |
 | `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
 | `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
 
@@ -946,7 +946,8 @@ Deprecates a term using the standard obsolescence pattern in one undoable step: 
 | `annotations` | array | no | — | Extra annotations to add (e.g. a change note; array of `{property, value \| value_iri, lang, datatype}`). |
 | `strip_logical_axioms` | boolean | no | `false` | Also remove logical axioms referencing the deprecated entity so it leaves the active reasoned hierarchy. |
 | `migrate_references` | boolean | no | `false` | Rewrite logical axiom references to `replaced_by` (auto-discovered from existing replacement annotations if omitted) while keeping declaration and obsolescence metadata. Cannot combine with `strip_logical_axioms=true`. |
-| `scope` | string | no | `active` | Scope for `strip_logical_axioms` or `migrate_references`: `active`, `imports_closure`, or `loaded`. |
+| `copy_annotations` | boolean | no | `false` | Copy non-deprecation annotations from the deprecated entity to `replaced_by` (Protégé `Merge into entity...` parity), skipping `owl:deprecated`, `replaced_by_property`, duplicates, and conflicting primary labels when `replaced_by` already has one. |
+| `scope` | string | no | `active` | Scope for `strip_logical_axioms`, `migrate_references`, or `copy_annotations`: `active`, `imports_closure`, or `loaded`. |
 | `label_prefix` | string | no | — | Optional prefix (e.g. `"obsolete "`) to prepend to existing preferred labels if not already prefixed. |
 | `preview` | boolean | no | `false` | Dry-run in isolated ChangeSet preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
 
@@ -955,7 +956,7 @@ Deprecates a term using the standard obsolescence pattern in one undoable step: 
 - `deprecated`: the deprecated entity as a JSON object.
 - `replaced_by`: the replacement IRI string, present only if one was given or discovered.
 - `applied`: number of changes committed.
-- `scope` / `migrated_references` / `affected_ontologies`: present when `migrate_references=true` or non-`active` `scope` is used.
+- `scope` / `migrated_references` / `copied_annotations` / `affected_ontologies`: present when `migrate_references=true`, `copy_annotations=true`, or non-`active` `scope` is used.
 - `note`: present only when the term was already deprecated with the requested annotations (with `applied` 0).
 
 With `preview=true`: returns `preview: true`, `change_set_id`, `base_revision`, `preflight`, `committable`, and the planned change summary without mutating the active ontology.

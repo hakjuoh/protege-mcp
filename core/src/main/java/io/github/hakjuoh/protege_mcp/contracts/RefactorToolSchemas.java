@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService;
+
 /** Strict input/output JSON Schemas for the Protégé Refactor-menu parity tools. */
 public final class RefactorToolSchemas {
 
@@ -67,18 +69,18 @@ public final class RefactorToolSchemas {
             }
             case "refactor_axioms" -> {
                 p.put("operation", Map.of("type", "string", "minLength", 1, "maxLength", 64,
-                        "enum", List.of(
-                                "convert_pun_assertions_to_annotations",
-                                "coerce_data_property_values",
-                                "split_subclass_axioms",
-                                "amalgamate_subclass_axioms",
-                                "split_disjoint_classes",
-                                "amalgamate_disjoint_classes",
-                                "convert_min1_to_some"),
+                        "enum", OntologyRefactorService.AxiomRefactorOperation.allWireNames(),
                         "description", "Deterministic axiom refactoring operation to apply."));
                 p.put("scope", boundedEnum(List.of("active", "imports_closure", "loaded"),
                         "Which ontologies to refactor: active (default), imports_closure, or loaded."));
-                p.put("entities", array(string(1, 2048), 500));
+                p.put("entities", Map.of(
+                        "type", "array",
+                        "items", string(1, 2048),
+                        "maxItems", 500,
+                        "description", "Target entity IRIs/names. Required for convert_to_primitive, "
+                                + "convert_to_defined, and add_covering_axiom; for remove_disjoint_axioms, "
+                                + "pass parent class(es) to remove local subclass disjoints or omit to remove "
+                                + "all disjoint axioms; optional filter for all other operations."));
                 addChangeSetPreviewArgs(p);
                 required = List.of("operation");
             }
@@ -242,8 +244,9 @@ public final class RefactorToolSchemas {
                     "Apply deterministic OWL axiom refactorings across the active ontology, imports closure, or all "
                             + "loaded ontologies: convert_pun_assertions_to_annotations, coerce_data_property_values, "
                             + "split_subclass_axioms, amalgamate_subclass_axioms, split_disjoint_classes, "
-                            + "amalgamate_disjoint_classes, or convert_min1_to_some. Pass preview=true to inspect the "
-                            + "exact delta and committable ChangeSet without mutating.";
+                            + "amalgamate_disjoint_classes, convert_min1_to_some, convert_to_primitive, "
+                            + "convert_to_defined, add_covering_axiom, or remove_disjoint_axioms. Pass preview=true "
+                            + "to inspect the exact delta and committable ChangeSet without mutating.";
             case "normalize_annotations" ->
                     "Deterministically normalize annotation assertion axioms in bulk across the active ontology, "
                             + "imports closure, or all loaded ontologies: trim or collapse literal whitespace, "

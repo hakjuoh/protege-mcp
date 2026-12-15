@@ -73,8 +73,9 @@ public final class ReadTools {
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
                     int limit = Tools.optInt(a, "limit", 80);
                     boolean includePatterns = Tools.optBool(a, "include_patterns", false);
+                    boolean includeGcis = Tools.optBool(a, "include_general_class_axioms", false);
                     return ctx.access().compute(mm -> Tools.ok(OntologySummaryService.summarize(
-                            mm.getActiveOntology(), includeImports, limit, includePatterns)));
+                            mm.getActiveOntology(), includeImports, limit, includePatterns, includeGcis)));
                 });
         tools.tool("list_classes",
                 (ex, req) -> {

@@ -56,8 +56,9 @@ public final class HeadlessParityToolSchemas {
             case "summarize_ontology" ->
                     "Summarize the active ontology: signature counts, ontology annotations, imports "
                             + "and axiom-type counts, plus relational density, documentation "
-                            + "coverage, and hierarchy balance metrics. Set include_imports=true to "
-                            + "summarize the imports closure.";
+                            + "coverage, hierarchy balance metrics, and general class axiom count. "
+                            + "Set include_imports=true to summarize the imports closure or "
+                            + "include_general_class_axioms=true to list GCIs.";
             case "get_ontology_context" ->
                     "Orientation overview of the active ontology in one call: id, signature counts, "
                             + "imports, ontology annotations, asserted root classes, sampled "
@@ -143,7 +144,8 @@ public final class HeadlessParityToolSchemas {
             case "summarize_ontology" -> object(Map.of(
                     "include_imports", bool("Also summarize imports closure (default false)."),
                     "limit", integer("Max axiom-type rows (default 80)."),
-                    "include_patterns", bool("Extract recurring restriction patterns and relation signatures (default false).")),
+                    "include_patterns", bool("Extract recurring restriction patterns and relation signatures (default false)."),
+                    "include_general_class_axioms", bool("Include general class axioms (GCIs) rendered in Manchester syntax (default false).")),
                     List.of());
             case "get_ontology_context" -> object(Map.of(
                     "limit", integer("Max items per sampled list (default 50).")),
@@ -442,11 +444,19 @@ public final class HeadlessParityToolSchemas {
                                     "max_depth", "mean_depth", "mean_branching_factor",
                                     "max_branching_factor", "isolated_class_count",
                                     "isolated_class_ratio"))),
-                    Map.entry("modeling_patterns", openJsonObject())),
+                    Map.entry("modeling_patterns", openJsonObject()),
+                    Map.entry("general_class_axioms_count", intType()),
+                    Map.entry("general_class_axioms", arr(object(Map.of(
+                            "axiom_type", strType(),
+                            "rendering", strType(),
+                            "ontology", strType()),
+                            List.of("axiom_type", "rendering", "ontology")))),
+                    Map.entry("general_class_axioms_truncated", intType())),
                     List.of("scope", "ontologies", "axioms", "logical_axioms",
                             "ontology_annotations", "import_declarations", "signature_entities",
                             "entity_types", "axiom_types", "relational_density",
-                            "documentation_coverage", "hierarchy_balance"));
+                            "documentation_coverage", "hierarchy_balance",
+                            "general_class_axioms_count"));
             case "get_ontology_context" -> object(Map.ofEntries(
                     Map.entry("active_ontology", object(Map.of(
                             "ontology_iri", nullableStr(),
