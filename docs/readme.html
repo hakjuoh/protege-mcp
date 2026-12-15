@@ -54,6 +54,39 @@ host are Java 17 bytecode, and the OSGi manifest declares
 
 <h4>v0.8.5</h4>
 <ul>
+    <li>Added project-policy preset registry (<code>general</code>, <code>obo</code>, <code>iof</code>) across
+        <code>write_project_policy_template</code>, <code>ProjectPolicyTools</code>, and the in-Prot&#233;g&#233;
+        Project Policy Editor, plus <code>validation.test_suites</code> (positive &amp; negative SPARQL/DL suites),
+        <code>competency_questions.suites[]</code>, <code>--parallel N</code>, and single-run multi-format CLI output
+        (<code>--output-json</code>, <code>--output-junit</code>, <code>--output-sarif</code>,
+        <code>--output-markdown</code>) in <code>protege-mcp-cli validate</code> and reusable CI workflows.</li>
+    <li>Added competency-question scoping and lifecycle controls (<code>suite</code>, <code>status</code>:
+        <code>draft</code>/<code>active</code>, <code>tags</code>, <code>check_coverage</code>) and expanded
+        headless <code>stdio</code> parity from 45 to <b>48 tools</b> (adding <code>add_competency_question</code>,
+        <code>list_competency_questions</code>, and <code>remove_competency_question</code>) while keeping the live
+        server contract at <b>117 tools and 14 prompts</b>.</li>
+    <li>Added in-place batch mode on <code>search_entities</code> (<code>queries[]</code>,
+        <code>include_definitions</code>, <code>domain</code>, <code>range</code>) and
+        <code>get_entity_context</code> (<code>entities[]</code>, <code>include_logical_renderings</code>,
+        <code>include_visual_metadata</code>), deterministic Manchester / semi-formal / FOL logical renderings,
+        modeling-pattern extraction (<code>summarize_ontology</code> <code>include_patterns</code>), and 8
+        deterministic modeling-quality smells (<code>validate_ontology</code> <code>include_quality_smells</code>).</li>
+    <li>Added accessible reasoning-debug diagnostics (<code>classify_root_causes</code> on
+        <code>get_unsatisfiable_classes</code>, <code>include_derivation_steps</code> and
+        <code>include_repair_candidates</code> on <code>get_explanations</code> / <code>explain_inconsistency</code> /
+        <code>explain_entailment</code>), upper-ontology framework-conflict detection (<code>inspect_imports</code>
+        <code>check_framework_conflicts</code>), and <code>external_mappings</code> / <code>dependent_modules</code> /
+        <code>include_inferred</code> impact attribution on <code>analyze_change_impact</code>.</li>
+    <li>Added SSSOM structural disjointness + <code>semantic_check="reasoner"</code> conflict detection and
+        <code>mint_and_map</code> triage workflows, incremental/reconciled <code>grounding_signals</code>,
+        opt-in release-bundle grounding/mapping/<code>reindex-delta.json</code> hand-off, ROBOT
+        <code>&gt;A</code>/<code>&gt;AT</code>/<code>&gt;AL</code>/<code>&gt;AI</code>, <code>DOMAIN</code>,
+        <code>RANGE</code>, and <code>CHARACTERISTIC</code> template directives, and <b>IndustryPortal</b> /
+        <b>MatPortal</b> OntoPortal presets.</li>
+</ul>
+
+<h4>v0.8.4</h4>
+<ul>
     <li>Expanded the live public surface to <b>117 tools and 14 prompts</b>: added isolated external-matcher
         SSSOM alignment triage (<code>stage_mapping_candidates</code>, <code>preview_mapping_triage</code>,
         <code>commit_mapping_triage</code>, plus the <code>triage_mappings</code> prompt) with deterministic

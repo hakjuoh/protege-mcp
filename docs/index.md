@@ -60,16 +60,21 @@ Everything an AI client does flows through Protégé's own model manager, so:
   turns that into concrete, previewable axiom changes.
 - **Stay in control.** Preview edits before they apply, gate or confirm every write, and undo anything
   with one keystroke. The AI can never escalate past the gates you set.
-- **Reason and query.** Run the reasoner, explain entailments, find unsatisfiable classes, and run
-  **SPARQL 1.1** over the active ontology and its imports — all through tools.
-- **Reuse and materialize with evidence.** Govern SSSOM mappings, inspect OLS4 or experimental OntoPortal
-  terms through explicit BioPortal, AgroPortal, or custom compatible endpoint configuration and
-  reuse proposals, validate SWRL rules against an exact reasoner profile, preview bounded inferences, and
-  run cancellable owner-scoped jobs where the live plugin supports them.
-- **Govern your project.** Audit modelling quality and **project-governance policy** (OWL 2 profile
-  conformance, IRI policy, required annotations, module ownership / import layering), load persisted
-  invariants/CQs/SHACL from a checked-in policy, and distinguish a validation failure from a check that
-  could not run.
+- **Reason, debug, and query.** Run the reasoner, explain entailments with derivation steps and
+  blast-radius-ranked repair candidates, classify root vs. derived unsatisfiable classes, detect upper-ontology
+  framework conflicts, and run **SPARQL 1.1** over the active ontology and its imports — all through tools.
+- **Reuse, ground, and materialize with evidence.** Batch-ground terms (`search_entities` `queries[]`,
+  `get_entity_context` `entities[]` with Manchester/semi-formal/FOL logical renderings), govern SSSOM mappings
+  with reasoner-backed conflict checks and `mint_and_map` triage, export incremental `grounding_signals` and
+  release `reindex-delta.json` artifacts, inspect OLS4 or experimental OntoPortal terms through BioPortal,
+  AgroPortal, IndustryPortal, MatPortal, or custom compatible endpoints, validate SWRL rules against an exact
+  reasoner profile, preview bounded inferences, and run cancellable owner-scoped jobs where the live plugin
+  supports them.
+- **Govern your project.** Audit modelling patterns, 8 deterministic quality smells, and **project-governance
+  policy** (`general`, `obo`, and `iof` presets; OWL 2 profile conformance, IRI policy, required annotations,
+  module ownership / import layering), run persisted positive/negative `validation.test_suites`, scoped CQs, and
+  SHACL in parallel with single-run JSON/JUnit/SARIF/Markdown output, and distinguish a validation failure from
+  a check that could not run.
 - **Enforce project boundaries.** Policy-relative paths stay below the canonical project root, remote
   documents/imports require explicit network policy and capability, and locked import content is checked
   automatically before a project gate or change-set commit can pass.
@@ -101,9 +106,9 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | [Ontology Assistant](ontology-assistant.html) | The in-Protégé chat: what it is, how it works, attachments, privacy, and settings. |
 | [Tools](tools/) | All 117 tools by category. |
 | [Prompts](prompts/) | The 14 guided workflows available to MCP clients. |
-| [Headless CLI](cli.html) | Run policy validation, full project QC, releases, and asserted semantic diff without Protégé. |
-| [Ontology CI](ci.html) | Gate your own ontology repository's PRs with the reusable, fork-safe workflow: full project QC with JSON/JUnit/SARIF evidence, a dry-run release preview, and the asserted diff. |
-| [Project policy & QC](project-policy.html) | Policy v1/v2/v3 discovery and validation, workspace membership, SSSOM/provider/job/materialization controls, fingerprints, persisted QC assets, examples, and strict gate semantics. |
+| [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, releases, semantic diffs, and the 48-tool stdio MCP server without Protégé. |
+| [Ontology CI](ci.html) | Gate your own ontology repository's PRs with the reusable, fork-safe workflow: full project QC with parallel suites, JSON/JUnit/SARIF/Markdown evidence, a dry-run release preview, and semantic diff annotations. |
+| [Project policy & QC](project-policy.html) | Policy v1/v2/v3 discovery and validation, `general`/`obo`/`iof` presets, workspace membership, positive/negative test suites, SSSOM/provider/job/materialization controls, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
 | [Commercial platforms](commercial-platforms.html) | The supported exchange boundary, product-specific caveats, and requirements for future connectors. |
 | [Contributing](contributing.html) | Build from source, run the tests, project layout, and how to add a tool. |

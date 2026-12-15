@@ -12,16 +12,20 @@ All **117 tools** the MCP server exposes, grouped by task. Each category page do
 its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version 0.8.4 adds isolated external-matcher SSSOM triage (`stage_mapping_candidates`, `preview_mapping_triage`,
-`commit_mapping_triage`, and the `triage_mappings` workflow prompt), SSSOM authoring enhancements
-(`update_mapping`, `update_mapping_set_metadata`, `extract_mappings_from_ontology`), dynamic per-session
-`tool-profile` negotiation (`?tool_profile=`, `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`,
-`capabilities.experimental["protege-mcp/tool-profile"]`, OAuth `profile:*` scopes) without server restarts,
-45-tool headless CLI stdio parity (`semantic_diff`, SSSOM triage & authoring, `run_competency_questions`,
-`export_grounding_signals`), `protege-mcp-cli diff --mode asserted|inferred|both`, `validate --graph-mode
---obfuscate`, negative `conflict_suites`, AES-256-GCM entailment caching, bounded GraphRAG `get_entity_context`
-expansion (`include_siblings`, `depth=1..2`, `include_inferred`), template ABox ETL boundary diagnostics, and
-empirical governance/DL-prefix/CLI-JSON hardening. The server
+Version 0.8.5 keeps the live public surface at **117 tools and 14 prompts** while expanding headless `stdio`
+parity to **48 tools** (`add_competency_question`, `list_competency_questions`, `remove_competency_question`)
+and adding high-throughput grounding, modeling assistance, quality/debugging diagnostics, and scaled CI/policy
+capabilities across existing tools: policy presets (`general`, `obo`, `iof`), positive & negative
+`validation.test_suites` (up to 256 suites), `competency_questions.suites[]` and CQ lifecycle/scoping (`suite`,
+`status`, `tags`, `check_coverage`), in-place batch `search_entities` (`queries[]`, `include_definitions`,
+`domain`, `range`) and `get_entity_context` (`entities[]`, `include_logical_renderings`,
+`include_visual_metadata`) with deterministic Manchester/semi-formal/FOL renderings, `summarize_ontology`
+`include_patterns`, `validate_ontology` `include_quality_smells` (8 deterministic smells), root-cause /
+derivation-step / repair-candidate reasoning diagnostics, `inspect_imports` `check_framework_conflicts`,
+`analyze_change_impact` `external_mappings` / `dependent_modules` / `include_inferred`, reasoner-backed SSSOM
+triage + `mint_and_map`, incremental/reconciled `grounding_signals`, release-bundle `reindex-delta.json`
+hand-off, ROBOT `>A`/`>AT`/`>AL`/`>AI`/`DOMAIN`/`RANGE`/`CHARACTERISTIC` template directives, and
+`IndustryPortal`/`MatPortal` OntoPortal presets. The server
 uses the latest Java MCP SDK and MCP 2025-11-25 tool contract: standard boolean annotations classify
 read-only, destructive, idempotent, and open-world behavior, while each tool and input-property
 description carries its exact workflow, argument mapping, and recovery guidance.
@@ -31,6 +35,19 @@ description carries its exact workflow, argument mapping, and recovery guidance.
 
 1. TOC
 {:toc}
+
+---
+
+## Key enhancements in 0.8.5
+
+| Area | Enhanced tools | What 0.8.5 adds |
+| --- | --- | --- |
+| Batch grounding & logical renderings | [`search_entities`](explore-search.html#search_entities), [`get_entity_context`](context-validation.html#get_entity_context) | In-place batch mode (`queries[]` / `entities[]`), `include_definitions`, `domain`/`range` filters, `include_logical_renderings` (Manchester, semi-formal, FOL with `is_primitive`), and `include_visual_metadata`. |
+| Modeling patterns, smells & impact | [`summarize_ontology`](explore-search.html#summarize_ontology), [`validate_ontology`](context-validation.html#validate_ontology), [`analyze_change_impact`](context-validation.html#analyze_change_impact), [`inspect_imports`](documents.html#inspect_imports) | `include_patterns` modeling-pattern extraction, `include_quality_smells` (8 deterministic smells), `external_mappings`/`dependent_modules`/`include_inferred` impact attribution, and `check_framework_conflicts` upper-ontology conflict checks. |
+| Reasoning debugging | [`get_unsatisfiable_classes`](reasoning.html#get_unsatisfiable_classes), [`get_explanations`](reasoning.html#get_explanations), [`explain_inconsistency`](reasoning.html#explain_inconsistency), [`explain_entailment`](reasoning.html#explain_entailment) | `classify_root_causes` (root vs. derived unsatisfiable classes), `include_derivation_steps`, and blast-radius-ranked `include_repair_candidates`. |
+| SSSOM triage, grounding & release hand-off | [`stage_mapping_candidates`](mappings.html#stage_mapping_candidates), [`preview_mapping_triage`](mappings.html#preview_mapping_triage), [`commit_mapping_triage`](mappings.html#commit_mapping_triage), [`export_grounding_signals`](mappings.html#export_grounding_signals), [`prepare_release`](quality.html#prepare_release) | `mint_candidates` / `mint_and_map` triage, structural disjointness & `semantic_check="reasoner"`, cursor/confidence/prefix filtering, incremental/reconciled `grounding_signals` (`since_sequence`, `since_export_digest`, `reconcile_active`), and opt-in release `reindex-delta.json`. |
+| Policy presets, test suites & CQ scoping | [`write_project_policy_template`](quality.html#write_project_policy_template), [`add_competency_question`](quality.html#add_competency_question), [`list_competency_questions`](quality.html#list_competency_questions), [`run_competency_questions`](quality.html#run_competency_questions), [`remove_competency_question`](quality.html#remove_competency_question) | `general`/`obo`/`iof` policy presets, generalized `validation.test_suites` & `competency_questions.suites[]`, CQ `suite`/`status`/`tags`/`check_coverage`, and 48-tool headless `stdio` CQ CRUD parity. |
+| Templates & terminology registries | [`inspect_ontology_template`](templates.html#inspect_ontology_template), [`compile_ontology_template`](templates.html#compile_ontology_template), [`preview_ontology_template`](templates.html#preview_ontology_template) | ROBOT `>A`/`>AT`/`>AL`/`>AI`, `DOMAIN`, `RANGE`, and `CHARACTERISTIC` directives (`COMPILER_VERSION=0.8.5`), plus `IndustryPortal` and `MatPortal` OntoPortal UI presets. |
 
 ---
 
@@ -58,7 +75,7 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 
 | Profile | Scope & mutability | Intended use |
 | --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (117 live tools; 45 headless stdio tools). | General interactive authoring and administration. |
+| `full` *(default)* | Complete registered tool surface (117 live tools; 48 headless stdio tools). | General interactive authoring and administration. |
 | `authoring` | Navigation, grounding, safe editing, templates, reasoning, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/SWRL/policy-authoring/release tools. | Day-to-day ontology curation with smaller schema overhead. |
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/import-lock/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
 | `read-only` | All `qc-only` tools plus stateless `preview_changes`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice`. | Read-only exploration and review sessions. |

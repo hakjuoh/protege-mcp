@@ -11,7 +11,7 @@ Inspect, compile, and preview tabular [ROBOT Templates](https://robot.obolibrary
 
 The OTTR profile supports the normalized `ottr:SubClassOf`, `ottr:Type`, and `ottr:Triple` primitives plus simple inline definitions whose bodies contain those primitive calls. Unsupported OTTR features, predicates, optional arguments, and custom template calls are diagnostics; they are never silently approximated or discarded.
 
-The ROBOT profile supports the deterministic subset implemented by this service: `ID`, `LABEL`, `TYPE`, `SC`, `C`, `EC`, `DC`, `A`, `AT`, `AL`, `AI`, `P`, `PD`, `SP`, `EP`, `DP`, `I`, `TI`, and `SPLIT`. ROBOT features that require external label lookup or axiom-annotation/property-characteristic expansion (for example `AP`, `>A`, `DOMAIN`, `RANGE`, `CHARACTERISTIC`, `PROPERTY_TYPE`, `IP`, `SI`, and `DI`) fail with source-located diagnostics until explicitly supported.
+The ROBOT profile supports the deterministic subset implemented by this service (`COMPILER_VERSION=0.8.5`): `ID`, `LABEL`, `TYPE`, `CLASS_TYPE`, `SC`, `C`, `EC`, `DC`, `A`, `AT`, `AL`, `AI`, `>A`, `>AT`, `>AL`, `>AI`, `P`, `PD`, `SP`, `EP`, `DP`, `DOMAIN`, `RANGE`, `CHARACTERISTIC`, `I`, `TI`, `T`, `IGNORE`, and `SPLIT`. ROBOT features that require external label lookup or unsupported property/individual expansions (for example `AP`, `PROPERTY_TYPE`, `IP`, `SI`, and `DI`) fail with source-located diagnostics until explicitly supported.
 
 Templates translate tabular records into normalized ontology change operations (`add`, `declaration`, `subclass_of`, `annotation_assertion`, `equivalent_classes`, `disjoint_classes`, `object_property_assertion`, `data_property_assertion`, `sub_property_of`, `class_assertion`, etc.).
 
@@ -95,10 +95,13 @@ Deterministically compile a ROBOT or OTTR template file into normalized change o
 | `CLASS_TYPE` | Class | Axiom aggregation mode (`subclass`, `equivalent`, or `disjoint`) |
 | `LABEL[@lang]` | Any | `rdfs:label` annotation assertion (optional `@lang` tag) |
 | `A <prop>[@lang\|^^dt]`, `AT <prop>^^<dt>`, `AL <prop>@<lang>`, `AI <prop>` | Any | Annotation assertion (literal, typed, language-tagged, or IRI value) |
+| `>A <prop>[@lang\|^^dt]`, `>AT <prop>^^<dt>`, `>AL <prop>@<lang>`, `>AI <prop>` | Preceding axiom | Axiom annotation attached to the immediately preceding non-annotation column's axiom (literal, typed, language-tagged, or IRI value) |
 | `SC [expr]`, `C [expr]`, `EC [expr]`, `DC [expr]` | Class | `SubClassOf`, class expression, `EquivalentClasses`, `DisjointClasses` |
 | `P <prop> [some\|only\|min N\|max N\|exactly N\|value\|Self]` | Class / Individual | Object property restriction on classes or object property assertion on individuals |
 | `PD <prop>[^^dt]` | Class / Individual | Data property restriction (`value`) on classes or data property assertion on individuals |
 | `SP [expr]`, `EP [expr]`, `DP [expr]` | Property | `SubPropertyOf`, `EquivalentProperties`, `DisjointProperties` |
+| `DOMAIN [expr]`, `RANGE [expr]` | Property | Object or data property domain and range axioms |
+| `CHARACTERISTIC` | Property | Property characteristics (`functional`, `inverse functional`, `transitive`, `symmetric`, `asymmetric`, `reflexive`, `irreflexive`) |
 | `I <prop>`, `TI [expr]`, `T [expr]` | Individual | Property assertion (literal or IRI) and class assertion (`rdf:type`) |
 | `IGNORE` | Any | Ignored column |
 
@@ -161,7 +164,7 @@ Compile and preflight a tabular template through isolated reasoner and validatio
 Protégé MCP's built-in template compiler targets **deterministic TBox ontology modules and bounded instance fixtures** (capped at `10,000` compiled change operations per template) where full change-set diff preview, isolated reasoner gates, and Protégé single-step Undo are desirable.
 
 ### Additional Static Diagnostics
-- **`unsupported_directive`**: Emitted with remediation guidance for ROBOT directives outside the deterministic subset (`AP`, `DOMAIN`, `RANGE`, `CHARACTERISTIC`, `PROPERTY_TYPE`, `IP`, `SI`, `DI`, and `>` axiom-annotation columns).
+- **`unsupported_directive`**: Emitted with remediation guidance for ROBOT directives outside the deterministic subset (`AP`, `PROPERTY_TYPE`, `IP`, `SI`, and `DI`).
 - **`duplicate_directive_column`**: Emitted when multiple `TYPE` or `CLASS_TYPE` columns appear in one ROBOT header.
 - **`duplicate_ottr_parameter`** / **`unused_ottr_parameter`** / **`missing_tabular_ottr_template`**: Catch duplicate parameter names (error), unreferenced template parameters (warning), or blank template IRIs in tabular OTTR.
 - **`unused_template_column`**: Warning when a non-`IGNORE` ROBOT data column has blank cells across every row.
@@ -174,5 +177,5 @@ Protégé MCP's built-in template compiler targets **deterministic TBox ontology
    - Register the generated ABox graph as an offline import in the ontology project (`add_import` + `write_catalog` + `write_import_lock`).
    - Run `run_project_qc`, `shacl_validate`, and `run_release_gate` via `protege-mcp-cli` (or live server) so the TBox/ABox closure is reasoner- and SHACL-verified without flooding the live Undo stack.
 2. **Tabular Bulk ABox / Axiom-Annotation Tables -> ROBOT CLI + SSSOM Triage**:
-   - When a workflow requires full ROBOT `template` features (`>A`, `CHARACTERISTIC`, label-based lookup, or `> 10,000` ABox triples), run `robot template --input data.tsv --output module.ofn` offline.
+   - When a workflow requires full ROBOT `template` features outside the deterministic subset (label-based lookup, `AP`/`PROPERTY_TYPE`/`IP`/`SI`/`DI`, or `> 10,000` ABox triples), run `robot template --input data.tsv --output module.ofn` offline.
    - If the ETL pipeline also produces cross-ontology candidate matches, stage them separately with `stage_mapping_candidates`, triage via `preview_mapping_triage` + `commit_mapping_triage`, and verify the resulting project via `verify_import_lock` + `run_project_qc`.

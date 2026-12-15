@@ -29,7 +29,7 @@ None.
 **Workflow**
 
 1. Call `get_ontology_context` to orient (size, roots, reasoner state).
-2. Call `get_project_policy`; when loaded, run `run_project_qc` and treat `gate=error` as an incomplete audit, never a pass/fail policy verdict. With no policy, run the legacy `validate_ontology` + `validate_governance` audit and say that it is not a reproducible project gate.
+2. Call `get_project_policy`; when loaded, run `run_project_qc` and treat `gate=error` as an incomplete audit, never a pass/fail policy verdict. With no policy, run the legacy `validate_ontology(include_quality_smells=true)` + `validate_governance` audit and say that it is not a reproducible project gate.
 3. If project QC did not already run a current reasoner stage, call `run_reasoner` for logical problems. If it reports the ontology INCONSISTENT, call `explain_inconsistency` to find the contradicting axioms; otherwise call `get_unsatisfiable_classes`.
 4. For the most important findings, call `get_entity_context` on the offending terms to understand them before suggesting changes.
 5. Summarise the issues by severity and propose concrete fixes with `preview_change_set`. After approval,
@@ -87,8 +87,8 @@ None.
 
 **Workflow**
 
-1. Call `run_reasoner`, then `get_unsatisfiable_classes`. If the ontology is wholly INCONSISTENT the per-class tools refuse to run — call `explain_inconsistency` instead for a set of contradicting axioms (its `minimal` flag reports whether the set was fully minimised; `undo_change` with `peek=true` shows whether the last edit is the likely culprit).
-2. For each unsatisfiable class C, call `get_explanations` (`axiom_type=subclass_of`, `sub=C`, `super="owl:Nothing"`) to get the minimal justifications.
+1. Call `run_reasoner`, then `get_unsatisfiable_classes(classify_root_causes=true)`. If the ontology is wholly INCONSISTENT the per-class tools refuse to run — call `explain_inconsistency` instead for a set of contradicting axioms (its `minimal` flag reports whether the set was fully minimised; `undo_change` with `peek=true` shows whether the last edit is the likely culprit).
+2. For each root unsatisfiable class C, call `get_explanations` (`axiom_type=subclass_of`, `sub=C`, `super="owl:Nothing"`, `include_derivation_steps=true`, `include_repair_candidates=true`) to get minimal justifications, derivation chains, and blast-radius-ranked repair candidates.
 3. For terms in the justifications, call `get_entity_context` to understand them.
 4. Propose the smallest set of axiom removals/changes that restores satisfiability; use `preview_changes` (`op:remove`) to show exactly what would be removed, and only after you approve apply the batch with `apply_changes` (the same operations array — one undoable transaction) with `verify=report`, which re-classifies and flags anything the fix makes newly unsatisfiable or inconsistent. `get_unsatisfiable_classes` confirms the classes are fixed; a single `undo_change` reverts the whole batch if not.
 
@@ -126,7 +126,7 @@ Models a described domain incrementally: it proposes a small set of terms that f
 
 **Workflow**
 
-1. Call `get_ontology_context` to see what already exists (reuse terms, match the naming and IRI style, don't duplicate).
+1. Call `get_ontology_context` and `summarize_ontology(include_patterns=true)` to see what already exists and which structural patterns the ontology uses (reuse terms, match the naming and IRI style, don't duplicate).
 2. Propose a small set of classes, properties (with domains/ranges) and any individuals, explaining the modelling choices.
 3. Preview classes with `create_terms preview=true`, properties with `create_properties preview=true`, and remaining axioms with `preview_change_set`; show each complete base revision and preflight gate.
 4. After approval, commit each reviewed preview with `commit_change_set`, refreshing later previews after every commit. Older servers fall back to `preview_changes`/direct batches/`apply_changes`, followed by `run_project_qc` or no-policy `run_qc_suite`.
@@ -150,7 +150,7 @@ Turns a plain-language requirement into a stored, executable competency question
 2. Call `sparql_schema` (`keyword=` a key term from the question) to get the exact classes/properties and CURIEs; use only those.
 3. Draft a SELECT or ASK query that answers the question, and choose the pass condition — the one under which a silent regression would FAIL the suite.
 4. Call `sparql_validate` on the draft; fix anything in `unknown_terms` and any `parse_error` until `executable=true`.
-5. Show the query, the expected condition and the target store; after you approve, call `add_competency_question` with the query, `text=` the requirement and the expected condition (omit `convention` to follow the existing store; note `include_inferred` **defaults to true** — set `include_inferred=false` unless the check should also hold over reasoner-derived triples).
+5. Show the query, the expected condition, tier/suite/domain metadata, and the target store; after you approve, call `add_competency_question` with the query, `text=` the requirement and the expected condition (omit `convention` to follow the existing store; set `tier='provisional'` for exploratory checks or `'release'` for blocking gates; note `include_inferred` **defaults to true** — set `include_inferred=false` unless the check should also hold over reasoner-derived triples).
 6. Call `run_competency_questions` with `ids=[the new id]` to confirm it passes now (an `include_inferred` CQ needs a classified reasoner — `run_reasoner` first). If it fails, either refine the query or report the real ontology gap it exposed.
 
 ---
@@ -259,7 +259,7 @@ Drafts a non-circular Aristotelian (genus + differentia) definition paired with 
 
 **Workflow**
 
-1. Call `get_ontology_context`, `get_entity_context` on the target `entity` (and `genus` if given), `get_axioms_for_entity`, and `get_project_policy` to check required definition annotation properties (e.g. `IAO_0000115` or `skos:definition`) and label conventions.
+1. Call `get_ontology_context`, `get_entity_context(entity, include_logical_renderings=true)` on the target `entity` (and `genus` if given), `get_axioms_for_entity`, and `get_project_policy` to check required definition annotation properties (e.g. `IAO_0000115` or `skos:definition`; or IOF semi-formal/FOL axiom annotations derived from `logical_renderings`) and label conventions.
 2. Inspect sibling subclasses under the parent genus class so the distinguishing differentiae separate the target from siblings without circularity, disjunctive catch-alls, or negative-only phrasing.
 3. Draft `"A <genus> that <differentiae>."` alongside minimal candidate OWL axioms (`SubClassOf` / `EquivalentClasses` restrictions grounded via `search_entities`).
 4. Dry-run and check alignment before writing with `preview_change_set(strict=true, gates=["reasoner"])` (or `preview_changes` with `strict=true`), running `get_explanations` in a repair loop on any unsatisfiable class or inconsistency, plus `validate_ontology`, `validate_governance` (`required_annotations=["label","definition"]` plus optional `required_namespaces`), and `run_competency_questions` when CQs cover the term.
@@ -280,7 +280,7 @@ Runs a guided Axiom-by-Axiom (AbA) review of sibling `disjoint_classes`, propert
 
 **Workflow**
 
-1. Gather vocabulary and diagnostics with `get_ontology_context`, `summarize_ontology`, `sparql_schema`, and `validate_ontology` (`check_profile=true`), plus `get_entity_context` and `get_axioms_for_entity` when a specific focus term or module is targeted.
+1. Gather vocabulary and diagnostics with `get_ontology_context`, `summarize_ontology`, `sparql_schema`, and `validate_ontology` (`check_profile=true`, `include_quality_smells=true`), plus `get_entity_context` and `get_axioms_for_entity` when a specific focus term or module is targeted.
 2. Audit axiom gaps axiom-by-axiom (AbA): sibling `disjoint_classes` mutual-exclusivity gaps, missing or over-broad object/data property `domain` and `range` axioms, missing `sub_object_property_of` hierarchy links, and high-risk quantifier or equivalence over-commitments (`some` vs `only`, broad `EquivalentClasses`).
 3. Verify candidate entailments and potential conflicts via `execute_dl_query` and `get_explanations`, and put ambiguous domain choices to the user via `ask_user_choice`.
 4. Dry-run accepted candidate axioms in bounded batches with `preview_change_set(strict=true, gates=["reasoner"])`, repairing any reasoner findings with `get_explanations` before committing via `commit_change_set`.
@@ -301,7 +301,7 @@ Stages external matcher SSSOM candidates in an isolated sidecar, previews determ
 **Workflow**
 
 1. Call `preview_mapping_triage` to obtain current `mapping_revision` and `candidate_revision`.
-2. When staging a matcher output file, call `stage_mapping_candidates(expected_candidate_revision, source, mode, confirm=true)`; invalid rows remain isolated without mutating canonical mappings.
-3. Re-run `preview_mapping_triage` to inspect `recommended_accept`, `conflict_groups`, `deferred`, and `blocked_invalid`.
+2. When staging a matcher output file, batch, or `mint_candidates`, call `stage_mapping_candidates(expected_candidate_revision, source/records/mint_candidates, mode, confirm=true)`; invalid rows remain isolated without mutating canonical mappings.
+3. Run `preview_mapping_triage` (use `cursor`, `min_confidence`, `subject_prefix`, `only_conflicts`, `include_entity_context=true`, and `semantic_check="reasoner"` for large or high-risk batches) to inspect `recommended_accept`, `conflict_groups`, `semantic_findings`, `deferred`, and `blocked_invalid`.
 4. Use `ask_user_choice` with each conflict group's `ask_user_choice_prompt` to select a winner or defer ambiguous hits.
-5. Call `commit_mapping_triage(expected_mapping_revision, expected_candidate_revision, accept_mapping_ids, reject_mapping_ids, confirm=true)` followed by `validate_mappings`.
+5. Call `commit_mapping_triage(expected_mapping_revision, expected_candidate_revision, accept_mapping_ids, reject_mapping_ids, confirm=true)` (including `accept_mint_ids` / `reject_reasons` when applicable) followed by `validate_mappings`.
