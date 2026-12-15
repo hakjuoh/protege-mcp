@@ -14,6 +14,7 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
@@ -58,5 +59,70 @@ class ReasoningDebugDiagnosticsTest {
                 ont, df.getOWLSubClassOfAxiom(derived, b));
         assertEquals(true, missing.get("diagnosed"));
         assertTrue(((List<?>) missing.get("open_world_hints")).size() == 1);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void tracesEquivalentAndDomainRangeUnsatBuildsRoleStepsAndMinimalHittingSets() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "http://example.org/dbg2#";
+        OWLOntology ont = mgr.createOntology(IRI.create("http://example.org/dbg2"));
+
+        OWLClass root = df.getOWLClass(IRI.create(ns + "RootUnsat"));
+        OWLClass eqDerived = df.getOWLClass(IRI.create(ns + "EqDerived"));
+        OWLClass domDerived = df.getOWLClass(IRI.create(ns + "DomDerived"));
+        OWLClass entity = df.getOWLClass(IRI.create(ns + "Entity"));
+        OWLClass process = df.getOWLClass(IRI.create(ns + "Process"));
+        OWLClass material = df.getOWLClass(IRI.create(ns + "Material"));
+        OWLClass definedProc = df.getOWLClass(IRI.create(ns + "DefinedProcess"));
+        OWLClass subProc = df.getOWLClass(IRI.create(ns + "SubProcess"));
+        OWLObjectProperty rel = df.getOWLObjectProperty(IRI.create(ns + "hasPart"));
+
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(eqDerived,
+                df.getOWLObjectIntersectionOf(entity, root)));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(domDerived,
+                df.getOWLObjectSomeValuesFrom(rel, entity)));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(rel, root));
+
+        Map<String, Object> rootCauses = ReasoningDebugDiagnostics.classifyRootCauses(
+                ont, Set.of(root, eqDerived, domDerived));
+        assertEquals(List.of(root.getIRI().toString()), rootCauses.get("root_unsatisfiable"));
+        assertTrue(((List<?>) rootCauses.get("derived_unsatisfiable")).contains(eqDerived.getIRI().toString()));
+        assertTrue(((List<?>) rootCauses.get("derived_unsatisfiable")).contains(domDerived.getIRI().toString()));
+
+        // Missing entailment with OWA only-blocker and missing conjunct
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(definedProc,
+                df.getOWLObjectIntersectionOf(process, df.getOWLObjectSomeValuesFrom(rel, material))));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(subProc, process));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(subProc, df.getOWLObjectAllValuesFrom(rel, material)));
+
+        Map<String, Object> missing = ReasoningDebugDiagnostics.diagnoseMissingEntailment(
+                ont, df.getOWLSubClassOfAxiom(subProc, definedProc));
+        assertEquals(false, missing.get("lacks_equivalent_definition"));
+        assertFalse(((List<?>) missing.get("owa_blockers")).isEmpty());
+        assertFalse(((List<?>) missing.get("missing_conjuncts")).isEmpty());
+        assertFalse(((List<?>) missing.get("property_gaps")).isEmpty());
+
+        // Derivation steps have causal roles
+        OWLAxiom j1a = df.getOWLSubClassOfAxiom(root, process);
+        OWLAxiom j1b = df.getOWLSubClassOfAxiom(root, material);
+        OWLAxiom j2a = df.getOWLSubClassOfAxiom(eqDerived, entity);
+        OWLAxiom j2b = df.getOWLDisjointClassesAxiom(process, material);
+        mgr.addAxiom(ont, j1a);
+        mgr.addAxiom(ont, j1b);
+        mgr.addAxiom(ont, j2a);
+        mgr.addAxiom(ont, j2b);
+        List<Map<String, Object>> steps = ReasoningDebugDiagnostics.buildDerivationSteps(
+                Set.of(j1a, j1b, j2b), ont.getImportsClosure());
+        assertTrue(steps.stream().allMatch(s -> s.get("role") != null));
+
+        // 2-justification hitting set of size 2 when no single axiom covers both
+        List<Map<String, Object>> repairs = ReasoningDebugDiagnostics.proposeRepairCandidates(
+                List.of(Set.of(j1a, j1b), Set.of(j2a)), ont);
+        assertFalse(repairs.isEmpty());
+        assertEquals(2, repairs.get(0).get("plan_size"));
+        assertEquals(2, repairs.get(0).get("justifications_covered"));
+        assertEquals(true, repairs.get(0).get("owned_axioms_only"));
     }
 }
