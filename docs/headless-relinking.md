@@ -1,6 +1,7 @@
 ---
 title: Rebuilding the headless CLI with a modified HermiT
-nav_exclude: true
+parent: Headless CLI
+nav_order: 2
 ---
 
 # Rebuilding the headless CLI with a modified HermiT

@@ -98,9 +98,4 @@ exclude:
   - Gemfile
   - Gemfile.lock
   - vendor
-  - adr/ontology-fingerprint-canonicalization.md
-  - adr/isolated-reasoner-configuration-parity.md
-  - adr/project-v1-standard-interoperability.md
-  - adr/inferred-diff-entailment-set.md
-  - adr/import-network-policy-defaults.md
-  - adr/headless-reasoner-and-workspace-boundary.md
+  - adr

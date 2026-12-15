@@ -1,3 +1,8 @@
+---
+title: Changelog
+nav_order: 15
+---
+
 # Changelog
 
 All notable changes to **Protégé MCP** are documented here. The format is based on

@@ -1,6 +1,7 @@
 ---
 title: Commercial platform interoperability
-nav_order: 9
+parent: RO-Crate & RDFC
+nav_order: 1
 ---
 
 # Commercial ontology platform interoperability

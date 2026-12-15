@@ -1,6 +1,7 @@
 ---
 title: Ontology CI
-nav_order: 10
+parent: Headless CLI
+nav_order: 1
 ---
 
 # Ontology CI for your project
