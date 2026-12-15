@@ -649,8 +649,8 @@
       "readOnlyHint" : true,
       "title" : "Get Axioms For Entity"
     },
-    "description" : "Axioms that reference the given entity. By default only the active ontology; set include_imports=true to also include axioms from the imports closure (e.g. an imported term's domain/range and class restrictions). The 'axioms' block is paginated ('limit' + 'offset'): when it carries 'next_offset', pass it back as 'offset' to page through an entity with more referencing axioms than 'limit'.",
-    "documented_result_fields" : [ "entity", "include_imports", "axioms" ],
+    "description" : "Axioms that reference the given entity. By default only the active ontology; set include_imports=true or scope='imports_closure' to include imports, or scope='loaded' to inspect all loaded workspace ontologies. Set include_ontology_source=true to tag each axiom with its source ontology and return per-ontology counts. The 'axioms' block is paginated ('limit' + 'offset'): when it carries 'next_offset', pass it back as 'offset' to page through an entity with more referencing axioms than 'limit'.",
+    "documented_result_fields" : [ "entity", "include_imports", "scope", "by_ontology", "axioms" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -672,6 +672,10 @@
           "description" : "Include deterministic Manchester, semi-formal, and FOL renderings (default false).",
           "type" : "boolean"
         },
+        "include_ontology_source" : {
+          "description" : "Tag each returned axiom with its source 'ontology' label and include 'by_ontology' counts (default false).",
+          "type" : "boolean"
+        },
         "limit" : {
           "description" : "Max axioms to return per page (default 100).",
           "type" : "integer"
@@ -679,6 +683,11 @@
         "offset" : {
           "description" : "0-based index to start from (default 0); pass a prior 'next_offset' to page forward.",
           "type" : "integer"
+        },
+        "scope" : {
+          "description" : "Optional ontology scope: 'active' (default unless include_imports=true), 'imports_closure', or 'loaded' (all loaded workspace ontologies).",
+          "enum" : [ "active", "imports_closure", "loaded" ],
+          "type" : "string"
         }
       },
       "required" : [ "entity" ],
@@ -2677,8 +2686,8 @@
       "readOnlyHint" : false,
       "title" : "Save Ontology"
     },
-    "description" : "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). The serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error); a path without an extension keeps the ontology's current format. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document (list_ontologies shows which are dirty). When the chosen format cannot represent the ontology without loss (an OBO term carrying more than one single-valued frame tag — name/comment/definition) the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true: it writes beside the target, reloads without fetching the import closure, compares ontology id/direct imports/ontology and axiom annotations/normalized asserted axioms, reports round_trip.round_trip_class (byte_for_byte or axiom_identical), rejects anonymous individuals whose blank-node ids cannot survive reload, rechecks the live revision, and only then replaces the target. atomic=true requires an atomic filesystem move; backup=true preserves the previous artifact as <path>.bak.",
-    "documented_result_fields" : [ "saved", "path", "format", "lossy_format_warning", "obo_compatibility", "policy_bootstrap", "verified", "bytes", "sha256", "round_trip", "atomic", "backup_path", "revision", "error_code", "base_revision", "current_revision", "skipped", "message" ],
+    "description" : "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). By default the serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error), or pass 'format' (rdf_xml, turtle, owl_xml, manchester, functional, obo) to override it explicitly. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document. Pass gather_dir to export copies of the imports closure (or all loaded ontologies via scope='loaded') into one directory with an offline catalog-v001.xml (write_catalog=true by default) without rebinding the live workspace's document IRIs. When the chosen format cannot represent the ontology without loss, the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true.",
+    "documented_result_fields" : [ "saved", "path", "format", "gathered", "gather_dir", "ontology_count", "catalog", "catalog_entry_count", "lossy_format_warning", "obo_compatibility", "policy_bootstrap", "verified", "bytes", "sha256", "round_trip", "atomic", "backup_path", "revision", "error_code", "base_revision", "current_revision", "skipped", "message" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -2695,6 +2704,15 @@
           "description" : "Copy an existing target to <path>.bak before replacement; implies verify_round_trip.",
           "type" : "boolean"
         },
+        "format" : {
+          "description" : "Optional explicit serialization format (overrides extension inference for save/save-as and sets the target format for gather_dir).",
+          "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo" ],
+          "type" : "string"
+        },
+        "gather_dir" : {
+          "description" : "Optional directory path to gather copies of the active ontology's imports closure (or all loaded ontologies via scope='loaded') plus an offline catalog-v001.xml without rebinding live document IRIs.",
+          "type" : "string"
+        },
         "on_lossy" : {
           "description" : "How to handle a target format that cannot represent the ontology without loss (default warn): 'warn' still saves and adds lossy_format_warning/obo_compatibility to the result; 'fail' refuses before writing with error_code=lossy_format_refused and leaves the target unchanged. Applies to a single-ontology save (ignored with all=true).",
           "enum" : [ "warn", "fail" ],
@@ -2708,8 +2726,17 @@
           "description" : "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by the same containment-only rule as the documented import-lock bootstrap — capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored — so the policy-referenced artifact (e.g. the root_artifact) can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied).",
           "type" : "boolean"
         },
+        "scope" : {
+          "description" : "Ontology scope when gather_dir is set: 'imports_closure' (default) or 'loaded'.",
+          "enum" : [ "imports_closure", "loaded" ],
+          "type" : "string"
+        },
         "verify_round_trip" : {
           "description" : "Use a temporary isolated reload and normalized document comparison before replacing the target; imports are not fetched and anonymous individuals are unsupported (default false for compatibility).",
+          "type" : "boolean"
+        },
+        "write_catalog" : {
+          "description" : "Write catalog-v001.xml inside gather_dir (default true; applies only when gather_dir is set).",
           "type" : "boolean"
         }
       },
@@ -3865,7 +3892,7 @@
       "title" : "Create Terms"
     },
     "description" : "Create many classes atomically. The normal reviewed workflow is preview=true, inspect the returned change-set gate, then commit_change_set with the complete returned base_revision. With preview=false this is one direct live undoable transaction and should be used only when the user explicitly requests that bypass. Each term takes create_term fields; top-level namespace and definition_property are defaults. strict=true rejects the whole batch if an operand would mint an empty entity. To reference another term in this batch, give it an explicit IRI/namespace and use its full IRI. verify=report|rollback is available only for direct mode; rollback undoes a reasoner regression.",
-    "documented_result_fields" : [ "created", "count", "applied", "no_ops", "new_entities", "verify", "change_set_id" ],
+    "documented_result_fields" : [ "created", "count", "applied", "disjoint_groups_added", "no_ops", "new_entities", "verify", "change_set_id" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -3885,6 +3912,10 @@
         "include_impact" : {
           "description" : "none or asserted (default asserted).",
           "type" : "string"
+        },
+        "make_siblings_disjoint" : {
+          "description" : "When true, assert pairwise DisjointClasses axioms among newly created classes in this batch that share a named superclass (or root) (default false).",
+          "type" : "boolean"
         },
         "namespace" : {
           "description" : "Default namespace for any term that gives neither its own 'iri' nor 'namespace' (IRI = namespace + name).",
@@ -4294,7 +4325,7 @@
       "title" : "Create Properties"
     },
     "description" : "Create many object/data properties atomically. The normal reviewed workflow is preview=true, inspect the returned change-set gate, then commit_change_set with the complete returned base_revision. With preview=false this is one direct live undoable transaction and should be used only when the user explicitly requests that bypass. Each item takes create_property fields; top-level namespace, definition_property, and property_type are defaults. strict=true rejects the whole batch if an operand would mint an empty entity. To reference another property in this batch, give it an explicit IRI/namespace and use its full IRI. verify=report|rollback is available only for direct mode; rollback undoes a reasoner regression.",
-    "documented_result_fields" : [ "created", "count", "new_entities", "applied", "no_ops", "verify", "change_set_id" ],
+    "documented_result_fields" : [ "created", "count", "new_entities", "applied", "disjoint_groups_added", "no_ops", "verify", "change_set_id" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -4314,6 +4345,10 @@
         "include_impact" : {
           "description" : "none or asserted (default asserted).",
           "type" : "string"
+        },
+        "make_siblings_disjoint" : {
+          "description" : "When true, assert pairwise DisjointClasses axioms among newly created classes in this batch that share a named superclass (or root) (default false).",
+          "type" : "boolean"
         },
         "namespace" : {
           "description" : "Default namespace for any item that gives neither its own 'iri' nor 'namespace' (IRI = namespace + name).",
@@ -33951,7 +33986,7 @@
       "readOnlyHint" : false,
       "title" : "Load Ontology"
     },
-    "description" : "Load an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and make the loaded ontology active. Unlike merge_ontology_document, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. The document is fetched off the UI thread (so a slow remote fetch does not freeze Protégé). Missing imports default to warn (load succeeds and reports them), can fail closed with missing_imports=error, or can be explicitly silenced. A sibling catalog-v001.xml next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open. Note: a load is not an applyChange edit, so it does NOT join the shared undo stack — undo_change cannot revert it. Pass keep_active=true to load the document (e.g. to resolve an import) WITHOUT changing your current active edit target.",
+    "description" : "Load an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and make the loaded ontology active (or omit 'source' with reload=true to reload the active ontology from its current document). Unlike merge_ontology_document, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. The document is fetched off the UI thread (so a slow remote fetch does not freeze Protégé). Missing imports default to warn (load succeeds and reports them), can fail closed with missing_imports=error, or can be explicitly silenced. A sibling catalog-v001.xml next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open. Note: a load is not an applyChange edit, so it does NOT join the shared undo stack — undo_change cannot revert it. Pass keep_active=true to load the document (e.g. to resolve an import) WITHOUT changing your current active edit target.",
     "documented_result_fields" : [ "loaded_document", "loaded_ontology", "loaded_axioms", "active_ontology", "kept_active", "reloaded", "forced", "dirty_discarded", "document_iri", "active", "added_ontologies", "already_loaded", "workspace_ontologies", "missing_imports_mode", "resolved_imports", "unresolved_imports", "unresolved_import_details", "catalog_stub", "import_lock_verification", "note" ],
     "icons" : null,
     "input_schema" : {
@@ -33989,11 +34024,10 @@
           "type" : "boolean"
         },
         "source" : {
-          "description" : "Local file path, file: IRI, http(s) document IRI, or GitHub blob URL.",
+          "description" : "Local file path, file: IRI, http(s) document IRI, or GitHub blob URL (optional when reload=true to reload the active ontology from its current document).",
           "type" : "string"
         }
       },
-      "required" : [ "source" ],
       "type" : "object"
     },
     "meta" : {
@@ -41201,12 +41235,30 @@
       "readOnlyHint" : true,
       "title" : "Run Reasoner"
     },
-    "description" : "Run the reasoner selected in Protégé (classify) and wait for completion. Reports the resulting status and unsatisfiable-class count, and warns when the ontology has SWRL rules the selected reasoner silently ignores (ELK).",
-    "documented_result_fields" : [ "started", "completed", "reasoner", "status", "inconsistent", "unsatisfiable_count", "message", "warning" ],
+    "description" : "Start/synchronize or stop the reasoner selected in Protégé. Default action='start' classifies (optionally selecting specific inference_types and persisting them with save_preferences=true) and waits for completion, reporting status, unsatisfiable-class count, and SWRL warnings. Pass action='stop' to dispose the active reasoner and clear inferred state without changing the selected factory.",
+    "documented_result_fields" : [ "started", "completed", "reasoner", "status", "inference_types", "preferences_saved", "inconsistent", "unsatisfiable_count", "message", "warning", "stopped" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "action" : {
+          "description" : "Reasoner lifecycle action: 'start' (default, classify/synchronize), 'sync' (alias for start), or 'stop' (dispose active reasoner and clear inferred state).",
+          "enum" : [ "start", "sync", "stop" ],
+          "type" : "string"
+        },
+        "inference_types" : {
+          "description" : "Optional subset of OWLAPI precomputed inference types to compute (defaults to all).",
+          "items" : {
+            "enum" : [ "class_hierarchy", "object_property_hierarchy", "data_property_hierarchy", "class_assertions", "object_property_assertions", "data_property_assertions", "same_individual", "different_individuals", "disjoint_classes" ],
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "save_preferences" : {
+          "description" : "When true with inference_types, persist the selected precomputed inference types to Protégé's ReasonerPreferences (default false).",
+          "type" : "boolean"
+        },
         "timeout_ms" : {
           "description" : "Max wait in ms (default 60000).",
           "type" : "integer"
@@ -42220,8 +42272,8 @@
       "readOnlyHint" : true,
       "title" : "List Reasoners"
     },
-    "description" : "List every reasoner factory installed in Protégé and mark the one currently selected. Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
-    "documented_result_fields" : [ "count", "reasoners", "current_id" ],
+    "description" : "List every reasoner factory installed in Protégé, mark the one currently selected, and report the live reasoner status (status, classified, in_progress, precomputed_inferences). Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
+    "documented_result_fields" : [ "count", "reasoners", "current_id", "status", "classified", "in_progress", "precomputed_inferences" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,

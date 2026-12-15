@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -20,9 +21,12 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 import org.protege.editor.owl.model.OWLModelManager;
+import org.protege.editor.owl.model.event.EventType;
 import org.protege.editor.owl.model.inference.OWLReasonerManager;
 import org.protege.editor.owl.model.inference.ProtegeOWLReasonerInfo;
+import org.protege.editor.owl.model.inference.ReasonerPreferences;
 import org.protege.editor.owl.model.inference.ReasonerStatus;
+import io.github.hakjuoh.protege_mcp.core.owl.PrecomputedInferenceType;
 import io.github.hakjuoh.protege_mcp.policy.ReasonerNames;
 import io.github.hakjuoh.protege_mcp.server.EmbeddedClassificationWaiter;
 import org.semanticweb.owlapi.model.AxiomType;
@@ -35,6 +39,7 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.InconsistentOntologyException;
+import org.semanticweb.owlapi.reasoner.InferenceType;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.ReasonerInterruptedException;
@@ -70,22 +75,109 @@ public final class ReasonerTools {
             "object_property_domain", "object_property_range",
             "data_property_domain", "data_property_range"));
 
+    private enum ReasonerAction {
+        START("start"),
+        SYNC("sync"),
+        STOP("stop");
+
+        private final String wireName;
+
+        ReasonerAction(String wireName) {
+            this.wireName = wireName;
+        }
+
+        static ReasonerAction parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return START;
+            }
+            String norm = raw.trim().toLowerCase(Locale.ROOT);
+            for (ReasonerAction action : values()) {
+                if (action.wireName.equals(norm)) {
+                    return action;
+                }
+            }
+            throw new ToolArgException("Unknown action '" + raw + "'. Use start (default), sync, or stop.");
+        }
+    }
+
     public static void register(ToolRegistry tools, ToolContext ctx) {
         tools.tool("run_reasoner",
                 (ex, req) -> {
-                    int timeout = Tools.optInt(Tools.args(req), "timeout_ms", 60_000);
+                    Map<String, Object> a = Tools.args(req);
+                    ReasonerAction action = ReasonerAction.parse(Tools.optString(a, "action"));
+                    boolean hasInferenceTypes = a.containsKey("inference_types")
+                            && a.get("inference_types") != null;
+                    EnumSet<InferenceType> selectedTypes = null;
+                    if (hasInferenceTypes) {
+                        try {
+                            selectedTypes = PrecomputedInferenceType.parseSet(
+                                    Tools.stringList(a, "inference_types"));
+                        } catch (IllegalArgumentException invalid) {
+                            throw new ToolArgException(invalid.getMessage());
+                        }
+                    }
+                    boolean savePreferences = Tools.optBool(a, "save_preferences", false);
+                    if (action == ReasonerAction.STOP) {
+                        if (hasInferenceTypes) {
+                            throw new ToolArgException("'inference_types' cannot be combined with action='stop'.");
+                        }
+                        if (savePreferences) {
+                            throw new ToolArgException("'save_preferences' cannot be combined with action='stop'.");
+                        }
+                        return ctx.access().compute(mm -> {
+                            OWLReasonerManager rm = mm.getOWLReasonerManager();
+                            if (rm.isClassificationInProgress()) {
+                                rm.killCurrentClassification();
+                            }
+                            rm.killCurrentReasoner();
+                            mm.fireEvent(EventType.REASONER_CHANGED);
+                            return Tools.json()
+                                    .put("stopped", true)
+                                    .put("reasoner", rm.getCurrentReasonerName())
+                                    .put("status", String.valueOf(rm.getReasonerStatus()))
+                                    .put("message", "Stopped the active reasoner and cleared inferred state.")
+                                    .result();
+                        });
+                    }
+                    if (savePreferences && selectedTypes == null) {
+                        throw new ToolArgException("'save_preferences=true' requires 'inference_types'.");
+                    }
+                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
+                    final EnumSet<InferenceType> requestedTypes = selectedTypes;
                     Map<String, Object> pre = ctx.access().compute(mm -> {
+                        OWLReasonerManager rm = mm.getOWLReasonerManager();
                         Map<String, Object> m = new LinkedHashMap<>();
-                        m.put("no_reasoner", mm.getOWLReasonerManager()
-                                .getReasonerStatus() == ReasonerStatus.NO_REASONER_FACTORY_CHOSEN);
+                        m.put("no_reasoner",
+                                rm.getReasonerStatus() == ReasonerStatus.NO_REASONER_FACTORY_CHOSEN);
                         m.put("swrl_warning", swrlIgnoredWarning(mm));
+                        if (savePreferences && requestedTypes != null) {
+                            ReasonerPreferences prefs = null;
+                            try {
+                                prefs = rm.getReasonerPreferences();
+                            } catch (RuntimeException ignored) {
+                                // mocked/headless managers may not provide preferences
+                            }
+                            if (prefs != null) {
+                                for (InferenceType t : InferenceType.values()) {
+                                    prefs.setRequired(t, requestedTypes.contains(t));
+                                    prefs.setDisallowed(t, !requestedTypes.contains(t));
+                                }
+                                prefs.save();
+                                prefs.fireChanged();
+                                m.put("preferences_saved", true);
+                            }
+                        }
                         return m;
                     });
                     if (Boolean.TRUE.equals(pre.get("no_reasoner"))) {
                         return Tools.error("No reasoner is selected in Protégé. Choose one from the "
                                 + "Reasoner menu, then retry.");
                     }
-                    Map<String, Object> res = EmbeddedClassificationWaiter.runAndWait(ctx.access(), timeout);
+                    EnumSet<InferenceType> effectiveTypes = requestedTypes != null
+                            ? requestedTypes
+                            : EnumSet.allOf(InferenceType.class);
+                    Map<String, Object> res = EmbeddedClassificationWaiter.runAndWait(
+                            ctx.access(), timeout, effectiveTypes);
                     // Surface a hard failure as an error instead of a benign-looking success envelope: a
                     // classification that could not start, or that completed only by resetting to the Null
                     // reasoner (classification_failed — e.g. HermiT rejecting a SWRL built-in atom).
@@ -95,6 +187,9 @@ public final class ReasonerTools {
                     }
                     if (pre.get("swrl_warning") != null) {
                         res.put("warning", pre.get("swrl_warning"));
+                    }
+                    if (Boolean.TRUE.equals(pre.get("preferences_saved"))) {
+                        res.put("preferences_saved", true);
                     }
                     return Tools.ok(res);
                 });
@@ -303,10 +398,42 @@ public final class ReasonerTools {
                     if (reasoners.isEmpty()) {
                         return Tools.error("No reasoner plugins are installed in Protégé.");
                     }
+                    String statusStr = null;
+                    Boolean classified = null;
+                    Boolean inProgress = null;
+                    try {
+                        statusStr = String.valueOf(rm.getReasonerStatus());
+                    } catch (RuntimeException ignored) {
+                        // minimal mock reasoner managers may not stub status
+                    }
+                    try {
+                        classified = rm.isClassified();
+                    } catch (RuntimeException ignored) {
+                        // minimal mock reasoner managers may not stub classified flag
+                    }
+                    try {
+                        inProgress = rm.isClassificationInProgress();
+                    } catch (RuntimeException ignored) {
+                        // minimal mock reasoner managers may not stub in-progress flag
+                    }
+                    List<String> precomputed = null;
+                    try {
+                        ReasonerPreferences prefs = rm.getReasonerPreferences();
+                        if (prefs != null && prefs.getPrecomputedInferences() != null) {
+                            precomputed = PrecomputedInferenceType.toWireNames(
+                                    prefs.getPrecomputedInferences());
+                        }
+                    } catch (RuntimeException ignored) {
+                        // mocked/headless managers may not provide preferences
+                    }
                     return Tools.json()
                             .put("count", reasoners.size())
                             .put("reasoners", reasoners)
                             .putIfNotNull("current_id", currentId)
+                            .putIfNotNull("status", statusStr)
+                            .putIfNotNull("classified", classified)
+                            .putIfNotNull("in_progress", inProgress)
+                            .putIfNotNull("precomputed_inferences", precomputed)
                             .result();
                 }));
 

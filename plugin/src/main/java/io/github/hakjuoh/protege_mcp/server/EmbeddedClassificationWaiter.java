@@ -3,8 +3,11 @@ package io.github.hakjuoh.protege_mcp.server;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+
+import io.github.hakjuoh.protege_mcp.core.owl.PrecomputedInferenceType;
 
 import org.protege.editor.owl.model.event.EventType;
 import org.protege.editor.owl.model.event.OWLModelManagerListener;
@@ -35,6 +38,22 @@ public final class EmbeddedClassificationWaiter {
      * started (no reasoner, or one already running) the result is the shorter {@code {started:false, message}}.
      */
     public static Map<String, Object> runAndWait(OntologyAccess access, long timeoutMillis) {
+        return runAndWait(access, timeoutMillis, EnumSet.allOf(InferenceType.class), false);
+    }
+
+    public static Map<String, Object> runAndWait(
+            OntologyAccess access, long timeoutMillis, Set<InferenceType> inferenceTypes) {
+        return runAndWait(access, timeoutMillis, inferenceTypes, true);
+    }
+
+    private static Map<String, Object> runAndWait(
+            OntologyAccess access,
+            long timeoutMillis,
+            Set<InferenceType> inferenceTypes,
+            boolean includeInferenceTypes) {
+        EnumSet<InferenceType> effectiveTypes = (inferenceTypes == null || inferenceTypes.isEmpty())
+                ? EnumSet.allOf(InferenceType.class)
+                : EnumSet.copyOf(inferenceTypes);
         CountDownLatch latch = new CountDownLatch(1);
         OWLModelManagerListener listener = event -> {
             if (event.isType(EventType.ONTOLOGY_CLASSIFIED)) {
@@ -45,7 +64,7 @@ public final class EmbeddedClassificationWaiter {
         Boolean started = access.compute(mm -> {
             OWLReasonerManager rm = mm.getOWLReasonerManager();
             mm.addListener(listener);
-            boolean ok = rm.classifyAsynchronously(EnumSet.allOf(InferenceType.class));
+            boolean ok = rm.classifyAsynchronously(effectiveTypes);
             if (!ok) {
                 mm.removeListener(listener);
             }
@@ -86,6 +105,9 @@ public final class EmbeddedClassificationWaiter {
             result.put("classification_failed", classificationFailed);
             result.put("reasoner", rm.getCurrentReasonerName());
             result.put("status", String.valueOf(status));
+            if (includeInferenceTypes) {
+                result.put("inference_types", PrecomputedInferenceType.toWireNames(effectiveTypes));
+            }
             result.put("inconsistent", status == ReasonerStatus.INCONSISTENT);
             StringBuilder message = new StringBuilder();
             if (!done) {

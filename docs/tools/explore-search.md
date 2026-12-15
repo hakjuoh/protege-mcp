@@ -256,6 +256,8 @@ so paging never drops or repeats an axiom across a page boundary.
 | --- | --- | --- | --- | --- |
 | `entity` | string | yes | — | Entity IRI or display name. |
 | `include_imports` | boolean | no | `false` | Also search the imports closure. |
+| `scope` | string (`active` \| `imports_closure` \| `loaded`) | no | `active` (or `imports_closure` if `include_imports=true`) | Ontology scope to search. `loaded` searches every ontology open in the workspace. |
+| `include_ontology_source` | boolean | no | `false` | Tag each returned axiom with its source `ontology` label and include `by_ontology` counts. |
 | `limit` | integer | no | `100` | Max axioms to return in this page. |
 | `offset` | integer | no | `0` | 0-based index of the first axiom to return (for paging). |
 | `include_logical_renderings` | boolean | no | `false` | Include deterministic Manchester, semi-formal English, and FOL renderings (plus `referenced_entities[]`) on each returned logical axiom. |
@@ -265,7 +267,9 @@ so paging never drops or repeats an axiom across a page boundary.
 
 - `entity`: object — the resolved entity as `{iri, display, type}`.
 - `include_imports`: boolean — the effective scope flag.
-- `axioms`: object — a totally-ordered (by rendering, then the axiom's natural order) page `{count, offset, returned, items, next_offset?}`, where each `items` entry is `{axiom_type, rendering}` (plus `logical_rendering`: `{manchester, semi_formal, fol, referenced_entities, ...}` when `include_logical_renderings=true`), `returned` is the page size, and `next_offset` (present only when more remain) is passed back as `offset` to fetch the next page.
+- `scope`: string (optional) — effective scope (`active`, `imports_closure`, or `loaded`) when `scope='loaded'` or `include_ontology_source=true`.
+- `by_ontology`: object (optional) — ordered map of `{ontology_label: referencing_axiom_count}` when `scope='loaded'` or `include_ontology_source=true`.
+- `axioms`: object — a totally-ordered (by rendering, then the axiom's natural order) page `{count, offset, returned, items, next_offset?}`, where each `items` entry is `{axiom_type, rendering}` (plus `ontology` when `include_ontology_source=true` and `logical_rendering`: `{manchester, semi_formal, fol, referenced_entities, ...}` when `include_logical_renderings=true`), `returned` is the page size, and `next_offset` (present only when more remain) is passed back as `offset` to fetch the next page.
 
 If the entity cannot be resolved, the tool returns an error object of the form `{ "error": "No entity found for '<ref>'." }`.
 

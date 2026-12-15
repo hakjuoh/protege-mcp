@@ -61,6 +61,9 @@ import io.github.hakjuoh.protege_mcp.core.owl.HeadlessAxiomBuilder;
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySummaryService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
+import io.github.hakjuoh.protege_mcp.core.owl.PrecomputedInferenceType;
+import io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope;
+import org.semanticweb.owlapi.reasoner.InferenceType;
 import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService;
 import io.github.hakjuoh.protege_mcp.core.qc.GovernanceQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
@@ -118,6 +121,8 @@ final class HeadlessSessionWorkspace {
 
     private String reasonerStatus = "REASONER_NOT_INITIALIZED";
     private boolean lastConsistent;
+    private java.util.EnumSet<InferenceType> sessionPrecomputedTypes =
+            java.util.EnumSet.allOf(InferenceType.class);
     private List<IRI> lastUnsatisfiable = List.of();
     private QuerySnapshot classifiedSnapshot;
     private String lastSwrlWarning;
@@ -303,7 +308,24 @@ final class HeadlessSessionWorkspace {
     Map<String, Object> getAxiomsForEntity(Map<String, Object> args) throws IOException {
         ensureLoaded();
         String ref = reqNonBlank(args, "entity");
+        boolean hasIncludeImports = args.containsKey("include_imports")
+                && args.get("include_imports") != null;
         boolean includeImports = bool(args, "include_imports", false);
+        String scopeRaw = optText(args, "scope");
+        WorkspaceScope parsedScope;
+        try {
+            parsedScope = WorkspaceScope.parse(
+                    scopeRaw,
+                    includeImports ? WorkspaceScope.IMPORTS_CLOSURE : WorkspaceScope.ACTIVE);
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
+        if (scopeRaw != null && hasIncludeImports
+                && parsedScope == WorkspaceScope.ACTIVE && includeImports) {
+            throw failure("invalid_request",
+                    "'scope=active' conflicts with 'include_imports=true'.", false);
+        }
+        boolean includeOntologySource = bool(args, "include_ontology_source", false);
         int offset = integer(args, "offset", 0, 0, 100_000);
         int limit = integer(args, "limit", 100, 0, 1000);
         boolean includeLogicalRenderings = bool(args, "include_logical_renderings", false);
@@ -315,7 +337,8 @@ final class HeadlessSessionWorkspace {
             throw failure("invalid_request", invalid.getMessage(), false);
         }
         return HeadlessEntitySupport.axiomsForEntity(
-                activeOntology, activeOntology.getImportsClosure(), ref, includeImports, offset, limit,
+                activeOntology, activeOntology.getImportsClosure(), manager.getOntologies(),
+                ref, includeImports, parsedScope, includeOntologySource, offset, limit,
                 includeLogicalRenderings, folStyle);
     }
 
@@ -360,7 +383,7 @@ final class HeadlessSessionWorkspace {
 
     Map<String, Object> loadOntology(Map<String, Object> args) throws IOException {
         ensureLoaded();
-        String sourceRaw = reqNonBlank(args, "source");
+        String sourceRaw = optText(args, "source");
         boolean keepActive = bool(args, "keep_active", false);
         String missingMode = optEnum(args, "missing_imports", "warn",
                 Set.of("warn", "error", "silent"));
@@ -374,6 +397,18 @@ final class HeadlessSessionWorkspace {
                 Set.of("ignore", "verify", "required"));
         boolean reload = bool(args, "reload", false);
         boolean force = bool(args, "force", false);
+        if (sourceRaw == null) {
+            if (!reload) {
+                throw failure("invalid_request",
+                        "'source' is required unless reload=true.", false);
+            }
+            if (activeDocumentPath == null || !java.nio.file.Files.isRegularFile(activeDocumentPath)) {
+                throw failure("invalid_request",
+                        "Active ontology has no reloadable document path on disk; pass 'source'.",
+                        false);
+            }
+            sourceRaw = activeDocumentPath.toString();
+        }
 
         Path targetFile = authorizeLocalSource(sourceRaw);
         ScratchLoaded loaded = loadIsolatedDocument(targetFile, reload);
@@ -748,13 +783,58 @@ final class HeadlessSessionWorkspace {
 
     Map<String, Object> runReasoner(Map<String, Object> args) throws IOException {
         ensureLoaded();
+        String action = optEnum(args, "action", "start", Set.of("start", "sync", "stop"));
+        boolean hasInferenceTypes = args.containsKey("inference_types")
+                && args.get("inference_types") != null;
+        java.util.EnumSet<InferenceType> selectedTypes = null;
+        if (hasInferenceTypes) {
+            try {
+                selectedTypes = PrecomputedInferenceType.parseSet(
+                        stringList(args, "inference_types"));
+            } catch (IllegalArgumentException invalid) {
+                throw failure("invalid_request", invalid.getMessage(), false);
+            }
+        }
+        boolean savePreferences = bool(args, "save_preferences", false);
+        if ("stop".equals(action)) {
+            if (hasInferenceTypes) {
+                throw failure("invalid_request",
+                        "'inference_types' cannot be combined with action='stop'.", false);
+            }
+            if (savePreferences) {
+                throw failure("invalid_request",
+                        "'save_preferences' cannot be combined with action='stop'.", false);
+            }
+            reasonerStatus = "REASONER_NOT_INITIALIZED";
+            lastConsistent = false;
+            lastUnsatisfiable = List.of();
+            classifiedSnapshot = null;
+            lastSwrlWarning = null;
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("stopped", true);
+            out.put("reasoner", reasonerName());
+            out.put("status", reasonerStatus);
+            out.put("message", "Stopped the active reasoner and cleared inferred state.");
+            return out;
+        }
+        if (savePreferences && selectedTypes == null) {
+            throw failure("invalid_request",
+                    "'save_preferences=true' requires 'inference_types'.", false);
+        }
+        if (savePreferences && selectedTypes != null) {
+            sessionPrecomputedTypes = java.util.EnumSet.copyOf(selectedTypes);
+        }
+        java.util.EnumSet<InferenceType> effectiveTypes = selectedTypes != null
+                ? selectedTypes
+                : java.util.EnumSet.copyOf(sessionPrecomputedTypes);
         int timeoutMs = integer(args, "timeout_ms", 60_000, 1, 3_600_000);
         long startNanos = System.nanoTime();
         QuerySnapshot querySnap = QuerySnapshot.capture(
                 activeOntology, activeOntology.getImportsClosure(),
                 HeadlessEntitySupport.prefixes(activeOntology));
         HeadlessQcStageService.ReasoningOutcome outcome = HeadlessQcStageService.reason(
-                activeOntology, reasonerFactory, null, timeoutMs, 1_000, querySnap, true);
+                activeOntology, reasonerFactory, null, timeoutMs, 1_000, querySnap, true,
+                effectiveTypes);
         QcStageExecution exec = outcome.execution();
         Map<String, Object> details = exec.details() == null ? Map.of() : exec.details();
 
@@ -790,7 +870,11 @@ final class HeadlessSessionWorkspace {
         out.put("classification_failed", false);
         out.put("reasoner", reasonerName());
         out.put("status", reasonerStatus);
+        out.put("inference_types", PrecomputedInferenceType.toWireNames(effectiveTypes));
         out.put("inconsistent", !consistent);
+        if (savePreferences) {
+            out.put("preferences_saved", true);
+        }
         if (consistent) {
             out.put("unsatisfiable_count", unsatCount);
         }

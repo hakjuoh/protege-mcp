@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -20,6 +21,7 @@ import com.google.common.base.Optional;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySummaryService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSignature;
+import io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope;
 
 /** Read-only tools: list/inspect ontologies, classes, entities and their axioms. All return JSON. */
 public final class ReadTools {
@@ -174,7 +176,27 @@ public final class ReadTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     String ref = Tools.reqString(a, "entity");
+                    boolean hasIncludeImports = a.containsKey("include_imports")
+                            && a.get("include_imports") != null;
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
+                    String scopeRaw = Tools.optString(a, "scope");
+                    WorkspaceScope parsedScope;
+                    try {
+                        parsedScope = WorkspaceScope.parse(
+                                scopeRaw,
+                                includeImports ? WorkspaceScope.IMPORTS_CLOSURE : WorkspaceScope.ACTIVE);
+                    } catch (IllegalArgumentException invalid) {
+                        throw new ToolArgException(invalid.getMessage());
+                    }
+                    if (scopeRaw != null && hasIncludeImports
+                            && parsedScope == WorkspaceScope.ACTIVE && includeImports) {
+                        throw new ToolArgException(
+                                "'scope=active' conflicts with 'include_imports=true'.");
+                    }
+                    boolean effectiveIncludeImports =
+                            parsedScope != WorkspaceScope.ACTIVE || includeImports;
+                    boolean includeOntologySource = Tools.optBool(
+                            a, "include_ontology_source", false);
                     int limit = Tools.optInt(a, "limit", 100);
                     int offset = Tools.optInt(a, "offset", 0);
                     boolean includeLogicalRenderings = Tools.optBool(a, "include_logical_renderings", false);
@@ -191,31 +213,91 @@ public final class ReadTools {
                             return Tools.error("No entity found for '" + ref + "'.");
                         }
                         OWLOntology active = mm.getActiveOntology();
-                        Set<OWLOntology> scope = includeImports
-                                ? active.getImportsClosure()
-                                : Collections.singleton(active);
-                        Set<OWLAxiom> axioms = new LinkedHashSet<>();
-                        for (OWLOntology o : scope) {
-                            axioms.addAll(o.getReferencingAxioms(e));
+                        List<OWLOntology> orderedScope = switch (parsedScope) {
+                            case ACTIVE -> List.of(active);
+                            case IMPORTS_CLOSURE -> sortOntologiesActiveFirst(
+                                    active.getImportsClosure(), active);
+                            case LOADED -> sortOntologiesActiveFirst(mm.getOntologies(), active);
+                        };
+                        Set<OWLOntology> scopeSet = new LinkedHashSet<>(orderedScope);
+                        Map<String, Integer> byOntology = new LinkedHashMap<>();
+                        for (OWLOntology o : orderedScope) {
+                            Set<OWLAxiom> refs = o.getReferencingAxioms(e);
+                            if (!refs.isEmpty()) {
+                                byOntology.put(ontologyLabel(o), refs.size());
+                            }
+                        }
+                        Map<String, Object> axiomsPage;
+                        if (includeOntologySource) {
+                            record SourcedAxiom(String ontology, String rendering, OWLAxiom axiom) {}
+                            List<SourcedAxiom> rows = new ArrayList<>();
+                            for (OWLOntology o : orderedScope) {
+                                String label = ontologyLabel(o);
+                                for (OWLAxiom ax : o.getReferencingAxioms(e)) {
+                                    rows.add(new SourcedAxiom(label, Tools.renderObject(mm, ax), ax));
+                                }
+                            }
+                            rows.sort(Comparator
+                                    .comparing(SourcedAxiom::rendering)
+                                    .thenComparing(SourcedAxiom::ontology));
+                            int total = rows.size();
+                            int off = Math.min(Math.max(0, offset), total);
+                            int max = Math.max(0, limit);
+                            int end = (int) Math.min((long) total, (long) off + max);
+                            List<Map<String, Object>> items = new ArrayList<>();
+                            for (int i = off; i < end; i++) {
+                                SourcedAxiom row = rows.get(i);
+                                Map<String, Object> item = new LinkedHashMap<>(Tools.axiomJson(mm, row.axiom()));
+                                item.put("ontology", row.ontology());
+                                items.add(item);
+                            }
+                            Map<String, Object> page = new LinkedHashMap<>();
+                            page.put("count", total);
+                            page.put("offset", off);
+                            page.put("returned", items.size());
+                            page.put("items", items);
+                            if (!items.isEmpty() && off + items.size() < total) {
+                                page.put("next_offset", off + items.size());
+                            }
+                            axiomsPage = page;
+                        } else {
+                            Set<OWLAxiom> axioms = new LinkedHashSet<>();
+                            for (OWLOntology o : orderedScope) {
+                                axioms.addAll(o.getReferencingAxioms(e));
+                            }
+                            axiomsPage = Tools.axiomPage(mm, axioms, offset, limit);
                         }
                         Tools.Json out = Tools.json()
                                 .put("entity", Tools.entityJson(mm, e))
-                                .put("include_imports", includeImports)
-                                .put("axioms", Tools.axiomPage(mm, axioms, offset, limit));
+                                .put("include_imports", effectiveIncludeImports)
+                                .put("axioms", axiomsPage);
+                        if (parsedScope == WorkspaceScope.LOADED || includeOntologySource) {
+                            out.put("scope", parsedScope.wireName());
+                            out.put("by_ontology", byOntology);
+                        }
                         if (includeLogicalRenderings) {
                             if (e.isOWLClass()) {
                                 out.put("is_primitive",
                                         io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
-                                                .isPrimitive(e, scope));
+                                                .isPrimitive(e, scopeSet));
                             }
                             out.put("logical_renderings",
                                     io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
-                                            .renderForEntity(e, scope, active.getImportsClosure(), limit,
-                                                    folStyle));
+                                            .renderForEntity(e, scopeSet, active.getImportsClosure(),
+                                                    limit, folStyle));
                         }
                         return out.result();
                     });
                 });
+    }
+
+    private static List<OWLOntology> sortOntologiesActiveFirst(
+            Set<OWLOntology> ontologies, OWLOntology active) {
+        List<OWLOntology> sorted = new ArrayList<>(ontologies);
+        sorted.sort(Comparator
+                .comparing((OWLOntology o) -> !o.equals(active))
+                .thenComparing(ReadTools::ontologyLabel));
+        return sorted;
     }
 
     private static boolean sameWorkspace(ProjectPolicyTools.PolicyContext captured,

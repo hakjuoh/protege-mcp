@@ -165,7 +165,7 @@
     },
     {
       "name": "get_axioms_for_entity",
-      "description": "Axioms that reference the given entity. By default only the active ontology; set include_imports=true to also include axioms from the imports closure (e.g. an imported term's domain/range and class restrictions). The 'axioms' block is paginated ('limit' + 'offset'): when it carries 'next_offset', pass it back as 'offset' to page through an entity with more referencing axioms than 'limit'.",
+      "description": "Axioms that reference the given entity. By default only the active ontology; set include_imports=true or scope='imports_closure' to include imports, or scope='loaded' to inspect all loaded workspace ontologies. Set include_ontology_source=true to tag each axiom with its source ontology and return per-ontology counts. The 'axioms' block is paginated ('limit' + 'offset'): when it carries 'next_offset', pass it back as 'offset' to page through an entity with more referencing axioms than 'limit'.",
       "annotations": {
         "title": "Get Axioms For Entity",
         "readOnlyHint": true,
@@ -183,6 +183,19 @@
           "include_imports": {
             "type": "boolean",
             "description": "Also search the imports closure (default false)."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "active",
+              "imports_closure",
+              "loaded"
+            ],
+            "description": "Optional ontology scope: 'active' (default unless include_imports=true), 'imports_closure', or 'loaded' (all loaded workspace ontologies)."
+          },
+          "include_ontology_source": {
+            "type": "boolean",
+            "description": "Tag each returned axiom with its source 'ontology' label and include 'by_ontology' counts (default false)."
           },
           "limit": {
             "type": "integer",
@@ -1099,7 +1112,7 @@
     },
     {
       "name": "save_ontology",
-      "description": "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). The serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error); a path without an extension keeps the ontology's current format. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document (list_ontologies shows which are dirty). When the chosen format cannot represent the ontology without loss (an OBO term carrying more than one single-valued frame tag — name/comment/definition) the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true: it writes beside the target, reloads without fetching the import closure, compares ontology id/direct imports/ontology and axiom annotations/normalized asserted axioms, reports round_trip.round_trip_class (byte_for_byte or axiom_identical), rejects anonymous individuals whose blank-node ids cannot survive reload, rechecks the live revision, and only then replaces the target. atomic=true requires an atomic filesystem move; backup=true preserves the previous artifact as <path>.bak.",
+      "description": "Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a never-saved (untitled) ontology has no file yet, so pass 'path' to choose one (save-as). By default the serialization format is inferred from the file extension (.ttl/.turtle, .owl/.rdf/.xml, .omn, .ofn/.fss, .owx, .obo — anything else is an error), or pass 'format' (rdf_xml, turtle, owl_xml, manchester, functional, obo) to override it explicitly. After a save-as the ontology is bound to that file, so later argument-less saves go to the same place. Pass all=true to instead save EVERY ontology with unsaved changes to its own existing document. Pass gather_dir to export copies of the imports closure (or all loaded ontologies via scope='loaded') into one directory with an offline catalog-v001.xml (write_catalog=true by default) without rebinding the live workspace's document IRIs. When the chosen format cannot represent the ontology without loss, the result carries a 'lossy_format_warning' and an 'obo_compatibility' report by default; set on_lossy=fail to refuse before writing instead (error_code=lossy_format_refused). For a fail-closed artifact pipeline set verify_round_trip=true.",
       "annotations": {
         "title": "Save Ontology",
         "readOnlyHint": false,
@@ -1113,6 +1126,34 @@
           "path": {
             "type": "string",
             "description": "Optional file path to save to (save-as), e.g. /tmp/pets.ttl."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "rdf_xml",
+              "turtle",
+              "owl_xml",
+              "manchester",
+              "functional",
+              "obo"
+            ],
+            "description": "Optional explicit serialization format (overrides extension inference for save/save-as and sets the target format for gather_dir)."
+          },
+          "gather_dir": {
+            "type": "string",
+            "description": "Optional directory path to gather copies of the active ontology's imports closure (or all loaded ontologies via scope='loaded') plus an offline catalog-v001.xml without rebinding live document IRIs."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "imports_closure",
+              "loaded"
+            ],
+            "description": "Ontology scope when gather_dir is set: 'imports_closure' (default) or 'loaded'."
+          },
+          "write_catalog": {
+            "type": "boolean",
+            "description": "Write catalog-v001.xml inside gather_dir (default true; applies only when gather_dir is set)."
           },
           "all": {
             "type": "boolean",
@@ -1897,6 +1938,10 @@
           "include_impact": {
             "type": "string",
             "description": "none or asserted (default asserted)."
+          },
+          "make_siblings_disjoint": {
+            "type": "boolean",
+            "description": "When true, assert pairwise DisjointClasses axioms among newly created classes in this batch that share a named superclass (or root) (default false)."
           }
         },
         "required": [
@@ -2188,6 +2233,10 @@
           "include_impact": {
             "type": "string",
             "description": "none or asserted (default asserted)."
+          },
+          "make_siblings_disjoint": {
+            "type": "boolean",
+            "description": "When true, assert pairwise DisjointClasses axioms among newly created classes in this batch that share a named superclass (or root) (default false)."
           }
         },
         "required": [
@@ -2879,7 +2928,7 @@
     },
     {
       "name": "load_ontology",
-      "description": "Load an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and make the loaded ontology active. Unlike merge_ontology_document, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. The document is fetched off the UI thread (so a slow remote fetch does not freeze Protégé). Missing imports default to warn (load succeeds and reports them), can fail closed with missing_imports=error, or can be explicitly silenced. A sibling catalog-v001.xml next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open. Note: a load is not an applyChange edit, so it does NOT join the shared undo stack — undo_change cannot revert it. Pass keep_active=true to load the document (e.g. to resolve an import) WITHOUT changing your current active edit target.",
+      "description": "Load an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and make the loaded ontology active (or omit 'source' with reload=true to reload the active ontology from its current document). Unlike merge_ontology_document, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. The document is fetched off the UI thread (so a slow remote fetch does not freeze Protégé). Missing imports default to warn (load succeeds and reports them), can fail closed with missing_imports=error, or can be explicitly silenced. A sibling catalog-v001.xml next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open. Note: a load is not an applyChange edit, so it does NOT join the shared undo stack — undo_change cannot revert it. Pass keep_active=true to load the document (e.g. to resolve an import) WITHOUT changing your current active edit target.",
       "annotations": {
         "title": "Load Ontology",
         "readOnlyHint": false,
@@ -2892,7 +2941,7 @@
         "properties": {
           "source": {
             "type": "string",
-            "description": "Local file path, file: IRI, http(s) document IRI, or GitHub blob URL."
+            "description": "Local file path, file: IRI, http(s) document IRI, or GitHub blob URL (optional when reload=true to reload the active ontology from its current document)."
           },
           "keep_active": {
             "type": "boolean",
@@ -2937,9 +2986,6 @@
             "description": "When true with reload=true, discard unsaved in-memory edits on the reloaded ontology without saving (default false; dirty ontologies refuse with dirty_ontology otherwise)."
           }
         },
-        "required": [
-          "source"
-        ],
         "additionalProperties": false
       }
     },
@@ -4125,7 +4171,7 @@
     },
     {
       "name": "run_reasoner",
-      "description": "Run the reasoner selected in Protégé (classify) and wait for completion. Reports the resulting status and unsatisfiable-class count, and warns when the ontology has SWRL rules the selected reasoner silently ignores (ELK).",
+      "description": "Start/synchronize or stop the reasoner selected in Protégé. Default action='start' classifies (optionally selecting specific inference_types and persisting them with save_preferences=true) and waits for completion, reporting status, unsatisfiable-class count, and SWRL warnings. Pass action='stop' to dispose the active reasoner and clear inferred state without changing the selected factory.",
       "annotations": {
         "title": "Run Reasoner",
         "readOnlyHint": true,
@@ -4136,6 +4182,38 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "sync",
+              "stop"
+            ],
+            "description": "Reasoner lifecycle action: 'start' (default, classify/synchronize), 'sync' (alias for start), or 'stop' (dispose active reasoner and clear inferred state)."
+          },
+          "inference_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "class_hierarchy",
+                "object_property_hierarchy",
+                "data_property_hierarchy",
+                "class_assertions",
+                "object_property_assertions",
+                "data_property_assertions",
+                "same_individual",
+                "different_individuals",
+                "disjoint_classes"
+              ]
+            },
+            "minItems": 1,
+            "description": "Optional subset of OWLAPI precomputed inference types to compute (defaults to all)."
+          },
+          "save_preferences": {
+            "type": "boolean",
+            "description": "When true with inference_types, persist the selected precomputed inference types to Protégé's ReasonerPreferences (default false)."
+          },
           "timeout_ms": {
             "type": "integer",
             "description": "Max wait in ms (default 60000)."
@@ -4592,7 +4670,7 @@
     },
     {
       "name": "list_reasoners",
-      "description": "List every reasoner factory installed in Protégé and mark the one currently selected. Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
+      "description": "List every reasoner factory installed in Protégé, mark the one currently selected, and report the live reasoner status (status, classified, in_progress, precomputed_inferences). Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
       "annotations": {
         "title": "List Reasoners",
         "readOnlyHint": true,

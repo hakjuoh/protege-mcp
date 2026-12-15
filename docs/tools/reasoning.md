@@ -183,11 +183,7 @@ finish; late results are fenced and never published. If the sole cleanup worker 
 the reasoner never returns from disposal, the service remains fail-closed busy instead of accumulating
 undisposed reasoners.
 
-The live adapter accepts `new_ontology` and an explicitly policy-enabled `active_source` destination. The
-headless adapter accepts only a project-confined `project_file`; it rejects every ontology project input as a
-file destination. Headless preview supports the common 50,000-axiom ceiling. Live preview requires both
-axiom limits to be at most 500 so its one-broadcast/one-Undo commit remains inside the versioned 100 ms
-model-thread stall budget; larger runs use headless project-file output.
+The live adapter accepts `new_ontology`, an explicitly policy-enabled `active_source` destination, and `project_file` (standalone round-trip-verified OWL file export). The headless adapter accepts only a project-confined `project_file`; it rejects every ontology project input as a file destination. Both headless preview and live `project_file` preview support the common 50,000-axiom ceiling. Live `new_ontology` and `active_source` previews require both axiom limits to be at most 500 so their one-broadcast/one-Undo commit remains inside the versioned 100 ms model-thread stall budget.
 
 **Arguments**
 
@@ -281,7 +277,7 @@ require `filesystem:project:write`; all capabilities are rechecked at execution.
 - `confirm`: must be `true`.
 - `collision_mode`: `reject` (default), `merge`, or `replace`.
 - `allow_source`: live-only additional confirmation for `active_source`.
-- `overwrite`, `expected_target_digest`: headless-only CAS controls for an existing `project_file`.
+- `overwrite`, `expected_target_digest`: CAS controls for an existing `project_file` (both live and headless).
 - `policy_path`: optional already-authorized live policy path matching the preview.
 
 **Returns**
@@ -311,6 +307,10 @@ None.
 - `count`: integer — number of installed reasoner plugins.
 - `reasoners`: array of rows sorted by name, each `{name, id, current}` where `current` is a boolean flagging the selected reasoner.
 - `current_id`: string — the currently selected reasoner factory id; present only when non-null.
+- `status`: string — current `ReasonerStatus` (e.g. `NO_REASONER_FACTORY_CHOSEN`, `REASONER_NOT_INITIALIZED`, `INITIALIZED`, `OUT_OF_SYNC`, `INCONSISTENT`).
+- `classified`: boolean — whether the active reasoner currently has classified results.
+- `in_progress`: boolean — whether classification is currently running.
+- `precomputed_inferences`: string array (optional) — currently configured precomputed inference types from `ReasonerPreferences`.
 
 If no reasoner plugins are installed, the tool returns an error object `{error}`.
 
@@ -345,28 +345,40 @@ If no installed reasoner matches `reasoner`, the tool returns an error object `{
 
 ## `run_reasoner`
 
-Runs the reasoner selected in Protégé (classification) and blocks off-EDT until it signals completion or the timeout elapses. Reach for it after `set_reasoner` (or after choosing a reasoner from the Reasoner menu) and before any tool that reads inferences. Reports the resulting reasoner status and, when available, the unsatisfiable-class count — and **warns** when the ontology has SWRL rules the selected reasoner silently ignores (ELK).
+Starts/synchronizes or stops the reasoner selected in Protégé. With default `action='start'` (or `'sync'`), runs classification (optionally selecting specific `inference_types` and persisting them with `save_preferences=true`) and blocks off-EDT until completion or timeout. Reports the resulting reasoner status and, when available, the unsatisfiable-class count — and **warns** when the ontology has SWRL rules the selected reasoner silently ignores (ELK). With `action='stop'`, disposes the active reasoner (and interrupts any in-progress classification) and clears inferred state without changing the selected reasoner factory.
 
-*Read-only.* If no reasoner is selected, it returns an error object rather than classifying.
+*Read-only.* If no reasoner is selected (for `start`/`sync`), it returns an error object rather than classifying.
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `action` | string (`start` \| `sync` \| `stop`) | no | `start` | Reasoner lifecycle action (`stop` disposes the active reasoner and clears inferred state). |
+| `inference_types` | string array | no | all | Subset of OWLAPI precomputed inference types (`class_hierarchy`, `object_property_hierarchy`, `data_property_hierarchy`, `class_assertions`, `object_property_assertions`, `data_property_assertions`, `same_individual`, `different_individuals`, `disjoint_classes`). |
+| `save_preferences` | boolean | no | `false` | When `true` with `inference_types`, persist the selected precomputed inference types to `ReasonerPreferences`. |
 | `timeout_ms` | integer | no | `60000` | Max wait in ms. |
 
 **Returns**
 
-On a run that could be started:
+On `action='start'` or `'sync'` when started:
 
 - `started`: boolean — `true`.
 - `completed`: boolean — whether classification signalled completion within the timeout.
 - `reasoner`: string — the current reasoner name.
 - `status`: string — the reasoner status.
+- `inference_types`: string array — the precomputed inference types used.
+- `preferences_saved`: boolean (optional) — `true` when `save_preferences=true` persisted the selection.
 - `inconsistent`: boolean — whether the ontology is inconsistent.
 - `unsatisfiable_count`: integer — number of unsatisfiable classes; present only when the reasoner produced results and could answer.
 - `message`: string — a human-readable summary (timeout note, reasoner, status, inconsistency/unsat details).
 - `warning`: string — present only when the ontology (with imports) contains SWRL rules and the selected reasoner is **ELK**, which does not support SWRL and silently IGNORES rules: the results include no rule-derived inferences (use a rule-aware reasoner such as Pellet — or HermiT for rules without built-in atoms — when the rules matter).
+
+On `action='stop'`:
+
+- `stopped`: boolean — `true`.
+- `reasoner`: string — the current reasoner name.
+- `status`: string — resulting `ReasonerStatus` after stopping.
+- `message`: string — confirmation message.
 
 If classification could not be started (no reasoner selected, or one already running) the result is the shorter `{started: false, message}`. If no reasoner is selected up front, an error object `{error}` is returned instead.
 

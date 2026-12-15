@@ -77,7 +77,8 @@ public final class CurationTools {
             Tools.objList(replay, "terms"),
             Tools.optBool(replay, "strict", false),
             Tools.optString(replay, "namespace"),
-            Tools.optString(replay, "definition_property"));
+            Tools.optString(replay, "definition_property"),
+            Tools.optBool(replay, "make_siblings_disjoint", false));
 
     static final ChangeSetRecipe CREATE_PROPERTIES_RECIPE = (mm, replay) -> planProperties(
             mm,
@@ -162,6 +163,7 @@ public final class CurationTools {
                                 + ChangePlanner.MAX_OPERATIONS + " items.");
                     }
                     boolean strict = Tools.optBool(a, "strict", false);
+                    boolean makeSiblingsDisjoint = Tools.optBool(a, "make_siblings_disjoint", false);
                     String defaultNamespace = Tools.optString(a, "namespace");
                     String defaultDefProp = Tools.optString(a, "definition_property");
                     String verify = ApplyVerify.normalizeMode(Tools.optString(a, "verify"));
@@ -173,6 +175,9 @@ public final class CurationTools {
                         Map<String, Object> replay = new LinkedHashMap<>();
                         replay.put("terms", termSpecs);
                         replay.put("strict", strict);
+                        if (makeSiblingsDisjoint) {
+                            replay.put("make_siblings_disjoint", true);
+                        }
                         if (defaultNamespace != null) {
                             replay.put("namespace", defaultNamespace);
                         }
@@ -180,19 +185,22 @@ public final class CurationTools {
                             replay.put("definition_property", defaultDefProp);
                         }
                         return ChangeSetTools.previewPrepared(ctx, a,
-                                mm -> planTerms(mm, termSpecs, strict, defaultNamespace, defaultDefProp),
+                                mm -> planTerms(mm, termSpecs, strict, defaultNamespace,
+                                        defaultDefProp, makeSiblingsDisjoint),
                                 CREATE_TERMS_RECIPE, replay);
                     }
                     String summary = "create_terms (" + termSpecs.size() + ")"
                             + (ApplyVerify.MODE_NONE.equals(verify) ? "" : " (verify=" + verify + ")");
                     if (ApplyVerify.MODE_NONE.equals(verify)) {
                         return WriteTools.write(ctx, ex, summary, mm -> asResult(
-                                createTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp)));
+                                createTermsBatch(mm, termSpecs, strict, defaultNamespace,
+                                        defaultDefProp, makeSiblingsDisjoint)));
                     }
                     Integer requestedTimeout = ChangeSetTools.requestedTimeout(a);
                     int timeout = requestedTimeout == null ? 60_000 : requestedTimeout;
                     return ApplyVerify.verifiedApply(ctx, ex, verify, timeout, summary, "create_terms",
-                            mm -> createTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp));
+                            mm -> createTermsBatch(mm, termSpecs, strict, defaultNamespace,
+                                    defaultDefProp, makeSiblingsDisjoint));
                 });
         tools.tool("create_property",
                 (ex, req) -> {
@@ -957,25 +965,48 @@ public final class CurationTools {
      */
     static Object createTermsBatch(OWLModelManager mm, List<Map<String, Object>> termSpecs,
             boolean strict, String defaultNamespace, String defaultDefProp) {
-        BuiltBatch batch = buildTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp);
-        return applyBatchCurationData(mm, mm.getActiveOntology(), new ArrayList<>(batch.changes), strict,
+        return createTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp, false);
+    }
+
+    static Object createTermsBatch(OWLModelManager mm, List<Map<String, Object>> termSpecs,
+            boolean strict, String defaultNamespace, String defaultDefProp,
+            boolean makeSiblingsDisjoint) {
+        BuiltBatch batch = buildTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp,
+                makeSiblingsDisjoint);
+        Object result = applyBatchCurationData(
+                mm, mm.getActiveOntology(), new ArrayList<>(batch.changes), strict,
                 batch.createdSet, batch.created);
+        if (makeSiblingsDisjoint && result instanceof Map<?, ?>) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> map = (Map<String, Object>) result;
+            map.put("disjoint_groups_added", batch.disjointGroupsAdded);
+        }
+        return result;
     }
 
     static ChangePlanner.Plan planTerms(OWLModelManager mm, List<Map<String, Object>> termSpecs,
             boolean strict, String defaultNamespace, String defaultDefProp) {
+        return planTerms(mm, termSpecs, strict, defaultNamespace, defaultDefProp, false);
+    }
+
+    static ChangePlanner.Plan planTerms(OWLModelManager mm, List<Map<String, Object>> termSpecs,
+            boolean strict, String defaultNamespace, String defaultDefProp,
+            boolean makeSiblingsDisjoint) {
         return planBatchCuration(mm,
-                buildTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp),
+                buildTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp,
+                        makeSiblingsDisjoint),
                 strict, "terms");
     }
 
     private static BuiltBatch buildTermsBatch(OWLModelManager mm, List<Map<String, Object>> termSpecs,
-            boolean strict, String defaultNamespace, String defaultDefProp) {
+            boolean strict, String defaultNamespace, String defaultDefProp,
+            boolean makeSiblingsDisjoint) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         CurationChanges changes = new CurationChanges();
         List<OWLClass> created = new ArrayList<>();
         Set<OWLEntity> createdSet = new LinkedHashSet<>();
+        Map<String, Set<OWLClass>> siblingGroups = new LinkedHashMap<>();
         for (int i = 0; i < termSpecs.size(); i++) {
             Map<String, Object> spec =
                     withDefaults(termSpecs.get(i), defaultNamespace, defaultDefProp);
@@ -997,6 +1028,21 @@ public final class CurationTools {
                         Tools.optString(spec, "definition"),
                         Tools.optString(spec, "definition_lang"),
                         Tools.annotationSet(mm, spec, "annotations", strict)));
+                if (makeSiblingsDisjoint) {
+                    boolean hadNamedParent = false;
+                    for (OWLClassExpression parent : parents) {
+                        if (!parent.isAnonymous()) {
+                            hadNamedParent = true;
+                            siblingGroups.computeIfAbsent(
+                                    parent.asOWLClass().getIRI().toString(),
+                                    k -> new LinkedHashSet<>()).add(cls);
+                        }
+                    }
+                    if (!hadNamedParent) {
+                        siblingGroups.computeIfAbsent(
+                                "__root__", k -> new LinkedHashSet<>()).add(cls);
+                    }
+                }
                 created.add(cls);
             } catch (ToolArgException e) {
                 if ("ambiguous_entity".equals(e.code())) {
@@ -1009,7 +1055,19 @@ public final class CurationTools {
                         + e.getMessage() + " Nothing was applied.");
             }
         }
-        return new BuiltBatch(changes, createdSet, created, changes.resolution());
+        int disjointGroupsAdded = 0;
+        if (makeSiblingsDisjoint) {
+            for (Set<OWLClass> group : siblingGroups.values()) {
+                if (group.size() >= 2) {
+                    OWLAxiom disjoint = df.getOWLDisjointClassesAxiom(group);
+                    if (!ont.containsAxiom(disjoint)) {
+                        changes.add(new AddAxiom(ont, disjoint));
+                        disjointGroupsAdded++;
+                    }
+                }
+            }
+        }
+        return new BuiltBatch(changes, createdSet, created, changes.resolution(), disjointGroupsAdded);
     }
 
     /** The create_properties batch body; see {@link #createTermsBatch}. */
@@ -1089,7 +1147,12 @@ public final class CurationTools {
 
 
     private record BuiltBatch(List<OWLOntologyChange> changes, Set<OWLEntity> createdSet,
-            List<? extends OWLEntity> created, List<String> resolution) { }
+            List<? extends OWLEntity> created, List<String> resolution, int disjointGroupsAdded) {
+        BuiltBatch(List<OWLOntologyChange> changes, Set<OWLEntity> createdSet,
+                List<? extends OWLEntity> created, List<String> resolution) {
+            this(changes, createdSet, created, resolution, 0);
+        }
+    }
 
     /**
      * Apply a whole batch of curated terms as ONE transaction. Mirrors {@link #applyCuration} but for many

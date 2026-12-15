@@ -403,6 +403,18 @@ public final class HeadlessEntitySupport {
         OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
         IRI explicit = expandIriOrCurie(trimmed, prefixes);
         if (explicit != null) {
+            if (entityType == null) {
+                for (OWLOntology ont : closure) {
+                    Set<OWLEntity> matches = ont.getEntitiesInSignature(explicit);
+                    if (!matches.isEmpty()) {
+                        @SuppressWarnings("unchecked")
+                        T first = (T) matches.iterator().next();
+                        return first;
+                    }
+                }
+                throw new ResolutionException("entity_not_found",
+                        "No entity found for '" + ref + "'.", Map.of(), false);
+            }
             return df.getOWLEntity(entityType, explicit);
         }
 
@@ -945,16 +957,68 @@ public final class HeadlessEntitySupport {
     public static Map<String, Object> axiomsForEntity(OWLOntology active, Set<OWLOntology> closure,
             String ref, boolean includeImports, int offset, int limit,
             boolean includeLogicalRenderings, String folStyle) {
+        return axiomsForEntity(
+                active, closure, active.getOWLOntologyManager().getOntologies(),
+                ref, includeImports, null, false, offset, limit,
+                includeLogicalRenderings, folStyle);
+    }
+
+    public static Map<String, Object> axiomsForEntity(OWLOntology active, Set<OWLOntology> closure,
+            Set<OWLOntology> loadedOntologies,
+            String ref, boolean includeImports, WorkspaceScope requestedScope,
+            boolean includeOntologySource, int offset, int limit,
+            boolean includeLogicalRenderings, String folStyle) {
         OWLEntity entity = resolveEntity(active, closure, ref, null, false, false);
-        Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
-        Set<OWLAxiom> axioms = new LinkedHashSet<>();
-        for (OWLOntology ont : scope) {
-            axioms.addAll(ont.getReferencingAxioms(entity));
+        WorkspaceScope effectiveScope = requestedScope != null
+                ? requestedScope
+                : (includeImports ? WorkspaceScope.IMPORTS_CLOSURE : WorkspaceScope.ACTIVE);
+        List<OWLOntology> orderedScope = switch (effectiveScope) {
+            case ACTIVE -> List.of(active);
+            case IMPORTS_CLOSURE -> sortOntologiesActiveFirst(closure, active);
+            case LOADED -> sortOntologiesActiveFirst(
+                    loadedOntologies != null ? loadedOntologies : closure, active);
+        };
+        Set<OWLOntology> scope = new LinkedHashSet<>(orderedScope);
+        Map<String, Integer> byOntology = new LinkedHashMap<>();
+        for (OWLOntology ont : orderedScope) {
+            Set<OWLAxiom> refs = ont.getReferencingAxioms(entity);
+            if (!refs.isEmpty()) {
+                byOntology.put(ontologyLabel(ont), refs.size());
+            }
+        }
+        Map<String, Object> axiomsPage;
+        if (includeOntologySource) {
+            record SourcedAxiom(String ontology, String rendering, OWLAxiom axiom) {}
+            List<SourcedAxiom> rows = new ArrayList<>();
+            for (OWLOntology ont : orderedScope) {
+                String label = ontologyLabel(ont);
+                for (OWLAxiom ax : ont.getReferencingAxioms(entity)) {
+                    rows.add(new SourcedAxiom(label, renderAxiom(ax, closure), ax));
+                }
+            }
+            rows.sort(Comparator
+                    .comparing(SourcedAxiom::rendering)
+                    .thenComparing(SourcedAxiom::ontology));
+            axiomsPage = page(rows, offset, limit, row -> {
+                Map<String, Object> item = new LinkedHashMap<>(axiomJson(row.axiom(), closure));
+                item.put("ontology", row.ontology());
+                return item;
+            });
+        } else {
+            Set<OWLAxiom> axioms = new LinkedHashSet<>();
+            for (OWLOntology ont : orderedScope) {
+                axioms.addAll(ont.getReferencingAxioms(entity));
+            }
+            axiomsPage = axiomPage(axioms, closure, offset, limit);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("entity", entityJson(entity, closure));
-        out.put("include_imports", includeImports);
-        out.put("axioms", axiomPage(axioms, closure, offset, limit));
+        out.put("include_imports", effectiveScope != WorkspaceScope.ACTIVE || includeImports);
+        out.put("axioms", axiomsPage);
+        if (effectiveScope == WorkspaceScope.LOADED || includeOntologySource) {
+            out.put("scope", effectiveScope.wireName());
+            out.put("by_ontology", byOntology);
+        }
         if (includeLogicalRenderings) {
             if (entity.isOWLClass()) {
                 out.put("is_primitive", LogicalRenderingService.isPrimitive(entity, scope));
@@ -963,6 +1027,22 @@ public final class HeadlessEntitySupport {
                     entity, scope, closure, limit, folStyle));
         }
         return out;
+    }
+
+    private static List<OWLOntology> sortOntologiesActiveFirst(
+            Set<OWLOntology> ontologies, OWLOntology active) {
+        List<OWLOntology> sorted = new ArrayList<>(ontologies);
+        sorted.sort(Comparator
+                .comparing((OWLOntology o) -> !o.equals(active))
+                .thenComparing(HeadlessEntitySupport::ontologyLabel));
+        return sorted;
+    }
+
+    private static String ontologyLabel(OWLOntology ont) {
+        if (ont.getOntologyID().getOntologyIRI().isPresent()) {
+            return ont.getOntologyID().getOntologyIRI().get().toString();
+        }
+        return String.valueOf(ont.getOntologyID());
     }
 
     private static Map<String, Object> entityCard(OWLEntity entity, OWLOntology active,

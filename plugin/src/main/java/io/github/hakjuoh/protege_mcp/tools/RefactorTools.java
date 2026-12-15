@@ -1190,33 +1190,29 @@ public final class RefactorTools {
 
     // ------------------------------------------------------------------ rename_entities / scope
 
-    enum EditScope {
-        ACTIVE("active"),
-        IMPORTS_CLOSURE("imports_closure"),
-        LOADED("loaded");
-
-        private final String wireName;
-
-        EditScope(String wireName) {
-            this.wireName = wireName;
+    static String normalizeScope(String raw) {
+        try {
+            return io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope
+                    .parse(raw, io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope.ACTIVE)
+                    .wireName();
+        } catch (IllegalArgumentException invalid) {
+            throw new ToolArgException(invalid.getMessage());
         }
+    }
 
-        String wireName() {
-            return wireName;
+    static Set<OWLOntology> resolveScope(OWLModelManager mm, String scope) {
+        io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope parsed;
+        try {
+            parsed = io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope
+                    .parse(scope, io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope.ACTIVE);
+        } catch (IllegalArgumentException invalid) {
+            throw new ToolArgException(invalid.getMessage());
         }
-
-        static EditScope parse(String raw) {
-            if (raw == null || raw.isBlank()) {
-                return ACTIVE;
-            }
-            return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-                case "active" -> ACTIVE;
-                case "imports_closure" -> IMPORTS_CLOSURE;
-                case "loaded" -> LOADED;
-                default -> throw new ToolArgException("Unknown scope '" + raw
-                        + "'. Use active (default), imports_closure, or loaded.");
-            };
-        }
+        return switch (parsed) {
+            case ACTIVE -> Collections.singleton(mm.getActiveOntology());
+            case IMPORTS_CLOSURE -> mm.getActiveOntology().getImportsClosure();
+            case LOADED -> mm.getOntologies();
+        };
     }
 
     enum RenameMode {
@@ -1244,18 +1240,6 @@ public final class RefactorTools {
                         + "'. Use search_replace (default) or iris_to_labels.");
             };
         }
-    }
-
-    static String normalizeScope(String raw) {
-        return EditScope.parse(raw).wireName();
-    }
-
-    static Set<OWLOntology> resolveScope(OWLModelManager mm, String scope) {
-        return switch (EditScope.parse(scope)) {
-            case ACTIVE -> Collections.singleton(mm.getActiveOntology());
-            case IMPORTS_CLOSURE -> mm.getActiveOntology().getImportsClosure();
-            case LOADED -> mm.getOntologies();
-        };
     }
 
     private static String normalizeRenameMode(String raw) {

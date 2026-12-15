@@ -164,7 +164,7 @@ public final class CatalogTools {
         }
     }
 
-    private static void addEntry(XMLCatalog catalog, List<Map<String, Object>> entries,
+    static void addEntry(XMLCatalog catalog, List<Map<String, Object>> entries,
             Set<String> seenNames, String name, URI uri) {
         if (!seenNames.add(name)) {
             return;   // a name can be reached via both a declaration IRI and an ontology IRI — map once

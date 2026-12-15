@@ -132,7 +132,11 @@ artifact at an explicit path inside the project root.
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `path` | string | no | — | File path to save to (save-as), e.g. `/tmp/pets.ttl`. Omit to write to the existing document. |
-| `all` | boolean | no | `false` | Save every dirty ontology to its existing document instead of just the active one. Cannot be combined with `path` (a save-as targets only the active ontology); ontologies without a file are reported as skipped. |
+| `format` | string | no | inferred | Explicit serialization format (`rdf_xml`, `turtle`, `owl_xml`, `manchester`, `functional`, `obo`). Overrides extension inference for `save`/`save-as` and sets the target format for `gather_dir`. |
+| `gather_dir` | string | no | — | Directory path to gather copies of the imports closure (or all loaded ontologies via `scope='loaded'`) plus an offline `catalog-v001.xml` without rebinding live document IRIs. |
+| `scope` | string (`imports_closure` \| `loaded`) | no | `imports_closure` | Ontology scope when `gather_dir` is set. |
+| `write_catalog` | boolean | no | `true` | Write `catalog-v001.xml` inside `gather_dir` (applies only when `gather_dir` is set). |
+| `all` | boolean | no | `false` | Save every dirty ontology to its existing document instead of just the active one. Cannot be combined with `path`, `format`, or `gather_dir`; ontologies without a file are reported as skipped. |
 | `verify_round_trip` | boolean | no | `false` | Serialize beside the target, isolated-reload without fetching imports, and compare ontology id, direct imports, ontology annotations, normalized axioms, and axiom annotations before replacement. Anonymous individuals are unsupported because their blank-node ids change on reload. |
 | `atomic` | boolean | no | `false` | Require atomic replacement; implies `verify_round_trip`. |
 | `backup` | boolean | no | `false` | Preserve an existing target as `<path>.bak`; implies `verify_round_trip`. |
@@ -141,9 +145,14 @@ artifact at an explicit path inside the project root.
 
 **Returns**
 
-- `saved`: boolean — `true` on success.
+- `saved`: boolean — `true` on success (or array of `{ontology, path, format, ...}` rows when `all=true` or `gather_dir` is used).
 - `path`: string — the absolute path written.
 - `format`: string — the serialization format used (the format class's simple name); present only on a save-as.
+- `gathered`: boolean — `true` when `gather_dir` was used.
+- `gather_dir`: string — canonical directory path where ontologies were gathered.
+- `ontology_count`: integer — number of ontologies gathered.
+- `catalog`: string (optional) — path to the generated `catalog-v001.xml` when `write_catalog=true`.
+- `catalog_entry_count`: integer — number of catalog entries written when `gather_dir` is used.
 - `lossy_format_warning`: object — present when the chosen format cannot represent the ontology without loss; carries `format`, `reasons`, and a `recommendation`. Only genuinely lossy targets are flagged (an OBO term carrying more than one single-valued frame tag — name/comment/definition, which the OBO writer rejects). Turtle, RDF/XML, Functional, OWL/XML, and Manchester are treated as lossless (each round-trips OWL 2 DL content in this OWLAPI build; OBO preserves general axioms, SWRL, keys, and datatype definitions via its `owl-axioms:` escape hatch).
 - `obo_compatibility`: object — present on an OBO save; reports `compatible`, bounded `issues` (each `kind`/`focus_iri`/`detail`), and exact `counts`.
 - `policy_bootstrap`: object — optional; present only when the `policy_bootstrap` flag was passed. On a bootstrap-authorized save: `used: true` plus `policy_path`, `policy_errors` (the invalid policy's distinct error codes), `contained_root`, and a `note` explaining the containment and pointing to `validate_project_policy` once the referenced assets exist. When the bootstrap was requested but not needed: `used: false` with a `reason` (the effective policy was valid, or none was loaded).

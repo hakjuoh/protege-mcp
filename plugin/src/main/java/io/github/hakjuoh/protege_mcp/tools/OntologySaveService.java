@@ -1,32 +1,39 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import io.github.hakjuoh.protege_mcp.core.owl.FormatCompatibility;
+import io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat;
+import io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 import org.protege.editor.owl.model.IOListenerManager;
 import org.protege.editor.owl.model.OWLModelManager;
 import org.protege.editor.owl.model.event.EventType;
-import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
-import org.semanticweb.owlapi.formats.ManchesterSyntaxDocumentFormat;
-import org.semanticweb.owlapi.formats.OBODocumentFormat;
-import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
-import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
-import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
+import org.protege.xmlcatalog.CatalogUtilities;
+import org.protege.xmlcatalog.Prefer;
+import org.protege.xmlcatalog.XMLCatalog;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
+import org.semanticweb.owlapi.model.OWLImportsDeclaration;
 import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.OWLOntologyStorageException;
 
 import java.io.File;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Serialization-format selection and plain/verified ontology save workflows. */
 final class OntologySaveService {
@@ -131,6 +138,15 @@ final class OntologySaveService {
 
     static CallToolResult saveOntology(
             OWLModelManager mm, String path, String onLossy, Map<String, Object> policyBootstrap) {
+        return saveOntology(mm, path, onLossy, policyBootstrap, null);
+    }
+
+    static CallToolResult saveOntology(
+            OWLModelManager mm,
+            String path,
+            String onLossy,
+            Map<String, Object> policyBootstrap,
+            OntologySerializationFormat requestedFormat) {
         OWLOntology ont = mm.getActiveOntology();
         OWLOntologyManager om = mm.getOWLOntologyManager();
         OWLDocumentFormat current = om.getOntologyFormat(ont);
@@ -143,7 +159,9 @@ final class OntologySaveService {
         OWLDocumentFormat format;
         if (path != null) {
             file = new File(path).getAbsoluteFile();
-            format = formatForPath(path, current);
+            format = requestedFormat != null
+                    ? requestedFormat.createFormat()
+                    : formatForPath(path, current);
         } else {
             IRI doc = om.getOntologyDocumentIRI(ont);
             if (!isFileDocument(doc)) {
@@ -154,7 +172,9 @@ final class OntologySaveService {
                                 + "\"/path/to/ontology.ttl\".");
             }
             file = new File(doc.toURI());
-            format = current != null ? current : new RDFXMLDocumentFormat();
+            format = requestedFormat != null
+                    ? requestedFormat.createFormat()
+                    : (current != null ? current : OntologySerializationFormat.RDF_XML.createFormat());
         }
 
         boolean isObo = FormatCompatibility.isOboFormat(format);
@@ -165,7 +185,7 @@ final class OntologySaveService {
             return lossyRefusal(format.getClass().getSimpleName(), file.toString(), obo, lossy);
         }
 
-        if (path != null) {
+        if (path != null || requestedFormat != null) {
             File dir = file.getParentFile();
             if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
                 return Tools.error("Cannot create directory: " + dir);
@@ -183,7 +203,9 @@ final class OntologySaveService {
             }
             IRI previousDoc = om.getOntologyDocumentIRI(ont);
             om.setOntologyFormat(ont, format);
-            om.setOntologyDocumentIRI(ont, IRI.create(file));
+            if (path != null) {
+                om.setOntologyDocumentIRI(ont, IRI.create(file));
+            }
             try {
                 saveOrThrow(mm, ont);
             } catch (RuntimeException e) {
@@ -194,7 +216,9 @@ final class OntologySaveService {
                 if (current != null) {
                     om.setOntologyFormat(ont, current);
                 }
-                om.setOntologyDocumentIRI(ont, previousDoc);
+                if (path != null) {
+                    om.setOntologyDocumentIRI(ont, previousDoc);
+                }
                 throw e;
             }
             Tools.Json ok =
@@ -236,6 +260,20 @@ final class OntologySaveService {
             boolean backup,
             String onLossy,
             Map<String, Object> policyBootstrap) {
+        return verifiedSave(
+                ctx, exchange, summary, path, atomic, backup, onLossy, policyBootstrap, null);
+    }
+
+    static CallToolResult verifiedSave(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String summary,
+            String path,
+            boolean atomic,
+            boolean backup,
+            String onLossy,
+            Map<String, Object> policyBootstrap,
+            OntologySerializationFormat requestedFormat) {
         CallToolResult denied = WriteAccessPolicy.check(ctx, exchange, summary);
         if (denied != null) {
             return denied;
@@ -254,7 +292,8 @@ final class OntologySaveService {
                                                 mm,
                                                 path,
                                                 lockDigest,
-                                                policy.policy().digest()),
+                                                policy.policy().digest(),
+                                                requestedFormat),
                                 SAVE_TIMEOUT_MS);
         // Format safeguards: predict serialization loss on the Protégé-free
         // snapshot BEFORE prepare touches the target. Verified save is already fail-closed (a lossy
@@ -382,7 +421,8 @@ final class OntologySaveService {
             OWLModelManager mm,
             String configuredPath,
             String lockDigest,
-            String policyDigest) {
+            String policyDigest,
+            OntologySerializationFormat requestedFormat) {
         OWLOntology active = mm.getActiveOntology();
         OWLOntologyManager manager = mm.getOWLOntologyManager();
         File target;
@@ -390,7 +430,9 @@ final class OntologySaveService {
         OWLDocumentFormat format;
         if (configuredPath != null) {
             target = new File(configuredPath).getAbsoluteFile();
-            format = formatForPath(configuredPath, current);
+            format = requestedFormat != null
+                    ? requestedFormat.createFormat()
+                    : formatForPath(configuredPath, current);
         } else {
             IRI document = manager.getOntologyDocumentIRI(active);
             if (!isFileDocument(document)) {
@@ -398,7 +440,9 @@ final class OntologySaveService {
                         "This ontology has not been saved to a file yet; pass path.");
             }
             target = new File(document.toURI()).getAbsoluteFile();
-            format = current != null ? current : formatForPath(target.toString(), null);
+            format = requestedFormat != null
+                    ? requestedFormat.createFormat()
+                    : (current != null ? current : formatForPath(target.toString(), null));
         }
         if (format != current
                 && format.isPrefixOWLOntologyFormat()
@@ -504,49 +548,256 @@ final class OntologySaveService {
     }
 
     /**
-     * Pick a serialization format from the file extension. A path with no extension keeps the
-     * ontology's current format (or RDF/XML when there is none, e.g. a fresh module); an extension
-     * we do not recognize is an error rather than a silent fallback — writing pets.obo as RDF/XML
-     * because .obo was unmapped surprises the caller far more than a hard stop.
+     * Gather the active ontology's imports closure (or all loaded ontologies) into a local
+     * directory without rebinding the live workspace's document IRIs, optionally writing a local
+     * {@code catalog-v001.xml} (Protégé {@code File ▸ Gather ontologies...} parity).
      */
-    static OWLDocumentFormat formatForPath(String path, OWLDocumentFormat current) {
-        String p = path.toLowerCase(Locale.ROOT);
-        if (p.endsWith(".ttl") || p.endsWith(".turtle")) {
-            return new TurtleDocumentFormat();
+    static CallToolResult gatherOntologies(
+            OWLModelManager mm,
+            Path gatherDir,
+            WorkspaceScope scope,
+            OntologySerializationFormat requestedFormat,
+            boolean writeCatalog,
+            String onLossy) {
+        OWLOntology active = mm.getActiveOntology();
+        OWLOntologyManager om = mm.getOWLOntologyManager();
+        List<OWLOntology> targets = new ArrayList<>(
+                scope == WorkspaceScope.LOADED ? mm.getOntologies() : active.getImportsClosure());
+        targets.sort(Comparator
+                .comparing((OWLOntology o) -> !o.equals(active))
+                .thenComparing(ReadTools::ontologyLabel));
+
+        if (Files.exists(gatherDir) && !Files.isDirectory(gatherDir)) {
+            return Tools.error("gather_dir exists and is not a directory: " + gatherDir);
         }
-        if (p.endsWith(".omn")) {
-            return new ManchesterSyntaxDocumentFormat();
+        try {
+            Files.createDirectories(gatherDir);
+        } catch (IOException e) {
+            return Tools.error("Cannot create gather_dir '" + gatherDir + "': " + e.getMessage());
         }
-        if (p.endsWith(".ofn") || p.endsWith(".fss")) {
-            return new FunctionalSyntaxDocumentFormat();
+        Path canonicalDir;
+        try {
+            canonicalDir = gatherDir.toRealPath();
+        } catch (IOException e) {
+            return Tools.error("Cannot resolve gather_dir '" + gatherDir + "': " + e.getMessage());
         }
-        if (p.endsWith(".owx")) {
-            return new OWLXMLDocumentFormat();
+
+        // Pre-resolve target formats and filenames and enforce on_lossy=fail before touching disk.
+        record PlannedGather(
+                OWLOntology ontology,
+                OWLDocumentFormat format,
+                Path targetFile,
+                FormatCompatibility.OboCompatibility obo,
+                FormatCompatibility.LossyWarning lossy) {}
+
+        List<PlannedGather> planned = new ArrayList<>();
+        Set<String> usedNames = new LinkedHashSet<>();
+        for (int i = 0; i < targets.size(); i++) {
+            OWLOntology ont = targets.get(i);
+            OWLDocumentFormat current = om.getOntologyFormat(ont);
+            OWLDocumentFormat outFormat = requestedFormat != null
+                    ? requestedFormat.createFormat()
+                    : (current != null ? current : OntologySerializationFormat.RDF_XML.createFormat());
+            if (outFormat != current
+                    && outFormat.isPrefixOWLOntologyFormat()
+                    && current != null
+                    && current.isPrefixOWLOntologyFormat()) {
+                outFormat.asPrefixOWLOntologyFormat()
+                        .copyPrefixesFrom(current.asPrefixOWLOntologyFormat());
+            }
+            boolean isObo = FormatCompatibility.isOboFormat(outFormat);
+            FormatCompatibility.OboCompatibility obo =
+                    isObo ? FormatCompatibility.oboCompatibility(ont) : null;
+            FormatCompatibility.LossyWarning lossy = FormatCompatibility.detectLoss(ont, outFormat);
+
+            String filename = uniqueGatherFilename(om, ont, requestedFormat, i + 1, usedNames);
+            Path targetFile = canonicalDir.resolve(filename).normalize();
+            if (!targetFile.startsWith(canonicalDir) || targetFile.equals(canonicalDir)) {
+                return Tools.error("Computed gather target escapes gather_dir: " + targetFile);
+            }
+            if (Files.isSymbolicLink(targetFile)) {
+                return Tools.error("Refusing to overwrite symbolic link in gather_dir: " + targetFile);
+            }
+            if (ON_LOSSY_FAIL.equals(onLossy) && lossy != null) {
+                return lossyRefusal(
+                        outFormat.getClass().getSimpleName(), targetFile.toString(), obo, lossy);
+            }
+            planned.add(new PlannedGather(ont, outFormat, targetFile, obo, lossy));
         }
-        if (p.endsWith(".obo")) {
-            return new OBODocumentFormat();
+
+        List<Map<String, Object>> savedRows = new ArrayList<>();
+        Map<OWLOntology, Path> gatheredPaths = new LinkedHashMap<>();
+        for (PlannedGather item : planned) {
+            try {
+                om.saveOntology(
+                        item.ontology(),
+                        item.format(),
+                        IRI.create(item.targetFile().toFile()));
+            } catch (OWLOntologyStorageException | RuntimeException e) {
+                throw new ToolArgException(
+                        "Failed to gather ontology '" + ReadTools.ontologyLabel(item.ontology())
+                                + "' to " + item.targetFile() + ": " + e.getMessage());
+            }
+            gatheredPaths.put(item.ontology(), item.targetFile());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("ontology", ReadTools.ontologyLabel(item.ontology()));
+            row.put("path", item.targetFile().toString());
+            row.put("format", item.format().getClass().getSimpleName());
+            if (item.lossy() != null) {
+                row.put("lossy_format_warning", item.lossy().toJson());
+            }
+            if (item.obo() != null) {
+                row.put("obo_compatibility", item.obo().toJson());
+            }
+            savedRows.add(row);
         }
-        if (p.endsWith(".owl") || p.endsWith(".rdf") || p.endsWith(".xml")) {
-            return new RDFXMLDocumentFormat();
+
+        String catalogPathString = null;
+        int catalogEntryCount = 0;
+        List<Map<String, Object>> catalogSkipped = new ArrayList<>();
+        if (writeCatalog) {
+            File catalogFile = canonicalDir.resolve("catalog-v001.xml").toFile();
+            XMLCatalog catalog = new XMLCatalog(canonicalDir.toUri());
+            catalog.setPrefer(Prefer.PUBLIC);
+            CatalogTools.preserveNextCatalogs(catalogFile.toPath(), catalog);
+
+            List<Map<String, Object>> catalogEntries = new ArrayList<>();
+            Set<String> seenNames = new LinkedHashSet<>();
+            Set<OWLImportsDeclaration> declarations = new LinkedHashSet<>();
+            for (OWLOntology o : targets) {
+                declarations.addAll(o.getImportsDeclarations());
+            }
+            for (OWLImportsDeclaration decl : declarations) {
+                String declIri = decl.getIRI().toString();
+                OWLOntology imported = om.getImportedOntology(decl);
+                if (imported == null || !gatheredPaths.containsKey(imported)) {
+                    Map<String, Object> s = new LinkedHashMap<>();
+                    s.put("import", declIri);
+                    s.put("reason", imported == null
+                            ? "unresolved import (not loaded in the workspace)"
+                            : "imported ontology outside gather scope");
+                    catalogSkipped.add(s);
+                    continue;
+                }
+                URI relative = CatalogUtilities.relativize(
+                        gatheredPaths.get(imported).toUri(), catalog);
+                CatalogTools.addEntry(catalog, catalogEntries, seenNames, declIri, relative);
+                OWLOntologyID id = imported.getOntologyID();
+                if (id.getOntologyIRI().isPresent()) {
+                    CatalogTools.addEntry(
+                            catalog, catalogEntries, seenNames,
+                            id.getOntologyIRI().get().toString(), relative);
+                }
+                if (id.getVersionIRI().isPresent()) {
+                    CatalogTools.addEntry(
+                            catalog, catalogEntries, seenNames,
+                            id.getVersionIRI().get().toString(), relative);
+                }
+            }
+            try {
+                CatalogUtilities.save(catalog, catalogFile);
+            } catch (IOException e) {
+                return Tools.error("Failed to write gathered catalog: " + e.getMessage());
+            }
+            catalogPathString = catalogFile.toString();
+            catalogEntryCount = catalogEntries.size();
         }
-        String ext = extension(p);
-        if (ext != null) {
-            throw new ToolArgException(
-                    "Unrecognized ontology file extension '."
-                            + ext
-                            + "'. Supported: .ttl/.turtle (Turtle), .owl/.rdf/.xml (RDF/XML), .owx"
-                            + " (OWL/XML), .omn (Manchester), .ofn/.fss (Functional), .obo (OBO)."
-                            + " Use one of these, or a path without an extension to keep the"
-                            + " current format.");
-        }
-        return current != null ? current : new RDFXMLDocumentFormat();
+
+        return Tools.json()
+                .put("gathered", true)
+                .put("gather_dir", canonicalDir.toString())
+                .put("scope", scope.wireName())
+                .put("ontology_count", savedRows.size())
+                .put("saved", savedRows)
+                .putIfNotNull("catalog", catalogPathString)
+                .put("catalog_entry_count", catalogEntryCount)
+                .put("skipped", catalogSkipped)
+                .result();
     }
 
-    /** The extension of the path's file name, or null if there is none (dotfiles do not count). */
-    private static String extension(String lowerPath) {
-        int slash = Math.max(lowerPath.lastIndexOf('/'), lowerPath.lastIndexOf('\\'));
-        String name = lowerPath.substring(slash + 1);
-        int dot = name.lastIndexOf('.');
-        return dot > 0 && dot < name.length() - 1 ? name.substring(dot + 1) : null;
+    private static String uniqueGatherFilename(
+            OWLOntologyManager om,
+            OWLOntology ont,
+            OntologySerializationFormat requestedFormat,
+            int index,
+            Set<String> usedNames) {
+        String rawName = null;
+        IRI docIri = om.getOntologyDocumentIRI(ont);
+        if (docIri != null) {
+            try {
+                String p = docIri.toURI().getPath();
+                if (p != null && !p.isBlank() && !p.endsWith("/")) {
+                    rawName = new File(p).getName();
+                }
+            } catch (RuntimeException ignored) {
+                // fallback below
+            }
+        }
+        if ((rawName == null || rawName.isBlank()) && ont.getOntologyID().getOntologyIRI().isPresent()) {
+            IRI ontIri = ont.getOntologyID().getOntologyIRI().get();
+            String candidate = ontIri.getRemainder().orNull();
+            if (candidate == null || candidate.isBlank()) {
+                String s = ontIri.toString();
+                int slash = s.lastIndexOf('/');
+                if (slash >= 0 && slash < s.length() - 1) {
+                    candidate = s.substring(slash + 1);
+                }
+            }
+            rawName = candidate;
+        }
+        if (rawName == null || rawName.isBlank()) {
+            rawName = "ontology-" + index;
+        }
+        String sanitized = rawName.replaceAll("[^A-Za-z0-9._-]", "_");
+        while (sanitized.startsWith(".")) {
+            sanitized = sanitized.substring(1);
+        }
+        if (sanitized.isBlank()) {
+            sanitized = "ontology-" + index;
+        }
+
+        String stem;
+        String ext;
+        if (requestedFormat != null) {
+            stem = OntologySerializationFormat.stripKnownExtension(sanitized);
+            ext = requestedFormat.defaultExtension();
+        } else {
+            String stripped = OntologySerializationFormat.stripKnownExtension(sanitized);
+            if (!stripped.equals(sanitized)) {
+                stem = stripped;
+                ext = sanitized.substring(stripped.length());
+            } else {
+                stem = sanitized;
+                ext = OntologySerializationFormat.RDF_XML.defaultExtension();
+            }
+        }
+        if (stem.isBlank()) {
+            stem = "ontology-" + index;
+        }
+        String candidate = stem + ext;
+        int suffix = 2;
+        while (!usedNames.add(candidate.toLowerCase(Locale.ROOT))) {
+            candidate = stem + "-" + suffix + ext;
+            suffix++;
+        }
+        return candidate;
+    }
+
+    /**
+     * Pick a serialization format from the file extension. A path with no extension keeps the
+     * ontology's current format (or RDF/XML when there is none, e.g. a fresh module); an extension
+     * we do not recognize is an error rather than a silent fallback.
+     */
+    static OWLDocumentFormat formatForPath(String path, OWLDocumentFormat current) {
+        OntologySerializationFormat parsed;
+        try {
+            parsed = OntologySerializationFormat.fromPathExtension(path);
+        } catch (IllegalArgumentException invalid) {
+            throw new ToolArgException(invalid.getMessage());
+        }
+        if (parsed != null) {
+            return parsed.createFormat();
+        }
+        return current != null ? current : OntologySerializationFormat.RDF_XML.createFormat();
     }
 }

@@ -112,13 +112,17 @@ class PublicContractSnapshotTest {
             // adds optional 'update_entity_iris', 'update_imports', 'scope', and 'preview';
             // Slice 2 adds 'scope' to delete_entity, 'ontology' to preview_changes, and
             // 'migrate_references'/'scope' to deprecate_entity.
-            "rename_entity", "set_ontology_id", "delete_entity", "preview_changes", "deprecate_entity");
+            // Slice 3 adds File/Tools/Reasoner parity to run_reasoner, get_axioms_for_entity,
+            // load_ontology, save_ontology, and list_reasoners.
+            "rename_entity", "set_ontology_id", "delete_entity", "preview_changes", "deprecate_entity",
+            "run_reasoner", "get_axioms_for_entity");
     /** Reviewed additive 0.8 guidance; the immutable 0.7.2 snapshot itself is never rewritten. */
     private static final Set<String> INTENTIONAL_TOOL_DESCRIPTION_CHANGES_SINCE_V072 = Set.of(
             "add_axiom", "add_competency_question", "add_subclass_of", "apply_changes",
             "commit_change_set", "create_properties", "create_terms", "get_project_policy",
             "inspect_imports", "list_competency_questions", "preview_change_set", "remove_axiom",
             "rename_entity", "set_ontology_id", "delete_entity", "preview_changes", "deprecate_entity",
+            "run_reasoner", "get_axioms_for_entity", "load_ontology", "save_ontology", "list_reasoners",
             "validate_project_policy", "run_project_qc",
             // The template now creates the matching interoperability metadata and validates the
             // saved active ontology immediately instead of advertising an intentionally invalid file.
@@ -148,7 +152,9 @@ class PublicContractSnapshotTest {
             // query and query_lang retain 'sparql' defaults while documenting query_lang='dl'.
             "add_competency_question.query", "add_competency_question.query_lang",
             // search_entities.query and get_entity_context.entity now document mutual exclusion with batch mode.
-            "search_entities.query", "get_entity_context.entity");
+            "search_entities.query", "get_entity_context.entity",
+            // load_ontology.source documents optional omission when reload=true.
+            "load_ontology.source");
     /** Explicit review point for a future release that intentionally rewrites workflow guidance. */
     private static final Set<String> INTENTIONAL_PROMPT_TEXT_CHANGES_SINCE_V050 = Set.of(
             "audit_ontology", "add_subclass_safely", "model_domain", "refactor_entity_safely",
@@ -158,7 +164,8 @@ class PublicContractSnapshotTest {
     private static final Map<String, Set<String>> INTENTIONAL_REQUIRED_RELAXATIONS_SINCE_V050 = Map.of(
             "search_entities", Set.of("query"),
             "get_entity_context", Set.of("entity"),
-            "add_competency_question", Set.of("query"));
+            "add_competency_question", Set.of("query"),
+            "load_ontology", Set.of("source"));
     /** Reviewed schema widenings where an argument now accepts additional structured object forms alongside legacy strings. */
     private static final Set<String> INTENTIONAL_ARGUMENT_WIDENINGS_SINCE_V050 = Set.of(
             "add_competency_question.expected",

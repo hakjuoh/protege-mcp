@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.core.qc;
 
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
+import org.semanticweb.owlapi.reasoner.InferenceType;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
@@ -116,6 +118,13 @@ public final class HeadlessQcStageService {
     public static ReasoningOutcome reason(OWLOntology root, OWLReasonerFactory factory,
             String requiredReasoner, long timeoutMs, int limit, QuerySnapshot querySnapshot,
             boolean materializeInferences) {
+        return reason(root, factory, requiredReasoner, timeoutMs, limit, querySnapshot,
+                materializeInferences, EnumSet.allOf(InferenceType.class));
+    }
+
+    public static ReasoningOutcome reason(OWLOntology root, OWLReasonerFactory factory,
+            String requiredReasoner, long timeoutMs, int limit, QuerySnapshot querySnapshot,
+            boolean materializeInferences, Set<InferenceType> inferenceTypes) {
         if (materializeInferences && querySnapshot == null) {
             throw new IllegalArgumentException(
                     "querySnapshot is required when materializeInferences is true");
@@ -158,11 +167,14 @@ public final class HeadlessQcStageService {
                     querySnapshot, materializeInferences, reason);
         }
 
+        EnumSet<InferenceType> effectiveTypes = (inferenceTypes == null || inferenceTypes.isEmpty())
+                ? EnumSet.allOf(InferenceType.class)
+                : EnumSet.copyOf(inferenceTypes);
         AtomicReference<OWLReasoner> running = new AtomicReference<>();
         AtomicBoolean cancelled = new AtomicBoolean();
         FutureTask<ReasoningOutcome> task = new FutureTask<>(
                 () -> classify(root, factory, name, timeoutMs, limit, running, cancelled,
-                        querySnapshot, materializeInferences));
+                        querySnapshot, materializeInferences, effectiveTypes));
         Thread worker = new Thread(task, "protege-mcp-headless-qc-reasoner");
         worker.setDaemon(true);
         worker.start();
@@ -198,7 +210,7 @@ public final class HeadlessQcStageService {
     private static ReasoningOutcome classify(OWLOntology root, OWLReasonerFactory factory,
             String name, long timeoutMs, int limit, AtomicReference<OWLReasoner> running,
             AtomicBoolean cancelled, QuerySnapshot querySnapshot,
-            boolean materializeInferences) {
+            boolean materializeInferences, EnumSet<InferenceType> inferenceTypes) {
         OWLReasoner reasoner = null;
         try {
             reasoner = factory.createReasoner(root, new SimpleConfiguration(timeoutMs));
@@ -209,6 +221,9 @@ public final class HeadlessQcStageService {
                         querySnapshot, materializeInferences, "classification was cancelled");
             }
             boolean consistent = reasoner.isConsistent();
+            if (consistent && inferenceTypes != null && !inferenceTypes.isEmpty()) {
+                reasoner.precomputeInferences(inferenceTypes.toArray(new InferenceType[0]));
+            }
             Set<org.semanticweb.owlapi.model.OWLClass> unsatisfiable = consistent
                     ? reasoner.getUnsatisfiableClasses().getEntitiesMinusBottom() : Set.of();
             List<String> items = unsatisfiable.stream().map(value -> value.getIRI().toString())

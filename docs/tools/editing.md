@@ -445,6 +445,7 @@ The batch form of `create_term`: creates many classes, each with its full curati
 | `gates` | string array | no | reasoner (when selected), profile, governance, structural | No-policy preview stages, as in `preview_change_set` — e.g. to preview in an ontology whose pre-existing unsatisfiable classes would fail the default reasoner stage. Explicitly listed stages become **required**. |
 | `ttl_seconds` | integer | no | 900 | Preview lifetime, 1 through 3600 seconds. |
 | `include_impact` | string | no | asserted | `asserted` or `none` for the preview. |
+| `make_siblings_disjoint` | boolean | no | `false` | Assert pairwise `DisjointClasses` axioms among newly created classes in this batch that share a named superclass (or root). |
 
 **Returns**
 
@@ -452,6 +453,7 @@ The batch form of `create_term`: creates many classes, each with its full curati
   already existed carries `already_existed: true`.
 - `count`: number of terms in the batch.
 - `applied`: number of changes that actually landed.
+- `disjoint_groups_added`: integer (present only when `make_siblings_disjoint=true`) — number of sibling `DisjointClasses` axioms added.
 - `no_ops`: changes duplicated within the batch, already asserted, or cancelled — skipped, present
   only when non-zero.
 - `new_entities`: array of entities the operands introduced (present only when non-empty).
@@ -546,6 +548,7 @@ Creates MANY object/data properties in ONE undoable transaction — the array fo
 | `gates` | string array | no | reasoner (when selected), profile, governance, structural | No-policy preview stages, as in `preview_change_set` — e.g. to preview in an ontology whose pre-existing unsatisfiable classes would fail the default reasoner stage. Explicitly listed stages become **required**. |
 | `ttl_seconds` | integer | no | 900 | Preview lifetime, 1 through 3600 seconds. |
 | `include_impact` | string | no | asserted | `asserted` or `none` for the preview. |
+| `make_siblings_disjoint` | boolean | no | `false` | Assert pairwise `DisjointClasses` axioms among newly created classes in this batch that share a named superclass (or root). |
 
 **Returns**
 
@@ -554,6 +557,7 @@ Creates MANY object/data properties in ONE undoable transaction — the array fo
 - `count`: number of properties in the batch.
 - `new_entities`: array of entities the operands introduced (present only when non-empty).
 - `applied`: number of changes that actually landed.
+- `disjoint_groups_added`: integer (present only when `make_siblings_disjoint=true`) — number of sibling `DisjointClasses` axioms added.
 - `no_ops`: changes duplicated within the batch, already asserted, or cancelled — skipped, present
   only when non-zero.
 - `verify` *(when `verify != none`)*: `{mode, regression, inconsistent, newly_unsatisfiable, rolled_back, applied, classification_started, classification_completed, reasoner, concurrent_change?, was_inconsistent?, note}` — the reasoner-verified-apply shape. Unlike `apply_changes`' 0.6.1 change-set gate, there is no `verification_path`/`gate`/`preflight`, and `rolled_back=true` is possible (the batch applied and was then undone as one entry).

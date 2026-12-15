@@ -50,10 +50,40 @@ public final class OntologyDocumentTools {
                 "load_ontology",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
-                    String source = Tools.reqString(a, "source");
+                    String source = Tools.optString(a, "source");
                     boolean keepActive = Tools.optBool(a, "keep_active", false);
                     boolean reload = Tools.optBool(a, "reload", false);
                     boolean force = Tools.optBool(a, "force", false);
+                    if (source == null) {
+                        if (!reload) {
+                            throw new ToolArgException(
+                                    "'source' is required unless reload=true.");
+                        }
+                        source = ctx.access().compute(mm -> {
+                            OWLOntology active = mm.getActiveOntology();
+                            IRI docIri = mm.getOWLOntologyManager().getOntologyDocumentIRI(active);
+                            if (docIri == null) {
+                                throw new ToolArgException(
+                                        "Active ontology has no document IRI to reload from; pass 'source'.");
+                            }
+                            java.io.File localFile = SidecarPaths.toFile(docIri);
+                            if (localFile != null) {
+                                if (!localFile.isFile()) {
+                                    throw new ToolArgException(
+                                            "Active ontology document file does not exist on disk: "
+                                                    + localFile);
+                                }
+                                return localFile.getAbsolutePath();
+                            }
+                            String raw = docIri.toString();
+                            if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                                return raw;
+                            }
+                            throw new ToolArgException(
+                                    "Active ontology has no reloadable file or HTTP(S) document source ("
+                                            + raw + "); pass 'source'.");
+                        });
+                    }
                     int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
                     MissingImportsMode missingImports =
                             MissingImportsMode.parse(Tools.optString(a, "missing_imports"));

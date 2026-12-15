@@ -48,8 +48,9 @@ public final class HeadlessParityToolSchemas {
     public static String description(String name) {
         return switch (name) {
             case "load_ontology" -> "Load an OWL ontology document from a project-confined local path "
-                    + "into the headless stdio session workspace (always offline; supports reload "
-                    + "and force dirty-state protection, missing_imports, and lock_mode).";
+                    + "into the headless stdio session workspace (or omit 'source' with reload=true "
+                    + "to reload the active ontology; always offline; supports reload, force "
+                    + "dirty-state protection, missing_imports, and lock_mode).";
             case "get_active_ontology" ->
                     "Details of the active ontology: IRI, axiom counts and direct imports.";
             case "summarize_ontology" ->
@@ -71,8 +72,9 @@ public final class HeadlessParityToolSchemas {
                     "An entity card for one term: its type(s), annotations, deprecation status, and "
                             + "asserted neighbourhood.";
             case "get_axioms_for_entity" ->
-                    "Axioms that reference the given entity, paginated over active ontology or "
-                            + "imports closure.";
+                    "Axioms that reference the given entity, paginated over active ontology, "
+                            + "imports closure, or all loaded ontologies (with optional source "
+                            + "ontology attribution).";
             case "sparql_schema" ->
                     "Discover the queryable vocabulary for authoring a SPARQL query over the active "
                             + "ontology or its imports closure.";
@@ -83,7 +85,8 @@ public final class HeadlessParityToolSchemas {
                     "Run a SPARQL 1.1 read query (SELECT, ASK, CONSTRUCT, DESCRIBE) over the "
                             + "active closure (or materialized inferences with include_inferred=true).";
             case "run_reasoner" ->
-                    "Run the bundled headless OWL reasoner (classify) and wait for completion.";
+                    "Start/synchronize or stop the bundled headless OWL reasoner (with optional "
+                            + "selective inference_types and session preference persistence).";
             case "get_unsatisfiable_classes" ->
                     "List unsatisfiable (equivalent to owl:Nothing) classes from the classified "
                             + "headless reasoner.";
@@ -122,7 +125,7 @@ public final class HeadlessParityToolSchemas {
     public static Map<String, Object> input(String name) {
         return switch (name) {
             case "load_ontology" -> object(Map.ofEntries(
-                    Map.entry("source", str("Project-confined local path or file: IRI.")),
+                    Map.entry("source", str("Project-confined local path or file: IRI (optional when reload=true).")),
                     Map.entry("keep_active", bool("Keep current active ontology unchanged (default false).")),
                     Map.entry("connection_timeout_ms", integer("Connection timeout in ms (default 15000).")),
                     Map.entry("missing_imports", enumStr(
@@ -135,7 +138,7 @@ public final class HeadlessParityToolSchemas {
                             List.of("ignore", "verify", "required"))),
                     Map.entry("reload", bool("Reload if already open (default false).")),
                     Map.entry("force", bool("Discard unsaved dirty edits when reloading (default false)."))),
-                    List.of("source"));
+                    List.of());
             case "get_active_ontology" -> object(Map.of(), List.of());
             case "summarize_ontology" -> object(Map.of(
                     "include_imports", bool("Also summarize imports closure (default false)."),
@@ -183,6 +186,9 @@ public final class HeadlessParityToolSchemas {
             case "get_axioms_for_entity" -> object(Map.of(
                     "entity", str("Entity IRI or display name."),
                     "include_imports", bool("Also search imports closure (default false)."),
+                    "scope", enumStr("Optional ontology scope: active, imports_closure, or loaded.",
+                            List.of("active", "imports_closure", "loaded")),
+                    "include_ontology_source", bool("Tag each axiom with its source 'ontology' and include 'by_ontology' counts (default false)."),
                     "limit", integer("Max axioms per page (default 100)."),
                     "offset", integer("0-based starting offset (default 0)."),
                     "include_logical_renderings", bool("Include deterministic Manchester, semi-formal, and FOL renderings (default false)."),
@@ -211,6 +217,18 @@ public final class HeadlessParityToolSchemas {
                     "timeout_ms", integer("Time budget in ms (default 120000).")),
                     List.of("query"));
             case "run_reasoner" -> object(Map.of(
+                    "action", enumStr("Reasoner action: start (default), sync, or stop.",
+                            List.of("start", "sync", "stop")),
+                    "inference_types", Map.of("type", "array",
+                            "items", enumStr("OWLAPI precomputed inference type.",
+                                    List.of("class_hierarchy", "object_property_hierarchy",
+                                            "data_property_hierarchy", "class_assertions",
+                                            "object_property_assertions", "data_property_assertions",
+                                            "same_individual", "different_individuals",
+                                            "disjoint_classes")),
+                            "minItems", 1,
+                            "description", "Optional subset of OWLAPI precomputed inference types."),
+                    "save_preferences", bool("Persist inference_types for subsequent runs in this session (default false)."),
                     "timeout_ms", integer("Max wait in ms (default 60000).")),
                     List.of());
             case "get_unsatisfiable_classes" -> object(Map.of(
@@ -482,11 +500,18 @@ public final class HeadlessParityToolSchemas {
             case "get_axioms_for_entity" -> object(Map.of(
                     "entity", entityJsonSchema(),
                     "include_imports", boolType(),
+                    "scope", strType(),
+                    "by_ontology", intMap(),
+                    "is_primitive", boolType(),
                     "axioms", object(Map.of(
                             "count", intType(),
                             "offset", intType(),
                             "returned", intType(),
-                            "items", arr(axiomJsonSchema()),
+                            "items", arr(object(Map.of(
+                                    "axiom_type", strType(),
+                                    "rendering", strType(),
+                                    "ontology", strType()),
+                                    List.of("axiom_type", "rendering"))),
                             "next_offset", intType()),
                             List.of("count", "offset", "returned", "items")),
                     "logical_renderings", arr(openJsonObject())),
@@ -538,18 +563,20 @@ public final class HeadlessParityToolSchemas {
                     "truncated", boolType(),
                     "shown", intType()),
                     List.of("query_type"));
-            case "run_reasoner" -> object(Map.of(
-                    "started", boolType(),
-                    "completed", boolType(),
-                    "classification_failed", boolType(),
-                    "reasoner", strType(),
-                    "status", strType(),
-                    "inconsistent", boolType(),
-                    "unsatisfiable_count", intType(),
-                    "message", strType(),
-                    "warning", strType()),
-                    List.of("started", "completed", "classification_failed",
-                            "reasoner", "status", "inconsistent", "message"));
+            case "run_reasoner" -> object(Map.ofEntries(
+                    Map.entry("started", boolType()),
+                    Map.entry("completed", boolType()),
+                    Map.entry("stopped", boolType()),
+                    Map.entry("classification_failed", boolType()),
+                    Map.entry("reasoner", strType()),
+                    Map.entry("status", strType()),
+                    Map.entry("inference_types", arr(strType())),
+                    Map.entry("preferences_saved", boolType()),
+                    Map.entry("inconsistent", boolType()),
+                    Map.entry("unsatisfiable_count", intType()),
+                    Map.entry("message", strType()),
+                    Map.entry("warning", strType())),
+                    List.of("reasoner", "status", "message"));
             case "get_unsatisfiable_classes" -> object(Map.of(
                     "count", intType(),
                     "items", arr(entityJsonSchema()),

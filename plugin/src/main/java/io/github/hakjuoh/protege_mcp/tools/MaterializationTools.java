@@ -1,7 +1,10 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,16 +13,22 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.protege.editor.owl.model.OWLModelManager;
+import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
+import org.semanticweb.owlapi.io.FileDocumentSource;
 import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
+import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyID;
+import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
+import io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip;
 import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
@@ -88,18 +97,20 @@ public final class MaterializationTools {
             throw new ToolArgException("invalid_request", invalid.getMessage(),
                     Map.of("effects_prevented", true), false);
         }
-        if ("project_file".equals(request.destination().kind())) {
-            throw prevented("materialization_destination_unavailable",
-                    "The live adapter supports new_ontology and active_source destinations; "
-                            + "use the headless adapter for project_file output.", false);
+        boolean isProjectFile = "project_file".equals(request.destination().kind());
+        Path authorizedProjectFile = null;
+        if (isProjectFile) {
+            authorizedProjectFile = accessRules.writePath(request.destination().identifier());
+        } else {
+            if (request.limits().maxAxiomsPerCategory() > MAX_LIVE_MATERIALIZED_AXIOMS
+                    || request.limits().maxAxiomsTotal() > MAX_LIVE_MATERIALIZED_AXIOMS) {
+                throw prevented("materialization_live_limit_exceeded",
+                        "Live materialization is capped at 500 axioms to preserve the model-thread "
+                                + "stall budget; use project_file output for larger runs.", false);
+            }
+            requireAbsoluteIri(request.destination().identifier(), "destination identifier");
         }
-        if (request.limits().maxAxiomsPerCategory() > MAX_LIVE_MATERIALIZED_AXIOMS
-                || request.limits().maxAxiomsTotal() > MAX_LIVE_MATERIALIZED_AXIOMS) {
-            throw prevented("materialization_live_limit_exceeded",
-                    "Live materialization is capped at 500 axioms to preserve the model-thread "
-                            + "stall budget; use headless project_file output for larger runs.", false);
-        }
-        requireAbsoluteIri(request.destination().identifier(), "destination identifier");
+        final Path resolvedProjectFile = authorizedProjectFile;
         arguments = accessRules.authorizedPolicyArguments(arguments);
         String configuredPolicy = optionalString(arguments, "policy_path");
         RevisionTools.PolicyState policyState = RevisionTools.resolvePolicy(
@@ -110,7 +121,8 @@ public final class MaterializationTools {
         CapturedSnapshot captured;
         try {
             captured = context.access().compute(manager -> capture(
-                    context, manager, policy, importLockDigest, request.destination()));
+                    context, manager, policy, importLockDigest, request.destination(),
+                    resolvedProjectFile));
             try {
                 ReasonerIdentity reasonerIdentity = captured.spec().capabilityIdentity();
                 ReasonerCapabilityReport capabilities = PROFILES.report(reasonerIdentity);
@@ -151,7 +163,8 @@ public final class MaterializationTools {
 
     private static CapturedSnapshot capture(ToolContext context, OWLModelManager manager,
             ProjectPolicy policy, String importLockDigest,
-            MaterializationRequest.Destination destination) {
+            MaterializationRequest.Destination destination,
+            Path authorizedProjectFile) {
         IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(
                 manager.getOWLReasonerManager());
         if (spec == null) {
@@ -159,7 +172,7 @@ public final class MaterializationTools {
                     "Select a reasoner in Protege before materialization.", false);
         }
         OWLOntology active = manager.getActiveOntology();
-        validateDestination(manager, destination);
+        validateDestination(manager, destination, authorizedProjectFile);
         long axiomCount = active.getImportsClosure().stream()
                 .mapToLong(OWLOntology::getAxiomCount).sum();
         if (axiomCount > MAX_SOURCE_AXIOMS) {
@@ -207,16 +220,18 @@ public final class MaterializationTools {
                         "policy_path differs from the preview artifact.", false);
             }
         }
-        if (arguments.containsKey("overwrite")
-                || arguments.containsKey("expected_target_digest")) {
+        boolean isProjectFile = "project_file".equals(artifact.request().destination().kind());
+        if (!isProjectFile && (arguments.containsKey("overwrite")
+                || arguments.containsKey("expected_target_digest"))) {
             throw prevented("invalid_request",
                     "overwrite and expected_target_digest apply only to project_file commits.",
                     false);
         }
-        if ("project_file".equals(artifact.request().destination().kind())) {
-            throw prevented("materialization_destination_unavailable",
-                    "The live adapter cannot commit project_file artifacts.", false);
-        }
+        Path authorizedProjectFile = isProjectFile
+                ? accessRules.writePath(artifact.request().destination().identifier())
+                : null;
+        boolean overwrite = Boolean.TRUE.equals(arguments.get("overwrite"));
+        String expectedTargetDigest = optionalString(arguments, "expected_target_digest");
         boolean source = "active_source".equals(artifact.request().destination().kind());
         if (source && !Boolean.TRUE.equals(arguments.get("allow_source"))) {
             throw prevented("materialization_source_write_confirmation_required",
@@ -256,6 +271,16 @@ public final class MaterializationTools {
                             "The selected reasoner is no longer available.", true);
                 }
                 ReasonerIdentity commitIdentity = commitSpec.capabilityIdentity();
+                if (isProjectFile) {
+                    ModelRevision verifiedRevision = context.access().compute(manager ->
+                            verifyLiveInputsForProjectFile(
+                                    context, manager, currentArtifact,
+                                    commitSpec.selectionKey(), commitIdentity,
+                                    authorizedProjectFile));
+                    return commitProjectFile(
+                            currentArtifact, authorizedProjectFile, finalCollisionMode,
+                            overwrite, expectedTargetDigest, verifiedRevision);
+                }
                 return context.access().computeMutation(manager -> commitOnModelThread(
                         context, manager, currentArtifact, finalCollisionMode,
                         commitSpec.selectionKey(), commitIdentity), 30_000L);
@@ -482,10 +507,236 @@ public final class MaterializationTools {
         }
     }
 
+    private static ModelRevision verifyLiveInputsForProjectFile(
+            ToolContext context,
+            OWLModelManager manager,
+            MaterializationArtifact artifact,
+            IsolatedReasonerSpec.SelectionKey selectionKey,
+            ReasonerIdentity reasonerIdentity,
+            Path targetFile) {
+        if (context.controller().isReadOnly()) throw readOnly();
+        MaterializationInputIdentity expected = artifact.inputIdentity();
+        ProjectPolicy policy = ChangeSetTools.effectivePolicy(manager, expected.policyPath());
+        IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(manager.getOWLReasonerManager());
+        if (spec == null || !selectionKey.equals(spec.selectionKey())) {
+            throw prevented("materialization_input_changed",
+                    "The selected reasoner changed during commit authorization.", true);
+        }
+        ReasonerIdentity finalReasonerIdentity = spec.capabilityIdentity();
+        if (!reasonerIdentity.profileKey().equals(finalReasonerIdentity.profileKey())) {
+            throw prevented("materialization_input_changed",
+                    "The exact reasoner configuration changed during commit authorization.", true);
+        }
+        MaterializationPolicy.requireAllowed(policy, artifact.request(), finalReasonerIdentity);
+        if (!expected.reasonerIdentity().profileKey().equals(finalReasonerIdentity.profileKey())) {
+            throw prevented("materialization_input_changed",
+                    "The exact reasoner or semantic configuration changed after preview.", true);
+        }
+        if (!Objects.equals(expected.policyDigest(), policy.digest())
+                || !Objects.equals(expected.policyPath(),
+                        policy.path() == null ? null : policy.path().toString())
+                || !Objects.equals(expected.importLockDigest(),
+                        RevisionTools.digestImportLock(policy))
+                || !Objects.equals(expected.mappingRevision(), mappingRevision(policy))) {
+            throw prevented("materialization_input_changed",
+                    "Project policy, imports, or mappings changed after preview.", true);
+        }
+        if (!Objects.equals(expected.policyAssetDigest(), RevisionTools.preflightDigest(policy))) {
+            throw prevented("materialization_input_changed",
+                    "Project policy assets changed after preview.", true);
+        }
+        rejectLoadedSourceAlias(manager, targetFile);
+        OWLOntology active = manager.getActiveOntology();
+        ModelRevision current = currentRevision(context, manager, policy);
+        String closure = WorkspaceFingerprints.closure(active.getImportsClosure());
+        if (!sameInputRevision(expected.modelRevision(), current)
+                || !expected.closureFingerprint().equals(closure)) {
+            throw new ToolArgException("materialization_revision_conflict",
+                    "The source ontology changed after materialization preview.",
+                    Map.of("expected_revision", RevisionTools.revisionJson(expected.modelRevision()),
+                            "current_revision", RevisionTools.revisionJson(current),
+                            "effects_prevented", true), true);
+        }
+        return current;
+    }
+
+    private static CallToolResult commitProjectFile(
+            MaterializationArtifact artifact,
+            Path targetFile,
+            String collisionMode,
+            boolean overwrite,
+            String expectedTargetDigest,
+            ModelRevision revision) {
+        if (Files.isSymbolicLink(targetFile)) {
+            throw prevented("materialization_destination_invalid",
+                    "The destination must not be a symbolic link.", false);
+        }
+        boolean exists = Files.exists(targetFile);
+        if (exists && !Files.isRegularFile(targetFile)) {
+            throw prevented("materialization_destination_invalid",
+                    "The destination is not a regular file.", false);
+        }
+        String baselineDigest = null;
+        if (exists) {
+            try {
+                byte[] existingBytes = Files.readAllBytes(targetFile);
+                if (existingBytes.length > artifact.request().limits().maxBytes()) {
+                    throw prevented("materialization_bound_exceeded",
+                            "The existing destination exceeds the explicit max_bytes limit.", false);
+                }
+                baselineDigest = ArtifactStore.sha256(existingBytes);
+            } catch (IOException e) {
+                throw prevented("materialization_destination_invalid",
+                        "Could not read existing destination file: " + e.getMessage(), false);
+            }
+            if (expectedTargetDigest != null && !expectedTargetDigest.equals(baselineDigest)) {
+                throw new ToolArgException("materialization_target_changed",
+                        "The destination digest differs from expected_target_digest.",
+                        Map.of("effects_prevented", true), true);
+            }
+        }
+
+        OWLOntologyManager outputManager = OwlManagers.create();
+        Path staged = null;
+        try {
+            OWLOntology output;
+            if (exists) {
+                OWLOntologyLoaderConfiguration config = new OWLOntologyLoaderConfiguration()
+                        .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
+                output = outputManager.loadOntologyFromOntologyDocument(
+                        new FileDocumentSource(targetFile.toFile()), config);
+            } else {
+                output = outputManager.createOntology(IRI.create(
+                        "urn:protege-mcp:materialization:"
+                                + artifact.materializationDigest().substring("sha256:".length())));
+            }
+            MaterializationCollisions.State collisions =
+                    MaterializationCollisions.analyze(output, artifact.axioms());
+            if (collisions.exactOnly(artifact.axioms().size())
+                    || ("merge".equals(collisionMode)
+                            && collisions.allExact(artifact.axioms().size()))) {
+                return Tools.ok(commitResult(
+                        artifact, false, 0, collisions.existing(), false, baselineDigest, revision));
+            }
+            if (exists && !overwrite) {
+                throw prevented("materialization_target_exists",
+                        "The project file exists; pass overwrite=true with its expected digest.",
+                        false);
+            }
+            if (exists && expectedTargetDigest == null) {
+                throw prevented("materialization_target_digest_required",
+                        "Replacing an existing project file requires expected_target_digest.", false);
+            }
+            if (collisions.logical() > 0 && "reject".equals(collisionMode)) {
+                throw new ToolArgException("materialization_provenance_collision",
+                        "The destination contains logical axioms with different provenance.",
+                        Map.of("logical_collisions", collisions.logical(),
+                                "effects_prevented", true), false);
+            }
+            if ("replace".equals(collisionMode)) {
+                outputManager.removeAxioms(output, collisions.differentForms());
+            }
+            int before = output.getAxiomCount();
+            outputManager.addAxioms(output, artifact.axioms());
+            int added = output.getAxiomCount() - before;
+            if (!MaterializationCollisions.analyze(output, artifact.axioms())
+                    .commitComplete(artifact.axioms().size(), collisionMode)) {
+                throw prevented("materialization_commit_incomplete",
+                        "The in-memory destination did not reach the requested collision state.",
+                        false);
+            }
+
+            OWLDocumentFormat format = OntologySaveService.formatForPath(
+                    targetFile.toString(), new FunctionalSyntaxDocumentFormat());
+            VerifiedOntologyRoundTrip.Result serialized;
+            try {
+                serialized = VerifiedOntologyRoundTrip.serialize(
+                        output, format, artifact.request().limits().maxBytes());
+            } catch (VerifiedOntologyRoundTrip.ArtifactSizeException exceeded) {
+                throw prevented("materialization_bound_exceeded",
+                        "The verified destination file exceeds the explicit max_bytes limit.", false);
+            } catch (IOException io) {
+                throw prevented("materialization_file_commit_failed",
+                        "Could not serialize verified inferred ontology: " + io.getMessage(), false);
+            }
+
+            Path parent = targetFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            staged = Files.createTempFile(
+                    parent != null ? parent : Path.of("."),
+                    ".protege-mcp-mat-", ".tmp");
+            Files.write(staged, serialized.content());
+            try {
+                Files.move(staged, targetFile,
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(staged, targetFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+            staged = null;
+            return Tools.ok(commitResult(
+                    artifact, true, added, collisions.existing(), false,
+                    serialized.sha256(), revision));
+        } catch (OWLOntologyCreationException e) {
+            throw prevented("materialization_destination_invalid",
+                    "The destination ontology could not be parsed or created.", false);
+        } catch (IOException e) {
+            throw prevented("materialization_file_commit_failed",
+                    "Failed to write materialization destination file: " + e.getMessage(), false);
+        } finally {
+            if (staged != null) {
+                try {
+                    Files.deleteIfExists(staged);
+                } catch (IOException ignored) {
+                    // best effort temp cleanup
+                }
+            }
+            for (OWLOntology ont : new ArrayList<>(outputManager.getOntologies())) {
+                outputManager.removeOntology(ont);
+            }
+        }
+    }
+
+    private static void rejectLoadedSourceAlias(OWLModelManager manager, Path targetFile) {
+        if (targetFile == null) {
+            return;
+        }
+        Path normTarget = canonicalPath(targetFile);
+        OWLOntologyManager om = manager.getOWLOntologyManager();
+        for (OWLOntology loaded : manager.getOntologies()) {
+            java.io.File doc = SidecarPaths.toFile(om.getOntologyDocumentIRI(loaded));
+            if (doc != null && canonicalPath(doc.toPath()).equals(normTarget)) {
+                throw prevented("materialization_destination_conflict",
+                        "project_file destination must not alias a loaded workspace ontology file.",
+                        false);
+            }
+        }
+    }
+
+    private static Path canonicalPath(Path p) {
+        try {
+            if (Files.exists(p)) {
+                return p.toRealPath();
+            }
+            Path parent = p.toAbsolutePath().normalize().getParent();
+            if (parent != null && Files.exists(parent)) {
+                return parent.toRealPath().resolve(p.getFileName());
+            }
+        } catch (IOException ignored) {
+            // fall through to normalized path
+        }
+        return p.toAbsolutePath().normalize();
+    }
+
     private static void validateDestination(OWLModelManager manager,
-            MaterializationRequest.Destination destination) {
+            MaterializationRequest.Destination destination,
+            Path authorizedProjectFile) {
         OWLOntology active = manager.getActiveOntology();
         validateActiveDestination(active, destination);
+        if ("project_file".equals(destination.kind())) {
+            rejectLoadedSourceAlias(manager, authorizedProjectFile);
+        }
         if ("new_ontology".equals(destination.kind())
                 && findTargetOntology(manager, destination) != null) {
             throw prevented("materialization_destination_conflict",
