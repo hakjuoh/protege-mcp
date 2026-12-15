@@ -89,6 +89,15 @@ class SidecarPathsTest {
     }
 
     @Test
+    void resolveSidecarFileMatchingExtensionReturnedAsIs(@TempDir File dir) throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLOntology o = onto(m);
+        File customCatalog = new File(dir, "catalog-v002.xml");
+        assertEquals(customCatalog.getAbsoluteFile(),
+                SidecarPaths.resolveSidecarFile(m, o, customCatalog.getPath(), "catalog-v001.xml"));
+    }
+
+    @Test
     void resolveSidecarFileNoDocumentNoPathThrows() throws Exception {
         OWLOntologyManager m = OWLManager.createOWLOntologyManager();
         OWLOntology o = onto(m);

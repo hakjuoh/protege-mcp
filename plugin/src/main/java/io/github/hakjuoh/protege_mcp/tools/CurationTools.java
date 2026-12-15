@@ -1229,28 +1229,46 @@ public final class CurationTools {
         throw new ToolArgException("property_type must be 'object' or 'data', not '" + raw + "'.");
     }
 
-    static OWLAxiom objectCharacteristicAxiom(OWLDataFactory df, String name,
-            OWLObjectProperty p) {
-        switch (name.trim().toLowerCase(Locale.ROOT)) {
-            case "functional":
-                return df.getOWLFunctionalObjectPropertyAxiom(p);
-            case "inverse_functional":
-                return df.getOWLInverseFunctionalObjectPropertyAxiom(p);
-            case "transitive":
-                return df.getOWLTransitiveObjectPropertyAxiom(p);
-            case "symmetric":
-                return df.getOWLSymmetricObjectPropertyAxiom(p);
-            case "asymmetric":
-                return df.getOWLAsymmetricObjectPropertyAxiom(p);
-            case "reflexive":
-                return df.getOWLReflexiveObjectPropertyAxiom(p);
-            case "irreflexive":
-                return df.getOWLIrreflexiveObjectPropertyAxiom(p);
-            default:
-                throw new ToolArgException("Unknown object property characteristic '" + name
+    enum ObjectPropertyCharacteristic {
+        FUNCTIONAL,
+        INVERSE_FUNCTIONAL,
+        TRANSITIVE,
+        SYMMETRIC,
+        ASYMMETRIC,
+        REFLEXIVE,
+        IRREFLEXIVE;
+
+        static ObjectPropertyCharacteristic parse(String name) {
+            return switch (name.trim().toLowerCase(Locale.ROOT)) {
+                case "functional" -> FUNCTIONAL;
+                case "inverse_functional" -> INVERSE_FUNCTIONAL;
+                case "transitive" -> TRANSITIVE;
+                case "symmetric" -> SYMMETRIC;
+                case "asymmetric" -> ASYMMETRIC;
+                case "reflexive" -> REFLEXIVE;
+                case "irreflexive" -> IRREFLEXIVE;
+                default -> throw new ToolArgException("Unknown object property characteristic '" + name
                         + "'. Use functional, inverse_functional, transitive, symmetric, asymmetric, "
                         + "reflexive or irreflexive.");
+            };
         }
+
+        OWLAxiom toAxiom(OWLDataFactory df, OWLObjectProperty p) {
+            return switch (this) {
+                case FUNCTIONAL -> df.getOWLFunctionalObjectPropertyAxiom(p);
+                case INVERSE_FUNCTIONAL -> df.getOWLInverseFunctionalObjectPropertyAxiom(p);
+                case TRANSITIVE -> df.getOWLTransitiveObjectPropertyAxiom(p);
+                case SYMMETRIC -> df.getOWLSymmetricObjectPropertyAxiom(p);
+                case ASYMMETRIC -> df.getOWLAsymmetricObjectPropertyAxiom(p);
+                case REFLEXIVE -> df.getOWLReflexiveObjectPropertyAxiom(p);
+                case IRREFLEXIVE -> df.getOWLIrreflexiveObjectPropertyAxiom(p);
+            };
+        }
+    }
+
+    static OWLAxiom objectCharacteristicAxiom(OWLDataFactory df, String name,
+            OWLObjectProperty p) {
+        return ObjectPropertyCharacteristic.parse(name).toAxiom(df, p);
     }
 
     static OWLAxiom dataCharacteristicAxiom(OWLDataFactory df, String name, OWLDataProperty p) {

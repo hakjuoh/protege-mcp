@@ -203,36 +203,52 @@ public final class RuleTools {
         return out;
     }
 
+    enum SwrlAtomType {
+        CLASS,
+        OBJECT_PROPERTY,
+        DATA_PROPERTY,
+        SAME_AS,
+        DIFFERENT_FROM,
+        BUILTIN;
+
+        static SwrlAtomType parse(String raw) {
+            return switch (raw.toLowerCase().replace('-', '_')) {
+                case "class" -> CLASS;
+                case "object_property" -> OBJECT_PROPERTY;
+                case "data_property" -> DATA_PROPERTY;
+                case "same_as", "same_individual" -> SAME_AS;
+                case "different_from", "different_individuals" -> DIFFERENT_FROM;
+                case "builtin" -> BUILTIN;
+                default -> throw new ToolArgException("Unknown atom type '" + raw + "'. Use class, "
+                        + "object_property, data_property, same_as, different_from or builtin.");
+            };
+        }
+    }
+
     private static SWRLAtom atom(OWLModelManager mm, OWLDataFactory df, Map<String, Object> spec,
             String varNs) {
-        String type = Tools.reqString(spec, "type").toLowerCase().replace('-', '_');
-        switch (type) {
-            case "class":
-                return df.getSWRLClassAtom(
-                        Tools.resolveClassExpression(mm, predicateRef(spec)),
-                        iArg(mm, df, Tools.reqString(spec, "arg1"), varNs));
-            case "object_property":
+        return switch (SwrlAtomType.parse(Tools.reqString(spec, "type"))) {
+            case CLASS -> df.getSWRLClassAtom(
+                    Tools.resolveClassExpression(mm, predicateRef(spec)),
+                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs));
+            case OBJECT_PROPERTY -> {
                 OWLObjectPropertyExpression op =
                         Tools.resolveObjectProperty(mm, predicateRef(spec));
-                return df.getSWRLObjectPropertyAtom(op,
+                yield df.getSWRLObjectPropertyAtom(op,
                         iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
                         iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
-            case "data_property":
-                return df.getSWRLDataPropertyAtom(
-                        Tools.resolveDataProperty(mm, predicateRef(spec)),
-                        iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
-                        dArg(mm, df, spec, varNs));
-            case "same_as":
-            case "same_individual":
-                return df.getSWRLSameIndividualAtom(
-                        iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
-                        iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
-            case "different_from":
-            case "different_individuals":
-                return df.getSWRLDifferentIndividualsAtom(
-                        iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
-                        iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
-            case "builtin":
+            }
+            case DATA_PROPERTY -> df.getSWRLDataPropertyAtom(
+                    Tools.resolveDataProperty(mm, predicateRef(spec)),
+                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
+                    dArg(mm, df, spec, varNs));
+            case SAME_AS -> df.getSWRLSameIndividualAtom(
+                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
+                    iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
+            case DIFFERENT_FROM -> df.getSWRLDifferentIndividualsAtom(
+                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
+                    iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
+            case BUILTIN -> {
                 IRI builtin = Tools.iriRef(mm, Tools.reqString(spec, "builtin"));
                 List<SWRLDArgument> args = new ArrayList<>();
                 for (Object raw : rawList(spec, "args")) {
@@ -241,11 +257,9 @@ public final class RuleTools {
                 if (args.isEmpty()) {
                     throw new ToolArgException("builtin atom needs a non-empty 'args' list.");
                 }
-                return df.getSWRLBuiltInAtom(builtin, args);
-            default:
-                throw new ToolArgException("Unknown atom type '" + type + "'. Use class, "
-                        + "object_property, data_property, same_as, different_from or builtin.");
-        }
+                yield df.getSWRLBuiltInAtom(builtin, args);
+            }
+        };
     }
 
     /**

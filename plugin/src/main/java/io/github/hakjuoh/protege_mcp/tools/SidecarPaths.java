@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.util.Locale;
 
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.model.IRI;
@@ -71,6 +72,12 @@ public final class SidecarPaths {
                 return new File(f, fileName);
             }
             if (f.getName().equalsIgnoreCase(fileName)) {
+                return f;
+            }
+            int dot = fileName.lastIndexOf('.');
+            if (dot > 0 && !f.isDirectory()
+                    && f.getName().toLowerCase(Locale.ROOT)
+                            .endsWith(fileName.substring(dot).toLowerCase(Locale.ROOT))) {
                 return f;
             }
             return new File(f, fileName);

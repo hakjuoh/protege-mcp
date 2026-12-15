@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -15,6 +16,7 @@ import org.protege.editor.owl.model.OWLModelManager;
 import org.protege.xmlcatalog.CatalogUtilities;
 import org.protege.xmlcatalog.Prefer;
 import org.protege.xmlcatalog.XMLCatalog;
+import org.protege.xmlcatalog.entry.NextCatalogEntry;
 import org.protege.xmlcatalog.entry.UriEntry;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLImportsDeclaration;
@@ -22,6 +24,7 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
+import io.github.hakjuoh.protege_mcp.core.workspace.OfflineCatalog;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
@@ -83,6 +86,7 @@ public final class CatalogTools {
 
         XMLCatalog catalog = new XMLCatalog(folder.toURI());
         catalog.setPrefer(Prefer.PUBLIC);
+        preserveNextCatalogs(catalogFile.toPath(), catalog);
 
         List<Map<String, Object>> entries = new ArrayList<>();
         List<Map<String, Object>> skipped = new ArrayList<>();
@@ -138,6 +142,26 @@ public final class CatalogTools {
                 .put("entry_count", entries.size())
                 .put("skipped", skipped)
                 .result();
+    }
+
+    static void preserveNextCatalogs(Path catalogPath, XMLCatalog target) {
+        if (catalogPath == null || !Files.isRegularFile(catalogPath) || Files.isSymbolicLink(catalogPath)) {
+            return;
+        }
+        try {
+            OfflineCatalog.Document existing = OfflineCatalog.read(catalogPath);
+            Set<URI> seen = new LinkedHashSet<>();
+            for (URI next : existing.nextCatalogs()) {
+                URI ref = "file".equalsIgnoreCase(next.getScheme())
+                        ? CatalogUtilities.relativize(next, target)
+                        : next;
+                if (seen.add(ref)) {
+                    target.addEntry(new NextCatalogEntry("Preserved Next Catalog", target, ref, null));
+                }
+            }
+        } catch (IOException ignored) {
+            // Best-effort preservation: an unreadable/corrupt existing catalog is still overwritten cleanly.
+        }
     }
 
     private static void addEntry(XMLCatalog catalog, List<Map<String, Object>> entries,

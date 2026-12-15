@@ -50,7 +50,15 @@ public final class AnnotationBuilder {
     public static OWLAnnotationProperty annotationProperty(OWLModelManager mm, String ref,
             boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        if (ref == null || "rdfs:label".equalsIgnoreCase(ref) || "label".equalsIgnoreCase(ref)) {
+        if (ref == null) {
+            return df.getRDFSLabel();
+        }
+        // Respect active ontology prefix mappings first so an overridden rdfs: prefix is never
+        // hijacked, and custom prefixes (e.g. r:label -> RDFS) expand normally.
+        if (EntityResolver.expandCurie(mm, ref) != null) {
+            return EntityResolver.resolveAnnotationProperty(mm, ref, strict);
+        }
+        if ("rdfs:label".equalsIgnoreCase(ref) || "label".equalsIgnoreCase(ref)) {
             return df.getRDFSLabel();
         }
         if ("rdfs:comment".equalsIgnoreCase(ref) || "comment".equalsIgnoreCase(ref)) {

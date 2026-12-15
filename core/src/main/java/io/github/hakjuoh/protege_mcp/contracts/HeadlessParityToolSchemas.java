@@ -40,21 +40,7 @@ public final class HeadlessParityToolSchemas {
     public static final Set<String> NAMES = Set.copyOf(ORDERED_NAMES);
 
     private static final String AXIOM_TYPES_DESC =
-            "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, "
-                    + "object_property_assertion, data_property_assertion, "
-                    + "negative_object_property_assertion, negative_data_property_assertion, "
-                    + "same_individual, different_individuals, sub_object_property_of, "
-                    + "sub_data_property_of, sub_property_chain_of, equivalent_object_properties, "
-                    + "disjoint_object_properties, equivalent_data_properties, "
-                    + "disjoint_data_properties, inverse_object_properties, "
-                    + "transitive_object_property, functional_object_property, "
-                    + "inverse_functional_object_property, symmetric_object_property, "
-                    + "asymmetric_object_property, reflexive_object_property, "
-                    + "irreflexive_object_property, functional_data_property, has_key, "
-                    + "object_property_domain, object_property_range, data_property_domain, "
-                    + "data_property_range, annotation_assertion, sub_annotation_property_of, "
-                    + "annotation_property_domain, annotation_property_range, declaration, "
-                    + "datatype_definition";
+            io.github.hakjuoh.protege_mcp.core.owl.StructuredAxiomType.supportedCsv();
 
     private HeadlessParityToolSchemas() {
     }

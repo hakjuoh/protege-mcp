@@ -240,29 +240,19 @@ public final class ReadTools {
         // otherwise misses substrings (e.g. 'neuron' would not find ':..._neuron_042').
         String pattern = q.indexOf('*') < 0 ? "*" + q + "*" : q;
         org.protege.editor.owl.model.find.OWLEntityFinder f = mm.getOWLEntityFinder();
-        String t = type == null ? "all" : type.toLowerCase();
-        switch (t) {
-            case "class":
-            case "classes":
-                return f.getMatchingOWLClasses(pattern);
-            case "object_property":
-            case "objectproperty":
-                return f.getMatchingOWLObjectProperties(pattern);
-            case "data_property":
-            case "dataproperty":
-                return f.getMatchingOWLDataProperties(pattern);
-            case "annotation_property":
-            case "annotationproperty":
-                return f.getMatchingOWLAnnotationProperties(pattern);
-            case "individual":
-            case "individuals":
-                return f.getMatchingOWLIndividuals(pattern);
-            case "datatype":
-            case "datatypes":
-                return f.getMatchingOWLDatatypes(pattern);
-            default:
-                return f.getMatchingOWLEntities(pattern);
+        io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType parsed =
+                io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType.parseFilter(type);
+        if (parsed == null) {
+            return f.getMatchingOWLEntities(pattern);
         }
+        return switch (parsed) {
+            case CLASS -> f.getMatchingOWLClasses(pattern);
+            case OBJECT_PROPERTY -> f.getMatchingOWLObjectProperties(pattern);
+            case DATA_PROPERTY -> f.getMatchingOWLDataProperties(pattern);
+            case ANNOTATION_PROPERTY -> f.getMatchingOWLAnnotationProperties(pattern);
+            case INDIVIDUAL -> f.getMatchingOWLIndividuals(pattern);
+            case DATATYPE -> f.getMatchingOWLDatatypes(pattern);
+        };
     }
 
     private static io.modelcontextprotocol.spec.McpSchema.CallToolResult summarize(OWLOntology active,
@@ -273,32 +263,22 @@ public final class ReadTools {
     /** The active ontology's signature, narrowed to one entity kind (used for match-all queries). */
     private static Set<? extends OWLEntity> signature(OWLModelManager mm, String type) {
         OWLOntology o = mm.getActiveOntology();
-        String t = type == null ? "all" : type.toLowerCase();
-        switch (t) {
-            case "class":
-            case "classes":
-                return o.getClassesInSignature();
-            case "object_property":
-            case "objectproperty":
-                return o.getObjectPropertiesInSignature();
-            case "data_property":
-            case "dataproperty":
-                return o.getDataPropertiesInSignature();
-            case "annotation_property":
-            case "annotationproperty":
-                return o.getAnnotationPropertiesInSignature();
-            case "individual":
-            case "individuals":
-                return o.getIndividualsInSignature();
-            case "datatype":
-            case "datatypes":
-                return o.getDatatypesInSignature();
-            default:
-                // The per-type accessors above build fresh sets, but getSignature() answers from a cache
-                // that a document load pollutes with imported entities — derive the all-kinds signature
-                // from the active document's own content instead.
-                return OwlDocumentSignature.of(o);
+        io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType parsed =
+                io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType.parseFilter(type);
+        if (parsed == null) {
+            // The per-type accessors below build fresh sets, but getSignature() answers from a cache
+            // that a document load pollutes with imported entities — derive the all-kinds signature
+            // from the active document's own content instead.
+            return OwlDocumentSignature.of(o);
         }
+        return switch (parsed) {
+            case CLASS -> o.getClassesInSignature();
+            case OBJECT_PROPERTY -> o.getObjectPropertiesInSignature();
+            case DATA_PROPERTY -> o.getDataPropertiesInSignature();
+            case ANNOTATION_PROPERTY -> o.getAnnotationPropertiesInSignature();
+            case INDIVIDUAL -> o.getIndividualsInSignature();
+            case DATATYPE -> o.getDatatypesInSignature();
+        };
     }
 
     /** Display label for an ontology: its IRI, or a placeholder when anonymous. */

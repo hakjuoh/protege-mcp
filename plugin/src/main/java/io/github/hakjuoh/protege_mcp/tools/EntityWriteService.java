@@ -291,46 +291,40 @@ final class EntityWriteService {
     }
 
     static OWLEntity entityAtIri(OWLDataFactory df, String type, IRI iri) {
-        switch (type) {
-            case "class":
-                return df.getOWLClass(iri);
-            case "object_property":
-                return df.getOWLObjectProperty(iri);
-            case "data_property":
-                return df.getOWLDataProperty(iri);
-            case "annotation_property":
-                return df.getOWLAnnotationProperty(iri);
-            case "individual":
-                return df.getOWLNamedIndividual(iri);
-            case "datatype":
-                return df.getOWLDatatype(iri);
-            default:
-                throw new ToolArgException("Unknown entity_type '" + type + "'.");
+        io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType parsed =
+                io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType.parseStrict(type);
+        if (parsed == null) {
+            throw new ToolArgException("Unknown entity_type '" + type + "'.");
         }
+        return switch (parsed) {
+            case CLASS -> df.getOWLClass(iri);
+            case OBJECT_PROPERTY -> df.getOWLObjectProperty(iri);
+            case DATA_PROPERTY -> df.getOWLDataProperty(iri);
+            case ANNOTATION_PROPERTY -> df.getOWLAnnotationProperty(iri);
+            case INDIVIDUAL -> df.getOWLNamedIndividual(iri);
+            case DATATYPE -> df.getOWLDatatype(iri);
+        };
     }
 
     private static OWLEntityCreationSet<? extends OWLEntity> createViaFactory(
             OWLModelManager mm, String type, String name) throws OWLEntityCreationException {
         org.protege.editor.owl.model.entity.OWLEntityFactory f = mm.getOWLEntityFactory();
-        switch (type) {
-            case "class":
-                return f.createOWLClass(name, null);
-            case "object_property":
-                return f.createOWLObjectProperty(name, null);
-            case "data_property":
-                return f.createOWLDataProperty(name, null);
-            case "annotation_property":
-                return f.createOWLAnnotationProperty(name, null);
-            case "individual":
-                return f.createOWLIndividual(name, null);
-            case "datatype":
-                return f.createOWLDatatype(name, null);
-            default:
-                throw new ToolArgException(
-                        "Unknown entity_type '"
-                                + type
-                                + "'. Use class, object_property, data_property,"
-                                + " annotation_property, individual or datatype.");
+        io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType parsed =
+                io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType.parseStrict(type);
+        if (parsed == null) {
+            throw new ToolArgException(
+                    "Unknown entity_type '"
+                            + type
+                            + "'. Use class, object_property, data_property,"
+                            + " annotation_property, individual or datatype.");
         }
+        return switch (parsed) {
+            case CLASS -> f.createOWLClass(name, null);
+            case OBJECT_PROPERTY -> f.createOWLObjectProperty(name, null);
+            case DATA_PROPERTY -> f.createOWLDataProperty(name, null);
+            case ANNOTATION_PROPERTY -> f.createOWLAnnotationProperty(name, null);
+            case INDIVIDUAL -> f.createOWLIndividual(name, null);
+            case DATATYPE -> f.createOWLDatatype(name, null);
+        };
     }
 }

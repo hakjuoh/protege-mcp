@@ -474,6 +474,7 @@ public final class UiOntologyImportResolver {
                     entry.getValue(),
                     null));
         }
+        CatalogTools.preserveNextCatalogs(catalogPath, catalog);
 
         Path temp = Files.createTempFile(folder, ".catalog-v001-", ".xml.tmp");
         try {

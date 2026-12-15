@@ -1253,11 +1253,24 @@ public final class HeadlessEntitySupport {
         return new OWLEntityChecker() {
             @Override
             public OWLClass getOWLClass(String name) {
-                if ("Thing".equals(name) || "owl:Thing".equals(name)) {
-                    return df.getOWLThing();
-                }
-                if ("Nothing".equals(name) || "owl:Nothing".equals(name)) {
-                    return df.getOWLNothing();
+                if (name != null) {
+                    String unquoted = stripOuterQuotes(stripAngleBrackets(name.trim()));
+                    IRI expanded = expandIriOrCurie(unquoted, prefixes);
+                    if (expanded != null) {
+                        if (expanded.equals(df.getOWLThing().getIRI())) {
+                            return df.getOWLThing();
+                        }
+                        if (expanded.equals(df.getOWLNothing().getIRI())) {
+                            return df.getOWLNothing();
+                        }
+                        return findTyped(EntityType.CLASS, name);
+                    }
+                    if ("Thing".equals(name) || "owl:Thing".equals(name)) {
+                        return df.getOWLThing();
+                    }
+                    if ("Nothing".equals(name) || "owl:Nothing".equals(name)) {
+                        return df.getOWLNothing();
+                    }
                 }
                 return findTyped(EntityType.CLASS, name);
             }
@@ -1279,6 +1292,18 @@ public final class HeadlessEntitySupport {
 
             @Override
             public OWLDatatype getOWLDatatype(String name) {
+                if (name != null) {
+                    String unquoted = stripOuterQuotes(stripAngleBrackets(name.trim()));
+                    IRI expanded = expandIriOrCurie(unquoted, prefixes);
+                    if (expanded != null) {
+                        for (OWL2Datatype dt : OWL2Datatype.values()) {
+                            if (dt.getIRI().equals(expanded)) {
+                                return df.getOWLDatatype(dt.getIRI());
+                            }
+                        }
+                        return findTyped(EntityType.DATATYPE, name);
+                    }
+                }
                 OWL2Datatype builtIn = findBuiltInDatatype(name);
                 if (builtIn != null) {
                     return df.getOWLDatatype(builtIn.getIRI());

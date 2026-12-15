@@ -18,6 +18,9 @@ import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLObjectPropertyExpression;
 import org.semanticweb.owlapi.model.OWLPropertyExpression;
 
+import io.github.hakjuoh.protege_mcp.core.owl.StructuredAxiomType;
+import io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType;
+
 /**
  * Builds an {@link OWLAxiom} from a structured {@code axiom_type} + operand arguments. Used by both
  * {@code add_axiom} (wrap in {@code AddAxiom}) and {@code remove_axiom} (wrap in {@code RemoveAxiom})
@@ -33,24 +36,7 @@ public final class Axioms {
     private Axioms() {
     }
 
-    public static final String SUPPORTED =
-            "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, "
-                    + "object_property_assertion, data_property_assertion, "
-                    + "negative_object_property_assertion, negative_data_property_assertion, "
-                    + "same_individual, different_individuals, "
-                    + "sub_object_property_of, sub_data_property_of, sub_property_chain_of, "
-                    + "equivalent_object_properties, equivalent_data_properties, "
-                    + "disjoint_object_properties, disjoint_data_properties, "
-                    + "inverse_object_properties, transitive_object_property, "
-                    + "functional_object_property, inverse_functional_object_property, "
-                    + "symmetric_object_property, asymmetric_object_property, "
-                    + "reflexive_object_property, irreflexive_object_property, "
-                    + "functional_data_property, has_key, "
-                    + "object_property_domain, object_property_range, "
-                    + "data_property_domain, data_property_range, "
-                    + "annotation_assertion, sub_annotation_property_of, "
-                    + "annotation_property_domain, annotation_property_range, "
-                    + "declaration, datatype_definition";
+    public static final String SUPPORTED = StructuredAxiomType.supportedCsv();
 
     public static OWLAxiom build(OWLModelManager mm, Map<String, Object> a) {
         return build(mm, a, false);
@@ -64,170 +50,170 @@ public final class Axioms {
 
     private static OWLAxiom buildBase(OWLModelManager mm, Map<String, Object> a, boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        String type = Tools.reqString(a, "axiom_type").toLowerCase();
+        String rawType = Tools.reqString(a, "axiom_type").toLowerCase();
+        StructuredAxiomType type = StructuredAxiomType.parse(rawType);
+        if (type == null) {
+            throw new ToolArgException("Unsupported axiom_type '" + rawType + "'. Supported: " + SUPPORTED + ".");
+        }
         switch (type) {
-            case "subclass_of":
+            case SUBCLASS_OF:
                 return df.getOWLSubClassOfAxiom(
                         Tools.resolveClassExpression(mm, Tools.reqString(a, "sub"), strict),
                         Tools.resolveClassExpression(mm, Tools.reqString(a, "super"), strict));
-            case "equivalent_classes":
+            case EQUIVALENT_CLASSES:
                 return df.getOWLEquivalentClassesAxiom(classSet(mm, a, strict));
-            case "disjoint_classes":
+            case DISJOINT_CLASSES:
                 return df.getOWLDisjointClassesAxiom(classSet(mm, a, strict));
-            case "disjoint_union":
+            case DISJOINT_UNION:
                 return df.getOWLDisjointUnionAxiom(
                         Tools.resolveClass(mm, Tools.reqString(a, "class"), strict),
                         classSet(mm, a, strict));
-            case "class_assertion":
+            case CLASS_ASSERTION:
                 return df.getOWLClassAssertionAxiom(
                         Tools.resolveClassExpression(mm, Tools.reqString(a, "class"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "individual"), strict));
-            case "object_property_assertion":
+            case OBJECT_PROPERTY_ASSERTION:
                 return df.getOWLObjectPropertyAssertionAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "subject"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "object"), strict));
-            case "data_property_assertion":
+            case DATA_PROPERTY_ASSERTION:
                 return df.getOWLDataPropertyAssertionAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "subject"), strict),
                         literal(mm, a, strict));
-            case "negative_object_property_assertion":
+            case NEGATIVE_OBJECT_PROPERTY_ASSERTION:
                 return df.getOWLNegativeObjectPropertyAssertionAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "subject"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "object"), strict));
-            case "negative_data_property_assertion":
+            case NEGATIVE_DATA_PROPERTY_ASSERTION:
                 return df.getOWLNegativeDataPropertyAssertionAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "subject"), strict),
                         literal(mm, a, strict));
-            case "same_individual":
+            case SAME_INDIVIDUAL:
                 return df.getOWLSameIndividualAxiom(individualSet(mm, a, strict));
-            case "different_individuals":
+            case DIFFERENT_INDIVIDUALS:
                 return df.getOWLDifferentIndividualsAxiom(individualSet(mm, a, strict));
-            case "sub_object_property_of":
+            case SUB_OBJECT_PROPERTY_OF:
                 return df.getOWLSubObjectPropertyOfAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "super_property"),
                                 strict));
-            case "sub_data_property_of":
+            case SUB_DATA_PROPERTY_OF:
                 return df.getOWLSubDataPropertyOfAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "super_property"),
                                 strict));
-            case "sub_property_chain_of":
+            case SUB_PROPERTY_CHAIN_OF:
                 return df.getOWLSubPropertyChainOfAxiom(
                         objectPropertyChain(mm, a, strict),
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "super_property"),
                                 strict));
-            case "equivalent_object_properties":
+            case EQUIVALENT_OBJECT_PROPERTIES:
                 return df.getOWLEquivalentObjectPropertiesAxiom(objectPropertySet(mm, a, strict));
-            case "disjoint_object_properties":
+            case DISJOINT_OBJECT_PROPERTIES:
                 return df.getOWLDisjointObjectPropertiesAxiom(objectPropertySet(mm, a, strict));
-            case "equivalent_data_properties":
+            case EQUIVALENT_DATA_PROPERTIES:
                 return df.getOWLEquivalentDataPropertiesAxiom(dataPropertySet(mm, a, strict));
-            case "disjoint_data_properties":
+            case DISJOINT_DATA_PROPERTIES:
                 return df.getOWLDisjointDataPropertiesAxiom(dataPropertySet(mm, a, strict));
-            case "inverse_object_properties":
+            case INVERSE_OBJECT_PROPERTIES:
                 return df.getOWLInverseObjectPropertiesAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "inverse_property"),
                                 strict));
-            case "transitive_object_property":
+            case TRANSITIVE_OBJECT_PROPERTY:
                 return df.getOWLTransitiveObjectPropertyAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
-            case "functional_object_property":
+            case FUNCTIONAL_OBJECT_PROPERTY:
                 return df.getOWLFunctionalObjectPropertyAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
-            case "inverse_functional_object_property":
+            case INVERSE_FUNCTIONAL_OBJECT_PROPERTY:
                 return df.getOWLInverseFunctionalObjectPropertyAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
-            case "symmetric_object_property":
+            case SYMMETRIC_OBJECT_PROPERTY:
                 return df.getOWLSymmetricObjectPropertyAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
-            case "asymmetric_object_property":
+            case ASYMMETRIC_OBJECT_PROPERTY:
                 return df.getOWLAsymmetricObjectPropertyAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
-            case "reflexive_object_property":
+            case REFLEXIVE_OBJECT_PROPERTY:
                 return df.getOWLReflexiveObjectPropertyAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
-            case "irreflexive_object_property":
+            case IRREFLEXIVE_OBJECT_PROPERTY:
                 return df.getOWLIrreflexiveObjectPropertyAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
-            case "functional_data_property":
+            case FUNCTIONAL_DATA_PROPERTY:
                 return df.getOWLFunctionalDataPropertyAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict));
-            case "has_key":
+            case HAS_KEY:
                 return df.getOWLHasKeyAxiom(
                         Tools.resolveClassExpression(mm, Tools.reqString(a, "class"), strict),
                         propertyExpressionSet(mm, a, strict));
-            case "object_property_domain":
+            case OBJECT_PROPERTY_DOMAIN:
                 return df.getOWLObjectPropertyDomainAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveClassExpression(mm, Tools.reqString(a, "domain"), strict));
-            case "object_property_range":
+            case OBJECT_PROPERTY_RANGE:
                 return df.getOWLObjectPropertyRangeAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveClassExpression(mm, Tools.reqString(a, "range"), strict));
-            case "data_property_domain":
+            case DATA_PROPERTY_DOMAIN:
                 return df.getOWLDataPropertyDomainAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveClassExpression(mm, Tools.reqString(a, "domain"), strict));
-            case "data_property_range":
+            case DATA_PROPERTY_RANGE:
                 return df.getOWLDataPropertyRangeAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveDataRange(mm, Tools.reqString(a, "range"), strict));
-            case "annotation_assertion":
+            case ANNOTATION_ASSERTION:
                 return df.getOWLAnnotationAssertionAxiom(
                         Tools.annotationProperty(mm, Tools.optString(a, "property"), strict),
                         Tools.annotationSubject(mm, Tools.reqString(a, "subject"), strict),
                         Tools.annotationValue(mm, a, strict));
-            case "sub_annotation_property_of":
+            case SUB_ANNOTATION_PROPERTY_OF:
                 return df.getOWLSubAnnotationPropertyOfAxiom(
                         Tools.resolveAnnotationProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveAnnotationProperty(mm, Tools.reqString(a, "super_property"),
                                 strict));
-            case "annotation_property_domain":
+            case ANNOTATION_PROPERTY_DOMAIN:
                 return df.getOWLAnnotationPropertyDomainAxiom(
                         Tools.resolveAnnotationProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.iriRef(mm, Tools.reqString(a, "domain"), strict));
-            case "annotation_property_range":
+            case ANNOTATION_PROPERTY_RANGE:
                 return df.getOWLAnnotationPropertyRangeAxiom(
                         Tools.resolveAnnotationProperty(mm, Tools.reqString(a, "property"), strict),
                         Tools.iriRef(mm, Tools.reqString(a, "range"), strict));
-            case "declaration":
+            case DECLARATION:
                 return df.getOWLDeclarationAxiom(declarationEntity(mm, a, strict));
-            case "datatype_definition":
+            case DATATYPE_DEFINITION:
                 return df.getOWLDatatypeDefinitionAxiom(
                         Tools.resolveDatatype(mm, Tools.reqString(a, "datatype"), strict),
                         Tools.resolveDataRange(mm, Tools.reqString(a, "range"), strict));
             default:
-                throw new ToolArgException("Unsupported axiom_type '" + type + "'. Supported: " + SUPPORTED + ".");
+                throw new ToolArgException("Unsupported axiom_type '" + rawType + "'. Supported: " + SUPPORTED + ".");
         }
     }
 
     private static OWLEntity declarationEntity(OWLModelManager mm, Map<String, Object> a,
             boolean strict) {
         String ref = Tools.reqString(a, "entity");
-        String entityType = Tools.reqString(a, "entity_type").toLowerCase();
-        switch (entityType) {
-            case "class":
-                return Tools.resolveClass(mm, ref, strict);
-            case "object_property":
-                return Tools.resolveObjectProperty(mm, ref, strict);
-            case "data_property":
-                return Tools.resolveDataProperty(mm, ref, strict);
-            case "annotation_property":
-                return Tools.resolveAnnotationProperty(mm, ref, strict);
-            case "individual":
-                return Tools.resolveIndividual(mm, ref, strict);
-            case "datatype":
-                return Tools.resolveDatatype(mm, ref, strict);
-            default:
-                throw new ToolArgException("declaration: entity_type must be one of class, "
-                        + "object_property, data_property, annotation_property, individual, datatype.");
+        StructuredEntityType entityType = StructuredEntityType.parseStrict(
+                Tools.reqString(a, "entity_type"));
+        if (entityType == null) {
+            throw new ToolArgException("declaration: entity_type must be one of class, "
+                    + "object_property, data_property, annotation_property, individual, datatype.");
         }
+        return switch (entityType) {
+            case CLASS -> Tools.resolveClass(mm, ref, strict);
+            case OBJECT_PROPERTY -> Tools.resolveObjectProperty(mm, ref, strict);
+            case DATA_PROPERTY -> Tools.resolveDataProperty(mm, ref, strict);
+            case ANNOTATION_PROPERTY -> Tools.resolveAnnotationProperty(mm, ref, strict);
+            case INDIVIDUAL -> Tools.resolveIndividual(mm, ref, strict);
+            case DATATYPE -> Tools.resolveDatatype(mm, ref, strict);
+        };
     }
 
     private static List<OWLObjectPropertyExpression> objectPropertyChain(OWLModelManager mm,

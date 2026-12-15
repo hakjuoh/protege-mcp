@@ -518,4 +518,31 @@ class CatalogToolsTest {
         assertEquals("catalog-v001.xml", resolved.getName(),
                 "the catalog file name matches OntologyCatalogManager.CATALOG_NAME");
     }
+
+    @Test
+    void writeCatalogSupportsCustomCatalogFilenameAndPreservesNextCatalog(@TempDir File dir)
+            throws Throwable {
+        File imported = writeStub(dir, "imported.owl");
+        File activeDoc = new File(dir, "active.owl");
+        File customCatalog = new File(dir, "catalog-v002.xml");
+        Files.writeString(customCatalog.toPath(), """
+                <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+                <catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+                  <nextCatalog catalog="sub/catalog-v003.xml"/>
+                </catalog>
+                """);
+
+        OWLModelManager mm = managerWithImport(activeDoc, "http://ex.org/imp", imported, null);
+        CallToolResult r = writeCatalog(mm, customCatalog.getPath(), false);
+
+        assertFalse(r.isError(), "writing custom catalog-v002.xml should succeed");
+        Map<String, Object> body = structured(r);
+        assertEquals(customCatalog.toString(), body.get("catalog"));
+        assertTrue(customCatalog.isFile(), "catalog-v002.xml should be written directly as a file");
+        String xml = Files.readString(customCatalog.toPath());
+        assertTrue(xml.contains("sub/catalog-v003.xml"),
+                "existing <nextCatalog> entry should be preserved: " + xml);
+        assertTrue(xml.contains("http://ex.org/imp"),
+                "new import mapping should be written: " + xml);
+    }
 }

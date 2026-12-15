@@ -221,7 +221,7 @@ public final class GovernanceQcService {
 
     private static Requirement requirement(Presentation presentation, String reference) {
         String lower = reference.toLowerCase(Locale.ROOT);
-        if (lower.equals("label") || lower.equals("rdfs:label")) {
+        if (lower.equals("label")) {
             return new Requirement("label (rdfs:label)", null, true, false);
         }
         if (lower.equals("definition")) {
@@ -229,8 +229,16 @@ public final class GovernanceQcService {
         }
         try {
             OWLAnnotationProperty property = presentation.resolveAnnotationProperty(reference);
+            String iri = property.getIRI().toString();
+            if (EntityVocabulary.RDFS_LABEL.equals(iri)
+                    || (lower.equals("rdfs:label") && "rdfs:label".equalsIgnoreCase(iri))) {
+                return new Requirement("label (rdfs:label)", null, true, false);
+            }
             return new Requirement(presentation.renderEntity(property), property, false, false);
         } catch (RuntimeException invalid) {
+            if (lower.equals("rdfs:label")) {
+                return new Requirement("label (rdfs:label)", null, true, false);
+            }
             return null;
         }
     }

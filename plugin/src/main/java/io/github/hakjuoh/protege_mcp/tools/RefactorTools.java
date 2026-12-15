@@ -1190,37 +1190,76 @@ public final class RefactorTools {
 
     // ------------------------------------------------------------------ rename_entities / scope
 
-    static String normalizeScope(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "active";
+    enum EditScope {
+        ACTIVE("active"),
+        IMPORTS_CLOSURE("imports_closure"),
+        LOADED("loaded");
+
+        private final String wireName;
+
+        EditScope(String wireName) {
+            this.wireName = wireName;
         }
-        String norm = raw.trim().toLowerCase(Locale.ROOT);
-        return switch (norm) {
-            case "active", "imports_closure", "loaded" -> norm;
-            default -> throw new ToolArgException("Unknown scope '" + raw
-                    + "'. Use active (default), imports_closure, or loaded.");
-        };
+
+        String wireName() {
+            return wireName;
+        }
+
+        static EditScope parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return ACTIVE;
+            }
+            return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+                case "active" -> ACTIVE;
+                case "imports_closure" -> IMPORTS_CLOSURE;
+                case "loaded" -> LOADED;
+                default -> throw new ToolArgException("Unknown scope '" + raw
+                        + "'. Use active (default), imports_closure, or loaded.");
+            };
+        }
+    }
+
+    enum RenameMode {
+        SEARCH_REPLACE("search_replace"),
+        IRIS_TO_LABELS("iris_to_labels");
+
+        private final String wireName;
+
+        RenameMode(String wireName) {
+            this.wireName = wireName;
+        }
+
+        String wireName() {
+            return wireName;
+        }
+
+        static RenameMode parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return SEARCH_REPLACE;
+            }
+            return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+                case "search_replace" -> SEARCH_REPLACE;
+                case "iris_to_labels" -> IRIS_TO_LABELS;
+                default -> throw new ToolArgException("Unknown mode '" + raw
+                        + "'. Use search_replace (default) or iris_to_labels.");
+            };
+        }
+    }
+
+    static String normalizeScope(String raw) {
+        return EditScope.parse(raw).wireName();
     }
 
     static Set<OWLOntology> resolveScope(OWLModelManager mm, String scope) {
-        return switch (normalizeScope(scope)) {
-            case "active" -> Collections.singleton(mm.getActiveOntology());
-            case "imports_closure" -> mm.getActiveOntology().getImportsClosure();
-            case "loaded" -> mm.getOntologies();
-            default -> throw new IllegalStateException("Unexpected scope: " + scope);
+        return switch (EditScope.parse(scope)) {
+            case ACTIVE -> Collections.singleton(mm.getActiveOntology());
+            case IMPORTS_CLOSURE -> mm.getActiveOntology().getImportsClosure();
+            case LOADED -> mm.getOntologies();
         };
     }
 
     private static String normalizeRenameMode(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "search_replace";
-        }
-        String norm = raw.trim().toLowerCase(Locale.ROOT);
-        return switch (norm) {
-            case "search_replace", "iris_to_labels" -> norm;
-            default -> throw new ToolArgException("Unknown mode '" + raw
-                    + "'. Use search_replace (default) or iris_to_labels.");
-        };
+        return RenameMode.parse(raw).wireName();
     }
 
     private static Set<EntityType<?>> parseEntityTypes(Map<String, Object> a) {
@@ -1230,15 +1269,11 @@ public final class RefactorTools {
         }
         Set<EntityType<?>> types = new LinkedHashSet<>();
         for (String item : raw) {
-            switch (item.trim().toLowerCase(Locale.ROOT)) {
-                case "class" -> types.add(EntityType.CLASS);
-                case "object_property" -> types.add(EntityType.OBJECT_PROPERTY);
-                case "data_property" -> types.add(EntityType.DATA_PROPERTY);
-                case "annotation_property" -> types.add(EntityType.ANNOTATION_PROPERTY);
-                case "individual" -> types.add(EntityType.NAMED_INDIVIDUAL);
-                case "datatype" -> types.add(EntityType.DATATYPE);
-                default -> throw new ToolArgException("Unknown entity_type '" + item + "'.");
+            var parsed = io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType.parseStrict(item);
+            if (parsed == null) {
+                throw new ToolArgException("Unknown entity_type '" + item + "'.");
             }
+            types.add(parsed.owlEntityType());
         }
         return Collections.unmodifiableSet(types);
     }

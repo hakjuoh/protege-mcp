@@ -22,6 +22,7 @@ import org.semanticweb.owlapi.profiles.Profiles;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
 import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
+import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
 import io.github.hakjuoh.protege_mcp.core.qc.QcFindingIdentity;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
@@ -445,16 +446,25 @@ public final class GovernanceTools {
 
     private static Requirement requirement(OWLModelManager mm, String ref, List<String> notes) {
         String lower = ref.toLowerCase(Locale.ROOT);
-        if (lower.equals("label") || lower.equals("rdfs:label")) {
+        if (lower.equals("label")) {
             return new Requirement("label (rdfs:label)", null, true, false);
         }
         if (lower.equals("definition")) {
             return new Requirement("definition", null, false, true);
         }
         try {
+            if (EntityResolver.expandCurie(mm, ref) == null && lower.equals("rdfs:label")) {
+                return new Requirement("label (rdfs:label)", null, true, false);
+            }
             OWLAnnotationProperty p = Tools.resolveAnnotationProperty(mm, ref);
+            if (EntityVocabulary.RDFS_LABEL.equals(p.getIRI().toString())) {
+                return new Requirement("label (rdfs:label)", null, true, false);
+            }
             return new Requirement(mm.getRendering(p), p, false, false);
         } catch (RuntimeException e) {
+            if (lower.equals("rdfs:label")) {
+                return new Requirement("label (rdfs:label)", null, true, false);
+            }
             notes.add("required_annotations: could not resolve '" + ref + "' to an annotation property "
                     + "— skipped (pass a full IRI, a known CURIE, or 'label'/'definition').");
             return null;

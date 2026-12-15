@@ -433,31 +433,19 @@ final class EntitySearch {
     }
 
     static boolean typeAllows(OWLEntity e, String typeFilter) {
-        if (typeFilter == null) {
-            return true;
+        io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType parsed =
+                io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType.parseFilter(typeFilter);
+        if (parsed == null) {
+            return true;   // "", "all", or an unrecognised filter → search() returned all types
         }
-        switch (typeFilter.trim().toLowerCase(Locale.ROOT)) {
-            case "class":
-            case "classes":
-                return e.isOWLClass();
-            case "object_property":
-            case "objectproperty":
-                return e.isOWLObjectProperty();
-            case "data_property":
-            case "dataproperty":
-                return e.isOWLDataProperty();
-            case "annotation_property":
-            case "annotationproperty":
-                return e.isOWLAnnotationProperty();
-            case "individual":
-            case "individuals":
-                return e.isOWLNamedIndividual();
-            case "datatype":
-            case "datatypes":
-                return e.isOWLDatatype();
-            default:
-                return true;   // "", "all", or an unrecognised filter → search() returned all types
-        }
+        return switch (parsed) {
+            case CLASS -> e.isOWLClass();
+            case OBJECT_PROPERTY -> e.isOWLObjectProperty();
+            case DATA_PROPERTY -> e.isOWLDataProperty();
+            case ANNOTATION_PROPERTY -> e.isOWLAnnotationProperty();
+            case INDIVIDUAL -> e.isOWLNamedIndividual();
+            case DATATYPE -> e.isOWLDatatype();
+        };
     }
 
     // ------------------------------------------------------------------ classification
