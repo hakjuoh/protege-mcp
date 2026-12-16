@@ -314,23 +314,47 @@ public final class BridgeTools {
             Path target = root.resolve(relPath).normalize();
             SssomMappingStore store = new SssomMappingStore(root, target);
             var validation = SssomPolicies.from(policy);
-            Map<String, Object> listed = SssomToolService.list(
-                    store, validation, new SssomEntityIndex(Set.of(), Set.of(), false),
-                    SssomToolService.MAX_PAGE_SIZE, null);
             List<MappingInput> out = new ArrayList<>();
-            if (listed.get("mappings") instanceof List<?> rows) {
-                for (Object rowObj : rows) {
-                    if (rowObj instanceof Map<?, ?> row) {
-                        Double conf = row.get("confidence") instanceof Number n ? n.doubleValue() : null;
-                        out.add(new MappingInput(
-                                str(row.get("subject_id")),
-                                str(row.get("predicate_id")),
-                                str(row.get("object_id")),
-                                str(row.get("mapping_justification")),
-                                conf,
-                                str(row.get("comment"))));
+            String cursor = null;
+            int expected = -1;
+            do {
+                Map<String, Object> listed = SssomToolService.list(
+                        store, validation, new SssomEntityIndex(Set.of(), Set.of(), false),
+                        SssomToolService.MAX_PAGE_SIZE, cursor);
+                if (expected < 0 && listed.get("record_count") instanceof Number total) {
+                    expected = total.intValue();
+                }
+                // list() pages its rows under "items"; justification/confidence/comment sit in each
+                // row's "cells" (not as top-level keys).
+                if (listed.get("items") instanceof List<?> rows) {
+                    for (Object rowObj : rows) {
+                        if (rowObj instanceof Map<?, ?> row) {
+                            Map<?, ?> cells = row.get("cells") instanceof Map<?, ?> c ? c : Map.of();
+                            Double conf = null;
+                            String rawConf = str(cells.get("confidence"));
+                            if (rawConf != null && !rawConf.isBlank()) {
+                                try {
+                                    conf = Double.valueOf(rawConf.trim());
+                                } catch (NumberFormatException ignored) {
+                                    conf = null;
+                                }
+                            }
+                            out.add(new MappingInput(
+                                    str(row.get("subject_id")),
+                                    str(row.get("predicate_id")),
+                                    str(row.get("object_id")),
+                                    str(cells.get("mapping_justification")),
+                                    conf,
+                                    str(cells.get("comment"))));
+                        }
                     }
                 }
+                cursor = listed.get("next_cursor") instanceof String next && !next.isBlank() ? next : null;
+            } while (cursor != null);
+            if (expected > 0 && out.isEmpty()) {
+                // A non-empty store that yields no mappings must never compile into an "empty" success.
+                throw new ToolArgException("The SSSOM store reports " + expected
+                        + " mapping(s) but none could be read.");
             }
             return out;
         } catch (ToolArgException e) {
