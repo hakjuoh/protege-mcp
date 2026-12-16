@@ -10,11 +10,26 @@ import java.util.regex.Pattern;
 final class ProviderCacheSafety {
 
     private static final int MAX_PERCENT_DECODE_ROUNDS = 4;
-    private static final Pattern AUTHORIZATION = Pattern.compile(
-            "(?i)(?:(?:basic|bearer|concealed|digest|dpop|gnap|hawk|hoba|mutual|"
+    /**
+     * An HTTP auth-scheme word followed by ONE credential-shaped token that ends the value ({@code Bearer
+     * opaque-token}, {@code Basic dXNlcjpw==}). The scheme must start at a word boundary and the token must be the last thing in the value
+     * (only a delimiter or the end may follow): a scheme word that begins a natural-language phrase is
+     * ordinary vocabulary, not a credential - "basic amino acid", "dibasic acid", "mutual information",
+     * "restriction digest products", "hawk moth" (labels, synonyms and definitions of real ontology terms) all
+     * used to match and failed the whole provider page with provider_redaction_failed. Genuine credentials
+     * configured in the owner store are additionally caught by the exact-canary check.
+     */
+    private static final String AUTH_SCHEME_TOKEN =
+            "(?<![A-Za-z0-9])(?:basic|bearer|concealed|digest|dpop|gnap|hawk|hoba|mutual|"
             + "negotiate|ntlm|oauth|privatetoken|scram|scram-sha-1|scram-sha-256|"
             + "vapid|aws4-hmac-sha256)"
-            + "\\s+[^\\s,}]+|(?:authorization|proxy-authorization|api[_-]?key|"
+            // The token must be credential-shaped: it contains a digit or one of - . _ + / = (opaque-token,
+            // dXNlcjpw==, a JWT), or is a very long run of letters. A plain alphabetic word ("information",
+            // "acid") is vocabulary.
+            + "\\s+(?:[^\\s,}\"']*[0-9\\-._+/=][^\\s,}\"']*|[A-Za-z]{20,})"
+            + "(?=[\\s]*(?:[,}\"']|$))";
+    private static final Pattern AUTHORIZATION = Pattern.compile(
+            "(?i)(?:" + AUTH_SCHEME_TOKEN + "|(?:authorization|proxy-authorization|api[_-]?key|"
             + "access[_-]?token|client[_-]?secret|cookie|set-cookie|password|credential|"
             + "secret|x-amz-signature|x-goog-signature|signature)\\s*[\"']?\\s*[:=]|"
             + "(?:^|[?&#;/\\s])(?:auth|authorization|credential|password|secret|sig|signature|"
