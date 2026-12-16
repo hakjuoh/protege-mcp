@@ -267,6 +267,54 @@ class MappingToolsTest {
     }
 
     @Test
+    void promotingARowWhoseCuriePrefixIsBoundDifferentlyInTheCanonicalStoreIsRefused(
+            @TempDir Path temporary) throws Exception {
+        Path project = temporary.resolve("project");
+        writePolicy(project);
+        ToolContext context = context(project);
+
+        Map<String, Object> initial = structured(call(context, "list_mappings", Map.of()));
+        Map<String, Object> added = structured(call(context, "add_mapping", Map.of(
+                "expected_mapping_revision", String.valueOf(initial.get("mapping_revision")),
+                "mapping", Map.of(
+                        "subject_id", "ex:X",
+                        "predicate_id", "skos:exactMatch",
+                        "object_id", ONTOLOGY + "#B",
+                        "mapping_justification", "semapv:ManualMappingCuration"),
+                "prefix_map", Map.of("ex", "https://other.example/b#"),
+                "mapping_set_id", "https://example.org/mappings",
+                "license", "https://creativecommons.org/licenses/by/4.0/",
+                "confirm", true)));
+        String mapRev = String.valueOf(added.get("mapping_revision"));
+        String candRev = String.valueOf(structured(call(context, "preview_mapping_triage", Map.of()))
+                .get("candidate_revision"));
+
+        Map<String, Object> staged = structured(call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "records", List.of(Map.of(
+                        "mapping_id", "https://example.org/mY",
+                        "subject_id", "ex:Y",
+                        "predicate_id", "skos:exactMatch",
+                        "object_id", ONTOLOGY + "#A",
+                        "mapping_justification", "semapv:LexicalMatching",
+                        "confidence", "0.9")),
+                "prefix_map", Map.of("ex", "https://matcher.example/a#"),
+                "mapping_set_id", "https://example.org/candidates",
+                "license", "https://creativecommons.org/licenses/by/4.0/",
+                "mode", "replace",
+                "confirm", true)));
+
+        CallToolResult committed = call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", mapRev,
+                "expected_candidate_revision", String.valueOf(staged.get("candidate_revision")),
+                "accept_mapping_ids", List.of("https://example.org/mY"),
+                "confirm", true));
+
+        assertEquals(Boolean.TRUE, committed.isError(), () -> String.valueOf(committed));
+        assertEquals("mapping_prefix_conflict", structured(committed).get("code"));
+    }
+
+    @Test
     void triageRejectOnlyLeavesAbsentCanonicalStoreUntouched(@TempDir Path temporary)
             throws Exception {
         Path project = temporary.resolve("project");

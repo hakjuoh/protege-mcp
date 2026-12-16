@@ -960,7 +960,19 @@ public final class SssomAlignmentTriageService {
         }
         Map<String, String> nextPrefixes = new LinkedHashMap<>(canonical.prefixMap());
         for (Map.Entry<String, String> entry : staged.prefixMap().entrySet()) {
-            nextPrefixes.putIfAbsent(entry.getKey(), entry.getValue());
+            String previous = nextPrefixes.putIfAbsent(entry.getKey(), entry.getValue());
+            // Promoted rows are copied verbatim, CURIEs included: if the canonical store binds the prefix to
+            // a DIFFERENT namespace, a promoted "ex:Y" would silently mean another IRI than the matcher
+            // (and the approved preview) produced. Fail closed, like the merge path, when a promoted row
+            // actually uses the conflicting prefix.
+            if (previous != null && !previous.equals(entry.getValue())
+                    && promotedUsesPrefix(promoted, entry.getKey())) {
+                throw new SssomStoreException("mapping_prefix_conflict",
+                        "staged prefix '" + entry.getKey() + "' is bound to <" + entry.getValue()
+                                + "> in the candidate store but to <" + previous
+                                + "> in the canonical store; a promoted row would be retargeted",
+                        true);
+            }
         }
         for (Map.Entry<String, String> entry : prefixArg.entrySet()) {
             String prev = nextPrefixes.putIfAbsent(entry.getKey(), entry.getValue());
@@ -980,6 +992,18 @@ public final class SssomAlignmentTriageService {
             nextRecords.add(materialized);
         }
         return new SssomDocument(nextMetadata, nextPrefixes, List.copyOf(nextColumns), nextRecords);
+    }
+
+    private static boolean promotedUsesPrefix(List<MappingRecord> promoted, String prefix) {
+        String head = (prefix.endsWith(":") ? prefix : prefix + ":");
+        for (MappingRecord record : promoted) {
+            for (String value : record.cells().values()) {
+                if (value != null && value.startsWith(head)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static MappingRecord materializePropagatedMetadata(MappingRecord row,
