@@ -134,6 +134,12 @@ public final class OntologyMetadataTools {
                                     + ").");
                         }
                         String name = prefix.endsWith(":") ? prefix : prefix + ":";
+                        String invalid = prefixBindingProblem(name, namespace);
+                        if (invalid != null) {
+                            // Nothing is mutated: a bad binding would make the next save write an
+                            // unreadable or semantically altered document.
+                            return Tools.error("invalid_request: " + invalid);
+                        }
                         fmt.asPrefixOWLOntologyFormat().setPrefix(name, namespace);
                         // A prefix edit mutates the document format directly — no OWLOntologyChange, no
                         // model event — so the SPARQL snapshot cache (which caches the prefix map) would
@@ -360,5 +366,45 @@ public final class OntologyMetadataTools {
 
     private static String render(OWLModelManager mm, OWLAnnotation annotation) {
         return mm.getRendering(annotation.getProperty()) + " = " + annotation.getValue();
+    }
+
+    /** Turtle/SPARQL PN_PREFIX (also a valid XML NCName): a letter first, no trailing dot, no colon. */
+    private static final java.util.regex.Pattern PN_PREFIX = java.util.regex.Pattern.compile(
+            "\\p{L}(?:[\\p{L}\\p{N}_.\\-\\u00B7]*[\\p{L}\\p{N}_\\-\\u00B7])?");
+
+    /** Namespaces the reserved W3C prefixes may be bound to (any other binding corrupts the document). */
+    private static final Map<String, String> RESERVED_PREFIXES = Map.of(
+            "rdf:", "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+            "rdfs:", "http://www.w3.org/2000/01/rdf-schema#",
+            "owl:", "http://www.w3.org/2002/07/owl#",
+            "xsd:", "http://www.w3.org/2001/XMLSchema#",
+            "xml:", "http://www.w3.org/XML/1998/namespace");
+
+    /**
+     * Why {@code name} (with its trailing colon) bound to {@code namespace} cannot be saved safely, or
+     * {@code null} when it is acceptable: the name must be the empty default prefix or a valid PN_PREFIX,
+     * the namespace an absolute IRI, and the reserved rdf/rdfs/owl/xsd/xml prefixes may not be rebound.
+     */
+    static String prefixBindingProblem(String name, String namespace) {
+        String bare = name.endsWith(":") ? name.substring(0, name.length() - 1) : name;
+        if (!bare.isEmpty() && !PN_PREFIX.matcher(bare).matches()) {
+            return "'" + bare + "' is not a valid prefix name (use an NCName such as 'ex'; ':' is only "
+                    + "allowed as the trailing separator).";
+        }
+        if (namespace == null || namespace.isBlank() || namespace.chars().anyMatch(Character::isWhitespace)) {
+            return "namespace must be an absolute IRI without whitespace.";
+        }
+        try {
+            if (new java.net.URI(namespace).getScheme() == null) {
+                return "namespace '" + namespace + "' is not an absolute IRI.";
+            }
+        } catch (java.net.URISyntaxException e) {
+            return "namespace '" + namespace + "' is not a valid IRI: " + e.getReason() + ".";
+        }
+        String reserved = RESERVED_PREFIXES.get(name);
+        if (reserved != null && !reserved.equals(namespace)) {
+            return "'" + name + "' is reserved and must stay bound to <" + reserved + ">.";
+        }
+        return null;
     }
 }
