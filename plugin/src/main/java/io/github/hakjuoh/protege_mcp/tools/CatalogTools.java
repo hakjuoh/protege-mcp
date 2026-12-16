@@ -84,9 +84,38 @@ public final class CatalogTools {
             return Tools.error("Catalog folder does not exist and could not be created: " + folder);
         }
 
-        XMLCatalog catalog = new XMLCatalog(folder.toURI());
-        catalog.setPrefer(Prefer.PUBLIC);
-        preserveNextCatalogs(catalogFile.toPath(), catalog);
+        // A catalog symlink must keep working: resolve the real target so the atomic replace below swaps
+        // the linked file's content instead of replacing (and breaking) the link itself.
+        Path catalogPath = catalogFile.toPath();
+        try {
+            if (Files.isSymbolicLink(catalogPath)) {
+                catalogPath = catalogPath.toRealPath();
+            }
+        } catch (IOException e) {
+            return Tools.error("Cannot resolve the catalog symbolic link '" + catalogFile + "': "
+                    + e.getMessage());
+        }
+
+        // Refresh MERGES with the existing catalog: hand-written <uri> entries, Protégé's folder-repository
+        // groups, rewrite/system/public/nextCatalog entries and mappings for ontologies outside the current
+        // import scope all stay. Only the names regenerated below are replaced.
+        XMLCatalog catalog = null;
+        String warning = null;
+        if (Files.isRegularFile(catalogPath)) {
+            try {
+                catalog = CatalogUtilities.parseDocument(catalogPath.toUri().toURL());
+            } catch (IOException | RuntimeException e) {
+                warning = "The existing catalog could not be parsed (" + e.getMessage()
+                        + "); it was rewritten from scratch.";
+            }
+        }
+        if (catalog == null) {
+            catalog = new XMLCatalog(folder.toURI());
+            catalog.setPrefer(Prefer.PUBLIC);
+            preserveNextCatalogs(catalogPath, catalog);
+        }
+        int existingEntryCount = catalog.getEntries().size();
+        List<Map<String, Object>> replaced = new ArrayList<>();
 
         List<Map<String, Object>> entries = new ArrayList<>();
         List<Map<String, Object>> skipped = new ArrayList<>();
@@ -120,28 +149,50 @@ public final class CatalogTools {
                 continue;
             }
             URI relative = CatalogUtilities.relativize(docFile.toURI(), catalog);
-            addEntry(catalog, entries, seenNames, declIri, relative);
+            addEntry(catalog, entries, replaced, seenNames, declIri, relative);
             OWLOntologyID id = imported.getOntologyID();
             if (id.getOntologyIRI().isPresent()) {
-                addEntry(catalog, entries, seenNames, id.getOntologyIRI().get().toString(), relative);
+                addEntry(catalog, entries, replaced, seenNames, id.getOntologyIRI().get().toString(), relative);
             }
             if (id.getVersionIRI().isPresent()) {
-                addEntry(catalog, entries, seenNames, id.getVersionIRI().get().toString(), relative);
+                addEntry(catalog, entries, replaced, seenNames, id.getVersionIRI().get().toString(), relative);
             }
         }
 
+        Path temp = null;
         try {
-            CatalogUtilities.save(catalog, catalogFile);
+            // Temp file + atomic move: a failed save never truncates the existing catalog in place.
+            temp = Files.createTempFile(catalogPath.toAbsolutePath().getParent(), ".catalog-v001-", ".tmp");
+            CatalogUtilities.save(catalog, temp.toFile());
+            try {
+                Files.move(temp, catalogPath, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(temp, catalogPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException e) {
             return Tools.error("Failed to write catalog: " + e.getMessage());
+        } finally {
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                    // best-effort cleanup of a leftover temp file
+                }
+            }
         }
 
-        return Tools.json()
+        Tools.Json out = Tools.json()
                 .put("catalog", catalogFile.toString())
                 .put("entries", entries)
                 .put("entry_count", entries.size())
-                .put("skipped", skipped)
-                .result();
+                .put("preserved_entry_count", existingEntryCount - replaced.size())
+                .put("replaced_entries", replaced)
+                .put("skipped", skipped);
+        if (warning != null) {
+            out.put("warning", warning);
+        }
+        return out.result();
     }
 
     static void preserveNextCatalogs(Path catalogPath, XMLCatalog target) {
@@ -164,10 +215,26 @@ public final class CatalogTools {
         }
     }
 
+    /** Add-only variant for callers that build a fresh catalog (e.g. gather_ontologies). */
     static void addEntry(XMLCatalog catalog, List<Map<String, Object>> entries,
             Set<String> seenNames, String name, URI uri) {
+        addEntry(catalog, entries, new ArrayList<>(), seenNames, name, uri);
+    }
+
+    static void addEntry(XMLCatalog catalog, List<Map<String, Object>> entries,
+            List<Map<String, Object>> replaced, Set<String> seenNames, String name, URI uri) {
         if (!seenNames.add(name)) {
             return;   // a name can be reached via both a declaration IRI and an ontology IRI — map once
+        }
+        // Replace (in place) an existing top-level mapping for this name; everything else is preserved.
+        for (org.protege.xmlcatalog.entry.Entry existing : new ArrayList<>(catalog.getEntries())) {
+            if (existing instanceof UriEntry old && name.equals(old.getName())) {
+                catalog.removeEntry(existing);
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("name", name);
+                r.put("previous_uri", String.valueOf(old.getUri()));
+                replaced.add(r);
+            }
         }
         catalog.addEntry(new UriEntry("User Entered Import Resolution", catalog, name, uri, null));
         Map<String, Object> e = new LinkedHashMap<>();

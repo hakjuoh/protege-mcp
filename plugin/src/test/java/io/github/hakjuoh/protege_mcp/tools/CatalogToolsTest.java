@@ -78,8 +78,9 @@ class CatalogToolsTest {
     @SuppressWarnings("unchecked")
     private static void addEntry(XMLCatalog catalog, List<Map<String, Object>> entries,
             Set<String> seenNames, String name, URI uri) throws Exception {
-        priv("addEntry", XMLCatalog.class, List.class, Set.class, String.class, URI.class)
-                .invoke(null, catalog, entries, seenNames, name, uri);
+        priv("addEntry", XMLCatalog.class, List.class, List.class, Set.class, String.class, URI.class)
+                .invoke(null, catalog, entries, new java.util.ArrayList<Map<String, Object>>(),
+                        seenNames, name, uri);
     }
 
     @SuppressWarnings("unchecked")
@@ -208,6 +209,35 @@ class CatalogToolsTest {
         Map<String, Object> body = structured(writeCatalog(mm, null, true));
         assertEquals(1, ((List<?>) body.get("entries")).size(),
                 "direct_imports_only maps the directly-imported ontology");
+    }
+
+    @Test
+    void writeCatalogMergesWithExistingEntriesInsteadOfDroppingThem(@TempDir File dir) throws Throwable {
+        File imported = writeStub(dir, "imported.owl");
+        writeStub(dir, "other.owl");
+        // Another module's mapping, a stale mapping for a name this run regenerates, and a delegation.
+        Files.writeString(new File(dir, "catalog-v001.xml").toPath(), """
+                <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+                <catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+                    <uri id="User Entered Import Resolution" name="http://ex.org/other" uri="other.owl"/>
+                    <uri id="User Entered Import Resolution" name="http://ex.org/imp" uri="stale.owl"/>
+                    <nextCatalog catalog="sub/catalog-v001.xml"/>
+                </catalog>
+                """);
+        OWLModelManager mm = managerWithImport(new File(dir, "active.owl"),
+                "http://ex.org/imp", imported, null);
+
+        Map<String, Object> body = structured(writeCatalog(mm, null, false));
+
+        String written = Files.readString(new File(dir, "catalog-v001.xml").toPath());
+        assertTrue(written.contains("http://ex.org/other"),
+                "another module's mapping must survive a refresh: " + written);
+        assertTrue(written.contains("sub/catalog-v001.xml"), "nextCatalog delegation survives: " + written);
+        assertTrue(written.contains("imported.owl") && !written.contains("stale.owl"),
+                "the regenerated name is replaced, not duplicated: " + written);
+        assertEquals(1, ((List<?>) body.get("replaced_entries")).size(),
+                "the replaced mapping is reported");
+        assertEquals(2, body.get("preserved_entry_count"), "the untouched entries are counted");
     }
 
     @Test
