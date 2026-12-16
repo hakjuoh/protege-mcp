@@ -70,6 +70,19 @@ final class OntologyAnnotationsStore implements CqStore {
     }
 
     @Override
+    public java.util.Set<String> existingIds(CqContext ctx) {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        for (OWLAnnotation ann : cqAnnotations(ctx.active(), ctx.annotationProperty().toString())) {
+            String json = literal(ann);
+            Map<String, Object> parsed = json == null ? null : Cq.JSON.readMapOrNull(json);
+            if (parsed != null) {
+                ids.add(String.valueOf(parsed.get("id")));
+            }
+        }
+        return ids;
+    }
+
+    @Override
     public void upsert(CqContext ctx, CompetencyQuestion cq) {
         OWLModelManager mm = ctx.mm();
         OWLOntology active = ctx.active();

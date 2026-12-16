@@ -86,6 +86,26 @@ final class SidecarManifestStore implements CqStore {
     }
 
     @Override
+    public java.util.Set<String> existingIds(CqContext ctx) {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        File f = ctx.manifestFile();
+        if (f == null || !f.isFile()) {
+            return ids;
+        }
+        try {
+            Map<String, Object> root = readRoot(f);
+            if (root != null) {
+                for (Map<String, Object> entry : questions(root)) {
+                    ids.add(String.valueOf(entry.get("id")));
+                }
+            }
+        } catch (RuntimeException | IOException unreadable) {
+            // an unreadable manifest has no recoverable ids; upsert will refuse to merge into it anyway
+        }
+        return ids;
+    }
+
+    @Override
     public void upsert(CqContext ctx, CompetencyQuestion cq) {
         File f = requireFile(ctx);
         Map<String, Object> root = readOrNew(f);

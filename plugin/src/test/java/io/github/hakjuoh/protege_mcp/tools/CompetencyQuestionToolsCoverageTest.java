@@ -317,6 +317,23 @@ class CompetencyQuestionToolsCoverageTest {
     }
 
     @Test
+    void nextIdNeverReusesTheIdOfAnEntryThatFailedToLoad(@TempDir File dir) throws Exception {
+        OWLModelManager mm = saved(dir);
+        CqContext c = CqContext.of(mm);
+        RobotSparqlDirStore store = new RobotSparqlDirStore();
+        store.upsert(c, cq("CQ-1", "SELECT ?s WHERE { ?s a ?t }", Expectation.nonEmpty()));
+        // A retained CQ-2 that load() skips (unsupported status) but whose id an upsert would still match.
+        File cqs = new File(dir, "cqs");
+        java.nio.file.Files.writeString(new File(cqs, "CQ-2.rq").toPath(),
+                "# id: CQ-2\n# status: retired\nSELECT ?s WHERE { ?s a ?t }\n");
+        assertTrue(store.load(c).ok.stream().noneMatch(q -> "CQ-2".equals(q.id)),
+                "precondition: the retired entry is skipped at load");
+
+        assertEquals("CQ-3", nextId(store, c),
+                "a skipped entry's id must still be reserved, or the next add overwrites its file");
+    }
+
+    @Test
     void describeTargetNamesEachConvention(@TempDir File dir) throws Exception {
         CqContext c = CqContext.of(saved(dir));
         assertTrue(describeTarget(new RobotSparqlDirStore(), c).contains("cqs"),

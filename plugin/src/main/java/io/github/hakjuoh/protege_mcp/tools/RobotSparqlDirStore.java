@@ -109,6 +109,28 @@ final class RobotSparqlDirStore implements CqStore {
         }
     }
 
+    @Override
+    public java.util.Set<String> existingIds(CqContext ctx) {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        File dir = ctx.cqsDir();
+        if (dir == null || !dir.isDirectory()) {
+            return ids;
+        }
+        for (File f : rqFiles(dir)) {
+            // Both the header id (what targetFile matches on) and the file stem (the fallback id).
+            ids.add(stripRq(f.getName()));
+            try {
+                String headerId = readCq(f).id;
+                if (headerId != null) {
+                    ids.add(headerId);
+                }
+            } catch (RuntimeException | IOException unreadable) {
+                // the stem above still reserves the name
+            }
+        }
+        return ids;
+    }
+
     /**
      * The file to (over)write for {@code id}, honouring "replace by id": if an existing {@code .rq} already
      * carries this effective id (via its {@code # id:} header, which can differ from the filename stem), it

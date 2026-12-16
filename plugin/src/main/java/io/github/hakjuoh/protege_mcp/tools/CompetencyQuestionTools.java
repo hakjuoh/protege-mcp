@@ -157,13 +157,20 @@ public final class CompetencyQuestionTools {
         return cq;
     }
 
-    /** Mint "CQ-N" using the next free numeric suffix among the store's existing CQ ids. */
+    /**
+     * Mint "CQ-N" using the next free numeric suffix among EVERY id the store holds — including entries that
+     * failed to load (e.g. status "retired"), which upserts would otherwise overwrite by id.
+     */
     private static String nextId(CqStore store, CqContext c) {
         int max = 0;
+        java.util.List<String> ids = new java.util.ArrayList<>(store.existingIds(c));
         for (CompetencyQuestion cq : store.load(c).ok) {
-            if (cq.id != null && cq.id.startsWith("CQ-")) {
+            ids.add(cq.id);
+        }
+        for (String id : ids) {
+            if (id != null && id.startsWith("CQ-")) {
                 try {
-                    max = Math.max(max, Integer.parseInt(cq.id.substring(3)));
+                    max = Math.max(max, Integer.parseInt(id.substring(3)));
                 } catch (NumberFormatException ignored) {
                     // non-numeric suffix — ignore for auto-numbering
                 }

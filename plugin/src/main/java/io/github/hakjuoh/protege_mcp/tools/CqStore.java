@@ -31,6 +31,13 @@ interface CqStore {
     /** Load every CQ from this convention, isolating malformed entries into {@link LoadResult#skipped}. */
     LoadResult load(CqContext ctx);
 
+    /**
+     * Every id this convention can see, INCLUDING entries {@link #load} skips (an unsupported status, a
+     * typo'd tier, ...). Upserts match by id across all of them, so an auto-minted id must avoid every one
+     * of these or it would silently overwrite an entry that merely failed to load.
+     */
+    java.util.Set<String> existingIds(CqContext ctx);
+
     /** Insert or replace (by id) a CQ. May mutate the ontology (annotations) or the filesystem (files). */
     void upsert(CqContext ctx, CompetencyQuestion cq);
 
