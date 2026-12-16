@@ -31,7 +31,7 @@ import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 public final class McpServerManager {
 
     public static final String SERVER_NAME = "protege-mcp";
-    public static final String SERVER_VERSION = "0.8.6";
+    public static final String SERVER_VERSION = "0.9.0-dev";
 
     private static final String MCP_ENDPOINT = "/mcp";
 

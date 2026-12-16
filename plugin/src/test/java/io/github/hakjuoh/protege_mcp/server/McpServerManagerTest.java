@@ -57,8 +57,9 @@ class McpServerManagerTest {
 
     @Test
     void serverVersionConstantLooksLikeADottedVersion() {
-        assertTrueMsg(McpServerManager.SERVER_VERSION.matches("\\d+\\.\\d+\\.\\d+"),
-                "SERVER_VERSION should be a dotted numeric version: " + McpServerManager.SERVER_VERSION);
+        assertTrueMsg(McpServerManager.SERVER_VERSION.matches("\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?"),
+                "SERVER_VERSION should be a dotted numeric version (with optional qualifier): "
+                        + McpServerManager.SERVER_VERSION);
     }
 
     // ---- getEndpointPath ------------------------------------------------------------------------

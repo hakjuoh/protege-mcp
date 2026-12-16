@@ -65,7 +65,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
  */
 public final class Main {
 
-    public static final String VERSION = "0.8.6";
+    public static final String VERSION = "0.9.0-dev";
 
     /** Windows drive-letter absolute path (e.g. {@code C:\a}); Path.of on POSIX does not flag it. */
     private static final Pattern WINDOWS_ABSOLUTE = Pattern.compile("^[A-Za-z]:[\\\\/].*");
