@@ -1,4 +1,4 @@
-version: 1
+plugin_version: '>=0.9.0'
 project_id: example-iof-ontology
 root_ontology: https://spec.industrialontologies.org/ontology/example/ExampleIOF/
 # '.' is the directory that contains .protege-mcp/ (or the policy's own directory elsewhere).

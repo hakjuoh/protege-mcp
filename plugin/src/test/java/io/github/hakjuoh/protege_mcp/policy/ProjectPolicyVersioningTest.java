@@ -22,50 +22,35 @@ import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
 class ProjectPolicyVersioningTest {
 
     @Test
-    void v1NormalizationAndDigestRemainStableAndMigrationIsOutOfBand(@TempDir Path temp)
-            throws Exception {
-        Path policyPath = temp.resolve("v1.yaml");
-        ProjectPolicyFixtures.writePolicy(policyPath, v1("compat"));
+    void versionRangeIsAcceptedAndNormalizationIsStable(@TempDir Path temp) throws Exception {
+        Path policyPath = temp.resolve("policy.yaml");
+        ProjectPolicyFixtures.writePolicy(policyPath, policyYaml("range"));
 
         ProjectPolicy first = ProjectPolicyLoader.load(policyPath, null);
         ProjectPolicy second = ProjectPolicyLoader.load(policyPath, null);
 
         assertTrue(first.valid(), () -> first.issues().toString());
-        assertEquals(1, first.version());
-        assertEquals("sha256:e3c362372e5252e8d28c950c6ca038fda85760f896301c4e143fe8648e8d359f",
-                first.digest(), "v1 default normalization is a published compatibility boundary");
+        assertEquals(">=0.9.0", first.pluginVersion());
         assertEquals(first.digest(), second.digest());
-        assertFalse(first.effective().containsKey("migration"));
-        assertFalse(first.effective().containsKey("external_terms"));
-        assertNotNull(first.migration());
-        assertEquals(1, first.migration().fromVersion());
-        assertEquals(2, first.migration().toVersion());
-        assertFalse(first.migration().required());
-        assertFalse(first.migration().automaticWrite());
-        assertFalse(first.migration().diagnosticAffectsDigest());
-        assertThrows(UnsupportedOperationException.class,
-                () -> first.effective().put("migration", Map.of()));
+        assertTrue(first.effective().containsKey("external_terms"),
+                "every policy receives the full default governance blocks");
         @SuppressWarnings("unchecked")
         Map<String, Object> imports = (Map<String, Object>) first.effective().get("imports");
         assertThrows(UnsupportedOperationException.class, () -> imports.put("mode", "locked"));
     }
 
     @Test
-    void v2AddsOnlyVersionedDefaultsAndProducesAStableDigest(@TempDir Path temp) throws Exception {
+    void omittedGovernanceDefaultsNormalizeAndProduceAStableDigest(@TempDir Path temp) throws Exception {
         Path policyPath = temp.resolve("v2.yaml");
-        ProjectPolicyFixtures.writePolicy(policyPath, v1("v2").replace("version: 1", "version: 2"));
+        ProjectPolicyFixtures.writePolicy(policyPath, policyYaml("v2"));
 
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
         ProjectPolicy repeat = ProjectPolicyLoader.load(policyPath, null);
 
         assertTrue(policy.valid(), () -> policy.issues().toString());
-        assertEquals(2, policy.version());
-        assertNull(policy.migration());
-        assertEquals("sha256:f92996204b1e1868dd48bb3a3a9a0f24edb5f8b57131f663ea34a655efdb29ea",
-                policy.digest(),
-                "v2 default normalization is an immutable 0.8 contract baseline");
+        assertEquals(">=0.9.0", policy.pluginVersion());
         assertEquals(policy.digest(), repeat.digest());
-        assertNotEquals(ProjectPolicyLoader.load(writeV1(temp.resolve("other.yaml")), null).digest(),
+        assertNotEquals(ProjectPolicyLoader.load(writeOther(temp.resolve("other.yaml")), null).digest(),
                 policy.digest());
         assertEquals(".protege-mcp/mappings.sssom.tsv",
                 object(policy.effective(), "mappings").get("path"));
@@ -85,18 +70,18 @@ class ProjectPolicyVersioningTest {
 
         Path explicitPath = temp.resolve("explicit-v2.yaml");
         ProjectPolicyFixtures.writePolicy(explicitPath,
-                v1("v2").replace("version: 1", "version: 2") + explicitV2Defaults());
+                policyYaml("v2") + explicitGovernanceDefaults());
         ProjectPolicy explicit = ProjectPolicyLoader.load(explicitPath, null);
         assertTrue(explicit.valid(), () -> explicit.issues().toString());
         assertEquals(policy.digest(), explicit.digest(),
-                "omitted and explicitly authored v2 defaults must normalize identically");
+                "omitted and explicitly authored defaults must normalize identically");
     }
 
     @Test
-    void v3WorkspaceDefaultsAndDigestHaveAFixedGolden(@TempDir Path temp) throws Exception {
+    void workspaceBlockIsNormalizedAndStable(@TempDir Path temp) throws Exception {
         Path policyPath = temp.resolve("v3.yaml");
         ProjectPolicyFixtures.writePolicy(policyPath,
-                v1("v3").replace("version: 1", "version: 3")
+                policyYaml("v3")
                         + "workspace:\n"
                         + "  files: [ontology.ttl]\n"
                         + "  ontologies:\n"
@@ -107,40 +92,54 @@ class ProjectPolicyVersioningTest {
         ProjectPolicy repeat = ProjectPolicyLoader.load(policyPath, null);
 
         assertTrue(policy.valid(), () -> policy.issues().toString());
-        assertEquals(3, policy.version());
-        assertEquals("sha256:859bb5d5cbb4428ebbb7d0f3c7d90bd46ea6b5f6825d39d3c289d9af5ef31a11",
-                policy.digest(),
-                "v3 workspace normalization is an immutable contract baseline");
+        assertEquals(">=0.9.0", policy.pluginVersion());
         assertEquals(policy.digest(), repeat.digest());
         assertEquals(List.of("ontology.ttl"), object(policy.effective(), "workspace").get("files"));
     }
 
     @Test
-    void versionDispatchFailsClosedAndV1CannotSmuggleV2Fields(@TempDir Path temp) throws Exception {
-        Path future = temp.resolve("future.yaml");
-        Files.writeString(future, v1("future").replace("version: 1", "version: 4"));
-        ProjectPolicy unsupported = ProjectPolicyLoader.load(future, null);
-        assertFalse(unsupported.valid());
-        assertTrue(unsupported.issues().stream().anyMatch(
-                issue -> "unsupported_policy_version".equals(issue.code())));
+    void versionRangeFailsClosedAndLegacyIntegerVersionsAreRejected(@TempDir Path temp)
+            throws Exception {
+        for (String legacy : List.of("1", "2", "3", "4", "1.5")) {
+            Path path = temp.resolve("legacy-" + legacy + ".yaml");
+            Files.writeString(path, policyYaml("legacy").replace("plugin_version: '>=0.9.0'", "plugin_version: " + legacy));
+            ProjectPolicy rejected = ProjectPolicyLoader.load(path, null);
+            assertFalse(rejected.valid(), legacy);
+            assertTrue(rejected.issues().stream().anyMatch(
+                    issue -> "unsupported_plugin_version".equals(issue.code())), legacy);
+            assertNull(rejected.pluginVersion(), "a rejected version must not be echoed as effective");
+        }
 
-        Path fractional = temp.resolve("fractional.yaml");
-        Files.writeString(fractional, v1("fractional").replace("version: 1", "version: 1.5"));
-        ProjectPolicy nonIntegral = ProjectPolicyLoader.load(fractional, null);
-        assertFalse(nonIntegral.valid());
-        assertEquals(0, nonIntegral.version(), "a fractional version must not be truncated");
+        for (String malformed : List.of("latest", "'>=0.9'", "'>=0.9.0 ||'", "'^0.9.0'", "''")) {
+            Path path = temp.resolve("malformed.yaml");
+            Files.writeString(path, policyYaml("malformed").replace("plugin_version: '>=0.9.0'",
+                    "plugin_version: " + malformed));
+            ProjectPolicy rejected = ProjectPolicyLoader.load(path, null);
+            assertFalse(rejected.valid(), malformed);
+            assertTrue(rejected.issues().stream().anyMatch(
+                    issue -> "schema_invalid".equals(issue.code())), malformed);
+        }
 
-        Path smuggled = temp.resolve("smuggled.yaml");
-        ProjectPolicyFixtures.writePolicy(smuggled, v1("smuggled")
-                + "jobs:\n  workers: 1\n");
-        ProjectPolicy v1 = ProjectPolicyLoader.load(smuggled, null);
-        assertFalse(v1.valid());
-        assertNull(v1.migration(), "invalid policies must not receive migration guidance");
-        assertTrue(v1.issues().stream().anyMatch(issue -> "schema_invalid".equals(issue.code())));
+        for (String unsatisfied : List.of("'>=99.0.0'", "'<0.9.0'", "'>=0.9.0 <0.9.0'", "'=0.1.0'")) {
+            Path path = temp.resolve("unsatisfied.yaml");
+            Files.writeString(path, policyYaml("unsatisfied").replace("plugin_version: '>=0.9.0'",
+                    "plugin_version: " + unsatisfied));
+            ProjectPolicy rejected = ProjectPolicyLoader.load(path, null);
+            assertFalse(rejected.valid(), unsatisfied);
+            assertTrue(rejected.issues().stream().anyMatch(
+                    issue -> "plugin_version_unsatisfied".equals(issue.code())), unsatisfied);
+        }
+
+        Path bounded = temp.resolve("bounded.yaml");
+        ProjectPolicyFixtures.writePolicy(bounded, policyYaml("bounded").replace("plugin_version: '>=0.9.0'",
+                "plugin_version: '>=0.9.0 <1.0.0'"));
+        ProjectPolicy accepted = ProjectPolicyLoader.load(bounded, null);
+        assertTrue(accepted.valid(), () -> accepted.issues().toString());
+        assertEquals(">=0.9.0 <1.0.0", accepted.pluginVersion());
     }
 
     @Test
-    void v2NestedProviderAndEvidenceDefaultsHaveAFixedGolden(@TempDir Path temp) throws Exception {
+    void nestedProviderAndEvidenceDefaultsAreFilled(@TempDir Path temp) throws Exception {
         Path partialPath = temp.resolve("provider-partial.yaml");
         ProjectPolicyFixtures.writePolicy(partialPath, providerPolicy(false));
         ProjectPolicy partial = ProjectPolicyLoader.load(partialPath, null);
@@ -155,8 +154,6 @@ class ProjectPolicyVersioningTest {
         assertEquals(25, provider.get("max_results"));
         assertEquals("fresh_required", object(object(partial.effective(), "validation"),
                 "provider_evidence").get("freshness"));
-        assertEquals("sha256:f9323ec1f1927e86d6cf9f82d4b438ddc39c79334a23b5d37e39d93a759e752f",
-                partial.digest());
 
         Path explicitPath = temp.resolve("provider-explicit.yaml");
         ProjectPolicyFixtures.writePolicy(explicitPath, providerPolicy(true));
@@ -170,7 +167,7 @@ class ProjectPolicyVersioningTest {
     void v2SemanticCrossFieldAndDuplicateProviderChecksAreStable(@TempDir Path temp) throws Exception {
         Path duplicate = temp.resolve("duplicate.yaml");
         ProjectPolicyFixtures.writePolicy(duplicate,
-                v1("duplicate").replace("version: 1", "version: 2")
+                policyYaml("duplicate")
                 + "external_terms:\n"
                 + "  providers:\n"
                 + "    - {id: ols, profile: ols4, enabled: true, origin_alias: ebi}\n"
@@ -182,7 +179,7 @@ class ProjectPolicyVersioningTest {
 
         Path quotas = temp.resolve("quotas.yaml");
         ProjectPolicyFixtures.writePolicy(quotas,
-                v1("quotas").replace("version: 1", "version: 2")
+                policyYaml("quotas")
                 + "jobs:\n"
                 + "  active_per_principal: 8\n"
                 + "  retained_per_principal: 4\n"
@@ -196,7 +193,7 @@ class ProjectPolicyVersioningTest {
 
         Path unknownProvider = temp.resolve("unknown-provider.yaml");
         ProjectPolicyFixtures.writePolicy(unknownProvider,
-                v1("unknown-provider").replace("version: 1", "version: 2")
+                policyYaml("unknown-provider")
                         .replace("required_stages: [governance, structural]",
                                 "required_stages: [governance, structural, provider_evidence]")
                 + "  provider_evidence: {providers: [missing]}\n"
@@ -217,7 +214,7 @@ class ProjectPolicyVersioningTest {
 
         Path disabledProvider = temp.resolve("disabled-provider.yaml");
         ProjectPolicyFixtures.writePolicy(disabledProvider,
-                v1("disabled-provider").replace("version: 1", "version: 2")
+                policyYaml("disabled-provider")
                         .replace("required_stages: [governance, structural]",
                                 "required_stages: [governance, structural, provider_evidence]")
                 + "  provider_evidence: {providers: [ols]}\n"
@@ -231,7 +228,7 @@ class ProjectPolicyVersioningTest {
 
         Path collision = temp.resolve("collision.yaml");
         ProjectPolicyFixtures.writePolicy(collision,
-                v1("collision").replace("version: 1", "version: 2")
+                policyYaml("collision")
                         + "mappings:\n  path: ontology.ttl\n");
         ProjectPolicy colliding = ProjectPolicyLoader.load(collision, null);
         assertFalse(colliding.valid());
@@ -240,7 +237,7 @@ class ProjectPolicyVersioningTest {
 
         Path childOfFile = temp.resolve("child-of-file.yaml");
         ProjectPolicyFixtures.writePolicy(childOfFile,
-                v1("child-of-file").replace("version: 1", "version: 2")
+                policyYaml("child-of-file")
                         + "mappings:\n  path: ontology.ttl/new.tsv\n");
         ProjectPolicy impossibleParent = ProjectPolicyLoader.load(childOfFile, null);
         assertFalse(impossibleParent.valid());
@@ -249,7 +246,7 @@ class ProjectPolicyVersioningTest {
 
         Path releaseOverlap = temp.resolve("release-overlap.yaml");
         ProjectPolicyFixtures.writePolicy(releaseOverlap,
-                v1("release-overlap").replace("version: 1", "version: 2")
+                policyYaml("release-overlap")
                         + "release:\n  output_dir: release\n"
                         + "mappings:\n  path: release/mappings.tsv\n");
         ProjectPolicy overlapping = ProjectPolicyLoader.load(releaseOverlap, null);
@@ -272,7 +269,7 @@ class ProjectPolicyVersioningTest {
 
         Path dangling = temp.resolve("dangling.yaml");
         ProjectPolicyFixtures.writePolicy(dangling,
-                v1("dangling").replace("version: 1", "version: 2")
+                policyYaml("dangling")
                         + "mappings:\n  path: mapping-link.tsv\n");
         ProjectPolicy danglingOutput = ProjectPolicyLoader.load(dangling, null);
         assertFalse(danglingOutput.valid());
@@ -281,7 +278,7 @@ class ProjectPolicyVersioningTest {
 
         Path danglingParent = temp.resolve("dangling-parent.yaml");
         ProjectPolicyFixtures.writePolicy(danglingParent,
-                v1("dangling-parent").replace("version: 1", "version: 2")
+                policyYaml("dangling-parent")
                         + "mappings:\n  path: mapping-dir/store.tsv\n");
         ProjectPolicy escapedParent = ProjectPolicyLoader.load(danglingParent, null);
         assertFalse(escapedParent.valid());
@@ -293,7 +290,7 @@ class ProjectPolicyVersioningTest {
     void mappingOutputRejectsAHardlinkToAReservedAsset(@TempDir Path temp) throws Exception {
         Path policyPath = temp.resolve("hardlink.yaml");
         ProjectPolicyFixtures.writePolicy(policyPath,
-                v1("hardlink").replace("version: 1", "version: 2")
+                policyYaml("hardlink")
                         + "mappings:\n  path: mapping-hardlink.tsv\n");
         try {
             Files.createLink(temp.resolve("mapping-hardlink.tsv"), temp.resolve("ontology.ttl"));
@@ -314,7 +311,7 @@ class ProjectPolicyVersioningTest {
         String canary = "policy-secret-canary-7X9";
         Path secret = temp.resolve("secret.yaml");
         ProjectPolicyFixtures.writePolicy(secret,
-                v1("secret").replace("version: 1", "version: 2")
+                policyYaml("secret")
                         + "external_terms:\n"
                         + "  providers:\n"
                         + "    - {id: ols, profile: ols4, enabled: true, origin_alias: ebi, "
@@ -328,7 +325,7 @@ class ProjectPolicyVersioningTest {
 
         String semanticCanary = "semantic-secret-canary-4Q2";
         Path semantic = temp.resolve("semantic-secret.yaml");
-        ProjectPolicyFixtures.writePolicy(semantic, v1("semantic-secret").replace(
+        ProjectPolicyFixtures.writePolicy(semantic, policyYaml("semantic-secret").replace(
                 "https://example.org/ontology",
                 "https://user:" + semanticCanary + "@example.org/ontology")
                 + "reasoning:\n  reasoner: HermiT\n  required: true\n");
@@ -342,7 +339,7 @@ class ProjectPolicyVersioningTest {
         assertTrue(semanticRejected.issues().stream()
                 .allMatch(issue -> issue.message().length() <= 2_048));
 
-        StringBuilder oversized = new StringBuilder("version: 2\n");
+        StringBuilder oversized = new StringBuilder("plugin_version: '>=0.9.0'\n");
         for (int i = 0; i < 6_000; i++) oversized.append("unknown_").append(i).append(": x\n");
         Path structure = temp.resolve("structure.yaml");
         Files.writeString(structure, oversized);
@@ -351,7 +348,7 @@ class ProjectPolicyVersioningTest {
                 issue -> "policy_structure_too_large".equals(issue.code())));
 
         StringBuilder nullItems = new StringBuilder(ProjectPolicyFixtures.minimalPolicy(
-                "null-items", "https://example.org/ontology").replace("version: 1", "version: 2"));
+                "null-items", "https://example.org/ontology"));
         nullItems.append("validation:\n  structural:\n    disabled:\n");
         for (int i = 0; i < 10_001; i++) nullItems.append("    - null\n");
         Path nullItemsPath = temp.resolve("null-items.yaml");
@@ -364,7 +361,7 @@ class ProjectPolicyVersioningTest {
         String schemaCanary = "schema-secret-canary-8M5";
         Path unknownKey = temp.resolve("unknown-key.yaml");
         ProjectPolicyFixtures.writePolicy(unknownKey,
-                v1("unknown-key").replace("version: 1", "version: 2")
+                policyYaml("unknown-key")
                         + schemaCanary + ": forbidden\n");
         ProjectPolicy schemaRejected = ProjectPolicyLoader.load(unknownKey, null);
         assertFalse(schemaRejected.valid());
@@ -372,21 +369,21 @@ class ProjectPolicyVersioningTest {
         assertTrue(schemaRejected.issues().stream().anyMatch(issue ->
                 "schema_invalid".equals(issue.code())
                         && issue.message().equals(
-                                "Policy does not conform to project-policy v2 schema.")));
+                                "Policy does not conform to the project-policy schema.")));
 
-        StringBuilder invalidV1Array = new StringBuilder(v1("invalid-v1-array"));
-        invalidV1Array.append("annotations:\n  required: [");
-        for (int i = 0; i < 30_000; i++) invalidV1Array.append("null,");
-        invalidV1Array.append("null]\n");
-        Path invalidV1 = temp.resolve("invalid-v1-array.yaml");
-        Files.writeString(invalidV1, invalidV1Array);
-        ProjectPolicy failFastV1 = ProjectPolicyLoader.load(invalidV1, null);
-        assertFalse(failFastV1.valid());
-        assertEquals(1, failFastV1.issues().size(),
+        StringBuilder invalidArray = new StringBuilder(policyYaml("invalid-array"));
+        invalidArray.append("annotations:\n  required: [");
+        for (int i = 0; i < 30_000; i++) invalidArray.append("null,");
+        invalidArray.append("null]\n");
+        Path invalidV1 = temp.resolve("invalid-array.yaml");
+        Files.writeString(invalidV1, invalidArray);
+        ProjectPolicy failFastArray = ProjectPolicyLoader.load(invalidV1, null);
+        assertFalse(failFastArray.valid());
+        assertEquals(1, failFastArray.issues().size(),
                 "v1 schema validation must fail fast without allocating one issue per item");
 
         Path aliases = temp.resolve("alias.yaml");
-        Files.writeString(aliases, "version: 2\nproject_id: &id aliased\n"
+        Files.writeString(aliases, "plugin_version: '>=0.9.0'\nproject_id: &id aliased\n"
                 + "root_ontology: https://example.org/ontology\n"
                 + "copied_id: *id\n");
         ProjectPolicy aliasRejected = ProjectPolicyLoader.load(aliases, null);
@@ -396,7 +393,7 @@ class ProjectPolicyVersioningTest {
 
         String yamlCanary = "yaml-secret-canary-2H7";
         Path duplicateKey = temp.resolve("duplicate-key.yaml");
-        Files.writeString(duplicateKey, "version: 2\n" + yamlCanary + ": first\n"
+        Files.writeString(duplicateKey, "plugin_version: '>=0.9.0'\n" + yamlCanary + ": first\n"
                 + yamlCanary + ": second\n");
         ProjectPolicy duplicateRejected = ProjectPolicyLoader.load(duplicateKey, null);
         assertFalse(duplicateRejected.valid());
@@ -405,7 +402,7 @@ class ProjectPolicyVersioningTest {
                 "yaml_invalid".equals(issue.code())
                         && "Policy YAML could not be parsed safely.".equals(issue.message())));
 
-        StringBuilder manyModules = new StringBuilder(v1("many-issues"));
+        StringBuilder manyModules = new StringBuilder(policyYaml("many-issues"));
         manyModules.append("modules:\n");
         for (int i = 0; i < 200; i++) {
             manyModules.append("  - {ontology_iri: 'https://example.org/module/")
@@ -419,35 +416,17 @@ class ProjectPolicyVersioningTest {
                 bounded.issues().get(bounded.issues().size() - 1).code());
     }
 
-    @Test
-    void v1AcceptanceIsNotRetrofittedWithTheVersionTwoNodeBudget(@TempDir Path temp)
-            throws Exception {
-        StringBuilder legacy = new StringBuilder(v1("large-v1"));
-        legacy.append("prefixes:\n");
-        for (int i = 0; i < 5_100; i++) {
-            legacy.append("  p").append(i).append(": https://example.org/prefix/")
-                    .append(i).append("/\n");
-        }
-        Path path = temp.resolve("large-v1.yaml");
-        ProjectPolicyFixtures.writePolicy(path, legacy.toString());
-
-        ProjectPolicy policy = ProjectPolicyLoader.load(path, null);
-
-        assertTrue(policy.valid(), () -> policy.issues().toString());
-        assertEquals(1, policy.version());
-    }
-
-    private static Path writeV1(Path path) throws Exception {
-        ProjectPolicyFixtures.writePolicy(path, v1("v1-other"));
+    private static Path writeOther(Path path) throws Exception {
+        ProjectPolicyFixtures.writePolicy(path, policyYaml("other-project"));
         return path;
     }
 
-    private static String v1(String id) {
+    private static String policyYaml(String id) {
         return ProjectPolicyFixtures.minimalPolicy(id, "https://example.org/ontology")
                 + "validation:\n  required_stages: [governance, structural]\n";
     }
 
-    private static String explicitV2Defaults() {
+    private static String explicitGovernanceDefaults() {
         return "audit:\n"
                 + "  retention_days: 90\n"
                 + "  max_file_bytes: 10485760\n"
@@ -485,7 +464,7 @@ class ProjectPolicyVersioningTest {
     }
 
     private static String providerPolicy(boolean explicitDefaults) {
-        String policy = v1("v2-provider").replace("version: 1", "version: 2")
+        String policy = policyYaml("v2-provider")
                 .replace("required_stages: [governance, structural]",
                         "required_stages: [governance, structural, provider_evidence]")
                 + "  provider_evidence:\n"

@@ -8,8 +8,8 @@ nav_order: 13
 {: .no_toc }
 
 Create and exchange governed [SSSOM 1.0](https://mapping-commons.github.io/sssom/) mappings without
-leaving the ontology project. Policy v2 fixes the canonical path through `mappings.path`; an explicit
-`path` may only repeat that same path. Policy v1 requires `path`. With no loaded policy, the live
+leaving the ontology project. A loaded policy fixes the canonical path through `mappings.path`; an explicit
+`path` may only repeat that same path. With no loaded policy, the live
 Protégé server requires an explicit path below the active ontology document directory and its existing
 local-admin compatibility permission. Headless stdio always requires a valid project policy.
 
@@ -37,7 +37,7 @@ its own revision. Pagination order is canonical and a `cursor` cannot be reused 
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | string | policy v1/no policy only | policy v2 `mappings.path` | Canonical mapping-store path. |
+| `path` | string | no policy only | policy `mappings.path` | Canonical mapping-store path. |
 | `policy_path` | string | no | discovered policy | Live Protégé only: explicitly select an already-authorized project policy. |
 | `limit` | integer (1–200) | no | `50` | Maximum rows returned; the 1 MiB JSON page budget may end a page earlier. |
 | `cursor` | string | no | — | Opaque revision-bound continuation cursor. |
@@ -317,7 +317,7 @@ Stage external-matcher SSSOM candidates in an isolated project-confined sidecar 
 | `records` | object array (1–5000) | one of `source` or `records` | — | Inline SSSOM candidate row cell objects. |
 | `mode` | `replace` \| `merge` | yes | — | Replace or merge the isolated candidate store. |
 | `mapping_set_id`, `license`, `prefix_map` | string / object | on empty inline stage | — | Metadata and CURIE prefixes for inline staging. |
-| `path`, `candidates_path`, `policy_path` | string | conditional | sibling derived | Custom canonical/candidate paths (policy v1 / no policy only). |
+| `path`, `candidates_path`, `policy_path` | string | conditional | sibling derived | Custom canonical/candidate paths (no policy only). |
 | `confirm` | boolean | yes | — | Must be `true`. |
 
 **Returns**

@@ -40,8 +40,8 @@ public final class ProjectPolicyMembershipService {
 
     private static void setMembershipLocked(ProjectPolicy policy, Path file, String ontologyIri,
             boolean included) throws IOException {
-        if (policy.version() < 3) {
-            throw new IllegalArgumentException("Workspace membership requires project policy v3.");
+        if (!policy.loaded() || !policy.valid()) {
+            throw new IllegalArgumentException("Workspace membership requires a valid project policy.");
         }
         if (!policy.valid()) {
             throw new IllegalArgumentException("Workspace membership cannot edit an invalid project policy.");

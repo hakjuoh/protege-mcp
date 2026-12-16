@@ -1,6 +1,8 @@
 package io.github.hakjuoh.protege_mcp.core.release;
 
 import java.net.URI;
+
+import io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -33,8 +35,8 @@ public final class ReleaseGateService {
         if (projectQc == null || releaseFindings == null) {
             throw new IllegalArgumentException("projectQc and releaseFindings must not be null");
         }
-        int policyVersion = projectQc.get("policy_version") instanceof Number number
-                ? number.intValue() : 1;
+        String pluginVersion = string(projectQc.get("plugin_version")) == null
+                ? PolicyVersionRange.runtimeVersion() : string(projectQc.get("plugin_version"));
         String fingerprint = string(projectQc.get("semantic_fingerprint"));
         FindingSeverity failOn = failOn(projectQc);
 
@@ -111,7 +113,7 @@ public final class ReleaseGateService {
             list.forEach(value -> required.add(String.valueOf(value)));
         }
         required.add(RELEASE_STAGE);
-        return GateResult.aggregate(policyVersion, fingerprint, new ArrayList<>(required), stages,
+        return GateResult.aggregate(pluginVersion, fingerprint, new ArrayList<>(required), stages,
                 failOn);
     }
 

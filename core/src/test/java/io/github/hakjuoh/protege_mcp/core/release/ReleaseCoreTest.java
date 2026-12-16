@@ -65,7 +65,7 @@ class ReleaseCoreTest {
                 FindingSeverity.ERROR, "snapshot changed", null, null, null, null, null, Map.of());
         StageResult stage = new StageResult("release", StageStatus.ERROR, "release failed",
                 List.of(finding), Map.of());
-        GateResult gate = GateResult.aggregate(1, FP, List.of("release"), List.of(stage),
+        GateResult gate = GateResult.aggregate(">=0.9.0", FP, List.of("release"), List.of(stage),
                 FindingSeverity.ERROR);
 
         String xml = ReleaseReports.junit(gate, "2026-07-18T00:00:00Z");
@@ -189,7 +189,7 @@ class ReleaseCoreTest {
                 "no version IRI", null, null, null, null, null, Map.of());
         StageResult release = new StageResult("release", StageStatus.PASS, null, List.of(warn),
                 Map.of());
-        GateResult gate = GateResult.aggregate(1, FP, List.of("release"), List.of(release),
+        GateResult gate = GateResult.aggregate(">=0.9.0", FP, List.of("release"), List.of(release),
                 FindingSeverity.ERROR);
         JsonNode root = ContractJson.mapper().readTree(
                 ReleaseReports.sarifJson(gate, "/Users/alice/project/.protege-mcp/project.yaml"));
@@ -233,7 +233,7 @@ class ReleaseCoreTest {
                 List.of(), Map.of());
         // reasoner is the only required stage and it FAILs → gate=fail; profile still errors as an
         // optional stage (an <error> in JUnit) and shacl is skipped (a <skipped/>).
-        return GateResult.aggregate(1, FP, List.of("reasoner"),
+        return GateResult.aggregate(">=0.9.0", FP, List.of("reasoner"),
                 List.of(reasoner, profile, shacl), FindingSeverity.ERROR);
     }
 }

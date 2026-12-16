@@ -243,8 +243,7 @@ public final class ChangeSetTools {
                 }
                 QcSuiteExecution execution = QcSuiteTools.execute(ctx, config,
                         captured.plan.changes());
-                int version = policy.loaded() && policy.effective().get("version") instanceof Number
-                        ? ((Number) policy.effective().get("version")).intValue() : 0;
+                String version = policy.loaded() ? policy.pluginVersion() : null;
                 preflight = QcGate.strictResult(execution, config.requiredStages, config.failOn,
                         version, policy.digest(), policy.loaded());
                 // Preview must fail closed on an incomplete import closure exactly like run_project_qc,

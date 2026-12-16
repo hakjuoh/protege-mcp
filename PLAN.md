@@ -45,7 +45,7 @@ Remaining ontology-authoring capabilities requiring **new MCP tools** or Protég
   - Select/highlight discussed entities and justification axioms directly inside Protégé Desktop, and expose stable JSON graph contracts for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
 Required completion conditions:
 
-- All `0.8.x` CQ stores (`robot-sparql-dir`, `sidecar-manifest`, `ontology-annotations`), `project.yaml` v1/v2/v3 schemas, and existing CQ/QC tools remain 100% backward-compatible.
+- All `0.8.x` CQ stores (`robot-sparql-dir`, `sidecar-manifest`, `ontology-annotations`), and existing CQ/QC tools remain 100% backward-compatible. `project.yaml` is the deliberate exception: 0.9.0 drops the integer v1/v2/v3 versions for a plugin version range (`plugin_version: ">=0.9.0"`).
 - Every new `0.9.0` tool declares least-privilege OAuth capabilities, enforces project-root confinement, and passes the compatibility snapshot harness.
 
 ## 3. Decisions required before future implementation

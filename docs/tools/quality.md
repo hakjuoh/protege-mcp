@@ -113,7 +113,7 @@ policy loads (saves and sidecars derived from the already-open document still wo
 - `active_ontology_iri`: active ontology IRI, or null for an anonymous ontology.
 - `policy_path` / `project_root`: resolved local paths when loaded.
 - `policy_digest`: SHA-256 over canonical effective policy data (comments/key order do not change it).
-- `schema_version`: integer policy schema version.
+- `plugin_version`: the policy's authored plugin version range.
 - `policy`: effective policy object with deterministic defaults.
 - `migration`: for valid v1 policies, an out-of-band v1→v2 recommendation including the enabled
   feature blocks and explicit `automatic_write=false` / `diagnostic_affects_digest=false`; absent for v2.
@@ -138,7 +138,7 @@ Run the same strict discovery, schema, semantic, reasoner, and filesystem valida
 - `policy_path`: the resolved policy file.
 - `project_root`: the effective project root.
 - `policy_digest`: canonical digest of the effective policy.
-- `schema_version`: its schema version.
+- `plugin_version`: its authored plugin version range.
 - `policy`: the effective (defaulted) policy object.
 - `migration`: the non-mutating v1→v2 recommendation when the loaded policy is v1; absent for v2.
 - `resolved_assets`: the validation assets the policy references.
@@ -187,7 +187,7 @@ not added to the frozen legacy `run_qc_suite` eight-stage request vocabulary.
 **Returns**
 
 - `gate`: `pass`, `fail`, or `error`.
-- `policy_loaded`, `policy_version`, `policy_digest`, `project_id`, `policy_path`, `project_root`.
+- `policy_loaded`, `plugin_version`, `policy_digest`, `project_id`, `policy_path`, `project_root`.
 - `semantic_fingerprint`: fingerprint of the exact shared ontology snapshot.
 - `rdf_dataset_fingerprint`, `rdf_dataset_identity`: W3C RDFC-1.0 + SHA-256 identity of the asserted
   root ontology RDF dataset, plus the selected RO-Crate/profile/canonicalization coordinates. This is
@@ -364,10 +364,10 @@ resolves the target under `project_root` (default `.protege-mcp/project.yaml` be
 document), and lands atomically via a temp-file rename. `overwrite=false` refuses an existing file with
 `error_code: policy_exists` and writes nothing.
 
-The default is `version=3`. Passing `version=1` retains the compatibility format; `version=2` emits
-reviewed, bounded `external_terms`, `mappings`, `jobs`, and `materialization` blocks; and `version=3`
-adds physical workspace membership and ontology/document bindings. Provider endpoints and credential
-bindings are deliberately not written because they are owner-local configuration.
+The template declares `plugin_version: ">=<running plugin version>"` (for example `">=0.9.0"`) and emits reviewed,
+bounded `external_terms`, `mappings`, `jobs`, and `materialization` blocks plus physical workspace membership
+and ontology/document bindings. Provider endpoints and credential bindings are deliberately not written
+because they are owner-local configuration.
 
 **Arguments**
 
@@ -377,7 +377,6 @@ bindings are deliberately not written because they are owner-local configuration
 | `project_id` | string | no | derived from the sanitized `project_root` directory name, falling back to the ontology IRI's last segment, else `my-project` | Project identifier written into the template. |
 | `profile` | string | no | `general` | Preset/style id: `general`, `obo`, `iof` (IOF Release 202502+), `iof-202401` (IOF Release 202401 / pre-202502 IRI layout), or a custom preset id from `.protege-mcp/policy-presets/*.yaml`. Uses the saved active ontology and includes a reasoner only when unambiguous. |
 | `preset` | string | no | — | Alias for `profile` (`general`, `obo`, `iof`, `iof-202401`, or custom preset id). |
-| `version` | integer | no | `3` | Policy schema to emit: `1`, `2`, or `3`. |
 | `overwrite` | boolean | no | `false` | Replace an existing file; otherwise an existing target is refused with `policy_exists`. |
 
 **Returns**
@@ -386,7 +385,7 @@ bindings are deliberately not written because they are owner-local configuration
 - `path`: the canonical path the template was written to.
 - `project_id`: the identifier written into the template.
 - `profile`: the emitted preset/profile id (`general`, `obo`, `iof`, `iof-202401`, or custom preset id).
-- `schema_version`: the emitted policy schema (`1`, `2`, or `3`).
+- `plugin_version`: the emitted plugin version range (for example `">=0.9.0"`).
 - `bytes`: the size in bytes of the written file.
 - `sha256`: the SHA-256 of the written bytes.
 - `valid`, `errors`, `warnings`: the immediate validation outcome.
@@ -433,7 +432,7 @@ policy is validated immediately and the parsed outcome is returned.
 - `policy_loaded`: whether the written policy file was read back.
 - `valid`: validation verdict of the written policy.
 - `policy_digest`: canonical digest of the effective policy.
-- `schema_version`: its schema version.
+- `plugin_version`: its authored plugin version range.
 - `errors`: structured validation errors.
 - `warnings`: non-fatal validation issues.
 - `update_mode`: `replace` or `patch`.

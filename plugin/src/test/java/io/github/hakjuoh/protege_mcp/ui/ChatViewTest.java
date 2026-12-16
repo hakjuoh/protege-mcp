@@ -189,8 +189,7 @@ class ChatViewTest {
         assertTrue(message.contains("Configured providers to apply: 1"));
         assertTrue(message.contains("bioportal"));
         assertTrue(message.contains(target.toString()));
-        assertTrue(message.contains("Apart from a v1/v2 upgrade's version and workspace fields"));
-        assertTrue(message.contains("other policy sections are not changed"));
+        assertTrue(message.contains("Other policy sections are not changed"));
     }
 
     @Test
@@ -262,21 +261,21 @@ class ChatViewTest {
         String badge = ChatView.formatPolicyBadge(mm, ont);
         assertEquals("Policy: Invalid (1 issue)", badge);
 
-        // Write valid v1 policy fixture
+        // Write valid policy fixture
         io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.writePolicy(
                 projectDir.resolve(".protege-mcp/project.yaml"),
                 io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.minimalPolicy("my-proj", "https://example.org/ontology")
                         + "reasoning:\n  reasoner: HermiT\n");
-        assertEquals("Policy: v1 (Valid)", ChatView.formatPolicyBadge(mm, ont));
+        assertEquals("Policy: >=0.9.0 (Valid)", ChatView.formatPolicyBadge(mm, ont));
         io.github.hakjuoh.protege_mcp.policy.ProjectPolicy valid =
                 io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
                         null, doc, "https://example.org/ontology", List.of("HermiT"));
-        assertEquals("Policy: v1 (Warning: 1)", ChatView.formatPolicyBadgeWithIssues(valid,
+        assertEquals("Policy: >=0.9.0 (Warning: 1)", ChatView.formatPolicyBadgeWithIssues(valid,
                 List.of(new io.github.hakjuoh.protege_mcp.policy.PolicyIssue("warning",
                         "provider_origin_unbound", "external_terms.providers[0]",
                         "Registry binding is missing"))));
         // Non-warning owner issues must not flip a valid policy to Warning (issue #73).
-        assertEquals("Policy: v1 (Valid)", ChatView.formatPolicyBadgeWithIssues(valid,
+        assertEquals("Policy: >=0.9.0 (Valid)", ChatView.formatPolicyBadgeWithIssues(valid,
                 List.of(new io.github.hakjuoh.protege_mcp.policy.PolicyIssue("error",
                         "owner_side_error", "external_terms.providers",
                         "Owner configuration error"))));
@@ -484,7 +483,7 @@ class ChatViewTest {
     void openProjectFileOpensPolicyInEditor(@TempDir java.nio.file.Path dir) throws Exception {
         java.nio.file.Path policyFile = dir.resolve(".protege-mcp/project.yaml");
         java.nio.file.Files.createDirectories(policyFile.getParent());
-        java.nio.file.Files.writeString(policyFile, "version: 3\n");
+        java.nio.file.Files.writeString(policyFile, "plugin_version: '>=0.9.0'\n");
 
         ChatView view = bareInstance();
         AtomicReference<java.nio.file.Path> opened = new AtomicReference<>();

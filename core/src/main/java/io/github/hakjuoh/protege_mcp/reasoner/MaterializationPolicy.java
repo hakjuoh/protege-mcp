@@ -14,9 +14,9 @@ public final class MaterializationPolicy {
 
     public static void requireAllowed(ProjectPolicy policy, MaterializationRequest request,
             ReasonerIdentity reasoner) {
-        if (policy == null || !policy.loaded() || !policy.valid() || policy.version() < 2) {
+        if (policy == null || !policy.loaded() || !policy.valid()) {
             throw failure("materialization_policy_required",
-                    "Inference materialization requires a valid version 2 or later project policy.");
+                    "Inference materialization requires a valid project policy.");
         }
         Map<String, Object> section = object(policy.effective().get("materialization"));
         Set<String> allowedCategories = Set.copyOf(strings(section.get("allowed_categories")));

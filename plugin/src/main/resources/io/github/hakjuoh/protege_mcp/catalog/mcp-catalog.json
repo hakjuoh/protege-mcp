@@ -5588,15 +5588,6 @@
             "type": "string",
             "description": "Preset/style id: general, obo, iof, iof-202401, or a custom preset id from .protege-mcp/policy-presets/*.yaml. Uses the saved active ontology as root_artifact and includes a reasoner only when uniquely identified. Default general."
           },
-          "version": {
-            "type": "integer",
-            "description": "Policy schema version to emit: 1 (compatibility), 2 (external terms, mappings, jobs, and materialization), or 3 (physical workspace membership and ontology/document bindings). Default: 3. No existing file is migrated automatically.",
-            "enum": [
-              1,
-              2,
-              3
-            ]
-          },
           "overwrite": {
             "type": "boolean",
             "description": "Replace an existing file at the target path. Default false (an existing file is refused with error_code policy_exists and nothing is written)."
@@ -5797,8 +5788,15 @@
           "policy_digest": {
             "type": "string"
           },
-          "schema_version": {
-            "type": "integer"
+          "plugin_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "errors": {
             "type": "array",

@@ -113,13 +113,12 @@ public final class ProjectPolicyEditorService {
             List<String> installedReasoners,
             String selectedReasoner,
             String profile,
-            String projectId,
-            int version) throws IOException {
+            String projectId) throws IOException {
         Objects.requireNonNull(targetPath, "targetPath");
         List<String> reasoners = installedReasoners == null ? List.of() : List.copyOf(installedReasoners);
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(
                 targetPath, activeDocument, activeOntologyIri, reasoners,
-                selectedReasoner, profile, projectId, version);
+                selectedReasoner, profile, projectId);
         ValidationReport report = validateDraft(
                 targetPath, scaffold.template().yaml(), activeDocument, activeOntologyIri, reasoners);
         return new StarterPreview(
@@ -266,7 +265,7 @@ public final class ProjectPolicyEditorService {
                 String draftProjectId = extractDraftProjectId(draftYaml);
                 ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(
                         canonicalTarget, activeDocument, activeOntologyIri, reasoners,
-                        null, "general", draftProjectId, 3);
+                        null, "general", draftProjectId);
                 metadataBytes = scaffold.metadataBytes();
                 createdMetadata = ProjectPolicyTools.createMetadata(metadataPath, metadataBytes);
             }

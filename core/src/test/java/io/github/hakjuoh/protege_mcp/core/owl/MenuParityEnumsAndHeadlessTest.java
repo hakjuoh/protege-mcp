@@ -137,7 +137,7 @@ class MenuParityEnumsAndHeadlessTest {
                     ]}
                     """);
             Files.writeString(root.resolve("project.yaml"), """
-                    version: 2
+                    plugin_version: '>=0.9.0'
                     project_id: menu-parity
                     root_ontology: https://example.org/ontology
                     project_root: .

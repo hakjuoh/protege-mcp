@@ -50,7 +50,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -59,7 +59,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -145,7 +145,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -154,7 +154,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -258,7 +258,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -267,7 +267,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -363,7 +363,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -372,7 +372,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -497,7 +497,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -506,7 +506,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -599,7 +599,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -608,7 +608,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -731,7 +731,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -740,7 +740,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -832,7 +832,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -841,7 +841,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -989,7 +989,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -998,7 +998,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -1090,7 +1090,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -1099,7 +1099,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -1215,7 +1215,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -1224,7 +1224,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -1341,7 +1341,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -1350,7 +1350,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -1451,7 +1451,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -1460,7 +1460,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -1607,7 +1607,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -1616,7 +1616,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -1839,7 +1839,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -1848,7 +1848,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -2067,7 +2067,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -2076,7 +2076,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -2330,7 +2330,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -2339,7 +2339,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -2440,7 +2440,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -2449,7 +2449,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -2541,7 +2541,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -2550,7 +2550,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -2636,7 +2636,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -2645,7 +2645,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -2767,7 +2767,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -2776,7 +2776,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -3355,7 +3355,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -3364,7 +3364,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -3643,7 +3643,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -3652,7 +3652,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -3772,7 +3772,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -3781,7 +3781,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -3874,7 +3874,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -3883,7 +3883,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -3980,7 +3980,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -3989,7 +3989,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -4161,7 +4161,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -4170,7 +4170,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -4397,7 +4397,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -4406,7 +4406,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -4594,7 +4594,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -4603,7 +4603,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -4850,7 +4850,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -4859,7 +4859,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -5015,7 +5015,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -5024,7 +5024,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -5129,7 +5129,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -5138,7 +5138,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -5244,7 +5244,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -5253,7 +5253,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -6721,6 +6721,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -6741,11 +6750,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -6943,11 +6947,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -8737,11 +8736,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -10094,6 +10088,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -10114,11 +10117,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -10316,11 +10314,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -12111,11 +12104,6 @@
                     "type" : "null"
                   } ]
                 },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
-                },
                 "warnings" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
@@ -12335,7 +12323,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -12344,7 +12332,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -13717,6 +13705,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -13737,11 +13734,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -13939,11 +13931,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -15733,11 +15720,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -17101,6 +17083,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -17121,11 +17112,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -17323,11 +17309,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -19117,11 +19098,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -20668,6 +20644,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -20688,11 +20673,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -20890,11 +20870,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -22684,11 +22659,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -24052,6 +24022,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -24072,11 +24051,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -24274,11 +24248,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -26068,11 +26037,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -27630,6 +27594,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -27650,11 +27623,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -27852,11 +27820,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -29646,11 +29609,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -30997,6 +30955,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -31017,11 +30984,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -31219,11 +31181,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -33014,11 +32971,6 @@
                     "type" : "null"
                   } ]
                 },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
-                },
                 "warnings" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
@@ -33542,7 +33494,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -33551,7 +33503,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -33657,7 +33609,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -33666,7 +33618,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -33763,7 +33715,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -33772,7 +33724,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -33865,7 +33817,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -33874,7 +33826,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -33967,7 +33919,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -33976,7 +33928,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -34114,7 +34066,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -34123,7 +34075,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -34261,7 +34213,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -34270,7 +34222,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -34393,7 +34345,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -34402,7 +34354,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -34699,7 +34651,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -34708,7 +34660,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -34801,7 +34753,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -34810,7 +34762,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -34915,7 +34867,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -34924,7 +34876,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -35040,7 +34992,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -35049,7 +35001,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -35141,7 +35093,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -35150,7 +35102,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -35379,7 +35331,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -35388,7 +35340,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -35624,7 +35576,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -35633,7 +35585,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -35725,7 +35677,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -35734,7 +35686,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -37629,7 +37581,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -37638,7 +37590,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -37734,7 +37686,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -37743,7 +37695,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -37839,7 +37791,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -37848,7 +37800,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -37944,7 +37896,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -37953,7 +37905,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -38070,7 +38022,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -38079,7 +38031,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -38209,7 +38161,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -38218,7 +38170,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -38357,7 +38309,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -38366,7 +38318,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -43428,7 +43380,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -43437,7 +43389,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -43529,7 +43481,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -43538,7 +43490,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -43639,7 +43591,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -43648,7 +43600,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -43871,7 +43823,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -43880,7 +43832,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -44705,7 +44657,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -44714,7 +44666,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -44814,7 +44766,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -44823,7 +44775,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -44932,7 +44884,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -44941,7 +44893,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -45027,7 +44979,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -45036,7 +44988,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -45129,7 +45081,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -45138,7 +45090,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -45243,7 +45195,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -45252,7 +45204,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -45364,7 +45316,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -45373,7 +45325,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -45478,7 +45430,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -45487,7 +45439,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -45610,7 +45562,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -45619,7 +45571,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -47708,7 +47660,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -47717,7 +47669,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -47881,7 +47833,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -47890,7 +47842,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48011,7 +47963,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48020,7 +47972,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48117,7 +48069,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48126,7 +48078,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48270,7 +48222,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48279,7 +48231,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48414,7 +48366,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48423,7 +48375,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48531,7 +48483,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48540,7 +48492,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48586,7 +48538,7 @@
       "title" : "Get Project Policy"
     },
     "description" : "Discover and return the effective version-controlled ontology project policy. Call this before project-governed external-term, QC, mapping, release, or project-file workflows. Before each policy setup or repair call, emit a concise user-visible progress message stating the next action and why; do not hide guidance in reasoning-only output. Discovery order is an explicit local policy_path, then .protege-mcp/project.yaml walking from the active ontology document toward its parent roots. YAML is parsed strictly, dispatched to policy schema v1, v2, or v3, defaulted deterministically, and checked for missing/escaping assets, invalid CURIEs/regexes, workspace bindings, and unavailable required reasoners. With no policy, policy_loaded=false is explicit; create and patch a valid v3 policy in one call with write_project_policy patch={...}. Do not search local source/schema files to reconstruct policy syntax.",
-    "documented_result_fields" : [ "policy_loaded", "valid", "discovery", "path_mode", "active_ontology_iri", "policy_path", "project_root", "policy_digest", "schema_version", "policy", "migration", "resolved_assets", "errors", "warnings" ],
+    "documented_result_fields" : [ "policy_loaded", "valid", "discovery", "path_mode", "active_ontology_iri", "policy_path", "project_root", "policy_digest", "plugin_version", "policy", "migration", "resolved_assets", "errors", "warnings" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -48632,7 +48584,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48641,7 +48593,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48687,7 +48639,7 @@
       "title" : "Validate Project Policy"
     },
     "description" : "Validate a discovered or explicit project policy exactly once after write_project_policy and before project-governed external-term, QC, mapping, or release operations. Immediately before validation, emit a concise user-visible progress message; after failure, visibly summarize the structured next action rather than silently retrying. Returns structured schema, semantic, reasoner, and filesystem findings; duplicate YAML keys, unknown fields, missing required assets, traversal/symlink escapes, malformed regexes, unknown CURIE prefixes, a root-ontology mismatch, or a missing required reasoner make valid=false. Validation never mutates the ontology or policy file. On failure, use only the structured findings for one targeted write_project_policy patch; do not search the filesystem or repeatedly rewrite the whole policy.",
-    "documented_result_fields" : [ "policy_loaded", "valid", "discovery", "path_mode", "active_ontology_iri", "policy_path", "project_root", "policy_digest", "schema_version", "policy", "migration", "resolved_assets", "errors", "warnings" ],
+    "documented_result_fields" : [ "policy_loaded", "valid", "discovery", "path_mode", "active_ontology_iri", "policy_path", "project_root", "policy_digest", "plugin_version", "policy", "migration", "resolved_assets", "errors", "warnings" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -48733,7 +48685,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48742,7 +48694,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48788,7 +48740,7 @@
       "title" : "Run Project Qc"
     },
     "description" : "Run the effective project policy as a strict reproducible QC gate. Every configured required stage (reasoner, profile, governance, structural, persisted invariants, policy-selected competency questions, one or more SHACL files, and v2 provider evidence) must execute against one captured ontology revision. Provider evidence currently fails closed with provider_evidence_unavailable until its plugin executor is configured. A policy violation returns gate=fail; an invalid policy, missing asset, unavailable/wrong reasoner, malformed query/shapes, or skipped/errored required stage returns gate=error and can never pass vacuously.",
-    "documented_result_fields" : [ "gate", "policy_loaded", "policy_version", "policy_digest", "project_id", "policy_path", "project_root", "semantic_fingerprint", "rdf_dataset_fingerprint", "rdf_dataset_identity", "fingerprint_stability", "release_stable", "fingerprint_warnings", "reasoner", "required_stages", "stages_ran", "stages_skipped", "fail_on", "stages", "required", "details", "findings", "artifacts", "snapshot_consistent", "validation_snapshot", "resolved_assets", "import_lock_verification", "surface", "errors" ],
+    "documented_result_fields" : [ "gate", "policy_loaded", "plugin_version", "policy_digest", "project_id", "policy_path", "project_root", "semantic_fingerprint", "rdf_dataset_fingerprint", "rdf_dataset_identity", "fingerprint_stability", "release_stable", "fingerprint_warnings", "reasoner", "required_stages", "stages_ran", "stages_skipped", "fail_on", "stages", "required", "details", "findings", "artifacts", "snapshot_consistent", "validation_snapshot", "resolved_assets", "import_lock_verification", "surface", "errors" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -48852,7 +48804,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48861,7 +48813,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -48907,7 +48859,7 @@
       "title" : "Write Project Policy Template"
     },
     "description" : "Generate a commented, immediately valid starter .protege-mcp/project.yaml to review and commit like source code. This scaffolds a NEW policy file: required identity and interoperability fields use the saved active ontology, and matching minimal RO-Crate metadata is created when absent. A reasoner block is emitted only when one installed reasoner is uniquely selectable; otherwise the reasoner stage is omitted with a comment. Asset-referencing optional blocks remain commented out. The result is validated before it returns. The write honors read-only mode and the confirm-write gate, resolves the target under project_root (default beside the active document at .protege-mcp/project.yaml), and lands atomically; overwrite=false refuses an existing file with error_code policy_exists.",
-    "documented_result_fields" : [ "written", "path", "project_id", "profile", "schema_version", "bytes", "sha256", "valid", "errors", "warnings", "root_artifact", "metadata_path", "metadata_created", "external_catalog_imports", "recommended_project_root", "validation_hint", "note", "error_code" ],
+    "documented_result_fields" : [ "written", "path", "project_id", "profile", "plugin_version", "bytes", "sha256", "valid", "errors", "warnings", "root_artifact", "metadata_path", "metadata_created", "external_catalog_imports", "recommended_project_root", "validation_hint", "note", "error_code" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -48927,11 +48879,6 @@
         "project_id" : {
           "description" : "Project identifier written into the template. Default: derived from the active ontology IRI's last path segment, else 'my-project'.",
           "type" : "string"
-        },
-        "version" : {
-          "description" : "Policy schema version to emit: 1 (compatibility), 2 (external terms, mappings, jobs, and materialization), or 3 (physical workspace membership and ontology/document bindings). Default: 3. No existing file is migrated automatically.",
-          "enum" : [ 1, 2, 3 ],
-          "type" : "integer"
         }
       },
       "type" : "object"
@@ -48970,7 +48917,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -48979,7 +48926,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -49025,7 +48972,7 @@
       "title" : "Write Project Policy"
     },
     "description" : "Write or update a project policy file (.protege-mcp/project.yaml). Immediately before this call, emit a concise user-visible progress message describing the targeted fields; after the result, visibly report success or the structured corrective action and never silently retry. Pass yaml to replace the authored document, or pass patch for a recursive partial update of any policy field. If patch is used and no policy exists, a valid v3 starter and matching RO-Crate metadata are generated in memory, the patch is applied, and both are published only after validation. Patch objects merge recursively, arrays and scalars replace, and null removes a field. Only affected top-level sections are rendered again, preserving comments, ordering, and bytes elsewhere. For external terms, each provider row uses id, profile, enabled, origin_alias, and credential_id for ontoportal. When the owner registry uses the built-in preset identifiers, the portable rows are bioportal/ontoportal/bioportal/credential bioportal, argoportal/ontoportal/argoportal/credential argoportal, and embl-ebi/ols4/embl-ebi without a credential. These are opaque owner-binding references, never endpoints or secrets; do not substitute them for differently named custom bindings. Invalid input leaves existing content unchanged and leaves no generated policy behind. The write honors read-only mode, confirmation, filesystem:project:write, and project-root containment.",
-    "documented_result_fields" : [ "written", "path", "bytes", "sha256", "policy_loaded", "valid", "policy_digest", "schema_version", "errors", "warnings", "update_mode", "preserved_existing_content", "created_from_template", "metadata_path", "metadata_created", "error_code", "note" ],
+    "documented_result_fields" : [ "written", "path", "bytes", "sha256", "policy_loaded", "valid", "policy_digest", "plugin_version", "errors", "warnings", "update_mode", "preserved_existing_content", "created_from_template", "metadata_path", "metadata_created", "error_code", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -49240,6 +49187,13 @@
           "path" : {
             "type" : "string"
           },
+          "plugin_version" : {
+            "anyOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "policy_digest" : {
             "type" : "string"
           },
@@ -49248,9 +49202,6 @@
           },
           "preserved_existing_content" : {
             "type" : "boolean"
-          },
-          "schema_version" : {
-            "type" : "integer"
           },
           "sha256" : {
             "type" : "string"
@@ -49341,6 +49292,13 @@
           "path" : {
             "type" : "string"
           },
+          "plugin_version" : {
+            "anyOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "policy_digest" : {
             "type" : "string"
           },
@@ -49349,9 +49307,6 @@
           },
           "preserved_existing_content" : {
             "type" : "boolean"
-          },
-          "schema_version" : {
-            "type" : "integer"
           },
           "sha256" : {
             "type" : "string"
@@ -49451,7 +49406,7 @@
           "type" : "integer"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -49769,7 +49724,7 @@
           "type" : "string"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -50021,7 +49976,7 @@
           "type" : "object"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -50256,7 +50211,7 @@
           "type" : "string"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -50480,7 +50435,7 @@
           "type" : "object"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -50825,7 +50780,7 @@
       "additionalProperties" : false,
       "properties" : {
         "candidates_path" : {
-          "description" : "Explicit candidate store path for policy v1/no-policy projects.",
+          "description" : "Explicit candidate store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -50866,7 +50821,7 @@
           "type" : "string"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -51151,7 +51106,7 @@
           "type" : "string"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -51408,7 +51363,7 @@
           "type" : "boolean"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -51603,7 +51558,7 @@
           "type" : "integer"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -51882,7 +51837,7 @@
       "additionalProperties" : false,
       "properties" : {
         "candidates_path" : {
-          "description" : "Explicit candidate store path for policy v1/no-policy projects.",
+          "description" : "Explicit candidate store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -51919,7 +51874,7 @@
           "type" : "string"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -52188,7 +52143,7 @@
       "additionalProperties" : false,
       "properties" : {
         "candidates_path" : {
-          "description" : "Explicit candidate store path for policy v1/no-policy projects.",
+          "description" : "Explicit candidate store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -52230,7 +52185,7 @@
           "type" : "boolean"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -53687,7 +53642,7 @@
           "type" : "array"
         },
         "candidates_path" : {
-          "description" : "Explicit candidate store path for policy v1/no-policy projects.",
+          "description" : "Explicit candidate store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -53715,7 +53670,7 @@
           "type" : "string"
         },
         "path" : {
-          "description" : "Explicit canonical store path for policy v1/no-policy projects.",
+          "description" : "Explicit canonical store path for projects without a governing policy.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -56611,6 +56566,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -56631,11 +56595,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -56833,11 +56792,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -58627,11 +58581,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -59969,6 +59918,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -59989,11 +59947,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -60191,11 +60144,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -61985,11 +61933,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -87149,7 +87092,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -87158,7 +87101,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -158538,7 +158481,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -158547,7 +158490,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -158669,7 +158612,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -158678,7 +158621,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -158776,7 +158719,7 @@
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }
     },
@@ -158785,7 +158728,7 @@
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : true,
-        "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -163372,6 +163315,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -163392,11 +163344,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -163594,11 +163541,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -165388,11 +165330,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,
@@ -166948,6 +166885,15 @@
                 "passed" : {
                   "type" : "boolean"
                 },
+                "plugin_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "policy_digest" : {
                   "anyOf" : [ {
                     "maxLength" : 128,
@@ -166968,11 +166914,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "policy_version" : {
-                  "maximum" : 1000,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -167170,11 +167111,6 @@
                 },
                 "satisfiability_checked" : {
                   "type" : "boolean"
-                },
-                "schema_version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "semantic_fingerprint" : {
                   "anyOf" : [ {
@@ -168964,11 +168900,6 @@
                   }, {
                     "type" : "null"
                   } ]
-                },
-                "version" : {
-                  "maximum" : 100,
-                  "minimum" : 0,
-                  "type" : "integer"
                 },
                 "warnings" : {
                   "maximum" : 1000000,

@@ -528,7 +528,7 @@ class ImpactToolsTest {
         // Syntactically valid YAML that LOADS but fails schema validation (the declared module
         // file does not exist), unlike the unresolvable-policy case above.
         Path policy = temp.resolve("policy.yaml");
-        Files.writeString(policy, "version: 1\n"
+        Files.writeString(policy, "plugin_version: '>=0.9.0'\n"
                 + "project_id: invalid-impact\n"
                 + "root_ontology: " + ONTOLOGY_IRI + "\n"
                 + "modules:\n"

@@ -248,7 +248,7 @@ final class ProjectExplorerPanel extends JPanel {
         membership.setEnabled(file.kind() != ProjectWorkspaceSnapshot.FileKind.SYMLINK
                 && listener.canEditMembership());
         if (!membership.isEnabled()) {
-            membership.setToolTipText("A ready, valid Project Policy v3 is required");
+            membership.setToolTipText("A ready, valid project policy is required");
         }
         membership.addActionListener(ignored -> {
             if (file.workspaceMember()) listener.removeFromPolicy(file);

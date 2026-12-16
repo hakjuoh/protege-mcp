@@ -96,8 +96,7 @@ final class ChangeSetApplyVerify {
                         state, configArgs, captured.reasonerSelection);
                 changedExecution = QcSuiteTools.execute(
                         ctx, config, captured.plan.changes());
-                int version = policy.loaded() && policy.effective().get("version") instanceof Number
-                        ? ((Number) policy.effective().get("version")).intValue() : 0;
+                String version = policy.loaded() ? policy.pluginVersion() : null;
                 preflight = QcGate.strictResult(changedExecution, config.requiredStages,
                         config.failOn, version, policy.digest(), policy.loaded());
                 ProjectQcTools.enforceImportIntegrity(policy, changedExecution, preflight);

@@ -107,7 +107,7 @@ class CoverageAndSuiteAuthoringToolsTest {
         Path policyDir = projectRoot.resolve(".protege-mcp");
         Files.createDirectories(policyDir);
         Path policyFile = policyDir.resolve("project.yaml");
-        String policyYaml = "version: 3\n"
+        String policyYaml = "plugin_version: '>=0.9.0'\n"
                 + "project_id: suite-tools-test\n"
                 + "root_ontology: https://example.org/suite-tools\n"
                 + "reasoning:\n"

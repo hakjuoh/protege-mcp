@@ -233,10 +233,10 @@ public final class MappingTools {
     static ProposalState proposalState(ToolContext context, McpSyncServerExchange exchange,
             Map<String, Object> args) {
         Resolved captured = resolve(context, exchange, args, false, false);
-        if (!captured.policy.loaded() || captured.policy.version() < 2
+        if (!captured.policy.loaded() || !captured.policy.valid()
                 || captured.policy.digest() == null) {
             throw new ToolArgException("provider_policy_required",
-                    "Reuse proposals require a valid project policy version 2 or later.", false);
+                    "Reuse proposals require a valid project policy.", false);
         }
         try {
             SssomMappingStore store = new SssomMappingStore(captured.root, captured.target);
@@ -290,7 +290,7 @@ public final class MappingTools {
                     "reuse action does not contain a mapping operation");
         }
         Resolved resolved = resolveBeforeMutation(context, exchange, args, true, true);
-        if (!resolved.policy.loaded() || resolved.policy.version() < 2
+        if (!resolved.policy.loaded() || !resolved.policy.valid()
                 || !proposal.inputIdentity().policyDigest().equals(resolved.policy.digest())) {
             throw effectsPrevented(new ToolArgException("proposal_input_changed",
                     "Project policy changed after the reuse proposal was issued.", true));
@@ -350,7 +350,7 @@ public final class MappingTools {
             throw new IllegalArgumentException("proposal and loaded policy are required");
         }
         Resolved current = resolve(context, exchange, args, false, false);
-        if (!current.policy.loaded() || current.policy.version() < 2
+        if (!current.policy.loaded() || !current.policy.valid()
                 || !loadedPolicy.digest().equals(current.policy.digest())
                 || !canonicalIdentity(loadedPolicy.path()).equals(
                         canonicalIdentity(current.policy.path()))) {
@@ -432,24 +432,24 @@ public final class MappingTools {
         }
         String requested = Tools.optString(args, "path");
         String configured;
-        if (policy.loaded() && policy.version() >= 2) {
+        if (policy.loaded() && policy.valid()) {
             Object mappings = policy.effective().get("mappings");
             if (!(mappings instanceof Map<?, ?> map)
                     || !(map.get("path") instanceof String governed)) {
-                throw new ToolArgException("Policy v2+ mappings.path is unavailable.");
+                throw new ToolArgException("Policy mappings.path is unavailable.");
             }
             configured = governed;
             if (requested != null) {
                 Path override = authorizeStorePath(rules, requested, writeStore);
                 Path expected = authorizeStorePath(rules, configured, writeStore);
                 if (!override.equals(expected)) {
-                    throw new ToolArgException("Policy v2+ mapping path cannot be overridden.");
+                    throw new ToolArgException("Policy mapping path cannot be overridden.");
                 }
             }
         } else {
             if (requested == null) {
                 throw new ToolArgException(policy.loaded()
-                        ? "Policy v1 mapping operations require explicit path."
+                        ? "Mapping operations without a governing project policy require explicit path."
                         : "Without a policy, mapping operations require an explicit path under the active document directory.");
             }
             configured = policy.loaded() ? requested : relativeToRoot(requested, root);
@@ -462,14 +462,14 @@ public final class MappingTools {
         String defaultCandidates = SssomAlignmentTriageService.configuredCandidateRelativePath(
                 policy, root.relativize(target));
         String chosenCandidates;
-        if (policy.loaded() && policy.version() >= 2) {
+        if (policy.loaded() && policy.valid()) {
             chosenCandidates = defaultCandidates;
             if (requestedCandidates != null) {
                 Path override = authorizeStorePath(rules, requestedCandidates, writeStore);
                 Path expected = authorizeStorePath(rules, defaultCandidates, writeStore);
                 if (!override.equals(expected)) {
                     throw new ToolArgException(
-                            "Policy v2+ candidate mapping path cannot be overridden.");
+                            "Policy candidate mapping path cannot be overridden.");
                 }
             }
         } else {

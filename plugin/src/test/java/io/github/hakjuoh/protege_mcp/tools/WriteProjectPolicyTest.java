@@ -69,7 +69,7 @@ class WriteProjectPolicyTest {
     @Test
     void writePolicyWritesYamlAndValidatesImmediately(@TempDir Path temp) throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-        String yaml = "version: 2\n"
+        String yaml = "plugin_version: '>=0.9.0'\n"
                 + "project_id: my-project\n"
                 + "root_ontology: https://example.org/project\n"
                 + "external_terms:\n"
@@ -91,7 +91,7 @@ class WriteProjectPolicyTest {
 
         assertEquals(true, result.get("written"), () -> result.toString());
         assertEquals(true, result.get("policy_loaded"), () -> result.toString());
-        assertEquals(2, result.get("schema_version"), () -> result.toString());
+        assertEquals(">=0.9.0", result.get("plugin_version"), () -> result.toString());
         Path policyPath = Path.of((String) result.get("path"));
         assertTrue(policyPath.endsWith(POLICY_RELATIVE), () -> "path: " + policyPath);
         assertEquals(yaml, Files.readString(policyPath));
@@ -108,7 +108,7 @@ class WriteProjectPolicyTest {
     @Test
     void writePolicyOverwritesExistingByDefault(@TempDir Path temp) throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-        String yaml1 = "version: 2\n"
+        String yaml1 = "plugin_version: '>=0.9.0'\n"
                 + "project_id: my-project\n"
                 + "root_ontology: https://example.org/project\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
@@ -132,7 +132,7 @@ class WriteProjectPolicyTest {
     }
 
     @Test
-    void patchOnFreshProjectScaffoldsV3AndAddsProvidersInOneOperation(@TempDir Path temp)
+    void patchOnFreshProjectScaffoldsAndAddsProvidersInOneOperation(@TempDir Path temp)
             throws Exception {
         prefs.putBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, false);
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
@@ -149,14 +149,14 @@ class WriteProjectPolicyTest {
 
         assertEquals(true, result.get("written"), result::toString);
         assertEquals(true, result.get("valid"), result::toString);
-        assertEquals(3, result.get("schema_version"));
+        assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.currentRange(), result.get("plugin_version"));
         assertEquals("patch", result.get("update_mode"));
         assertEquals(true, result.get("created_from_template"));
         assertEquals(false, result.get("preserved_existing_content"));
         assertEquals(true, result.get("metadata_created"));
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         String yaml = Files.readString(policyPath);
-        assertTrue(yaml.startsWith("# Protégé MCP project policy (v3)"), yaml);
+        assertTrue(yaml.startsWith("# Protégé MCP project policy (plugin >=0.9.0)"), yaml);
         assertTrue(yaml.contains("id: \"bioportal\""), yaml);
         assertTrue(yaml.contains("id: \"argoportal\""), yaml);
         assertTrue(yaml.contains("id: \"embl-ebi\""), yaml);
@@ -192,7 +192,7 @@ class WriteProjectPolicyTest {
             throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
         Map<String, Object> template = structured(call(ctx, "write_project_policy_template",
-                Map.of("version", 2)));
+                Map.of()));
         assertEquals(true, template.get("valid"), template::toString);
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         String before = Files.readString(policyPath);
@@ -221,7 +221,7 @@ class WriteProjectPolicyTest {
         assertEquals(true, result.get("preserved_existing_content"));
         String after = Files.readString(policyPath);
         assertTrue(after.startsWith("# Protégé MCP project policy"), after);
-        assertTrue(after.contains("# Version 2 feature policy"), after);
+        assertTrue(after.contains("# External-term feature policy"), after);
         assertTrue(after.endsWith(mappingsSection), "everything after external_terms is byte-preserved");
         assertTrue(after.contains("credential_id: \"bioportal-key\""), after);
         assertTrue(after.contains("id: \"agroportal\""), after);
@@ -243,7 +243,7 @@ class WriteProjectPolicyTest {
     void invalidGeneralPatchLeavesExistingPolicyUnchanged(@TempDir Path temp)
             throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-        structured(call(ctx, "write_project_policy_template", Map.of("version", 2)));
+        structured(call(ctx, "write_project_policy_template", Map.of()));
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         String before = Files.readString(policyPath);
 
@@ -277,7 +277,7 @@ class WriteProjectPolicyTest {
     @Test
     void writePolicyRefusesOverwriteWhenFalse(@TempDir Path temp) throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-        String yaml = "version: 2\n"
+        String yaml = "plugin_version: '>=0.9.0'\n"
                 + "project_id: my-project\n"
                 + "root_ontology: https://example.org/project\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
@@ -296,7 +296,7 @@ class WriteProjectPolicyTest {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
         prefs.putBoolean(McpConfig.KEY_READ_ONLY, true);
 
-        CallToolResult result = call(ctx, Map.of("yaml", "version: 2\n"));
+        CallToolResult result = call(ctx, Map.of("yaml", "plugin_version: '>=0.9.0'\n"));
 
         assertTrue(result.isError());
         assertFalse(Files.exists(temp.resolve(POLICY_RELATIVE)));

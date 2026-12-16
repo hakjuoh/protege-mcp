@@ -48,7 +48,7 @@ my-ontology/
 The policy declares the portable layer explicitly:
 
 ```yaml
-version: 1
+plugin_version: ">=0.9.0"
 project_id: example-ontology
 root_ontology: https://example.org/ontology
 project_root: .

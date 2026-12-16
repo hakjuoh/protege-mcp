@@ -84,7 +84,7 @@ class ProjectQcServiceTest {
     @Test
     void snapshotAndPreconditionErrorsOutrankASeparatePolicyFailure() {
         ProjectQcRequest base = request(List.of("profile"), "warn");
-        ProjectQcRequest stale = new ProjectQcRequest(true, 1, "digest", base.requiredStages(),
+        ProjectQcRequest stale = new ProjectQcRequest(true, ">=0.9.0", "digest", base.requiredStages(),
                 base.failOn(), base.fingerprint(), base.selectedReasoner(), false,
                 "policy changed", base.snapshotMode(), base.snapshotStages(),
                 base.sameValidationSnapshot(), base.closureFingerprint());
@@ -101,7 +101,7 @@ class ProjectQcServiceTest {
     void sessionOnlyFingerprintIsVisibleWithoutChangingAnOtherwisePassingGate() {
         OntologyFingerprint session = new OntologyFingerprint(2, FP, FP, "session_only", false,
                 List.of("anonymous individuals use session-local identifiers"));
-        ProjectQcRequest request = new ProjectQcRequest(true, 1, "digest", List.of("profile"),
+        ProjectQcRequest request = new ProjectQcRequest(true, ">=0.9.0", "digest", List.of("profile"),
                 "error", session, null, true, null, "isolated", List.of("profile"), true, FP);
 
         ProjectQcReport report = ProjectQcService.aggregate(request,
@@ -146,7 +146,7 @@ class ProjectQcServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> ProjectQcService.aggregate(request, List.of(pass, pass)));
         assertThrows(IllegalArgumentException.class,
-                () -> new ProjectQcRequest(true, 0, null, List.of(), "error", stable(), null,
+                () -> new ProjectQcRequest(true, null, null, List.of(), "error", stable(), null,
                         true, null, "isolated", List.of(), true, FP));
     }
 
@@ -173,7 +173,7 @@ class ProjectQcServiceTest {
     }
 
     private static ProjectQcRequest request(List<String> required, String failOn) {
-        return new ProjectQcRequest(true, 1, "digest", required, failOn, stable(),
+        return new ProjectQcRequest(true, ">=0.9.0", "digest", required, failOn, stable(),
                 "HermiT 1.3.8.431", true, null, "isolated", List.of("structural"), true, FP);
     }
 

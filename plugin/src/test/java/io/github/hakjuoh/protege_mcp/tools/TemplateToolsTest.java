@@ -368,7 +368,7 @@ class TemplateToolsTest {
                 () -> String.valueOf(rebased));
 
         // Corrupt project.yaml -> rebase must fail closed instead of falling back to ontology directory.
-        Files.writeString(project.resolve(".protege-mcp/project.yaml"), "version: 999\n");
+        Files.writeString(project.resolve(".protege-mcp/project.yaml"), "plugin_version: 999\n");
         Map<String, Object> noPolicyRebase = structured(call(ctx, "rebase_change_set", Map.of(
                 "change_set_id", relPreview.get("change_set_id"))));
         assertEquals(Boolean.FALSE, noPolicyRebase.get("rebased"));

@@ -54,7 +54,7 @@ public final class ToolSchemaValidator {
         validateRoot(schema, path, false);
     }
 
-    /** Validate a post-0.7.2 success schema whose result fields may not be unconstrained. */
+    /** Validate a typed success schema whose result fields may not be unconstrained. */
     public static void validateTypedOutput(Map<String, Object> schema, String path) {
         JsonNode node = JSON.valueToTree(ImmutableJson.map(schema));
         validateTypedOutput(node, path);
@@ -68,7 +68,7 @@ public final class ToolSchemaValidator {
         }
         if (!schema.path("additionalProperties").isBoolean()
                 || schema.path("additionalProperties").booleanValue()) {
-            throw invalid(path + ".additionalProperties must be false for a post-0.7.2 tool");
+            throw invalid(path + ".additionalProperties must be false for a typed tool");
         }
         properties.properties().forEach(entry -> requireTypedNode(
                 entry.getValue(), path + ".properties." + entry.getKey()));

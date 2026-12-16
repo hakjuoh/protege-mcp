@@ -1,4 +1,4 @@
-version: 1
+plugin_version: '>=0.9.0'
 project_id: cross-surface-v1
 root_ontology: https://example.org/conformance
 project_root: .

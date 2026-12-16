@@ -174,7 +174,7 @@ class TemplateCommandTest {
     private static Path writeProject(Path root, String projectId) throws Exception {
         Path policy = root.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: %s
                 root_ontology: https://example.org/root
                 interoperability:

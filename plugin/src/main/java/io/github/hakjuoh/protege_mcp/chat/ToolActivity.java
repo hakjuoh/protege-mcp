@@ -194,7 +194,7 @@ public record ToolActivity(
                     appendField(summary, parsed, "valid");
                     appendField(summary, parsed, "status");
                     appendField(summary, parsed, "committed");
-                    appendField(summary, parsed, "schema_version");
+                    appendField(summary, parsed, "plugin_version");
                     appendField(summary, parsed, "count");
                     appendField(summary, parsed, "record_count");
                     appendField(summary, parsed, "policy_loaded");

@@ -99,7 +99,7 @@ final class ReuseAcceptanceTools {
         receipt.put("target_fingerprint",
                 proposal.inputIdentity().targetIdentity().targetFingerprint());
         if (!context.controller().isReadOnly() && state.policy().loaded()
-                && state.policy().valid() && state.policy().version() >= 2) {
+                && state.policy().valid()) {
             try {
                 io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger.recordAcceptance(
                         state.policy(),
@@ -275,7 +275,7 @@ final class ReuseAcceptanceTools {
                             "Reuse proposal changed before mint execution.", false);
                 }
                 ProjectPolicy policy = ChangeSetTools.effectivePolicy(mm, configuredPolicy);
-                if (!policy.loaded() || !policy.valid() || policy.version() < 2
+                if (!policy.loaded() || !policy.valid()
                         || !proposal.inputIdentity().policyDigest().equals(policy.digest())) {
                     throw prevented("proposal_input_changed",
                             "Project policy changed after the reuse proposal was issued.", true);
@@ -370,7 +370,7 @@ final class ReuseAcceptanceTools {
             requireActiveProposal(claim);
             ProjectPolicy policy = ChangeSetTools.effectivePolicy(
                     mm, receipt.configuredPolicyPath());
-            if (!policy.loaded() || !policy.valid() || policy.version() < 2
+            if (!policy.loaded() || !policy.valid()
                     || !proposal.inputIdentity().policyDigest().equals(policy.digest())) {
                 throw prevented("proposal_input_changed",
                         "Project policy changed before mint continuation verification.", true);

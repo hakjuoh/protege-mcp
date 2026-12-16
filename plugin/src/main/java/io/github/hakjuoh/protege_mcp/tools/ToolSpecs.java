@@ -27,7 +27,7 @@ public final class ToolSpecs {
 
     static SyncToolSpecification of(String name, String description, Map<String, Object> inputSchema,
             BiFunction<McpSyncServerExchange, CallToolRequest, CallToolResult> handler) {
-        return of(name, description, inputSchema, ToolContractSchemas.legacySuccessSchema(),
+        return of(name, description, inputSchema, ToolContractSchemas.openSuccessSchema(),
                 ToolContractSchemas.errorSchema(), null, handler);
     }
 

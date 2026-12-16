@@ -15,7 +15,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  */
 public record GateResult(
         @JsonProperty("gate") GateStatus gate,
-        @JsonProperty("policy_version") int policyVersion,
+        @JsonProperty("plugin_version") String pluginVersion,
         @JsonProperty("semantic_fingerprint") String semanticFingerprint,
         @JsonProperty("required_stages") List<String> requiredStages,
         @JsonProperty("stages_ran") int stagesRan,
@@ -29,9 +29,7 @@ public record GateResult(
         if (gate == null) {
             throw new IllegalArgumentException("gate must not be null");
         }
-        if (policyVersion < 1) {
-            throw new IllegalArgumentException("policy_version must be at least 1");
-        }
+        pluginVersion = ContractValues.nonBlank(pluginVersion, "plugin_version");
         semanticFingerprint = ContractValues.fingerprint(semanticFingerprint, "semantic_fingerprint");
         requiredStages = ContractValues.strings(requiredStages, "required_stages", false);
         stages = ContractValues.list(stages, "stages");
@@ -106,7 +104,7 @@ public record GateResult(
     }
 
     /** Aggregate completed stage results under strict required-stage semantics. */
-    public static GateResult aggregate(int policyVersion, String semanticFingerprint,
+    public static GateResult aggregate(String pluginVersion, String semanticFingerprint,
             List<String> requiredStages, List<StageResult> stageResults, FindingSeverity failOn) {
         List<String> required = ContractValues.strings(requiredStages, "required_stages", false);
         List<StageResult> supplied = ContractValues.list(stageResults, "stages");
@@ -162,7 +160,7 @@ public record GateResult(
         if (!missingRequired.isEmpty()) {
             details.put("missing_required_stages", Collections.unmodifiableList(missingRequired));
         }
-        return new GateResult(gate, policyVersion, semanticFingerprint, required, ran, skipped,
+        return new GateResult(gate, pluginVersion, semanticFingerprint, required, ran, skipped,
                 stages, findings, Collections.emptyList(), details);
     }
 

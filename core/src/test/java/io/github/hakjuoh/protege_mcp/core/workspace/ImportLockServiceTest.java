@@ -233,7 +233,7 @@ class ImportLockServiceTest {
 
     private Path policy(boolean locked, boolean includeModule) throws IOException {
         Path path = temp.resolve("project.yaml");
-        Files.writeString(path, "version: 1\n"
+        Files.writeString(path, "plugin_version: '>=0.9.0'\n"
                 + "project_id: import-lock-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"

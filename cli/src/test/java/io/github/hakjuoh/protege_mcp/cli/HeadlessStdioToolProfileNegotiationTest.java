@@ -195,7 +195,7 @@ class HeadlessStdioToolProfileNegotiationTest {
                 """);
         Path policy = dir.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-neg
                 root_ontology: https://example.org/ont
                 interoperability:

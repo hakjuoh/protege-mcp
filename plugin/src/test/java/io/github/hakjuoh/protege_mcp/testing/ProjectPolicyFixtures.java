@@ -12,7 +12,7 @@ import java.util.Map;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
-/** Test-only creation of a real versioned project-policy attached RO-Crate fixture. */
+/** Test-only creation of a real project-policy attached RO-Crate fixture. */
 public final class ProjectPolicyFixtures {
 
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
@@ -25,7 +25,7 @@ public final class ProjectPolicyFixtures {
     }
 
     public static String minimalPolicy(String projectId, String ontologyIri) {
-        return "version: 1\n"
+        return "plugin_version: '>=0.9.0'\n"
                 + "project_id: " + projectId + "\n"
                 + "root_ontology: " + ontologyIri + "\n"
                 + interoperabilityYaml("ontology.ttl", "ro-crate-1.1");
@@ -48,7 +48,7 @@ public final class ProjectPolicyFixtures {
                 + "    timeout_ms: 120000\n";
     }
 
-    /** Write YAML and materialize its root artifact and matching RO-Crate for policy v1/v2/v3. */
+    /** Write YAML and materialize its root artifact and matching RO-Crate for a project policy. */
     public static void writePolicy(Path policyPath, String yaml) throws IOException {
         Files.createDirectories(policyPath.getParent());
         Files.writeString(policyPath, yaml, StandardCharsets.UTF_8);
@@ -63,9 +63,8 @@ public final class ProjectPolicyFixtures {
         } catch (IOException | RuntimeException ignored) {
             return;
         }
-        if (!(parsed instanceof Map) || !(Integer.valueOf(1).equals(((Map<?, ?>) parsed).get("version"))
-                || Integer.valueOf(2).equals(((Map<?, ?>) parsed).get("version"))
-                || Integer.valueOf(3).equals(((Map<?, ?>) parsed).get("version")))) {
+        if (!(parsed instanceof Map)
+                || !(((Map<?, ?>) parsed).get("plugin_version") instanceof String)) {
             return;
         }
         Map<String, Object> policy = (Map<String, Object>) parsed;
@@ -109,7 +108,7 @@ public final class ProjectPolicyFixtures {
         graph.add(entity(descriptor, "CreativeWork", "about", ref("./"),
                 "conformsTo", ref("https://w3id.org/ro/crate/" + version)));
         graph.add(entity("./", "Dataset", "name", "Test ontology project",
-                "description", "Materialized policy-v1 test crate.",
+                "description", "Materialized policy test crate.",
                 "datePublished", "2026-07-15",
                 "license", "https://www.apache.org/licenses/LICENSE-2.0",
                 "identifier", projectId, "conformsTo", refs(profiles),

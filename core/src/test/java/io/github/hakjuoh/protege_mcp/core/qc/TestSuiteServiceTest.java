@@ -82,7 +82,7 @@ class TestSuiteServiceTest {
         Files.createDirectories(temp.resolve(".protege-mcp"));
         Path policyPath = temp.resolve(".protege-mcp/project.yaml");
         Files.writeString(policyPath, """
-                version: 3
+                plugin_version: '>=0.9.0'
                 project_id: test-suites-demo
                 root_ontology: https://example.org/ont
                 project_root: .

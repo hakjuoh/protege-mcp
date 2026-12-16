@@ -39,8 +39,8 @@ public record ProjectQcReport(
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("gate", gate.json());
         result.put("policy_loaded", request.policyLoaded());
-        if (request.policyVersion() > 0) {
-            result.put("policy_version", request.policyVersion());
+        if (request.pluginVersion() != null) {
+            result.put("plugin_version", request.pluginVersion());
         }
         if (request.policyDigest() != null) {
             result.put("policy_digest", request.policyDigest());

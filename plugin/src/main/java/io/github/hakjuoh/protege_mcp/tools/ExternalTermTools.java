@@ -358,9 +358,9 @@ public final class ExternalTermTools {
                 .forExternalTermsNetwork()
                 .withRequestNetwork(Tools.optString(args, "network"));
         ProjectPolicy policy = rules.policy();
-        if (!policy.loaded() || policy.version() < 2) {
+        if (!policy.loaded() || !policy.valid()) {
             throw new ToolArgException("provider_policy_required",
-                    "External providers require a valid project policy version 2 or later.", false);
+                    "External providers require a valid project policy.", false);
         }
         if (!policy.valid()) {
             throw new ToolArgException("invalid_project_policy",

@@ -358,8 +358,8 @@ class ChatTranscriptPaneTest {
         var first = new io.github.hakjuoh.protege_mcp.chat.ToolActivity(
                 "protege / validate_project_policy", null,
                 io.github.hakjuoh.protege_mcp.chat.ToolActivity.Status.SUCCEEDED,
-                0.699, "{\"policy_path\":null}", "valid=true, schema_version=3",
-                "{\"valid\":true,\"schema_version\":3}");
+                0.699, "{\"policy_path\":null}", "valid=true, plugin_version=3",
+                "{\"valid\":true,\"plugin_version\":3}");
         var second = new io.github.hakjuoh.protege_mcp.chat.ToolActivity(
                 "protege / get_entity_context", "CultureMedium",
                 io.github.hakjuoh.protege_mcp.chat.ToolActivity.Status.FAILED,
@@ -389,7 +389,7 @@ class ChatTranscriptPaneTest {
         String expanded = pane.getText();
         assertTrue(expanded.startsWith("  ▾ ⚙ protege / validate_project_policy ✓\n    • Status: Succeeded"));
         assertTrue(expanded.contains("Duration: 699ms"));
-        assertTrue(expanded.contains("Summary: valid=true, schema_version=3"));
+        assertTrue(expanded.contains("Summary: valid=true, plugin_version=3"));
         assertFalse(expanded.contains("──"));
         assertTrue(expanded.contains("    Input:\n"));
         assertTrue(expanded.contains("    Result:\n"));

@@ -203,7 +203,7 @@ class IsolatedReasonerQcTest {
                                 + execution.results.stream().map(r -> r.stage).toList()));
         assertTrue(reasoner.executionError, "the SWRL-ignored verdict must be a stage ERROR");
         Map<String, Object> gated = QcGate.strictResult(execution, Set.of("invariants"),
-                "error", 1, null, true);
+                "error", ">=0.9.0", null, true);
         assertEquals("error", gated.get("gate"),
                 "include_inferred invariants must not pass over a SWRL-blind inferred snapshot");
     }
@@ -224,7 +224,7 @@ class IsolatedReasonerQcTest {
                 execution.results.stream().map(result -> result.stage).toList(),
                 "automatic rule validation is distinct from a phantom reasoner stage");
         assertEquals("pass", QcGate.strictResult(execution, Set.of("invariants"),
-                "error", 1, null, true).get("gate"));
+                "error", ">=0.9.0", null, true).get("gate"));
     }
 
     private static OWLOntology inferencesOnlyOntology(boolean withSwrlRule) throws Exception {

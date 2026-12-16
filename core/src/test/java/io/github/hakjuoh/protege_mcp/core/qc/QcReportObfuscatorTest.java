@@ -84,7 +84,7 @@ class QcReportObfuscatorTest {
                 """);
         Path policyPath = dir.resolve(".protege-mcp/project.yaml");
         Files.writeString(policyPath, """
-                version: 3
+                plugin_version: '>=0.9.0'
                 project_id: obf-test
                 root_ontology: https://example.org/ont
                 interoperability:

@@ -167,7 +167,7 @@ or byte overflow discards the complete category and publishes no artifact.
 
 The six categories are `subclass_axioms`, `equivalent_class_axioms`, `class_assertions`,
 `property_hierarchy_axioms`, `object_property_assertions`, and `data_property_assertions`. The request limits
-cannot exceed project-policy v2 materialization limits or the hard 50,000-axiom/64-MiB bounds.
+cannot exceed project-policy materialization limits or the hard 50,000-axiom/64-MiB bounds.
 
 The result reports requested, supported, produced, and empty categories; complete per-category counts;
 asserted collisions; stable content and provenance digests; the complete model/import/mapping/policy/reasoner

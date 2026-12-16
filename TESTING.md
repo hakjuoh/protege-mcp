@@ -42,7 +42,7 @@ the live-integration MCP/SSE client; the weekly and release workflows run them b
 ## Real-ontology CLI validation
 
 The final `0.6.1` shaded CLI was also exercised against immutable checkouts of two public ontology
-repositories. Temporary policy-v1/RO-Crate fixtures referenced the repositories' real module documents;
+repositories. Temporary policy/RO-Crate fixtures referenced the repositories' real module documents;
 they were kept outside this worktree.
 
 | Repository and commit | Policy/module validation | Asserted diff checks |
@@ -56,28 +56,18 @@ boundary rather than indicating an unnoticed partial load.
 
 ## Public-contract and policy-schema harnesses
 
-- `PublicContractSnapshotTest` pins the immutable 0.5.0 baseline (66 tool registrations and 11
-  prompt registrations); the current 117-tool, 14-prompt runtime surface is checked against it, allowing only
-  reviewed additive drift. Six later baselines freeze whole surfaces: 0.7.2 with all 85 tools and 11
-  prompts before the 0.8 additions, 0.8.0 with 104 tools and 11 prompts, 0.8.1 with all 105 tools and 11
-  prompts (adding `write_project_policy`), 0.8.2 with 109 tools and 11 prompts (adding
-  `inspect_ontology_template`, `compile_ontology_template`, `preview_ontology_template`, and
-  `ask_user_choice`), 0.8.3 with 110 tools and 13 prompts (adding `close_ontology`,
-  `author_definition_qc`, and `audit_axioms_aba`), and 0.8.4 with all 117 tools and 14 prompts (adding
-  `stage_mapping_candidates`, `preview_mapping_triage`, `commit_mapping_triage`, `update_mapping`,
-  `update_mapping_set_metadata`, `extract_mappings_from_ontology`, `export_grounding_signals`, and
-  `triage_mappings`), which the live contract must match exactly.
-  `HeadlessContractSnapshotTest` separately freezes the eight-tool 0.7.2 stdio golden and verifies
-  backwards-compatible typed output/error contracts across the expanded 45-tool stdio surface. The tool goldens combine
-  all MCP registration metadata and input schemas with
-  the manual's documented result fields; prompt goldens also render every template with deterministic
-  sentinel arguments. Compatibility checks allow additive optional surface while rejecting
-  removed/changed arguments, new required prompt arguments, dropped result fields, unreviewed descriptions,
-  workflow text or metadata, and undocumented registrations. Published baselines cannot be overwritten;
-  snapshots are canonical LF files on every platform.
+- `PublicContractSnapshotTest` checks that the live MCP tool and prompt surface equals the golden of the
+  version under development (`plugin/src/test/resources/contracts/v0.9.0-*.json`). 0.9.0 keeps no backward
+  compatibility with earlier releases, so there are no historical baselines. The tool golden combines all MCP
+  registration metadata and input schemas with the manual's documented result fields; the prompt golden also
+  renders every template with deterministic sentinel arguments. Every tool and prompt must have exactly one
+  documentation section. Regenerate the goldens after an intentional change with
+  `-Dprotege.contract.snapshot.update=0.9.0 -Dprotege.contract.snapshot.overwrite=true`; an existing golden is
+  never rewritten without the overwrite flag. `HeadlessContractSnapshotTest` does the same for the headless
+  stdio surface (`core/src/test/resources/contracts/v0.9.0-headless-tools.json`, regenerated with
+  `-Dprotege.headless.contract.snapshot.update=true`). Snapshots are canonical LF files on every platform.
 - Every tool now advertises an output schema and the shared bounded error envelope (`error`, stable
-  `code`, sanitized `message`, bounded `details`, and `retryable`). Only the exact 0.7.2 tool allowlists
-  may use the open legacy success schema; every new registration must supply a typed output schema.
+  `code`, sanitized `message`, bounded `details`, and `retryable`). X  may use the open success schema; every new registration must supply a typed output schema.
   `ToolSchemaValidatorTest` attacks the closed recursive schema dialect, and the live/headless adapters
   validate actual structured results against their precompiled advertised schema. The adapters rebuild
   structured and text content from one immutable canonical snapshot before returning it. Error tests cover
@@ -85,7 +75,7 @@ boundary rather than indicating an unnoticed partial load.
   redaction, request-scoped secret canaries, and the retry-safe distinction between a queued EDT body
   that was cancelled and one whose mutation outcome is unknown.
 - `ProjectPolicySchemaTest` validates the minimal, general-OWL, and OBO YAML examples against the packaged
-  policy v1 JSON Schema. Adversarial cases cover unknown/future fields, unsafe project roots, malformed
+  project-policy JSON Schema. Adversarial cases cover unknown/future fields, unsafe project roots, malformed
   identities/IRIs/dates/host allowlists and types, duplicate/unknown stages, invalid timeouts, and missing
   lock/stage assets.
 - `ContractRecordsTest` round-trips the project/revision/finding/stage/gate records through Jackson and the

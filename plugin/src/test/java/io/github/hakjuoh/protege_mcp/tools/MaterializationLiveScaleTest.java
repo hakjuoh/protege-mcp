@@ -164,7 +164,7 @@ class MaterializationLiveScaleTest {
         Path policy = root.resolve(".protege-mcp/project.yaml");
         String yaml = ProjectPolicyFixtures.minimalPolicy(
                 "materialization-live-scale", ONTOLOGY_IRI)
-                .replace("version: 1", "version: 2")
+                .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                 + "validation:\n  required_stages: [structural]\n"
                 + "materialization:\n"
                 + "  allowed_reasoners: []\n"

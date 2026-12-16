@@ -31,7 +31,7 @@ class ProjectPolicyPatcherTest {
     @Test
     void patchBeforeFinalSectionPreservesMissingFinalNewline() throws Exception {
         String suffix = "# final comment\naudit:\n  retention_days: 90";
-        String before = "version: 2\nnetwork:\n  default: deny\n" + suffix;
+        String before = "plugin_version: '>=0.9.0'\nnetwork:\n  default: deny\n" + suffix;
 
         String after = ProjectPolicyPatcher.apply(before,
                 Map.of("network", Map.of("default", "allow")));
@@ -42,7 +42,7 @@ class ProjectPolicyPatcherTest {
 
     @Test
     void nullRemovesNestedFieldsAndPatchCanAddAnyTopLevelSection() throws Exception {
-        String before = "version: 2\naudit:\n  retention_days: 90\n  max_files: 10\n";
+        String before = "plugin_version: '>=0.9.0'\naudit:\n  retention_days: 90\n  max_files: 10\n";
 
         Map<String, Object> audit = new LinkedHashMap<>();
         audit.put("max_files", null);

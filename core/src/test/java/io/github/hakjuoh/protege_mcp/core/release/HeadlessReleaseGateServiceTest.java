@@ -226,7 +226,7 @@ class HeadlessReleaseGateServiceTest {
                         + "<" + ROOT_IRI + "#Term> a owl:Class ; rdfs:label \"Term\"@en .\n");
         writeCrate();
         Path policy = temp.resolve("project.yaml");
-        Files.writeString(policy, "version: 1\n"
+        Files.writeString(policy, "plugin_version: '>=0.9.0'\n"
                 + "project_id: headless-release-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"

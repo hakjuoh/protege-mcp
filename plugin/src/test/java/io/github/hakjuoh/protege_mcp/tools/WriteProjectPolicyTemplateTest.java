@@ -39,9 +39,9 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 class WriteProjectPolicyTemplateTest {
 
     @Test
-    void anonymousV3StarterDoesNotCreateAFalseLogicalOntologyBinding() {
+    void anonymousStarterDoesNotCreateAFalseLogicalOntologyBinding() {
         ProjectPolicyTemplate.Template template = ProjectPolicyTemplate.render(
-                ProjectPolicyTemplate.GENERAL, "anonymous-project", null, 3);
+                ProjectPolicyTemplate.GENERAL, "anonymous-project", null);
 
         assertTrue(template.yaml().contains("workspace:"));
         assertTrue(template.yaml().contains("files: [ontology.ttl]"));
@@ -96,13 +96,13 @@ class WriteProjectPolicyTemplateTest {
         assertTrue(yaml.contains("audit:\n  retention_days: 90"), yaml);
         assertTrue(yaml.contains("workspace:"), yaml);
         assertTrue(yaml.contains("documents: [ontology.ttl]"), yaml);
-        assertEquals(3, result.get("schema_version"));
+        assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.currentRange(), result.get("plugin_version"));
         assertEquals(true, result.get("valid"), result::toString);
         assertEquals(true, result.get("metadata_created"), result::toString);
         assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")));
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
         assertTrue(policy.valid(), () -> "general: " + policy.issues());
-        assertEquals(3, policy.version());
+        assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.currentRange(), policy.pluginVersion());
     }
 
     @Test
@@ -111,7 +111,7 @@ class WriteProjectPolicyTemplateTest {
         prefs.putBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, false);
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
 
-        Map<String, Object> result = structured(call(ctx, Map.of("version", 3)));
+        Map<String, Object> result = structured(call(ctx, Map.of()));
 
         assertEquals(true, result.get("written"), result::toString);
         assertEquals(true, result.get("valid"), result::toString);
@@ -129,7 +129,7 @@ class WriteProjectPolicyTemplateTest {
         Files.writeString(metadata, "{}\n");
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
 
-        Map<String, Object> result = structured(call(ctx, Map.of("version", 2)));
+        Map<String, Object> result = structured(call(ctx, Map.of()));
 
         assertEquals(false, result.get("written"), result::toString);
         assertEquals(false, result.get("valid"), result::toString);
@@ -159,18 +159,18 @@ class WriteProjectPolicyTemplateTest {
     }
 
     @Test
-    void explicitVersionTwoTemplateLoadsWithBoundedFeatureDefaults(@TempDir Path temp)
+    void templateLoadsWithBoundedFeatureDefaults(@TempDir Path temp)
             throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
 
         Map<String, Object> result = structured(call(ctx,
-                Map.of("profile", "general", "version", 2)));
+                Map.of("profile", "general")));
 
         assertEquals(true, result.get("written"), () -> result.toString());
-        assertEquals(2, result.get("schema_version"));
+        assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.currentRange(), result.get("plugin_version"));
         Path policyPath = Path.of((String) result.get("path"));
         String yaml = Files.readString(policyPath);
-        assertTrue(yaml.contains("version: 2"), yaml);
+        assertTrue(yaml.contains("plugin_version: \">=0.9.0\""), yaml);
         assertTrue(yaml.contains("mappings.sssom.tsv"), yaml);
         assertTrue(yaml.contains("queue_capacity: 32"), yaml);
         assertTrue(yaml.contains("allow_source_write: false"), yaml);
@@ -179,65 +179,53 @@ class WriteProjectPolicyTemplateTest {
 
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
         assertTrue(policy.valid(), () -> "v2: " + policy.issues());
-        assertEquals(2, policy.version());
-        assertNull(policy.migration());
+        assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.currentRange(), policy.pluginVersion());
         assertTrue(((List<?>) result.get("validation_hint")).stream().anyMatch(
                 line -> String.valueOf(line).contains("owner-locally")));
     }
 
     @Test
-    void versionMustBeAnExactJsonIntegerAndInvalidValuesWriteNothing(@TempDir Path temp)
-            throws Exception {
+    void versionArgumentIsNoLongerAccepted(@TempDir Path temp) throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
 
-        for (Object invalid : List.of("garbage", "2", 2.9, 4, true)) {
-            CallToolResult result = call(ctx, Map.of("version", invalid));
-            assertEquals(Boolean.TRUE, result.isError(), () -> invalid + ": " + result.content());
-            assertTrue(String.valueOf(result.content()).contains("invalid_request"),
-                    () -> invalid + ": " + result.content());
-            assertFalse(Files.exists(temp.resolve(POLICY_RELATIVE)),
-                    () -> "invalid version wrote a policy: " + invalid);
-        }
+        CallToolResult result = call(ctx, Map.of("plugin_version", 3));
+
+        assertEquals(Boolean.TRUE, result.isError(), () -> String.valueOf(result.content()));
+        assertFalse(Files.exists(temp.resolve(POLICY_RELATIVE)),
+                "a rejected request must write nothing");
     }
 
     @Test
-    void validationReportsV1MigrationWithoutChangingItsDigest(@TempDir Path temp) throws Exception {
+    void validationReportsTheAuthoredVersionRange(@TempDir Path temp) throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         ProjectPolicyFixtures.writePolicy(policyPath,
-                ProjectPolicyFixtures.minimalPolicy("migration-report", ONTOLOGY_IRI)
+                ProjectPolicyFixtures.minimalPolicy("range-report", ONTOLOGY_IRI)
                         + "validation:\n  required_stages: [structural]\n");
         String digest = ProjectPolicyLoader.load(policyPath, null).digest();
 
         Map<String, Object> report = structured(call(ctx, "validate_project_policy", Map.of()));
 
         assertEquals(true, report.get("valid"), report::toString);
-        assertEquals(1, report.get("schema_version"));
+        assertEquals(">=0.9.0", report.get("plugin_version"));
         assertEquals(digest, report.get("policy_digest"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> migration = (Map<String, Object>) report.get("migration");
-        assertNotNull(migration, report::toString);
-        assertEquals(1, migration.get("from_version"));
-        assertEquals(2, migration.get("to_version"));
-        assertEquals(false, migration.get("required"));
-        assertEquals(false, migration.get("automatic_write"));
-        assertEquals(false, migration.get("diagnostic_affects_digest"));
+        assertFalse(report.containsKey("migration"), report::toString);
     }
 
     @Test
-    void validationNeverTruncatesAFractionalPolicyVersion(@TempDir Path temp) throws Exception {
+    void validationRejectsALegacyIntegerPolicyVersion(@TempDir Path temp) throws Exception {
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         Files.createDirectories(policyPath.getParent());
         Files.writeString(policyPath,
                 ProjectPolicyFixtures.minimalPolicy("fractional", ONTOLOGY_IRI)
-                        .replace("version: 1", "version: 1.5"));
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: 1"));
 
         Map<String, Object> report = structured(call(ctx(temp, ONTOLOGY_IRI),
                 "validate_project_policy", Map.of()));
 
         assertEquals(false, report.get("valid"));
-        assertFalse(report.containsKey("schema_version"), report::toString);
-        assertTrue(String.valueOf(report.get("errors")).contains("schema_invalid"));
+        assertFalse(report.containsKey("plugin_version"), report::toString);
+        assertTrue(String.valueOf(report.get("errors")).contains("unsupported_plugin_version"));
     }
 
     @Test
@@ -247,7 +235,7 @@ class WriteProjectPolicyTemplateTest {
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         ProjectPolicyFixtures.writePolicy(policyPath,
                 ProjectPolicyFixtures.minimalPolicy("secret-diagnostic", ONTOLOGY_IRI)
-                        .replace("version: 1", "version: 2")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "external_terms:\n"
                         + "  providers:\n"
                         + "    - {id: ols, profile: ols4, enabled: true, origin_alias: ebi, "

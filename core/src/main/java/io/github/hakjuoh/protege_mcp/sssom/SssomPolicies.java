@@ -8,7 +8,7 @@ import java.util.Set;
 
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 
-/** Convert policy-v2 mapping controls, retaining a fail-closed check at the trust boundary. */
+/** Convert policy mapping controls, retaining a fail-closed check at the trust boundary. */
 public final class SssomPolicies {
 
     private SssomPolicies() {
@@ -20,7 +20,6 @@ public final class SssomPolicies {
             throw new IllegalArgumentException(
                     "Invalid project policy cannot authorize SSSOM validation");
         }
-        if (policy.version() < 2) return SssomValidationPolicy.structural();
         try {
             Map<String, Object> mappings = object(policy.effective().get("mappings"));
             Map<String, String> cycles = stringsMap(mappings.get("directional_cycle_policy"));
@@ -36,7 +35,7 @@ public final class SssomPolicies {
                     strings(mappings.get("required_findings")), cycles, many,
                     stringsMap(policy.effective().get("prefixes")));
         } catch (RuntimeException invalid) {
-            throw new IllegalArgumentException("Project policy v2 mapping controls are malformed", invalid);
+            throw new IllegalArgumentException("Project policy mapping controls are malformed", invalid);
         }
     }
 

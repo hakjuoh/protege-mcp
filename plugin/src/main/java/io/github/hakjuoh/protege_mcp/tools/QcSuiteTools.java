@@ -128,7 +128,7 @@ public final class QcSuiteTools {
         if (strictMissing || !config.requiredStages.isEmpty()) {
             Set<String> required = legacyRequiredStages(config, strictMissing);
             return Tools.ok(QcGate.strictResult(execution, required, config.failOn,
-                    0, null, false));
+                    null, null, false));
         }
         return QcGate.aggregate(execution.results, config.failOn);
     }

@@ -20,11 +20,9 @@ public final class ProjectPolicy {
     private final Map<String, Object> effective;
     private final Map<String, List<Path>> assets;
     private final List<PolicyIssue> issues;
-    private final PolicyMigrationRecommendation migration;
 
     ProjectPolicy(boolean loaded, String discovery, Path path, Path projectRoot, String digest,
-            Map<String, Object> effective, Map<String, List<Path>> assets, List<PolicyIssue> issues,
-            PolicyMigrationRecommendation migration) {
+            Map<String, Object> effective, Map<String, List<Path>> assets, List<PolicyIssue> issues) {
         this.loaded = loaded;
         this.discovery = discovery;
         this.path = path;
@@ -36,12 +34,11 @@ public final class ProjectPolicy {
                 Collections.unmodifiableList(new ArrayList<>(value))));
         this.assets = Collections.unmodifiableMap(assetCopy);
         this.issues = Collections.unmodifiableList(new ArrayList<>(issues));
-        this.migration = migration;
     }
 
     public static ProjectPolicy notFound() {
         return new ProjectPolicy(false, "none", null, null, null,
-                Collections.emptyMap(), Collections.emptyMap(), Collections.emptyList(), null);
+                Collections.emptyMap(), Collections.emptyMap(), Collections.emptyList());
     }
 
     public boolean loaded() {
@@ -80,15 +77,9 @@ public final class ProjectPolicy {
         return issues;
     }
 
-    public int version() {
-        Object version = effective.get("version");
-        if (!(version instanceof Number number)) return 0;
-        int integral = number.intValue();
-        return number.doubleValue() == integral ? integral : 0;
-    }
-
-    public PolicyMigrationRecommendation migration() {
-        return migration;
+    /** The authored plugin version range (e.g. {@code >=0.9.0}), or {@code null} when none loaded. */
+    public String pluginVersion() {
+        return effective.get("plugin_version") instanceof String text ? text : null;
     }
 
 }

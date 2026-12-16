@@ -179,7 +179,7 @@ class OntologyDocumentToolsLockModeTest {
         // Declared lockfile at a NON-default name: only policy resolution can find it.
         Files.move(temp.resolve("imports.lock.json"), temp.resolve("declared.lock.json"));
         Path policyPath = temp.resolve(".protege-mcp/project.yaml");
-        ProjectPolicyFixtures.writePolicy(policyPath, "version: 1\n"
+        ProjectPolicyFixtures.writePolicy(policyPath, "plugin_version: '>=0.9.0'\n"
                 + "project_id: lock-mode-load\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("root.ttl", "ro-crate-1.1")

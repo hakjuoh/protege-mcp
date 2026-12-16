@@ -7,15 +7,13 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /** Stable identity of the policy-controlled ontology project being evaluated. */
 public record ProjectCoordinates(
         @JsonProperty("project_id") String projectId,
-        @JsonProperty("policy_version") int policyVersion,
+        @JsonProperty("plugin_version") String pluginVersion,
         @JsonProperty("root_ontology") String rootOntology,
         @JsonProperty("modules") List<String> modules) {
 
     public ProjectCoordinates {
         projectId = ContractValues.nonBlank(projectId, "project_id");
-        if (policyVersion < 1) {
-            throw new IllegalArgumentException("policy_version must be at least 1");
-        }
+        pluginVersion = ContractValues.nonBlank(pluginVersion, "plugin_version");
         rootOntology = ContractValues.absoluteIri(rootOntology, "root_ontology");
         modules = ContractValues.strings(modules, "modules", true);
         for (String module : modules) {

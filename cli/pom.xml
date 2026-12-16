@@ -297,7 +297,7 @@
                     <execution>
                         <!-- Exercise the packaged v2 schema and all four new policy blocks from the
                              shaded distribution, not only from reactor test classpaths. -->
-                        <id>smoke-shaded-validate-policy-v2</id>
+                        <id>smoke-shaded-validate-policy-governed</id>
                         <phase>verify</phase>
                         <goals><goal>exec</goal></goals>
                         <configuration>
@@ -307,7 +307,7 @@
                                 <argument>${project.build.directory}/${project.build.finalName}-all.jar</argument>
                                 <argument>validate-policy</argument>
                                 <argument>--project</argument>
-                                <argument>${project.basedir}/src/smoke/policy-v2.yaml</argument>
+                                <argument>${project.basedir}/src/smoke/policy-governed.yaml</argument>
                                 <argument>--no-network</argument>
                                 <argument>--no-external</argument>
                             </arguments>

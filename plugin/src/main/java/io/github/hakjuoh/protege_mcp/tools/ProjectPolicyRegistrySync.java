@@ -16,6 +16,7 @@ import java.util.Map;
 
 import io.github.hakjuoh.protege_mcp.external.ProviderOwnerConfig;
 import io.github.hakjuoh.protege_mcp.external.ProviderPolicyBindings;
+import io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.CapturedPolicy;
@@ -67,14 +68,14 @@ public final class ProjectPolicyRegistrySync {
                     ProviderPolicyBindings.synthesize(current, owner);
             return new Preview(true, providerCount(current), synthesis.providers(),
                     synthesis.omitted(), target, hash(captured.bytes()),
-                    synchronizationRequired(current, synthesis), current.version(), documents);
+                    synchronizationRequired(current, synthesis), PolicyVersionRange.currentRange(), documents);
         }
         if (Files.exists(target) || governingPolicy(documentPath, ontologyIri,
                 installedReasoners).loaded()) throw changed();
         ProviderPolicyBindings.Synthesis synthesis =
                 ProviderPolicyBindings.synthesize(ProjectPolicy.notFound(), owner);
         return new Preview(false, 0, synthesis.providers(), synthesis.omitted(), target, null,
-                true, 0, documents);
+                true, null, documents);
     }
 
     public static Result apply(Path documentPath, String ontologyIri,
@@ -115,8 +116,9 @@ public final class ProjectPolicyRegistrySync {
                 live.activeOntologyIri(), live.installedReasoners());
         ProviderPolicyBindings.Synthesis synthesis =
                 ProviderPolicyBindings.synthesize(current, owner);
-        Map<String, Object> patch = patch(current.version(), synthesis.providers(),
-                initialWorkspace(current.projectRoot(), previewDocuments));
+        Map<String, Object> patch = patch(synthesis.providers(),
+                current.effective().containsKey("workspace") ? null
+                        : initialWorkspace(current.projectRoot(), previewDocuments));
         String yaml = ProjectPolicyPatcher.apply(
                 new String(source, StandardCharsets.UTF_8), patch);
         byte[] candidateBytes = yaml.getBytes(StandardCharsets.UTF_8);
@@ -142,7 +144,7 @@ public final class ProjectPolicyRegistrySync {
         try {
             scaffold = ProjectPolicyScaffold.prepare(target, live.documentPath(),
                     live.activeOntologyIri(), live.installedReasoners(), null,
-                    ProjectPolicyTemplate.GENERAL, null, 3);
+                    ProjectPolicyTemplate.GENERAL, null);
         } catch (ToolArgException invalid) {
             throw new IOException(invalid.getMessage(), invalid);
         }
@@ -150,7 +152,7 @@ public final class ProjectPolicyRegistrySync {
                 ProviderPolicyBindings.synthesize(ProjectPolicy.notFound(), owner);
         String yaml = ProjectPolicyPatcher.apply(
                 new String(scaffold.policyBytes(), StandardCharsets.UTF_8),
-                patch(0, synthesis.providers(), initialWorkspace(scaffold.projectRoot(),
+                patch(synthesis.providers(), initialWorkspace(scaffold.projectRoot(),
                         loadedDocuments)));
         byte[] candidateBytes = yaml.getBytes(StandardCharsets.UTF_8);
         boolean metadataCreated = false;
@@ -180,20 +182,18 @@ public final class ProjectPolicyRegistrySync {
         return new Result(true, target, applied, synthesis.omitted());
     }
 
-    private static Map<String, Object> patch(int version,
-            List<Map<String, Object>> providers, Map<String, Object> initialWorkspace) {
+    private static Map<String, Object> patch(List<Map<String, Object>> providers,
+            Map<String, Object> initialWorkspace) {
         Map<String, Object> result = new LinkedHashMap<>();
-        if (version != 3) {
-            result.put("version", 3);
-            result.put("workspace", initialWorkspace);
-        }
+        if (initialWorkspace != null) result.put("workspace", initialWorkspace);
         result.put("external_terms", Map.of("providers", providers));
         return result;
     }
 
     private static boolean synchronizationRequired(ProjectPolicy policy,
             ProviderPolicyBindings.Synthesis synthesis) {
-        return policy == null || !policy.loaded() || policy.version() != 3
+        return policy == null || !policy.loaded()
+                || !policy.effective().containsKey("workspace")
                 || !sameProviders(providers(policy), synthesis.providers());
     }
 
@@ -360,11 +360,11 @@ public final class ProjectPolicyRegistrySync {
 
     public record Preview(boolean policyExists, int currentProviderCount,
             List<Map<String, Object>> providers, List<String> omitted, Path target,
-            String sourceHash, boolean synchronizationRequired, int sourceVersion,
+            String sourceHash, boolean synchronizationRequired, String sourceVersion,
             List<WorkspaceDocument> workspaceDocuments) {
         public Preview(boolean policyExists, int currentProviderCount,
                 List<Map<String, Object>> providers, List<String> omitted) {
-            this(policyExists, currentProviderCount, providers, omitted, null, null, true, 0,
+            this(policyExists, currentProviderCount, providers, omitted, null, null, true, null,
                     List.of());
         }
         public Preview {

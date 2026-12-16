@@ -43,7 +43,7 @@ class GroundingSignalToolsTest {
         Path policyPath = realDir.resolve(".protege-mcp/project.yaml");
         ProjectPolicyFixtures.writePolicy(policyPath,
                 ProjectPolicyFixtures.minimalPolicy("signals-test", baseIri)
-                        .replace("version: 1", "version: 2")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "prefixes:\n"
                         + "  skos: http://www.w3.org/2004/02/skos/core#\n"
                         + "mappings:\n"

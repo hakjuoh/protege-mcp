@@ -1,4 +1,4 @@
-version: 1
+plugin_version: '>=0.9.0'
 project_id: cli-smoke
 root_ontology: https://example.org/cli-smoke
 interoperability:

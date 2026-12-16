@@ -15,7 +15,7 @@ import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
-import io.github.hakjuoh.protege_mcp.contracts.Legacy072ToolContracts;
+import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.ToolError;
@@ -93,12 +93,12 @@ public final class ToolRegistry {
     public ToolRegistry tool(String name, String description, Map<String, Object> inputSchema,
             Set<String> requiredCapabilities,
             BiFunction<McpSyncServerExchange, CallToolRequest, CallToolResult> handler) {
-        if (handler != null && !Legacy072ToolContracts.liveToolNames().contains(name)) {
-            throw new IllegalArgumentException("Post-0.7.2 extension tool '" + name
+        if (handler != null && !UntypedOutputTools.liveTools().contains(name)) {
+            throw new IllegalArgumentException("Extension tool '" + name
                     + "' must declare an explicit typed output schema.");
         }
         return tool(name, description, inputSchema,
-                ToolContractSchemas.legacySuccessSchema(), ToolContractSchemas.errorSchema(),
+                ToolContractSchemas.openSuccessSchema(), ToolContractSchemas.errorSchema(),
                 null, requiredCapabilities, handler);
     }
 
@@ -140,9 +140,9 @@ public final class ToolRegistry {
         ToolSchemaValidator.validateInput(safeInput, "tool '" + name + "' input");
         ToolSchemaValidator.validateOutput(safeOutput, "tool '" + name + "' output");
         ToolSchemaValidator.validateOutput(safeError, "tool '" + name + "' error");
-        if (!Legacy072ToolContracts.liveToolNames().contains(name)) {
+        if (!UntypedOutputTools.liveTools().contains(name)) {
             ToolSchemaValidator.validateTypedOutput(safeOutput,
-                    "post-0.7.2 extension tool '" + name + "' output");
+                    "extension tool '" + name + "' output");
         }
         Set<String> required = Set.copyOf(requiredCapabilities);
         registeredDefinitions.put(name, new RegisteredDefinition(description, safeInput,

@@ -97,7 +97,7 @@ class HeadlessProjectQcServiceTest {
         writeRoot();
         Path policy = writePolicy("[provider_evidence]",
                 "  provider_evidence:\n    providers: [ols]\n");
-        Files.writeString(policy, Files.readString(policy).replace("version: 1", "version: 2")
+        Files.writeString(policy, Files.readString(policy).replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                 + "external_terms:\n"
                 + "  providers:\n"
                 + "    - {id: ols, profile: ols4, enabled: true, origin_alias: ebi, "
@@ -225,7 +225,7 @@ class HeadlessProjectQcServiceTest {
                         + "ex:BrainPart a owl:Class ; rdfs:subClassOf obo:UBERON_0000955 ; rdfs:label \"BrainPart\"@en .\n");
         writeCrate();
         Path policy = temp.resolve("project.yaml");
-        String baseYaml = ("version: 2\n"
+        String baseYaml = ("plugin_version: '>=0.9.0'\n"
                 + "project_id: headless-qc-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "project_root: .\n"
@@ -337,7 +337,7 @@ class HeadlessProjectQcServiceTest {
 
     private Path writePolicy(String stages, String validationExtra) throws IOException {
         Path policy = temp.resolve("project.yaml");
-        Files.writeString(policy, "version: 1\n"
+        Files.writeString(policy, "plugin_version: '>=0.9.0'\n"
                 + "project_id: headless-qc-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "project_root: .\n"

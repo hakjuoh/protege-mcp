@@ -226,7 +226,7 @@ class MaterializationToolsTest {
         Path outside = Files.createTempFile(temp.getParent(),
                 "materialization-external-policy-", ".yaml");
         try {
-            Files.writeString(outside, "version: 2\n");
+            Files.writeString(outside, "plugin_version: '>=0.9.0'\n");
             CallToolResult refused = call(context, "materialize_inferences", Map.of(
                     "categories", List.of("subclass_axioms"),
                     "destination", Map.of("kind", "new_ontology",
@@ -504,7 +504,7 @@ class MaterializationToolsTest {
 
     private static String policyYaml(String projectId) {
         return ProjectPolicyFixtures.minimalPolicy(projectId, ONTOLOGY_IRI)
-                .replace("version: 1", "version: 2")
+                .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                 + "validation:\n"
                         + "  required_stages: [structural]\n"
                 + "materialization:\n"

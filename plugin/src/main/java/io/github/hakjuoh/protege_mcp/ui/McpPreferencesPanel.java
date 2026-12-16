@@ -242,8 +242,8 @@ public class McpPreferencesPanel extends PreferencesPanel {
         ResponsivePreferencesLayoutPanel panel = new ResponsivePreferencesLayoutPanel();
         panel.addGroup("Terminology Registries");
         panel.addHelpText(
-                "Register external ontology registry origins, aliases, and credentials. Policy v2+ "
-                + "supports OLS4 and OntoPortal-compatible registries; BioPortal and AgroPortal "
+                "Register external ontology registry origins, aliases, and credentials. Project policies "
+                + "support OLS4 and OntoPortal-compatible registries; BioPortal and AgroPortal "
                 + "are editable endpoint presets for the single ontoportal profile. "
                 + "Origins and API keys are owner-only and shared project files contain references only.");
 

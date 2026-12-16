@@ -1,14 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hakjuoh.github.io/protege-mcp/schema/project-policy-v3.schema.json",
-  "title": "Protégé MCP project policy v3",
-  "description": "Strict version 3 ontology-project policy. It retains the v2 governance contract and adds bounded physical workspace membership with logical ontology/document bindings. Opaque alias names may be serialized, but exact endpoint and credential bindings remain owner-local. Unknown fields are rejected.",
+  "$id": "https://hakjuoh.github.io/protege-mcp/schema/project-policy.schema.json",
+  "title": "Protégé MCP project policy",
+  "description": "Strict ontology-project policy. Its version field is a semver range of the protege-mcp plugin versions the policy is written for. It covers interoperability, governance, bounded external-provider, SSSOM mapping, asynchronous-job and inference-materialization policy, and bounded physical workspace membership with logical ontology/document bindings. Opaque alias names may be serialized, but exact endpoint and credential bindings remain owner-local. Unknown fields are rejected.",
   "type": "object",
-  "required": ["version", "project_id", "root_ontology", "interoperability"],
+  "required": ["plugin_version", "project_id", "root_ontology", "interoperability"],
   "additionalProperties": false,
   "properties": {
-    "version": {
-      "const": 3
+    "plugin_version": {
+      "type": "string",
+      "description": "Space-separated semver comparators (>=, >, <=, <, =) naming the protege-mcp plugin versions this policy is written for, for example \">=0.9.0\" or \">=0.9.0 <1.0.0\". Only major.minor.patch is compared.",
+      "pattern": "^(?:(?:>=|<=|>|<|=)?\\d+\\.\\d+\\.\\d+)(?: (?:(?:>=|<=|>|<|=)?\\d+\\.\\d+\\.\\d+))*$",
+      "maxLength": 128
     },
     "project_id": {
       "$ref": "#/$defs/nonEmptyString"

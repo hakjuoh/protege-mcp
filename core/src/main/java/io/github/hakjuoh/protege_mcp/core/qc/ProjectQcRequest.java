@@ -12,7 +12,7 @@ import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprint;
 /** Complete immutable context needed to aggregate one captured project-QC execution. */
 public record ProjectQcRequest(
         boolean policyLoaded,
-        int policyVersion,
+        String pluginVersion,
         String policyDigest,
         List<String> requiredStages,
         String failOn,
@@ -26,9 +26,10 @@ public record ProjectQcRequest(
         String closureFingerprint) {
 
     public ProjectQcRequest {
-        if (policyVersion < 0 || (policyLoaded && policyVersion < 1)) {
+        if (pluginVersion != null && pluginVersion.isBlank()
+                || (policyLoaded && pluginVersion == null)) {
             throw new IllegalArgumentException(
-                    "policy_version must be positive when a policy is loaded");
+                    "plugin_version must be present when a policy is loaded");
         }
         if (policyDigest != null && policyDigest.isBlank()) {
             throw new IllegalArgumentException("policy_digest must not be blank");

@@ -76,23 +76,23 @@ directories sort first, then ordinary directories, then files; each group is cas
 alphabetical. Scans are capped at 20,000 entries; a visible notice replaces silently incomplete output
 when that defensive limit is reached. Recursive live watching is capped at 10,000 directories and shows
 a separate degraded-state notice if exceeded. Filesystem scanning, watching, and workspace ontology loading run off Swing's Event Dispatch Thread (EDT) so large projects keep the UI responsive. Symlinks remain visible but are non-actionable and never
-reclassify an outside document as a project ontology. Logical project bindings remain in Policy v3 but
+reclassify an outside document as a project ontology. Logical project bindings remain in the policy but
 are not duplicated as a separate tree section. **External Ontologies** is split into **File** for saved
 local documents (shown by filename with extension) and **Memory** for loaded ontologies without a local
 file. An **Unavailable** group appears only when an unresolved import or binding has no loaded ontology.
 Loaded ontology rows use the same icon provider as Protégé's active-ontology dropdown; ordinary
-files have no textual type marker, every file included in Policy v3 `workspace.files` is bold, and only
+files have no textual type marker, every file included in the policy `workspace.files` is bold, and only
 the current active ontology uses a theme-aware, contrast-checked color and an accessible active-state
 description. Double-click a loaded ontology or its project file to make it active — opening an unloaded local ontology from Project Explorer stays on the **Ontology Assistant** tab, resolves parent-relative `catalog-v001.xml` imports when no policy is loaded, and offers interactive local/remote `owl:imports` resolution when needed (added in `0.8.4`). Right-click a
 project file to add or remove `workspace` membership, or right-click an external ontology to save it
 under the project root. The tree follows recursive filesystem changes and ontology save/load events
 without reopening the view. Explorer selections and Protégé's top ontology dropdown both report the new
-active ontology in the assistant transcript. Membership actions require a ready, valid policy v3 and are disabled otherwise.
+active ontology in the assistant transcript. Membership actions require a ready, valid policy and are disabled otherwise.
 Closing the explorer returns a **Project Explorer** button to the top bar.
 
 Policy status and synchronization live at the top of the explorer. Policy validation is project-scoped:
 switching the active ontology to another project member or external import does not invalidate the
-policy merely because its IRI differs from the legacy v1/v2 `root_ontology` interoperability entry
+policy merely because its IRI differs from the `root_ontology` interoperability entry
 point. Clicking the Policy status badge or double-clicking `.protege-mcp/project.yaml` in the explorer
 opens the in-Protégé **Project Policy Editor** dialog, which provides **Settings** and **YAML Source**
 tabs, **Create Starter (General)** and **Create Starter (OBO)** scaffolding, **Validate**,
@@ -103,10 +103,8 @@ The explorer validates both the portable policy and its owner-local terminology 
 Externals** is shown by the Policy warning icon without changing the portable policy digest. Use the
 Create icon when no project policy exists, or the Sync icon to preview and atomically synchronize
 the policy from saved Preferences. The synchronization button is disabled when the policy already matches
-Preferences. A v1/v2 policy always enables Sync because applying it upgrades to v3 and initializes
-workspace membership from all saved local ontology documents currently loaded in Protégé. Currently,
-synchronization also updates `external_terms.providers`; matching provider restrictions are retained.
-Apart from the v1/v2-to-v3 `version` and `workspace` upgrade, policy sections and comments outside
+Preferences. Currently, synchronization updates `external_terms.providers`; matching provider restrictions are retained.
+Policy sections and comments outside
 `external_terms` remain untouched. Comments inside the replaced
 `external_terms` section may be reformatted. OntoPortal origins without a credential are listed as skipped
 rather than producing an invalid policy. An update is rejected if the policy changed after preview or if it
@@ -248,7 +246,7 @@ server and may then be included in the model conversation.
 - Assistant credentials never carry server-admin, external-filesystem, general `network:access`, or
   unrestricted local-admin authority. When enabled under **Settings ▸ Ontology Assistant ▸ General**,
   they may carry the narrower `external-terms:read` permission plus project read so the Assistant can
-  query only terminology providers enabled by a valid policy v2/v3 and bound to an exact owner-local
+  query only terminology providers enabled by a valid policy and bound to an exact owner-local
   HTTPS origin. The project/ontology write profile remains a separate setting; disabling it leaves read-only chat and
   terminology lookup available.
 
@@ -306,7 +304,7 @@ server and may then be included in the model conversation.
   ontology/project write profile. Disable it for read-only Assistant use. The MCP server's global
   read-only setting always wins. A separate checkbox controls project-approved terminology lookup;
   it is enabled by default and grants only `external-terms:read`, never general network access. The
-  owner registry binding, credential, and valid policy v2/v3 provider declaration must all agree before
+  owner registry binding, credential, and valid policy provider declaration must all agree before
   a request leaves the machine. The owner-bound exact HTTPS origin is the provider allowlist, so a
   custom compatible registry does not also need a duplicate `network.allowed_hosts` entry.
 - **General ▸ Privacy** — a non-blocking summary of what is sent to the selected model provider.

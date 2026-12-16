@@ -21,7 +21,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 14 guided workflows available to MCP clients. |
 | [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, releases, diffs, and the 48-tool stdio MCP server without Protégé. |
 | [Ontology CI](https://hakjuoh.github.io/protege-mcp/ci.html) | Gate ontology PRs with the reusable, fork-safe workflow: full project QC, parallel suites, JSON/JUnit/SARIF/Markdown evidence, and diff annotations. |
-| [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy v1/v2/v3 discovery and validation, `general`/`obo`/`iof` presets, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
+| [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy discovery and validation, `general`/`obo`/`iof` presets, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](https://hakjuoh.github.io/protege-mcp/interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
 | [Commercial platforms](https://hakjuoh.github.io/protege-mcp/commercial-platforms.html) | The supported exchange boundary, product-specific caveats, and requirements for future connectors. |
 | [Contributing](https://hakjuoh.github.io/protege-mcp/contributing.html) | Build from source, run the tests, and add a tool. |

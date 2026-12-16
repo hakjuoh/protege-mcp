@@ -311,7 +311,7 @@ public final class HeadlessProjectQcService {
                 .map(QcStageExecution::stage).toList();
         List<String> requiredStages = new ArrayList<>(config.stages);
         if (!requiredStages.contains("rules")) requiredStages.add("rules");
-        ProjectQcRequest request = new ProjectQcRequest(true, config.policyVersion,
+        ProjectQcRequest request = new ProjectQcRequest(true, config.pluginVersion,
                 policy.digest(), requiredStages, config.failOn, fingerprint,
                 selectedReasoner, workspace.isCurrent(snapshot), null, "isolated",
                 snapshotStages, true, snapshot.closureFingerprint());
@@ -584,7 +584,7 @@ public final class HeadlessProjectQcService {
             long timeoutMs, String requiredReasoner, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations,
             PolicyGovernanceService.Rules governanceRules, Set<String> disabledStructural,
-            Map<String, String> structuralSeverity, int policyVersion, String cqTier) {
+            Map<String, String> structuralSeverity, String pluginVersion, String cqTier) {
 
         static Configuration from(ProjectPolicy policy, int limit) {
             Map<String, Object> root = policy.effective();
@@ -613,7 +613,7 @@ public final class HeadlessProjectQcService {
                     gov.rules(),
                     new LinkedHashSet<>(strings(structural.get("disabled"))),
                     stringMap(object(structural.get("severity_overrides"))),
-                    ((Number) root.get("version")).intValue(),
+                    string(root.get("plugin_version")),
                     cqTier);
         }
     }

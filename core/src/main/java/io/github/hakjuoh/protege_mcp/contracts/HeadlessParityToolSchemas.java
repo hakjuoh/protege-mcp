@@ -875,7 +875,7 @@ public final class HeadlessParityToolSchemas {
         return object(Map.ofEntries(
                 Map.entry("gate", strType()),
                 Map.entry("policy_loaded", boolType()),
-                Map.entry("policy_version", intType()),
+                Map.entry("plugin_version", nullableStr()),
                 Map.entry("policy_digest", nullableStr()),
                 Map.entry("semantic_fingerprint", strType()),
                 Map.entry("rdf_dataset_fingerprint", strType()),

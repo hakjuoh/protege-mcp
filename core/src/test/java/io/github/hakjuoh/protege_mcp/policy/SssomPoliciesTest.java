@@ -18,7 +18,7 @@ import io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy;
 class SssomPoliciesTest {
 
     @Test
-    void convertsEveryValidatedV2MappingControl() {
+    void convertsEveryValidatedMappingControl() {
         Map<String, Object> mappings = Map.of(
                 "allowed_predicates", List.of("ex:mapsTo"),
                 "allowed_sources", List.of("registry"),
@@ -32,9 +32,9 @@ class SssomPoliciesTest {
                         "subject_providers", List.of("ex:Provider"),
                         "target_ontologies", List.of("ex:Target"))));
         ProjectPolicy policy = new ProjectPolicy(true, "explicit", Path.of("policy.yaml"),
-                Path.of("."), "digest", Map.of("version", 2, "mappings", mappings,
+                Path.of("."), "digest", Map.of("plugin_version", ">=0.9.0", "mappings", mappings,
                         "prefixes", Map.of("ex", "https://example.org/")),
-                Map.of(), List.of(), null);
+                Map.of(), List.of());
 
         SssomValidationPolicy converted = SssomPolicies.from(policy);
 
@@ -49,15 +49,15 @@ class SssomPoliciesTest {
     }
 
     @Test
-    void v1AndMissingPoliciesStayStructuralOnly() {
+    void policiesWithoutMappingsAndMissingPoliciesStayStructuralOnly() {
         assertFalse(SssomPolicies.from(ProjectPolicy.notFound()).requireLicense());
         ProjectPolicy v1 = new ProjectPolicy(true, "explicit", Path.of("policy.yaml"), Path.of("."),
-                "digest", Map.of("version", 1), Map.of(), List.of(), null);
+                "digest", Map.of("plugin_version", ">=0.9.0"), Map.of(), List.of());
         assertTrue(SssomPolicies.from(v1).allowedPredicates().isEmpty());
     }
 
     @Test
-    void malformedManuallyConstructedV2ControlsFailAsOneCleanPolicyError() {
+    void malformedManuallyConstructedControlsFailAsOneCleanPolicyError() {
         for (Map<String, Object> mappings : List.of(
                 Map.<String, Object>of("many_to_one_rules", List.of(Map.of(
                         "predicate", "skos:closeMatch",
@@ -65,22 +65,22 @@ class SssomPoliciesTest {
                 Map.<String, Object>of("directional_cycle_policy",
                         Map.of("skos:broadMatch", "fatal")))) {
             ProjectPolicy malformed = new ProjectPolicy(true, "explicit", Path.of("policy.yaml"),
-                    Path.of("."), "digest", Map.of("version", 2, "mappings", mappings),
-                    Map.of(), List.of(), null);
+                    Path.of("."), "digest", Map.of("plugin_version", ">=0.9.0", "mappings", mappings),
+                    Map.of(), List.of());
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                     () -> SssomPolicies.from(malformed));
-            assertEquals("Project policy v2 mapping controls are malformed", error.getMessage());
+            assertEquals("Project policy mapping controls are malformed", error.getMessage());
         }
     }
 
     @Test
     void loadedInvalidPoliciesNeverDegradeToStructuralValidation() {
-        PolicyIssue issue = new PolicyIssue("error", "invalid_test", "version",
+        PolicyIssue issue = new PolicyIssue("error", "invalid_test", "plugin_version",
                 "synthetic invalid policy");
-        for (int version : List.of(1, 2)) {
+        {
             ProjectPolicy invalid = new ProjectPolicy(true, "explicit", Path.of("policy.yaml"),
-                    Path.of("."), "digest", Map.of("version", version), Map.of(),
-                    List.of(issue), null);
+                    Path.of("."), "digest", Map.of("plugin_version", ">=0.9.0"), Map.of(),
+                    List.of(issue));
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                     () -> SssomPolicies.from(invalid));
             assertEquals("Invalid project policy cannot authorize SSSOM validation",

@@ -25,7 +25,7 @@ public final class SssomToolSchemas {
         requireName(name);
         Map<String, Object> properties = new LinkedHashMap<>();
         List<String> required = new ArrayList<>();
-        properties.put("path", path("Explicit canonical store path for policy v1/no-policy projects."));
+        properties.put("path", path("Explicit canonical store path for projects without a governing policy."));
         if (policyPath) properties.put("policy_path", path("Optional explicit project policy path."));
         switch (name) {
             case "list_mappings", "validate_mappings" -> {
@@ -66,7 +66,7 @@ public final class SssomToolSchemas {
             }
             case "extract_mappings_from_ontology" -> {
                 properties.put("candidates_path", path(
-                        "Explicit candidate store path for policy v1/no-policy projects."));
+                        "Explicit candidate store path for projects without a governing policy."));
                 properties.put("expected_candidate_revision", digest());
                 properties.put("mode", Map.of("type", "string",
                         "enum", List.of("replace", "merge")));
@@ -98,7 +98,7 @@ public final class SssomToolSchemas {
             }
             case "stage_mapping_candidates" -> {
                 properties.put("candidates_path", path(
-                        "Explicit candidate store path for policy v1/no-policy projects."));
+                        "Explicit candidate store path for projects without a governing policy."));
                 properties.put("expected_candidate_revision", digest());
                 properties.put("source", path("Project-confined external-matcher SSSOM 1.0 TSV source."));
                 properties.put("records", Map.of("type", "array", "items", stringMap(128),
@@ -116,7 +116,7 @@ public final class SssomToolSchemas {
             }
             case "preview_mapping_triage" -> {
                 properties.put("candidates_path", path(
-                        "Explicit candidate store path for policy v1/no-policy projects."));
+                        "Explicit candidate store path for projects without a governing policy."));
                 properties.put("limit", integer(1, SssomAlignmentTriageService.MAX_PREVIEW_LIMIT));
                 properties.put("max_conflicts", integer(1, SssomAlignmentTriageService.MAX_CONFLICTS));
                 properties.put("cursor", string(1, 128));
@@ -132,7 +132,7 @@ public final class SssomToolSchemas {
             }
             case "commit_mapping_triage" -> {
                 properties.put("candidates_path", path(
-                        "Explicit candidate store path for policy v1/no-policy projects."));
+                        "Explicit candidate store path for projects without a governing policy."));
                 properties.put("expected_mapping_revision", digest());
                 properties.put("expected_candidate_revision", digest());
                 properties.put("accept_mapping_ids", array(string(1, 65_536), 5_000));

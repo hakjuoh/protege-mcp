@@ -62,7 +62,7 @@ class PolicyDetailsDialogTest {
         String errorText = PolicyDetailsDialog.text(valid, document, List.of(errorOnly));
         assertTrue(errorText.contains("Status: Valid\n"), errorText);
         assertFalse(errorText.contains("Status: Warning"), errorText);
-        assertEquals("Policy: v1 (Valid)",
+        assertEquals("Policy: >=0.9.0 (Valid)",
                 ChatView.formatPolicyBadgeWithIssues(valid, List.of(errorOnly)));
 
         PolicyIssue warning = new PolicyIssue("warning", "owner_warning", "field",
@@ -70,7 +70,7 @@ class PolicyDetailsDialogTest {
         String warningText = PolicyDetailsDialog.text(valid, document,
                 List.of(errorOnly, warning));
         assertTrue(warningText.contains("Status: Warning (1 issue)\n"), warningText);
-        assertEquals("Policy: v1 (Warning: 1)",
+        assertEquals("Policy: >=0.9.0 (Warning: 1)",
                 ChatView.formatPolicyBadgeWithIssues(valid, List.of(errorOnly, warning)));
     }
 
@@ -105,7 +105,7 @@ class PolicyDetailsDialogTest {
         assertFalse(panel.yamlArea().getText().isBlank());
 
         String validYaml = panel.yamlArea().getText();
-        panel.yamlArea().setText("version: [broken");
+        panel.yamlArea().setText("plugin_version: [broken");
         assertFalse(panel.saveButton().isEnabled());
         panel.validateCurrentDraft();
         assertFalse(panel.saveButton().isEnabled());

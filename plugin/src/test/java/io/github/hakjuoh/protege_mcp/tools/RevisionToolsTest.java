@@ -47,7 +47,7 @@ class RevisionToolsTest {
         Path policyFile = temp.resolve("policy.yaml");
         ProjectPolicyFixtures.writePolicy(policyFile,
                 ProjectPolicyFixtures.minimalPolicy("v2-preflight", ONTOLOGY_IRI)
-                        .replace("version: 1", "version: 2")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "validation:\n  required_stages: [structural]\n");
         ProjectPolicy policy = ProjectPolicyLoader.load(policyFile, null, ONTOLOGY_IRI, List.of());
 
@@ -64,7 +64,7 @@ class RevisionToolsTest {
         Path policyFile = temp.resolve("policy.yaml");
         ProjectPolicyFixtures.writePolicy(policyFile,
                 ProjectPolicyFixtures.minimalPolicy("v2-mapping-revision", ONTOLOGY_IRI)
-                        .replace("version: 1", "version: 2")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "validation:\n  required_stages: [structural]\n");
         ProjectPolicy policy = ProjectPolicyLoader.load(policyFile, null, ONTOLOGY_IRI, List.of());
         assertTrue(policy.valid(), () -> String.valueOf(policy.issues()));

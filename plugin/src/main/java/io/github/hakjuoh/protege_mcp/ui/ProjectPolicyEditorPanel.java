@@ -420,7 +420,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         && activeDocument != null && activeOntologyIri != null)
                         ? ProjectPolicyEditorService.previewStarter(
                                 policyPath, activeDocument, activeOntologyIri,
-                                installedReasoners, selectedReasoner, selectedProfile, null, 3)
+                                installedReasoners, selectedReasoner, selectedProfile, null)
                         : null;
                 edtDispatcher.accept(() -> {
                     if (gen != opGeneration) {
@@ -453,7 +453,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
             try {
                 StarterPreview preview = ProjectPolicyEditorService.previewStarter(
                         policyPath, activeDocument, activeOntologyIri,
-                        installedReasoners, selectedReasoner, profile, null, 3);
+                        installedReasoners, selectedReasoner, profile, null);
                 edtDispatcher.accept(() -> {
                     if (gen != opGeneration) {
                         return;

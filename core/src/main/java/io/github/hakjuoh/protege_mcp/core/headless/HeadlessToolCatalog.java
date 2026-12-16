@@ -11,7 +11,7 @@ import java.util.Set;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.Legacy072ToolContracts;
+import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
@@ -35,8 +35,8 @@ public final class HeadlessToolCatalog {
             Set<String> requiredCapabilities) {
         public Definition(String name, String description, Map<String, Object> inputSchema,
                 Set<String> requiredCapabilities) {
-            this(requireLegacyName(name), description, inputSchema,
-                    ToolContractSchemas.legacySuccessSchema(),
+            this(requireUntypedName(name), description, inputSchema,
+                    ToolContractSchemas.openSuccessSchema(),
                     ToolContractSchemas.errorSchema(), requiredCapabilities);
         }
 
@@ -57,7 +57,7 @@ public final class HeadlessToolCatalog {
                 throw new IllegalArgumentException("headless tool '" + name
                         + "' must use the shared error schema");
             }
-            if (!Legacy072ToolContracts.headlessToolNames().contains(name)) {
+            if (!UntypedOutputTools.headlessTools().contains(name)) {
                 requireTypedOutput(name, outputSchema);
             }
             requiredCapabilities = Collections.unmodifiableSet(
@@ -65,8 +65,8 @@ public final class HeadlessToolCatalog {
         }
     }
 
-    private static String requireLegacyName(String name) {
-        if (!Legacy072ToolContracts.headlessToolNames().contains(name)) {
+    private static String requireUntypedName(String name) {
+        if (!UntypedOutputTools.headlessTools().contains(name)) {
             throw new IllegalArgumentException("New headless tool '" + name
                     + "' must declare an explicit typed output schema");
         }
@@ -154,7 +154,7 @@ public final class HeadlessToolCatalog {
                         + "and checksums. Non-locked policies report verified=false and write nothing.",
                 objectSchema(Map.of(), List.of())));
         definitions.add(definition("write_import_lock",
-                // Frozen v0.7.2 catalog wording; current writes use guarded hard-link publication.
+                // Current writes use guarded hard-link publication.
                 "Generate the deterministic project import lock from captured local imports. Dry-run is "
                         + "the default; a write uses checksum-guarded atomic replacement with backup.",
                 objectSchema(Map.of(

@@ -77,7 +77,7 @@ class HeadlessInferredDiffServiceTest {
                         + NS + "Animal> }\n");
         Path policyPath = temp.resolve("project.yaml");
         Files.writeString(policyPath, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: hdiff-test
                 root_ontology: https://example.org/hdiff
                 interoperability:

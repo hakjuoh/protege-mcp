@@ -27,7 +27,7 @@ public final class ProviderPolicyBindings {
      * Reports environment-specific warnings without changing policy validity or its portable digest.
      */
     public static List<PolicyIssue> warnings(ProjectPolicy policy, ProviderOwnerConfig owner) {
-        if (policy == null || !policy.loaded() || policy.version() < 2 || owner == null) {
+        if (policy == null || !policy.loaded() || !policy.valid() || owner == null) {
             return List.of();
         }
         List<PolicyIssue> result = new ArrayList<>();

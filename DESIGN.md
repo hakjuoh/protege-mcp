@@ -286,7 +286,7 @@ The `core` module groups reusable semantics by responsibility:
 
 - `contracts`: immutable revision, fingerprint, finding, stage, gate, artifact, and project-coordinate
   records plus canonical JSON handling.
-- `policy`: strict policy-v1/v2/v3 loading, physical workspace membership, schema/semantic validation,
+- `policy`: strict policy loading (`version` is a plugin version range), physical workspace membership, schema/semantic validation,
   project-root confinement, search policy, reasoner naming, module inspection, and RO-Crate settings.
 - `core.workspace`: captured project snapshots, offline catalog/import-lock resolution, fingerprints, and
   checksum-guarded single-file or release-directory transactions.

@@ -72,7 +72,7 @@ class ValidationSupportTest {
         Path policyFile = temp.resolve(".protege-mcp/project.yaml");
         Files.createDirectories(policyFile.getParent());
         Files.writeString(policyFile, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: val-support
                 root_ontology: https://example.org/ont
                 interoperability:

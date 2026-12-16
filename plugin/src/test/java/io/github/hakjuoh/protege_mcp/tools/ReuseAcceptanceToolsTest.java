@@ -1018,7 +1018,7 @@ class ReuseAcceptanceToolsTest {
     private static String policyText(boolean requireExternalEntity) {
         String required = requireExternalEntity ? "[missing_target]" : "[]";
         return ProjectPolicyFixtures.minimalPolicy("reuse-accept", ONTOLOGY)
-                .replace("version: 1", "version: 2")
+                .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                 + "prefixes:\n  skos: http://www.w3.org/2004/02/skos/core#\n"
                 + "mappings:\n"
                 + "  path: .protege-mcp/mappings.sssom.tsv\n"

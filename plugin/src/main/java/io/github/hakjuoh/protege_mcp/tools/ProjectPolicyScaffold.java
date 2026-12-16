@@ -43,7 +43,7 @@ final class ProjectPolicyScaffold {
 
     static Scaffold prepare(Path target, Path documentPath, String ontologyIri,
             List<String> installedReasoners, String selectedReasoner, String profile,
-            String configuredProjectId, int version) {
+            String configuredProjectId) {
         if (documentPath == null || !Files.isRegularFile(documentPath)) {
             throw new ToolArgException("The active ontology must be saved to a regular local file "
                     + "before a valid project policy can be generated.");
@@ -66,7 +66,7 @@ final class ProjectPolicyScaffold {
         String rootArtifact = portableRelative(projectRoot.relativize(document));
         String reasoner = reasoner(installedReasoners, selectedReasoner);
         ProjectPolicyTemplate.Template template = ProjectPolicyTemplate.render(profile, projectId,
-                ontologyIri, version, rootArtifact, reasoner, projectRoot);
+                ontologyIri, rootArtifact, reasoner, projectRoot);
         byte[] policyBytes = template.yaml().getBytes(StandardCharsets.UTF_8);
         byte[] metadataBytes = metadata(projectId, rootArtifact, ontologyIri);
         CatalogBoundaryHint catalogBoundary = inspectCatalogBoundary(document.getParent(), projectRoot);
@@ -76,7 +76,7 @@ final class ProjectPolicyScaffold {
         for (Map.Entry<String, String> entry : invariantTextFiles.entrySet()) {
             invariantFiles.put(entry.getKey(), entry.getValue().getBytes(StandardCharsets.UTF_8));
         }
-        return new Scaffold(projectRoot, projectId, profile, version, rootArtifact, template,
+        return new Scaffold(projectRoot, projectId, profile, template.pluginVersion(), rootArtifact, template,
                 policyBytes, projectRoot.resolve(RO_CRATE_METADATA), metadataBytes, catalogBoundary,
                 Map.copyOf(invariantFiles));
     }
@@ -261,7 +261,7 @@ final class ProjectPolicyScaffold {
         }
     }
 
-    record Scaffold(Path projectRoot, String projectId, String profile, int version,
+    record Scaffold(Path projectRoot, String projectId, String profile, String pluginVersion,
             String rootArtifact, ProjectPolicyTemplate.Template template, byte[] policyBytes,
             Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary,
             Map<String, byte[]> recommendedInvariantFiles) {

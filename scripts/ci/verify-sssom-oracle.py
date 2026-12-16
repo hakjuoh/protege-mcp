@@ -73,7 +73,7 @@ def run_oracle_check(cli_jar: Path, sssom_bin: str, sssom_java_bin: str | None) 
         )
         policy_path = project / ".protege-mcp" / "project.yaml"
         policy_path.write_text(
-            "version: 3\n"
+            "plugin_version: '>=0.9.0'\n"
             "project_id: sssom-oracle\n"
             "root_ontology: https://example.org/ont\n"
             "interoperability:\n"

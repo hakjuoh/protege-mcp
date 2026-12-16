@@ -13,11 +13,11 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class ProjectPolicyV3PipelineFieldsTest {
+class ProjectPolicyPipelineFieldsTest {
 
-    private static String v3Header() {
+    private static String policyHeader() {
         return """
-                version: 3
+                plugin_version: '>=0.9.0'
                 project_id: test-pipeline
                 root_ontology: http://example.org/ont
                 interoperability:
@@ -63,7 +63,7 @@ class ProjectPolicyV3PipelineFieldsTest {
         Files.writeString(dir.resolve("ro-crate-metadata.json"), minimalRoCrate());
 
         Path policyFile = policyDir.resolve("project.yaml");
-        Files.writeString(policyFile, v3Header() + """
+        Files.writeString(policyFile, policyHeader() + """
                 validation:
                   required_stages: [interoperability, structural, cqs, conflict_suites]
                   competency_questions:
@@ -117,7 +117,7 @@ class ProjectPolicyV3PipelineFieldsTest {
         Files.writeString(dir.resolve("ontology.ttl"), "");
         Files.writeString(dir.resolve("ro-crate-metadata.json"), minimalRoCrate());
         Path policyFile = policyDir.resolve("project.yaml");
-        Files.writeString(policyFile, v3Header() + """
+        Files.writeString(policyFile, policyHeader() + """
                 validation:
                   entailment_cache:
                     enabled: true
@@ -135,7 +135,7 @@ class ProjectPolicyV3PipelineFieldsTest {
         Files.writeString(dir.resolve("ontology.ttl"), "");
         Files.writeString(dir.resolve("ro-crate-metadata.json"), minimalRoCrate());
         Path policyFile = policyDir.resolve("project.yaml");
-        Files.writeString(policyFile, v3Header() + """
+        Files.writeString(policyFile, policyHeader() + """
                 validation:
                   entailment_cache:
                     enabled: true
@@ -156,7 +156,7 @@ class ProjectPolicyV3PipelineFieldsTest {
         Files.writeString(dir.resolve("data/a.ttl"), "");
         Files.writeString(dir.resolve("ro-crate-metadata.json"), minimalRoCrate());
         Path policyFile = policyDir.resolve("project.yaml");
-        Files.writeString(policyFile, v3Header() + """
+        Files.writeString(policyFile, policyHeader() + """
                 validation:
                   conflict_suites:
                     suites:
@@ -190,7 +190,7 @@ class ProjectPolicyV3PipelineFieldsTest {
         }
 
         Path policyFile = policyDir.resolve("project.yaml");
-        Files.writeString(policyFile, v3Header() + """
+        Files.writeString(policyFile, policyHeader() + """
                 validation:
                   conflict_suites:
                     suites:

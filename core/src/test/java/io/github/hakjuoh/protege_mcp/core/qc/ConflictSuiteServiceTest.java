@@ -26,9 +26,9 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
 class ConflictSuiteServiceTest {
 
-    private static String v3PolicyHeader() {
+    private static String policyHeader() {
         return """
-                version: 3
+                plugin_version: '>=0.9.0'
                 project_id: conflict-test
                 root_ontology: https://example.org/ont
                 interoperability:
@@ -106,7 +106,7 @@ class ConflictSuiteServiceTest {
                 """);
 
         Path policyPath = dir.resolve(".protege-mcp/project.yaml");
-        Files.writeString(policyPath, v3PolicyHeader() + """
+        Files.writeString(policyPath, policyHeader() + """
                 reasoning:
                   reasoner: HermiT
                   owl_profile: DL
@@ -166,7 +166,7 @@ class ConflictSuiteServiceTest {
 
         // Provisional-only failure must WARN without failing the overall gate
         Path provisionalPolicyPath = dir.resolve(".protege-mcp/project.yaml");
-        Files.writeString(provisionalPolicyPath, v3PolicyHeader() + """
+        Files.writeString(provisionalPolicyPath, policyHeader() + """
                 validation:
                   required_stages: [structural, conflict_suites]
                   fail_on: warning
@@ -186,7 +186,7 @@ class ConflictSuiteServiceTest {
                         && s.execution().verdict() == QcStageVerdict.WARNING));
 
         // Release-tier failure must FAIL the overall gate
-        Files.writeString(provisionalPolicyPath, v3PolicyHeader() + """
+        Files.writeString(provisionalPolicyPath, policyHeader() + """
                 validation:
                   required_stages: [structural, conflict_suites]
                   fail_on: error

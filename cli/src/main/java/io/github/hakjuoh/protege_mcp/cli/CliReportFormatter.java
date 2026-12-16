@@ -93,7 +93,7 @@ final class CliReportFormatter {
         result.put("scope", scope);
         result.put("gate", "error");
         result.put("policy_loaded", reportedLoaded(policy));
-        if (policy.version() > 0) result.put("policy_version", policy.version());
+        if (policy.pluginVersion() != null) result.put("plugin_version", policy.pluginVersion());
         if (policy.digest() != null) result.put("policy_digest", policy.digest());
         result.put("project_id", policy.effective().get("project_id"));
         result.put("policy_path", portablePolicyPath(policy));
@@ -128,10 +128,7 @@ final class CliReportFormatter {
         result.put("policy_path", policy.path() == null ? null : policy.path().toString());
         result.put("project_root", policy.projectRoot() == null ? null : policy.projectRoot().toString());
         result.put("policy_digest", policy.digest());
-        result.put("schema_version", policy.version() == 0 ? null : policy.version());
-        if (policy.migration() != null) {
-            result.put("migration", policy.migration().toJson());
-        }
+        result.put("plugin_version", policy.pluginVersion());
         result.put("errors", policy.issues().stream().filter(issue -> "error".equals(issue.severity()))
                 .map(PolicyIssue::toJson).toList());
         result.put("warnings", policy.issues().stream().filter(issue -> !"error".equals(issue.severity()))

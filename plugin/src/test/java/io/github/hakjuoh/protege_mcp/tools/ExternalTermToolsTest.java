@@ -659,7 +659,7 @@ class ExternalTermToolsTest {
         String credential = profile.equals("ols4") ? ""
                 : "      credential_id: owner-key\n";
         String policy = ProjectPolicyFixtures.minimalPolicy("external-tools", ONTOLOGY)
-                .replace("version: 1", "version: 2")
+                .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                 + "external_terms:\n"
                 + "  providers:\n"
                 + "    - id: ols\n"

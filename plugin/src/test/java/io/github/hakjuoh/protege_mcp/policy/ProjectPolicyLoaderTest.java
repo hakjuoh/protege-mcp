@@ -193,7 +193,7 @@ class ProjectPolicyLoaderTest {
     @Test
     void omittedRoCrateVersionDefaultsOperationallyToOnePointOne(@TempDir Path temp) throws Exception {
         Path policyPath = temp.resolve("policy.yaml");
-        write(policyPath, "version: 1\n"
+        write(policyPath, "plugin_version: '>=0.9.0'\n"
                 + "project_id: default-ro-crate\n"
                 + "root_ontology: https://example.org/ontology\n"
                 + "interoperability:\n"
@@ -217,7 +217,7 @@ class ProjectPolicyLoaderTest {
         for (String format : List.of("ro-crate-1.2", "ro-crate-1.3")) {
             Path project = temp.resolve(format);
             Path policyPath = project.resolve("policy.yaml");
-            String explicit = "version: 1\n"
+            String explicit = "plugin_version: '>=0.9.0'\n"
                     + "project_id: existing-crate\n"
                     + "root_ontology: https://example.org/ontology\n"
                     + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", format)
@@ -238,7 +238,7 @@ class ProjectPolicyLoaderTest {
     void legacyCrateContextsAreNeverSilentlyInferred(@TempDir Path temp) throws Exception {
         Path project = temp.resolve("legacy");
         Path policyPath = project.resolve("policy.yaml");
-        String explicit = "version: 1\n"
+        String explicit = "plugin_version: '>=0.9.0'\n"
                 + "project_id: legacy-crate\n"
                 + "root_ontology: https://example.org/ontology\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
@@ -264,7 +264,7 @@ class ProjectPolicyLoaderTest {
     void crateProfileViolationsSurfaceAsInteropIssues(@TempDir Path temp) throws Exception {
         Path project = temp.resolve("violated");
         Path policyPath = project.resolve("policy.yaml");
-        String yaml = "version: 1\n"
+        String yaml = "plugin_version: '>=0.9.0'\n"
                 + "project_id: violated\n"
                 + "root_ontology: https://example.org/ontology\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
@@ -284,7 +284,7 @@ class ProjectPolicyLoaderTest {
     void missingCrateManifestFailsClosedAtItsPolicyPath(@TempDir Path temp) throws Exception {
         Path project = temp.resolve("missing-crate");
         Path policyPath = project.resolve("policy.yaml");
-        ProjectPolicyFixtures.writePolicy(policyPath, "version: 1\n"
+        ProjectPolicyFixtures.writePolicy(policyPath, "plugin_version: '>=0.9.0'\n"
                 + "project_id: missing-crate\n"
                 + "root_ontology: https://example.org/ontology\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
@@ -306,7 +306,7 @@ class ProjectPolicyLoaderTest {
         Path two = temp.resolve("two.yaml");
         write(one, "# comment\n" + minimal("example") + "reasoning:\n  reasoner: HermiT\n");
         write(two, "reasoning:\n  reasoner: HermiT\nroot_ontology: https://example.org/ontology\n"
-                + "project_id: example\nversion: 1\n"
+                + "project_id: example\nplugin_version: '>=0.9.0'\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1"));
         ProjectPolicy a = ProjectPolicyLoader.load(one, null);
         ProjectPolicy b = ProjectPolicyLoader.load(two, null);
@@ -340,14 +340,14 @@ class ProjectPolicyLoaderTest {
     }
 
     @Test
-    void auditRuntimeDefaultsDoNotRewriteLegacyPolicyDigests(@TempDir Path temp) throws Exception {
+    void omittedAuditBlockMaterializesTheDefaultsIntoTheEffectivePolicy(@TempDir Path temp) throws Exception {
         String stages = "validation:\n  required_stages: [structural]\n";
         Path legacy = temp.resolve("legacy.yaml");
         write(legacy, minimal("example") + stages);
         ProjectPolicy withoutAudit = ProjectPolicyLoader.load(legacy, null);
         assertTrue(withoutAudit.valid(), () -> withoutAudit.issues().toString());
-        assertFalse(withoutAudit.effective().containsKey("audit"),
-                "runtime retention defaults must not silently change an existing policy digest");
+        assertTrue(withoutAudit.effective().containsKey("audit"),
+                "the omitted audit block receives its deterministic defaults");
         AuditSettings implicitDefaults = AuditSettings.from(withoutAudit);
         assertEquals(new AuditSettings(AuditSettings.DEFAULT_RETENTION_DAYS,
                 AuditSettings.DEFAULT_MAX_FILE_BYTES, AuditSettings.DEFAULT_MAX_FILES),
@@ -424,7 +424,7 @@ class ProjectPolicyLoaderTest {
             throws Exception {
         Files.writeString(temp.resolve("ontology.ttl"), "");
         Path policyPath = temp.resolve("project.yaml");
-        write(policyPath, minimal("workspace-membership").replace("version: 1", "version: 3")
+        write(policyPath, minimal("workspace-membership").replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                 + "workspace:\n"
                 + "  files: []\n"
                 + "  ontologies:\n"
@@ -440,7 +440,7 @@ class ProjectPolicyLoaderTest {
     void ontologyIriHasOneCanonicalWorkspaceBinding(@TempDir Path temp) throws Exception {
         Files.writeString(temp.resolve("ontology.ttl"), "");
         Path policyPath = temp.resolve("project.yaml");
-        write(policyPath, minimal("workspace-binding").replace("version: 1", "version: 3")
+        write(policyPath, minimal("workspace-binding").replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                 + "workspace:\n"
                 + "  files: [ontology.ttl]\n"
                 + "  ontologies:\n"
@@ -573,7 +573,7 @@ class ProjectPolicyLoaderTest {
     void discoveredPolicySymlinkIsLoadedInvalidInsteadOfFollowingOrFallingBack(@TempDir Path temp)
             throws Exception {
         Path external = temp.resolve("external-policy.yaml");
-        write(external, "version: 1\n");
+        write(external, "plugin_version: '>=0.9.0'\n");
         Path project = temp.resolve("project");
         Path policyLink = project.resolve(".protege-mcp/project.yaml");
         Files.createDirectories(policyLink.getParent());
@@ -596,7 +596,7 @@ class ProjectPolicyLoaderTest {
             throws Exception {
         Path externalDirectory = temp.resolve("external/.protege-mcp");
         Files.createDirectories(externalDirectory);
-        write(externalDirectory.resolve("project.yaml"), "version: 1\n");
+        write(externalDirectory.resolve("project.yaml"), "plugin_version: '>=0.9.0'\n");
         Path project = temp.resolve("project");
         Files.createDirectories(project);
         try {
@@ -617,7 +617,7 @@ class ProjectPolicyLoaderTest {
             throws Exception {
         Path externalDirectory = temp.resolve("external/.protege-mcp");
         Files.createDirectories(externalDirectory);
-        write(externalDirectory.resolve("project.yaml"), "version: 1\n");
+        write(externalDirectory.resolve("project.yaml"), "plugin_version: '>=0.9.0'\n");
         Path project = temp.resolve("project");
         Files.createDirectories(project);
         try {
@@ -638,12 +638,12 @@ class ProjectPolicyLoaderTest {
     void aPolicyContentSwapBetweenVerificationReadsFailsClosed(@TempDir Path temp)
             throws Exception {
         Path path = temp.resolve("project.yaml");
-        Files.writeString(path, "version: 1\nproject_id: first\n");
+        Files.writeString(path, "plugin_version: '>=0.9.0'\nproject_id: first\n");
         Set<OpenOption> options = Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
 
         IOException changed = assertThrows(IOException.class,
                 () -> ProjectPolicyLoader.readStablePolicyBytes(path, options,
-                        () -> Files.writeString(path, "version: 1\nproject_id: other\n")));
+                        () -> Files.writeString(path, "plugin_version: '>=0.9.0'\nproject_id: other\n")));
 
         assertTrue(changed.getMessage().contains("changed while it was being read"));
     }

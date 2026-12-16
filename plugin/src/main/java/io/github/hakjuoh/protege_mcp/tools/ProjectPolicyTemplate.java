@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import io.github.hakjuoh.protege_mcp.policy.PolicyPreset;
 import io.github.hakjuoh.protege_mcp.policy.PolicyPresetRegistry;
+import io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange;
 import io.github.hakjuoh.protege_mcp.policy.ProjectInteroperability;
 
 import java.nio.file.Path;
@@ -39,12 +40,12 @@ final class ProjectPolicyTemplate {
     /** The generated template plus the derived coordinates the caller reports and hints on. */
     record Template(String yaml, String projectId, String rootOntology, String rootArtifact,
             String metadataPath, String reasoner, boolean rootOntologyPlaceholder, String profile,
-            int version, List<String> guidanceNotes) {
+            String pluginVersion, List<String> guidanceNotes) {
         Template(String yaml, String projectId, String rootOntology, String rootArtifact,
                 String metadataPath, String reasoner, boolean rootOntologyPlaceholder, String profile,
-                int version) {
+                String pluginVersion) {
             this(yaml, projectId, rootOntology, rootArtifact, metadataPath, reasoner,
-                    rootOntologyPlaceholder, profile, version, List.of());
+                    rootOntologyPlaceholder, profile, pluginVersion, List.of());
         }
     }
 
@@ -114,33 +115,27 @@ final class ProjectPolicyTemplate {
     }
 
     static Template render(String profile, String projectId, String rootOntologyIri) {
-        return render(profile, projectId, rootOntologyIri, 3);
+        return render(profile, projectId, rootOntologyIri, (Path) null);
     }
 
-    static Template render(String profile, String projectId, String rootOntologyIri, int version) {
-        return render(profile, projectId, rootOntologyIri, version, null);
-    }
-
-    static Template render(String profile, String projectId, String rootOntologyIri, int version,
+    static Template render(String profile, String projectId, String rootOntologyIri,
             Path projectRoot) {
         PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
         String defaultArtifact = preset != null ? preset.defaultRootArtifact() : "ontology.ttl";
         String defaultReasoner = preset != null && preset.defaultReasoner() != null
                 ? preset.defaultReasoner() : "HermiT";
-        return render(profile, projectId, rootOntologyIri, version, defaultArtifact, defaultReasoner,
+        return render(profile, projectId, rootOntologyIri, defaultArtifact, defaultReasoner,
                 projectRoot);
     }
 
-    static Template render(String profile, String projectId, String rootOntologyIri, int version,
+    static Template render(String profile, String projectId, String rootOntologyIri,
             String rootArtifact, String reasoner) {
-        return render(profile, projectId, rootOntologyIri, version, rootArtifact, reasoner, null);
+        return render(profile, projectId, rootOntologyIri, rootArtifact, reasoner, null);
     }
 
-    static Template render(String profile, String projectId, String rootOntologyIri, int version,
+    static Template render(String profile, String projectId, String rootOntologyIri,
             String rootArtifact, String reasoner, Path projectRoot) {
-        if (version < 1 || version > 3) {
-            throw new IllegalArgumentException("policy template version must be 1, 2, or 3");
-        }
+        String version = PolicyVersionRange.currentRange();
         PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
         boolean placeholder = rootOntologyIri == null;
         String rootOntology = placeholder ? PLACEHOLDER_IRI : rootOntologyIri;
@@ -148,10 +143,10 @@ final class ProjectPolicyTemplate {
         String yaml = header(version)
                 + required(version, yamlScalar(projectId), yamlScalar(rootOntology), rootArtifact,
                         reasoner, owlProfile)
-                + workspaceBlock(version, yamlScalar(rootOntology), rootArtifact, placeholder)
+                + workspaceBlock(yamlScalar(rootOntology), rootArtifact, placeholder)
                 + validationBlock(reasoner != null, preset)
                 + presetActiveBlocks(profile, preset)
-                + (version >= 2 ? v2Blocks() : "")
+                + v2Blocks()
                 + optionalBlocks(profile, preset, rootOntology);
         List<String> notes = preset == null ? List.of() : preset.guidanceNotes();
         return new Template(yaml, projectId, rootOntology, rootArtifact,
@@ -165,10 +160,8 @@ final class ProjectPolicyTemplate {
             hint.add("Set root_ontology to the project's release/interoperability entry-point IRI; "
                     + "it is currently the placeholder '" + t.rootOntology()
                     + "' because the ontology used to create the starter is anonymous.");
-            if (t.version() >= 3) {
-                hint.add("After assigning the anonymous ontology its real IRI, add one matching "
-                        + "workspace.ontologies binding for its project document.");
-            }
+            hint.add("After assigning the anonymous ontology its real IRI, add one matching "
+                    + "workspace.ontologies binding for its project document.");
         }
         if (t.reasoner() != null) {
             hint.add("The reasoner stage uses the uniquely installed reasoner '" + t.reasoner()
@@ -180,12 +173,9 @@ final class ProjectPolicyTemplate {
         hint.add("Uncomment and edit any optional blocks you need (prefixes, modules, entity_search, "
                 + "annotations, iri_policy, lifecycle, validation invariants/shacl/competency_questions, "
                 + "the imports lockfile, release) and create the files they reference.");
-        if (t.version() >= 2) {
-            hint.add("Review the version " + t.version()
-                    + " external_terms, mappings, jobs, and materialization bounds. "
-                    + "Provider origin aliases and credential bindings must be configured owner-locally; "
-                    + "never put endpoint URLs or secret values in this policy.");
-        }
+        hint.add("Review the external_terms, mappings, jobs, and materialization bounds. "
+                + "Provider origin aliases and credential bindings must be configured owner-locally; "
+                + "never put endpoint URLs or secret values in this policy.");
         hint.add("Runtime audit streams stay owner-only outside the project. Add "
                 + "'.protege-mcp/audit-export*.jsonl' to VCS ignore rules unless an explicitly exported "
                 + "review artifact is meant to be committed.");
@@ -203,25 +193,25 @@ final class ProjectPolicyTemplate {
 
     // ------------------------------------------------------------------ template sections
 
-    private static String header(int version) {
+    private static String header(String version) {
         return ("""
-                # Protégé MCP project policy (v%VERSION%)
+                # Protégé MCP project policy (plugin %VERSION%)
                 # Discovered at <project>/.protege-mcp/project.yaml by walking up from the active ontology.
                 # Unknown fields are rejected; validate with validate_project_policy after updates.
 
                 """)
-                .replace("%VERSION%", Integer.toString(version));
+                .replace("%VERSION%", version);
     }
 
-    private static String required(int version, String projectId, String rootOntology, String rootArtifact,
+    private static String required(String version, String projectId, String rootOntology, String rootArtifact,
             String reasoner, String owlProfile) {
         return ("""
-                version: %VERSION%
+                plugin_version: "%VERSION%"
 
                 # A stable identifier for this ontology project (any non-empty string).
                 project_id: %PROJECT_ID%
 
-                # Release/interoperability entry point retained across Policy v1-v3. It seeds whole-project operations
+                # Release/interoperability entry point retained as the interoperability entry point. It seeds whole-project operations
                 # but does not restrict which project or external ontology can be active in Protégé.
                 root_ontology: %ROOT_ONTOLOGY%
 
@@ -270,7 +260,7 @@ final class ProjectPolicyTemplate {
                   # lockfile: imports.lock.json
 
                 """)
-                .replace("%VERSION%", Integer.toString(version))
+                .replace("%VERSION%", version)
                 .replace("%PROJECT_ID%", projectId)
                 .replace("%ROOT_ONTOLOGY%", rootOntology)
                 .replace("%PROFILE_IRI%", ProjectInteroperability.PROFILE_IRI)
@@ -278,9 +268,8 @@ final class ProjectPolicyTemplate {
                 + reasonerBlock(reasoner, owlProfile);
     }
 
-    private static String workspaceBlock(int version, String rootOntology, String rootArtifact,
+    private static String workspaceBlock(String rootOntology, String rootArtifact,
             boolean placeholderOntology) {
-        if (version < 3) return "";
         if (placeholderOntology) {
             return ("""
                     # Physical project membership is known, but this anonymous ontology has no logical
@@ -328,7 +317,7 @@ final class ProjectPolicyTemplate {
 
     private static String v2Blocks() {
         return """
-                # Version 2 feature policy. Network endpoints and credential bindings are owner-local;
+                # External-term feature policy. Network endpoints and credential bindings are owner-local;
                 # the project names only a reviewed provider profile and origin alias.
                 external_terms:
                   providers: []

@@ -33,9 +33,9 @@ class DualCqAndEntailmentCacheTest {
     private static final String WRONG_KEY_HEX =
             "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
 
-    private static String v3Policy() {
+    private static String policy() {
         return """
-                version: 3
+                plugin_version: '>=0.9.0'
                 project_id: dual-cq-cache
                 root_ontology: https://example.org/ont
                 interoperability:
@@ -113,7 +113,7 @@ class DualCqAndEntailmentCacheTest {
                 SELECT ?b WHERE { ?b a ex:CompliantBatch }
                 """);
         Path policyPath = dir.resolve(".protege-mcp/project.yaml");
-        Files.writeString(policyPath, v3Policy());
+        Files.writeString(policyPath, policy());
 
         AtomicInteger reasonerCalls = new AtomicInteger();
         OWLReasonerFactory countingHermiT = new CountingReasonerFactory(new ReasonerFactory(), reasonerCalls);

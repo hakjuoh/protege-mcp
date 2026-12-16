@@ -198,10 +198,10 @@ class SssomAlignmentTriageServiceTest {
     @Test
     void directionalCycleConflictsAppearInConflictGroupsAndPolicyCandidatePathWorks() throws Exception {
         Path project = Files.createDirectories(temporary.resolve("policy-path")).toRealPath();
-        writeMinimalV2ProjectAssets(project);
+        writeMinimalProjectAssets(project);
         Path policyFile = project.resolve(".protege-mcp/project.yaml");
         Files.createDirectories(policyFile.getParent());
-        Files.writeString(policyFile, "version: 2\n"
+        Files.writeString(policyFile, "plugin_version: '>=0.9.0'\n"
                 + "project_id: triage-test\n"
                 + "root_ontology: https://example.org/root\n"
                 + "project_root: .\n"
@@ -258,12 +258,12 @@ class SssomAlignmentTriageServiceTest {
     }
 
     @Test
-    void headlessToolServiceExecutesTriageAndRejectsPolicyV2Override() throws Exception {
+    void headlessToolServiceExecutesTriageAndRejectsPolicyOverride() throws Exception {
         Path project = Files.createDirectories(temporary.resolve("headless")).toRealPath();
-        writeMinimalV2ProjectAssets(project);
+        writeMinimalProjectAssets(project);
         Path policyFile = project.resolve(".protege-mcp/project.yaml");
         Files.createDirectories(policyFile.getParent());
-        Files.writeString(policyFile, "version: 2\n"
+        Files.writeString(policyFile, "plugin_version: '>=0.9.0'\n"
                 + "project_id: triage-test\n"
                 + "root_ontology: https://example.org/root\n"
                 + "project_root: .\n"
@@ -358,7 +358,7 @@ class SssomAlignmentTriageServiceTest {
         }
     }
 
-    private static void writeMinimalV2ProjectAssets(Path dir) throws Exception {
+    private static void writeMinimalProjectAssets(Path dir) throws Exception {
         Files.writeString(dir.resolve("root.ttl"),
                 "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
                         + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"

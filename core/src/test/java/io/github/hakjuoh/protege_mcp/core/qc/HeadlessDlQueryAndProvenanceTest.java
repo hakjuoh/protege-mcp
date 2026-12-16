@@ -246,7 +246,7 @@ class HeadlessDlQueryAndProvenanceTest {
                     """);
             Path policy = project.resolve("project.yaml");
             Files.writeString(policy, """
-                    version: 2
+                    plugin_version: '>=0.9.0'
                     project_id: dl-cq-test
                     root_ontology: https://example.org/pizza
                     project_root: .
@@ -332,7 +332,7 @@ class HeadlessDlQueryAndProvenanceTest {
                     """);
             Path policy = project.resolve("project.yaml");
             Files.writeString(policy, """
-                    version: 2
+                    plugin_version: '>=0.9.0'
                     project_id: pizza-dl-prefix
                     root_ontology: https://example.org/pizza
                     project_root: .

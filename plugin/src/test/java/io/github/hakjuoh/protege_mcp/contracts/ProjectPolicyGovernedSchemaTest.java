@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.contracts;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
@@ -21,7 +22,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator.ValidationResponse;
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
 
-class ProjectPolicyV2SchemaTest {
+class ProjectPolicyGovernedSchemaTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final DefaultJsonSchemaValidator VALIDATOR = new DefaultJsonSchemaValidator(JSON);
@@ -29,8 +30,8 @@ class ProjectPolicyV2SchemaTest {
 
     @BeforeAll
     static void load() throws Exception {
-        try (InputStream input = ProjectPolicyV2SchemaTest.class.getResourceAsStream(
-                "/schema/project-policy-v2.schema.json")) {
+        try (InputStream input = ProjectPolicyGovernedSchemaTest.class.getResourceAsStream(
+                "/schema/project-policy.schema.json")) {
             assertNotNull(input);
             schema = JSON.readValue(input, new TypeReference<>() { });
         }
@@ -41,7 +42,7 @@ class ProjectPolicyV2SchemaTest {
         ValidationResponse response = VALIDATOR.validateSchema(schema);
         assertTrue(response.valid(), response::errorMessage);
         assertTrue(Boolean.FALSE.equals(schema.get("additionalProperties")));
-        assertTrue(Integer.valueOf(2).equals(object(properties(schema).get("version")).get("const")));
+        assertEquals("string", object(properties(schema).get("plugin_version")).get("type"));
     }
 
     @Test
@@ -77,7 +78,7 @@ class ProjectPolicyV2SchemaTest {
     void publishedVersionTwoExampleConforms() throws Exception {
         ObjectMapper yaml = new ObjectMapper(new com.fasterxml.jackson.dataformat.yaml.YAMLFactory());
         Map<String, Object> example = yaml.readValue(
-                Files.readString(Path.of("docs/examples/project-policy/v2.yaml")),
+                Files.readString(Path.of("docs/examples/project-policy/governed.yaml")),
                 new TypeReference<>() { });
         assertValid(example, "published v2 example");
     }
@@ -184,7 +185,7 @@ class ProjectPolicyV2SchemaTest {
 
     private static Map<String, Object> base() {
         Map<String, Object> policy = new LinkedHashMap<>();
-        policy.put("version", 2);
+        policy.put("plugin_version", ">=0.9.0");
         policy.put("project_id", "v2-test");
         policy.put("root_ontology", "https://example.org/ontology");
         policy.put("interoperability", Map.of(

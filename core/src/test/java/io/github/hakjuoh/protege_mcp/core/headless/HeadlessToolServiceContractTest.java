@@ -45,7 +45,7 @@ class HeadlessToolServiceContractTest {
     }
 
     @Test
-    void headlessPolicyValidationReportsTheSameOutOfBandV1Migration(@TempDir Path temp)
+    void headlessPolicyValidationReportsTheAuthoredVersionRange(@TempDir Path temp)
             throws Exception {
         withHome(temp.resolve("home"), () -> {
             Path project = temp.resolve("project");
@@ -65,7 +65,7 @@ class HeadlessToolServiceContractTest {
                     ]}
                     """);
             Files.writeString(policyPath, """
-                    version: 1
+                    plugin_version: '>=0.9.0'
                     project_id: headless-policy
                     root_ontology: https://example.org/ontology
                     interoperability:
@@ -89,13 +89,9 @@ class HeadlessToolServiceContractTest {
                             HeadlessToolService.DEFAULT_CAPABILITIES, 1024, 4096);
 
             assertEquals(true, result.get("valid"), result::toString);
-            assertEquals(1, result.get("schema_version"));
+            assertEquals(">=0.9.0", result.get("plugin_version"));
             assertEquals(digest, result.get("policy_digest"));
-            @SuppressWarnings("unchecked")
-            Map<String, Object> migration = (Map<String, Object>) result.get("migration");
-            assertNotNull(migration, result::toString);
-            assertEquals(false, migration.get("automatic_write"));
-            assertEquals(false, migration.get("diagnostic_affects_digest"));
+            assertFalse(result.containsKey("migration"), result::toString);
             return null;
         });
     }
@@ -105,7 +101,7 @@ class HeadlessToolServiceContractTest {
             throws Exception {
         withHome(temp.resolve("home"), () -> {
             Path target = temp.resolve("outside-policy.yaml");
-            Files.writeString(target, "version: 1\n");
+            Files.writeString(target, "plugin_version: '>=0.9.0'\n");
             Path link = temp.resolve("project/policy.yaml");
             Files.createDirectories(link.getParent());
             try {
@@ -623,7 +619,7 @@ class HeadlessToolServiceContractTest {
                 """);
         Path policy = root.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 2
+                plugin_version: '>=0.9.0'
                 project_id: mapping-test
                 root_ontology: https://example.org/ontology
                 project_root: .

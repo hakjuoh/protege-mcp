@@ -78,7 +78,7 @@ class MainTest {
     void validatesPolicyAndDiffsOntologyDocumentsWithoutProtege() throws Exception {
         Path policy = temp.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-test
                 root_ontology: https://example.org/root
                 interoperability:
@@ -94,9 +94,8 @@ class MainTest {
         assertEquals(0, Main.run(new String[] {"validate-policy", "--project", policy.toString()},
                 new PrintStream(policyOut), new PrintStream(new ByteArrayOutputStream())));
         assertTrue(policyOut.toString().contains("\"valid\" : true"));
-        assertTrue(policyOut.toString().contains("\"schema_version\" : 1"));
-        assertTrue(policyOut.toString().contains("\"migration\""));
-        assertTrue(policyOut.toString().contains("\"to_version\" : 2"));
+        assertTrue(policyOut.toString().contains("\"plugin_version\" : \">=0.9.0\""));
+        assertFalse(policyOut.toString().contains("\"migration\""));
 
         Path left = temp.resolve("left.ofn");
         Path right = temp.resolve("right.ofn");
@@ -109,10 +108,10 @@ class MainTest {
     }
 
     @Test
-    void validatePolicyReportsV2SchemaWithoutMigrationRecommendation() throws Exception {
+    void validatePolicyReportsTheVersionRangeWithoutMigrationRecommendation() throws Exception {
         Path policy = temp.resolve("project-v2.yaml");
         Files.writeString(policy, """
-                version: 2
+                plugin_version: '>=0.9.0'
                 project_id: cli-v2
                 root_ontology: https://example.org/root
                 interoperability:
@@ -130,7 +129,7 @@ class MainTest {
                 new PrintStream(out), new PrintStream(new ByteArrayOutputStream())));
 
         String json = out.toString(StandardCharsets.UTF_8);
-        assertTrue(json.contains("\"schema_version\" : 2"), json);
+        assertTrue(json.contains("\"plugin_version\" : \">=0.9.0\""), json);
         assertFalse(json.contains("\"migration\""), json);
     }
 
@@ -141,7 +140,7 @@ class MainTest {
         // and must actually land in the stream.
         Path policy = temp.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-newline
                 root_ontology: https://example.org/root
                 interoperability:
@@ -165,7 +164,7 @@ class MainTest {
     void validatePolicyAcceptsAndReportsFixedCiRestrictions() throws Exception {
         Path policy = temp.resolve("restricted-policy.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-policy-restrictions
                 root_ontology: https://example.org/root
                 interoperability:
@@ -366,7 +365,7 @@ class MainTest {
         // reasoner stage without naming a reasoner is unreproducible and must fail validation.
         Path unnamed = temp.resolve("reasoner-unnamed.yaml");
         Files.writeString(unnamed, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-reasoner-unnamed
                 root_ontology: https://example.org/root
                 interoperability:
@@ -393,7 +392,7 @@ class MainTest {
         // registry is deliberately deferred to the adapter that executes project QC.
         Path named = temp.resolve("reasoner-named.yaml");
         Files.writeString(named, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-reasoner-named
                 root_ontology: https://example.org/root
                 interoperability:
@@ -422,7 +421,7 @@ class MainTest {
         // was computed): that is a gate-style failure, exit 1.
         Path invalid = temp.resolve("invalid.yaml");
         Files.writeString(invalid, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-invalid
                 root_ontology: https://example.org/root
                 interoperability:
@@ -473,7 +472,7 @@ class MainTest {
         try {
             Path policy = temp.resolve("external.yaml");
             Files.writeString(policy, """
-                    version: 1
+                    plugin_version: '>=0.9.0'
                     project_id: cli-external
                     root_ontology: https://example.org/root
                     filesystem:
@@ -509,7 +508,7 @@ class MainTest {
         try {
             Path policy = temp.resolve("external-default.yaml");
             Files.writeString(policy, """
-                    version: 1
+                    plugin_version: '>=0.9.0'
                     project_id: cli-external-default
                     root_ontology: https://example.org/root
                     filesystem:
@@ -751,7 +750,7 @@ class MainTest {
         // non-zero verdicts directly, not only transitively through validate-policy.
         Path invalid = temp.resolve("invalid.yaml");
         Files.writeString(invalid, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-validate-invalid
                 root_ontology: https://example.org/root
                 interoperability:
@@ -797,7 +796,7 @@ class MainTest {
     void validateRunsTheFullProjectQcGateWithBundledHermit() throws Exception {
         Path policy = temp.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-validate
                 root_ontology: https://example.org/root
                 interoperability:
@@ -844,7 +843,7 @@ class MainTest {
     void validateEmitsJunitAndSarifAndRejectsUnknownFormats() throws Exception {
         Path policy = temp.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-fmt
                 root_ontology: https://example.org/root
                 interoperability:
@@ -880,7 +879,7 @@ class MainTest {
     void oneShotValidateFailsClosedOnAnUnsupportedSwrlBuiltin() throws Exception {
         Path policy = temp.resolve("rules-project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-rules
                 root_ontology: https://example.org/root
                 interoperability:
@@ -935,7 +934,7 @@ class MainTest {
     void oneShotRuleBudgetFailureUsesTheRequestedReportFormat() throws Exception {
         Path policy = temp.resolve("rule-budget-project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-rule-budget
                 root_ontology: https://example.org/root
                 interoperability:
@@ -988,7 +987,7 @@ class MainTest {
         Files.writeString(invariant, "ASK { ?s a <http://www.w3.org/2002/07/owl#Ontology> }\n");
         Path failing = temp.resolve("failing-project.yaml");
         Files.writeString(failing, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-gate-fail
                 root_ontology: https://example.org/root
                 interoperability:
@@ -1010,7 +1009,7 @@ class MainTest {
 
         Path errored = temp.resolve("errored-project.yaml");
         Files.writeString(errored, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-gate-error
                 root_ontology: https://example.org/root
                 interoperability:
@@ -1039,7 +1038,7 @@ class MainTest {
     void noNetworkIsAcceptedAsRedundantOnValidateAndDiff() throws Exception {
         Path policy = temp.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-nonet
                 root_ontology: https://example.org/root
                 interoperability:
@@ -1096,7 +1095,7 @@ class MainTest {
         Files.createDirectories(project.resolve("templates"));
         Path policy = project.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-template-test
                 root_ontology: https://example.org/root
                 interoperability:
@@ -1141,7 +1140,7 @@ class MainTest {
                 """);
         Path policy = project.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-lock-validate
                 root_ontology: https://example.org/root
                 interoperability:
@@ -1219,7 +1218,7 @@ class MainTest {
                 <https://example.org/root> a owl:Ontology .
                 """);
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: diff-cli
                 root_ontology: https://example.org/root
                 interoperability:
@@ -1323,7 +1322,7 @@ class MainTest {
         materializeRoCrate(dir.resolve("ro-crate-metadata.json"), "cli-obf");
         Path policy = dir.resolve(".protege-mcp/project.yaml");
         Files.writeString(policy, """
-                version: 3
+                plugin_version: '>=0.9.0'
                 project_id: cli-obf
                 root_ontology: https://example.org/root
                 interoperability:
@@ -1374,7 +1373,7 @@ class MainTest {
                 """);
         Path policy = dir.resolve("project.yaml");
         Files.writeString(policy, """
-                version: 3
+                plugin_version: '>=0.9.0'
                 project_id: cli-multi-out
                 root_ontology: https://example.org/root
                 interoperability:

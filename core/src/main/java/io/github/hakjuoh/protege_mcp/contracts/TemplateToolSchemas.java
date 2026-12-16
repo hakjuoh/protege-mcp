@@ -261,7 +261,7 @@ public final class TemplateToolSchemas {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("gate", string(0, 64));
         properties.put("policy_loaded", Map.of("type", "boolean"));
-        properties.put("policy_version", integer(0, 1000));
+        properties.put("plugin_version", Map.of("anyOf", List.of(string(0, 128), Map.of("type", "null"))));
         properties.put("policy_digest", Map.of("anyOf", List.of(string(0, 128), Map.of("type", "null"))));
         properties.put("project_id", Map.of("anyOf", List.of(string(0, 128), Map.of("type", "null"))));
         properties.put("policy_path", Map.of("anyOf", List.of(string(0, 4096), Map.of("type", "null"))));
@@ -301,8 +301,7 @@ public final class TemplateToolSchemas {
         properties.put("status", string(0, 64));
         properties.put("duration_ms", integer(0, 3_600_000));
         properties.put("findings_truncated", Map.of("type", "boolean"));
-        properties.put("schema_version", integer(0, 100));
-        properties.put("version", integer(0, 100));
+        properties.put("plugin_version", Map.of("anyOf", List.of(string(0, 128), Map.of("type", "null"))));
         properties.put("strict", Map.of("type", "boolean"));
         properties.put("snapshot_consistent", Map.of("type", "boolean"));
         properties.put("errors", Map.of("anyOf", List.of(

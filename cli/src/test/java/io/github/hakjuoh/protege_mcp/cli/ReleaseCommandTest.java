@@ -111,7 +111,7 @@ class ReleaseCommandTest {
                 "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
                         + "<https://example.org/locked-import> a owl:Ontology .\n");
         Files.writeString(policy, """
-                version: 1
+                plugin_version: '>=0.9.0'
                 project_id: cli-release-test
                 root_ontology: %s
                 interoperability:
@@ -231,7 +231,7 @@ class ReleaseCommandTest {
                         + "<" + ROOT_IRI + "#Term> a owl:Class ; rdfs:label \"Term\"@en .\n");
         writeCrate();
         Path policy = temp.resolve("project.yaml");
-        Files.writeString(policy, "version: 1\n"
+        Files.writeString(policy, "plugin_version: '>=0.9.0'\n"
                 + "project_id: cli-release-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"

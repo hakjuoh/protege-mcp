@@ -782,7 +782,7 @@ class ReleaseToolsTest {
             Map<String, Object>... stages) {
         Map<String, Object> qc = new LinkedHashMap<>();
         qc.put("gate", gate);
-        qc.put("policy_version", 1);
+        qc.put("plugin_version", 1);
         qc.put("semantic_fingerprint", fingerprint);
         List<String> required = new ArrayList<>();
         List<Map<String, Object>> stageList = new ArrayList<>();

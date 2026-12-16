@@ -1995,7 +1995,7 @@ final class HeadlessSessionWorkspace {
                 .map(QcStageExecution::stage).toList();
         ProjectQcRequest req = new ProjectQcRequest(
                 loadedPolicy != null && loadedPolicy.loaded(),
-                loadedPolicy == null ? 0 : loadedPolicy.version(),
+                loadedPolicy == null ? null : loadedPolicy.pluginVersion(),
                 loadedPolicy == null ? null : loadedPolicy.digest(),
                 new ArrayList<>(stages), failOn, fp, reasonerName(), true,
                 null, "isolated", snapshotStages, true, fp.semanticFingerprint());

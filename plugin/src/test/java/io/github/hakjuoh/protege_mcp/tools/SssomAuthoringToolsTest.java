@@ -56,7 +56,7 @@ class SssomAuthoringToolsTest {
             throws Exception {
         Path project = Files.createDirectories(temporary.resolve("project"));
         String policy = ProjectPolicyFixtures.minimalPolicy("mapping-live", ONTOLOGY)
-                .replace("version: 1", "version: 2")
+                .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                 + "prefixes:\n  skos: http://www.w3.org/2004/02/skos/core#\n"
                 + "  CHEBI: http://purl.obolibrary.org/obo/CHEBI_\n"
                 + "mappings:\n"

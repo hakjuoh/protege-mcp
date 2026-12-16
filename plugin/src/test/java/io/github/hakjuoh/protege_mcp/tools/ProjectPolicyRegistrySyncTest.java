@@ -18,12 +18,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.github.hakjuoh.protege_mcp.external.ProviderOwnerConfig;
 import io.github.hakjuoh.protege_mcp.external.ProviderPolicyBindings;
+import io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 
 class ProjectPolicyRegistrySyncTest {
 
     @Test
-    void upgradesV2AndInitializesWorkspaceFromEveryLoadedProjectOntology(
+    void initializesWorkspaceFromEveryLoadedProjectOntologyWhenPolicyHasNone(
             @TempDir Path directory, @TempDir Path externalDirectory) throws Exception {
         Path ontology = Files.writeString(directory.resolve("ontology.ttl"), "");
         Path module = Files.writeString(directory.resolve("module.rdf"), "");
@@ -31,10 +32,14 @@ class ProjectPolicyRegistrySyncTest {
         Path policyPath = directory.resolve(".protege-mcp/project.yaml");
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(policyPath,
                 ontology, "https://example.org/root", List.of(), null,
-                ProjectPolicyTemplate.GENERAL, null, 2);
+                ProjectPolicyTemplate.GENERAL, null);
         Files.createDirectories(policyPath.getParent());
         Files.write(policyPath, scaffold.policyBytes());
         Files.write(scaffold.metadataPath(), scaffold.metadataBytes());
+        Map<String, Object> removeWorkspace = new java.util.LinkedHashMap<>();
+        removeWorkspace.put("workspace", null);
+        Files.writeString(policyPath, ProjectPolicyPatcher.apply(
+                Files.readString(policyPath), removeWorkspace));
         ProjectPolicy v2 = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
                 policyPath, ontology);
         assertTrue(v2.valid(), v2.issues().toString());
@@ -50,12 +55,12 @@ class ProjectPolicyRegistrySyncTest {
                 ontology, "https://example.org/root", List.of(), v2,
                 ProviderOwnerConfig.empty(), loaded);
         assertTrue(preview.synchronizationRequired());
-        assertEquals(2, preview.sourceVersion());
+        assertEquals(PolicyVersionRange.currentRange(), preview.sourceVersion());
 
         ProjectPolicy migrated = ProjectPolicyRegistrySync.apply(ontology,
                 "https://example.org/root", List.of(), preview,
                 ProviderOwnerConfig.empty()).policy();
-        assertEquals(3, migrated.version());
+        assertEquals(PolicyVersionRange.currentRange(), migrated.pluginVersion());
         Map<String, Object> workspace = object(migrated.effective().get("workspace"));
         assertEquals(List.of("module.rdf", "ontology.ttl"), workspace.get("files"));
         assertTrue(String.valueOf(workspace.get("ontologies"))
@@ -64,10 +69,10 @@ class ProjectPolicyRegistrySyncTest {
     }
 
     @Test
-    void upgradesV1DirectlyToV3(@TempDir Path directory) throws Exception {
+    void initializesAMissingWorkspaceDirectly(@TempDir Path directory) throws Exception {
         Path ontology = Files.writeString(directory.resolve("ontology.ttl"), "");
         Path module = Files.writeString(directory.resolve("module.rdf"), "");
-        ProjectPolicy v1 = scaffoldPolicy(directory, ontology, "https://example.org/root", 1);
+        ProjectPolicy v1 = scaffoldPolicyWithoutWorkspace(directory, ontology, "https://example.org/root");
 
         ProjectPolicyRegistrySync.Preview preview = ProjectPolicyRegistrySync.preview(
                 ontology, "https://example.org/root", List.of(), v1,
@@ -80,7 +85,7 @@ class ProjectPolicyRegistrySyncTest {
                 "https://example.org/root", List.of(), preview,
                 ProviderOwnerConfig.empty()).policy();
 
-        assertEquals(3, migrated.version());
+        assertEquals(PolicyVersionRange.currentRange(), migrated.pluginVersion());
         assertEquals(List.of("module.rdf", "ontology.ttl"),
                 object(migrated.effective().get("workspace")).get("files"));
     }
@@ -90,7 +95,7 @@ class ProjectPolicyRegistrySyncTest {
             @TempDir Path directory, @TempDir Path externalDirectory) throws Exception {
         Path root = Files.writeString(directory.resolve("root.owl"), "");
         Path external = Files.writeString(externalDirectory.resolve("external.owl"), "");
-        ProjectPolicy v2 = scaffoldPolicy(directory, root, "https://example.org/root", 2);
+        ProjectPolicy v2 = scaffoldPolicyWithoutWorkspace(directory, root, "https://example.org/root");
 
         ProjectPolicyRegistrySync.Preview preview = ProjectPolicyRegistrySync.preview(
                 root, "https://example.org/external-active", List.of(), v2,
@@ -108,7 +113,7 @@ class ProjectPolicyRegistrySyncTest {
         assertFalse(workspace.contains("https://example.org/external-active"));
         assertFalse(workspace.contains("external.owl"));
 
-        ProjectPolicy v2Again = scaffoldPolicy(directory, root, "https://example.org/root", 2);
+        ProjectPolicy v2Again = scaffoldPolicyWithoutWorkspace(directory, root, "https://example.org/root");
         ProjectPolicyRegistrySync.Preview unsaved = ProjectPolicyRegistrySync.preview(
                 root, "https://example.org/unsaved-active", List.of(), v2Again,
                 ProviderOwnerConfig.empty(), List.of(
@@ -126,7 +131,7 @@ class ProjectPolicyRegistrySyncTest {
             throws Exception {
         Path first = Files.writeString(directory.resolve("first.owl"), "");
         Path second = Files.writeString(directory.resolve("second.ttl"), "");
-        ProjectPolicy v2 = scaffoldPolicy(directory, first, "https://example.org/shared", 2);
+        ProjectPolicy v2 = scaffoldPolicyWithoutWorkspace(directory, first, "https://example.org/shared");
         ProjectPolicyRegistrySync.Preview preview = ProjectPolicyRegistrySync.preview(
                 first, "https://example.org/shared", List.of(), v2,
                 ProviderOwnerConfig.empty(), List.of(
@@ -145,11 +150,11 @@ class ProjectPolicyRegistrySyncTest {
     }
 
     @Test
-    void synchronizingExistingV3PreservesCustomWorkspace(@TempDir Path directory)
+    void synchronizingExistingPolicyPreservesCustomWorkspace(@TempDir Path directory)
             throws Exception {
         Path ontology = Files.writeString(directory.resolve("ontology.ttl"), "");
         Path manual = Files.writeString(directory.resolve("manual.rdf"), "");
-        ProjectPolicy base = scaffoldPolicy(directory, ontology, "https://example.org/root", 3);
+        ProjectPolicy base = scaffoldPolicy(directory, ontology, "https://example.org/root");
         String customized = ProjectPolicyPatcher.apply(Files.readString(base.path()), Map.of(
                 "workspace", Map.of(
                         "files", List.of("ontology.ttl", "manual.rdf"),
@@ -192,7 +197,7 @@ class ProjectPolicyRegistrySyncTest {
                 "https://example.org/test", List.of(), before, owner);
         assertTrue(created.created());
         assertTrue(created.policy().valid());
-        assertEquals(3, created.policy().version());
+        assertEquals(PolicyVersionRange.currentRange(), created.policy().pluginVersion());
         assertEquals("ebi", provider(created.policy()).get("origin_alias"));
         assertTrue(Files.exists(directory.resolve("ro-crate-metadata.json")));
         String authored = Files.readString(created.path());
@@ -425,12 +430,25 @@ class ProjectPolicyRegistrySyncTest {
         return ontology;
     }
 
+    private static ProjectPolicy scaffoldPolicyWithoutWorkspace(Path directory, Path ontology,
+            String ontologyIri) throws Exception {
+        ProjectPolicy base = scaffoldPolicy(directory, ontology, ontologyIri);
+        java.util.Map<String, Object> remove = new java.util.LinkedHashMap<>();
+        remove.put("workspace", null);
+        Files.writeString(base.path(), ProjectPolicyPatcher.apply(Files.readString(base.path()), remove));
+        ProjectPolicy stripped = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                base.path(), ontology);
+        assertTrue(stripped.valid(), stripped.issues().toString());
+        assertFalse(stripped.effective().containsKey("workspace"));
+        return stripped;
+    }
+
     private static ProjectPolicy scaffoldPolicy(Path directory, Path ontology,
-            String ontologyIri, int version) throws Exception {
+            String ontologyIri) throws Exception {
         Path policyPath = directory.resolve(".protege-mcp/project.yaml");
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(policyPath,
                 ontology, ontologyIri, List.of(), null,
-                ProjectPolicyTemplate.GENERAL, null, version);
+                ProjectPolicyTemplate.GENERAL, null);
         Files.createDirectories(policyPath.getParent());
         Files.write(policyPath, scaffold.policyBytes());
         Files.write(scaffold.metadataPath(), scaffold.metadataBytes());

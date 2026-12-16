@@ -84,6 +84,22 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>protege-mcp-version.properties</exclude>
+                </excludes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>protege-mcp-version.properties</include>
+                </includes>
+            </resource>
+        </resources>
         <!-- This module owns the Protégé-free packages (contracts/**, policy/**, core/diff/**) and
              their JSON Schemas under its own src/; the plugin consumes them as this jar. Tests for
              these packages live in the plugin module, which exercises them through this jar exactly

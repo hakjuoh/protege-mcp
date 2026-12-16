@@ -36,7 +36,7 @@ final class ChangeSetRegressionAttributor {
                     ctx.revisions().current(mm, lockDigest, policy.digest()).revision());
             baselineExecution = QcSuiteTools.execute(ctx, config);
             baseline = QcGate.strictResult(baselineExecution, config.requiredStages, config.failOn,
-                    0, null, false);
+                    null, null, false);
             postBaseline = ctx.access().compute(mm ->
                     ctx.revisions().current(mm, lockDigest, policy.digest()).revision());
         } catch (RuntimeException e) {

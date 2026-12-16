@@ -35,7 +35,7 @@ class ProjectWorkspaceServiceTest {
         Path policyPath = root.resolve(".protege-mcp/project.yaml");
         ProjectPolicyFixtures.writePolicy(policyPath,
                 ProjectPolicyFixtures.minimalPolicy("workspace", "https://example.org/root")
-                        .replace("version: 1", "version: 3")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "workspace:\n  files: [ontology.ttl, catalog-v001.xml]\n"
                         + "reasoning:\n  reasoner: HermiT\n");
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, root.resolve("ontology.ttl"));

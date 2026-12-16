@@ -68,14 +68,10 @@ public final class ProjectPolicyLoader {
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
     private static final ObjectMapper YAML = yamlMapper();
-    private static final Map<String, Object> SCHEMA_V1 = loadSchema(1);
-    private static final Map<String, Object> SCHEMA_V2 = loadSchema(2);
-    private static final Map<String, Object> SCHEMA_V3 = loadSchema(3);
+    private static final Map<String, Object> SCHEMA = loadSchema();
     private static final SchemaRegistry SCHEMA_REGISTRY =
             SchemaRegistry.withDialect(Dialects.getDraft202012());
-    private static final Schema VALIDATOR_V1 = compiledSchema(SCHEMA_V1);
-    private static final Schema VALIDATOR_V2 = compiledSchema(SCHEMA_V2);
-    private static final Schema VALIDATOR_V3 = compiledSchema(SCHEMA_V3);
+    private static final Schema VALIDATOR = compiledSchema(SCHEMA);
 
     private ProjectPolicyLoader() {
     }
@@ -374,18 +370,24 @@ public final class ProjectPolicyLoader {
                     Collections.emptyMap(), Collections.emptyMap(), issues);
         }
 
-        Integer version = policyVersion(parsed);
-        if (version == null) {
-            issues.add(error("schema_invalid", "version",
-                    "Policy version must be the integer 1, 2, or 3."));
+        Object rawVersion = parsed.get("plugin_version");
+        PolicyVersionRange range = PolicyVersionRange.parse(rawVersion);
+        if (range == null) {
+            boolean legacy = rawVersion instanceof Number;
+            String example = "\"" + PolicyVersionRange.currentRange() + "\"";
+            issues.add(error(legacy ? "unsupported_plugin_version" : "schema_invalid", "plugin_version",
+                    legacy
+                            ? "Integer policy versions are no longer supported; set plugin_version to a"
+                                    + " plugin version range such as " + example + "."
+                            : "Policy plugin_version must be a plugin version range such as " + example + "."));
             return result(discovery.kind, path, discovery.trustedRoot, null,
                     Collections.emptyMap(),
                     Collections.emptyMap(), issues);
         }
-        if (version != 1 && version != 2 && version != 3) {
-            issues.add(error("unsupported_policy_version", "version",
-                    "Unsupported project policy version " + version
-                            + "; supported versions are 1, 2, and 3."));
+        if (!range.accepts(PolicyVersionRange.runtimeVersion())) {
+            issues.add(error("plugin_version_unsatisfied", "plugin_version",
+                    "Policy plugin_version \"" + range.text() + "\" does not accept the running plugin version "
+                            + PolicyVersionRange.runtimeVersion() + "."));
             return result(discovery.kind, path, discovery.trustedRoot, null,
                     Collections.emptyMap(),
                     Collections.emptyMap(), issues);
@@ -397,30 +399,27 @@ public final class ProjectPolicyLoader {
             return result(discovery.kind, path, discovery.trustedRoot, null,
                     Collections.emptyMap(), Collections.emptyMap(), issues);
         }
-        if (version >= 2 && exceedsStructureBudget(parsed, MAX_POLICY_NODES)) {
+        if (exceedsStructureBudget(parsed, MAX_POLICY_NODES)) {
             issues.add(error("policy_structure_too_large", null,
-                    "Policy v" + version + " structure exceeds the maximum of " + MAX_POLICY_NODES
+                    "Policy structure exceeds the maximum of " + MAX_POLICY_NODES
                             + " parsed nodes."));
             return result(discovery.kind, path, discovery.trustedRoot, null,
                     Collections.emptyMap(), Collections.emptyMap(), issues);
         }
 
-        Schema validator = switch (version) {
-            case 1 -> VALIDATOR_V1;
-            case 2 -> VALIDATOR_V2;
-            default -> VALIDATOR_V3;
-        };
-        if (!schemaValid(validator, parsed)) {
+        if (!schemaValid(VALIDATOR, parsed)) {
             issues.add(error("schema_invalid", null,
-                    "Policy does not conform to project-policy v" + version + " schema."));
+                    "Policy does not conform to the project-policy schema."));
             return result(discovery.kind, path, discovery.trustedRoot, null,
                     Collections.emptyMap(),
                     Collections.emptyMap(), issues);
         }
 
+        issues.addAll(PolicyFeatures.versionIssues(parsed, range));
+
         boolean authoredRoCrateFormat = object(
                 object(parsed, "interoperability"), "metadata").containsKey("format");
-        Map<String, Object> effective = version == 1 ? defaults(parsed) : defaultsV2(parsed);
+        Map<String, Object> effective = defaults(parsed);
         Path projectRoot = resolveProjectRoot(discovery.trustedRoot,
                 string(effective, "project_root"), issues);
         if (!sourceStillPinned(discovery.sourcePin)) {
@@ -516,7 +515,7 @@ public final class ProjectPolicyLoader {
 
     private static ProjectPolicy invalidDiscovery(Discovery discovery) {
         return new ProjectPolicy(true, discovery.kind, null, null, null,
-                Collections.emptyMap(), Collections.emptyMap(), List.of(discovery.issue), null);
+                Collections.emptyMap(), Collections.emptyMap(), List.of(discovery.issue));
     }
 
     private static ProjectPolicy invalidCapturedPolicy(Path path, String message) {
@@ -534,9 +533,7 @@ public final class ProjectPolicyLoader {
         boolean valid = !truncated && !hasError;
         List<PolicyIssue> boundedIssues = boundedIssues(issues);
         return new ProjectPolicy(true, discovery, path, projectRoot, digest, effective, assets,
-                boundedIssues,
-                valid && Integer.valueOf(1).equals(policyVersion(effective))
-                        ? PolicyMigrationRecommendation.v1ToV2() : null);
+                boundedIssues);
     }
 
     /**
@@ -612,17 +609,12 @@ public final class ProjectPolicyLoader {
         validateTermReferences(policy, issues);
         Path interopManifest = validateInteroperabilityAssets(policy, projectRoot, assets, issues);
         validateModules(policy, projectRoot, allowExternal, assets, issues);
-        if (policy.get("version") instanceof Number version && version.intValue() >= 3) {
-            validateWorkspace(policy, projectRoot, assets, issues);
-        }
+        validateWorkspace(policy, projectRoot, assets, issues);
         validateReasoner(policy, installedReasoners, issues);
         validateImports(policy, projectRoot, allowExternal, assets, issues);
         validateValidationAssets(policy, projectRoot, allowExternal, assets, issues, assetBudget);
         validateReleasePath(policy, projectRoot, allowExternal, assets, issues);
-        Integer policyVersion = policyVersion(policy);
-        if (policyVersion != null && policyVersion >= 2) {
-            validateV2(policy, policyPath, projectRoot, assets, issues);
-        }
+        validateGovernanceBlocks(policy, policyPath, projectRoot, assets, issues);
         if (interopManifest != null) {
             RoCrateProjectManifest.inspect(interopManifest, policy, issues,
                     inferRoCrateVersion);
@@ -1169,7 +1161,7 @@ public final class ProjectPolicyLoader {
         }
     }
 
-    private static void validateV2(Map<String, Object> policy, Path policyPath, Path projectRoot,
+    private static void validateGovernanceBlocks(Map<String, Object> policy, Path policyPath, Path projectRoot,
             Map<String, List<Path>> assets, List<PolicyIssue> issues) {
         Set<String> providerIds = new LinkedHashSet<>();
         Set<String> enabledProviderIds = new LinkedHashSet<>();
@@ -1620,6 +1612,12 @@ public final class ProjectPolicyLoader {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> defaults(Map<String, Object> parsed) {
+        Map<String, Object> out = baseDefaults(parsed);
+        applyGovernanceDefaults(out);
+        return out;
+    }
+
+    private static Map<String, Object> baseDefaults(Map<String, Object> parsed) {
         Map<String, Object> out = JSON.convertValue(parsed, new TypeReference<LinkedHashMap<String, Object>>() { });
         out.putIfAbsent("project_root", ".");
         out.putIfAbsent("prefixes", new LinkedHashMap<>());
@@ -1700,8 +1698,7 @@ public final class ProjectPolicyLoader {
         return out;
     }
 
-    private static Map<String, Object> defaultsV2(Map<String, Object> parsed) {
-        Map<String, Object> out = defaults(parsed);
+    private static void applyGovernanceDefaults(Map<String, Object> out) {
 
         Map<String, Object> audit = ensureObject(out, "audit");
         audit.putIfAbsent("retention_days", 90);
@@ -1800,7 +1797,6 @@ public final class ProjectPolicyLoader {
         materialization.putIfAbsent("max_axioms_total", 50_000);
         materialization.putIfAbsent("max_bytes", 67_108_864);
         materialization.putIfAbsent("timeout_ms", 120_000);
-        return out;
     }
 
     @SuppressWarnings("unchecked")
@@ -1857,16 +1853,15 @@ public final class ProjectPolicyLoader {
         }
     }
 
-    private static Map<String, Object> loadSchema(int version) {
+    private static Map<String, Object> loadSchema() {
         try (InputStream in = ProjectPolicyLoader.class.getResourceAsStream(
-                "/schema/project-policy-v" + version + ".schema.json")) {
+                "/schema/project-policy.schema.json")) {
             if (in == null) {
-                throw new IllegalStateException("Packaged project-policy v" + version
-                        + " schema is missing");
+                throw new IllegalStateException("Packaged project-policy schema is missing");
             }
             return JSON.readValue(in, new TypeReference<LinkedHashMap<String, Object>>() { });
         } catch (IOException e) {
-            throw new IllegalStateException("Could not load project-policy v" + version + " schema", e);
+            throw new IllegalStateException("Could not load project-policy schema", e);
         }
     }
 
@@ -1878,13 +1873,6 @@ public final class ProjectPolicyLoader {
         return schema.validate(JSON.valueToTree(value),
                 (java.util.function.Consumer<ExecutionContext>) context -> context.setFailFast(true))
                 .isEmpty();
-    }
-
-    private static Integer policyVersion(Map<String, Object> policy) {
-        Object raw = policy == null ? null : policy.get("version");
-        if (!(raw instanceof Number number)) return null;
-        int value = number.intValue();
-        return number.doubleValue() == value ? value : null;
     }
 
     private static PolicyIssue error(String code, String path, String message) {

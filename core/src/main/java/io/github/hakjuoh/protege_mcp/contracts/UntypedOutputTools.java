@@ -2,8 +2,11 @@ package io.github.hakjuoh.protege_mcp.contracts;
 
 import java.util.Set;
 
-/** Exact tool-name allowlists whose 0.7.2 success result predates typed output schemas. */
-public final class Legacy072ToolContracts {
+/**
+ * Exact tool-name allowlists of tools that still publish the open (untyped) success schema. Every tool
+ * outside these sets must declare an explicit typed output schema; the sets only shrink as tools are typed.
+ */
+public final class UntypedOutputTools {
 
     private static final Set<String> LIVE = Set.of(
             "list_ontologies", "get_active_ontology", "summarize_ontology", "list_classes",
@@ -34,14 +37,14 @@ public final class Legacy072ToolContracts {
             "verify_import_lock", "write_import_lock", "run_release_gate", "prepare_release",
             "export_audit_log");
 
-    private Legacy072ToolContracts() {
+    private UntypedOutputTools() {
     }
 
-    public static Set<String> liveToolNames() {
+    public static Set<String> liveTools() {
         return LIVE;
     }
 
-    public static Set<String> headlessToolNames() {
+    public static Set<String> headlessTools() {
         return HEADLESS;
     }
 }

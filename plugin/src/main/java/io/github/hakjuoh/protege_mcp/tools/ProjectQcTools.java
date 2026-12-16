@@ -71,7 +71,7 @@ final class ProjectQcTools {
             LockMode lockMode = LockMode.parse(Tools.optString(arguments, "lock_mode"));
             QcRunConfig config = config(policy, live, arguments);
             QcSuiteExecution execution = QcSuiteTools.execute(ctx, config);
-            int version = ((Number) policy.effective().get("version")).intValue();
+            String version = policy.pluginVersion();
             Map<String, Object> result = QcGate.strictResult(execution, config.requiredStages,
                     config.failOn, version, policy.digest(), true);
             execution.results.stream()
@@ -150,7 +150,7 @@ final class ProjectQcTools {
     static Map<String, Object> runJob(CapturedJob job) {
         try {
             QcSuiteExecution execution = QcSuiteTools.execute(job.captured);
-            int version = ((Number) job.policy.effective().get("version")).intValue();
+            String version = job.policy.pluginVersion();
             Map<String, Object> result = QcGate.strictResult(execution,
                     job.config.requiredStages, job.config.failOn, version,
                     job.policy.digest(), true);
@@ -568,9 +568,9 @@ final class ProjectQcTools {
             result.put("policy_digest", policy.digest());
         }
         if (policy != null && !policy.effective().isEmpty()) {
-            Object version = policy.effective().get("version");
-            if (version instanceof Number) {
-                result.put("policy_version", ((Number) version).intValue());
+            Object version = policy.effective().get("plugin_version");
+            if (version instanceof String) {
+                result.put("plugin_version", version);
             }
             Map<String, Object> validation = object(policy.effective(), "validation");
             requiredStages = strings(validation.get("required_stages"));

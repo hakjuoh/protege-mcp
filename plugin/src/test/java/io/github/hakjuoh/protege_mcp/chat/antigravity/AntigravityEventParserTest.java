@@ -123,7 +123,7 @@ class AntigravityEventParserTest {
                 + "\"tool_info\":{\"name\":\"call_mcp_tool\","
                 + "\"parameters\":{\"ServerName\":\"protege\",\"ToolName\":\"write_project_policy\","
                 + "\"Arguments\":{\"confirm\":true,\"api_token\":\"top-secret-123\"}},"
-                + "\"output\":\"{\\\"valid\\\":true,\\\"schema_version\\\":3}\"}}}");
+                + "\"output\":\"{\\\"valid\\\":true,\\\"plugin_version\\\":3}\"}}}");
 
         // Failed MCP tool call marks status FAILED and surfaces error reason.
         parser.accept("{\"event\":\"step_update\",\"step_update\":{"
@@ -145,7 +145,7 @@ class AntigravityEventParserTest {
         var mcp = activities.get(1);
         assertEquals("protege / write_project_policy", mcp.toolName());
         assertEquals(io.github.hakjuoh.protege_mcp.chat.ToolActivity.Status.SUCCEEDED, mcp.status());
-        assertTrue(mcp.compactSummary().contains("valid=true, schema_version=3"));
+        assertTrue(mcp.compactSummary().contains("valid=true, plugin_version=3"));
         assertFalse(mcp.formattedDetails().contains("top-secret-123"));
         assertTrue(mcp.formattedDetails().contains("[REDACTED]"));
 

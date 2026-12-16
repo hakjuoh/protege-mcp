@@ -43,7 +43,7 @@ class ToolContractsTest {
         assertThrows(UnsupportedOperationException.class,
                 () -> ToolContractSchemas.errorSchema().put("x", "y"));
         assertThrows(UnsupportedOperationException.class,
-                () -> ToolContractSchemas.legacySuccessSchema().put("x", "y"));
+                () -> ToolContractSchemas.openSuccessSchema().put("x", "y"));
         @SuppressWarnings("unchecked")
         Map<String, Object> properties = (Map<String, Object>)
                 ToolContractSchemas.errorSchema().get("properties");

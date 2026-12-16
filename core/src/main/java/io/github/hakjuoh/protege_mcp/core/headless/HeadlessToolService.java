@@ -591,7 +591,7 @@ public final class HeadlessToolService {
                     || !java.util.Objects.equals(captured.digest(), current.digest())
                     || current.projectRoot() == null
                     || !captured.projectRoot().toRealPath().equals(current.projectRoot().toRealPath());
-            if (!changed && current.version() >= 2) {
+            if (!changed && current.loaded() && current.valid()) {
                 Path nextTarget = mappingStorePath(current, Map.of(), current.projectRoot());
                 changed = !target.equals(nextTarget)
                         || !candidateTarget.equals(candidateStorePath(
@@ -606,19 +606,19 @@ public final class HeadlessToolService {
     private static Path mappingStorePath(ProjectPolicy policy, Map<String, Object> args, Path root)
             throws IOException {
         String explicit = string(args, "path");
-        if (policy.version() >= 2) {
+        if (policy.loaded() && policy.valid()) {
             Object mappings = policy.effective().get("mappings");
             if (!(mappings instanceof Map<?, ?> map) || !(map.get("path") instanceof String configured)) {
-                throw new IllegalArgumentException("policy v2 mappings.path is unavailable");
+                throw new IllegalArgumentException("policy mappings.path is unavailable");
             }
             Path governed = confinedDestination(configured, root);
             if (explicit != null && !governed.equals(confinedDestination(explicit, root))) {
-                throw new IllegalArgumentException("policy v2 mapping path cannot be overridden");
+                throw new IllegalArgumentException("policy mapping path cannot be overridden");
             }
             return governed;
         }
         if (explicit == null) {
-            throw new IllegalArgumentException("policy v1 mapping operations require explicit path");
+            throw new IllegalArgumentException("mapping operations without a governing project policy require explicit path");
         }
         return confinedDestination(explicit, root);
     }
@@ -629,10 +629,10 @@ public final class HeadlessToolService {
         String defaultRel = SssomAlignmentTriageService.configuredCandidateRelativePath(
                 policy, root.toRealPath().relativize(canonicalTarget));
         Path derived = confinedDestination(defaultRel, root);
-        if (policy.version() >= 2) {
+        if (policy.loaded() && policy.valid()) {
             if (explicit != null && !derived.equals(confinedDestination(explicit, root))) {
                 throw new IllegalArgumentException(
-                        "policy v2 candidate mapping path cannot be overridden");
+                        "policy candidate mapping path cannot be overridden");
             }
             return derived;
         }
@@ -975,10 +975,7 @@ public final class HeadlessToolService {
         result.put("policy_path", policy.path() == null ? null : policy.path().toString());
         result.put("project_root", policy.projectRoot() == null ? null : policy.projectRoot().toString());
         result.put("policy_digest", policy.digest());
-        result.put("schema_version", policy.version() == 0 ? null : policy.version());
-        if (policy.migration() != null) {
-            result.put("migration", policy.migration().toJson());
-        }
+        result.put("plugin_version", policy.pluginVersion());
         result.put("errors", policy.issues().stream().filter(issue -> "error".equals(issue.severity()))
                 .map(issue -> issue.toJson()).toList());
         result.put("warnings", policy.issues().stream().filter(issue -> !"error".equals(issue.severity()))

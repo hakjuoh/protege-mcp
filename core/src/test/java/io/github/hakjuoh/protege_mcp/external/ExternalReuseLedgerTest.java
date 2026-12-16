@@ -27,7 +27,7 @@ class ExternalReuseLedgerTest {
 
     @Test
     void recordsAndVerifiesEnabledProviderAndOntologyDeterministically() throws Exception {
-        Path policyPath = writeV2Policy(true, "[uberon]", "");
+        Path policyPath = writeProviderPolicy(true, "[uberon]", "");
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
         assertTrue(policy.valid(), policy.issues()::toString);
 
@@ -42,7 +42,7 @@ class ExternalReuseLedgerTest {
 
     @Test
     void rejectsDisallowedOntologySymlinkAndCorruptLedgerFailClosed() throws Exception {
-        Path policyPath = writeV2Policy(true, "[chebi]", "");
+        Path policyPath = writeProviderPolicy(true, "[chebi]", "");
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
 
         ExternalReuseLedger.recordAcceptance(policy, new ExternalReuseLedger.Entry(
@@ -106,7 +106,7 @@ class ExternalReuseLedgerTest {
                 colliding.issues()::toString);
     }
 
-    private Path writeV2Policy(boolean enabled, String ontologies, String extExtra)
+    private Path writeProviderPolicy(boolean enabled, String ontologies, String extExtra)
             throws IOException {
         writeMinimalAssets(temp);
         Path policyPath = temp.resolve("project.yaml");
@@ -138,7 +138,7 @@ class ExternalReuseLedgerTest {
     }
 
     private static String policyText(boolean enabled, String ontologies, String extExtra) {
-        return "version: 2\n"
+        return "plugin_version: '>=0.9.0'\n"
                 + "project_id: ledger-test\n"
                 + "root_ontology: https://example.org/root\n"
                 + "project_root: .\n"

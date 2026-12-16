@@ -6,51 +6,59 @@ nav_order: 8
 # Project policy contracts
 {: .no_toc }
 
-Version 0.8.0 retains valid regular-file v1 normalization and digests byte for byte, and adds an explicitly
-selected policy v2 for external term providers, SSSOM mappings, bounded asynchronous jobs, and inference
-materialization. Policy v3 adds physical workspace membership and logical ontology/document bindings
-without changing the v2 contract. Rejected-input diagnostics are now bounded, redacted, and fail closed on policy-source
-symlinks. All three versions use the same filesystem, network, module-governance, and isolated-preflight boundaries.
+A project policy covers interoperability, module governance, external term providers, SSSOM mappings,
+bounded asynchronous jobs, inference materialization, and physical workspace membership with logical
+ontology/document bindings. Rejected-input diagnostics are bounded, redacted, and fail closed on policy-source
+symlinks. A policy declares the plugin versions it is written for in its `plugin_version` field.
 {: .fs-6 .fw-300 }
 
 For a user-focused setup guide, including a complete crate example and an explanation of the two
 fingerprints, see [RO-Crate and RDFC interoperability](interoperability/).
 {: .tip }
 
-## Policy versions and authoring format
+## Policy version and authoring format
 
 The authoring file is `.protege-mcp/project.yaml`. Its canonical JSON Schema is
-[`project-policy-v1.schema.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/schema/project-policy-v1.schema.json).
-The schema requires `version: 1`, a project id, an absolute root-ontology IRI, and an
-`interoperability` contract. It rejects unknown fields rather than silently assigning them a future meaning.
+[`project-policy.schema.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/schema/project-policy.schema.json).
+The schema requires `plugin_version`, a project id, an absolute root-ontology IRI, and an `interoperability`
+contract. It rejects unknown fields rather than silently assigning them a future meaning.
 
-Policy v1 remains supported without normalization or digest changes. A valid v1 result includes a
-non-mutating `migration` recommendation for v2, but that diagnostic is outside the effective policy and
-does not affect `policy_digest`. There is no automatic migration or in-place rewrite. Select v2 explicitly
-with `version: 2`, or generate a new reviewed scaffold with
-`write_project_policy_template version=2`. The canonical v2 schema is
-[`project-policy-v2.schema.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/schema/project-policy-v2.schema.json).
-Plugin, headless MCP, and one-shot CLI policy-validation JSON all report `schema_version`; valid v1
-results also carry the same structured `migration` recommendation.
+`plugin_version` is a **plugin version range**, not a schema counter: a space-separated conjunction of semver
+comparators (`>=`, `>`, `<=`, `<`, `=`) such as `">=0.9.0"` or `">=0.9.0 <1.0.0"`. A policy loads only when
+the running plugin, headless server, or CLI satisfies every comparator; otherwise validation fails with
+`plugin_version_unsatisfied`. Only `major.minor.patch` is compared, so a development build such as
+`0.9.0-dev` satisfies `>=0.9.0`. Starting with 0.9.0 the loader has no backward-compatibility path:
+the former integer versions `1`, `2`, and `3` are rejected with `unsupported_plugin_version`, and there is no
+automatic migration. Update an old file by setting `plugin_version: ">=0.9.0"`; every block (`external_terms`,
+`mappings`, `jobs`, `materialization`, `workspace`) is now always available.
 
-Policy v3 retains every v2 capability and adds the project workspace contract. Generate it with
-`write_project_policy_template version=3`, or use the Project Explorer synchronization action to preview
-and upgrade a v1/v2 policy. The canonical schema is
-[`project-policy-v3.schema.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/schema/project-policy-v3.schema.json).
-An interactive upgrade initializes membership from saved ontology documents currently loaded in
-Protégé and ignores documents outside `project_root`; the loader never rewrites a policy by itself.
+`write_project_policy_template` always emits `plugin_version: ">=<running plugin version>"` and takes no version
+argument. Plugin, headless MCP, and one-shot CLI policy-validation JSON report the authored range as
+`plugin_version`, as do QC and gate results.
+
+### Feature introduction versions
+
+Every policy feature records the plugin version in which it first became available
+(`PolicyFeatures` in `core`). Today the whole surface, i.e. every top-level key (`workspace`,
+`interoperability`, `external_terms`, `mappings`, `jobs`, `materialization`, `grounding_signals`, `release`, and the
+rest), is introduced in **0.9.0**. When a later release adds or changes a feature, its row gets the new version and
+a policy that uses it must declare a lower bound at least that high; otherwise validation reports the warning
+`policy_feature_requires_newer_version`. An author (normally the Assistant) then raises the range, for example
+`">=0.9.0"` to `">=0.9.1"`, or pins a non-forward-compatible change with `">=0.9.0 <0.9.1"` or `"=0.9.0"`.
+
+The Project Explorer synchronization action previews and applies saved Preference bindings to
+`external_terms.providers`; the loader never rewrites a policy by itself.
 
 Policy parsing is fail-closed and bounded. YAML aliases are rejected, authored policy bytes and expanded
-scalar content are capped at 1 MiB, v2/v3 parsed structure is capped at 10,000 nodes, and all configured asset
+scalar content are capped at 1 MiB, parsed structure is capped at 10,000 nodes, and all configured asset
 globs share one cumulative 10,000-entry scan budget. A policy-declared module larger than 64 MiB is rejected
-with `module_document_too_large` before OWLAPI parsing. These pathological-input security limits apply to
-all policy versions without changing the normalization or digest of an ordinary valid v1 policy.
+with `module_document_too_large` before OWLAPI parsing. These pathological-input security limits apply to every policy.
 
 For focused edits, `write_project_policy` accepts a general `patch` object for every policy section.
 Nested objects merge recursively, arrays and scalars replace, and `null` removes a field. Only affected
 top-level sections are rendered again; unrelated comments, ordering, and bytes are retained. The merged
 candidate must validate before it can replace the existing file, so a rejected patch is non-destructive.
-On a fresh saved project, the same patch call first renders the valid v3 starter and matching RO-Crate
+On a fresh saved project, the same patch call first renders the valid starter and matching RO-Crate
 metadata in memory. This lets a caller add `external_terms.providers` in one operation without a separate
 template call; a rejected combined candidate leaves neither generated file behind.
 
@@ -68,12 +76,12 @@ Start from the example closest to the project:
   policy, locked imports, persisted invariants/CQs/SHACL, waivers, and release output.
 - [OBO-oriented policy](examples/project-policy/obo.yaml) — OBO IRIs and definition properties, HermiT
   with an EL profile, ROBOT-compatible query directories, and OBO release format.
-- [Policy v2](examples/project-policy/v2.yaml) — the portable provider identity, SSSOM governance,
-  job quotas, and materialization bounds added in 0.8.0.
+- [Fully governed policy](examples/project-policy/governed.yaml) — the portable provider identity, SSSOM governance,
+  job quotas, and materialization bounds.
 
-### Policy v2 additions
+### Provider, mapping, job, and materialization blocks
 
-Version 2 retains every v1 field and adds four fail-closed blocks:
+Four fail-closed blocks govern external work:
 
 - `external_terms.providers` names the supported `ols4` or `ontoportal` profile, a stable
   provider id, and an owner-local `origin_alias`. Endpoint URLs and secret values are rejected.
@@ -98,26 +106,24 @@ Version 2 retains every v1 field and adds four fail-closed blocks:
   and timeout. Writing into the active source requires both `active_source` and
   `allow_source_write: true`; the default destinations are a new ontology or project file.
 
-Omitted v2 blocks receive deterministic safe defaults and therefore participate in the v2 digest. V2
-also materializes the existing `audit` block's ordinary 90-day/10-file defaults into its digest; this
-does not alter v1 normalization. A
+Omitted blocks receive deterministic safe defaults and therefore participate in the policy digest, including the
+`audit` block's ordinary 90-day/10-file defaults. A
 mapping sidecar may be absent until a confirmed mapping mutation creates it, but its destination cannot
 collide with the policy or another captured project asset. All relative paths remain confined to
 `project_root`.
 
-### Policy v3 workspace
+### Workspace
 
-Version 3 retains all v2 fields and adds `workspace`. Its `files` array contains project-relative
+The `workspace` block's `files` array contains project-relative
 regular files, while `ontologies` independently maps one ontology `iri` to one or more `documents`.
 Every bound document must also be a workspace file, and each ontology IRI has exactly one binding row.
 `root_ontology` and `interoperability.root_artifact` remain release/interoperability entry points—not
-claims that a project contains only one ontology, namespace, or document. Policy v3 also extends
-`network.allowed_hosts` to accept subdomain wildcards (`*.example.org`) and the global wildcard (`*`)
-for interactive/remote import fetching while keeping v1 and v2 host patterns unchanged.
+claims that a project contains only one ontology, namespace, or document. `network.allowed_hosts` accepts
+subdomain wildcards (`*.example.org`) and the global wildcard (`*`) for interactive/remote import fetching.
 
 ### Standards interoperability contract
 
-Policy v1 separates the portable layer from the execution overlay:
+The policy separates the portable layer from the execution overlay:
 
 - [RO-Crate](https://www.researchobject.org/ro-crate/) describes the project and root ontology artifact
   for other applications. Versions 1.0, 1.1, 1.2, and 1.3 are supported with their exact contexts,
@@ -152,14 +158,13 @@ or textual IPv6 addresses including the IPv4-mapped forms.
 
 The runtime loader adds checks JSON Schema cannot perform: referenced-file existence, canonical
 project-root containment (including symlink resolution), CURIE prefix resolution, Java-regex compilation,
-duplicate module coordinates, each module file's actual ontology IRI, v3 workspace bindings, and installed
+duplicate module coordinates, each module file's actual ontology IRI, workspace bindings, and installed
 required-reasoner availability. Switching the active ontology does not invalidate a project-level policy.
 It rejects duplicate YAML keys, trailing YAML documents, inputs over 1 MiB, policy-source symlinks,
 URL-shaped asset paths, missing glob matches, and assets escaping `project_root` unless the policy
-explicitly enables the local-admin external-path compatibility profile. New v2/v3 policy structures are
-limited to 10,000 nodes and their collection fields use schema-specific bounds. All versions keep the 1 MiB
-input boundary, reject YAML aliases, and reject expanded scalar content over 1 MiB; these pathological
-resource limits are the only valid-v1 parsing exception. Public validation output is capped at 128 issues with
+explicitly enables the local-admin external-path compatibility profile. Policy structures are
+limited to 10,000 nodes and their collection fields use schema-specific bounds. The loader keeps the 1 MiB
+input boundary, rejects YAML aliases, and rejects expanded scalar content over 1 MiB. Public validation output is capped at 128 issues with
 2,048-character diagnostics. Schema-invalid authored content is never returned as the effective policy,
 preventing accidental reflection of credentials or other rejected values.
 
@@ -261,7 +266,7 @@ while ontology lexical indexes are cached by live workspace revision.
 Use `get_project_policy` to inspect discovery/defaults and `validate_project_policy` to require a valid
 policy without running ontology checks. `run_project_qc` executes every `validation.required_stages` entry;
 `reasoning.required: true` also forces `reasoner` into the effective required-stage set even if the authored
-list omitted it. The `interoperability` stage is always required in policy v1, even when an authored stage
+list omitted it. The `interoperability` stage is always required, even when an authored stage
 list omits it.
 
 `reasoning.reasoner` is a NAME reference resolved against the display names of the reasoners installed
@@ -421,7 +426,7 @@ The companion
 [`ontology-engineering-contracts-v1.schema.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/schema/ontology-engineering-contracts-v1.schema.json)
 defines the JSON representation of the new surface-neutral Java records:
 
-- project coordinates: `project_id`, `policy_version`, `root_ontology`, and module IRIs;
+- project coordinates: `project_id`, `plugin_version` (the authored version range), `root_ontology`, and module IRIs;
 - a complete model revision envelope: `workspace_id`, monotonic `session_revision`, and independent
   semantic/document SHA-256 fingerprints;
 - a versioned ontology-fingerprint result with `cross_restart` versus `session_only` stability;
@@ -485,9 +490,8 @@ import-lock/catalog tools; existing required arguments and interactive defaults 
 Version 0.7.0 adds five tools for deterministic rebasing, change-impact analysis, policy scaffolding,
 release gating, and release preparation, bringing that surface to 83 tools + 11 prompts. Version 0.7.1
 adds the explicit redacted audit export, bringing that surface to 84 tools + 11 prompts. Version 0.7.2
-adds exact prefix removal, bringing the current surface to 85 tools + 11 prompts. Immutable 0.7.2 plugin
-and headless snapshots now protect the complete pre-0.8 boundary in addition to the 0.5.0 compatibility
-checks.
+adds exact prefix removal, bringing the current surface to 85 tools + 11 prompts.
+
 
 Version 0.8.0 adds 19 live-plugin tools — six SSSOM mapping tools, four external-term/reuse tools, four
 reasoner/materialization tools, and five asynchronous-job tools — bringing the live surface to 104 tools +
@@ -495,7 +499,7 @@ reasoner/materialization tools, and five asynchronous-job tools — bringing the
 tools, bringing it from eight tools to 18; external-provider networking and asynchronous jobs remain
 plugin-only. Immutable 0.8.0 plugin/headless snapshots protect both adapters' released contracts.
 
-Version 0.8.1 adds `write_project_policy` (scaffolding, creating, or patching policy v3 / RO-Crate metadata),
+Version 0.8.1 adds `write_project_policy` (scaffolding, creating, or patching policy / RO-Crate metadata),
 bringing the live surface to 105 tools + 11 prompts. The headless surface retains 18 tools. Immutable 0.8.1
 snapshots protect the complete contract.
 
@@ -527,6 +531,5 @@ mvn -pl plugin -am -Dtest=PublicContractSnapshotTest \
   -Dprotege.contract.snapshot.update=X.Y.Z test
 ```
 
-Normal test runs never rewrite the goldens, and the published 0.5.0 and 0.7.2 baselines cannot be selected as an
-update target. Canonical output always uses LF line endings; runtime prompts and tools must each have
+Normal test runs never rewrite the goldens, and an existing golden is only regenerated with an explicit overwrite flag. Canonical output always uses LF line endings; runtime prompts and tools must each have
 exactly one matching documentation section.

@@ -114,7 +114,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | [Prompts](prompts/) | The 14 guided workflows available to MCP clients. |
 | [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, releases, semantic diffs, and the 48-tool stdio MCP server without Protégé. |
 | [Ontology CI](ci.html) | Gate your own ontology repository's PRs with the reusable, fork-safe workflow: full project QC with parallel suites, JSON/JUnit/SARIF/Markdown evidence, a dry-run release preview, and semantic diff annotations. |
-| [Project policy & QC](project-policy.html) | Policy v1/v2/v3 discovery and validation, `general`/`obo`/`iof`/`iof-202401` presets, workspace membership, positive/negative test suites, SSSOM/provider/job/materialization controls, fingerprints, persisted QC assets, examples, and strict gate semantics. |
+| [Project policy & QC](project-policy.html) | Policy discovery and validation, `general`/`obo`/`iof`/`iof-202401` presets, workspace membership, positive/negative test suites, SSSOM/provider/job/materialization controls, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
 | [Commercial platforms](commercial-platforms.html) | The supported exchange boundary, product-specific caveats, and requirements for future connectors. |
 | [Contributing](contributing.html) | Build from source, run the tests, project layout, and how to add a tool. |

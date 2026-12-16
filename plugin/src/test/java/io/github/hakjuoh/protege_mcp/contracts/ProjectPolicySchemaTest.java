@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.contracts;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -22,7 +23,7 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator.ValidationResponse;
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
 
-/** Structural and adversarial tests for the proposed project-policy v1 authoring contract. */
+/** Structural and adversarial tests for the project-policy authoring contract. */
 class ProjectPolicySchemaTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -34,20 +35,21 @@ class ProjectPolicySchemaTest {
     @BeforeAll
     static void loadSchema() throws IOException {
         try (InputStream in = ProjectPolicySchemaTest.class.getResourceAsStream(
-                "/schema/project-policy-v1.schema.json")) {
+                "/schema/project-policy.schema.json")) {
             assertNotNull(in, "project policy schema must be packaged as a main resource");
             schema = JSON.readValue(in, new TypeReference<>() { });
         }
     }
 
     @Test
-    void schemaIsValidAndDeclaresV1FailClosedUnknownFieldHandling() {
+    void schemaIsValidAndDeclaresFailClosedUnknownFieldHandling() {
         ValidationResponse response = VALIDATOR.validateSchema(schema);
         assertTrue(response.valid(), response::errorMessage);
         assertTrue(Boolean.FALSE.equals(schema.get("additionalProperties")));
         @SuppressWarnings("unchecked")
-        Map<String, Object> version = (Map<String, Object>) properties(schema).get("version");
-        assertTrue(Integer.valueOf(1).equals(version.get("const")));
+        Map<String, Object> version = (Map<String, Object>) properties(schema).get("plugin_version");
+        assertEquals("string", version.get("type"));
+        assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.PATTERN, version.get("pattern"));
     }
 
     @Test
@@ -127,8 +129,8 @@ class ProjectPolicySchemaTest {
         assertInvalid(missing, "project_id");
 
         Map<String, Object> future = copy(base);
-        future.put("version", 2);
-        assertInvalid(future, "version");
+        future.put("plugin_version", 2);
+        assertInvalid(future, "plugin_version");
 
         Map<String, Object> unknown = copy(base);
         unknown.put("future_option", true);

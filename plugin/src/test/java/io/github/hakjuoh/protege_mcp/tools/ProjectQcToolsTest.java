@@ -142,7 +142,7 @@ class ProjectQcToolsTest {
         assertNull(noSnapshot.get("closure_fingerprint"));
 
         Path mismatch = temp.resolve("mismatch.yaml");
-        ProjectPolicyFixtures.writePolicy(mismatch, "version: 1\nproject_id: mismatch\n"
+        ProjectPolicyFixtures.writePolicy(mismatch, "plugin_version: '>=0.9.0'\nproject_id: mismatch\n"
                 + "root_ontology: https://example.org/wrong\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
                 + "validation:\n  required_stages: [structural]\n");
@@ -164,7 +164,7 @@ class ProjectQcToolsTest {
     @Test
     void defaultPolicyThresholdFailsGovernanceWarnings(@TempDir Path temp) throws Exception {
         Path policy = temp.resolve("default-threshold.yaml");
-        ProjectPolicyFixtures.writePolicy(policy, "version: 1\nproject_id: default-threshold\n"
+        ProjectPolicyFixtures.writePolicy(policy, "plugin_version: '>=0.9.0'\nproject_id: default-threshold\n"
                 + "root_ontology: " + ONTOLOGY_IRI + "\n"
                 + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
                 + "iri_policy:\n  required_namespaces: [https://example.org/allowed/]\n"

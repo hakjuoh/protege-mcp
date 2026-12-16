@@ -30,7 +30,7 @@ class ProjectPolicyEditorPanelTest {
         List<String> reasoners = List.of("HermiT");
 
         StarterPreview starter = ProjectPolicyEditorService.previewStarter(
-                policyPath, ontology, iri, reasoners, "HermiT", "general", "proj-init", 3);
+                policyPath, ontology, iri, reasoners, "HermiT", "general", "proj-init");
         assertTrue(ProjectPolicyEditorService.save(
                 policyPath, starter.yaml(), "", true, ontology, iri, reasoners).saved());
 

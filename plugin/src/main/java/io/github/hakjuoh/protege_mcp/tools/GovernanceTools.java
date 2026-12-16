@@ -99,7 +99,7 @@ public final class GovernanceTools {
                             io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
                                     io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
                                             null, location.documentPath, location.ontologyIri, List.of());
-                            if (policy.loaded() && policy.valid() && policy.version() >= 2) {
+                            if (policy.loaded() && policy.valid()) {
                                 var reuseVerification = io.github.hakjuoh.protege_mcp.external
                                         .ExternalReuseLedger.verify(policy);
                                 evidencedExternalIris = reuseVerification.verifiedIris();

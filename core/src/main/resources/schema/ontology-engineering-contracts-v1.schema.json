@@ -15,11 +15,11 @@
   "$defs": {
     "projectCoordinates": {
       "type": "object",
-      "required": ["project_id", "policy_version", "root_ontology", "modules"],
+      "required": ["project_id", "plugin_version", "root_ontology", "modules"],
       "additionalProperties": false,
       "properties": {
         "project_id": {"$ref": "#/$defs/nonEmptyString"},
-        "policy_version": {"type": "integer", "minimum": 1},
+        "plugin_version": {"type": "string", "minLength": 1},
         "root_ontology": {"$ref": "#/$defs/iri"},
         "modules": {
           "type": "array",
@@ -121,11 +121,11 @@
     },
     "gateResult": {
       "type": "object",
-      "required": ["gate", "policy_version", "semantic_fingerprint", "required_stages", "stages_ran", "stages_skipped", "stages", "findings", "artifacts", "details"],
+      "required": ["gate", "plugin_version", "semantic_fingerprint", "required_stages", "stages_ran", "stages_skipped", "stages", "findings", "artifacts", "details"],
       "additionalProperties": false,
       "properties": {
         "gate": {"enum": ["pass", "fail", "error"]},
-        "policy_version": {"type": "integer", "minimum": 1},
+        "plugin_version": {"type": "string", "minLength": 1},
         "semantic_fingerprint": {"$ref": "#/$defs/fingerprint"},
         "required_stages": {
           "type": "array",

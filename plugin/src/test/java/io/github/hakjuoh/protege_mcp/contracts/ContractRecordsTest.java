@@ -47,7 +47,7 @@ class ContractRecordsTest {
 
     @Test
     void recordsRoundTripAsSnakeCaseAndConformToThePublishedJsonContract() throws Exception {
-        ProjectCoordinates project = new ProjectCoordinates("example", 1,
+        ProjectCoordinates project = new ProjectCoordinates("example", ">=0.9.0",
                 "https://example.org/ontology", List.of("https://example.org/core"));
         ModelRevision revision = new ModelRevision(WORKSPACE, 42, HASH_A, HASH_B);
         OntologyFingerprint fingerprint = new OntologyFingerprint(1, HASH_A, HASH_B,
@@ -57,7 +57,7 @@ class ContractRecordsTest {
                 Map.of("media_type", "application/json"));
         StageResult stage = new StageResult("governance", StageStatus.FAIL, null,
                 List.of(finding), Map.of("checked", 3));
-        GateResult gate = GateResult.aggregate(1, HASH_A, List.of("governance"),
+        GateResult gate = GateResult.aggregate(">=0.9.0", HASH_A, List.of("governance"),
                 List.of(stage), FindingSeverity.WARNING);
 
         assertRoundTrip(project, ProjectCoordinates.class);
@@ -77,9 +77,9 @@ class ContractRecordsTest {
     @Test
     void warningBelowErrorThresholdPassesButWarningThresholdFails() {
         StageResult governance = StageResult.pass("governance", List.of(warning()));
-        GateResult lenient = GateResult.aggregate(1, HASH_A, List.of("governance"),
+        GateResult lenient = GateResult.aggregate(">=0.9.0", HASH_A, List.of("governance"),
                 List.of(governance), FindingSeverity.ERROR);
-        GateResult strict = GateResult.aggregate(1, HASH_A, List.of("governance"),
+        GateResult strict = GateResult.aggregate(">=0.9.0", HASH_A, List.of("governance"),
                 List.of(governance), FindingSeverity.WARNING);
 
         assertEquals(GateStatus.PASS, lenient.gate());
@@ -89,40 +89,40 @@ class ContractRecordsTest {
 
     @Test
     void explicitStageFailureFailsEvenWhenItsFindingListIsEmpty() {
-        GateResult result = GateResult.aggregate(1, HASH_A, List.of("profile"),
+        GateResult result = GateResult.aggregate(">=0.9.0", HASH_A, List.of("profile"),
                 List.of(StageResult.fail("profile", Collections.emptyList())), FindingSeverity.ERROR);
         assertEquals(GateStatus.FAIL, result.gate());
     }
 
     @Test
     void missingSkippedAndErroredRequiredStagesAreErrorsNeverPassesOrPolicyFailures() {
-        GateResult missing = GateResult.aggregate(1, HASH_A, List.of("reasoner"),
+        GateResult missing = GateResult.aggregate(">=0.9.0", HASH_A, List.of("reasoner"),
                 Collections.emptyList(), FindingSeverity.WARNING);
         assertEquals(GateStatus.ERROR, missing.gate());
         assertEquals(0, missing.stagesRan());
         assertTrue(missing.stages().isEmpty());
         assertEquals(List.of("reasoner"), missing.details().get("missing_required_stages"));
 
-        GateResult missingBesideFailure = GateResult.aggregate(1, HASH_A,
+        GateResult missingBesideFailure = GateResult.aggregate(">=0.9.0", HASH_A,
                 List.of("profile", "reasoner"),
                 List.of(StageResult.fail("profile", List.of(warning()))), FindingSeverity.WARNING);
         assertEquals(GateStatus.ERROR, missingBesideFailure.gate(),
                 "missing execution data takes precedence over a separate policy failure");
 
-        GateResult skipped = GateResult.aggregate(1, HASH_A, List.of("reasoner"),
+        GateResult skipped = GateResult.aggregate(">=0.9.0", HASH_A, List.of("reasoner"),
                 List.of(StageResult.skipped("reasoner", "No reasoner selected.")), FindingSeverity.WARNING);
         assertEquals(GateStatus.ERROR, skipped.gate());
         assertEquals(0, skipped.stagesRan());
         assertEquals(1, skipped.stagesSkipped());
 
-        GateResult errored = GateResult.aggregate(1, HASH_A, List.of("shacl"),
+        GateResult errored = GateResult.aggregate(">=0.9.0", HASH_A, List.of("shacl"),
                 List.of(StageResult.error("shacl", "Malformed shapes.")), FindingSeverity.WARNING);
         assertEquals(GateStatus.ERROR, errored.gate());
     }
 
     @Test
     void optionalSkippedStageDoesNotPoisonACompletedRequiredGate() {
-        GateResult result = GateResult.aggregate(1, HASH_A, List.of("profile"), List.of(
+        GateResult result = GateResult.aggregate(">=0.9.0", HASH_A, List.of("profile"), List.of(
                 StageResult.pass("profile", Collections.emptyList()),
                 StageResult.skipped("cqs", "No competency questions configured.")),
                 FindingSeverity.WARNING);
@@ -135,7 +135,7 @@ class ContractRecordsTest {
     void optionalStageFindingsRemainVisibleButDoNotControlTheRequiredGate() {
         Finding optionalError = new Finding("optional-error", "cqs", FindingSeverity.ERROR,
                 "An optional competency question failed.", null, null, null, null, null, Map.of());
-        GateResult result = GateResult.aggregate(1, HASH_A, List.of("profile"), List.of(
+        GateResult result = GateResult.aggregate(">=0.9.0", HASH_A, List.of("profile"), List.of(
                 StageResult.pass("profile", Collections.emptyList()),
                 StageResult.fail("cqs", List.of(optionalError))), FindingSeverity.WARNING);
 
@@ -145,7 +145,7 @@ class ContractRecordsTest {
 
     @Test
     void executionErrorTakesPrecedenceOverASeparatePolicyFailure() {
-        GateResult result = GateResult.aggregate(1, HASH_A, List.of("profile", "shacl"), List.of(
+        GateResult result = GateResult.aggregate(">=0.9.0", HASH_A, List.of("profile", "shacl"), List.of(
                 StageResult.fail("profile", List.of(warning())),
                 StageResult.error("shacl", "Timed out.")), FindingSeverity.WARNING);
         assertEquals(GateStatus.ERROR, result.gate());
@@ -153,9 +153,9 @@ class ContractRecordsTest {
 
     @Test
     void rejectsDuplicateOrAmbiguousStageData() {
-        assertThrows(IllegalArgumentException.class, () -> GateResult.aggregate(1, HASH_A,
+        assertThrows(IllegalArgumentException.class, () -> GateResult.aggregate(">=0.9.0", HASH_A,
                 List.of("profile", "profile"), Collections.emptyList(), FindingSeverity.WARNING));
-        assertThrows(IllegalArgumentException.class, () -> GateResult.aggregate(1, HASH_A,
+        assertThrows(IllegalArgumentException.class, () -> GateResult.aggregate(">=0.9.0", HASH_A,
                 List.of("profile"), List.of(
                         StageResult.pass("profile", Collections.emptyList()),
                         StageResult.pass("profile", Collections.emptyList())), FindingSeverity.WARNING));
@@ -164,7 +164,7 @@ class ContractRecordsTest {
     @Test
     void constructorsRejectMalformedIdentityFingerprintCountsAndMissingErrorMessages() {
         assertThrows(IllegalArgumentException.class,
-                () -> new ProjectCoordinates("", 1, "https://example.org", List.of()));
+                () -> new ProjectCoordinates("", ">=0.9.0", "https://example.org", List.of()));
         assertThrows(IllegalArgumentException.class,
                 () -> new ModelRevision("not-a-uuid", 0, HASH_A, HASH_B));
         assertThrows(IllegalArgumentException.class,
@@ -178,7 +178,7 @@ class ContractRecordsTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new StageResult("shacl", StageStatus.ERROR, null, List.of(), Map.of()));
         assertThrows(IllegalArgumentException.class,
-                () -> new GateResult(GateStatus.PASS, 1, HASH_A, List.of("profile"), 0, 0,
+                () -> new GateResult(GateStatus.PASS, ">=0.9.0", HASH_A, List.of("profile"), 0, 0,
                         List.of(StageResult.pass("profile", List.of())), List.of(), List.of(), Map.of()));
     }
 
@@ -188,22 +188,22 @@ class ContractRecordsTest {
         StageResult error = StageResult.error("profile", "Reasoner unavailable.");
 
         assertThrows(IllegalArgumentException.class,
-                () -> new GateResult(GateStatus.PASS, 1, HASH_A, List.of("profile"), 1, 0,
+                () -> new GateResult(GateStatus.PASS, ">=0.9.0", HASH_A, List.of("profile"), 1, 0,
                         List.of(error), List.of(), List.of(), Map.of("fail_on", "warning")));
         assertThrows(IllegalArgumentException.class,
-                () -> new GateResult(GateStatus.PASS, 1, HASH_A, List.of("reasoner"), 1, 0,
+                () -> new GateResult(GateStatus.PASS, ">=0.9.0", HASH_A, List.of("reasoner"), 1, 0,
                         List.of(pass), List.of(), List.of(), Map.of("fail_on", "warning")));
         assertThrows(IllegalArgumentException.class,
-                () -> new GateResult(GateStatus.PASS, 1, HASH_A, List.of("profile"), 0, 1,
+                () -> new GateResult(GateStatus.PASS, ">=0.9.0", HASH_A, List.of("profile"), 0, 1,
                         List.of(pass), List.of(), List.of(), Map.of("fail_on", "warning")));
         assertThrows(IllegalArgumentException.class,
-                () -> new GateResult(GateStatus.PASS, 1, HASH_A, List.of("profile"), 1, 0,
+                () -> new GateResult(GateStatus.PASS, ">=0.9.0", HASH_A, List.of("profile"), 1, 0,
                         List.of(pass), List.of(warning()), List.of(), Map.of("fail_on", "warning")));
         assertThrows(IllegalArgumentException.class,
-                () -> new GateResult(GateStatus.PASS, 1, HASH_A, List.of("profile"), 1, 0,
+                () -> new GateResult(GateStatus.PASS, ">=0.9.0", HASH_A, List.of("profile"), 1, 0,
                         List.of(pass), List.of(), List.of(), Map.of()));
 
-        GateResult forged = new GateResult(GateStatus.PASS, 1, HASH_A, List.of("profile"), 1, 0,
+        GateResult forged = new GateResult(GateStatus.PASS, ">=0.9.0", HASH_A, List.of("profile"), 1, 0,
                 List.of(pass), List.of(), List.of(), Map.of("fail_on", "warning"));
         String json = JSON.writeValueAsString(forged).replace("\"gate\":\"pass\"", "\"gate\":\"error\"");
         assertThrows(JsonProcessingException.class, () -> JSON.readValue(json, GateResult.class));
@@ -216,7 +216,7 @@ class ContractRecordsTest {
         revision.put("workspace_id", "1-2-3-4-5");
         assertSchemaInvalid(revision, "non-canonical workspace UUID");
 
-        GateResult gate = GateResult.aggregate(1, HASH_A, List.of("profile"),
+        GateResult gate = GateResult.aggregate(">=0.9.0", HASH_A, List.of("profile"),
                 List.of(StageResult.pass("profile", List.of())), FindingSeverity.WARNING);
         Map<String, Object> gateJson = JSON.convertValue(gate, new TypeReference<>() { });
         object(gateJson, "details").remove("fail_on");
@@ -229,7 +229,7 @@ class ContractRecordsTest {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("fail_on", "WARNING");
         details.put("missing_required_stages", declaredMissing);
-        GateResult result = new GateResult(GateStatus.ERROR, 1, HASH_A, List.of("reasoner"),
+        GateResult result = new GateResult(GateStatus.ERROR, ">=0.9.0", HASH_A, List.of("reasoner"),
                 0, 0, List.of(), List.of(), List.of(), details);
 
         declaredMissing.clear();
@@ -242,7 +242,7 @@ class ContractRecordsTest {
     @Test
     void recordsDefensivelyCopyCallerCollections() {
         List<String> modules = new ArrayList<>(List.of("https://example.org/core"));
-        ProjectCoordinates project = new ProjectCoordinates("example", 1,
+        ProjectCoordinates project = new ProjectCoordinates("example", ">=0.9.0",
                 "https://example.org/ontology", modules);
         modules.add("https://example.org/later");
         assertEquals(1, project.modules().size());

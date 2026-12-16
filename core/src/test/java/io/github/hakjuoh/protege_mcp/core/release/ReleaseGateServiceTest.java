@@ -105,7 +105,7 @@ class ReleaseGateServiceTest {
             List<String> required, String failOn, List<Map<String, Object>> findings) {
         Map<String, Object> qc = new LinkedHashMap<>();
         qc.put("gate", gate);
-        qc.put("policy_version", 1);
+        qc.put("plugin_version", 1);
         qc.put("semantic_fingerprint", FP);
         qc.put("required_stages", new ArrayList<>(required));
         qc.put("stages", new ArrayList<>(stages));

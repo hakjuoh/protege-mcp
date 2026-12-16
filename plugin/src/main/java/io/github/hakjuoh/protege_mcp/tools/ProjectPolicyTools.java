@@ -80,16 +80,6 @@ public final class ProjectPolicyTools {
         boolean overwrite = Tools.optBool(arguments, "overwrite", false);
         String configuredPath = Tools.optString(arguments, "path");
         String configuredProjectId = Tools.optString(arguments, "project_id");
-        Object rawVersion = arguments.get("version");
-        int version = 3;
-        if (rawVersion != null) {
-            if (!(rawVersion instanceof Number number)
-                    || number.doubleValue() != number.intValue()
-                    || number.intValue() < 1 || number.intValue() > 3) {
-                return Tools.error("'version' must be the integer 1, 2, or 3.");
-            }
-            version = number.intValue();
-        }
         DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex);
         CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "write a project policy template"
                 + (configuredPath == null ? "" : " to " + configuredPath));
@@ -125,7 +115,7 @@ public final class ProjectPolicyTools {
 
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(target,
                 live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
-                live.selectedReasoner(), profile, configuredProjectId, version);
+                live.selectedReasoner(), profile, configuredProjectId);
         byte[] bytes = scaffold.policyBytes();
         Path metadata = authorizeDerivedTarget(rules, ex, scaffold.metadataPath());
         synchronized (policyWriteLock(target)) {
@@ -216,7 +206,7 @@ public final class ProjectPolicyTools {
                 .put("path", target.toString())
                 .put("project_id", scaffold.projectId())
                 .put("profile", scaffold.profile())
-                .put("schema_version", scaffold.version())
+                .put("plugin_version", scaffold.pluginVersion())
                 .put("bytes", bytes.length)
                 .put("sha256", sha256(bytes))
                 .put("policy_loaded", policy.loaded())
@@ -367,12 +357,12 @@ public final class ProjectPolicyTools {
                 .result();
     }
 
-    /** Build a v3 starter in memory, apply the caller's general patch, then publish only if valid. */
+    /** Build a starter in memory, apply the caller's general patch, then publish only if valid. */
     private static CallToolResult writePatchedScaffold(Path target, Object rawPatch,
             PolicyContext live, DirectAccessPolicy.Rules rules, McpSyncServerExchange ex) {
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(target,
                 live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
-                live.selectedReasoner(), ProjectPolicyTemplate.GENERAL, null, 3);
+                live.selectedReasoner(), ProjectPolicyTemplate.GENERAL, null);
         final String yaml;
         try {
             yaml = ProjectPolicyPatcher.apply(
@@ -424,7 +414,7 @@ public final class ProjectPolicyTools {
         return policyWriteResult(true, target, bytes, policy, errors, warnings, "patch", true)
                 .put("metadata_path", metadata.toString())
                 .put("metadata_created", createdMetadata)
-                .put("note", "A valid v3 policy was scaffolded and patched in one operation.")
+                .put("note", "A valid policy was scaffolded and patched in one operation.")
                 .result();
     }
 
@@ -438,7 +428,7 @@ public final class ProjectPolicyTools {
                 .put("sha256", sha256(bytes))
                 .put("policy_loaded", policy.loaded())
                 .put("valid", policy.valid())
-                .put("schema_version", policy.version())
+                .put("plugin_version", policy.pluginVersion())
                 .put("errors", errors)
                 .put("warnings", warnings)
                 .put("update_mode", updateMode)
@@ -706,8 +696,8 @@ public final class ProjectPolicyTools {
 
     @SuppressWarnings("unchecked")
     static void appendOwnerProviderWarnings(Map<String, Object> result, ProjectPolicy policy) {
-        if (policy == null || !policy.loaded() || policy.version() < 2
-                || providerCount(policy) == 0) {
+        if (policy == null || !policy.loaded()
+                || !policy.valid() || providerCount(policy) == 0) {
             return;
         }
         List<Map<String, Object>> errors = (List<Map<String, Object>>) result.get("errors");
@@ -801,13 +791,10 @@ public final class ProjectPolicyTools {
             json.put("policy_digest", policy.digest());
         }
         if (!policy.effective().isEmpty()) {
-            if (policy.version() != 0) {
-                json.put("schema_version", policy.version());
+            if (policy.pluginVersion() != null) {
+                json.put("plugin_version", policy.pluginVersion());
             }
             json.put("policy", policy.effective());
-        }
-        if (policy.migration() != null) {
-            json.put("migration", policy.migration().toJson());
         }
         Map<String, List<String>> assetJson = new LinkedHashMap<>();
         policy.assets().forEach((key, paths) -> assetJson.put(key,

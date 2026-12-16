@@ -32,7 +32,7 @@ class ProjectPolicyMembershipServiceTest {
         Path policyPath = root.resolve(".protege-mcp/project.yaml");
         ProjectPolicyFixtures.writePolicy(policyPath,
                 ProjectPolicyFixtures.minimalPolicy("workspace", "https://example.org/root")
-                        .replace("version: 1", "version: 3")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "reasoning:\n  reasoner: HermiT\n");
         ProjectPolicy initial = ProjectPolicyLoader.load(policyPath, ontology);
         assertTrue(initial.valid(), initial.issues().toString());
@@ -74,7 +74,7 @@ class ProjectPolicyMembershipServiceTest {
         Path policyPath = root.resolve(".protege-mcp/project.yaml");
         ProjectPolicyFixtures.writePolicy(policyPath,
                 ProjectPolicyFixtures.minimalPolicy("workspace", "https://example.org/root")
-                        .replace("version: 1", "version: 3")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "reasoning:\n  reasoner: HermiT\n");
         ProjectPolicy stale = ProjectPolicyLoader.load(policyPath, ontology);
         Path concurrent = Files.writeString(root.resolve("concurrent.ttl"), "");
@@ -93,7 +93,7 @@ class ProjectPolicyMembershipServiceTest {
         Path policyPath = root.resolve(".protege-mcp/project.yaml");
         ProjectPolicyFixtures.writePolicy(policyPath,
                 ProjectPolicyFixtures.minimalPolicy("workspace", "https://example.org/root")
-                        .replace("version: 1", "version: 3")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "reasoning:\n  reasoner: HermiT\n");
         ProjectPolicy snapshot = ProjectPolicyLoader.load(policyPath, first);
         CountDownLatch start = new CountDownLatch(1);

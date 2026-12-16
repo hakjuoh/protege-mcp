@@ -19,7 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.Legacy072ToolContracts;
+import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
@@ -205,7 +205,7 @@ public final class McpCatalog {
             } else if (DesignPatternToolSchemas.NAMES.contains(name)) {
                 schema = DesignPatternToolSchemas.input(name);
             }
-            Map<String, Object> outputSchema = ToolContractSchemas.legacySuccessSchema();
+            Map<String, Object> outputSchema = ToolContractSchemas.openSuccessSchema();
             JsonNode outputNode = node.get("output_schema");
             if (outputNode != null && !outputNode.isNull()) {
                 requireObject(outputNode, path + ".output_schema");
@@ -213,7 +213,7 @@ public final class McpCatalog {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> parsed = (Map<String, Object>) immutableValue(outputNode);
                 outputSchema = parsed;
-                if (!Legacy072ToolContracts.liveToolNames().contains(name)) {
+                if (!UntypedOutputTools.liveTools().contains(name)) {
                     requireTypedOutput(outputNode, path + ".output_schema");
                 }
             } else if (SssomToolSchemas.NAMES.contains(name)) {
@@ -272,8 +272,8 @@ public final class McpCatalog {
                 outputSchema = DesignPatternToolSchemas.output(name);
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
-            } else if (!Legacy072ToolContracts.liveToolNames().contains(name)) {
-                throw invalid(path + ".output_schema is required for every post-0.7.2 tool");
+            } else if (!UntypedOutputTools.liveTools().contains(name)) {
+                throw invalid(path + ".output_schema is required for every tool outside the untyped-output allowlist");
             }
             ToolDefinition previous = definitions.putIfAbsent(
                     name, new ToolDefinition(name, description, annotations, schema, outputSchema,

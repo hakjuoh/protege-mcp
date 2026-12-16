@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.Legacy072ToolContracts;
+import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
 import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.tools.ToolCatalog;
 import io.github.hakjuoh.protege_mcp.tools.ToolContext;
@@ -29,8 +29,8 @@ class McpCatalogTest {
         Set<String> registeredPrompts = new LinkedHashSet<>();
         PromptCatalog.buildAll().forEach(spec -> registeredPrompts.add(spec.prompt().name()));
 
-        assertTrue(catalog.toolNames().containsAll(Legacy072ToolContracts.liveToolNames()),
-                "the current catalog must retain every frozen 0.7.2 tool");
+        assertTrue(catalog.toolNames().containsAll(UntypedOutputTools.liveTools()),
+                "the current catalog must contain every untyped-output tool");
         assertEquals(14, catalog.promptNames().size());
         assertEquals(catalog.toolNames(), registeredTools,
                 "every JSON tool definition must have exactly one handler registration");
@@ -46,9 +46,9 @@ class McpCatalogTest {
             assertEquals(ToolContractSchemas.errorSchema(), catalog.tool(name).errorSchema());
         });
         catalog.toolNames().stream()
-                .filter(name -> !Legacy072ToolContracts.liveToolNames().contains(name))
+                .filter(name -> !UntypedOutputTools.liveTools().contains(name))
                 .forEach(name -> assertTrue(!catalog.tool(name).outputSchema().isEmpty(),
-                        name + " post-0.7.2 tool must declare typed output"));
+                        name + " tool outside the untyped-output allowlist must declare typed output"));
     }
 
     @Test

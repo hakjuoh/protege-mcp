@@ -77,7 +77,7 @@ final class QcGate {
 
     /** Strict pass/fail/error gate used by project policy and opt-in strict legacy calls. */
     static Map<String, Object> strictResult(QcSuiteExecution execution, Set<String> requiredStages,
-            String failOn, int policyVersion, String policyDigest, boolean policyLoaded) {
+            String failOn, String pluginVersion, String policyDigest, boolean policyLoaded) {
         List<QcStageExecution> stages = new ArrayList<>();
         for (QcStageResult result : execution.results) {
             QcStageVerdict verdict = result.executionError ? QcStageVerdict.ERROR
@@ -85,7 +85,7 @@ final class QcGate {
                     : QcStageVerdict.fromLegacy(result.verdict);
             stages.add(new QcStageExecution(result.stage, verdict, result.reason, result.summary));
         }
-        ProjectQcRequest request = new ProjectQcRequest(policyLoaded, policyVersion, policyDigest,
+        ProjectQcRequest request = new ProjectQcRequest(policyLoaded, pluginVersion, policyDigest,
                 new ArrayList<>(requiredStages), failOn, execution.fingerprint,
                 execution.selectedReasoner, execution.snapshotConsistent, execution.preconditionError,
                 execution.snapshotMode, execution.snapshotStages, execution.sameValidationSnapshot,

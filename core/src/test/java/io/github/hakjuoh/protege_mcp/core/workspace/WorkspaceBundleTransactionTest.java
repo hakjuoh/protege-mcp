@@ -451,7 +451,7 @@ class WorkspaceBundleTransactionTest {
     private static ReleaseBundleService.Bundle bundle(WorkspaceSnapshot snapshot) {
         String fingerprint = snapshot.fingerprint().semanticFingerprint();
         StageResult stage = new StageResult("release", StageStatus.PASS, null, List.of(), Map.of());
-        GateResult gate = GateResult.aggregate(1, fingerprint, List.of("release"), List.of(stage),
+        GateResult gate = GateResult.aggregate(">=0.9.0", fingerprint, List.of("release"), List.of(stage),
                 FindingSeverity.ERROR);
         return ReleaseBundleService.build(new ReleaseBundleService.Request("bundle-test", ROOT_IRI,
                 ROOT_IRI + "/1.0.0", "2026-07-19T12:00:00Z",
@@ -465,7 +465,7 @@ class WorkspaceBundleTransactionTest {
                 "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
                         + "<" + ROOT_IRI + "> a owl:Ontology .\n");
         writeCrate();
-        Files.writeString(temp.resolve("project.yaml"), "version: 1\n"
+        Files.writeString(temp.resolve("project.yaml"), "plugin_version: '>=0.9.0'\n"
                 + "project_id: bundle-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"

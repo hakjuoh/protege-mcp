@@ -117,7 +117,7 @@ class ReleaseBundleServiceTest {
     private static GateResult gate() {
         StageResult stage = new StageResult("release", StageStatus.PASS, null,
                 List.of(), Map.of());
-        return GateResult.aggregate(1, FP, List.of("release"), List.of(stage),
+        return GateResult.aggregate(">=0.9.0", FP, List.of("release"), List.of(stage),
                 FindingSeverity.ERROR);
     }
 }

@@ -86,7 +86,7 @@ class FilesystemProjectWorkspaceTest {
         Path policy = writePolicy("modules:\n"
                 + "  - ontology_iri: " + IMPORT_IRI + "\n"
                 + "    path: import.ttl\n");
-        Files.writeString(policy, Files.readString(policy).replace("version: 1", "version: 2"));
+        Files.writeString(policy, Files.readString(policy).replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'"));
         assertFalse(Files.exists(temp.resolve(".protege-mcp/mappings.sssom.tsv")));
 
         try (WorkspaceSnapshot snapshot = new FilesystemProjectWorkspace(policy).capture()) {
@@ -103,7 +103,7 @@ class FilesystemProjectWorkspaceTest {
         Path policy = writePolicy("modules:\n"
                 + "  - ontology_iri: " + IMPORT_IRI + "\n"
                 + "    path: import.ttl\n");
-        Files.writeString(policy, Files.readString(policy).replace("version: 1", "version: 2"));
+        Files.writeString(policy, Files.readString(policy).replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'"));
         Path mappings = policy.getParent().resolve(".protege-mcp/mappings.sssom.tsv");
         Files.createDirectories(mappings.getParent());
         Files.writeString(mappings, "subject_id\tpredicate_id\tobject_id\n");
@@ -281,7 +281,7 @@ class FilesystemProjectWorkspaceTest {
 
         Path outside = Files.createTempDirectory("workspace-policy-outside-");
         try {
-            Files.writeString(outside.resolve("project.yaml"), "version: 1\n");
+            Files.writeString(outside.resolve("project.yaml"), "plugin_version: '>=0.9.0'\n");
             Path linkedDirectory = temp.resolve(".protege-mcp");
             Files.createSymbolicLink(linkedDirectory, outside);
             IOException directoryRefusal = assertThrows(IOException.class,
@@ -2229,7 +2229,7 @@ class FilesystemProjectWorkspaceTest {
         Path policy = temp.resolve("project.yaml");
         String validation = extra.contains("validation:") ? "" : "validation:\n"
                 + "  required_stages: [structural]\n";
-        Files.writeString(policy, "version: 1\n"
+        Files.writeString(policy, "plugin_version: '>=0.9.0'\n"
                 + "project_id: workspace-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"

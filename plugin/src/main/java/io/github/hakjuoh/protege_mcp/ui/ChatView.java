@@ -1639,7 +1639,7 @@ public class ChatView extends AbstractOWLViewComponent {
             @Override public boolean canEditMembership() {
                 PolicyBadgeSnapshot snapshot = policySnapshot;
                 return !policySyncBusy && isCurrentPolicySnapshot(snapshot)
-                        && snapshot.policy().valid() && snapshot.policy().version() >= 3;
+                        && snapshot.policy().valid();
             }
         };
     }
@@ -1726,10 +1726,9 @@ public class ChatView extends AbstractOWLViewComponent {
             requestPolicyRefresh();
             return;
         }
-        if (!snapshot.policy().loaded() || !snapshot.policy().valid()
-                || snapshot.policy().version() < 3) {
+        if (!snapshot.policy().loaded() || !snapshot.policy().valid()) {
             JOptionPane.showMessageDialog(this,
-                    "File membership requires a valid Project Policy v3. Create or update the "
+                    "File membership requires a valid project policy. Create or update the "
                             + "project policy first.",
                     "Project Policy", JOptionPane.INFORMATION_MESSAGE);
             return;
@@ -1903,13 +1902,7 @@ public class ChatView extends AbstractOWLViewComponent {
     static String formatPolicySyncPreview(ProjectPolicyRegistrySync.Preview preview, Path target) {
         StringBuilder message = new StringBuilder();
         if (preview.policyExists()) {
-            if (preview.sourceVersion() < 3) {
-                message.append("Upgrade Project Policy v").append(preview.sourceVersion())
-                        .append(" to v3, initialize its workspace from the ontologies currently ")
-                        .append("loaded in Protégé, and apply saved Preference bindings?\n\n")
-                        .append("Loaded ontology documents considered: ")
-                        .append(preview.workspaceDocuments().size()).append("\n");
-            } else {
+            {
                 message.append("Replace the policy's external_terms.providers with the saved ")
                         .append("Preference bindings?\n\n");
             }
@@ -1917,7 +1910,7 @@ public class ChatView extends AbstractOWLViewComponent {
                     .append("\nConfigured providers to apply: ")
                     .append(preview.providers().size());
         } else {
-            message.append("Create a valid Project Policy v3, include the saved ontology files ")
+            message.append("Create a valid project policy, include the saved ontology files ")
                     .append("currently loaded in Protégé, and apply the saved terminology ")
                     .append("registry bindings?\n\nLoaded ontology documents considered: ")
                     .append(preview.workspaceDocuments().size())
@@ -1929,8 +1922,8 @@ public class ChatView extends AbstractOWLViewComponent {
                     .append(String.join("\n • ", preview.omitted()));
         }
         message.append("\n\nTarget policy:\n").append(target);
-        message.append("\n\nMatching provider restrictions are preserved. Apart from a v1/v2 ")
-                .append("upgrade's version and workspace fields, other policy sections are not changed.");
+        message.append("\n\nMatching provider restrictions are preserved. Other policy ")
+                .append("sections are not changed.");
         return message.toString();
     }
 
@@ -2266,7 +2259,7 @@ public class ChatView extends AbstractOWLViewComponent {
             }
         } else {
             tip.append("<i>No .protege-mcp/project.yaml found for this project.</i><br>");
-            tip.append("Save ontology to disk and create a Project Policy v3.");
+            tip.append("Save ontology to disk and create a project policy.");
         }
         tip.append("<i>Click for full details.</i>");
         tip.append("</html>");
@@ -2297,7 +2290,7 @@ public class ChatView extends AbstractOWLViewComponent {
     }
 
     private static boolean hasProviderRows(ProjectPolicy policy) {
-        if (policy == null || !policy.loaded() || policy.version() < 2) return false;
+        if (policy == null || !policy.loaded() || !policy.valid()) return false;
         Object external = policy.effective().get("external_terms");
         if (!(external instanceof java.util.Map<?, ?> map)) return false;
         Object providers = map.get("providers");
@@ -2415,10 +2408,10 @@ public class ChatView extends AbstractOWLViewComponent {
         if (policy.valid()) {
             int warnings = PolicyStatusTexts.warningCount(issues);
             if (warnings > 0) {
-                return "Policy: v" + (policy.version() > 0 ? policy.version() : "1")
+                return "Policy: " + policy.pluginVersion()
                         + " (Warning: " + warnings + ")";
             }
-            return "Policy: v" + (policy.version() > 0 ? policy.version() : "1") + " (Valid)";
+            return "Policy: " + policy.pluginVersion() + " (Valid)";
         }
         int count = PolicyStatusTexts.statusCount(policy, issues);
         String issueSuffix = count == 1 ? "1 issue" : count + " issues";

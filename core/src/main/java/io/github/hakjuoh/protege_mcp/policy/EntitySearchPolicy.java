@@ -2,7 +2,7 @@ package io.github.hakjuoh.protege_mcp.policy;
 
 import java.util.List;
 
-/** Shared policy-v1 defaults and bounds for local entity discovery. */
+/** Shared policy defaults and bounds for local entity discovery. */
 public final class EntitySearchPolicy {
 
     public static final List<String> DEFAULT_PREFERRED_PROPERTIES = List.of(

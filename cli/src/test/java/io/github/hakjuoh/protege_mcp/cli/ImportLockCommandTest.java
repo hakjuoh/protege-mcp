@@ -92,7 +92,7 @@ class ImportLockCommandTest {
                         + "<" + IMPORT_IRI + "> a owl:Ontology .\n");
         writeCrate();
         Path policy = temp.resolve("project.yaml");
-        Files.writeString(policy, "version: 1\n"
+        Files.writeString(policy, "plugin_version: '>=0.9.0'\n"
                 + "project_id: cli-import-lock-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"

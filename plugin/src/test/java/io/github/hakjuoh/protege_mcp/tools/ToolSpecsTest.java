@@ -79,8 +79,8 @@ class ToolSpecsTest {
     void ofPublishesDefaultOutputAndTypedErrorSchemas() {
         SyncToolSpecification spec = ToolSpecs.of("t", "d", schema(), noopHandler());
         assertEquals(ToolContractSchemas.wireOutputSchema(
-                ToolContractSchemas.legacySuccessSchema()), spec.tool().outputSchema());
-        assertEquals(ToolContractSchemas.legacySuccessSchema(),
+                ToolContractSchemas.openSuccessSchema()), spec.tool().outputSchema());
+        assertEquals(ToolContractSchemas.openSuccessSchema(),
                 spec.tool().meta().get(ToolContractSchemas.SUCCESS_SCHEMA_META_KEY));
         assertEquals(ToolContractSchemas.errorSchema(),
                 spec.tool().meta().get(ToolContractSchemas.ERROR_SCHEMA_META_KEY));

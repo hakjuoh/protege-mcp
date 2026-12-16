@@ -165,7 +165,7 @@ class ImportLockToolsLockPathTest {
         Path policy = temp.resolve("policy.yaml");
         Files.writeString(
                 policy,
-                "version: 2\n"
+                "plugin_version: '>=0.9.0'\n"
                         + "project_id: lock-path\n"
                         + "root_ontology: "
                         + ONTOLOGY_IRI

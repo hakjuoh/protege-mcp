@@ -29,8 +29,7 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar export-grounding-signals --
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
 ```
 
-`validate-policy` prints the resolved path/root, canonical policy digest, `schema_version`, the
-non-writing v1 `migration` recommendation when applicable, and structured validation issues as JSON.
+`validate-policy` prints the resolved path/root, canonical policy digest, `plugin_version` (the authored plugin version range), and structured validation issues as JSON.
 It validates syntax, semantic references, and local assets; installed Protégé reasoner
 availability is deliberately deferred to the adapter that executes project QC. `--no-external` refuses
 even a policy that would otherwise grant external paths, and `--no-network` records the headless runtime's
@@ -39,7 +38,7 @@ fixed offline posture in the result.
 `validate` captures the policy, root ontology, complete local import closure, and validation assets in an
 offline snapshot, then runs the policy's required subset of the same ordered project-QC stages used
 by the plugin: interoperability, reasoner, profile, governance, structural, invariants, competency
-questions, SHACL, and the v2 `provider_evidence` stage. Provider networking is intentionally unavailable
+questions, SHACL, and the `provider_evidence` stage. Provider networking is intentionally unavailable
 headlessly, so requiring that stage returns `provider_evidence_unavailable` and `gate=error`. The
 shaded executable includes HermiT; its legacy JAutomata runtime is replaced by maintained AutomataLib.
 One classification is shared across inference-dependent stages, required missing/malformed assets fail

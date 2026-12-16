@@ -65,7 +65,7 @@ class HeadlessParityStdioTest {
                     """);
             Path policy = project.resolve("project.yaml");
             Files.writeString(policy, """
-                    version: 2
+                    plugin_version: '>=0.9.0'
                     project_id: stdio-parity
                     root_ontology: https://example.org/stdio
                     project_root: .

@@ -379,7 +379,7 @@ class DirectAccessPolicyTest {
     @Test
     void wildcardAllowedHostsMatchSubdomainsAndStarRespectsAddressPolicy(@TempDir Path temp)
             throws Exception {
-        ProjectPolicy wildcard = v3Policy(temp.resolve("wildcard"), false, "allow", "[\"*.opengis.net\"]");
+        ProjectPolicy wildcard = hostPolicy(temp.resolve("wildcard"), false, "allow", "[\"*.opengis.net\"]");
         DirectAccessPolicy.Rules rules = new DirectAccessPolicy.Rules(wildcard,
                 principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)))
                 .withAddressResolver(host -> new java.net.InetAddress[] {
@@ -393,7 +393,7 @@ class DirectAccessPolicyTest {
         assertThrows(ToolArgException.class,
                 () -> rules.authorizeNetwork(URI.create("https://example.org/o.ttl"), false));
 
-        ProjectPolicy star = v3Policy(temp.resolve("star"), false, "allow", "[\"*\"]");
+        ProjectPolicy star = hostPolicy(temp.resolve("star"), false, "allow", "[\"*\"]");
         DirectAccessPolicy.Rules starRules = new DirectAccessPolicy.Rules(star,
                 principal(Set.of(DirectAccessPolicy.PROJECT_READ, DirectAccessPolicy.NETWORK)))
                 .withAddressResolver(host -> "127.0.0.1".equals(host)
@@ -406,12 +406,12 @@ class DirectAccessPolicyTest {
                 () -> starRules.authorizeNetwork(URI.create("http://localhost/o.ttl"), false));
     }
 
-    private static ProjectPolicy v3Policy(Path project, boolean external, String network,
+    private static ProjectPolicy hostPolicy(Path project, boolean external, String network,
             String hosts) throws Exception {
         Path path = project.resolve(".protege-mcp/project.yaml");
         ProjectPolicyFixtures.writePolicy(path,
                 ProjectPolicyFixtures.minimalPolicy("access", "https://example.org/access")
-                                .replace("version: 1", "version: 3")
+                                .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "filesystem:\n  allow_external_paths: " + external + "\n"
                         + "network:\n  default: " + network + "\n  allowed_hosts: " + hosts + "\n"
                         + "imports:\n  network: deny\n"

@@ -58,7 +58,7 @@ class QcSuiteToolsTest {
         Path policyPath = temp.resolve("policy.yaml");
         ProjectPolicyFixtures.writePolicy(policyPath,
                 ProjectPolicyFixtures.minimalPolicy("provider-stage", "http://example.org/f5")
-                        .replace("version: 1", "version: 2")
+                        .replace("plugin_version: '>=0.9.0'", "plugin_version: '>=0.9.0'")
                         + "validation:\n"
                         + "  required_stages: [provider_evidence]\n"
                         + "  provider_evidence: {providers: [ols]}\n"
@@ -83,7 +83,7 @@ class QcSuiteToolsTest {
         assertTrue(unavailable.executionError);
         assertEquals("provider_evidence_unavailable", unavailable.summary.get("error_code"));
         Map<String, Object> strict = QcGate.strictResult(execution,
-                config.requiredStages, config.failOn, 2, "sha256:" + "0".repeat(64), true);
+                config.requiredStages, config.failOn, ">=0.9.0", "sha256:" + "0".repeat(64), true);
         assertEquals("error", strict.get("gate"));
         assertTrue(String.valueOf(strict).contains("provider_evidence_unavailable"));
         assertThrows(ToolArgException.class, () -> QcRunConfig.legacy(Map.of(
@@ -274,14 +274,14 @@ class QcSuiteToolsTest {
                 new QcStageResult("structural", true, QcSuiteTools.FAIL, Map.of(), null)));
         Map<String, Object> result = QcGate.strictResult(skipped,
                 new java.util.LinkedHashSet<>(List.of("reasoner", "structural")), "error",
-                1, "sha256:" + "2".repeat(64), true);
+                ">=0.9.0", "sha256:" + "2".repeat(64), true);
         assertEquals("error", result.get("gate"), "execution inability takes precedence over violations");
         assertEquals(1, result.get("stages_skipped"));
 
         QcSuiteExecution errored = execution(List.of(
                 QcStageResult.errored("shacl", "bad shapes")));
         assertEquals("error", QcGate.strictResult(errored, Set.of("shacl"), "error",
-                1, null, true).get("gate"));
+                ">=0.9.0", null, true).get("gate"));
     }
 
     @Test
@@ -290,21 +290,21 @@ class QcSuiteToolsTest {
                 QcStageResult.skipped("shacl", "optional"),
                 new QcStageResult("structural", true, QcSuiteTools.INFO, Map.of(), null)));
         Map<String, Object> pass = QcGate.strictResult(execution, Set.of("structural"), "warn",
-                1, null, true);
+                ">=0.9.0", null, true);
         assertEquals("pass", pass.get("gate"));
         @SuppressWarnings("unchecked")
         Map<String, Object> snapshot = (Map<String, Object>) pass.get("validation_snapshot");
         assertEquals(List.of("structural"), snapshot.get("stages"),
                 "a skipped stage must not be claimed as having consumed the snapshot");
         Map<String, Object> fail = QcGate.strictResult(execution, Set.of("structural"), "info",
-                1, null, true);
+                ">=0.9.0", null, true);
         assertEquals("fail", fail.get("gate"));
     }
 
     @Test
     void strictUnscheduledRequiredStageCannotVacuouslyPass() {
         Map<String, Object> result = QcGate.strictResult(execution(Collections.emptyList()),
-                Set.of("invariants"), "error", 1, null, true);
+                Set.of("invariants"), "error", ">=0.9.0", null, true);
         assertEquals("error", result.get("gate"));
         assertEquals(1, result.get("stages_skipped"));
     }
@@ -318,7 +318,7 @@ class QcSuiteToolsTest {
                 new QcStageResult("structural", true, QcSuiteTools.PASS, Map.of(), null)),
                 fingerprint, false, "HermiT", null);
         Map<String, Object> result = QcGate.strictResult(execution, Set.of("structural"),
-                "warn", 1, null, true);
+                "warn", ">=0.9.0", null, true);
         assertEquals("error", result.get("gate"));
         assertEquals(false, result.get("snapshot_consistent"));
         assertTrue(String.valueOf(result.get("findings")).contains("snapshot.changed"));

@@ -13,16 +13,16 @@ public final class ToolContractSchemas {
     public static final String SUCCESS_SCHEMA_META_KEY =
             "io.github.hakjuoh.protege-mcp/successSchema";
 
-    private static final Map<String, Object> LEGACY_SUCCESS = legacySuccess();
+    private static final Map<String, Object> OPEN_SUCCESS = legacySuccess();
     private static final Map<String, Object> ERROR = error();
     private static final Map<String, Object> ERROR_META = Map.of(ERROR_SCHEMA_META_KEY, ERROR);
 
     private ToolContractSchemas() {
     }
 
-    /** 0.7.2-compatible result boundary until a tool publishes a narrower typed schema. */
-    public static Map<String, Object> legacySuccessSchema() {
-        return LEGACY_SUCCESS;
+    /** Open result boundary until a tool publishes a narrower typed schema. */
+    public static Map<String, Object> openSuccessSchema() {
+        return OPEN_SUCCESS;
     }
 
     public static Map<String, Object> errorSchema() {
@@ -47,7 +47,7 @@ public final class ToolContractSchemas {
     private static Map<String, Object> legacySuccess() {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
-        schema.put("description", "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.");
+        schema.put("description", "Open structured result; individual tool contracts may narrow this schema.");
         schema.put("additionalProperties", true);
         return Collections.unmodifiableMap(schema);
     }

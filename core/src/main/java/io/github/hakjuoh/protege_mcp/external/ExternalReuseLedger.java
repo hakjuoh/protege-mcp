@@ -156,7 +156,7 @@ public final class ExternalReuseLedger {
      * {@code external_terms.providers[]} declarations.
      */
     public static Verification verify(ProjectPolicy policy) {
-        if (policy == null || !policy.loaded() || !policy.valid() || policy.version() < 2
+        if (policy == null || !policy.loaded() || !policy.valid()
                 || policy.projectRoot() == null) {
             return new Verification(Set.of(), List.of());
         }
@@ -238,7 +238,7 @@ public final class ExternalReuseLedger {
 
     /** Atomically record an accepted {@code reuse_iri} receipt under the shared project lock. */
     public static void recordAcceptance(ProjectPolicy policy, Entry entry) throws IOException {
-        if (policy == null || !policy.loaded() || !policy.valid() || policy.version() < 2
+        if (policy == null || !policy.loaded() || !policy.valid()
                 || policy.projectRoot() == null) {
             throw new IllegalArgumentException(
                     "recording an external-reuse receipt requires a valid v2+ project policy");

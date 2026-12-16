@@ -238,7 +238,7 @@ class HeadlessQcStageServiceTest {
         new ObjectMapper().writeValue(temp.resolve("ro-crate-metadata.json").toFile(),
                 Map.of("@context", "https://w3id.org/ro/crate/1.1/context", "@graph", graph));
         Path path = temp.resolve("project.yaml");
-        Files.writeString(path, "version: 1\n"
+        Files.writeString(path, "plugin_version: '>=0.9.0'\n"
                 + "project_id: qc-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"
