@@ -301,6 +301,40 @@ class HeadlessParityToolsTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void headlessCqToolsOperateOnTheGovernedCqPathFromThePolicy(@TempDir Path temp) throws Exception {
+        withHome(temp.resolve("home"), () -> {
+            Path project = createSampleProject(temp.resolve("project"));
+            Files.writeString(project.resolve("project.yaml"), Files.readString(project.resolve("project.yaml"))
+                    + "  competency_questions:\n"
+                    + "    convention: robot-sparql-dir\n"
+                    + "    path: cqs\n");
+            Files.createDirectories(project.resolve("cqs"));
+            Files.writeString(project.resolve("cqs/CQ-1.rq"), "# id: CQ-1\n# text: Existing dogs CQ\n"
+                    + "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }\n");
+
+            HeadlessToolService service = new HeadlessToolService(
+                    project.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+
+            // The governed folder is what gets listed (it used to read a non-existent `paths` list -> empty)...
+            Map<String, Object> listed = exec(service, "list_competency_questions", Map.of());
+            assertEquals(1, ((Number) listed.get("count")).intValue(), String.valueOf(listed));
+            assertTrue(((List<?>) listed.get("conventions_found")).contains("robot-sparql-dir"));
+
+            // ...and a new CQ is written THERE with a fresh id (it used to land in sparql/ and reuse CQ-1).
+            Map<String, Object> added = exec(service, "add_competency_question", Map.of(
+                    "text", "New CQ", "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Animal> }"));
+            assertEquals("CQ-2", added.get("id"), String.valueOf(added));
+            assertTrue(String.valueOf(added.get("path")).replace('\\', '/').startsWith("cqs/"),
+                    "written inside the governed folder: " + added);
+            assertTrue(Files.isRegularFile(project.resolve("cqs/CQ-2.rq")));
+            assertFalse(Files.exists(project.resolve("sparql")),
+                    "nothing may be written to the ungoverned default sparql/ folder");
+            return null;
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void toolProfilesFilterParityExecutionAndCapabilitiesSurface(@TempDir Path temp)
             throws Exception {
         withHome(temp.resolve("home"), () -> {

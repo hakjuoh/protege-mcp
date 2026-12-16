@@ -264,6 +264,20 @@ public final class ValidationAssetLoader {
         return questions;
     }
 
+    /**
+     * Read ONE {@code robot-sparql-dir} competency-question file. {@link #loadQuestions} wants the DIRECTORY
+     * (it reads every {@code .rq} in it); callers that track each file separately - the headless list/remove
+     * tools keep a per-CQ source path - read file by file through this entry point.
+     */
+    public static Question readQuestionFile(Path path) {
+        try {
+            return readRobotQuestion(path);
+        } catch (IOException error) {
+            throw new AssetException("Competency-question file could not be read: " + path.getFileName()
+                    + ": " + message(error));
+        }
+    }
+
     private static Question readRobotQuestion(Path path) throws IOException {
         if (!Files.isRegularFile(path)) {
             throw new IOException("CQ path is not a regular file");

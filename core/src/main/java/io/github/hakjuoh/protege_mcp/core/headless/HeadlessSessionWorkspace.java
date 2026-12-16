@@ -1190,10 +1190,11 @@ final class HeadlessSessionWorkspace {
                         .toList();
                 for (Path file : files) {
                     try {
-                        for (CompetencyQuestionService.Question q : ValidationAssetLoader.loadQuestions(
-                                "robot-sparql-dir", List.of(file), activeOntology)) {
-                            entries.add(new HeadlessCqEntry(q, "robot-sparql-dir", file));
-                        }
+                        // One file at a time (each entry keeps its own source path for removal). The
+                        // directory loader wants a DIRECTORY and rejected every single-file call, so every
+                        // CQ in a populated folder was skipped with "path must be a directory".
+                        entries.add(new HeadlessCqEntry(
+                                ValidationAssetLoader.readQuestionFile(file), "robot-sparql-dir", file));
                     } catch (RuntimeException ex) {
                         skipped.add(Map.of("convention", "robot-sparql-dir",
                                 "path", projectRoot.relativize(file).toString().replace('\\', '/'),
@@ -1242,18 +1243,35 @@ final class HeadlessSessionWorkspace {
         return resolveDefaultCqPath("sidecar-manifest", "competency-questions.json");
     }
 
+    private static boolean sameLocation(Path a, Path b) {
+        if (a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize())) {
+            return true;
+        }
+        try {
+            return Files.exists(a) && Files.exists(b) && Files.isSameFile(a, b);
+        } catch (IOException unreadable) {
+            return false;
+        }
+    }
+
     private Path resolveDefaultCqPath(String convention, String defaultRelative) throws IOException {
         ProjectPolicy policy = policy();
         if (policy != null && policy.valid()) {
             Object rawVal = policy.effective().get("validation");
+            // The policy schema, the loader and the shipped examples use the SINGULAR key
+            // `validation.competency_questions.path` (this used to read a non-existent `paths` list, so the
+            // governed CQ location was never used: added CQs landed in sparql/ where QC never runs them, and
+            // ids were minted against an empty listing, duplicating ids in the governed folder).
             if (rawVal instanceof Map<?, ?> val
                     && val.get("competency_questions") instanceof Map<?, ?> cqs
                     && convention.equals(cqs.get("convention"))
-                    && cqs.get("paths") instanceof List<?> paths && !paths.isEmpty()
-                    && paths.get(0) instanceof String first) {
-                Path p = projectRoot.resolve(first).normalize();
-                if (p.startsWith(projectRoot)) {
-                    return p;
+                    && cqs.get("path") instanceof String configured && !configured.isBlank()) {
+                Path candidate = projectRoot.resolve(configured).normalize();
+                // Trust only what the policy loader already resolved and confined (same rules as QC).
+                for (Path asset : policy.assets().getOrDefault("cqs", List.of())) {
+                    if (sameLocation(candidate, asset)) {
+                        return candidate;
+                    }
                 }
             }
         }
