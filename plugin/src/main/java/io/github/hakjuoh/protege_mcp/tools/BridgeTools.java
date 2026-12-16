@@ -466,12 +466,9 @@ public final class BridgeTools {
         return OntologySerializationFormat.fromPathExtension(destination.toString());
     }
 
-    /**
-     * Placeholder every import of a confined source is redirected to. It is a nonexistent local file on
-     * purpose: OWLAPI only treats a failed read as a (silenced) missing import, whereas a scheme with no
-     * document factory (e.g. a urn:) aborts the whole load. It is never fetched from the network.
-     */
-    private static final String INERT_IMPORT_IRI = "file:///nonexistent/protege-mcp-bridge-import-disabled.owl";
+    /** Shared placeholder every import of a confined source is redirected to (never fetched). */
+    private static final String INERT_IMPORT_IRI =
+            io.github.hakjuoh.protege_mcp.core.owl.OwlManagers.INERT_IMPORT_DOCUMENT;
 
     static OWLOntology loadConfinedOntology(Path root, String relativePath) {
         try {

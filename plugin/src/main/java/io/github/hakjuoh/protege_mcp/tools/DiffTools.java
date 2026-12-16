@@ -422,7 +422,9 @@ public final class DiffTools {
                 event -> unresolvedOut.add(event.getImportedOntologyURI().toString()));
         manager.getIRIMappers().add(ignored ->
                 org.semanticweb.owlapi.model.IRI.create(
-                        "urn:protege-mcp:async-import-disabled"));
+                        // A nonexistent local file, NOT a urn: OWLAPI aborts the whole load for a scheme with
+                        // no document factory, so any document declaring owl:imports would never load.
+                        io.github.hakjuoh.protege_mcp.core.owl.OwlManagers.INERT_IMPORT_DOCUMENT));
         OWLOntologyLoaderConfiguration config = new OWLOntologyLoaderConfiguration()
                 .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
                 .setFollowRedirects(false);

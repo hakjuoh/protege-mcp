@@ -162,10 +162,32 @@ public final class RdfQueryService {
             throw new QueryException("Could not prepare an isolated ontology workspace: "
                     + message(error));
         }
+        var df = manager.getOWLDataFactory();
         for (OWLOntology ontology : closure) {
             manager.addAxioms(isolated, ontology.getAxioms());
-            for (OWLAnnotation annotation : ontology.getAnnotations()) {
-                manager.applyChange(new AddOntologyAnnotation(isolated, annotation));
+            boolean active = activeId != null ? ontology.getOntologyID().equals(activeId)
+                    : closure.size() == 1;
+            if (active) {
+                // The active ontology's own header: its annotations and its owl:imports declarations.
+                // Import declarations are not axioms, so without this the snapshot silently loses them
+                // (an async semantic diff then disagrees with the synchronous one, and owl:imports queries
+                // find nothing). AddImport on a private manager loads nothing.
+                for (OWLAnnotation annotation : ontology.getAnnotations()) {
+                    manager.applyChange(new AddOntologyAnnotation(isolated, annotation));
+                }
+                for (var declaration : ontology.getImportsDeclarations()) {
+                    manager.applyChange(new org.semanticweb.owlapi.model.AddImport(isolated, declaration));
+                }
+            } else if (ontology.getOntologyID().getOntologyIRI().isPresent()) {
+                // An imported ontology's header must not be attributed to the ACTIVE ontology IRI (a
+                // "versionInfo"/license query would return the imports' values as its own): publish each
+                // header annotation under that ontology's OWN IRI instead.
+                org.semanticweb.owlapi.model.IRI own = ontology.getOntologyID().getOntologyIRI().get();
+                for (OWLAnnotation annotation : ontology.getAnnotations()) {
+                    manager.addAxiom(isolated, df.getOWLAnnotationAssertionAxiom(
+                            annotation.getProperty(), own, annotation.getValue(),
+                            annotation.getAnnotations()));
+                }
             }
         }
         return isolated;

@@ -118,7 +118,13 @@ class RdfQueryServiceTest {
                 Set.of(root, imported), Map.of("ex:", "https://example.org/"), null, false);
 
         assertEquals(root.getOntologyID(), snapshot.ontology().getOntologyID());
-        assertEquals(1, snapshot.ontology().getAnnotations().size());
+        // The imported ontology's header must NOT be attributed to the root ontology IRI...
+        assertEquals(0, snapshot.ontology().getAnnotations().size());
+        // ...it is published under the imported ontology's own IRI instead.
+        var data = manager.getOWLDataFactory();
+        assertTrue(snapshot.ontology().containsAxiom(data.getOWLAnnotationAssertionAxiom(
+                data.getRDFSLabel(), importIri, data.getOWLLiteral("Imported"))));
+        assertEquals(root.getImportsDeclarations(), snapshot.ontology().getImportsDeclarations());
         assertTrue(snapshot.ontology().containsClassInSignature(IRI.create(importIri + "#Term")));
         assertEquals(Map.of("ex:", "https://example.org/"), snapshot.prefixes());
         assertThrows(UnsupportedOperationException.class,
@@ -679,5 +685,42 @@ class RdfQueryServiceTest {
     private static OWLOntology ontology() throws Exception {
         return OWLManager.createOWLOntologyManager()
                 .createOntology(IRI.create("https://example.org/test"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void snapshotKeepsActiveImportsAndAttributesImportedHeadersToTheirOwnIri() throws Exception {
+        var manager = OWLManager.createOWLOntologyManager();
+        var data = manager.getOWLDataFactory();
+        OWLOntology imported = manager.createOntology(IRI.create("http://ex.org/imported"));
+        manager.applyChange(new org.semanticweb.owlapi.model.AddOntologyAnnotation(imported,
+                data.getOWLAnnotation(data.getOWLVersionInfo(), data.getOWLLiteral("IMPORTED-v9"))));
+        OWLOntology active = manager.createOntology(IRI.create("http://ex.org/active"));
+        manager.applyChange(new org.semanticweb.owlapi.model.AddOntologyAnnotation(active,
+                data.getOWLAnnotation(data.getOWLVersionInfo(), data.getOWLLiteral("ACTIVE-v1"))));
+        manager.applyChange(new org.semanticweb.owlapi.model.AddImport(active,
+                data.getOWLImportsDeclaration(IRI.create("http://ex.org/imported"))));
+
+        OWLOntology isolated = RdfQueryService.buildSnapshotOntology(
+                OWLManager.createOWLOntologyManager(), active.getOntologyID(), active.getImportsClosure());
+
+        assertEquals(active.getImportsDeclarations(), isolated.getImportsDeclarations(),
+                "the active ontology's owl:imports declarations survive the snapshot");
+        Map<String, String> prefixes = Map.of("owl", "http://www.w3.org/2002/07/owl#");
+        List<Map<String, Object>> versions = (List<Map<String, Object>>) RdfQueryService.execute(
+                isolated, prefixes, "SELECT ?o ?v WHERE { ?o owl:versionInfo ?v }", 100, 10_000L).get("bindings");
+        assertTrue(versions.toString().contains("ACTIVE-v1") && versions.toString().contains("IMPORTED-v9"),
+                versions::toString);
+        for (Map<String, Object> row : versions) {
+            String owner = String.valueOf(row.get("o"));
+            if (String.valueOf(row.get("v")).contains("IMPORTED")) {
+                assertTrue(owner.contains("http://ex.org/imported"), "imported header stays on its own IRI: " + row);
+            } else {
+                assertTrue(owner.contains("http://ex.org/active"), "active header stays on the active IRI: " + row);
+            }
+        }
+        List<Map<String, Object>> imports = (List<Map<String, Object>>) RdfQueryService.execute(
+                isolated, prefixes, "SELECT ?o ?i WHERE { ?o owl:imports ?i }", 100, 10_000L).get("bindings");
+        assertEquals(1, imports.size(), imports::toString);
     }
 }

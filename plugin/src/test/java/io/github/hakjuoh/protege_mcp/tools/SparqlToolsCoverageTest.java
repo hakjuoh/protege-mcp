@@ -343,8 +343,14 @@ class SparqlToolsCoverageTest {
                 "axioms from the first closure ontology are merged");
         assertTrue(iso.containsObjectPropertyInSignature(IRI.create(EX + "rel")),
                 "axioms from the second closure ontology are merged");
-        assertEquals(2, iso.getAnnotations().size(),
-                "the ontology-level annotations from both closure ontologies are copied");
+        // The active ontology keeps its own header; another closure ontology's header is NOT merged into it
+        // (a versionInfo/license query would return the imports' values as the active ontology's own) but is
+        // published under that ontology's own IRI.
+        assertEquals(1, iso.getAnnotations().size(),
+                "only the active ontology's header annotations stay on the snapshot's ontology IRI");
+        assertTrue(iso.containsAxiom(df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), IRI.create(EX + "b"), df.getOWLLiteral("b-label"))),
+                "the other closure ontology's header is attributed to its own IRI");
     }
 
     // ---------------------------------------------------------------- empty ontology query
