@@ -144,6 +144,19 @@ public final class DesignPatternService {
                 throw new IllegalArgumentException("Entity slot '" + role + "' must specify iri, local_name, or label.");
             }
 
+            if (resolvedIri.endsWith("#") || resolvedIri.endsWith("/") || resolvedIri.endsWith(":")) {
+                throw new IllegalArgumentException("Entity slot '" + role + "' resolves to '" + resolvedIri
+                        + "', which has no local name (nothing usable was left after sanitizing); give the slot an "
+                        + "explicit 'iri' or 'local_name'.");
+            }
+            for (Map.Entry<String, String> earlier : slotIris.entrySet()) {
+                if (earlier.getValue().equals(resolvedIri) && !earlier.getKey().equals(role)) {
+                    throw new IllegalArgumentException("Entity slots '" + earlier.getKey() + "' and '" + role
+                            + "' resolve to the same IRI '" + resolvedIri + "'; they would collapse into one "
+                            + "entity. Give them distinct 'iri' or 'local_name' values.");
+                }
+            }
+
             OWLEntity existing = null;
             if (reuseIfExists) {
                 existing = index.findExact(type, resolvedIri, resolvedLabel);
@@ -529,8 +542,14 @@ public final class DesignPatternService {
         return s + "#";
     }
 
+    /**
+     * Whitespace becomes '_' and anything that is not a letter, digit, '.', '_' or '-' is dropped. Unicode
+     * letters/digits are KEPT: they are valid IRI characters, and stripping them reduced a label written in
+     * Hangul/Kana/CJK/Cyrillic to the empty string (every such slot then minted the bare namespace IRI) and
+     * mangled accented labels ("Café" became "Caf").
+     */
     private static String sanitizeLocal(String raw) {
-        return raw.trim().replaceAll("\\s+", "_").replaceAll("[^A-Za-z0-9._-]", "");
+        return raw.trim().replaceAll("\\s+", "_").replaceAll("[^\\p{L}\\p{N}._-]", "");
     }
 
     private static String normalizeEntityType(String raw) {

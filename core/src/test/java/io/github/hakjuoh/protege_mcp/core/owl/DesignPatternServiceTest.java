@@ -118,4 +118,55 @@ class DesignPatternServiceTest {
         assertEquals(2, recompiled.mintedEntities().size());
         assertFalse(recompiled.operations().isEmpty());
     }
+
+    private static OWLOntology emptyOntology() throws Exception {
+        return OWLManager.createOWLOntologyManager().createOntology(IRI.create("https://example.org/x"));
+    }
+
+    private static Map<String, Object> twoSlotPattern(String labelA, String labelB) {
+        return Map.of(
+                "id", "p",
+                "entities", List.of(
+                        Map.of("role", "a", "label", labelA),
+                        Map.of("role", "b", "label", labelB)),
+                "axioms", List.of(Map.of("axiom_type", "subclass_of", "sub", "{{@a}}", "super", "{{@b}}")));
+    }
+
+    @Test
+    void nonAsciiLabelsMintDistinctEntitiesInsteadOfTheBareNamespace() throws Exception {
+        CompiledPattern compiled = DesignPatternService.compile(emptyOntology(),
+                twoSlotPattern("자동차", "바퀴"), Map.of(), Map.of(), null);
+
+        List<String> iris = compiled.mintedEntities().stream().map(e -> (String) e.get("iri")).toList();
+        assertEquals(2, iris.size());
+        assertEquals(2, iris.stream().distinct().count(), "each slot is its own entity: " + iris);
+        for (String iri : iris) {
+            assertTrue(iri.startsWith("https://example.org/x#") && iri.length() > "https://example.org/x#".length(),
+                    "the IRI must carry a local name, not be the bare namespace: " + iri);
+        }
+        assertTrue(iris.contains("https://example.org/x#자동차"), iris::toString);
+    }
+
+    @Test
+    void accentedLabelsAreNotMangled() throws Exception {
+        CompiledPattern compiled = DesignPatternService.compile(emptyOntology(),
+                twoSlotPattern("Café", "Crème brûlée"), Map.of(), Map.of(), null);
+
+        List<String> iris = compiled.mintedEntities().stream().map(e -> (String) e.get("iri")).toList();
+        assertTrue(iris.contains("https://example.org/x#Café"), iris::toString);
+        assertTrue(iris.contains("https://example.org/x#Crème_brûlée"), iris::toString);
+    }
+
+    @Test
+    void slotsThatResolveToTheSameIriOrAnEmptyLocalNameAreRejected() throws Exception {
+        IllegalArgumentException same = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> DesignPatternService.compile(emptyOntology(),
+                        twoSlotPattern("Same Name", "Same  Name"), Map.of(), Map.of(), null));
+        assertTrue(same.getMessage().contains("same IRI"), same.getMessage());
+
+        IllegalArgumentException empty = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> DesignPatternService.compile(emptyOntology(),
+                        twoSlotPattern("!!!", "???"), Map.of(), Map.of(), null));
+        assertTrue(empty.getMessage().contains("no local name"), empty.getMessage());
+    }
 }
