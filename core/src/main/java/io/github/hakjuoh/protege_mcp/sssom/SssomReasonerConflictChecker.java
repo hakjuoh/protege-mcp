@@ -30,11 +30,26 @@ public final class SssomReasonerConflictChecker {
     private SssomReasonerConflictChecker() {
     }
 
+    /** The ADR's cap on candidates merged into one isolated reasoning run (documented, never silent). */
+    public static final int MAX_TESTED_CANDIDATES = 200;
+
     public static List<Map<String, Object>> check(OWLOntology activeOntology,
             List<MappingRecord> candidates, Map<String, String> prefixes, int maxFindings) {
+        return check(activeOntology, candidates, prefixes, MAX_TESTED_CANDIDATES, maxFindings);
+    }
+
+    /**
+     * @param maxTested  how many class-bridging candidates are merged into the isolated ontology (the
+     *                   reasoning budget). This is independent of {@code maxFindings}: capping the tested set
+     *                   with the number of findings to REPORT silently skipped every candidate past it.
+     * @param maxFindings how many findings to report
+     */
+    public static List<Map<String, Object>> check(OWLOntology activeOntology,
+            List<MappingRecord> candidates, Map<String, String> prefixes, int maxTested, int maxFindings) {
         if (activeOntology == null || candidates == null || candidates.isEmpty()) {
             return List.of();
         }
+        int eligible = 0;
         List<Map<String, Object>> findings = new ArrayList<>();
         try {
             OWLOntologyManager mgr = OwlManagers.create();
@@ -46,9 +61,6 @@ public final class SssomReasonerConflictChecker {
             Map<String, String> prefixMap = prefixes == null ? Map.of() : prefixes;
             List<MappingRecord> tested = new ArrayList<>();
             for (MappingRecord rec : candidates) {
-                if (tested.size() >= maxFindings) {
-                    break;
-                }
                 String pred = rec.predicateId();
                 if (pred == null || (!pred.equals("owl:equivalentClass")
                         && !pred.equals("rdfs:subClassOf")
@@ -61,6 +73,10 @@ public final class SssomReasonerConflictChecker {
                 if (subj == null || obj == null) {
                     continue;
                 }
+                eligible++;
+                if (tested.size() >= maxTested) {
+                    continue;   // counted as eligible-but-untested; reported below, never dropped silently
+                }
                 OWLClass sCls = df.getOWLClass(subj);
                 OWLClass oCls = df.getOWLClass(obj);
                 OWLAxiom bridge = pred.endsWith("equivalentClass")
@@ -71,6 +87,18 @@ public final class SssomReasonerConflictChecker {
             }
             if (tested.isEmpty()) {
                 return List.of();
+            }
+            if (eligible > tested.size()) {
+                // Never let a partial check read as "reasoner-clean": say how many were NOT examined.
+                Map<String, Object> truncated = new LinkedHashMap<>();
+                truncated.put("severity", "warning");
+                truncated.put("kind", "reasoner_check_truncated");
+                truncated.put("tested_count", tested.size());
+                truncated.put("message", "The reasoner checked " + tested.size() + " of " + eligible
+                        + " class-mapping candidates (cap " + maxTested + "); " + (eligible - tested.size())
+                        + " were NOT checked. Narrow the preview (subject_prefix, min_confidence, cursor) "
+                        + "and re-run before treating the rest as reasoner-clean.");
+                findings.add(truncated);
             }
             OWLReasoner reasoner = createHermitReasoner(copy);
             try {

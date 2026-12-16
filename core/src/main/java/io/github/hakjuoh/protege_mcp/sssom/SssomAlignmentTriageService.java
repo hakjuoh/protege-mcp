@@ -363,11 +363,22 @@ public final class SssomAlignmentTriageService {
         }
         List<Map<String, Object>> allSemFindings = new ArrayList<>(structuralFindings);
         if ("reasoner".equals(semCheck) && activeOntology != null) {
-            List<MappingRecord> checkRecords = pageRecommended.stream()
-                    .map(c -> c.record)
-                    .toList();
+            // Test everything the flow can promote: this page's recommended rows AND every member of the
+            // (filtered) conflict groups - the runner-ups a curator may pick, which are not in
+            // recommended_accept (and are all that exists with only_conflicts=true). The tested set is capped
+            // by the reasoning budget, NOT by max_conflicts (a page size).
+            Map<String, MappingRecord> toCheck = new LinkedHashMap<>();
+            for (AnalyzedCandidate c : pageRecommended) {
+                toCheck.putIfAbsent(c.mappingId, c.record);
+            }
+            for (ConflictGroup group : filteredConflicts) {
+                for (AnalyzedCandidate member : group.candidates()) {
+                    toCheck.putIfAbsent(member.mappingId, member.record);
+                }
+            }
             allSemFindings.addAll(SssomReasonerConflictChecker.check(
-                    activeOntology, checkRecords, candidatePrefixes, boundedConflicts));
+                    activeOntology, List.copyOf(toCheck.values()), candidatePrefixes,
+                    SssomReasonerConflictChecker.MAX_TESTED_CANDIDATES, MAX_SEMANTIC_FINDINGS));
         }
         if (!allSemFindings.isEmpty() || "reasoner".equals(semCheck)) {
             result.put("semantic_findings", allSemFindings);
@@ -636,6 +647,9 @@ public final class SssomAlignmentTriageService {
                 + (candidateRev == null ? "" : candidateRev));
         return raw.substring("sha256:".length(), "sha256:".length() + 16);
     }
+
+    /** Matches the semantic_findings item cap in the published output schema. */
+    private static final int MAX_SEMANTIC_FINDINGS = 200;
 
     private record CursorOffsets(int recommended, int conflicts, int deferred, int blocked) {
     }

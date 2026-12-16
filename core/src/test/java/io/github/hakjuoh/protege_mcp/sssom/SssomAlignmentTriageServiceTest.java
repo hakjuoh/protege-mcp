@@ -668,4 +668,77 @@ class SssomAlignmentTriageServiceTest {
         assertEquals(4, seenCgIds.size());
         assertEquals(4, Set.copyOf(seenCgIds).size());
     }
+
+    private Map<String, Object> reasonerPreview(String name, List<Map<String, String>> rows,
+            org.semanticweb.owlapi.model.OWLOntology ontology, boolean onlyConflicts) throws Exception {
+        Path project = Files.createDirectories(temporary.resolve(name)).toRealPath();
+        Files.createDirectories(project.resolve(".protege-mcp"));
+        SssomMappingStore canonicalStore = new SssomMappingStore(project,
+                project.resolve(".protege-mcp/mappings.sssom.tsv"));
+        SssomMappingStore candidateStore = new SssomMappingStore(project,
+                project.resolve(".protege-mcp/mapping-candidates.sssom.tsv"));
+        SssomValidationPolicy policy = strictPolicy();
+        SssomEntityIndex entities = new SssomEntityIndex(
+                Set.of(NS + "A", NS + "B", NS + "Z"), Set.of());
+        String emptyRev = candidateStore.read(policy, entities).mappingRevision();
+        SssomAlignmentTriageService.stage(candidateStore, emptyRev, null, rows,
+                Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
+                Map.of("ex", NS), SssomMappingStore.ImportMode.REPLACE, policy, entities,
+                SssomMappingStore.MutationGuard.none());
+        return SssomAlignmentTriageService.preview(canonicalStore, candidateStore, policy, entities, 50, 20,
+                new SssomAlignmentTriageService.PreviewOptions(
+                        null, null, null, null, null, null, onlyConflicts, false, "reasoner"),
+                ontology);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reasonerCheckCoversConflictGroupMembersEvenWithOnlyConflicts() throws Exception {
+        var manager = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var df = manager.getOWLDataFactory();
+        var ontology = manager.createOntology(org.semanticweb.owlapi.model.IRI.create(NS + "active"));
+        var a = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "A"));
+        var b = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "B"));
+        var z = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "Z"));
+        for (var c : List.of(a, b, z)) {
+            manager.addAxiom(ontology, df.getOWLDeclarationAxiom(c));
+        }
+        manager.addAxiom(ontology, df.getOWLDisjointClassesAxiom(a, b));
+
+        // Two subjects compete for ONE object (a conflict group). Merging them makes A and B equivalent to Z,
+        // hence to each other, which their disjointness turns into unsatisfiability.
+        Map<String, Object> preview = reasonerPreview("reasoner-conflicts", List.of(
+                row("ex:win", NS + "A", "owl:equivalentClass", NS + "Z", "0.90"),
+                row("ex:lose", NS + "B", "owl:equivalentClass", NS + "Z", "0.80")), ontology, true);
+
+        List<Map<String, Object>> findings = (List<Map<String, Object>>) preview.get("semantic_findings");
+        assertTrue(findings.stream().anyMatch(f -> "unsatisfiable_class_on_merge".equals(f.get("kind"))),
+                "an unsatisfiable runner-up must not read as reasoner-clean: " + findings);
+        assertSchema("preview_mapping_triage", preview);
+    }
+
+    @Test
+    void reasonerCheckReportsHowManyCandidatesItDidNotTest() throws Exception {
+        var manager = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var ontology = manager.createOntology(org.semanticweb.owlapi.model.IRI.create(NS + "active"));
+        List<MappingRecord> candidates = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            Map<String, String> cells = new java.util.LinkedHashMap<>();
+            cells.put("mapping_id", "ex:m" + i);
+            cells.put("subject_id", NS + "S" + i);
+            cells.put("predicate_id", "owl:equivalentClass");
+            cells.put("object_id", NS + "O" + i);
+            candidates.add(new MappingRecord(cells));
+        }
+
+        List<Map<String, Object>> findings = SssomReasonerConflictChecker.check(
+                ontology, candidates, Map.of(), 2, 200);
+
+        Map<String, Object> truncated = findings.stream()
+                .filter(f -> "reasoner_check_truncated".equals(f.get("kind"))).findFirst().orElseThrow(
+                        () -> new AssertionError("a partial check must say so: " + findings));
+        assertEquals(2, truncated.get("tested_count"));
+        assertTrue(String.valueOf(truncated.get("message")).contains("2 of 5"), String.valueOf(truncated));
+        assertEquals("warning", truncated.get("severity"));
+    }
 }
