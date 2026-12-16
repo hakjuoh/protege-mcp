@@ -162,7 +162,15 @@ public final class TemplateCompiler {
                     entityType = normalizeEntityType(rawType);
                     if (entityType == null) {
                         typeAssertion = resolveIri(rawType, "%", prefixes);
-                        if (typeAssertion == null || !isAbsoluteIri(typeAssertion)) {
+                        if (typeAssertion != null && isUnsupportedReservedType(typeAssertion)) {
+                            diagnostics.add(TemplateDiagnostic.error("reserved_vocabulary_type",
+                                    "TYPE '" + rawType + "' is an OWL/RDF/RDFS vocabulary term that cannot be "
+                                            + "used as a class assertion target; use class, object_property, "
+                                            + "data_property, annotation_property, datatype or individual.",
+                                    row.rowNumber(), entityTypeColIdx + 1, typeCell.column().header(),
+                                    "TYPE", rawType));
+                            entityType = "class";
+                        } else if (typeAssertion == null || !isAbsoluteIri(typeAssertion)) {
                             diagnostics.add(TemplateDiagnostic.error("invalid_entity_type",
                                     "TYPE must be a supported entity type or a resolvable class IRI.",
                                     row.rowNumber(), entityTypeColIdx + 1, typeCell.column().header(),
@@ -847,9 +855,21 @@ public final class TemplateCompiler {
                                 } else if ("http://www.w3.org/2002/07/owl#ObjectProperty".equals(oIri)) {
                                     recordOttrDeclaration("object_property", s, declaredTypes, rawOperations,
                                             mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                } else if ("http://www.w3.org/2002/07/owl#DataProperty".equals(oIri)) {
+                                } else if ("http://www.w3.org/2002/07/owl#DataProperty".equals(oIri)
+                                        || "http://www.w3.org/2002/07/owl#DatatypeProperty".equals(oIri)) {
+                                    // owl:DatatypeProperty is the real OWL term (o-owl-dec pattern); owl:DataProperty
+                                    // is accepted as an alias.
                                     recordOttrDeclaration("data_property", s, declaredTypes, rawOperations,
                                             mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
+                                } else if ("http://www.w3.org/2002/07/owl#NamedIndividual".equals(oIri)) {
+                                    recordOttrDeclaration("individual", s, declaredTypes, rawOperations,
+                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
+                                } else if (isUnsupportedReservedType(oIri)) {
+                                    diagnostics.add(TemplateDiagnostic.error("reserved_vocabulary_type",
+                                            "rdf:type " + o + " is an OWL/RDF/RDFS vocabulary term that this "
+                                                    + "compiler cannot map to an axiom; it is not silently turned "
+                                                    + "into an individual typed by a reserved-vocabulary class.",
+                                            row.rowNumber(), 1, null, templateName, o));
                                 } else if ("http://www.w3.org/2002/07/owl#AnnotationProperty".equals(oIri)) {
                                     recordOttrDeclaration("annotation_property", s, declaredTypes, rawOperations,
                                             mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
@@ -1222,13 +1242,38 @@ public final class TemplateCompiler {
         };
     }
 
+    private static final String[] RESERVED_NAMESPACES = {
+        "http://www.w3.org/2002/07/owl#",
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "http://www.w3.org/2000/01/rdf-schema#",
+    };
+
+    /**
+     * An rdf:type / TYPE object in the OWL/RDF/RDFS vocabulary that is not a legitimate class-assertion
+     * target. owl:Thing/owl:Nothing are real classes and stay assertable; every other reserved term would
+     * otherwise mint a class for a reserved IRI and an individual asserted into it.
+     */
+    private static boolean isUnsupportedReservedType(String iri) {
+        if (iri == null || "http://www.w3.org/2002/07/owl#Thing".equals(iri)
+                || "http://www.w3.org/2002/07/owl#Nothing".equals(iri)) {
+            return false;
+        }
+        for (String namespace : RESERVED_NAMESPACES) {
+            if (iri.startsWith(namespace)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String normalizeEntityType(String typeStr) {
         String lower = typeStr.toLowerCase(Locale.ROOT).replace('-', '_').trim();
         return switch (lower) {
             case "individual", "named_individual", "instance", "owl:individual", "owl:namedindividual" -> "individual";
             case "class", "owl:class" -> "class";
             case "object_property", "objectproperty", "owl:objectproperty" -> "object_property";
-            case "data_property", "dataproperty", "owl:dataproperty" -> "data_property";
+            case "data_property", "dataproperty", "owl:dataproperty", "datatype_property", "datatypeproperty",
+                    "owl:datatypeproperty" -> "data_property";
             case "annotation_property", "annotationproperty", "owl:annotationproperty" -> "annotation_property";
             case "datatype", "owl:datatype" -> "datatype";
             default -> null;

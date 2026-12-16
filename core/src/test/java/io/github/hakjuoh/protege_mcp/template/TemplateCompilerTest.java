@@ -558,4 +558,71 @@ class TemplateCompilerTest {
         assertTrue(res.operations().stream().anyMatch(op ->
                 "transitive_object_property".equals(op.get("axiom_type"))));
     }
+
+    private static final String OTTR_PREFIXES = """
+            @prefix ex: <http://example.org/> .
+            @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+            @prefix owl: <http://www.w3.org/2002/07/owl#> .
+            @prefix ottr: <http://ns.ottr.xyz/0.4/> .
+            """;
+
+    private static TemplateCompiler.Result compileOttr(String body) {
+        TemplateDocument doc = OttrTemplateParser.parse(OTTR_PREFIXES + body, "t.stottr");
+        return TemplateCompiler.compile(doc, Map.of("ex", "http://example.org/",
+                "rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+                "owl", "http://www.w3.org/2002/07/owl#"));
+    }
+
+    @Test
+    void ottrDatatypePropertyAndNamedIndividualAreDeclaredNotClassAsserted() {
+        TemplateCompiler.Result result = compileOttr(
+                "ottr:Triple(ex:age, rdf:type, owl:DatatypeProperty) .\n"
+                        + "ottr:Triple(ex:bob, rdf:type, owl:NamedIndividual) .\n");
+
+        assertTrue(result.success(), result.diagnostics()::toString);
+        assertTrue(result.operations().stream().noneMatch(op -> "class_assertion".equals(op.get("axiom_type"))),
+                "no individual may be asserted into an OWL vocabulary class: " + result.operations());
+        assertTrue(result.operations().stream().anyMatch(op -> "declaration".equals(op.get("axiom_type"))
+                && "data_property".equals(op.get("entity_type"))
+                && "http://example.org/age".equals(op.get("entity"))), result.operations()::toString);
+        assertTrue(result.operations().stream().anyMatch(op -> "declaration".equals(op.get("axiom_type"))
+                && "individual".equals(op.get("entity_type"))
+                && "http://example.org/bob".equals(op.get("entity"))), result.operations()::toString);
+    }
+
+    @Test
+    void ottrReservedVocabularyTypesFailClosedInsteadOfBecomingClassAssertions() {
+        TemplateCompiler.Result result = compileOttr(
+                "ottr:Triple(ex:p, rdf:type, owl:TransitiveProperty) .\n");
+
+        assertFalse(result.success());
+        assertTrue(result.diagnostics().stream().anyMatch(d -> "reserved_vocabulary_type".equals(d.code())),
+                result.diagnostics()::toString);
+        assertTrue(result.operations().stream().noneMatch(op -> "class_assertion".equals(op.get("axiom_type"))));
+    }
+
+    @Test
+    void ottrTypeAssertionToARealClassIsStillAClassAssertion() {
+        TemplateCompiler.Result result = compileOttr(
+                "ottr:Triple(ex:rex, rdf:type, ex:Dog) .\nottr:Triple(ex:x, rdf:type, owl:Thing) .\n");
+
+        assertTrue(result.success(), result.diagnostics()::toString);
+        assertEquals(2, result.operations().stream()
+                .filter(op -> "class_assertion".equals(op.get("axiom_type"))).count());
+    }
+
+    @Test
+    void robotReservedTypeFallbackFailsClosed() {
+        String tsv = """
+                # prefix ex: <http://example.org/>
+                ID\tType
+                ID\tTYPE
+                ex:p\towl:TransitiveProperty
+                """;
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "t.tsv"), Map.of("ex", "http://example.org/"));
+
+        assertTrue(result.diagnostics().stream().anyMatch(d -> "reserved_vocabulary_type".equals(d.code())),
+                result.diagnostics()::toString);
+    }
 }
