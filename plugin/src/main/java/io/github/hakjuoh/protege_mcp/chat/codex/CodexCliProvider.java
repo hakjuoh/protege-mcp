@@ -35,7 +35,28 @@ public final class CodexCliProvider implements ChatProvider {
     public static final String ID = CodexClient.ID;
     public static final String EXECUTABLE = CodexClient.EXECUTABLE;
     /** Env var Codex reads for the MCP server's bearer token (referenced by the -c override). */
-    static final String TOKEN_ENV_VAR = "PROTEGE_MCP_TOKEN";
+    static final String TOKEN_ENV_PREFIX = "PROTEGE_MCP_ASSISTANT_TOKEN_";
+
+    /**
+     * Per-turn environment variable that carries the turn credential. The name is derived from the
+     * (random, per-turn) token, so no shell profile can define it: Codex runs through the user's
+     * login shell, and a profile {@code export PROTEGE_MCP_TOKEN=...} (as the connect guide suggests
+     * for other clients) would otherwise replace the turn credential, or break every turn with a
+     * stale token.
+     */
+    static String tokenEnvVar(String token) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((token == null ? "" : token).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder name = new StringBuilder(TOKEN_ENV_PREFIX);
+            for (int i = 0; i < 8; i++) {
+                name.append(String.format("%02X", digest[i]));
+            }
+            return name.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
     private final ChatClientProfile profile;
 
     public CodexCliProvider() {
@@ -188,7 +209,8 @@ public final class CodexCliProvider implements ChatProvider {
                     + "Preferences ▸ Ontology Assistant.");
         }
         List<String> command = buildCommand(exe, request);
-        Map<String, String> env = Map.of(TOKEN_ENV_VAR, request.endpoint().token());
+        Map<String, String> env = Map.of(tokenEnvVar(request.endpoint().token()),
+                request.endpoint().token());
         CodexEventParser parser = new CodexEventParser(listener);
         boolean effortRequested = request.reasoningEffort() != null
                 && !request.reasoningEffort().isBlank();
@@ -394,7 +416,7 @@ public final class CodexCliProvider implements ChatProvider {
         cmd.add("-c");
         cmd.add("mcp_servers." + server + ".url=" + toml(req.endpoint().url()));
         cmd.add("-c");
-        cmd.add("mcp_servers." + server + ".bearer_token_env_var=" + toml(TOKEN_ENV_VAR));
+        cmd.add("mcp_servers." + server + ".bearer_token_env_var=" + toml(tokenEnvVar(req.endpoint().token())));
         // MCP tool calls are gated separately from approval_policy (which only governs shell/exec). The
         // per-server default is "required", so a headless run with no one to approve auto-cancels every
         // tool call ("user cancelled MCP tool call"). "approve" auto-approves them (the only other

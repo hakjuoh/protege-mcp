@@ -10,11 +10,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -72,8 +77,13 @@ class CodexCliProviderCoverageTest {
     }
 
     @Test
-    void tokenEnvVarConstantIsProtegeMcpToken() {
-        assertEquals("PROTEGE_MCP_TOKEN", CodexCliProvider.TOKEN_ENV_VAR);
+    void tokenEnvVarIsPrivatePerTokenAndNeverTheSharedConnectGuideName() {
+        String a = CodexCliProvider.tokenEnvVar("token-a");
+        assertTrue(a.startsWith("PROTEGE_MCP_ASSISTANT_TOKEN_"));
+        assertEquals(a, CodexCliProvider.tokenEnvVar("token-a"), "deterministic for one turn");
+        assertFalse(a.equals(CodexCliProvider.tokenEnvVar("token-b")), "differs per turn token");
+        assertFalse(a.contains("token-a"), "the name must not embed the token");
+        assertFalse("PROTEGE_MCP_TOKEN".equals(a));
     }
 
     // ---- buildCommand: structural ordering -------------------------------------------------
@@ -209,7 +219,8 @@ class CodexCliProviderCoverageTest {
                 new ChatRequest("", "hi", "", ENDPOINT));
         assertTrue(cmd.contains("approval_policy=\"never\""));
         assertTrue(cmd.contains("sandbox_mode=\"read-only\""));
-        assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\"PROTEGE_MCP_TOKEN\""));
+        assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\""
+                + CodexCliProvider.tokenEnvVar(ENDPOINT.token()) + "\""));
         assertTrue(cmd.contains("mcp_servers.protege.default_tools_approval_mode=\"approve\""));
     }
 
@@ -219,7 +230,8 @@ class CodexCliProviderCoverageTest {
                 new ChatRequest("", "hi", "", ENDPOINT));
         assertTrue(cmd.stream().noneMatch(a -> a.contains("SECRET-TOKEN")),
                 "the raw token never appears in any -c override");
-        assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\"PROTEGE_MCP_TOKEN\""),
+        assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\""
+                + CodexCliProvider.tokenEnvVar(ENDPOINT.token()) + "\""),
                 "the override names the env var Codex reads the token from");
     }
 
@@ -290,5 +302,24 @@ class CodexCliProviderCoverageTest {
 
     /** Minimal no-op ChatListener (every ChatListener method has a no-op default). */
     private static final class RecordingListener implements io.github.hakjuoh.protege_mcp.chat.ChatListener {
+    }
+
+    @Test
+    void loginShellProfileExportCannotReplaceTheTurnCredential(@TempDir Path home) throws Exception {
+        assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"));
+        String profile = "export PROTEGE_MCP_TOKEN=\"stale-static-token\"\n";
+        Files.writeString(home.resolve(".zshenv"), profile);
+        Files.writeString(home.resolve(".bash_profile"), profile);
+        Files.writeString(home.resolve(".profile"), profile);
+        String name = CodexCliProvider.tokenEnvVar(ENDPOINT.token());
+        List<String> lines = new CopyOnWriteArrayList<>();
+        CountDownLatch done = new CountDownLatch(1);
+        io.github.hakjuoh.protege_mcp.chat.CliSupport.spawn(
+                List.of("/bin/sh", "-c", "printenv " + name + "; printenv PROTEGE_MCP_TOKEN"),
+                Map.of(name, ENDPOINT.token(), "HOME", home.toString()),
+                home.toFile(), lines::add, (exit, err) -> done.countDown());
+        assertTrue(done.await(20, TimeUnit.SECONDS));
+        assertEquals(List.of(ENDPOINT.token(), "stale-static-token"), lines,
+                "the profile is sourced (the shared name is replaced) but the private per-turn name survives");
     }
 }

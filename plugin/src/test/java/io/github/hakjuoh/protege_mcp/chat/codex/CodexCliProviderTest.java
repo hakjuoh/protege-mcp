@@ -37,7 +37,8 @@ class CodexCliProviderTest {
         assertTrue(cmd.contains("approval_policy=\"never\""));
         assertTrue(cmd.contains("sandbox_mode=\"read-only\""));
         assertTrue(cmd.contains("mcp_servers.protege.url=\"http://127.0.0.1:8123/mcp\""));
-        assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\"PROTEGE_MCP_TOKEN\""));
+        assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\""
+                + CodexCliProvider.tokenEnvVar(ENDPOINT.token()) + "\""));
         assertTrue(cmd.contains("mcp_servers.protege.default_tools_approval_mode=\"approve\""));
 
         assertEquals("--", cmd.get(cmd.size() - 2));
@@ -563,7 +564,7 @@ class CodexCliProviderTest {
         List<String> cmd = CodexCliProvider.buildCommand("codex",
                 new ChatRequest("gpt-5.5", "hi", "", ENDPOINT));
         assertTrue(cmd.stream().noneMatch(a -> a.contains("SECRET-TOKEN")),
-                "the token must travel via the PROTEGE_MCP_TOKEN env var, never argv");
+                "the token must travel via the private per-turn env var, never argv");
     }
 
     @Test
