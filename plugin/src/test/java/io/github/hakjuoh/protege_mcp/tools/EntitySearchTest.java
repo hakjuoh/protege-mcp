@@ -16,6 +16,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
+import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
@@ -86,12 +88,12 @@ class EntitySearchTest {
                 set(interneuron, neuroblast, neuron), 50);
         List<Map<String, Object>> items = items(r);
         assertEquals(neuron.getIRI().toString(), items.get(0).get("iri"), "exact match ranks first");
-        assertEquals("exact", items.get(0).get("match_kind"));
+        assertEquals("exact", items.get(0).get("match_type"));
         assertEquals(100, items.get(0).get("score"));
         // Interneuron contains 'neuron' as a substring; Neuroblast does not match 'neuron' at all.
-        assertEquals("substring", byIri(items, interneuron).get("match_kind"));
-        assertEquals("fuzzy", byIri(items, neuroblast).get("match_kind"),
-                "Neuroblast shares no 'neuron' substring → fuzzy");
+        assertEquals("substring", byIri(items, interneuron).get("match_type"));
+        assertEquals("fallback", byIri(items, neuroblast).get("match_type"),
+                "Neuroblast shares no 'neuron' substring → fallback");
     }
 
     @Test
@@ -99,7 +101,7 @@ class EntitySearchTest {
         OWLModelManager mm = fixture();
         OWLClass neuroblast = labelled("Neuroblast", "Neuroblast", null);
         Map<String, Object> r = EntitySearch.enrichedSearch(mm, "Neuro", set(neuroblast), 50);
-        assertEquals("prefix", items(r).get(0).get("match_kind"), "'Neuro' is a prefix of 'Neuroblast'");
+        assertEquals("prefix", items(r).get(0).get("match_type"), "'Neuro' is a prefix of 'Neuroblast'");
     }
 
     @Test
@@ -107,7 +109,7 @@ class EntitySearchTest {
         OWLModelManager mm = fixture();
         OWLClass zebra = labelled("Zebra", "Zebra", null);
         OWLClass apple = labelled("Apple", "Apple", null);
-        // Neither matches 'xyz' → both FUZZY (same score); order must be stable by display then IRI.
+        // Neither matches 'xyz' → both FALLBACK (same score); order must be stable by display then IRI.
         Map<String, Object> r = EntitySearch.enrichedSearch(mm, "xyz", set(zebra, apple), 50);
         List<Map<String, Object>> items = items(r);
         assertEquals(apple.getIRI().toString(), items.get(0).get("iri"), "Apple sorts before Zebra");
@@ -202,7 +204,7 @@ class EntitySearchTest {
         Map<String, Object> r = EntitySearch.enrichedSearch(mm, "cafe", set(cafe), 50);
         assertFalse((boolean) r.get("would_mint"), "'cafe' grounds to the 'Café' label (diacritic-folded)");
         assertEquals(cafe.getIRI().toString(), r.get("best_match"));
-        assertEquals("exact", items(r).get(0).get("match_kind"));
+        assertEquals("exact", items(r).get(0).get("match_type"));
     }
 
     @Test
@@ -223,11 +225,11 @@ class EntitySearchTest {
     }
 
     @Test
-    void wildcardQueryIsFuzzyAndNotMint() throws Exception {
+    void wildcardQueryIsFallbackAndNotMint() throws Exception {
         OWLModelManager mm = fixture();
         OWLClass a = labelled("Alpha", "Alpha", null);
         Map<String, Object> r = EntitySearch.enrichedSearch(mm, "*", set(a), 50);
-        assertEquals("fuzzy", items(r).get(0).get("match_kind"), "a wildcard-only query cannot rank tiers");
+        assertEquals("fallback", items(r).get(0).get("match_type"), "a wildcard-only query cannot rank tiers");
         assertFalse((boolean) r.get("would_mint"), "a wildcard-only query is not a mint candidate");
     }
 
@@ -299,7 +301,7 @@ class EntitySearchTest {
         OWLClass term = labelled("CaseSensitive", "Unrelated label", null);
         Map<String, Object> result = EntitySearch.enrichedSearch(mm,
                 term.getIRI().toString().toLowerCase(java.util.Locale.ROOT), set(term), 50);
-        assertFalse("exact".equals(items(result).get(0).get("match_kind")),
+        assertFalse("exact".equals(items(result).get(0).get("match_type")),
                 "a differently-cased IRI must not be represented as an exact IRI match");
         assertNull(result.get("best_match"));
     }
@@ -433,7 +435,7 @@ class EntitySearchTest {
                 "http://www.w3.org/2004/02/skos/core#altLabel")), List.of("en"), List.of());
         Map<String, Object> result = EntitySearch.enrichedSearch(
                 mm, "Neu*", set(term), 0, 50, "class", settings);
-        assertEquals("fuzzy", items(result).get(0).get("match_kind"));
+        assertEquals("fallback", items(result).get(0).get("match_type"));
         assertEquals(Boolean.TRUE, items(result).get(0).get("needs_review"));
         assertEquals(0, ((Map<?, ?>) items(result).get(0)
                 .get("score_explanation")).get("language_adjustment"));
@@ -513,6 +515,147 @@ class EntitySearchTest {
     }
 
     // ------------------------------------------------------------------ predicates
+
+    @Test
+    void localNameIsDiscoveredAndGroundedWhenFinderMissesUnderLabelRendering() throws Exception {
+        OWLModelManager mm = fixture();
+        OWLClass cnn = labelled("ConvolutionalNeuralNetwork", "convolutional neural network", null);
+        Map<String, Object> result = EntitySearch.enrichedSearch(
+                mm, "ConvolutionalNeuralNetwork", Collections.emptySet(), 0, 50, "class");
+        assertEquals(1, result.get("count"));
+        Map<String, Object> hit = items(result).get(0);
+        assertEquals(cnn.getIRI().toString(), hit.get("iri"));
+        assertEquals("exact", hit.get("match_type"));
+        assertEquals("local_name", hit.get("match_source"));
+        assertEquals(100, hit.get("score"));
+        assertEquals(cnn.getIRI().toString(), result.get("best_match"));
+        assertFalse((Boolean) result.get("would_mint"));
+    }
+
+    @Test
+    void localNameSubstringIsDiscoveredWhenFinderMisses() throws Exception {
+        OWLModelManager mm = fixture();
+        OWLClass cnn = labelled("ConvolutionalNeuralNetwork", "convolutional neural network", null);
+        Map<String, Object> result = EntitySearch.enrichedSearch(
+                mm, "NeuralNetwork", Collections.emptySet(), 0, 50, "class");
+        assertEquals(1, result.get("count"));
+        Map<String, Object> hit = items(result).get(0);
+        assertEquals(cnn.getIRI().toString(), hit.get("iri"));
+        assertEquals("substring", hit.get("match_type"));
+        assertEquals("iri", hit.get("match_source"));
+    }
+
+    @Test
+    void distinctLocalNameCollisionBlocksMintWithoutChoosingAWinner() throws Exception {
+        OWLModelManager mm = fixture();
+        OWLClass procA = df.getOWLClass(IRI.create("http://example.org/a#Process"));
+        OWLClass procB = df.getOWLClass(IRI.create("http://example.org/b#Process"));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(procA));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(procB));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), procA.getIRI(),
+                df.getOWLLiteral("alpha process", "en")));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), procB.getIRI(),
+                df.getOWLLiteral("beta process", "en")));
+
+        // Querying 'process' (case-folded) misses FakeModelManager's exact-case shortForm finder
+        // (mirroring label-rendered Protégé where getOWLEntity returns null) and exercises collision detection.
+        Map<String, Object> result = EntitySearch.enrichedSearch(
+                mm, "process", Collections.emptySet(), 0, 50, "class");
+        assertEquals(2, result.get("count"));
+        assertNull(result.get("best_match"));
+        assertTrue((Boolean) result.get("mint_blocked_by_collision"));
+        assertFalse((Boolean) result.get("would_mint"));
+    }
+
+    @Test
+    void curieExactAndPartialMatchUnderLabelRendering() throws Exception {
+        OWLModelManager mm = fixture();
+        PrefixDocumentFormat fmt = new TurtleDocumentFormat();
+        fmt.setPrefix("ml:", "http://example.org/ml/");
+        m.setOntologyFormat(o, fmt);
+        OWLClass cnn = df.getOWLClass(IRI.create("http://example.org/ml/ConvolutionalNeuralNetwork"));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(cnn));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), cnn.getIRI(),
+                df.getOWLLiteral("convolutional neural network", "en")));
+
+        Map<String, Object> exact = EntitySearch.enrichedSearch(
+                mm, "ml:ConvolutionalNeuralNetwork", Collections.emptySet(), 0, 50, "class");
+        assertEquals(1, exact.get("count"));
+        Map<String, Object> exactHit = items(exact).get(0);
+        assertEquals(cnn.getIRI().toString(), exactHit.get("iri"));
+        assertEquals("exact", exactHit.get("match_type"));
+        assertEquals("iri", exactHit.get("match_source"));
+        assertEquals(100, exactHit.get("score"));
+        assertEquals(cnn.getIRI().toString(), exact.get("best_match"));
+        assertFalse((Boolean) exact.get("would_mint"));
+
+        Map<String, Object> partial = EntitySearch.enrichedSearch(
+                mm, "ml:Convolutional", Collections.emptySet(), 0, 50, "class");
+        assertEquals(1, partial.get("count"));
+        Map<String, Object> partialHit = items(partial).get(0);
+        assertEquals(cnn.getIRI().toString(), partialHit.get("iri"));
+        assertEquals("substring", partialHit.get("match_type"));
+        assertEquals("iri", partialHit.get("match_source"));
+    }
+
+    @Test
+    void multiTokenNonContiguousQueryMatchesLabelRegardlessOfOrder() throws Exception {
+        OWLModelManager mm = fixture();
+        OWLClass cnn = labelled("ConvolutionalNeuralNetwork", "convolutional neural network", null);
+        Map<String, Object> forward = EntitySearch.enrichedSearch(
+                mm, "convolutional network", Collections.emptySet(), 0, 50, "class");
+        assertEquals(1, forward.get("count"));
+        assertEquals(cnn.getIRI().toString(), items(forward).get(0).get("iri"));
+        assertEquals("fallback", items(forward).get(0).get("match_type"));
+        assertFalse((Boolean) forward.get("would_mint"));
+
+        Map<String, Object> reversed = EntitySearch.enrichedSearch(
+                mm, "network convolutional", Collections.emptySet(), 0, 50, "class");
+        assertEquals(1, reversed.get("count"));
+        assertEquals(cnn.getIRI().toString(), items(reversed).get(0).get("iri"));
+        assertEquals("fallback", items(reversed).get(0).get("match_type"));
+        assertFalse((Boolean) reversed.get("would_mint"));
+    }
+
+    @Test
+    void wildcardQueryDiscoversLocalNameAndLabelWhenFinderMisses() throws Exception {
+        OWLModelManager mm = fixture();
+        OWLClass cnn = labelled("ConvolutionalNeuralNetwork", "convolutional neural network", null);
+        Map<String, Object> suffix = EntitySearch.enrichedSearch(
+                mm, "*NeuralNetwork", Collections.emptySet(), 0, 50, "class");
+        assertEquals(1, suffix.get("count"));
+        assertEquals(cnn.getIRI().toString(), items(suffix).get(0).get("iri"));
+        assertEquals("fallback", items(suffix).get(0).get("match_type"));
+
+        Map<String, Object> middle = EntitySearch.enrichedSearch(
+                mm, "Convolutional*Network", Collections.emptySet(), 0, 50, "class");
+        assertEquals(1, middle.get("count"));
+        assertEquals(cnn.getIRI().toString(), items(middle).get(0).get("iri"));
+        assertEquals("fallback", items(middle).get(0).get("match_type"));
+    }
+
+    @Test
+    void includeDefinitionsSearchesCustomLiteralAnnotations() throws Exception {
+        OWLModelManager mm = fixture();
+        OWLClass cnn = labelled("ConvolutionalNeuralNetwork", "convolutional neural network", null);
+        var acronym = df.getOWLAnnotationProperty(IRI.create("http://example.org/vocab#acronym"));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(acronym, cnn.getIRI(),
+                df.getOWLLiteral("CNN-2D", "en")));
+
+        Map<String, Object> withoutDefs = EntitySearch.enrichedSearch(
+                mm, "CNN-2D", Collections.emptySet(), 0, 50, "class",
+                EntitySearch.Settings.defaults(), null, -1L, false, null, null);
+        assertEquals(0, withoutDefs.get("count"));
+
+        Map<String, Object> withDefs = EntitySearch.enrichedSearch(
+                mm, "CNN-2D", Collections.emptySet(), 0, 50, "class",
+                EntitySearch.Settings.defaults(), null, -1L, true, null, null);
+        assertEquals(1, withDefs.get("count"));
+        Map<String, Object> hit = items(withDefs).get(0);
+        assertEquals(cnn.getIRI().toString(), hit.get("iri"));
+        assertEquals("fallback", hit.get("match_type"));
+        assertEquals("annotation", hit.get("match_source"));
+    }
 
     @Test
     void isPlainTermCarveOuts() {

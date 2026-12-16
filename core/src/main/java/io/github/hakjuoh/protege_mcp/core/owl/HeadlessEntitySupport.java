@@ -585,6 +585,10 @@ public final class HeadlessEntitySupport {
         return result;
     }
 
+    private record RankedHit(OWLEntity entity, double score, String type, String source,
+            String value, String property, String language) {
+    }
+
     /** Search entities across {@code closure} with lexical ranking, explanation, and grounding fields. */
     public static Map<String, Object> searchEntities(OWLOntology active, Set<OWLOntology> closure,
             String query, String type, int offset, int limit) {
@@ -608,12 +612,14 @@ public final class HeadlessEntitySupport {
             candidates = filtered;
         }
 
-        record RankedHit(OWLEntity entity, double score, String kind, String source,
-                String value, String property, String language) {
-        }
-
         boolean wildcardAll = q.isEmpty() || q.chars().allMatch(c -> c == '*');
-        String qLower = wildcardAll ? "" : q.replace("*", "").toLowerCase(Locale.ROOT);
+        boolean hasWildcard = !wildcardAll && q.indexOf('*') >= 0;
+        String qLower = wildcardAll ? "" : q.toLowerCase(Locale.ROOT);
+        String[] tokens = (!wildcardAll && !hasWildcard && qLower.contains(" "))
+                ? qLower.split("\\s+") : new String[0];
+        IRI curieIri = (!wildcardAll && !hasWildcard) ? expandIriOrCurie(q, prefixes(active)) : null;
+        String expandedCurie = curieIri == null ? null : curieIri.toString();
+        String expandedCurieLower = expandedCurie == null ? null : expandedCurie.toLowerCase(Locale.ROOT);
         List<RankedHit> ranked = new ArrayList<>();
         Map<String, Set<String>> exactLabelOwners = new LinkedHashMap<>();
 
@@ -643,7 +649,24 @@ public final class HeadlessEntitySupport {
             }
 
             RankedHit bestHit = null;
-            if (iri.equalsIgnoreCase(q)) {
+            if (hasWildcard) {
+                for (Map<String, String> lv : labels) {
+                    String val = lv.get("value");
+                    if (wildcardMatches(val.toLowerCase(Locale.ROOT), qLower)) {
+                        bestHit = new RankedHit(entity, 40.0, "fallback",
+                                lv.get("source"), val, lv.get("property"), lv.get("lang"));
+                        break;
+                    }
+                }
+                if (bestHit == null && shortForm != null
+                        && wildcardMatches(shortForm.toLowerCase(Locale.ROOT), qLower)) {
+                    bestHit = new RankedHit(entity, 40.0, "fallback", "iri_short_form",
+                            shortForm, null, null);
+                } else if (bestHit == null && wildcardMatches(iri.toLowerCase(Locale.ROOT), qLower)) {
+                    bestHit = new RankedHit(entity, 40.0, "fallback", "iri", iri, null, null);
+                }
+            } else if (iri.equalsIgnoreCase(q)
+                    || (expandedCurie != null && iri.equalsIgnoreCase(expandedCurie))) {
                 bestHit = new RankedHit(entity, 100.0, "exact_iri", "iri", iri, null, null);
             } else if (shortForm != null && shortForm.equalsIgnoreCase(q)) {
                 bestHit = new RankedHit(entity, 95.0, "exact_short_form", "iri_short_form",
@@ -673,9 +696,28 @@ public final class HeadlessEntitySupport {
                     bestHit = new RankedHit(entity,
                             shortForm.toLowerCase(Locale.ROOT).startsWith(qLower) ? 70.0 : 55.0,
                             "substring_short_form", "iri_short_form", shortForm, null, null);
-                } else if (bestHit == null && iri.toLowerCase(Locale.ROOT).contains(qLower)) {
+                } else if (bestHit == null && (iri.toLowerCase(Locale.ROOT).contains(qLower)
+                        || (expandedCurieLower != null
+                                && iri.toLowerCase(Locale.ROOT).contains(expandedCurieLower)))) {
                     bestHit = new RankedHit(entity, 40.0, "substring_iri", "iri", iri, null, null);
+                } else if (bestHit == null && tokens.length >= 2) {
+                    for (Map<String, String> lv : labels) {
+                        String val = lv.get("value");
+                        if (matchesAllTokens(val.toLowerCase(Locale.ROOT), tokens)) {
+                            bestHit = new RankedHit(entity, 40.0, "fallback",
+                                    lv.get("source"), val, lv.get("property"), lv.get("lang"));
+                            break;
+                        }
+                    }
+                    if (bestHit == null && shortForm != null
+                            && matchesAllTokens(shortForm.toLowerCase(Locale.ROOT), tokens)) {
+                        bestHit = new RankedHit(entity, 40.0, "fallback", "iri_short_form",
+                                shortForm, null, null);
+                    }
                 }
+            }
+            if (bestHit == null && includeDefinitions) {
+                bestHit = searchLiteralAnnotations(entity, closure, qLower, hasWildcard, tokens);
             }
             if (bestHit != null) {
                 ranked.add(bestHit);
@@ -692,14 +734,14 @@ public final class HeadlessEntitySupport {
         int end = (int) Math.min((long) total, (long) off + max);
 
         List<Map<String, Object>> items = new ArrayList<>();
-        Set<String> exactCollisionIris = wildcardAll
+        Set<String> exactCollisionIris = (wildcardAll || hasWildcard)
                 ? Set.of()
                 : exactLabelOwners.getOrDefault(qLower, Set.of());
         for (int i = off; i < end; i++) {
             RankedHit hit = ranked.get(i);
             Map<String, Object> item = entityJson(hit.entity(), closure);
             item.put("score", hit.score());
-            item.put("match_kind", hit.kind());
+            item.put("match_type", hit.type());
             item.put("match_source", hit.source());
             item.put("matched_value", hit.value());
             if (hit.property() != null) {
@@ -718,7 +760,7 @@ public final class HeadlessEntitySupport {
         }
 
         boolean exactCollision = exactCollisionIris.size() > 1;
-        OWLEntity best = !wildcardAll && !ranked.isEmpty() && !exactCollision
+        OWLEntity best = !wildcardAll && !hasWildcard && !ranked.isEmpty() && !exactCollision
                 ? ranked.get(0).entity() : null;
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -735,6 +777,102 @@ public final class HeadlessEntitySupport {
         out.put("best_match", best == null ? null : best.getIRI().toString());
         out.put("mint_blocked_by_collision", exactCollision);
         return out;
+    }
+
+    private static RankedHit searchLiteralAnnotations(OWLEntity entity, Set<OWLOntology> closure,
+            String qLower, boolean hasWildcard, String[] tokens) {
+        Set<String> defProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.resolveDefinitionProperties(
+                closure, io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
+        Set<String> exampleProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                .resolveExampleProperties(closure);
+        Set<String> noteProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                .resolveNoteProperties(closure);
+        RankedHit fallback = null;
+        for (OWLOntology ont : closure) {
+            for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(entity.getIRI())) {
+                if (!(ax.getValue() instanceof OWLLiteral lit)) {
+                    continue;
+                }
+                String propIri = ax.getProperty().getIRI().toString();
+                if (ax.getProperty().isLabel()
+                        || SKOS_PREF_LABEL.equals(propIri)
+                        || SKOS_ALT_LABEL.equals(propIri)) {
+                    continue;
+                }
+                String source;
+                if (defProps.contains(propIri)) {
+                    source = "definition";
+                } else if (exampleProps.contains(propIri)) {
+                    source = "example";
+                } else if (noteProps.contains(propIri)) {
+                    source = "explanatory_note";
+                } else {
+                    source = "annotation";
+                }
+                String raw = lit.getLiteral();
+                String rawLower = raw.toLowerCase(Locale.ROOT);
+                boolean matched = hasWildcard
+                        ? wildcardMatches(rawLower, qLower)
+                        : (rawLower.contains(qLower) || matchesAllTokens(rawLower, tokens));
+                if (matched) {
+                    String snippet = raw.length() > 160 ? raw.substring(0, 160) + "…" : raw;
+                    RankedHit hit = new RankedHit(entity, 10.0, "fallback", source,
+                            snippet, propIri, lit.getLang());
+                    if (!"annotation".equals(source)) {
+                        return hit;
+                    }
+                    if (fallback == null) {
+                        fallback = hit;
+                    }
+                }
+            }
+        }
+        return fallback;
+    }
+
+    private static boolean matchesAllTokens(String candidate, String[] tokens) {
+        if (candidate == null || candidate.isEmpty() || tokens == null || tokens.length < 2) {
+            return false;
+        }
+        for (String token : tokens) {
+            if (!token.isEmpty() && !candidate.contains(token)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean wildcardMatches(String candidate, String pattern) {
+        if (candidate == null || pattern == null || pattern.isEmpty()) {
+            return false;
+        }
+        String[] parts = pattern.split("\\*", -1);
+        if (parts.length == 1) {
+            return candidate.contains(pattern);
+        }
+        int pos = 0;
+        if (!parts[0].isEmpty()) {
+            if (!candidate.startsWith(parts[0])) {
+                return false;
+            }
+            pos = parts[0].length();
+        }
+        for (int i = 1; i < parts.length - 1; i++) {
+            String mid = parts[i];
+            if (mid.isEmpty()) {
+                continue;
+            }
+            int found = candidate.indexOf(mid, pos);
+            if (found < 0) {
+                return false;
+            }
+            pos = found + mid.length();
+        }
+        String tail = parts[parts.length - 1];
+        if (!tail.isEmpty()) {
+            return pos <= candidate.length() - tail.length() && candidate.endsWith(tail);
+        }
+        return true;
     }
 
     public static Map<String, Object> searchEntitiesBatch(OWLOntology active, Set<OWLOntology> closure,

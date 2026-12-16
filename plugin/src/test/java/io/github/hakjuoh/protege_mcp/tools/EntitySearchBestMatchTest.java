@@ -61,7 +61,7 @@ class EntitySearchBestMatchTest {
         assertEquals(nld.getIRI().toString(), r.get("best_match"));
         assertEquals(1, items(r).size(), "best_match is now reflected in items (F2)");
         assertEquals(nld.getIRI().toString(), items(r).get(0).get("iri"));
-        assertEquals("exact", items(r).get(0).get("match_kind"));
+        assertEquals("exact", items(r).get(0).get("match_type"));
     }
 
     @Test

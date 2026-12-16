@@ -151,14 +151,15 @@ imports are not listed). One asymmetry: a wildcard `type=datatype` query reads O
 accessor and so still lists the implicit datatypes of plain literals (e.g. `xsd:string`), which the
 `type=all` listing derives from the document's own content and therefore omits. This is the general-purpose lookup when you know part of a name but not its exact rendering or IRI.
 
-**Grounding- and synonym-aware.** Results are **ranked** across renderer text, IRI/local name, preferred
-labels, and synonyms. Runtime defaults include `rdfs:label`, SKOS preferred/alternative labels, and OBO
+**Grounding- and synonym-aware.** Results are **ranked** across renderer text, IRI/local name, registered
+CURIEs, preferred labels, and synonyms, and support multi-token AND queries (any word order), `*` wildcards,
+and (with `include_definitions=true`) definitions, comments, and literal annotations. Runtime defaults include `rdfs:label`, SKOS preferred/alternative labels, and OBO
 exact/related synonyms; a locally valid `entity_search` policy block can replace those properties and prioritize up to four
 preferred and four fallback languages. Matching folds case, whitespace, and diacritics. Every hit explains
 its source, matched value/property, language, normalization, score adjustments, collisions, and whether
 review is required.
 
-`best_match` is reserved for an exact IRI/renderer/local-name/preferred-label ground. A fuzzy or synonym
+`best_match` is reserved for an exact IRI/renderer/local-name/preferred-label ground. A fallback or synonym
 hit is returned separately as `reuse_candidate` and never changes `would_mint`; review it before minting.
 If several IRIs share an exact preferred name, no winner is chosen, `mint_blocked_by_collision=true`, and
 `would_mint=false`. Full-IRI, Manchester-expression, multi-word, blank, wildcard-only, and normalization-empty
@@ -193,7 +194,7 @@ fields and echoed query:
 - `count`: integer — full number of matches.
 - `offset`: integer — the 0-based offset this page started at.
 - `returned`: integer — number of matches in `items` for this page.
-- `items`: array — each entry includes `iri`, `display`, `type`, `score`, `match_kind`, `match_source`,
+- `items`: array — each entry includes `iri`, `display`, `type`, `score`, `match_type`, `match_source`,
   `matched_value`, nullable `matched_property`/`language`, `normalization`, `score_explanation`, `collision`,
   optional `collision_iris`, and `needs_review`.
 - `next_offset`: integer — present only when more matches remain; pass it back as `offset` to fetch the next page.

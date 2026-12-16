@@ -56,10 +56,24 @@ class HeadlessEntitySupportBatchTest {
         List<Map<String, Object>> firstItems = (List<Map<String, Object>>) results.get(0).get("items");
         assertFalse(firstItems.isEmpty());
         assertNotNull(firstItems.get(0).get("definition"));
+        assertNotNull(firstItems.get(0).get("match_type"));
+        assertFalse(firstItems.get(0).containsKey("match_kind"));
 
         Map<String, Object> propSearch = HeadlessEntitySupport.searchEntities(
                 ont, closure, "*", "object_property", 0, 10, false, "Process", "Machine");
         assertEquals(1, propSearch.get("count"));
+
+        Map<String, Object> wildcardSearch = HeadlessEntitySupport.searchEntities(
+                ont, closure, "Machining*Process", "class", 0, 10, false, null, null);
+        assertEquals(1, wildcardSearch.get("count"));
+        assertEquals(machining.getIRI().toString(),
+                ((List<Map<String, Object>>) wildcardSearch.get("items")).get(0).get("iri"));
+
+        Map<String, Object> multiTokenDefSearch = HeadlessEntitySupport.searchEntities(
+                ont, closure, "manufacturing machine", "class", 0, 10, true, null, null);
+        assertEquals(1, multiTokenDefSearch.get("count"));
+        assertEquals(machining.getIRI().toString(),
+                ((List<Map<String, Object>>) multiTokenDefSearch.get("items")).get(0).get("iri"));
 
         var opts = new EntityContextService.Options(false, 1, 64, 128, false, true, false);
         Map<String, Object> batchCtx = HeadlessEntitySupport.entityContextBatch(

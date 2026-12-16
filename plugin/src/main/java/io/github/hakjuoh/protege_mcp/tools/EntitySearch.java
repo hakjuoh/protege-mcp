@@ -28,7 +28,7 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 /**
  * The grounding-aware ranking + mint-prediction behind {@code search_entities} (F2). Given the finder's
  * (unordered) match set for a query, it produces a deterministically ranked result — each hit tagged with
- * a {@code match_kind} (exact / prefix / substring / fuzzy) and a {@code score} — and answers the
+ * a {@code match_type} (exact / prefix / substring / fallback) and a {@code score} — and answers the
  * grounding question: <em>would using this query as a create_* name mint a brand-new entity, or does it
  * resolve to something that already exists?</em> ({@code would_mint} + {@code best_match}).
  *
@@ -46,6 +46,15 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
  *
  * <p>Pure apart from the {@link OWLModelManager} lookups (finder, rendering, active ontology), so it is
  * unit-tested headless via {@code FakeModelManager}. Must run on the EDT (the renderer/finder are EDT-only).
+ *
+ * <p>Architecture note: {@code EntitySearch} pairs Protégé's {@link OWLEntityFinder} with this revision-cached
+ * {@code LexicalIndex} rather than delegating directly to Protégé's UI {@code DefaultSearchManager}.
+ * {@code DefaultSearchManager} dispatches results asynchronously via {@code SwingUtilities.invokeLater} (which
+ * would deadlock inside synchronous EDT {@code compute} calls), cancels overlapping searches via a shared
+ * {@code lastSearchId} (breaking batch {@code queries} and concurrent MCP/UI searches), shares mutable UI
+ * category state, and is unavailable without {@code OWLEditorKit}. Instead, {@code LexicalIndex} maintains
+ * synchronous, deterministic entity-search parity across display renderings, IRIs/local names, registered
+ * CURIEs, preferred labels/synonyms, multi-token AND queries, {@code *} wildcards, and literal annotations.
  */
 final class EntitySearch {
 
@@ -165,16 +174,16 @@ final class EntitySearch {
     }
 
     /** Ranked match tiers, best first. The numeric score is surfaced for clients that sort/threshold. */
-    enum MatchKind {
+    enum MatchType {
         EXACT(100, "exact"),
         PREFIX(80, "prefix"),
         SUBSTRING(60, "substring"),
-        FUZZY(40, "fuzzy");
+        FALLBACK(40, "fallback");
 
         final int score;
         final String label;
 
-        MatchKind(int score, String label) {
+        MatchType(int score, String label) {
             this.score = score;
             this.label = label;
         }
@@ -182,7 +191,7 @@ final class EntitySearch {
 
     /**
      * Build the enriched {@code search_entities} result over the finder's {@code matches}: {@code count},
-     * a ranked capped {@code items} list (each {@code {iri, display, type, score, match_kind}}), an optional
+     * a ranked capped {@code items} list (each {@code {iri, display, type, score, match_type}}), an optional
      * {@code truncated}, plus {@code would_mint} and {@code best_match}. The caller adds {@code query}/{@code
      * type}. This front-of-list overload is retained for callers that don't page.
      */
@@ -254,17 +263,21 @@ final class EntitySearch {
             Settings settings, Cache cache, long revision,
             boolean includeDefinitions, String domainFilter, String rangeFilter) {
         boolean textual = isTextualQuery(query);
+        String trimmed = query == null ? "" : query.trim();
         LexicalIndex lexical = textual
                 ? cache == null ? lexicalIndex(mm, settings) : cache.get(mm, revision, settings)
                 : LexicalIndex.empty();
-        Map<IRI, List<String>> labels = lexical.preferredValues();
         String nq = normalize(query);
+        boolean hasWildcard = trimmed.indexOf('*') >= 0;
+        String[] tokens = (!hasWildcard && nq.indexOf(' ') >= 0) ? nq.split(" ") : new String[0];
+        String expandedCurie = (textual && !hasWildcard) ? expandCurieSafe(mm, trimmed) : null;
 
         List<Scored> scored = new ArrayList<>();
         Set<OWLEntity> candidates = new LinkedHashSet<>(matches);
         LexicalMatches lexicalMatches = LexicalMatches.empty();
-        if (textual && query.indexOf('*') < 0) {
-            lexicalMatches = lexical.matchingEntities(nq, typeFilter, MAX_LEXICAL_CANDIDATES);
+        if (textual) {
+            lexicalMatches = lexical.matchingEntities(
+                    trimmed, nq, expandedCurie, typeFilter, MAX_LEXICAL_CANDIDATES);
             lexicalMatches.entities.forEach(candidates::add);
         }
         boolean filterDomainRange = (domainFilter != null && !domainFilter.isBlank())
@@ -277,8 +290,9 @@ final class EntitySearch {
                 continue;
             }
             String display = mm.getRendering(e);
-            Evidence evidence = textual ? evidence(e, display, query, nq, lexical, settings)
-                    : Evidence.fuzzy(display);
+            Evidence evidence = textual
+                    ? evidence(e, display, query, nq, expandedCurie, lexical, settings)
+                    : Evidence.fallback(display);
             scored.add(new Scored(e, evidence, display));
         }
         if (includeDefinitions && textual && !nq.isEmpty()) {
@@ -295,7 +309,8 @@ final class EntitySearch {
                     if (filterDomainRange && !matchesDomainRange(mm, e, closure, domainFilter, rangeFilter)) {
                         continue;
                     }
-                    Evidence defEvidence = secondaryDefinitionEvidence(e, closure, nq);
+                    Evidence defEvidence = secondaryDefinitionEvidence(
+                            e, closure, nq, hasWildcard, tokens, settings);
                     if (defEvidence != null) {
                         alreadyIncluded.add(e.getIRI());
                         scored.add(new Scored(e, defEvidence, mm.getRendering(e)));
@@ -317,12 +332,13 @@ final class EntitySearch {
         // a class search never lists a property but may still report that property's IRI as best_match.
         // Keep the actual create/reference resolver result authoritative. Lexical collisions are
         // review warnings; a synonym must never turn a real renderer/IRI ground into false minting.
-        final Grounding grounding = bestMatch(mm, query, matches, labels, textual);
+        final Grounding grounding = bestMatch(mm, query, matches, lexical, textual);
         final OWLEntity best = grounding.entity;
         if (best != null && typeAllows(best, typeFilter)
                 && scored.stream().noneMatch(s -> s.entity.getIRI().equals(best.getIRI()))) {
             String display = mm.getRendering(best);
-            scored.add(new Scored(best, evidence(best, display, query, nq, lexical, settings), display));
+            scored.add(new Scored(best, evidence(best, display, query, nq, expandedCurie, lexical, settings),
+                    display));
         }
         // Deterministic: score desc, then display asc (case-insensitive), then IRI asc as the stable
         // final tiebreak (the finder returns a Set, so without this the order drifts run-to-run).
@@ -341,7 +357,7 @@ final class EntitySearch {
             Scored s = scored.get(i);
             Map<String, Object> item = new LinkedHashMap<>(Tools.entityJson(mm, s.entity));
             item.put("score", s.evidence.score);
-            item.put("match_kind", s.evidence.kind.label);
+            item.put("match_type", s.evidence.type.label);
             item.put("match_source", s.evidence.source);
             item.put("matched_value", s.evidence.value);
             if (s.evidence.property != null) item.put("matched_property", s.evidence.property.toString());
@@ -352,24 +368,24 @@ final class EntitySearch {
                     "candidate", iriSource ? s.evidence.value : normalize(s.evidence.value),
                     "case_folded", !iriSource, "whitespace_collapsed", !iriSource,
                     "diacritics_folded", !iriSource));
-            item.put("score_explanation", Map.of("tier", s.evidence.kind.label,
-                    "tier_score", s.evidence.kind.score, "total", s.evidence.score,
+            item.put("score_explanation", Map.of("tier", s.evidence.type.label,
+                    "tier_score", s.evidence.type.score, "total", s.evidence.score,
                     "source_adjustment", s.evidence.sourceAdjustment,
                     "language_adjustment", s.evidence.languageAdjustment,
                     "total_adjustment", s.evidence.sourceAdjustment
                             + s.evidence.languageAdjustment,
-                    "unclamped_total", s.evidence.kind.score + s.evidence.sourceAdjustment
+                    "unclamped_total", s.evidence.type.score + s.evidence.sourceAdjustment
                             + s.evidence.languageAdjustment,
-                    "score_floor", MatchKind.FUZZY.score,
+                    "score_floor", MatchType.FALLBACK.score,
                     "score_floor_applied", s.evidence.score
-                            != s.evidence.kind.score + s.evidence.sourceAdjustment
+                            != s.evidence.type.score + s.evidence.sourceAdjustment
                                     + s.evidence.languageAdjustment,
                     "source", s.evidence.source));
             List<String> collisionIris = lexical.collisionIris(normalize(s.evidence.value));
             item.put("collision", collisionIris.size() > 1);
             if (collisionIris.size() > 1) item.put("collision_iris", collisionIris);
             item.put("needs_review", s.evidence.source.contains("synonym")
-                    || s.evidence.kind == MatchKind.FUZZY || collisionIris.size() > 1);
+                    || s.evidence.type == MatchType.FALLBACK || collisionIris.size() > 1);
             if (includeDefinitions) {
                 String def = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport
                         .compactDefinition(s.entity, closure);
@@ -407,7 +423,7 @@ final class EntitySearch {
         result.put("lexical_policy", settings.description());
         result.put("collisions", lexical.collisionsFor(nq));
         Scored review = scored.stream().filter(s -> best == null
-                && (s.evidence.source.contains("synonym") || s.evidence.kind != MatchKind.EXACT
+                && (s.evidence.source.contains("synonym") || s.evidence.type != MatchType.EXACT
                 || lexical.collisionIris(normalize(s.evidence.value)).size() > 1))
                 .findFirst().orElse(null);
         result.put("reuse_candidate", review == null ? null : Map.of(
@@ -451,28 +467,32 @@ final class EntitySearch {
     // ------------------------------------------------------------------ classification
 
     /** The best match tier for {@code e} against the normalized query {@code nq}. */
-    private static MatchKind classify(OWLModelManager mm, OWLEntity e, String nq,
+    private static MatchType classify(OWLModelManager mm, OWLEntity e, String nq,
             Map<IRI, List<String>> labels) {
-        MatchKind best = MatchKind.FUZZY;
+        MatchType best = MatchType.FALLBACK;
         for (String candidate : candidates(mm, e, labels)) {
             String c = normalize(candidate);
             if (c.equals(nq)) {
-                return MatchKind.EXACT;
+                return MatchType.EXACT;
             }
-            if (c.startsWith(nq) && best.score < MatchKind.PREFIX.score) {
-                best = MatchKind.PREFIX;
-            } else if (c.contains(nq) && best.score < MatchKind.SUBSTRING.score) {
-                best = MatchKind.SUBSTRING;
+            if (c.startsWith(nq) && best.score < MatchType.PREFIX.score) {
+                best = MatchType.PREFIX;
+            } else if (c.contains(nq) && best.score < MatchType.SUBSTRING.score) {
+                best = MatchType.SUBSTRING;
             }
         }
         return best;
     }
 
     private static Evidence evidence(OWLEntity entity, String display, String query, String nq,
-            LexicalIndex lexical, Settings settings) {
+            String expandedCurie, LexicalIndex lexical, Settings settings) {
         List<Evidence> candidates = new ArrayList<>();
         candidates.add(Evidence.of(display, "renderer", null, "", 0, query, nq));
         candidates.add(Evidence.of(entity.getIRI().toString(), "iri", null, "", 0, query, nq));
+        if (expandedCurie != null) {
+            candidates.add(Evidence.of(entity.getIRI().toString(), "iri", null, "", 0,
+                    expandedCurie, normalize(expandedCurie)));
+        }
         candidates.add(Evidence.of(entity.getIRI().getShortForm(), "local_name", null, "", 0,
                 query, nq));
         for (LexicalForm form : lexical.forms.getOrDefault(entity.getIRI(), List.of())) {
@@ -488,7 +508,7 @@ final class EntitySearch {
                 .thenComparing(e -> e.language)
                 .thenComparing(e -> e.value)
                 .thenComparing(e -> e.property == null ? "" : e.property.toString()))
-                .orElse(Evidence.fuzzy(display));
+                .orElse(Evidence.fallback(display));
     }
 
     private static int sourcePriority(String source) {
@@ -524,7 +544,7 @@ final class EntitySearch {
      * substring hit is not a resolution.
      */
     private static Grounding bestMatch(OWLModelManager mm, String query,
-            Set<? extends OWLEntity> matches, Map<IRI, List<String>> labels, boolean textual) {
+            Set<? extends OWLEntity> matches, LexicalIndex lexical, boolean textual) {
         OWLEntity resolved = EntityResolver.findEntity(mm, query);   // exact IRI or exact active rendering
         if (resolved != null) {
             return new Grounding(resolved, false);
@@ -532,12 +552,13 @@ final class EntitySearch {
         if (!textual) {
             return Grounding.none();
         }
+        Map<IRI, List<String>> labels = lexical.preferredValues();
         String nq = normalize(query);
         // An exact label/local-name match among the finder's hits.
-        Map<IRI, List<OWLEntity>> exact = new LinkedHashMap<>();
+        Map<IRI, Set<OWLEntity>> exact = new LinkedHashMap<>();
         for (OWLEntity e : matches) {
-            if (classify(mm, e, nq, labels) == MatchKind.EXACT) {
-                exact.computeIfAbsent(e.getIRI(), ignored -> new ArrayList<>()).add(e);
+            if (classify(mm, e, nq, labels) == MatchType.EXACT) {
+                exact.computeIfAbsent(e.getIRI(), ignored -> new LinkedHashSet<>()).add(e);
             }
         }
         // A label variant the active-rendering finder didn't surface (e.g. a @de-only label under @en).
@@ -547,8 +568,20 @@ final class EntitySearch {
                 if (normalize(label).equals(nq)) {
                     Set<OWLEntity> es = finder.getEntities(entry.getKey());
                     if (es != null && !es.isEmpty()) {
-                        exact.computeIfAbsent(entry.getKey(), ignored -> new ArrayList<>()).addAll(es);
+                        exact.computeIfAbsent(entry.getKey(), ignored -> new LinkedHashSet<>()).addAll(es);
                     }
+                }
+            }
+        }
+        // An IRI local-name match when the active renderer displays labels instead of short forms.
+        for (Map.Entry<IRI, String> entry : lexical.normalizedLocalNames.entrySet()) {
+            if (entry.getValue().equals(nq)) {
+                Set<OWLEntity> es = finder.getEntities(entry.getKey());
+                if (es == null || es.isEmpty()) {
+                    es = lexical.entities.getOrDefault(entry.getKey(), Set.of());
+                }
+                if (!es.isEmpty()) {
+                    exact.computeIfAbsent(entry.getKey(), ignored -> new LinkedHashSet<>()).addAll(es);
                 }
             }
         }
@@ -662,39 +695,108 @@ final class EntitySearch {
     private record LexicalForm(String value, IRI property, String language, boolean synonym,
             String normalized) { }
 
-    private record Evidence(MatchKind kind, int score, int sourceAdjustment, int languageAdjustment,
+    private record Evidence(MatchType type, int score, int sourceAdjustment, int languageAdjustment,
             String source, String value, IRI property, String language) {
         static Evidence of(String value, String source, IRI property, String language,
                 int languageAdjustment, String query, String nq) {
             String candidate = value == null ? "" : value;
-            MatchKind kind;
+            MatchType type;
             if ("iri".equals(source)) {
                 String raw = query == null ? "" : query.trim();
-                kind = candidate.equals(raw) ? MatchKind.EXACT
-                        : (!raw.isEmpty() && candidate.contains(raw)) ? MatchKind.SUBSTRING
-                        : MatchKind.FUZZY;
+                type = candidate.equals(raw) ? MatchType.EXACT
+                        : (!raw.isEmpty() && candidate.contains(raw)) ? MatchType.SUBSTRING
+                        : MatchType.FALLBACK;
             } else {
                 String normalized = normalize(candidate);
-                kind = normalized.equals(nq) ? MatchKind.EXACT
-                        : normalized.startsWith(nq) ? MatchKind.PREFIX
-                        : normalized.contains(nq) ? MatchKind.SUBSTRING : MatchKind.FUZZY;
+                type = normalized.equals(nq) ? MatchType.EXACT
+                        : normalized.startsWith(nq) ? MatchType.PREFIX
+                        : normalized.contains(nq) ? MatchType.SUBSTRING : MatchType.FALLBACK;
             }
             int adjustment = "related_synonym".equals(source) ? -30 : 0;
-            int effectiveLanguageAdjustment = kind == MatchKind.FUZZY ? 0 : languageAdjustment;
-            int score = kind.score + adjustment + effectiveLanguageAdjustment;
-            return new Evidence(kind, Math.max(MatchKind.FUZZY.score, score), adjustment,
+            int effectiveLanguageAdjustment = type == MatchType.FALLBACK ? 0 : languageAdjustment;
+            int score = type.score + adjustment + effectiveLanguageAdjustment;
+            return new Evidence(type, Math.max(MatchType.FALLBACK.score, score), adjustment,
                     effectiveLanguageAdjustment, source, candidate, property,
                     language == null ? "" : language);
         }
 
-        static Evidence fuzzy(String value) {
-            return new Evidence(MatchKind.FUZZY, MatchKind.FUZZY.score, 0, 0, "fuzzy",
+        static Evidence fallback(String value) {
+            return new Evidence(MatchType.FALLBACK, MatchType.FALLBACK.score, 0, 0, "fallback",
                     value == null ? "" : value, null, "");
         }
     }
 
-    private static Evidence secondaryDefinitionEvidence(OWLEntity e, Set<OWLOntology> closure, String nq) {
-        int secondaryScore = Math.max(10, MatchKind.FUZZY.score - 50);
+    private static String expandCurieSafe(OWLModelManager mm, String query) {
+        if (mm == null || query == null || query.isBlank()) {
+            return null;
+        }
+        try {
+            IRI iri = EntityResolver.expandCurie(mm, query.trim());
+            return iri == null ? null : iri.toString();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    static boolean matchesAllTokens(String candidate, String[] tokens) {
+        if (candidate == null || candidate.isEmpty() || tokens == null || tokens.length < 2) {
+            return false;
+        }
+        for (String token : tokens) {
+            if (!token.isEmpty() && !candidate.contains(token)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean wildcardMatches(String candidate, String pattern) {
+        if (candidate == null || pattern == null || pattern.isEmpty()) {
+            return false;
+        }
+        String[] parts = pattern.split("\\*", -1);
+        if (parts.length == 1) {
+            return candidate.contains(pattern);
+        }
+        int pos = 0;
+        if (!parts[0].isEmpty()) {
+            if (!candidate.startsWith(parts[0])) {
+                return false;
+            }
+            pos = parts[0].length();
+        }
+        for (int i = 1; i < parts.length - 1; i++) {
+            String mid = parts[i];
+            if (mid.isEmpty()) {
+                continue;
+            }
+            int found = candidate.indexOf(mid, pos);
+            if (found < 0) {
+                return false;
+            }
+            pos = found + mid.length();
+        }
+        String tail = parts[parts.length - 1];
+        if (!tail.isEmpty()) {
+            return pos <= candidate.length() - tail.length() && candidate.endsWith(tail);
+        }
+        return true;
+    }
+
+    private static boolean matchesText(String normalizedCandidate, String nq,
+            boolean hasWildcard, String[] tokens) {
+        if (normalizedCandidate == null || normalizedCandidate.isEmpty()) {
+            return false;
+        }
+        if (hasWildcard) {
+            return wildcardMatches(normalizedCandidate, nq);
+        }
+        return normalizedCandidate.contains(nq) || matchesAllTokens(normalizedCandidate, tokens);
+    }
+
+    private static Evidence secondaryDefinitionEvidence(OWLEntity e, Set<OWLOntology> closure,
+            String nq, boolean hasWildcard, String[] tokens, Settings settings) {
+        int secondaryScore = Math.max(10, MatchType.FALLBACK.score - 50);
         Set<String> defProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
                 .resolveDefinitionProperties(closure,
                         io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
@@ -702,12 +804,14 @@ final class EntitySearch {
                 .resolveExampleProperties(closure);
         Set<String> noteProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
                 .resolveNoteProperties(closure);
+        Evidence fallbackAnnotation = null;
         for (OWLOntology ont : closure) {
             for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(e.getIRI())) {
                 if (!(ax.getValue() instanceof OWLLiteral lit)) {
                     continue;
                 }
-                String propIri = ax.getProperty().getIRI().toString();
+                IRI propIriObj = ax.getProperty().getIRI();
+                String propIri = propIriObj.toString();
                 String source;
                 if (defProps.contains(propIri)) {
                     source = "definition";
@@ -715,18 +819,27 @@ final class EntitySearch {
                     source = "example";
                 } else if (noteProps.contains(propIri)) {
                     source = "explanatory_note";
+                } else if (!settings.preferredProperties.contains(propIriObj)
+                        && !settings.synonymProperties.contains(propIriObj)) {
+                    source = "annotation";
                 } else {
                     continue;
                 }
                 String raw = lit.getLiteral();
-                if (normalize(raw).contains(nq)) {
+                if (matchesText(normalize(raw), nq, hasWildcard, tokens)) {
                     String snippet = raw.length() > 160 ? raw.substring(0, 160) + "…" : raw;
-                    return new Evidence(MatchKind.FUZZY, secondaryScore, -50, 0, source,
-                            snippet, ax.getProperty().getIRI(), lit.getLang());
+                    Evidence ev = new Evidence(MatchType.FALLBACK, secondaryScore, -50, 0, source,
+                            snippet, propIriObj, lit.getLang());
+                    if (!"annotation".equals(source)) {
+                        return ev;
+                    }
+                    if (fallbackAnnotation == null) {
+                        fallbackAnnotation = ev;
+                    }
                 }
             }
         }
-        return null;
+        return fallbackAnnotation;
     }
 
     private record Grounding(OWLEntity entity, boolean exactCollision) {
@@ -752,6 +865,7 @@ final class EntitySearch {
         final Map<IRI, Set<OWLEntity>> entities;
         final Settings settings;
         final Map<IRI, List<String>> preferredValues = new LinkedHashMap<>();
+        final Map<IRI, String> normalizedLocalNames = new LinkedHashMap<>();
         final Map<String, Set<String>> collisions = new LinkedHashMap<>();
 
         LexicalIndex(Map<IRI, List<LexicalForm>> forms, Map<IRI, Set<OWLEntity>> entities,
@@ -759,7 +873,16 @@ final class EntitySearch {
             this.forms = forms;
             this.entities = entities;
             this.settings = settings;
-            entities.forEach((iri, ignored) -> addCollision(iri.getShortForm(), iri));
+            entities.forEach((iri, ignored) -> {
+                String sf = iri.getShortForm();
+                addCollision(sf, iri);
+                if (sf != null && !sf.isEmpty()) {
+                    String norm = normalize(sf);
+                    if (!norm.isEmpty()) {
+                        normalizedLocalNames.put(iri, norm);
+                    }
+                }
+            });
             forms.forEach((iri, values) -> values.forEach(form -> {
                 addCollision(form.normalized, iri, true);
                 if (!form.synonym) {
@@ -776,33 +899,74 @@ final class EntitySearch {
             return preferredValues;
         }
 
-        LexicalMatches matchingEntities(String normalizedQuery, String typeFilter, int limit) {
+        LexicalMatches matchingEntities(String rawQuery, String normalizedQuery, String expandedCurie,
+                String typeFilter, int limit) {
             Comparator<LexicalCandidate> bestFirst = Comparator
                     .comparingInt(LexicalCandidate::score).reversed()
                     .thenComparing(candidate -> candidate.entity.getIRI().toString())
                     .thenComparing(candidate -> candidate.entity.getEntityType().getName());
             TreeSet<LexicalCandidate> kept = new TreeSet<>(bestFirst);
             int[] total = {0};
-            forms.forEach((iri, values) -> {
-                int lexicalScore = values.stream()
-                        .filter(form -> form.normalized.contains(normalizedQuery))
-                        .mapToInt(form -> {
-                            MatchKind kind = form.normalized.equals(normalizedQuery) ? MatchKind.EXACT
-                                    : form.normalized.startsWith(normalizedQuery) ? MatchKind.PREFIX
-                                    : MatchKind.SUBSTRING;
-                            return Math.max(MatchKind.FUZZY.score, kind.score
-                                    + (isRelatedSynonymProperty(form.property) ? -30 : 0)
-                                    + settings.languageAdjustment(form.language));
-                        }).max().orElse(Integer.MIN_VALUE);
+            boolean hasWildcard = rawQuery != null && rawQuery.indexOf('*') >= 0;
+            String[] tokens = (!hasWildcard && normalizedQuery.indexOf(' ') >= 0)
+                    ? normalizedQuery.split(" ") : new String[0];
+            entities.forEach((iri, iriEntities) -> {
+                int lexicalScore = Integer.MIN_VALUE;
+                String normLocal = normalizedLocalNames.get(iri);
+                List<LexicalForm> iriForms = forms.getOrDefault(iri, List.of());
+                if (hasWildcard) {
+                    boolean matched = iriForms.stream().anyMatch(
+                            form -> wildcardMatches(form.normalized, normalizedQuery))
+                            || (normLocal != null && wildcardMatches(normLocal, normalizedQuery))
+                            || wildcardMatches(iri.toString(), rawQuery);
+                    if (matched) {
+                        lexicalScore = MatchType.FALLBACK.score;
+                    }
+                } else {
+                    lexicalScore = iriForms.stream()
+                            .filter(form -> form.normalized.contains(normalizedQuery))
+                            .mapToInt(form -> {
+                                MatchType type = form.normalized.equals(normalizedQuery) ? MatchType.EXACT
+                                        : form.normalized.startsWith(normalizedQuery) ? MatchType.PREFIX
+                                        : MatchType.SUBSTRING;
+                                return Math.max(MatchType.FALLBACK.score, type.score
+                                        + (isRelatedSynonymProperty(form.property) ? -30 : 0)
+                                        + settings.languageAdjustment(form.language));
+                            }).max().orElse(Integer.MIN_VALUE);
+                    if (normLocal != null && normLocal.contains(normalizedQuery)) {
+                        MatchType localType = normLocal.equals(normalizedQuery) ? MatchType.EXACT
+                                : normLocal.startsWith(normalizedQuery) ? MatchType.PREFIX
+                                : MatchType.SUBSTRING;
+                        lexicalScore = Math.max(lexicalScore, localType.score);
+                    }
+                    if (rawQuery != null && !rawQuery.isEmpty() && iri.toString().contains(rawQuery)) {
+                        int iriScore = iri.toString().equals(rawQuery)
+                                ? MatchType.EXACT.score : MatchType.SUBSTRING.score;
+                        lexicalScore = Math.max(lexicalScore, iriScore);
+                    }
+                    if (expandedCurie != null && iri.toString().contains(expandedCurie)) {
+                        int curieScore = iri.toString().equals(expandedCurie)
+                                ? MatchType.EXACT.score : MatchType.SUBSTRING.score;
+                        lexicalScore = Math.max(lexicalScore, curieScore);
+                    }
+                    if (lexicalScore == Integer.MIN_VALUE && tokens.length >= 2) {
+                        boolean tokenMatched = iriForms.stream().anyMatch(
+                                form -> matchesAllTokens(form.normalized, tokens))
+                                || matchesAllTokens(normLocal, tokens);
+                        if (tokenMatched) {
+                            lexicalScore = MatchType.FALLBACK.score;
+                        }
+                    }
+                }
                 if (lexicalScore != Integer.MIN_VALUE) {
-                    entities.getOrDefault(iri, Set.of()).stream().filter(entity -> typeAllows(entity,
-                            typeFilter)).forEach(entity -> {
-                                total[0]++;
-                                kept.add(new LexicalCandidate(entity, lexicalScore));
-                                if (kept.size() > limit) {
-                                    kept.pollLast();
-                                }
-                            });
+                    final int score = lexicalScore;
+                    iriEntities.stream().filter(entity -> typeAllows(entity, typeFilter)).forEach(entity -> {
+                        total[0]++;
+                        kept.add(new LexicalCandidate(entity, score));
+                        if (kept.size() > limit) {
+                            kept.pollLast();
+                        }
+                    });
                 }
             });
             return new LexicalMatches(kept.stream().map(LexicalCandidate::entity).toList(), total[0]);
