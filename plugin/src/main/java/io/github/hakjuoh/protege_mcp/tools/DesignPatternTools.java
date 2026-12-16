@@ -11,8 +11,6 @@ import java.util.Locale;
 import java.util.Map;
 
 import org.protege.editor.owl.model.OWLModelManager;
-import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
-import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
 
@@ -166,14 +164,7 @@ final class DesignPatternTools {
         Map<String, String> prefixMap = new LinkedHashMap<>();
         OWLOntology ont = mm.getActiveOntology();
         if (ont != null) {
-            OWLDocumentFormat format = mm.getOWLOntologyManager().getOntologyFormat(ont);
-            if (format instanceof PrefixDocumentFormat pFormat) {
-                for (Map.Entry<String, String> e : pFormat.getPrefixName2PrefixMap().entrySet()) {
-                    if (e.getKey() != null && e.getValue() != null) {
-                        prefixMap.put(e.getKey(), e.getValue());
-                    }
-                }
-            }
+            prefixMap.putAll(SparqlTools.prefixMap(mm, ont));
         }
         if (policy != null && policy.effective() != null
                 && policy.effective().get("prefixes") instanceof Map<?, ?> pMap) {

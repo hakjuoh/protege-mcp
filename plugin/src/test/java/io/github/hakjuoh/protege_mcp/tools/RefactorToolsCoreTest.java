@@ -681,20 +681,113 @@ class RefactorToolsCoreTest {
     }
 
     @Test
-    void deleteEntityWithNoReferencingAxiomsIsError() throws OWLOntologyCreationException {
+    void deleteEntityRemovesReferencingOntologyAnnotationsAndAnnotationValues()
+            throws OWLOntologyCreationException {
         OWLOntology o = fresh();
-        // An annotation property used ONLY in an ontology annotation: it is in the signature (so it
-        // resolves), but no axiom references it, so the remover has nothing to remove.
+        OWLAnnotationProperty note = df.getOWLAnnotationProperty(IRI.create(NS + "note"));
+        OWLAnnotationProperty seeAlso = df.getOWLAnnotationProperty(IRI.create(NS + "seeAlso"));
+        OWLClass target = df.getOWLClass(IRI.create(NS + "Target"));
+        OWLClass other = df.getOWLClass(IRI.create(NS + "Other"));
+
+        // Ontology annotation referencing both `note` (as property) and `target` (as IRI value).
+        m.applyChange(new AddOntologyAnnotation(o, df.getOWLAnnotation(note, target.getIRI())));
+        // Annotation assertion on `other` referencing `target` as IRI value.
+        m.addAxiom(o, df.getOWLDeclarationAxiom(target));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(seeAlso, other.getIRI(), target.getIRI()));
+        OWLModelManager mm = FakeModelManager.over(o);
+
+        // Preview reports both removed axioms and removed ontology annotations.
+        CallToolResult preview = RefactorTools.deleteEntity(mm, NS + "Target", null, true);
+        assertFalse(Boolean.TRUE.equals(preview.isError()), "preview should succeed");
+        Map<String, Object> prevData = structured(preview);
+        assertEquals(2, prevData.get("removed_axioms"),
+                "declaration + annotation assertion with Target as IRI value");
+        assertEquals(1, prevData.get("removed_ontology_annotations"),
+                "ontology annotation referencing Target as IRI value");
+
+        // Apply removes all referencing axioms and ontology annotations.
+        CallToolResult applied = RefactorTools.deleteEntity(mm, NS + "Target", null, false);
+        assertFalse(Boolean.TRUE.equals(applied.isError()), "apply should succeed");
+        assertEquals(2, structured(applied).get("removed_axioms"));
+        assertEquals(1, structured(applied).get("removed_ontology_annotations"));
+        assertTrue(o.getAnnotations().isEmpty(), "referencing ontology annotation removed");
+        assertTrue(o.getAxioms(org.semanticweb.owlapi.model.AxiomType.ANNOTATION_ASSERTION).isEmpty(),
+                "annotation assertion with target IRI value removed");
+    }
+
+    @Test
+    void deleteEntityOnlyInOntologyAnnotationSucceeds() throws OWLOntologyCreationException {
+        OWLOntology o = fresh();
         OWLAnnotationProperty note = df.getOWLAnnotationProperty(IRI.create(NS + "note"));
         m.applyChange(new AddOntologyAnnotation(o,
                 df.getOWLAnnotation(note, df.getOWLLiteral("scratch"))));
         OWLModelManager mm = FakeModelManager.over(o);
 
+        CallToolResult preview = RefactorTools.deleteEntity(mm, NS + "note", null, true);
+        assertFalse(Boolean.TRUE.equals(preview.isError()),
+                "ontology-annotation-only property is removable via ReferenceFinder");
+        assertEquals(0, structured(preview).get("removed_axioms"));
+        assertEquals(1, structured(preview).get("removed_ontology_annotations"));
+
+        CallToolResult applied = RefactorTools.deleteEntity(mm, NS + "note", null, false);
+        assertFalse(Boolean.TRUE.equals(applied.isError()));
+        assertTrue(o.getAnnotations().isEmpty(), "ontology annotation using note property removed");
+    }
+
+    @Test
+    void deleteSinglePunnedTypePreservesIriAnnotationsForSurvivingPun()
+            throws OWLOntologyCreationException {
+        OWLOntology o = fresh();
+        IRI shared = IRI.create(NS + "Punned");
+        OWLClass cls = df.getOWLClass(shared);
+        OWLNamedIndividual ind = df.getOWLNamedIndividual(shared);
+        m.addAxiom(o, df.getOWLDeclarationAxiom(cls));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(ind));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), shared, df.getOWLLiteral("Punned Label")));
+        OWLModelManager mm = FakeModelManager.over(o);
+
+        CallToolResult r = RefactorTools.deleteEntity(mm, shared.toString(), "class", false);
+        assertFalse(Boolean.TRUE.equals(r.isError()));
+        assertFalse(o.containsClassInSignature(shared), "class pun deleted");
+        assertTrue(o.containsIndividualInSignature(shared), "individual pun survives");
+        assertEquals(1, o.getAnnotationAssertionAxioms(shared).size(),
+                "IRI-level rdfs:label preserved for surviving individual pun");
+    }
+
+    @Test
+    void deleteEntityWithNoReferencingAxiomsIsError() throws OWLOntologyCreationException {
+        OWLOntology active = fresh();
+        OWLOntology imported = m.createOntology(IRI.create("http://example.org/imported-only"));
+        OWLClass external = df.getOWLClass(IRI.create(NS + "ExternalOnly"));
+        m.addAxiom(imported, df.getOWLDeclarationAxiom(external));
+        m.applyChange(new org.semanticweb.owlapi.model.AddImport(
+                active, df.getOWLImportsDeclaration(imported.getOntologyID().getOntologyIRI().get())));
+
+        // Finder resolves ExternalOnly from the imports closure, while active has zero references to it.
+        OWLModelManager base = FakeModelManager.over(active);
+        org.protege.editor.owl.model.find.OWLEntityFinder closureFinder =
+                (org.protege.editor.owl.model.find.OWLEntityFinder) java.lang.reflect.Proxy.newProxyInstance(
+                        org.protege.editor.owl.model.find.OWLEntityFinder.class.getClassLoader(),
+                        new Class<?>[] { org.protege.editor.owl.model.find.OWLEntityFinder.class },
+                        (proxy, method, args) -> {
+                            if ("getEntities".equals(method.getName()) && args.length == 1
+                                    && external.getIRI().equals(args[0])) {
+                                return java.util.Set.of(external);
+                            }
+                            return method.invoke(base.getOWLEntityFinder(), args);
+                        });
+        OWLModelManager mm = (OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                OWLModelManager.class.getClassLoader(),
+                new Class<?>[] { OWLModelManager.class },
+                (proxy, method, args) -> "getOWLEntityFinder".equals(method.getName())
+                        ? closureFinder : method.invoke(base, args));
+
         for (boolean preview : new boolean[] { true, false }) {
-            CallToolResult r = RefactorTools.deleteEntity(mm, NS + "note", null, preview);
-            assertEquals(Boolean.TRUE, r.isError(), "no referencing axioms -> error (preview=" + preview + ")");
+            CallToolResult r = RefactorTools.deleteEntity(mm, NS + "ExternalOnly", null, "active", preview);
+            assertEquals(Boolean.TRUE, r.isError(), "no references in active -> error (preview=" + preview + ")");
             assertTrue(String.valueOf(structured(r).get("error")).contains("Nothing to delete"),
-                    "the error explains that no axiom references the entity");
+                    "the error explains that no reference exists in active scope");
         }
     }
 

@@ -187,7 +187,7 @@ public final class CurationTools {
                         }
                         return ChangeSetTools.previewPrepared(ctx, a,
                                 mm -> planTerms(mm, termSpecs, strict, defaultNamespace,
-                                        defaultDefProp, makeSiblingsDisjoint),
+                                        defaultDefProp, makeSiblingsDisjoint, true),
                                 CREATE_TERMS_RECIPE, replay);
                     }
                     String summary = "create_terms (" + termSpecs.size() + ")"
@@ -255,7 +255,7 @@ public final class CurationTools {
                             replay.put("property_type", defType);
                         }
                         return ChangeSetTools.previewPrepared(ctx, a,
-                                mm -> planProperties(mm, specs, strict, defNs, defDef, defType),
+                                mm -> planProperties(mm, specs, strict, defNs, defDef, defType, true),
                                 CREATE_PROPERTIES_RECIPE, replay);
                     }
                     String summary = "create_properties (" + specs.size() + ")"
@@ -1090,26 +1090,42 @@ public final class CurationTools {
     static ChangePlanner.Plan planTerms(OWLModelManager mm, List<Map<String, Object>> termSpecs,
             boolean strict, String defaultNamespace, String defaultDefProp,
             boolean makeSiblingsDisjoint) {
+        return planTerms(mm, termSpecs, strict, defaultNamespace, defaultDefProp,
+                makeSiblingsDisjoint, false);
+    }
+
+    static ChangePlanner.Plan planTerms(OWLModelManager mm, List<Map<String, Object>> termSpecs,
+            boolean strict, String defaultNamespace, String defaultDefProp,
+            boolean makeSiblingsDisjoint, boolean preview) {
         return planBatchCuration(mm,
                 buildTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp,
-                        makeSiblingsDisjoint),
+                        makeSiblingsDisjoint, preview),
                 strict, "terms");
     }
 
     private static BuiltBatch buildTermsBatch(OWLModelManager mm, List<Map<String, Object>> termSpecs,
             boolean strict, String defaultNamespace, String defaultDefProp,
             boolean makeSiblingsDisjoint) {
+        return buildTermsBatch(mm, termSpecs, strict, defaultNamespace, defaultDefProp,
+                makeSiblingsDisjoint, false);
+    }
+
+    private static BuiltBatch buildTermsBatch(OWLModelManager mm, List<Map<String, Object>> termSpecs,
+            boolean strict, String defaultNamespace, String defaultDefProp,
+            boolean makeSiblingsDisjoint, boolean preview) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         CurationChanges changes = new CurationChanges();
         List<OWLClass> created = new ArrayList<>();
         Set<OWLEntity> createdSet = new LinkedHashSet<>();
         Map<String, Set<OWLClass>> siblingGroups = new LinkedHashMap<>();
+        boolean useFactoryPreview = preview && countFactoryMintedSpecs(termSpecs, defaultNamespace) <= 1;
         for (int i = 0; i < termSpecs.size(); i++) {
             Map<String, Object> spec =
                     withDefaults(termSpecs.get(i), defaultNamespace, defaultDefProp);
             try {
-                OWLClass cls = (OWLClass) WriteTools.createEntity(mm, "class", spec, changes);
+                OWLClass cls = (OWLClass) WriteTools.createEntity(
+                        mm, "class", spec, changes, useFactoryPreview);
                 List<OWLClassExpression> parents = classExprs(mm, spec, "parents", "parent", strict);
                 List<OWLClassExpression> equivalents =
                         classExprs(mm, spec, "equivalent_to", null, strict);
@@ -1168,6 +1184,20 @@ public final class CurationTools {
         return new BuiltBatch(changes, createdSet, created, changes.resolution(), disjointGroupsAdded);
     }
 
+    /** Count batch specs that will mint via Protégé's OWLEntityFactory (neither explicit iri nor namespace). */
+    private static int countFactoryMintedSpecs(List<Map<String, Object>> specs, String defaultNamespace) {
+        if (defaultNamespace != null) {
+            return 0;
+        }
+        int count = 0;
+        for (Map<String, Object> spec : specs) {
+            if (Tools.optString(spec, "iri") == null && Tools.optString(spec, "namespace") == null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** The create_properties batch body; see {@link #createTermsBatch}. */
     static Object createPropertiesBatch(OWLModelManager mm, List<Map<String, Object>> specs,
             boolean strict, String defNs, String defDef, String defType) {
@@ -1178,23 +1208,35 @@ public final class CurationTools {
 
     static ChangePlanner.Plan planProperties(OWLModelManager mm, List<Map<String, Object>> specs,
             boolean strict, String defNs, String defDef, String defType) {
+        return planProperties(mm, specs, strict, defNs, defDef, defType, false);
+    }
+
+    static ChangePlanner.Plan planProperties(OWLModelManager mm, List<Map<String, Object>> specs,
+            boolean strict, String defNs, String defDef, String defType, boolean preview) {
         return planBatchCuration(mm,
-                buildPropertiesBatch(mm, specs, strict, defNs, defDef, defType), strict,
+                buildPropertiesBatch(mm, specs, strict, defNs, defDef, defType, preview), strict,
                 "properties");
     }
 
     private static BuiltBatch buildPropertiesBatch(OWLModelManager mm, List<Map<String, Object>> specs,
             boolean strict, String defNs, String defDef, String defType) {
+        return buildPropertiesBatch(mm, specs, strict, defNs, defDef, defType, false);
+    }
+
+    private static BuiltBatch buildPropertiesBatch(OWLModelManager mm, List<Map<String, Object>> specs,
+            boolean strict, String defNs, String defDef, String defType, boolean preview) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         CurationChanges changes = new CurationChanges();
         List<OWLEntity> created = new ArrayList<>();
         Set<OWLEntity> createdSet = new LinkedHashSet<>();
+        boolean useFactoryPreview = preview && countFactoryMintedSpecs(specs, defNs) <= 1;
         for (int i = 0; i < specs.size(); i++) {
             Map<String, Object> spec = withDefaults(specs.get(i), defNs, defDef, defType);
             try {
                 String type = propertyType(spec);
-                OWLEntity prop = WriteTools.createEntity(mm, type + "_property", spec, changes);
+                OWLEntity prop = WriteTools.createEntity(
+                        mm, type + "_property", spec, changes, useFactoryPreview);
                 if (!createdSet.add(prop)) {
                     throw new ToolArgException("duplicates an earlier property in this "
                             + "batch (IRI <" + prop.getIRI() + ">) — each must mint a "

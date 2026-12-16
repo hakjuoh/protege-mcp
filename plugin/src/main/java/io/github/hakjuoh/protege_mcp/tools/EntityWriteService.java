@@ -1,16 +1,29 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import org.protege.editor.owl.model.OWLModelManager;
+import org.protege.editor.owl.model.OWLModelManagerImpl;
+import org.protege.editor.owl.model.annotation.EntityCreationMetadataPreferences;
+import org.protege.editor.owl.model.annotation.EntityCreationMetadataPreferencesManager;
+import org.protege.editor.owl.model.annotation.EntityCreationMetadataProvider;
+import org.protege.editor.owl.model.annotation.PreferencesBasedEntityCreationMetadataProviderFactory;
 import org.protege.editor.owl.model.entity.OWLEntityCreationException;
 import org.protege.editor.owl.model.entity.OWLEntityCreationSet;
+import org.protege.editor.owl.model.user.OrcidPreferencesManager;
+import org.protege.editor.owl.model.user.UserNamePreferencesManager;
+import org.protege.editor.owl.model.user.UserPreferences;
 import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLDataProperty;
+import org.semanticweb.owlapi.model.OWLDatatype;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLLiteral;
+import org.semanticweb.owlapi.model.OWLNamedIndividual;
+import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyChange;
 
@@ -160,15 +173,41 @@ final class EntityWriteService {
     /**
      * Create an entity of {@code type} from the create_* arguments {@code a} (name, iri, namespace,
      * label, label_lang, no_label). With an explicit {@code iri} (or {@code namespace} + name) the
-     * entity is declared at that exact IRI; otherwise Protégé's entity factory mints the IRI from
-     * {@code name}. Unless {@code no_label}, an rdfs:label ('label' or 'name', tagged with {@code
-     * label_lang}) is added. Accumulates the resulting changes into {@code changes}.
+     * entity is declared at that exact IRI and enriched with Protégé's configured entity-creation
+     * metadata; otherwise Protégé's entity factory mints the IRI from {@code name}. Unless
+     * {@code no_label}, an rdfs:label ('label' or 'name', tagged with {@code label_lang}) is added.
+     * Accumulates the resulting changes into {@code changes}.
      */
     static OWLEntity createEntity(
             OWLModelManager mm,
             String type,
             Map<String, Object> a,
             List<OWLOntologyChange> changes) {
+        return createEntity(mm, type, a, changes, false, null);
+    }
+
+    /**
+     * Preview-aware variant of {@link #createEntity(OWLModelManager, String, Map, List)}. When
+     * {@code preview} is true and the entity is minted via Protégé's {@code OWLEntityFactory},
+     * delegates to {@code OWLEntityFactory.preview(...)} so revertable AutoID generators do not
+     * advance during dry-run previews.
+     */
+    static OWLEntity createEntity(
+            OWLModelManager mm,
+            String type,
+            Map<String, Object> a,
+            List<OWLOntologyChange> changes,
+            boolean preview) {
+        return createEntity(mm, type, a, changes, preview, null);
+    }
+
+    static OWLEntity createEntity(
+            OWLModelManager mm,
+            String type,
+            Map<String, Object> a,
+            List<OWLOntologyChange> changes,
+            boolean preview,
+            EntityCreationMetadataProvider metadataProviderOverride) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         String t = type.toLowerCase();
@@ -208,10 +247,11 @@ final class EntityWriteService {
                                                 labelText != null ? labelText : name,
                                                 labelLang))));
             }
+            appendCreationMetadata(mm, ont, df, e, metadataProviderOverride, changes);
             return e;
         }
         try {
-            OWLEntityCreationSet<? extends OWLEntity> set = createViaFactory(mm, t, name);
+            OWLEntityCreationSet<? extends OWLEntity> set = createViaFactory(mm, t, name, preview);
             OWLEntity e = set.getOWLEntity();
             boolean customLabel = labelText != null || labelLang != null;
             for (OWLOntologyChange change : set.getOntologyChanges()) {
@@ -235,6 +275,51 @@ final class EntityWriteService {
             return e;
         } catch (OWLEntityCreationException e) {
             throw new ToolArgException("Could not create " + t + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * Append Protégé's configured entity-creation metadata (e.g. creator, creation date, ORCID) for
+     * entities created at an explicit IRI/namespace where {@code OWLEntityFactory} is bypassed.
+     * Restricted to live {@link OWLModelManagerImpl} instances unless an explicit provider is
+     * supplied (so headless unit tests never read developer-local Protégé preferences).
+     */
+    private static void appendCreationMetadata(
+            OWLModelManager mm,
+            OWLOntology ont,
+            OWLDataFactory df,
+            OWLEntity entity,
+            EntityCreationMetadataProvider override,
+            List<OWLOntologyChange> changes) {
+        EntityCreationMetadataProvider provider = override;
+        if (provider == null) {
+            if (!(mm instanceof OWLModelManagerImpl)) {
+                return;
+            }
+            try {
+                PreferencesBasedEntityCreationMetadataProviderFactory factory =
+                        new PreferencesBasedEntityCreationMetadataProviderFactory(
+                                mm,
+                                new UserNamePreferencesManager(UserPreferences.get()),
+                                new OrcidPreferencesManager(UserPreferences.get()),
+                                new EntityCreationMetadataPreferencesManager(
+                                        EntityCreationMetadataPreferences.get()));
+                provider = factory.getProvider();
+            } catch (RuntimeException ignored) {
+                return;
+            }
+        }
+        if (provider == null) {
+            return;
+        }
+        try {
+            List<OWLOntologyChange> metadataChanges =
+                    provider.getEntityCreationMetadataChanges(entity, ont, df);
+            if (metadataChanges != null && !metadataChanges.isEmpty()) {
+                changes.addAll(metadataChanges);
+            }
+        } catch (RuntimeException ignored) {
+            // Do not fail entity creation if metadata preferences are misconfigured.
         }
     }
 
@@ -307,7 +392,8 @@ final class EntityWriteService {
     }
 
     private static OWLEntityCreationSet<? extends OWLEntity> createViaFactory(
-            OWLModelManager mm, String type, String name) throws OWLEntityCreationException {
+            OWLModelManager mm, String type, String name, boolean preview)
+            throws OWLEntityCreationException {
         org.protege.editor.owl.model.entity.OWLEntityFactory f = mm.getOWLEntityFactory();
         io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType parsed =
                 io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType.parseStrict(type);
@@ -317,6 +403,20 @@ final class EntityWriteService {
                             + type
                             + "'. Use class, object_property, data_property,"
                             + " annotation_property, individual or datatype.");
+        }
+        if (preview) {
+            try {
+                return switch (parsed) {
+                    case CLASS -> f.preview(OWLClass.class, name, null);
+                    case OBJECT_PROPERTY -> f.preview(OWLObjectProperty.class, name, null);
+                    case DATA_PROPERTY -> f.preview(OWLDataProperty.class, name, null);
+                    case ANNOTATION_PROPERTY -> f.preview(OWLAnnotationProperty.class, name, null);
+                    case INDIVIDUAL -> f.preview(OWLNamedIndividual.class, name, null);
+                    case DATATYPE -> f.preview(OWLDatatype.class, name, null);
+                };
+            } catch (UnsupportedOperationException fallback) {
+                // Test fakes that only stub createOWL* fall back to the direct factory call.
+            }
         }
         return switch (parsed) {
             case CLASS -> f.createOWLClass(name, null);

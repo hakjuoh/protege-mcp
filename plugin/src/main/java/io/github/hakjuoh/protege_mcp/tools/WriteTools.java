@@ -820,6 +820,15 @@ public final class WriteTools {
         return EntityWriteService.createEntity(mm, type, arguments, changes);
     }
 
+    static OWLEntity createEntity(
+            OWLModelManager mm,
+            String type,
+            Map<String, Object> arguments,
+            List<OWLOntologyChange> changes,
+            boolean preview) {
+        return EntityWriteService.createEntity(mm, type, arguments, changes, preview);
+    }
+
     private static boolean isLabelChangeFor(OWLOntologyChange change, OWLEntity entity) {
         return EntityWriteService.isLabelChangeFor(change, entity);
     }

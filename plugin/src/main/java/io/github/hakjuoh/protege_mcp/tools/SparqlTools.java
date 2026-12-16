@@ -1,6 +1,9 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.protege.editor.owl.model.OWLModelManager;
@@ -176,12 +179,38 @@ public final class SparqlTools {
         return mm.getReasoner();
     }
 
-    /** The prefixes to expose to queries: the active ontology's, plus the four standard ones. */
+    /**
+     * The prefixes to expose to queries and CURIE resolution: the active ontology's prefix map
+     * (highest precedence, including any custom overrides of standard prefixes), supplemented by
+     * named prefixes from the active ontology's imports closure in deterministic order, plus the
+     * four standard RDF/RDFS/OWL/XSD prefixes.
+     */
     static Map<String, String> prefixMap(OWLModelManager mm, OWLOntology active) {
         Map<String, String> out = new LinkedHashMap<>();
-        OWLDocumentFormat fmt = mm.getOWLOntologyManager().getOntologyFormat(active);
+        OWLOntologyManager om = mm.getOWLOntologyManager();
+        OWLDocumentFormat fmt = om.getOntologyFormat(active);
         if (fmt != null && fmt.isPrefixOWLOntologyFormat()) {
             out.putAll(fmt.asPrefixOWLOntologyFormat().getPrefixName2PrefixMap());
+        }
+        List<OWLOntology> imported = new ArrayList<>();
+        for (OWLOntology candidate : active.getImportsClosure()) {
+            if (!candidate.equals(active)) {
+                imported.add(candidate);
+            }
+        }
+        imported.sort(Comparator.comparing(o -> o.getOntologyID().toString()));
+        for (OWLOntology imp : imported) {
+            OWLDocumentFormat impFmt = om.getOntologyFormat(imp);
+            if (impFmt != null && impFmt.isPrefixOWLOntologyFormat()) {
+                for (Map.Entry<String, String> entry
+                        : impFmt.asPrefixOWLOntologyFormat().getPrefixName2PrefixMap().entrySet()) {
+                    String name = entry.getKey();
+                    String ns = entry.getValue();
+                    if (name != null && ns != null && !":".equals(name)) {
+                        out.putIfAbsent(name, ns);
+                    }
+                }
+            }
         }
         out.putIfAbsent("rdf:", "http://www.w3.org/1999/02/22-rdf-syntax-ns#");
         out.putIfAbsent("rdfs:", "http://www.w3.org/2000/01/rdf-schema#");

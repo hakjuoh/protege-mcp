@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -11,6 +12,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.protege.editor.owl.model.OWLModelManager;
+import org.protege.editor.owl.model.util.ReferenceFinder;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLEntity;
@@ -221,9 +223,14 @@ public final class ReadTools {
                             case LOADED -> sortOntologiesActiveFirst(mm.getOntologies(), active);
                         };
                         Set<OWLOntology> scopeSet = new LinkedHashSet<>(orderedScope);
+                        ReferenceFinder referenceFinder = new ReferenceFinder();
+                        Map<OWLOntology, Collection<OWLAxiom>> refsByOntology = new LinkedHashMap<>();
                         Map<String, Integer> byOntology = new LinkedHashMap<>();
                         for (OWLOntology o : orderedScope) {
-                            Set<OWLAxiom> refs = o.getReferencingAxioms(e);
+                            Collection<OWLAxiom> refs = referenceFinder
+                                    .getReferenceSet(Collections.singleton(e), o)
+                                    .getReferencingAxioms();
+                            refsByOntology.put(o, refs);
                             if (!refs.isEmpty()) {
                                 byOntology.put(ontologyLabel(o), refs.size());
                             }
@@ -234,7 +241,7 @@ public final class ReadTools {
                             List<SourcedAxiom> rows = new ArrayList<>();
                             for (OWLOntology o : orderedScope) {
                                 String label = ontologyLabel(o);
-                                for (OWLAxiom ax : o.getReferencingAxioms(e)) {
+                                for (OWLAxiom ax : refsByOntology.getOrDefault(o, List.of())) {
                                     rows.add(new SourcedAxiom(label, Tools.renderObject(mm, ax), ax));
                                 }
                             }
@@ -264,7 +271,7 @@ public final class ReadTools {
                         } else {
                             Set<OWLAxiom> axioms = new LinkedHashSet<>();
                             for (OWLOntology o : orderedScope) {
-                                axioms.addAll(o.getReferencingAxioms(e));
+                                axioms.addAll(refsByOntology.getOrDefault(o, List.of()));
                             }
                             axiomsPage = Tools.axiomPage(mm, axioms, offset, limit);
                         }

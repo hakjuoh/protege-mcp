@@ -11,12 +11,14 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import org.protege.editor.owl.model.OWLModelManager;
+import org.protege.editor.owl.model.util.ReferenceFinder;
 import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.AddImport;
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.EntityType;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
@@ -25,8 +27,8 @@ import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.RemoveAxiom;
+import org.semanticweb.owlapi.model.RemoveOntologyAnnotation;
 import org.semanticweb.owlapi.profiles.Profiles;
-import org.semanticweb.owlapi.util.OWLEntityRemover;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
@@ -859,16 +861,63 @@ public final class RefactorTools {
                     + (entityType != null ? " of type " + entityType : "") + ".");
         }
         Set<OWLOntology> ontTargets = resolveScope(mm, scope);
-        OWLEntityRemover remover = new OWLEntityRemover(ontTargets);
-        for (OWLEntity e : targets) {
-            e.accept(remover);
-        }
-        List<RemoveAxiom> changes = remover.getChanges();
+        List<OWLOntologyChange> changes = deleteChanges(targets, ontTargets, entityType);
         if (changes.isEmpty()) {
             throw new ToolArgException("Nothing to delete: " + describe(mm, targets)
                     + " is not referenced in scope '" + scope + "'.");
         }
         return ChangeSetTools.planFromChanges(mm, changes);
+    }
+
+    /**
+     * Collect all deletion changes across {@code ontTargets} using Protégé's {@link ReferenceFinder}
+     * so referencing axioms (including annotation assertions whose subject or value is the target
+     * IRI) and referencing ontology annotations are removed consistently with Protégé's
+     * {@code OWLEntityDeleter}. When {@code entityType} restricts deletion to a single punned type
+     * and another type with the same IRI survives in an ontology, IRI-level annotations belonging to
+     * the surviving entity are preserved.
+     */
+    static List<OWLOntologyChange> deleteChanges(
+            Set<OWLEntity> targets, Set<OWLOntology> ontTargets, String entityType) {
+        ReferenceFinder finder = new ReferenceFinder();
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        for (OWLOntology ont : ontTargets) {
+            boolean partialPun = entityType != null && hasSurvivingPunnedEntity(ont, targets);
+            if (!partialPun) {
+                ReferenceFinder.ReferenceSet refs = finder.getReferenceSet(targets, ont);
+                for (OWLAxiom ax : refs.getReferencingAxioms()) {
+                    changes.add(new RemoveAxiom(ont, ax));
+                }
+                for (OWLAnnotation ann : refs.getReferencingOntologyAnnotations()) {
+                    changes.add(new RemoveOntologyAnnotation(ont, ann));
+                }
+            } else {
+                Set<OWLAxiom> removedAxioms = new LinkedHashSet<>();
+                for (OWLEntity target : targets) {
+                    removedAxioms.addAll(ont.getReferencingAxioms(target));
+                }
+                for (OWLAxiom ax : removedAxioms) {
+                    changes.add(new RemoveAxiom(ont, ax));
+                }
+                for (OWLAnnotation ann : ont.getAnnotations()) {
+                    if (targets.contains(ann.getProperty())) {
+                        changes.add(new RemoveOntologyAnnotation(ont, ann));
+                    }
+                }
+            }
+        }
+        return changes;
+    }
+
+    private static boolean hasSurvivingPunnedEntity(OWLOntology ont, Set<OWLEntity> targets) {
+        for (OWLEntity target : targets) {
+            for (OWLEntity inSig : ont.getEntitiesInSignature(target.getIRI())) {
+                if (!targets.contains(inSig)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static CallToolResult previewRename(ToolContext ctx, Map<String, Object> a,
@@ -924,7 +973,8 @@ public final class RefactorTools {
 
     private static CallToolResult previewDelete(ToolContext ctx, Map<String, Object> a,
             String entityRef, String entityType, String scope) {
-        record DeleteMeta(Map<String, Object> extra, List<String> targetIris) {}
+        record DeleteMeta(Map<String, Object> extra, List<String> targetIris,
+                boolean hasOntologyAnnotationChanges) {}
         DeleteMeta meta = ctx.access().compute(mm -> {
             Set<OWLEntity> targets = resolveTargets(mm, entityRef, entityType);
             if (targets.isEmpty()) {
@@ -932,11 +982,7 @@ public final class RefactorTools {
                         + (entityType != null ? " of type " + entityType : "") + ".");
             }
             Set<OWLOntology> ontTargets = resolveScope(mm, scope);
-            OWLEntityRemover remover = new OWLEntityRemover(ontTargets);
-            for (OWLEntity e : targets) {
-                e.accept(remover);
-            }
-            List<RemoveAxiom> changes = remover.getChanges();
+            List<OWLOntologyChange> changes = deleteChanges(targets, ontTargets, entityType);
             if (changes.isEmpty()) {
                 throw new ToolArgException("Nothing to delete: " + describe(mm, targets)
                         + " is not referenced in scope '" + scope + "'.");
@@ -947,22 +993,37 @@ public final class RefactorTools {
                 targetsJson.add(Tools.entityJson(mm, e));
                 iris.add(e.getIRI().toString());
             }
+            int removedAxioms = 0;
+            int removedOntologyAnnotations = 0;
             List<Map<String, Object>> sample = new ArrayList<>();
-            for (RemoveAxiom c : changes) {
-                if (sample.size() >= PREVIEW_SAMPLE_LIMIT) break;
-                sample.add(Tools.axiomJson(mm, c.getAxiom()));
+            for (OWLOntologyChange c : changes) {
+                if (c.isRemoveAxiom()) {
+                    removedAxioms++;
+                    if (sample.size() < PREVIEW_SAMPLE_LIMIT) {
+                        sample.add(Tools.axiomJson(mm, c.getAxiom()));
+                    }
+                } else if (c instanceof RemoveOntologyAnnotation) {
+                    removedOntologyAnnotations++;
+                }
             }
             Map<String, Object> extra = new LinkedHashMap<>();
             extra.put("preview", true);
             extra.put("would_delete", targetsJson);
             extra.put("scope", scope);
             extra.put("affected_ontologies", OntologyRefactorService.affectedOntologyLabels(changes));
-            extra.put("removed_axioms", changes.size());
+            extra.put("removed_axioms", removedAxioms);
+            if (removedOntologyAnnotations > 0) {
+                extra.put("removed_ontology_annotations", removedOntologyAnnotations);
+            }
             extra.put("removed_axioms_sample", sample);
-            extra.put("note", "Nothing was deleted. Call commit_change_set with change_set_id "
-                    + "to apply atomically.");
-            return new DeleteMeta(extra, iris);
+            extra.put("note", removedOntologyAnnotations > 0
+                    ? "Nothing was deleted. Re-run without 'preview' to apply (includes ontology annotation removals)."
+                    : "Nothing was deleted. Call commit_change_set with change_set_id to apply atomically.");
+            return new DeleteMeta(extra, iris, removedOntologyAnnotations > 0);
         });
+        if (meta.hasOntologyAnnotationChanges()) {
+            return Tools.ok(meta.extra());
+        }
         Map<String, Object> replay = new LinkedHashMap<>();
         replay.put("entity", entityRef);
         if (entityType != null) replay.put("entity_type", entityType);
@@ -1064,16 +1125,21 @@ public final class RefactorTools {
                     + (entityType != null ? " of type " + entityType : "") + ".");
         }
         Set<OWLOntology> ontTargets = resolveScope(mm, scope);
-        OWLEntityRemover remover = new OWLEntityRemover(ontTargets);
-        for (OWLEntity e : targets) {
-            e.accept(remover);
-        }
-        List<RemoveAxiom> changes = remover.getChanges();
+        List<OWLOntologyChange> changes = deleteChanges(targets, ontTargets, entityType);
         if (changes.isEmpty()) {
             return Tools.error("Nothing to delete: " + describe(mm, targets)
                     + ("active".equals(scope)
                             ? " is not referenced in the active ontology."
                             : " is not referenced in scope '" + scope + "'."));
+        }
+        int removedAxioms = 0;
+        int removedOntologyAnnotations = 0;
+        for (OWLOntologyChange c : changes) {
+            if (c.isRemoveAxiom()) {
+                removedAxioms++;
+            } else if (c instanceof RemoveOntologyAnnotation) {
+                removedOntologyAnnotations++;
+            }
         }
         List<Map<String, Object>> targetsJson = new ArrayList<>();
         for (OWLEntity e : targets) {
@@ -1081,32 +1147,41 @@ public final class RefactorTools {
         }
         if (preview) {
             List<Map<String, Object>> sample = new ArrayList<>();
-            for (RemoveAxiom c : changes) {
+            for (OWLOntologyChange c : changes) {
                 if (sample.size() >= PREVIEW_SAMPLE_LIMIT) {
                     break;
                 }
-                sample.add(Tools.axiomJson(mm, c.getAxiom()));
+                if (c.isRemoveAxiom()) {
+                    sample.add(Tools.axiomJson(mm, c.getAxiom()));
+                }
             }
-            return Tools.json()
+            Tools.Json json = Tools.json()
                     .put("preview", true)
                     .put("would_delete", targetsJson)
                     .put("scope", scope)
                     .put("affected_ontologies", OntologyRefactorService.affectedOntologyLabels(changes))
-                    .put("removed_axioms", changes.size())
+                    .put("removed_axioms", removedAxioms);
+            if (removedOntologyAnnotations > 0) {
+                json.put("removed_ontology_annotations", removedOntologyAnnotations);
+            }
+            return json
                     .put("removed_axioms_sample", sample)
                     .put("note", "Nothing was deleted. Every counted axiom would be removed from "
                             + ("active".equals(scope) ? "the active ontology" : "scope '" + scope + "'")
                             + ". Re-run without 'preview' to apply.")
                     .result();
         }
-        mm.applyChanges(new ArrayList<OWLOntologyChange>(changes));
+        mm.applyChanges(changes);
         for (OWLEntity target : targets) {
             emitCompensatingSignal(mm, "term_deleted", target.getIRI().toString(),
                     Map.of("action", "delete_entity"));
         }
         Tools.Json json = Tools.json()
                 .put("deleted", targetsJson)
-                .put("removed_axioms", changes.size());
+                .put("removed_axioms", removedAxioms);
+        if (removedOntologyAnnotations > 0) {
+            json.put("removed_ontology_annotations", removedOntologyAnnotations);
+        }
         if (!"active".equals(scope)) {
             json.put("scope", scope);
             json.put("affected_ontologies", OntologyRefactorService.affectedOntologyLabels(changes));
