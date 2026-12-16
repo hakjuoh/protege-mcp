@@ -365,10 +365,21 @@ public final class OfflineEvaluationHarness {
                                     "confirm", true));
                         }
                         JsonNode preview = client.callTool("preview_mapping_triage", Map.of());
-                        JsonNode recs = preview.path("structuredContent").path("recommended_accept");
-                        boolean won = recs.isArray() && recs.size() > 0
-                                && expectedWinner.equals(recs.get(0).path("mapping_id").asText());
-                        counters.recordBinary(won, true);
+                        JsonNode structured = preview.path("structuredContent");
+                        // A contested winner is the DEFAULT of its conflict group and is NOT in
+                        // recommended_accept (which holds only uncontested hits): read it from the group.
+                        String picked = null;
+                        JsonNode groups = structured.path("conflict_groups");
+                        if (groups.isArray() && groups.size() > 0) {
+                            picked = groups.get(0).path("winner_mapping_id").asText(null);
+                        }
+                        if (picked == null) {
+                            JsonNode recs = structured.path("recommended_accept");
+                            if (recs.isArray() && recs.size() > 0) {
+                                picked = recs.get(0).path("mapping_id").asText(null);
+                            }
+                        }
+                        counters.recordBinary(expectedWinner.equals(picked), true);
                     }
                     default -> throw new IllegalStateException("Unexpected task kind: " + kind);
                 }
