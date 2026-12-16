@@ -81,4 +81,38 @@ class TemplateToolSchemasTest {
             }
         }
     }
+
+    @Test
+    void operationSchemaCoversEveryKeyTheCompilerEmits() {
+        String properties = """
+                # prefix ex: <http://example.org/>
+                ID\tType\tDomain\tRange
+                ID\tTYPE\tDOMAIN\tRANGE
+                ex:p\tobject_property\tex:A\tex:B
+                """;
+        String annotated = """
+                ID\tSC %\t>A rdfs:comment
+                ID\tSC %\t>A rdfs:comment
+                ex:B\tex:A\tsome source
+                """;
+        List<Map<String, Object>> operations = new java.util.ArrayList<>();
+        Map<String, String> prefixes = Map.of("ex", "http://example.org/",
+                "rdfs", "http://www.w3.org/2000/01/rdf-schema#");
+        for (String tsv : List.of(properties, annotated)) {
+            var result = io.github.hakjuoh.protege_mcp.template.TemplateCompiler.compile(
+                    io.github.hakjuoh.protege_mcp.template.RobotTemplateParser.parse(tsv, "t.tsv"),
+                    prefixes);
+            operations.addAll(result.operations());
+        }
+        assertTrue(operations.stream().anyMatch(op -> op.containsKey("domain")), "a DOMAIN op is emitted");
+        assertTrue(operations.stream().anyMatch(op -> op.containsKey("range")), "a RANGE op is emitted");
+        assertTrue(operations.stream().anyMatch(op -> op.containsKey("annotations")),
+                "an axiom-annotation op is emitted");
+
+        ToolSchemaValidator.Compiled compiled =
+                ToolSchemaValidator.compile(TemplateToolSchemas.operationSchema());
+        for (Map<String, Object> op : operations) {
+            assertEquals(List.of(), compiled.violations(op), () -> "schema rejects compiler op " + op);
+        }
+    }
 }

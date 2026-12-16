@@ -5675,6 +5675,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -5729,6 +5764,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -5825,6 +5865,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -9042,6 +9087,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -9096,6 +9176,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -9192,6 +9277,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -12659,6 +12749,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -12713,6 +12838,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -12809,6 +12939,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -16037,6 +16172,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -16091,6 +16261,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -16187,6 +16362,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -19598,6 +19778,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -19652,6 +19867,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -19748,6 +19968,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -22976,6 +23201,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -23030,6 +23290,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -23126,6 +23391,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -26548,6 +26818,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -26602,6 +26907,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -26698,6 +27008,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -29909,6 +30224,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -29963,6 +30313,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -30059,6 +30414,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -54651,6 +55011,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -54705,6 +55100,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -54801,6 +55201,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -54973,6 +55378,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -55027,6 +55467,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -55123,6 +55568,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -55520,6 +55970,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -55574,6 +56059,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -55670,6 +56160,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -58872,6 +59367,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -58926,6 +59456,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -59022,6 +59557,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -162259,6 +162799,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -162313,6 +162888,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -162409,6 +162989,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -165829,6 +166414,41 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "datatype" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "maxLength" : 64,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "axiom" : {
                   "anyOf" : [ {
                     "maxLength" : 65536,
@@ -165883,6 +166503,11 @@
                 },
                 "datatype" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "domain" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },
@@ -165979,6 +166604,11 @@
                 },
                 "property" : {
                   "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "range" : {
+                  "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
                 },

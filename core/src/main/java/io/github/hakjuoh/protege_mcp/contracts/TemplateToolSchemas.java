@@ -219,6 +219,18 @@ public final class TemplateToolSchemas {
         properties.put("properties", array(string(0, 4096), 1000));
         properties.put("individuals", array(string(0, 4096), 1000));
         properties.put("characteristics", array(string(0, 128), 64));
+        // DOMAIN / RANGE directives emit the class/datatype expression under these keys.
+        properties.put("domain", string(0, 65536));
+        properties.put("range", string(0, 65536));
+        // >A / >AT / >AL / >AI directives attach axiom annotations to the preceding column's operations.
+        Map<String, Object> annotation = new LinkedHashMap<>();
+        annotation.put("property", string(0, 4096));
+        annotation.put("value", string(0, 65536));
+        annotation.put("value_iri", string(0, 4096));
+        annotation.put("datatype", string(0, 4096));
+        annotation.put("lang", string(0, 64));
+        properties.put("annotations", array(
+                Map.of("type", "object", "properties", annotation, "additionalProperties", false), 1000));
         return Map.of("type", "object", "properties", properties, "additionalProperties", false);
     }
 
