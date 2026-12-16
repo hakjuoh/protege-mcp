@@ -88,6 +88,16 @@ public final class BridgeTools {
         DirectAccessPolicy.Rules rules = sources.isEmpty() ? null
                 : DirectAccessPolicy.resolve(ctx, exchange, policyPath);
 
+        // Parse project files OFF the Protégé UI thread: confined byte capture + parsing of large
+        // documents must not freeze the EDT.
+        List<IncomingOntology> fileIncoming = new ArrayList<>();
+        if (!sources.isEmpty()) {
+            Path root = requireProjectRoot(rules);
+            for (String src : sources) {
+                fileIncoming.add(new IncomingOntology(src, loadConfinedOntology(root, src)));
+            }
+        }
+
         Captured captured = ctx.access().compute(mm -> {
             List<IncomingOntology> incoming = new ArrayList<>();
             for (String loadedRef : loadedIris) {
@@ -97,12 +107,7 @@ public final class BridgeTools {
                 }
                 incoming.add(new IncomingOntology(loadedRef, isolatedCopy(found)));
             }
-            if (!sources.isEmpty()) {
-                Path root = requireProjectRoot(rules);
-                for (String src : sources) {
-                    incoming.add(new IncomingOntology(src, loadConfinedOntology(root, src)));
-                }
-            }
+            incoming.addAll(fileIncoming);
             OWLReasonerFactory rf = null;
             if (withReasoner) {
                 IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
@@ -195,7 +200,22 @@ public final class BridgeTools {
                 loaded = ctx.access().computeMutation(mm -> {
                     OWLOntology previousActive = mm.getActiveOntology();
                     try {
-                        mm.getOWLOntologyManager().loadOntologyFromOntologyDocument(destination.toFile());
+                        OWLOntologyManager workspaceManager = mm.getOWLOntologyManager();
+                        // Imports already loaded in the workspace still resolve; anything else must not be
+                        // fetched (network/sibling files) outside the project network policy.
+                        org.semanticweb.owlapi.model.OWLOntologyIRIMapper inert =
+                                ignored -> IRI.create(INERT_IMPORT_IRI);
+                        workspaceManager.getIRIMappers().add(inert);
+                        try {
+                            workspaceManager.loadOntologyFromOntologyDocument(
+                                    new org.semanticweb.owlapi.io.FileDocumentSource(destination.toFile()),
+                                    new OWLOntologyLoaderConfiguration()
+                                            .setMissingImportHandlingStrategy(
+                                                    MissingImportHandlingStrategy.SILENT)
+                                            .setFollowRedirects(false));
+                        } finally {
+                            workspaceManager.getIRIMappers().remove(inert);
+                        }
                         if (previousActive != null && mm.getOntologies().contains(previousActive)) {
                             mm.setActiveOntology(previousActive);
                         }
@@ -269,7 +289,8 @@ public final class BridgeTools {
                         throw new ToolArgException(
                                 "Project root is required to load external context ontology '" + ref + "'.");
                     }
-                    extras.add(loadConfinedOntology(root, ref));
+                    // Placeholder: the file is parsed off the EDT after this hop (see below).
+                    extras.add(null);
                 }
             }
             OWLReasonerFactory rf = null;
@@ -281,6 +302,12 @@ public final class BridgeTools {
             }
             return new Captured(activeCopy, extras, rf, root, rules == null ? null : rules.policy());
         });
+
+        for (int i = 0; i < captured.extraContext().size(); i++) {
+            if (captured.extraContext().get(i) == null) {
+                captured.extraContext().set(i, loadConfinedOntology(root, contextRefs.get(i)));
+            }
+        }
 
         if (useSssomStore) {
             if (captured.projectRoot() == null || captured.policy() == null) {
@@ -439,6 +466,13 @@ public final class BridgeTools {
         return OntologySerializationFormat.fromPathExtension(destination.toString());
     }
 
+    /**
+     * Placeholder every import of a confined source is redirected to. It is a nonexistent local file on
+     * purpose: OWLAPI only treats a failed read as a (silenced) missing import, whereas a scheme with no
+     * document factory (e.g. a urn:) aborts the whole load. It is never fetched from the network.
+     */
+    private static final String INERT_IMPORT_IRI = "file:///nonexistent/protege-mcp-bridge-import-disabled.owl";
+
     static OWLOntology loadConfinedOntology(Path root, String relativePath) {
         try {
             Path resolved = root.resolve(relativePath).normalize();
@@ -448,10 +482,16 @@ public final class BridgeTools {
             SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
                     root, resolved, MAX_INPUT_ONTOLOGY_BYTES);
             OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+            // SILENT only suppresses failures: OWLAPI would still fetch every owl:imports IRI, bypassing
+            // the project network policy. Redirect every import to an inert URN so only the captured
+            // root bytes are ever read (same approach as the asynchronous diff root loader).
+            mgr.getIRIMappers().add(ignored -> IRI.create(INERT_IMPORT_IRI));
             OWLOntologyLoaderConfiguration cfg = new OWLOntologyLoaderConfiguration()
-                    .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
+                    .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
+                    .setFollowRedirects(false);
             return mgr.loadOntologyFromOntologyDocument(
-                    new StreamDocumentSource(new ByteArrayInputStream(captured.bytes())), cfg);
+                    new StreamDocumentSource(new ByteArrayInputStream(captured.bytes()),
+                            IRI.create(resolved.toUri())), cfg);
         } catch (Exception e) {
             throw new ToolArgException("Failed to load ontology '" + relativePath + "': " + e.getMessage());
         }
