@@ -29,6 +29,7 @@ import org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
 
+import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
 import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
 import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
@@ -225,6 +226,61 @@ class IsolatedReasonerQcTest {
                 "automatic rule validation is distinct from a phantom reasoner stage");
         assertEquals("pass", QcGate.strictResult(execution, Set.of("invariants"),
                 "error", ">=0.9.0", null, true).get("gate"));
+    }
+
+    private static final String PARENT_SHAPE = """
+            @prefix sh: <http://www.w3.org/ns/shacl#> .
+            @prefix ex: <https://example.org/test#> .
+            ex:ParentShape a sh:NodeShape ; sh:targetClass ex:Parent ;
+                sh:property [ sh:path ex:hasChild ; sh:minCount 1 ] .
+            """;
+
+    /**
+     * ann hasPet fido, with hasPet's DOMAIN Parent: ann is only INFERRED to be a Parent (SHACL itself follows
+     * rdfs:subClassOf in the data graph, but it does not apply property domains).
+     */
+    private static OWLOntology motherOntology() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology active = manager.createOntology(IRI.create("urn:test:qc-entailed-shacl"));
+        OWLDataFactory df = manager.getOWLDataFactory();
+        var parent = df.getOWLClass(IRI.create("https://example.org/test#Parent"));
+        var hasPet = df.getOWLObjectProperty(IRI.create("https://example.org/test#hasPet"));
+        manager.addAxiom(active, df.getOWLObjectPropertyDomainAxiom(hasPet, parent));
+        manager.addAxiom(active, df.getOWLObjectPropertyAssertionAxiom(hasPet,
+                df.getOWLNamedIndividual(IRI.create("https://example.org/test#ann")),
+                df.getOWLNamedIndividual(IRI.create("https://example.org/test#fido"))));
+        return active;
+    }
+
+    private static QcStageResult shaclStageOver(GraphMode mode) throws Exception {
+        OWLModelManager model = modelManager(motherOntology(), new TrackingHermitFactory(null));
+        ToolContext context = new ToolContext(HeadlessAccess.over(model), null);
+        QcRunConfig config = QcRunConfig.legacy(Map.of(
+                "stages", List.of("shacl"), "shacl_shapes", PARENT_SHAPE, "timeout_ms", 30_000))
+                .withPipelineOptions(mode, "release", false, null);
+        return QcSuiteTools.execute(context, config).results.stream()
+                .filter(r -> "shacl".equals(r.stage)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void entailedGraphModeValidatesShaclOverInferredTriplesEvenWithoutInferredCqs() throws Exception {
+        assertEquals("pass", shaclStageOver(GraphMode.ASSERTED).verdict,
+                "baseline: ann is not asserted to be a Parent");
+
+        QcStageResult entailed = shaclStageOver(GraphMode.ENTAILED);
+
+        assertEquals("fail", entailed.verdict,
+                "ann is inferred to be a Parent without ex:hasChild; asserted-only data hid the violation");
+    }
+
+    @Test
+    void bothGraphModeValidatesTheAssertedAndTheEntailedGraph() throws Exception {
+        QcStageResult both = shaclStageOver(GraphMode.BOTH);
+
+        assertEquals("fail", both.verdict);
+        assertEquals("both", both.summary.get("graph_mode"));
+        assertEquals(0, ((Number) both.summary.get("asserted_violation_count")).intValue());
+        assertTrue(((Number) both.summary.get("entailed_violation_count")).intValue() > 0);
     }
 
     private static OWLOntology inferencesOnlyOntology(boolean withSwrlRule) throws Exception {

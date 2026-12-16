@@ -316,16 +316,7 @@ public final class QcSuiteTools {
             results.add(cqResult);
         }
         if (config.stages.contains(SHACL)) {
-            byte[] shaclData = (config.graphMode == GraphMode.ENTAILED
-                    && p1.validationSnapshot.queries().inferredAvailable())
-                    ? p1.validationSnapshot.queries().inferredTurtle()
-                    : p1.validationSnapshot.assertedTurtle();
-            results.add(config.shaclPaths.isEmpty()
-                    ? shaclStage(hasText(config.shaclShapes, config.shaclShapesPath)
-                                    ? shaclData : null, config.shaclShapes,
-                            config.shaclShapesPath, rowLimit, config.timeout)
-                    : shaclStage(shaclData, config.shaclPaths,
-                            rowLimit, config.timeout));
+            results.add(shaclOverGraphMode(config, p1, rowLimit));
         }
         if (config.stages.contains(PROVIDER_EVIDENCE)) {
             results.add(QcStageResult.errored(PROVIDER_EVIDENCE,
@@ -455,6 +446,12 @@ public final class QcSuiteTools {
         p1.needInferred = (config.policyCqs != null
                 && config.policyCqs.stream().anyMatch(cq -> cq.includeInferred))
                 || config.invariants.stream().anyMatch(InvariantQcService.Invariant::includeInferred);
+        // The effective graph mode alone can require inferences (SHACL over the entailed graph, CQs in
+        // entailed/both mode): schedule materialization exactly like the headless engine, instead of letting
+        // those stages silently fall back to asserted triples.
+        if (config.graphMode == GraphMode.ENTAILED || config.graphMode == GraphMode.BOTH) {
+            p1.needInferred = true;
+        }
         p1.needDl = config.policyCqs != null
                 && config.policyCqs.stream().anyMatch(cq -> "dl".equalsIgnoreCase(cq.queryLang));
         if (config.stages.contains(CQS)) {
@@ -987,6 +984,53 @@ public final class QcSuiteTools {
     }
 
     /** Validate the captured data snapshot against the supplied SHACL shapes (graceful when none). */
+    /**
+     * The SHACL stage over the graph the effective graph mode asks for. ENTAILED validates the inferred
+     * graph, BOTH validates the asserted and the inferred graph and merges the outcome (the headless
+     * engine does the same). When inferences are required but unavailable, a project-mode gate errors
+     * rather than silently validating asserted data while still reporting the requested mode.
+     */
+    private static QcStageResult shaclOverGraphMode(QcRunConfig config, Phase1 p1, int rowLimit) {
+        var queries = p1.validationSnapshot.queries();
+        GraphMode mode = config.graphMode;
+        boolean wantsInferred = mode == GraphMode.ENTAILED || mode == GraphMode.BOTH;
+        boolean inferred = queries.inferredAvailable();
+        if (wantsInferred && !inferred && config.projectMode) {
+            return QcStageResult.errored(SHACL, "graph_mode=" + mode.name().toLowerCase(java.util.Locale.ROOT)
+                    + " requires inferred data, but none is available (select a reasoner and make sure it "
+                    + "classifies); SHACL was not run over the asserted triples instead.");
+        }
+        java.util.function.Function<byte[], QcStageResult> run = data -> config.shaclPaths.isEmpty()
+                ? shaclStage(hasText(config.shaclShapes, config.shaclShapesPath) ? data : null,
+                        config.shaclShapes, config.shaclShapesPath, rowLimit, config.timeout)
+                : shaclStage(data, config.shaclPaths, rowLimit, config.timeout);
+        if (mode == GraphMode.ENTAILED && inferred) {
+            return run.apply(queries.inferredTurtle());
+        }
+        if (mode == GraphMode.BOTH && inferred) {
+            QcStageResult asserted = run.apply(p1.validationSnapshot.assertedTurtle());
+            QcStageResult entailed = run.apply(queries.inferredTurtle());
+            if (!asserted.ran || asserted.executionError) return asserted;
+            if (!entailed.ran || entailed.executionError) return entailed;
+            Map<String, Object> merged = new LinkedHashMap<>(
+                    entailed.summary == null ? Map.of() : entailed.summary);
+            merged.put("graph_mode", "both");
+            merged.put("asserted_violation_count", num(asserted.summary == null
+                    ? null : asserted.summary.get("violations")));
+            merged.put("entailed_violation_count", num(entailed.summary == null
+                    ? null : entailed.summary.get("violations")));
+            String verdict = FAIL.equals(asserted.verdict) || FAIL.equals(entailed.verdict) ? FAIL
+                    : (WARN.equals(asserted.verdict) || WARN.equals(entailed.verdict) ? WARN : PASS);
+            QcStageResult stage = new QcStageResult(SHACL, true, verdict, merged, null);
+            Set<String> identities = new LinkedHashSet<>();
+            if (asserted.attributionIdentities != null) identities.addAll(asserted.attributionIdentities);
+            if (entailed.attributionIdentities != null) identities.addAll(entailed.attributionIdentities);
+            stage.attributionIdentities = identities;
+            return stage;
+        }
+        return run.apply(p1.validationSnapshot.assertedTurtle());
+    }
+
     static QcStageResult shaclStage(byte[] dataTurtle, String shapesText, String shapesPath,
             int limit, long timeout) {
         return adaptShacl(ShaclValidationService.evaluate(dataTurtle, shapesText, shapesPath,
