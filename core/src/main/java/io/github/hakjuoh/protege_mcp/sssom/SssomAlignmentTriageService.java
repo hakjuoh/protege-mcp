@@ -1259,7 +1259,21 @@ public final class SssomAlignmentTriageService {
             groups.add(ConflictGroup.from(members, memberStatuses));
         }
 
-        return new MatchingResult(recommended, groups, competingDeferred);
+        // A conflict group's top-ranked candidate is only the DEFAULT of a choice the curator still has to
+        // make (accept it, pick a competitor, or defer the group). Listing it in recommended_accept as well
+        // — with no conflict marker, and paginated separately from the groups — let a caller that promotes
+        // "recommended_accept" commit a candidate the curator deferred or lost. recommended_accept therefore
+        // holds ONLY uncontested candidates; contested winners are surfaced inside their conflict group.
+        Set<String> contested = new LinkedHashSet<>();
+        for (ConflictGroup group : groups) {
+            for (AnalyzedCandidate member : group.candidates()) {
+                contested.add(member.mappingId);
+            }
+        }
+        List<AnalyzedCandidate> uncontested = recommended.stream()
+                .filter(candidate -> !contested.contains(candidate.mappingId))
+                .toList();
+        return new MatchingResult(uncontested, groups, competingDeferred);
     }
 
     private static Integer linkCycleConflict(int candidateIdx, SssomValidator.Edge added,

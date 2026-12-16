@@ -105,11 +105,17 @@ class SssomAlignmentTriageServiceTest {
         List<Map<String, Object>> recommended = (List<Map<String, Object>>) preview1.get("recommended_accept");
         List<String> recommendedIds = recommended.stream()
                 .map(item -> String.valueOf(item.get("mapping_id"))).toList();
-        assertEquals(List.of("ex:id-high", "ex:id-fresh", "ex:id-exact", "ex:id-lex-1"), recommendedIds);
+        // Every candidate here belongs to a conflict group, so none is recommended outright: a group's
+        // top-ranked candidate is only the DEFAULT of the curator's choice and is surfaced inside the group.
+        assertEquals(List.of(), recommendedIds);
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> groups = (List<Map<String, Object>>) preview1.get("conflict_groups");
         assertEquals(4, groups.size());
+        assertEquals(Set.of("ex:id-high", "ex:id-fresh", "ex:id-exact", "ex:id-lex-1"),
+                groups.stream().map(g -> String.valueOf(g.get("winner_mapping_id")))
+                        .collect(java.util.stream.Collectors.toSet()),
+                "the contested winners are still reachable, as each group's default");
         Map<String, Object> prompt = (Map<String, Object>) groups.get(0).get("ask_user_choice_prompt");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> options = (List<Map<String, Object>>) prompt.get("options");
@@ -250,7 +256,8 @@ class SssomAlignmentTriageServiceTest {
 
         Map<String, Object> preview = SssomAlignmentTriageService.preview(
                 canonicalStore, candidateStore, policy, entities, 50, 20);
-        assertEquals(1, preview.get("recommended_accept_count"));
+        assertEquals(0, preview.get("recommended_accept_count"),
+                "the cycle's winner is contested, so it is not recommended outright");
         assertEquals(1, preview.get("conflict_group_count"));
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> deferred = (List<Map<String, Object>>) preview.get("deferred");
@@ -617,7 +624,7 @@ class SssomAlignmentTriageServiceTest {
             rows.add(row("ex:cg-" + i + "-win", s, "skos:exactMatch", o1, "0.95"));
             rows.add(row("ex:cg-" + i + "-lose", s, "skos:exactMatch", o2, "0.80"));
         }
-        // 2 additional clean non-conflicting rows (total 6 recommended, 4 conflict groups)
+        // 2 additional clean non-conflicting rows (2 recommended outright, 4 conflict groups)
         for (int i = 1; i <= 2; i++) {
             String s = NS + "U" + i;
             String o = NS + "V" + i;
@@ -654,8 +661,10 @@ class SssomAlignmentTriageServiceTest {
             assertTrue(pages <= 5, "pagination loop safety");
         } while (cursor != null);
 
-        assertEquals(6, seenRecIds.size());
-        assertEquals(6, Set.copyOf(seenRecIds).size());
+        // 4 contested winners are shown only inside their groups; just the 2 clean rows are recommended.
+        assertEquals(2, seenRecIds.size());
+        assertEquals(2, Set.copyOf(seenRecIds).size());
+        assertTrue(seenRecIds.stream().allMatch(id -> id.startsWith("ex:clean-")), seenRecIds::toString);
         assertEquals(4, seenCgIds.size());
         assertEquals(4, Set.copyOf(seenCgIds).size());
     }
