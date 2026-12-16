@@ -42,7 +42,7 @@ extensions:
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-## With bearer token (shared multi-user machine or non-loopback bind)
+## With bearer token (non-loopback bind)
 
 ```yaml
 extensions:

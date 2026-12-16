@@ -108,22 +108,18 @@ class McpConfigSeamTest {
         assertTrue(cfg.isAutoStart());
         assertFalse(cfg.isReadOnly());
         assertFalse(cfg.isConfirmWrites());
-        assertFalse(cfg.isRequireBearerToken());
         assertFalse(cfg.isBearerTokenEffectivelyRequired());
     }
 
     @Test
-    void loadReadsRequireBearerTokenAndForcesItOnNonLoopback() {
+    void bearerTokenIsRequiredOnlyOnNonLoopbackBinds() {
         FakePrefsHandler h = newHandler();
-        h.store.put(McpConfig.KEY_REQUIRE_BEARER_TOKEN, Boolean.TRUE);
         McpConfig cfg = McpConfig.load(proxyFor(h));
-        assertTrue(cfg.isRequireBearerToken());
-        assertTrue(cfg.isBearerTokenEffectivelyRequired());
+        assertFalse(cfg.isBearerTokenEffectivelyRequired());
 
         FakePrefsHandler nonLoopback = newHandler();
         nonLoopback.store.put(McpConfig.KEY_BIND_ADDRESS, "0.0.0.0");
         McpConfig exposed = McpConfig.load(proxyFor(nonLoopback));
-        assertFalse(exposed.isRequireBearerToken());
         assertTrue(exposed.isBearerTokenEffectivelyRequired());
     }
 

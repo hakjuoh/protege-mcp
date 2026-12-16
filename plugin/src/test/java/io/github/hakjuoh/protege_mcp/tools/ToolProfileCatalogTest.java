@@ -138,11 +138,11 @@ class ToolProfileCatalogTest {
     @Test
     void assistantDefaultPresetClampsToServerCeilingAndFormatsQueryParam() {
         assertEquals(ToolProfile.AUTHORING,
-                McpConfig.defaultAssistantToolProfile(true, false, ToolProfile.FULL));
+                McpConfig.defaultAssistantToolProfile(false, ToolProfile.FULL));
         assertEquals(ToolProfile.READ_ONLY,
-                McpConfig.defaultAssistantToolProfile(false, false, ToolProfile.FULL));
+                McpConfig.defaultAssistantToolProfile(true, ToolProfile.FULL));
         assertEquals(ToolProfile.QC_ONLY,
-                McpConfig.defaultAssistantToolProfile(true, false, ToolProfile.QC_ONLY));
+                McpConfig.defaultAssistantToolProfile(false, ToolProfile.QC_ONLY));
         assertEquals(ToolProfile.AUTHORING,
                 McpConfig.clampProfileToCeiling(ToolProfile.QC_ONLY, ToolProfile.AUTHORING));
         assertEquals("http://127.0.0.1:8123/mcp?tool_profile=qc-only",

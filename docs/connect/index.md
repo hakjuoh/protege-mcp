@@ -33,8 +33,8 @@ http://127.0.0.1:8123/mcp
   regardless.
 - Every request is guarded by **`Host` and `Origin` validation** (blocking DNS rebinding and
   cross-origin browser requests). On loopback, **no token is required by default** for single-user
-  desktops; enable **Require bearer token on loopback** for shared multi-user machines, or use a
-  non-loopback bind (which enforces the static bearer token automatically). See [Authorization](#authorization).
+  desktops. Shared multi-user machines are not supported; a non-loopback bind enforces the static
+  bearer token automatically. See [Authorization](#authorization).
 - It operates on the **active ontology** — whatever you have selected in Protégé — and its imports
   closure. Reads and edits flow through Protégé's shared `OWLModelManager`, so edits appear in the GUI
   and join the **Edit ▸ Undo** stack.
@@ -55,7 +55,6 @@ http://127.0.0.1:8123/mcp
 | **Startup** | **Start the server automatically when a window opens** | on | Next window | Start the MCP server automatically whenever a Protégé window opens. |
 | **Safety** | **Read-only mode (block all write tools)** | off | Immediately | Reject every mutating tool; only reads and queries succeed. |
 | **Safety** | **Confirm each write with a dialog** | off | Immediately | Pop a confirmation dialog in Protégé before each edit is applied (fails closed). |
-| **Safety** | **Require bearer token on loopback** | off | Immediately | Require `Authorization: Bearer <token>` on loopback binds as well. Recommended on shared multi-user machines where other local OS accounts can reach `127.0.0.1`. Non-loopback binds always require the bearer token regardless of this toggle. |
 | **Safety** | **Allow unrestricted local-admin paths when no project policy is loaded** | on | Immediately | Compatibility switch for caller-selected local paths and document URLs when no `.protege-mcp/project.yaml` policy is loaded. Turn off to require a project policy (`path_mode=policy_required`) — see [Project policy](../project-policy.html). |
 | **Safety** | **Tool profile** | `full` | Next start | Filter the advertised and callable MCP tool surface to `full`, `authoring`, `qc-only`, or `read-only` — see [Tool profiles](../tools/#tool-profiles). |
 
@@ -131,11 +130,11 @@ All supplied channels must agree and remain within the server `Tool profile` cei
 widen, mix incomparable presets like `qc-only` on an `authoring` server, or specify unknown profiles
 fail closed).
 
-### Shared machines & non-loopback binds: static bearer token
+### Non-loopback binds: static bearer token
 
-On a **shared multi-user machine** (where other local OS users can reach `127.0.0.1`), enable
-**Require bearer token on loopback** under **Settings ▸ MCP ▸ Server ▸ Safety**. On a **non-loopback
-bind address** (such as `0.0.0.0`), static bearer token authentication is **automatically enforced**.
+Protégé MCP is designed for a single user on their own desktop; other local OS users can reach
+`127.0.0.1`, so do not run it on a shared multi-user machine. On a **non-loopback bind address**
+(such as `0.0.0.0`), static bearer token authentication is **automatically enforced**.
 
 Read the token from the **MCP Server** view and send it as an HTTP header on every request:
 

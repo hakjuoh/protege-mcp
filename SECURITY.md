@@ -30,10 +30,9 @@ frame what is and isn't in-scope:
 
 - **Transport.** The MCP endpoint binds **loopback** (`127.0.0.1`) **by default** and guards every
   `/mcp` and `/instances` request with strict `Host` (DNS-rebinding) and `Origin` (cross-origin
-  browser) validation. For single-user local desktops on loopback, no bearer token is required by
-  default; on shared multi-user machines, enable **Require bearer token on loopback** under
-  **Settings ▸ MCP ▸ Server ▸ Safety** to require `Authorization: Bearer <token>` on every request.
-  A non-loopback bind-address preference is opt-in, warned about in the UI, and **automatically
+  browser) validation. On loopback no bearer token is required: any process or local OS user that can
+  reach `127.0.0.1` has full access, so shared multi-user machines are **out of scope** and
+  unsupported. A non-loopback bind-address preference is opt-in, warned about in the UI, and **automatically
   enforces** static bearer token authentication. An invalid or revoked `Authorization` header is
   always rejected with `401`, even when anonymous loopback access is enabled.
 - **Broker (0.5.0).** By default the configured port is owned by a small standalone **broker** process
@@ -47,6 +46,10 @@ frame what is and isn't in-scope:
   URLs with embedded credentials (`userinfo`), forbidden local hostnames (`localhost`, `*.local`),
   non-public/special-use IPs (loopback, link-local metadata, RFC1918, multicast), and unchecked
   redirects are blocked.
+- **Ontology Assistant.** Assistant turns carry a per-turn credential for identity and Stop-time
+  fencing of pending prompts. On loopback it is not an authorization boundary: the Assistant (and any
+  local process) can reach the endpoint without it. The server-wide **read-only** switch and
+  **write-confirmation** dialog are the controls that restrict what the Assistant can change.
 - **Editing.** All ontology reads/edits flow through Protégé's `OWLModelManager`, join the shared undo
   stack, and can be gated by a **read-only** switch and an optional **write-confirmation** dialog. The
   confirmation fails **closed**.

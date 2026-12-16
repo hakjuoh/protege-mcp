@@ -32,9 +32,9 @@ mcp_servers:
 
 After editing `~/.hermes/config.yaml`, run `/reload mcp` inside an active Hermes session.
 
-## With bearer token (shared multi-user machine or non-loopback bind)
+## With bearer token (non-loopback bind)
 
-If you enabled **Require bearer token on loopback** or bound a non-loopback address, export
+If you bound a non-loopback address, export
 `PROTEGE_MCP_TOKEN` and reference it in `~/.hermes/config.yaml`:
 
 ```yaml

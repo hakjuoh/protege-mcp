@@ -32,7 +32,7 @@ codex mcp add protege-mcp --url "http://127.0.0.1:8123/mcp?tool_profile=authorin
 # Use ?tool_profile=qc-only or ?tool_profile=read-only (or omit for full) without restarting Protégé.
 ```
 
-### With bearer token (shared multi-user machine or non-loopback bind)
+### With bearer token (non-loopback bind)
 
 Read the token from Protégé's **MCP Server** view, expose it via an environment variable, then add
 the server referencing that variable:
@@ -61,7 +61,7 @@ edit `~/.codex/config.toml` directly) and add:
 url = "http://127.0.0.1:8123/mcp?tool_profile=authoring"
 ```
 
-### With bearer token (shared multi-user machine or non-loopback bind)
+### With bearer token (non-loopback bind)
 
 ```toml
 [mcp_servers.protege-mcp]

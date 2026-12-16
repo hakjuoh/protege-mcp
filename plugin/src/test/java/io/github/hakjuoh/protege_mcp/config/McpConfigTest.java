@@ -97,7 +97,6 @@ class McpConfigTest {
         assertEquals("readOnly", McpConfig.KEY_READ_ONLY);
         assertEquals("confirmWrites", McpConfig.KEY_CONFIRM_WRITES);
         assertEquals("bearerToken", McpConfig.KEY_TOKEN);
-        assertEquals("requireBearerToken", McpConfig.KEY_REQUIRE_BEARER_TOKEN);
     }
 
     @Test
@@ -112,8 +111,6 @@ class McpConfigTest {
         assertEquals("chatShowThinking", McpConfig.KEY_CHAT_SHOW_THINKING);
         assertEquals("chatReasoningEffortClaude", McpConfig.KEY_CHAT_REASONING_EFFORT_CLAUDE);
         assertEquals("chatReasoningEffortCodex", McpConfig.KEY_CHAT_REASONING_EFFORT_CODEX);
-        assertEquals("chatAllowWrites", McpConfig.KEY_CHAT_ALLOW_WRITES);
-        assertEquals("chatAllowExternalTerms", McpConfig.KEY_CHAT_ALLOW_EXTERNAL_TERMS);
     }
 
     // ---- prefs() --------------------------------------------------------------------------------

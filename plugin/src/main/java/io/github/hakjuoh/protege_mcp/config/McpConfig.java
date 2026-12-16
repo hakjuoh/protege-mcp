@@ -41,8 +41,6 @@ public final class McpConfig {
     public static final String KEY_BROKER_LINGER_SECONDS = "brokerLingerSeconds";
     public static final String KEY_READ_ONLY = "readOnly";
     public static final String KEY_CONFIRM_WRITES = "confirmWrites";
-    /** Opt-in bearer token requirement on loopback binds (for shared multi-user machines; default false). */
-    public static final String KEY_REQUIRE_BEARER_TOKEN = "requireBearerToken";
     /** Selectable advertised MCP tool profile ({@code full}, {@code authoring}, {@code qc-only}, {@code read-only}). */
     public static final String KEY_TOOL_PROFILE = "toolProfile";
     /** Advertised MCP output-schema profile ({@code full}, {@code compact}, or {@code off}). */
@@ -77,12 +75,8 @@ public final class McpConfig {
     public static final String KEY_CHAT_REASONING_EFFORT_CLAUDE = "chatReasoningEffortClaude";
     /** Selected Codex reasoning effort; blank delegates to Codex's configured default. */
     public static final String KEY_CHAT_REASONING_EFFORT_CODEX = "chatReasoningEffortCodex";
-    /** Whether Assistant turn principals may request the bounded project/ontology write profile. */
-    public static final String KEY_CHAT_ALLOW_WRITES = "chatAllowWrites";
     /** Preferred per-turn MCP tool profile preset for the Ontology Assistant. */
     public static final String KEY_CHAT_TOOL_PROFILE = "chatToolProfile";
-    /** Whether Assistant turns may query project-approved external terminology providers. */
-    public static final String KEY_CHAT_ALLOW_EXTERNAL_TERMS = "chatAllowExternalTerms";
 
     /** Default listen port. A configured port of {@code 0} means "pick an ephemeral port". */
     public static final int DEFAULT_PORT = 8123;
@@ -103,14 +97,13 @@ public final class McpConfig {
     private final int brokerLingerSeconds;
     private final boolean readOnly;
     private final boolean confirmWrites;
-    private final boolean requireBearerToken;
     private final ToolProfile toolProfile;
     private final OutputSchemaProfile outputSchemaProfile;
     private final String token;
 
     private McpConfig(int port, String bindAddress, boolean autoStart, boolean sharedBroker,
             int brokerLingerSeconds, boolean readOnly, boolean confirmWrites,
-            boolean requireBearerToken, ToolProfile toolProfile,
+            ToolProfile toolProfile,
             OutputSchemaProfile outputSchemaProfile, String token) {
         this.port = port;
         this.bindAddress = bindAddress;
@@ -119,7 +112,6 @@ public final class McpConfig {
         this.brokerLingerSeconds = brokerLingerSeconds;
         this.readOnly = readOnly;
         this.confirmWrites = confirmWrites;
-        this.requireBearerToken = requireBearerToken;
         this.toolProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
         this.outputSchemaProfile = outputSchemaProfile == null
                 ? OutputSchemaProfile.FULL : outputSchemaProfile;
@@ -153,7 +145,6 @@ public final class McpConfig {
                 p.getInt(KEY_BROKER_LINGER_SECONDS, DEFAULT_BROKER_LINGER_SECONDS));
         boolean readOnly = p.getBoolean(KEY_READ_ONLY, false);
         boolean confirmWrites = p.getBoolean(KEY_CONFIRM_WRITES, false);
-        boolean requireBearerToken = p.getBoolean(KEY_REQUIRE_BEARER_TOKEN, false);
         ToolProfile toolProfile = ToolProfile.fromConfig(p.getString(KEY_TOOL_PROFILE, ""));
         OutputSchemaProfile outputSchemaProfile = OutputSchemaProfile.fromConfig(
                 p.getString(KEY_OUTPUT_SCHEMA_PROFILE, ""));
@@ -163,7 +154,7 @@ public final class McpConfig {
             p.putString(KEY_TOKEN, token);
         }
         return new McpConfig(port, bindAddress, autoStart, sharedBroker, brokerLingerSeconds,
-                readOnly, confirmWrites, requireBearerToken, toolProfile,
+                readOnly, confirmWrites, toolProfile,
                 outputSchemaProfile, token);
     }
 
@@ -244,18 +235,12 @@ public final class McpConfig {
         return confirmWrites;
     }
 
-    /** Whether loopback binds also require the static bearer token (default false). */
-    public boolean isRequireBearerToken() {
-        return requireBearerToken;
-    }
-
     /**
-     * Effective bearer-token requirement for the configured bind address: always {@code true} on
-     * non-loopback binds, and follows {@link #isRequireBearerToken()} on loopback binds.
+     * Whether the static bearer token is required for the configured bind address: {@code true} on
+     * non-loopback binds only. Loopback access is anonymous (single-user desktop).
      */
     public boolean isBearerTokenEffectivelyRequired() {
-        return requireBearerToken
-                || !io.github.hakjuoh.protege_mcp.server.EmbeddedHttpServer.isLoopback(bindAddress);
+        return !io.github.hakjuoh.protege_mcp.server.EmbeddedHttpServer.isLoopback(bindAddress);
     }
 
     /** Selected MCP tool profile ceiling filtering exposed tools at server start. */
@@ -285,12 +270,12 @@ public final class McpConfig {
 
     /**
      * Recommended default workflow preset for the Ontology Assistant when no explicit preset is
-     * stored, preferring {@link ToolProfile#AUTHORING} when edits are permitted rather than exposing
+     * stored, preferring {@link ToolProfile#AUTHORING} unless the server is read-only rather than exposing
      * the full 110-tool catalog.
      */
-    public static ToolProfile defaultAssistantToolProfile(boolean assistantWrites,
-            boolean serverReadOnly, ToolProfile serverCeiling) {
-        ToolProfile preferred = (assistantWrites && !serverReadOnly)
+    public static ToolProfile defaultAssistantToolProfile(boolean serverReadOnly,
+            ToolProfile serverCeiling) {
+        ToolProfile preferred = !serverReadOnly
                 ? ToolProfile.AUTHORING : ToolProfile.READ_ONLY;
         return clampProfileToCeiling(preferred, serverCeiling);
     }

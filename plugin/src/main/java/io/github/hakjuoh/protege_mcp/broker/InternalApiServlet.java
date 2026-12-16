@@ -24,7 +24,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * <ul>
  *   <li>{@code GET  /internal/info} - liveness/identity probe used by discovery.
- *   <li>{@code POST /internal/register} - {@code {pid, version, token, lingerMs?, requireBearerToken?, windows[]}}
+ *   <li>{@code POST /internal/register} - {@code {pid, version, token, lingerMs?, windows[]}}
  *       -> {@code {processId}}. {@code lingerMs} carries the user's idle-linger preference; a
  *       payload without it (older plugin) leaves the broker's current linger untouched.
  *   <li>{@code POST /internal/heartbeat} - same body plus {@code processId}; 404 = re-register.
@@ -190,9 +190,6 @@ public final class InternalApiServlet extends HttpServlet {
             return;
         }
         registry.noteRequestedLinger(body.path("lingerMs").asLong(-1));
-        if (body.has("requireBearerToken") && body.get("requireBearerToken").isBoolean()) {
-            registry.noteRequireBearerToken(body.get("requireBearerToken").asBoolean());
-        }
         ObjectNode node = mapper.createObjectNode();
         node.put("processId", processId);
         writeSignedJson(resp, 200, node, ctx);
@@ -227,9 +224,6 @@ public final class InternalApiServlet extends HttpServlet {
         }
         if (known) {
             registry.noteRequestedLinger(body.path("lingerMs").asLong(-1));
-            if (body.has("requireBearerToken") && body.get("requireBearerToken").isBoolean()) {
-                registry.noteRequireBearerToken(body.get("requireBearerToken").asBoolean());
-            }
             writeSignedJson(resp, 200, mapper.createObjectNode().put("ok", true), ctx);
         } else {
             // 404 tells the instance the broker lost it (e.g. broker restart) - re-register.

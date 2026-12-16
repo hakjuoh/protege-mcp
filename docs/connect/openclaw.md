@@ -40,9 +40,9 @@ You must explicitly set `"transport": "streamable-http"` (omitting it defaults t
 }
 ```
 
-## With bearer token (shared multi-user machine or non-loopback bind)
+## With bearer token (non-loopback bind)
 
-If you enabled **Require bearer token on loopback** or bound a non-loopback address, pass the static
+If you bound a non-loopback address, pass the static
 bearer token from Protégé's **MCP Server** view in `headers` (`Authorization: Bearer <TOKEN>`).
 
 ## Verify

@@ -52,7 +52,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
     private JCheckBox autoStartCheck;
     private JCheckBox readOnlyCheck;
     private JCheckBox confirmWritesCheck;
-    private JCheckBox requireBearerTokenCheck;
     private JCheckBox unrestrictedNoPolicyPathsCheck;
     private JComboBox<String> toolProfileCombo;
 
@@ -164,9 +163,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
                 p.getBoolean(McpConfig.KEY_READ_ONLY, false));
         confirmWritesCheck = new JCheckBox("Confirm each write with a dialog",
                 p.getBoolean(McpConfig.KEY_CONFIRM_WRITES, false));
-        requireBearerTokenCheck = new JCheckBox(
-                "Require bearer token on loopback (recommended on shared multi-user machines)",
-                p.getBoolean(McpConfig.KEY_REQUIRE_BEARER_TOKEN, false));
         unrestrictedNoPolicyPathsCheck = new JCheckBox(
                 "Allow unrestricted local-admin paths when no project policy is loaded",
                 p.getBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, true));
@@ -220,7 +216,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
         panel.addGroup("Safety");
         panel.addGroupComponent(readOnlyCheck);
         panel.addGroupComponent(confirmWritesCheck);
-        panel.addGroupComponent(requireBearerTokenCheck);
         panel.addGroupComponent(unrestrictedNoPolicyPathsCheck);
         panel.addGroupComponent(PreferencesRows.labelled("Tool profile:", toolProfileCombo));
         panel.addHelpText(
@@ -315,7 +310,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
         p.putBoolean(McpConfig.KEY_AUTOSTART, autoStartCheck.isSelected());
         p.putBoolean(McpConfig.KEY_READ_ONLY, readOnlyCheck.isSelected());
         p.putBoolean(McpConfig.KEY_CONFIRM_WRITES, confirmWritesCheck.isSelected());
-        p.putBoolean(McpConfig.KEY_REQUIRE_BEARER_TOKEN, requireBearerTokenCheck.isSelected());
         p.putBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS,
                 unrestrictedNoPolicyPathsCheck.isSelected());
         String selectedProfile = String.valueOf(toolProfileCombo.getSelectedItem());

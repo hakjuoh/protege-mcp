@@ -100,9 +100,9 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 - **Edits are GUI-visible and undoable** — every edit goes through Protégé's shared `OWLModelManager`,
   so it appears in the editor immediately and joins the **Edit ▸ Undo** stack.
 - **Safe by default** — a local server bound to loopback (`127.0.0.1`) with `Host` and `Origin` validation
-  (DNS-rebinding and cross-origin browser protection), an opt-in **static bearer token** for shared
-  multi-user machines (automatically enforced on non-loopback binds), plus optional **read-only** mode
-  and **confirm-each-write**.
+  (DNS-rebinding and cross-origin browser protection) for a single user on their own desktop, a
+  **static bearer token** enforced automatically on non-loopback binds, plus optional **read-only**
+  mode and **confirm-each-write**.
 - **In-app Ontology Assistant** — chat that drives your existing `claude`, `codex`, `agy`, or `opencode` CLI
   back into the server with one short-lived, attributable credential per turn instead of the static admin token;
   **no API key is stored by Protégé**.

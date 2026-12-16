@@ -48,7 +48,7 @@ Start the server from the inline **Start** CodeLens above `protege-mcp` (or **MC
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-### With bearer token (shared multi-user machine or non-loopback bind)
+### With bearer token (non-loopback bind)
 
 Read the token from Protégé's **MCP Server** view and send it via `headers`:
 

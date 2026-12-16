@@ -33,7 +33,7 @@ VS Code / IDE extension and Cline CLI):
 }
 ```
 
-## With bearer token (shared multi-user machine or non-loopback bind)
+## With bearer token (non-loopback bind)
 
 Read the token from Protégé's **MCP Server** view and add it under `headers`:
 

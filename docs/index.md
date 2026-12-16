@@ -51,8 +51,8 @@ Everything an AI client does flows through Protégé's own model manager, so:
 - **Safety gates apply to every write** — a **read-only** mode and a **confirm-each-write** prompt you
   control from **Settings ▸ MCP**.
 - **The server is local and protected** — it binds to `127.0.0.1` by default with `Host` and `Origin`
-  validation (no token needed for single-user local desktops), plus an opt-in static bearer token for
-  shared multi-user machines (automatically enforced on non-loopback binds).
+  validation (no token needed on a single-user desktop), plus a static bearer token that is
+  enforced automatically on non-loopback binds.
 
 ## Why use it?
 

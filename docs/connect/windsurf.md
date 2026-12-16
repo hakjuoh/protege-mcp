@@ -33,9 +33,9 @@ Save `mcp_config.json`, open the Cascade MCP panel, and click **Refresh**.
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-## With bearer token (shared multi-user machine or non-loopback bind)
+## With bearer token (non-loopback bind)
 
-If you enabled **Require bearer token on loopback** or bound a non-loopback address, read the token
+If you bound a non-loopback address, read the token
 from Protégé's **MCP Server** view, export `PROTEGE_MCP_TOKEN`, and pass it via `headers`:
 
 ```json

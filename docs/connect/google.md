@@ -49,9 +49,9 @@ or directly in `~/.gemini/config/mcp_config.json`:
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-### With bearer token (shared multi-user machine or non-loopback bind)
+### With bearer token (non-loopback bind)
 
-If you enabled **Require bearer token on loopback** or bound a non-loopback address, pass the token
+If you bound a non-loopback address, pass the token
 from Protégé's **MCP Server** view:
 
 ```bash
@@ -84,7 +84,7 @@ project).
 gemini mcp add -s user -t http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring"
 ```
 
-### With bearer token (shared multi-user machine or non-loopback bind)
+### With bearer token (non-loopback bind)
 
 ```bash
 gemini mcp add -s user -t http \

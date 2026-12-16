@@ -185,7 +185,7 @@ public class McpServerView extends AbstractOWLViewComponent {
         boolean requireToken = c.isBearerTokenEffectivelyRequired();
         setTextIfChanged(authLabel, requireToken
                 ? "Auth: Bearer token required (Authorization: Bearer <token>)."
-                : "Auth: None required on loopback (Host/Origin protected; optional bearer token in Settings ▸ MCP).");
+                : "Auth: None required on loopback (single-user desktop; Host/Origin protected).");
         String token = c.getToken();
         setTextIfChanged(tokenField, showToken.isSelected() ? token : mask(token));
         setTextIfChanged(readOnlyLabel, "Mode: " + (c.isReadOnly() ? "READ-ONLY" : "writable")

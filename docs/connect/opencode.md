@@ -21,7 +21,7 @@ opencode mcp add protege-mcp --url "http://127.0.0.1:8123/mcp?tool_profile=autho
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-## With bearer token (shared multi-user machine or non-loopback bind)
+## With bearer token (non-loopback bind)
 
 ### Via the CLI
 

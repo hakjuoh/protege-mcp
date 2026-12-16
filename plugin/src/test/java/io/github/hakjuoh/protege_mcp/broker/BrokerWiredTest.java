@@ -167,10 +167,10 @@ class BrokerWiredTest {
     // ---- auth ------------------------------------------------------------------------------------
 
     @Test
-    void loopbackAllowsUnauthenticatedMcpByDefaultAndEnforcesBearerTokenWhenEnabled() throws Exception {
+    void loopbackAllowsUnauthenticatedMcpAndStillRejectsInvalidTokens() throws Exception {
         FakeBackend backend = startBackend("loopback-auth");
-        String processId = client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
-                false, List.of(reg(backend, "w-auth", 1)));
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-auth", 1)));
 
         HttpResponse<String> unauth = call("POST", "/mcp", null);
         assertEquals(200, unauth.statusCode(),
@@ -181,21 +181,30 @@ class BrokerWiredTest {
 
         // Presenting an invalid bearer token is still rejected even when loopback auth is optional.
         assertEquals(401, call("POST", "/mcp", "wrong-token").statusCode());
+        assertEquals(200, call("POST", "/mcp", STATIC_TOKEN).statusCode());
 
-        // Enabling requireBearerToken propagates immediately on heartbeat.
-        assertTrue(client().heartbeat(processId, STATIC_TOKEN, -1, true,
-                List.of(reg(backend, "w-auth", 1))));
+        // OAuth endpoints are not mounted.
+        assertEquals(404, call("GET", "/.well-known/oauth-authorization-server", null).statusCode());
+        int regStatus = call("POST", "/oauth/register", null).statusCode();
+        assertTrue(regStatus == 404 || regStatus == 405, "expected 404 or 405, got " + regStatus);
+    }
+
+    @Test
+    void nonLoopbackBindRequiresTheStaticBearerToken() throws Exception {
+        broker.stop();
+        broker = new BrokerServer(home, dirSecret, "test", shutdownRequested::countDown,
+                8_000, 300, 60_000);
+        brokerPort = broker.start("0.0.0.0", 0);
+        FakeBackend backend = startBackend("exposed-auth");
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
+                List.of(reg(backend, "w-auth", 1)));
+
         HttpResponse<String> denied = call("POST", "/mcp", null);
         assertEquals(401, denied.statusCode());
         String challenge = denied.headers().firstValue("WWW-Authenticate").orElse("");
         assertTrue(challenge.contains("Bearer") && !challenge.contains("resource_metadata"),
                 "401 challenge must be plain Bearer without OAuth metadata: " + challenge);
         assertEquals(200, call("POST", "/mcp", STATIC_TOKEN).statusCode());
-
-        // OAuth endpoints are no longer mounted.
-        assertEquals(404, call("GET", "/.well-known/oauth-authorization-server", null).statusCode());
-        int regStatus = call("POST", "/oauth/register", null).statusCode();
-        assertTrue(regStatus == 404 || regStatus == 405, "expected 404 or 405, got " + regStatus);
     }
 
     @Test
@@ -635,9 +644,13 @@ class BrokerWiredTest {
     }
 
     @Test
-    void instancesListingShowsWindowsAndRespectsRequireBearerToken() throws Exception {
+    void instancesListingOnNonLoopbackBindRequiresTheBearerToken() throws Exception {
+        broker.stop();
+        broker = new BrokerServer(home, dirSecret, "test", shutdownRequested::countDown,
+                8_000, 300, 60_000);
+        brokerPort = broker.start("0.0.0.0", 0);
         FakeBackend a = startBackend("aa");
-        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1, true,
+        client().register(ProcessHandle.current().pid(), "t", STATIC_TOKEN, -1,
                 List.of(reg(a, "w-a", 1)));
 
         assertEquals(401, call("GET", "/instances", null).statusCode());

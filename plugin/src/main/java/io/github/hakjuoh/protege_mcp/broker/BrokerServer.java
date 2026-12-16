@@ -83,11 +83,11 @@ public final class BrokerServer {
         http = new EmbeddedHttpServer();
         http.bindTo(bindAddress);
         // Protect /mcp and /instances against DNS rebinding and cross-origin browser requests,
-        // then enforce optional loopback / mandatory non-loopback static bearer token auth.
+        // then enforce mandatory non-loopback static bearer token auth (loopback is anonymous).
         // /internal is deliberately NOT behind these filters: its auth is the directory secret.
         HostAndOriginFilter hostAndOrigin = new HostAndOriginFilter(bindAddress);
         BrokerTokenFilter tokenFilter = new BrokerTokenFilter(
-                registry, () -> nonLoopbackBind || registry.isRequireBearerToken());
+                registry, () -> nonLoopbackBind);
         http.addFilter(hostAndOrigin, "/mcp/*");
         http.addFilter(tokenFilter, "/mcp/*");
         http.addFilter(hostAndOrigin, "/instances/*");

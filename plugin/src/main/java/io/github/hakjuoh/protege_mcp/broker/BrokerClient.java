@@ -74,17 +74,10 @@ public final class BrokerClient {
      */
     public String register(long pid, String version, String token, long lingerMs,
             List<InstanceRegistry.Window> windows) throws IOException, InterruptedException {
-        return register(pid, version, token, lingerMs, false, windows);
-    }
-
-    public String register(long pid, String version, String token, long lingerMs,
-            boolean requireBearerToken, List<InstanceRegistry.Window> windows)
-            throws IOException, InterruptedException {
         ObjectNode body = MAPPER.createObjectNode();
         body.put("pid", pid);
         body.put("version", version);
         body.put("token", token);
-        body.put("requireBearerToken", requireBearerToken);
         if (lingerMs >= 0) {
             body.put("lingerMs", lingerMs);
         }
@@ -104,17 +97,9 @@ public final class BrokerClient {
     /** @return false when the broker does not know the process (restarted) - re-register then. */
     public boolean heartbeat(String processId, String token, long lingerMs,
             List<InstanceRegistry.Window> windows) throws IOException, InterruptedException {
-        return heartbeat(processId, token, lingerMs, false, windows);
-    }
-
-    /** @return false when the broker does not know the process (restarted) - re-register then. */
-    public boolean heartbeat(String processId, String token, long lingerMs,
-            boolean requireBearerToken, List<InstanceRegistry.Window> windows)
-            throws IOException, InterruptedException {
         ObjectNode body = MAPPER.createObjectNode();
         body.put("processId", processId);
         body.put("token", token);
-        body.put("requireBearerToken", requireBearerToken);
         if (lingerMs >= 0) {
             body.put("lingerMs", lingerMs);
         }

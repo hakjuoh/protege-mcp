@@ -70,8 +70,6 @@ final class ChatTurnController {
             String model,
             String reasoningEffort,
             boolean showReasoning,
-            boolean assistantWrites,
-            boolean assistantExternalTerms,
             List<ChatAttachment> attachments,
             int droppedAttachments,
             ToolProfile toolProfile) {
@@ -86,12 +84,10 @@ final class ChatTurnController {
                 String model,
                 String reasoningEffort,
                 boolean showReasoning,
-                boolean assistantWrites,
-                boolean assistantExternalTerms,
                 List<ChatAttachment> attachments,
                 int droppedAttachments) {
             this(provider, server, prompt, model, reasoningEffort, showReasoning,
-                    assistantWrites, assistantExternalTerms, attachments, droppedAttachments, null);
+                    attachments, droppedAttachments, null);
         }
     }
 
@@ -212,19 +208,18 @@ final class ChatTurnController {
             ToolProfile requestedProfile = request.toolProfile() != null
                     ? request.toolProfile()
                     : McpConfig.defaultAssistantToolProfile(
-                            request.assistantWrites(),
                             request.server().isReadOnly(),
                             request.server().getConfiguredToolProfile());
             ToolProfile effectiveProfile = McpConfig.clampProfileToCeiling(
                     requestedProfile, request.server().getConfiguredToolProfile());
             boolean profileAllowsWrites = effectiveProfile == ToolProfile.FULL
                     || effectiveProfile == ToolProfile.AUTHORING;
-            boolean effectiveWrites = request.assistantWrites() && profileAllowsWrites;
+            boolean effectiveWrites = profileAllowsWrites;
             issued =
                     request.server()
                             .issueAssistantCredential(
                                     request.provider().id(), identity, effectiveWrites,
-                                    request.assistantExternalTerms(), effectiveProfile);
+                                    true, effectiveProfile);
             McpEndpoint endpoint = new McpEndpoint(
                     McpConfig.appendToolProfileParam(
                             request.server().getEndpointUrl(), effectiveProfile),

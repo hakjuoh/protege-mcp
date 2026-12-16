@@ -33,8 +33,6 @@ public class ChatPreferencesPanel extends PreferencesPanel {
 
     private final List<ChatClientEditor> clientEditors = new ArrayList<>();
     private JTabbedPane clientTabs;
-    private JCheckBox allowWrites;
-    private JCheckBox allowExternalTerms;
 
     @Override
     public void initialise() throws Exception {
@@ -76,24 +74,12 @@ public class ChatPreferencesPanel extends PreferencesPanel {
     private JPanel generalComponent(Preferences p) {
         ResponsivePreferencesLayoutPanel panel = new ResponsivePreferencesLayoutPanel();
         panel.addGroup("Assistant access");
-        allowWrites =
-                new JCheckBox(
-                        "Allow the Ontology Assistant to edit the ontology and project",
-                        p.getBoolean(McpConfig.KEY_CHAT_ALLOW_WRITES, true));
-        panel.addGroupComponent(allowWrites);
-        allowExternalTerms =
-                new JCheckBox(
-                        "Allow the Ontology Assistant to use project-approved terminology registries",
-                        p.getBoolean(McpConfig.KEY_CHAT_ALLOW_EXTERNAL_TERMS, true));
-        panel.addGroupComponent(allowExternalTerms);
         panel.addHelpText(
-                "Each chat turn receives its own short-lived credential. Disabling this keeps chat"
-                    + " usable for ontology reads but rejects edits. When enabled, the credential"
-                    + " is still limited to ontology/project operations. Terminology access is a"
-                    + " separate read-only permission restricted by the active project policy's"
-                    + " enabled providers and each provider's exact owner-bound HTTPS origin; it"
-                    + " Does not grant general"
-                    + " network, server-admin, external-file, or unrestricted local-admin authority."
+                "Each chat turn receives its own short-lived credential, limited to"
+                    + " ontology/project operations. Terminology access is restricted by the active"
+                    + " project policy's enabled providers and each provider's exact owner-bound"
+                    + " HTTPS origin; it does not grant general network, server-admin,"
+                    + " external-file, or unrestricted local-admin authority."
                     + " Use the toolbar preset picker (`authoring` [default], `qc-only`, `read-only`,"
                     + " `full`) to scope tools per turn without restarting Protégé; MCP"
                     + " read-only, confirm-write, and Settings ▸ MCP server ceilings remain hard"
@@ -104,7 +90,7 @@ public class ChatPreferencesPanel extends PreferencesPanel {
                 "The chat sends your prompts, any attachments or pasted content you include, and"
                     + " the ontology content the assistant reads to your model provider via the"
                     + " CLI. Switching providers also sends the conversation turns the newly active"
-                    + " provider missed. When terminology access is enabled, searches and requested"
+                    + " provider missed. When a project policy enables terminology providers, searches and requested"
                     + " ontology/language filters are also sent to the project-approved registry."
                     + " Edits obey the MCP server's read-only / confirm-write settings"
                     + " (Preferences ▸ MCP).");
@@ -120,8 +106,6 @@ public class ChatPreferencesPanel extends PreferencesPanel {
         for (ChatClientEditor editor : clientEditors) {
             editor.save(p);
         }
-        p.putBoolean(McpConfig.KEY_CHAT_ALLOW_WRITES, allowWrites.isSelected());
-        p.putBoolean(McpConfig.KEY_CHAT_ALLOW_EXTERNAL_TERMS, allowExternalTerms.isSelected());
         // Last, so an open Assistant re-reads settled catalogs and repaints renamed clients. A model
         // selection this edit deleted has already been cleared and must fall back to (default).
         ChatModelCatalog.fireChanged();

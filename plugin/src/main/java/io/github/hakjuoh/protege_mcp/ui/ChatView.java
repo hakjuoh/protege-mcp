@@ -787,10 +787,6 @@ public class ChatView extends AbstractOWLViewComponent {
                 attachmentController.beginTurn(prompt);
         input.setText("");
         boolean reasoningOn = showThinking != null && showThinking.isSelected();
-        boolean assistantWrites =
-                McpConfig.prefs().getBoolean(McpConfig.KEY_CHAT_ALLOW_WRITES, true);
-        boolean assistantExternalTerms = McpConfig.prefs().getBoolean(
-                McpConfig.KEY_CHAT_ALLOW_EXTERNAL_TERMS, true);
         io.github.hakjuoh.protege_mcp.core.auth.ToolProfile selectedPreset =
                 selectedAssistantProfile(controller);
         turnController.start(
@@ -801,8 +797,6 @@ public class ChatView extends AbstractOWLViewComponent {
                         providerControls.selectedModel(),
                         providerControls.selectedReasoningEffort(),
                         reasoningOn,
-                        assistantWrites,
-                        assistantExternalTerms,
                         preparedAttachments.attachments(),
                         preparedAttachments.droppedCount(),
                         selectedPreset));
@@ -878,10 +872,9 @@ public class ChatView extends AbstractOWLViewComponent {
             } catch (IllegalArgumentException ignored) {
             }
         }
-        boolean allowWrites = McpConfig.prefs().getBoolean(McpConfig.KEY_CHAT_ALLOW_WRITES, true);
         McpConfig cfg = McpConfig.load();
         return McpConfig.defaultAssistantToolProfile(
-                allowWrites, cfg.isReadOnly(), cfg.getToolProfile());
+                cfg.isReadOnly(), cfg.getToolProfile());
     }
 
     private io.github.hakjuoh.protege_mcp.core.auth.ToolProfile selectedAssistantProfile(

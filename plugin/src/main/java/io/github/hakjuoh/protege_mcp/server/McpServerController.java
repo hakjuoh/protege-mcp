@@ -156,11 +156,11 @@ public final class McpServerController implements ManagedServer {
             httpServer = new EmbeddedHttpServer();
             httpServer.bindTo(bindAddress);
             // Guard /mcp against DNS rebinding and cross-origin browser requests, then enforce
-            // optional loopback / mandatory non-loopback bearer token auth (plus ephemeral
+            // mandatory non-loopback bearer token auth (plus ephemeral
             // Assistant tokens and broker-secret forwarding).
             httpServer.addFilter(new HostAndOriginFilter(bindAddress), "/mcp/*");
             httpServer.addFilter(new AccessTokenFilter(tokenStore, this::getBrokerSecret,
-                    () -> nonLoopbackBind || isRequireBearerToken()), "/mcp/*");
+                    () -> nonLoopbackBind), "/mcp/*");
             httpServer.addFilter(new SessionToolProfileFilter(sessionProfiles), "/mcp/*");
             httpServer.addFilter(new SseHeaderFlushFilter(), "/mcp/*");
             httpServer.addServlet(serverManager.getTransportServlet(), "/mcp/*", true);
@@ -304,15 +304,10 @@ public final class McpServerController implements ManagedServer {
         return McpConfig.regenerateToken();
     }
 
-    /** Live read - whether loopback binds also require the static bearer token. */
-    public boolean isRequireBearerToken() {
-        return McpConfig.prefs().getBoolean(McpConfig.KEY_REQUIRE_BEARER_TOKEN, false);
-    }
-
     /** Whether bearer token auth is effectively required for the active/configured bind address. */
     public boolean isBearerTokenEffectivelyRequired() {
         String bind = running && !brokerManaged ? activeBindAddress : McpConfig.load().getBindAddress();
-        return isRequireBearerToken() || !EmbeddedHttpServer.isLoopback(bind);
+        return !EmbeddedHttpServer.isLoopback(bind);
     }
 
     /**

@@ -373,18 +373,6 @@ public final class InstanceRegistry {
         return requested >= 0 ? requested : defaultMs;
     }
 
-    private volatile boolean requireBearerToken;
-
-    /** Record whether registered instances require bearer token auth on loopback binds. */
-    public void noteRequireBearerToken(boolean require) {
-        this.requireBearerToken = require;
-    }
-
-    /** Whether loopback binds require a static bearer token (default false). */
-    public boolean isRequireBearerToken() {
-        return requireBearerToken;
-    }
-
     /**
      * True when the broker should exit: it has (ever) served instances and has now been empty for at
      * least {@code lingerMs}, or nothing registered within {@code bootGraceMs} of construction.

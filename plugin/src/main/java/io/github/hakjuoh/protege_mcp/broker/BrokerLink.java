@@ -247,10 +247,10 @@ public final class BrokerLink {
         McpConfig config = McpConfig.load();
         if (processId == null) {
             processId = client.register(ProcessHandle.current().pid(), McpServerManager.SERVER_VERSION,
-                    config.getToken(), config.getBrokerLingerMs(), config.isRequireBearerToken(),
+                    config.getToken(), config.getBrokerLingerMs(),
                     new ArrayList<>(windows.values()));
         } else if (!client.heartbeat(processId, config.getToken(), config.getBrokerLingerMs(),
-                config.isRequireBearerToken(), new ArrayList<>(windows.values()))) {
+                new ArrayList<>(windows.values()))) {
             processId = null;
             syncRegistration();
             return;
@@ -287,7 +287,7 @@ public final class BrokerLink {
         try {
             if (processId != null && client != null
                     && client.heartbeat(processId, config.getToken(), config.getBrokerLingerMs(),
-                            config.isRequireBearerToken(), regs)) {
+                            regs)) {
                 return;
             }
             // 404: the broker is alive but restarted - it lost us; fall through and re-register.
