@@ -53,6 +53,11 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
  */
 public final class ReasonerTools {
 
+    static final List<String> INFERRED_RELATIONS = List.of(
+            "superclasses", "subclasses", "equivalent", "types", "instances");
+    static final List<String> DL_QUERY_RELATIONS = List.of(
+            "all", "superclasses", "subclasses", "equivalent", "instances");
+
     private ReasonerTools() {
     }
 
@@ -113,7 +118,7 @@ public final class ReasonerTools {
                     String entity = Tools.reqString(a, "entity");
                     String relation = Tools.optString(a, "relation");
                     boolean direct = Tools.optBool(a, "direct", true);
-                    String rel = relation == null ? "superclasses" : relation.toLowerCase();
+                    String rel = relationArgument(relation, "superclasses", INFERRED_RELATIONS);
                     return guardInconsistency("get_inferred_superclasses",
                             () -> ctx.access().compute(mm ->
                                     Tools.ok(inferredRelation(mm, requireReasoner(mm), entity, rel, direct))));
@@ -270,7 +275,7 @@ public final class ReasonerTools {
                     Map<String, Object> a = Tools.args(req);
                     String query = Tools.reqString(a, "query");
                     String relation = Tools.optString(a, "relation");
-                    String rel = relation == null ? "all" : relation.toLowerCase();
+                    String rel = relationArgument(relation, "all", DL_QUERY_RELATIONS);
                     boolean direct = Tools.optBool(a, "direct", true);
                     boolean complete = Tools.optBool(a, "complete", false);
                     int timeout = Tools.optInt(a, "timeout_ms", 60_000);
@@ -499,6 +504,17 @@ public final class ReasonerTools {
         return result;
     }
 
+    static String relationArgument(String value, String defaultValue, List<String> allowed) {
+        if (value == null) {
+            return defaultValue;
+        }
+        String normalized = value.toLowerCase(Locale.ROOT);
+        if (!allowed.contains(normalized)) {
+            throw new ToolArgException("Unknown relation '" + value + "'. Valid relations: " + allowed);
+        }
+        return normalized;
+    }
+
     /** Inferred {@code superclasses|subclasses|equivalent|types|instances} for {@code entity}. */
     static Map<String, Object> inferredRelation(OWLModelManager mm, OWLReasoner r, String entity,
             String rel, boolean direct) {
@@ -518,9 +534,10 @@ public final class ReasonerTools {
                 result = r.getInstances(Tools.resolveClass(mm, entity), direct).getFlattened();
                 break;
             case "superclasses":
-            default:
                 result = r.getSuperClasses(Tools.resolveClass(mm, entity), direct).getFlattened();
                 break;
+            default:
+                throw new IllegalArgumentException("Unknown inferred relation: " + rel);
         }
         Map<String, Object> out = Tools.entityList(mm, result, Integer.MAX_VALUE);
         out.put("relation", rel);

@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -42,6 +44,26 @@ import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
 class ReasonerToolsSeamTest {
 
     private static final String NS = "http://ex.org/#";
+
+    @Test
+    void relationArgumentsRejectTyposAndIgnoreTheDefaultLocale() {
+        Locale prior = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            assertEquals("instances", ReasonerTools.relationArgument(
+                    "INSTANCES", "superclasses", ReasonerTools.INFERRED_RELATIONS));
+            assertEquals("instances", ReasonerTools.relationArgument(
+                    "INSTANCES", "all", ReasonerTools.DL_QUERY_RELATIONS));
+            assertEquals("all", ReasonerTools.relationArgument(
+                    null, "all", ReasonerTools.DL_QUERY_RELATIONS));
+            assertThrows(ToolArgException.class, () -> ReasonerTools.relationArgument(
+                    "subclass", "superclasses", ReasonerTools.INFERRED_RELATIONS));
+            assertThrows(ToolArgException.class, () -> ReasonerTools.relationArgument(
+                    "types", "all", ReasonerTools.DL_QUERY_RELATIONS));
+        } finally {
+            Locale.setDefault(prior);
+        }
+    }
 
     /** A fixture bundling the ontology, its {@link FakeModelManager}, a structural reasoner, and A/B/C/p/i. */
     private static final class Fixture {
