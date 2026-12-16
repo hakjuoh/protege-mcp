@@ -434,3 +434,93 @@ Export deterministic, redacted, revision-bound grounding and class-minting train
 - `counts_by_type`: map of `signal_type` to record count.
 - `jsonl`: deterministic redacted JSON Lines payload.
 - `last_sequence`: highest signal sequence number included in the export.
+
+---
+
+## `simulate_framework_merge`
+
+Simulate importing one or more external or workspace ontologies together with the active ontology in an isolated sandbox before mutating the workspace.
+
+*Read-only.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `sources` | string array | no | `[]` | Project-confined relative ontology file paths to simulate importing. |
+| `loaded_ontologies` | string array | no | `[]` | Already-loaded workspace ontology IRIs/version IRIs to simulate merging. |
+| `with_reasoner` | boolean | no | `true` | Run isolated baseline vs. merged reasoner consistency/unsatisfiability check. |
+| `timeout_ms` | integer | no | `30000` | Simulation budget in milliseconds. |
+| `policy_path` | string | no | discovered | Optional project policy path for project-root confinement. |
+
+**Returns**
+
+- `simulated_sources`: string array — simulated source labels.
+- `merged_ontology_count`: integer — total ontologies in the simulated merged closure.
+- `framework_conflicts`: object — `ImportGraphAnalysisService` cross-framework hazards and label collisions.
+- `shared_iris`: array — IRIs declared in both active and incoming closures with entity types and `punning_conflict` flag.
+- `shared_iri_count`: integer.
+- `punning_conflicts`: array — IRIs with conflicting OWL entity declarations across frameworks.
+- `domain_range_divergences`: array — shared object properties with differing declared domain or range expressions.
+- `reasoning`: object — `{checked, baseline_consistent?, merged_consistent?, baseline_unsatisfiable_count?, merged_unsatisfiable_count?, new_unsatisfiable_classes?}`.
+- `review_required`: boolean.
+
+---
+
+## `preview_bridge_module`
+
+Dry-run compilation of 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone OWL bridge module without writing files or mutating source ontologies.
+
+*Read-only.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `bridge_ontology_iri` | string | no | `urn:protege-mcp:bridge-preview` | IRI of the standalone bridge ontology module. |
+| `bridge_version_iri` | string | no | — | Optional `owl:versionIRI`. |
+| `import_iris` | string array | no | `[]` | `owl:imports` IRIs to declare on the bridge module. |
+| `context_ontologies` | string array | no | `[]` | Loaded ontology IRIs or project-confined relative paths providing signature context. |
+| `use_sssom_store` | boolean | no | `false` | Load 1:1 mappings from the project's canonical SSSOM store. |
+| `mappings` | object array | no | `[]` | Inline SSSOM-style mapping rows `{subject_id, predicate_id, object_id, mapping_justification?, confidence?, comment?}`. |
+| `alignments` | object array | no | `[]` | Complex Manchester alignments `{kind, lhs, rhs, comment?, source?}`. |
+| `exact_match_axiom` | string | no | `equivalent` | Compilation mode for `skos:exactMatch`: `equivalent` \| `subclass` \| `annotation_only`. |
+| `with_reasoner` | boolean | no | `true` | Validate the compiled bridge in an isolated combined closure. |
+| `timeout_ms` | integer | no | `30000` | Validation reasoner budget in milliseconds. |
+| `policy_path` | string | no | discovered | Optional project policy path. |
+
+**Returns**
+
+- `bridge_ontology_iri`, `bridge_version_iri`, `imports`, `import_layering_ok`, `axiom_count`, `compiled_axioms`, `skipped_mappings`, `review_flagged_mappings`, `validation`, `review_required`.
+
+---
+
+## `compile_bridge_module`
+
+Compile 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone OWL bridge module file (atomic round-trip verified) without mutating source ontologies.
+
+*Mutating (writes a project-confined ontology file and optionally loads it into the workspace; requires `confirm=true`).*
+
+**Arguments**
+
+Accepts all `preview_bridge_module` arguments (`bridge_ontology_iri` required) plus:
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `output` | string | yes | — | Project-relative destination file path. |
+| `format` | string | no | inferred | Serialization format (`rdf_xml`, `turtle`, `owl_xml`, `manchester`, `functional`, `obo`). |
+| `overwrite` | boolean | no | `false` | Allow overwriting an existing file. |
+| `load_into_workspace` | boolean | no | `false` | Load the compiled bridge into the live Protégé workspace without switching active ontology. |
+| `confirm` | boolean | yes | — | Must be `true` to write the bridge file. |
+
+**Returns**
+
+All `preview_bridge_module` fields plus:
+
+- `output_path`: string — project-relative path written.
+- `format`: string — wire serialization format used.
+- `sha256`: string — SHA-256 digest of the verified serialized bytes.
+- `bytes`: integer — serialized byte length.
+- `round_trip_class`: string — verified round-trip class (`byte_for_byte` or `axiom_identical`).
+- `loaded_into_workspace`: boolean — whether the compiled bridge was loaded into Protégé.
+

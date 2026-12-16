@@ -282,3 +282,30 @@ If the entity cannot be resolved, the tool returns an error object of the form `
 ```json
 { "entity": "hasOwner", "include_imports": true, "limit": 50, "offset": 0 }
 ```
+
+---
+
+## `focus_entity_in_ui`
+
+Inspect or update the entity or axiom currently selected in Protégé Desktop's active workspace UI.
+
+*Read-only (no ontology mutation; updates GUI selection state when `action="focus"`).*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `action` | string | no | `get` | `get` reads current Protégé UI selection; `focus` selects the target entity/axiom. |
+| `entity` | string | no | — | Target entity IRI, CURIE, or label when `action="focus"`. |
+| `entity_type` | string | no | — | Optional entity type hint (`class`, `object_property`, `data_property`, `annotation_property`, `individual`, `datatype`). |
+| `axiom_type` | string | no | — | Optional structured `axiom_type` (with `sub`/`super`/`classes`/`class`/`individual`/`property`/etc.) to highlight an axiom. |
+
+**Returns**
+
+- `action`: string — `"get"` or `"focus"`.
+- `ui_available`: boolean — whether Protégé Desktop's `OWLWorkspace` is attached.
+- `focused`: boolean — whether an entity or axiom is selected.
+- `selected_entity`: object or null — `{iri, entity_type, label}`.
+- `selected_axiom`: object or null — `{axiom_type, manchester}`.
+- `message`: string — status summary.
+

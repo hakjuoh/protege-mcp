@@ -1,0 +1,496 @@
+package io.github.hakjuoh.protege_mcp.tools;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import org.protege.editor.owl.model.OWLModelManager;
+import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.io.StreamDocumentSource;
+import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
+import org.semanticweb.owlapi.model.OWLDocumentFormat;
+import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
+import org.semanticweb.owlapi.model.OWLOntologyManager;
+import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
+
+import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService;
+import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService.BridgeBuildResult;
+import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService.ComplexAlignmentInput;
+import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService.IncomingOntology;
+import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService.MappingInput;
+import io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat;
+import io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip;
+import io.github.hakjuoh.protege_mcp.core.workspace.AtomicFiles;
+import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
+import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileWriter;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex;
+import io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore;
+import io.github.hakjuoh.protege_mcp.sssom.SssomPolicies;
+import io.github.hakjuoh.protege_mcp.sssom.SssomToolService;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+
+/**
+ * Live Protégé adapters for {@code simulate_framework_merge}, {@code preview_bridge_module},
+ * and {@code compile_bridge_module}.
+ */
+final class BridgeTools {
+
+    private static final long MAX_INPUT_ONTOLOGY_BYTES = 64L * 1024 * 1024;
+
+    private BridgeTools() {
+    }
+
+    static void register(ToolRegistry tools, ToolContext ctx) {
+        tools.tool("simulate_framework_merge", (ex, req) -> simulateMerge(ctx, ex, req));
+        tools.tool("preview_bridge_module", (ex, req) -> previewBridge(ctx, ex, req));
+        tools.tool("compile_bridge_module", (ex, req) -> compileBridge(ctx, ex, req));
+    }
+
+    private static CallToolResult simulateMerge(ToolContext ctx, McpSyncServerExchange exchange,
+            CallToolRequest request) {
+        Map<String, Object> args = Tools.args(request);
+        List<String> sources = Tools.stringList(args, "sources");
+        List<String> loadedIris = Tools.stringList(args, "loaded_ontologies");
+        if (sources.isEmpty() && loadedIris.isEmpty()) {
+            throw new ToolArgException("Provide at least one entry in 'sources' or 'loaded_ontologies'.");
+        }
+        boolean withReasoner = Tools.optBool(args, "with_reasoner", true);
+        int timeoutMs = Tools.optInt(args, "timeout_ms", 30_000);
+        String policyPath = Tools.optString(args, "policy_path");
+        if (!sources.isEmpty()) {
+            DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_READ);
+        }
+
+        record Captured(OWLOntology activeCopy, List<IncomingOntology> incoming,
+                OWLReasonerFactory reasonerFactory) {
+        }
+
+        DirectAccessPolicy.Rules rules = sources.isEmpty() ? null
+                : DirectAccessPolicy.resolve(ctx, exchange, policyPath);
+
+        Captured captured = ctx.access().compute(mm -> {
+            List<IncomingOntology> incoming = new ArrayList<>();
+            for (String loadedRef : loadedIris) {
+                OWLOntology found = findLoadedOntology(mm, loadedRef);
+                if (found == null) {
+                    throw new ToolArgException("Loaded ontology not found: '" + loadedRef + "'.");
+                }
+                incoming.add(new IncomingOntology(loadedRef, isolatedCopy(found)));
+            }
+            if (!sources.isEmpty()) {
+                Path root = requireProjectRoot(rules);
+                for (String src : sources) {
+                    incoming.add(new IncomingOntology(src, loadConfinedOntology(root, src)));
+                }
+            }
+            OWLReasonerFactory rf = null;
+            if (withReasoner) {
+                IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
+                if (spec != null) {
+                    rf = spec.configuredFactory();
+                }
+            }
+            return new Captured(isolatedCopy(mm.getActiveOntology()), incoming, rf);
+        });
+
+        Map<String, Object> result = runWithTimeout(timeoutMs, "simulate_framework_merge", () ->
+                CrossFrameworkBridgeService.simulateMerge(
+                        captured.activeCopy(), captured.incoming(), captured.reasonerFactory(), timeoutMs));
+        return Tools.ok(result);
+    }
+
+    private static CallToolResult previewBridge(ToolContext ctx, McpSyncServerExchange exchange,
+            CallToolRequest request) {
+        Map<String, Object> args = Tools.args(request);
+        BridgeBuildResult built = buildBridgeIsolated(ctx, exchange, args, false);
+        return Tools.ok(built.response());
+    }
+
+    private static CallToolResult compileBridge(ToolContext ctx, McpSyncServerExchange exchange,
+            CallToolRequest request) {
+        Map<String, Object> args = Tools.args(request);
+        if (!Boolean.TRUE.equals(args.get("confirm"))) {
+            throw new ToolArgException("confirmation_required",
+                    "compile_bridge_module requires confirm=true to write a bridge file.",
+                    Map.of("effects_prevented", true), false);
+        }
+        String outputArg = Tools.reqString(args, "output");
+        String formatArg = Tools.optString(args, "format");
+        boolean overwrite = Tools.optBool(args, "overwrite", false);
+        boolean loadIntoWorkspace = Tools.optBool(args, "load_into_workspace", false);
+        DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_READ);
+        DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_WRITE);
+
+        if (ctx.controller().isReadOnly()) {
+            throw new ToolArgException("read_only", "Server is in read-only mode.",
+                    Map.of("effects_prevented", true), false);
+        }
+
+        ctx.writeLock().lock();
+        try {
+            if (ctx.controller().isReadOnly()) {
+                throw new ToolArgException("read_only", "Server is in read-only mode.",
+                        Map.of("effects_prevented", true), false);
+            }
+            DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(
+                    ctx, exchange, Tools.optString(args, "policy_path"));
+            BridgeBuildResult built = buildBridgeIsolated(ctx, exchange, args, true);
+            Path root = requireProjectRoot(rules);
+
+            Path destination = resolveDestination(root, outputArg, overwrite);
+            OntologySerializationFormat format = resolveFormat(formatArg, destination);
+            OWLDocumentFormat docFormat = format.createFormat();
+
+            if (!WriteAccessPolicy.confirmWrite(ctx, exchange,
+                    "compile_bridge_module to " + root.relativize(destination))) {
+                throw new ToolArgException("write_denied",
+                        "Write confirmation denied for compile_bridge_module.",
+                        Map.of("effects_prevented", true), false);
+            }
+
+            VerifiedOntologyRoundTrip.Result serialized;
+            try {
+                serialized = VerifiedOntologyRoundTrip.serialize(built.bridgeOntology(), docFormat);
+                Path parent = destination.getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                    if (!parent.toRealPath().startsWith(root.toRealPath())) {
+                        throw new ToolArgException("Output parent escapes project_root: " + outputArg);
+                    }
+                }
+                if (!overwrite) {
+                    SecureProjectFileWriter.writeNewFile(root, destination, serialized.content());
+                } else {
+                    if (Files.isSymbolicLink(destination)) {
+                        throw new ToolArgException("Refusing to overwrite symbolic link: " + outputArg);
+                    }
+                    AtomicFiles.writeBytes(destination, serialized.content(), ".bridge-module-");
+                }
+            } catch (IOException e) {
+                throw new ToolArgException("Failed to write bridge ontology: " + e.getMessage());
+            }
+
+            boolean loaded = false;
+            if (loadIntoWorkspace) {
+                loaded = ctx.access().computeMutation(mm -> {
+                    OWLOntology previousActive = mm.getActiveOntology();
+                    try {
+                        mm.getOWLOntologyManager().loadOntologyFromOntologyDocument(destination.toFile());
+                        if (previousActive != null && mm.getOntologies().contains(previousActive)) {
+                            mm.setActiveOntology(previousActive);
+                        }
+                        return true;
+                    } catch (Exception e) {
+                        throw new ToolArgException(
+                                "Bridge file was written, but failed to load into workspace: " + e.getMessage());
+                    }
+                }, 30_000L);
+            }
+
+            Map<String, Object> out = new LinkedHashMap<>(built.response());
+            out.put("output_path", root.relativize(destination).toString().replace('\\', '/'));
+            out.put("format", format.wireName());
+            out.put("sha256", serialized.sha256());
+            out.put("bytes", serialized.bytes());
+            out.put("round_trip_class", serialized.roundTripClass());
+            out.put("loaded_into_workspace", loaded);
+            return Tools.ok(out);
+        } finally {
+            ctx.writeLock().unlock();
+        }
+    }
+
+    private static BridgeBuildResult buildBridgeIsolated(ToolContext ctx, McpSyncServerExchange exchange,
+            Map<String, Object> args, boolean requireBridgeIri) {
+        String bridgeIri = Tools.optString(args, "bridge_ontology_iri");
+        if (bridgeIri == null || bridgeIri.isBlank()) {
+            if (requireBridgeIri) {
+                throw new ToolArgException("'bridge_ontology_iri' is required.");
+            }
+            bridgeIri = "urn:protege-mcp:bridge-preview";
+        }
+        String bridgeVersionIri = Tools.optString(args, "bridge_version_iri");
+        List<String> importIris = Tools.stringList(args, "import_iris");
+        List<String> contextRefs = Tools.stringList(args, "context_ontologies");
+        boolean useSssomStore = Tools.optBool(args, "use_sssom_store", false);
+        String rawExact = Tools.optString(args, "exact_match_axiom");
+        String exactMatchAxiom = rawExact == null || rawExact.isBlank() ? "equivalent" : rawExact;
+        boolean withReasoner = Tools.optBool(args, "with_reasoner", true);
+        int timeoutMs = Tools.optInt(args, "timeout_ms", 30_000);
+        String policyPath = Tools.optString(args, "policy_path");
+
+        if (useSssomStore || !contextRefs.isEmpty()) {
+            DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_READ);
+        }
+
+        List<MappingInput> mappings = new ArrayList<>(parseMappings(args.get("mappings")));
+        List<ComplexAlignmentInput> alignments = parseAlignments(args.get("alignments"));
+
+        record Captured(
+                OWLOntology activeCopy,
+                List<OWLOntology> extraContext,
+                OWLReasonerFactory reasonerFactory,
+                Path projectRoot,
+                ProjectPolicy policy) {
+        }
+
+        DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, exchange, policyPath);
+        Path root = rules != null && rules.policy() != null ? rules.policy().projectRoot() : null;
+
+        Captured captured = ctx.access().compute(mm -> {
+            OWLOntology activeCopy = isolatedCopy(mm.getActiveOntology());
+            List<OWLOntology> extras = new ArrayList<>();
+            for (String ref : contextRefs) {
+                OWLOntology loaded = findLoadedOntology(mm, ref);
+                if (loaded != null) {
+                    extras.add(isolatedCopy(loaded));
+                } else {
+                    if (root == null) {
+                        throw new ToolArgException(
+                                "Project root is required to load external context ontology '" + ref + "'.");
+                    }
+                    extras.add(loadConfinedOntology(root, ref));
+                }
+            }
+            OWLReasonerFactory rf = null;
+            if (withReasoner) {
+                IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
+                if (spec != null) {
+                    rf = spec.configuredFactory();
+                }
+            }
+            return new Captured(activeCopy, extras, rf, root, rules == null ? null : rules.policy());
+        });
+
+        if (useSssomStore) {
+            if (captured.projectRoot() == null || captured.policy() == null) {
+                throw new ToolArgException("use_sssom_store=true requires a valid loaded project policy.");
+            }
+            mappings.addAll(loadMappingsFromSssomStore(captured.projectRoot(), captured.policy()));
+        }
+
+        final String finalBridgeIri = bridgeIri;
+        return runWithTimeout(timeoutMs, "bridge_module_compilation", () ->
+                CrossFrameworkBridgeService.compileBridge(
+                        finalBridgeIri,
+                        bridgeVersionIri,
+                        importIris,
+                        captured.activeCopy(),
+                        captured.extraContext(),
+                        mappings,
+                        exactMatchAxiom,
+                        alignments,
+                        captured.reasonerFactory()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<MappingInput> loadMappingsFromSssomStore(Path root, ProjectPolicy policy) {
+        try {
+            Object rawMappings = policy.effective().get("mappings");
+            if (!(rawMappings instanceof Map<?, ?> m) || !(m.get("path") instanceof String relPath)
+                    || relPath.isBlank()) {
+                throw new ToolArgException("Policy mappings.path is unavailable.");
+            }
+            Path target = root.resolve(relPath).normalize();
+            SssomMappingStore store = new SssomMappingStore(root, target);
+            var validation = SssomPolicies.from(policy);
+            Map<String, Object> listed = SssomToolService.list(
+                    store, validation, new SssomEntityIndex(Set.of(), Set.of(), false),
+                    SssomToolService.MAX_PAGE_SIZE, null);
+            List<MappingInput> out = new ArrayList<>();
+            if (listed.get("mappings") instanceof List<?> rows) {
+                for (Object rowObj : rows) {
+                    if (rowObj instanceof Map<?, ?> row) {
+                        Double conf = row.get("confidence") instanceof Number n ? n.doubleValue() : null;
+                        out.add(new MappingInput(
+                                str(row.get("subject_id")),
+                                str(row.get("predicate_id")),
+                                str(row.get("object_id")),
+                                str(row.get("mapping_justification")),
+                                conf,
+                                str(row.get("comment"))));
+                    }
+                }
+            }
+            return out;
+        } catch (ToolArgException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw new ToolArgException("Failed to load SSSOM mappings from store: " + e.getMessage());
+        }
+    }
+
+    private static List<MappingInput> parseMappings(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new ToolArgException("'mappings' must be an array.");
+        }
+        List<MappingInput> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) {
+                throw new ToolArgException("Each entry in 'mappings' must be an object.");
+            }
+            Double conf = m.get("confidence") instanceof Number n ? n.doubleValue() : null;
+            out.add(new MappingInput(
+                    str(m.get("subject_id")),
+                    str(m.get("predicate_id")),
+                    str(m.get("object_id")),
+                    str(m.get("mapping_justification")),
+                    conf,
+                    str(m.get("comment"))));
+        }
+        return out;
+    }
+
+    private static List<ComplexAlignmentInput> parseAlignments(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new ToolArgException("'alignments' must be an array.");
+        }
+        List<ComplexAlignmentInput> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) {
+                throw new ToolArgException("Each entry in 'alignments' must be an object.");
+            }
+            out.add(new ComplexAlignmentInput(
+                    str(m.get("kind")),
+                    str(m.get("lhs")),
+                    str(m.get("rhs")),
+                    str(m.get("comment")),
+                    str(m.get("source"))));
+        }
+        return out;
+    }
+
+    private static String str(Object o) {
+        return o instanceof String s ? s : null;
+    }
+
+    private static Path requireProjectRoot(DirectAccessPolicy.Rules rules) {
+        if (rules == null || rules.policy() == null || rules.policy().projectRoot() == null) {
+            throw new ToolArgException("A loaded project policy with project_root is required.");
+        }
+        return rules.policy().projectRoot().toAbsolutePath().normalize();
+    }
+
+    private static Path resolveDestination(Path root, String outputArg, boolean overwrite) {
+        Path normalized = root.resolve(outputArg).normalize();
+        if (!normalized.startsWith(root) || normalized.equals(root)) {
+            throw new ToolArgException("Output path must stay inside project_root: '" + outputArg + "'.");
+        }
+        if (Files.exists(normalized) && !overwrite) {
+            throw new ToolArgException("Output file already exists (pass overwrite=true): '" + outputArg + "'.");
+        }
+        return normalized;
+    }
+
+    private static OntologySerializationFormat resolveFormat(String formatArg, Path destination) {
+        if (formatArg != null && !formatArg.isBlank()) {
+            return OntologySerializationFormat.parse(formatArg);
+        }
+        return OntologySerializationFormat.fromPathExtension(destination.toString());
+    }
+
+    private static OWLOntology loadConfinedOntology(Path root, String relativePath) {
+        try {
+            Path resolved = root.resolve(relativePath).normalize();
+            if (!resolved.startsWith(root)) {
+                throw new ToolArgException("Source path escapes project_root: '" + relativePath + "'.");
+            }
+            SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
+                    root, resolved, MAX_INPUT_ONTOLOGY_BYTES);
+            OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+            OWLOntologyLoaderConfiguration cfg = new OWLOntologyLoaderConfiguration()
+                    .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
+            return mgr.loadOntologyFromOntologyDocument(
+                    new StreamDocumentSource(new ByteArrayInputStream(captured.bytes())), cfg);
+        } catch (Exception e) {
+            throw new ToolArgException("Failed to load ontology '" + relativePath + "': " + e.getMessage());
+        }
+    }
+
+    private static OWLOntology findLoadedOntology(OWLModelManager mm, String ref) {
+        for (OWLOntology ont : mm.getOntologies()) {
+            var id = ont.getOntologyID();
+            if (id.getOntologyIRI().isPresent() && id.getOntologyIRI().get().toString().equals(ref)) {
+                return ont;
+            }
+            if (id.getVersionIRI().isPresent() && id.getVersionIRI().get().toString().equals(ref)) {
+                return ont;
+            }
+        }
+        return null;
+    }
+
+    private static OWLOntology isolatedCopy(OWLOntology source) {
+        try {
+            OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+            Set<OWLOntology> copied = new LinkedHashSet<>();
+            OWLOntology rootCopy = null;
+            for (OWLOntology ont : source.getImportsClosure()) {
+                var id = ont.getOntologyID();
+                if (id.isAnonymous()) {
+                    id = new org.semanticweb.owlapi.model.OWLOntologyID(
+                            IRI.create("urn:protege-mcp:anon-copy:" + copied.size()), null);
+                }
+                if (mgr.contains(id)) {
+                    continue;
+                }
+                OWLOntology copy = mgr.createOntology(id);
+                mgr.addAxioms(copy, ont.getAxioms());
+                copied.add(copy);
+                if (ont.equals(source)) {
+                    rootCopy = copy;
+                }
+            }
+            return rootCopy != null ? rootCopy : copied.iterator().next();
+        } catch (Exception e) {
+            throw new ToolArgException("Failed to snapshot ontology: " + e.getMessage());
+        }
+    }
+
+    private static <T> T runWithTimeout(int timeoutMs, String opName,
+            java.util.concurrent.Callable<T> work) {
+        FutureTask<T> task = new FutureTask<>(work);
+        Thread worker = new Thread(task, "protege-mcp-" + opName);
+        worker.setDaemon(true);
+        worker.start();
+        try {
+            return task.get(Math.max(timeoutMs, 100), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            task.cancel(true);
+            throw new ToolArgException(opName + " timed out after " + timeoutMs + " ms.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            task.cancel(true);
+            throw new ToolArgException(opName + " interrupted.");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof ToolArgException tae) {
+                throw tae;
+            }
+            throw new ToolArgException(opName + " failed: "
+                    + (cause == null ? e.getMessage() : cause.getMessage()));
+        }
+    }
+}

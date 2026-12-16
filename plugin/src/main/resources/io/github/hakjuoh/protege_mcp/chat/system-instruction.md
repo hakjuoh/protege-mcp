@@ -525,3 +525,28 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 #### `ask_user_choice`
 - **When to Use:** Use in an interactive Ontology Assistant session when user disambiguation or a structured multi-option decision is needed before proceeding.
 - **Related Tools:** `preview_changes`, `preview_change_set`.
+
+#### `focus_entity_in_ui`
+- **When to Use:** Use to read (`action="get"`) or navigate (`action="focus"`) the entity or axiom selected in Protégé Desktop's live GUI.
+- **Related Tools:** `get_entity_context`, `search_entities`.
+
+#### `validate_fol_alignment`
+- **When to Use:** Use to parse and compare FOL/CLIF definitions (explicit `fol_text` or annotation-stored) against OWL axioms for syntax, primitive/defined connective alignment, free variables, and vocabulary coverage.
+- **Related Tools:** `get_entity_context`, `validate_ontology`.
+
+#### `diagnose_missing_inference`
+- **When to Use:** Use when an expected axiom is not entailed (`explain_entailment` returned `false`) to test counter-models and rank isolated what-if abduction candidate repairs without mutating the workspace.
+- **Related Tools:** `explain_entailment`, `get_explanations`, `preview_change_set`.
+
+#### `simulate_framework_merge`
+- **When to Use:** Use before importing another ontology or framework to detect cross-framework conflicts, punning, domain/range divergences, and isolated reasoner unsatisfiability deltas.
+- **Related Tools:** `inspect_imports`, `preview_bridge_module`, `compile_bridge_module`.
+
+#### `preview_bridge_module`
+- **When to Use:** Use to dry-run compiling 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone bridge module with isolated reasoner validation.
+- **Related Tools:** `compile_bridge_module`, `simulate_framework_merge`, `list_mappings`.
+
+#### `compile_bridge_module`
+- **When to Use:** Use to write a verified standalone OWL bridge module file (requiring `confirm=true`) without mutating source ontologies, optionally loading it into the workspace.
+- **Related Tools:** `preview_bridge_module`, `simulate_framework_merge`, `validate_catalog`.
+

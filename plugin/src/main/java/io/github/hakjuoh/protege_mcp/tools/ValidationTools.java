@@ -21,6 +21,7 @@ import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
+import io.github.hakjuoh.protege_mcp.core.owl.FolAlignmentService;
 import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessQcStageService;
 import io.github.hakjuoh.protege_mcp.core.qc.OwnedSignature;
@@ -190,6 +191,33 @@ public final class ValidationTools {
                                     + "consistency/satisfiability run run_reasoner then "
                                     + "get_unsatisfiable_classes (or pass with_reasoner=true).")
                             .result();
+                });
+        tools.tool("validate_fol_alignment",
+                (ex, req) -> {
+                    Map<String, Object> a = Tools.args(req);
+                    String entityRef = Tools.optString(a, "entity");
+                    String folText = Tools.optString(a, "fol_text");
+                    String annProp = Tools.optString(a, "annotation_property");
+                    boolean includeImports = Tools.optBool(a, "include_imports", false);
+                    int limit = Tools.optInt(a, "limit", 50);
+                    return ctx.access().compute(mm -> {
+                        OWLOntology active = mm.getActiveOntology();
+                        if (entityRef != null && !entityRef.isBlank()) {
+                            OWLEntity entity = EntityResolver.findEntity(mm, entityRef, false);
+                            if (entity == null) {
+                                throw new ToolArgException("No entity found for '" + entityRef + "'.");
+                            }
+                            Map<String, Object> res = new LinkedHashMap<>(
+                                    FolAlignmentService.validateSingle(active, entity, folText, annProp));
+                            res.put("mode", "single");
+                            return Tools.ok(res);
+                        }
+                        if (folText != null && !folText.isBlank()) {
+                            throw new ToolArgException("'fol_text' requires 'entity'.");
+                        }
+                        return Tools.ok(FolAlignmentService.validateBatch(
+                                active, includeImports, annProp, limit));
+                    });
                 });
     }
 

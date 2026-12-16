@@ -35773,6 +35773,1805 @@
     "title" : null
   }, {
     "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Simulate Framework Merge"
+    },
+    "description" : "Simulate importing one or more external or workspace ontologies together with the active ontology in an isolated sandbox before mutating the workspace. Reports framework conflicts, shared IRIs, punning conflicts, property domain/range divergences, and optional isolated reasoner consistency/unsatisfiability deltas.",
+    "documented_result_fields" : [ "simulated_sources", "merged_ontology_count", "framework_conflicts", "shared_iris", "shared_iri_count", "punning_conflicts", "domain_range_divergences", "reasoning", "review_required" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "loaded_ontologies" : {
+          "items" : {
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "policy_path" : {
+          "description" : "Optional project policy path for project-root confinement.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "sources" : {
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "timeout_ms" : {
+          "description" : "Reasoner check budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "with_reasoner" : {
+          "description" : "Run an isolated reasoner consistency and delta-unsatisfiability check on the merged closure (default true).",
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "domain_range_divergences" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_domains" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "active_ranges" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "domain_divergent" : {
+                  "type" : "boolean"
+                },
+                "incoming_domains" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "incoming_ranges" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "property_iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "range_divergent" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "framework_conflicts" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "auxiliary_standards_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "clean" : {
+                "type" : "boolean"
+              },
+              "cross_framework_hazards" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "frameworks" : {
+                      "items" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 100,
+                      "type" : "array"
+                    },
+                    "kind" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "review_required" : {
+                      "type" : "boolean"
+                    },
+                    "subjects" : {
+                      "items" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 200,
+                      "type" : "array"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 500,
+                "type" : "array"
+              },
+              "frameworks_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "label_collisions" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "iris" : {
+                      "items" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 100,
+                      "type" : "array"
+                    },
+                    "label" : {
+                      "maxLength" : 2048,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 500,
+                "type" : "array"
+              },
+              "upper_frameworks_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          },
+          "merged_ontology_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "punning_conflicts" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "incoming_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "reasoning" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "baseline_consistent" : {
+                "type" : "boolean"
+              },
+              "baseline_unsatisfiable_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "checked" : {
+                "type" : "boolean"
+              },
+              "merged_consistent" : {
+                "type" : "boolean"
+              },
+              "merged_unsatisfiable_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "new_unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "shared_iri_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "shared_iris" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "incoming_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "punning_conflict" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "simulated_sources" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "name" : "simulate_framework_merge",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "domain_range_divergences" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_domains" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "active_ranges" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "domain_divergent" : {
+                  "type" : "boolean"
+                },
+                "incoming_domains" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "incoming_ranges" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "property_iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "range_divergent" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "framework_conflicts" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "auxiliary_standards_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "clean" : {
+                "type" : "boolean"
+              },
+              "cross_framework_hazards" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "frameworks" : {
+                      "items" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 100,
+                      "type" : "array"
+                    },
+                    "kind" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "review_required" : {
+                      "type" : "boolean"
+                    },
+                    "subjects" : {
+                      "items" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 200,
+                      "type" : "array"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 500,
+                "type" : "array"
+              },
+              "frameworks_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "label_collisions" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "iris" : {
+                      "items" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 100,
+                      "type" : "array"
+                    },
+                    "label" : {
+                      "maxLength" : 2048,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 500,
+                "type" : "array"
+              },
+              "upper_frameworks_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          },
+          "merged_ontology_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "punning_conflicts" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "incoming_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "reasoning" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "baseline_consistent" : {
+                "type" : "boolean"
+              },
+              "baseline_unsatisfiable_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "checked" : {
+                "type" : "boolean"
+              },
+              "merged_consistent" : {
+                "type" : "boolean"
+              },
+              "merged_unsatisfiable_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "new_unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "shared_iri_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "shared_iris" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "incoming_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "punning_conflict" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "simulated_sources" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Preview Bridge Module"
+    },
+    "description" : "Dry-run compilation of 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone OWL bridge module without writing files or mutating source ontologies. Reports generated axioms, skipped/review-flagged mappings, import layering status, and optional isolated reasoner validation.",
+    "documented_result_fields" : [ "bridge_ontology_iri", "bridge_version_iri", "imports", "import_layering_ok", "axiom_count", "compiled_axioms", "skipped_mappings", "review_flagged_mappings", "validation", "review_required" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "alignments" : {
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "comment" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "kind" : {
+                "description" : "OWL alignment axiom kind.",
+                "enum" : [ "sub_class_of", "equivalent_to", "disjoint_with", "sub_property_of", "equivalent_property", "inverse_of", "property_chain" ],
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "lhs" : {
+                "maxLength" : 8192,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "rhs" : {
+                "maxLength" : 8192,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "source" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              }
+            },
+            "required" : [ "kind", "lhs", "rhs" ],
+            "type" : "object"
+          },
+          "maxItems" : 1000,
+          "type" : "array"
+        },
+        "bridge_ontology_iri" : {
+          "description" : "IRI of the standalone bridge ontology module (required for compile_bridge_module).",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "bridge_version_iri" : {
+          "description" : "Optional owl:versionIRI for the bridge ontology.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "context_ontologies" : {
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "exact_match_axiom" : {
+          "description" : "How to compile skos:exactMatch: equivalent (default), subclass, or annotation_only.",
+          "enum" : [ "equivalent", "subclass", "annotation_only" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "import_iris" : {
+          "items" : {
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "mappings" : {
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "comment" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "confidence" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
+              },
+              "mapping_justification" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "object_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "predicate_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "subject_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "subject_id", "predicate_id", "object_id" ],
+            "type" : "object"
+          },
+          "maxItems" : 5000,
+          "type" : "array"
+        },
+        "policy_path" : {
+          "description" : "Optional project policy path for SSSOM store and file confinement.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Validation reasoner budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "use_sssom_store" : {
+          "description" : "Load 1:1 mappings from the project's configured SSSOM mapping store (default false).",
+          "type" : "boolean"
+        },
+        "with_reasoner" : {
+          "description" : "Validate the compiled bridge in an isolated combined closure using the configured reasoner (default true).",
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridge_ontology_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bridge_version_iri" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "compiled_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "origin" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "import_layering_ok" : {
+            "type" : "boolean"
+          },
+          "imports" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "review_flagged_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "skipped_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "validation" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "checked" : {
+                "type" : "boolean"
+              },
+              "consistent" : {
+                "type" : "boolean"
+              },
+              "unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "name" : "preview_bridge_module",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridge_ontology_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bridge_version_iri" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "compiled_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "origin" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "import_layering_ok" : {
+            "type" : "boolean"
+          },
+          "imports" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "review_flagged_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "skipped_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "validation" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "checked" : {
+                "type" : "boolean"
+              },
+              "consistent" : {
+                "type" : "boolean"
+              },
+              "unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Compile Bridge Module"
+    },
+    "description" : "Compile 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone OWL bridge module file (atomic round-trip verified) without mutating source ontologies, optionally loading the compiled bridge into the Protégé workspace.",
+    "documented_result_fields" : [ "output_path", "format", "sha256", "bytes", "round_trip_class", "loaded_into_workspace" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "alignments" : {
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "comment" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "kind" : {
+                "description" : "OWL alignment axiom kind.",
+                "enum" : [ "sub_class_of", "equivalent_to", "disjoint_with", "sub_property_of", "equivalent_property", "inverse_of", "property_chain" ],
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "lhs" : {
+                "maxLength" : 8192,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "rhs" : {
+                "maxLength" : 8192,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "source" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              }
+            },
+            "required" : [ "kind", "lhs", "rhs" ],
+            "type" : "object"
+          },
+          "maxItems" : 1000,
+          "type" : "array"
+        },
+        "bridge_ontology_iri" : {
+          "description" : "IRI of the standalone bridge ontology module (required for compile_bridge_module).",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "bridge_version_iri" : {
+          "description" : "Optional owl:versionIRI for the bridge ontology.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "confirm" : {
+          "description" : "Required confirmation flag (confirm=true) to write the bridge ontology file.",
+          "type" : "boolean"
+        },
+        "context_ontologies" : {
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "exact_match_axiom" : {
+          "description" : "How to compile skos:exactMatch: equivalent (default), subclass, or annotation_only.",
+          "enum" : [ "equivalent", "subclass", "annotation_only" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "format" : {
+          "description" : "Optional serialization format (inferred from 'output' extension if omitted).",
+          "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "import_iris" : {
+          "items" : {
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "load_into_workspace" : {
+          "description" : "Load the compiled bridge ontology into the live Protégé workspace without switching active ontology (default false).",
+          "type" : "boolean"
+        },
+        "mappings" : {
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "comment" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "confidence" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
+              },
+              "mapping_justification" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "object_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "predicate_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "subject_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "subject_id", "predicate_id", "object_id" ],
+            "type" : "object"
+          },
+          "maxItems" : 5000,
+          "type" : "array"
+        },
+        "output" : {
+          "description" : "Project-relative destination file path for the compiled bridge ontology.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "overwrite" : {
+          "description" : "Overwrite an existing output file (default false).",
+          "type" : "boolean"
+        },
+        "policy_path" : {
+          "description" : "Optional project policy path for SSSOM store and file confinement.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Validation reasoner budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "use_sssom_store" : {
+          "description" : "Load 1:1 mappings from the project's configured SSSOM mapping store (default false).",
+          "type" : "boolean"
+        },
+        "with_reasoner" : {
+          "description" : "Validate the compiled bridge in an isolated combined closure using the configured reasoner (default true).",
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "bridge_ontology_iri", "output" ],
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridge_ontology_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bridge_version_iri" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "bytes" : {
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "compiled_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "origin" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "format" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "import_layering_ok" : {
+            "type" : "boolean"
+          },
+          "imports" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "loaded_into_workspace" : {
+            "type" : "boolean"
+          },
+          "output_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "review_flagged_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "round_trip_class" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "sha256" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "skipped_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "validation" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "checked" : {
+                "type" : "boolean"
+              },
+              "consistent" : {
+                "type" : "boolean"
+              },
+              "unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "name" : "compile_bridge_module",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridge_ontology_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bridge_version_iri" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "bytes" : {
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "compiled_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "origin" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "format" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "import_layering_ok" : {
+            "type" : "boolean"
+          },
+          "imports" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "loaded_into_workspace" : {
+            "type" : "boolean"
+          },
+          "output_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "review_flagged_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "round_trip_class" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "sha256" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "skipped_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "validation" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "checked" : {
+                "type" : "boolean"
+              },
+              "consistent" : {
+                "type" : "boolean"
+              },
+              "unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:admin" ],
+    "title" : null
+  }, {
+    "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : false,
       "openWorldHint" : true,
@@ -42124,6 +43923,586 @@
       "idempotentHint" : true,
       "openWorldHint" : false,
       "readOnlyHint" : true,
+      "title" : "Diagnose Missing Inference"
+    },
+    "description" : "Run isolated what-if abduction and counter-model checks against the configured reasoner when an expected axiom is not entailed. Reports whether a counter-model exists, static structural gaps, and bounded minimal candidate axiom repairs tested in isolated ontology copies without mutating the workspace.",
+    "documented_result_fields" : [ "target_axiom", "target_axiom_type", "entailed", "baseline_consistent", "counter_model_exists", "static_diagnosis", "abduction_candidates", "tested_candidates", "truncated", "review_required" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "axiom_type" : {
+          "description" : "Structured axiom type to diagnose.",
+          "enum" : [ "subclass_of", "equivalent_classes", "class_assertion", "object_property_assertion", "data_property_assertion" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "class" : {
+          "description" : "Class expression for class_assertion.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "classes" : {
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "datatype" : {
+          "description" : "Optional datatype IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "individual" : {
+          "description" : "Individual IRI/name for class_assertion.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "lang" : {
+          "description" : "Optional BCP-47 language tag.",
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "max_candidates" : {
+          "description" : "Maximum candidate repairs to test in isolated reasoners (default 6, max 15).",
+          "maximum" : 15,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "object" : {
+          "description" : "Object individual IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "property" : {
+          "description" : "Property IRI/name for property assertions.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "sub" : {
+          "description" : "Subject class expression for subclass_of.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "subject" : {
+          "description" : "Subject individual IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "super" : {
+          "description" : "Superclass expression for subclass_of.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Isolated abduction budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "value" : {
+          "description" : "Literal value for data_property_assertion.",
+          "maxLength" : 4096,
+          "minLength" : 0,
+          "type" : "string"
+        }
+      },
+      "required" : [ "axiom_type" ],
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "abduction_candidates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "achieves_entailment" : {
+                  "type" : "boolean"
+                },
+                "added_axioms" : {
+                  "items" : {
+                    "maxLength" : 65536,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "additional_inferred_superclasses_count" : {
+                  "maximum" : 100000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "axiom_count" : {
+                  "maximum" : 32,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "kind" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "new_unsatisfiable_classes" : {
+                  "items" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 50,
+                  "type" : "array"
+                },
+                "preserves_consistency" : {
+                  "type" : "boolean"
+                }
+              },
+              "required" : [ "kind", "added_axioms", "axiom_count", "achieves_entailment", "preserves_consistency" ],
+              "type" : "object"
+            },
+            "maxItems" : 32,
+            "type" : "array"
+          },
+          "baseline_consistent" : {
+            "type" : "boolean"
+          },
+          "counter_model_exists" : {
+            "type" : "boolean"
+          },
+          "entailed" : {
+            "type" : "boolean"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "static_diagnosis" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "diagnosed" : {
+                "type" : "boolean"
+              },
+              "lacks_equivalent_definition" : {
+                "type" : "boolean"
+              },
+              "missing_conjuncts" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "manchester" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "semi_formal" : {
+                      "anyOf" : [ {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "missing_superclass_conditions" : {
+                "items" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "nearest_common_ancestors" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "open_world_hints" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              },
+              "owa_blockers" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "construct" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "manchester" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "reason" : {
+                      "maxLength" : 2048,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "property_gaps" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "gap" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "review_required" : {
+                "type" : "boolean"
+              },
+              "target_axiom_type" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "type" : "object"
+          },
+          "target_axiom" : {
+            "maxLength" : 65536,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "target_axiom_type" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "tested_candidates" : {
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "name" : "diagnose_missing_inference",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "abduction_candidates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "achieves_entailment" : {
+                  "type" : "boolean"
+                },
+                "added_axioms" : {
+                  "items" : {
+                    "maxLength" : 65536,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "additional_inferred_superclasses_count" : {
+                  "maximum" : 100000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "axiom_count" : {
+                  "maximum" : 32,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "kind" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "new_unsatisfiable_classes" : {
+                  "items" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 50,
+                  "type" : "array"
+                },
+                "preserves_consistency" : {
+                  "type" : "boolean"
+                }
+              },
+              "required" : [ "kind", "added_axioms", "axiom_count", "achieves_entailment", "preserves_consistency" ],
+              "type" : "object"
+            },
+            "maxItems" : 32,
+            "type" : "array"
+          },
+          "baseline_consistent" : {
+            "type" : "boolean"
+          },
+          "counter_model_exists" : {
+            "type" : "boolean"
+          },
+          "entailed" : {
+            "type" : "boolean"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "static_diagnosis" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "diagnosed" : {
+                "type" : "boolean"
+              },
+              "lacks_equivalent_definition" : {
+                "type" : "boolean"
+              },
+              "missing_conjuncts" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "manchester" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "semi_formal" : {
+                      "anyOf" : [ {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "missing_superclass_conditions" : {
+                "items" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "nearest_common_ancestors" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "open_world_hints" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              },
+              "owa_blockers" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "construct" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "manchester" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "reason" : {
+                      "maxLength" : 2048,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "property_gaps" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "gap" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "review_required" : {
+                "type" : "boolean"
+              },
+              "target_axiom_type" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "type" : "object"
+          },
+          "target_axiom" : {
+            "maxLength" : 65536,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "target_axiom_type" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "tested_candidates" : {
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
       "title" : "Get Explanations"
     },
     "description" : "Explain WHY a structured axiom is entailed: return one or more justifications (minimal sets of asserted axioms that together entail it). Minimal justifications are computed for these axiom_type values: subclass_of, equivalent_classes, disjoint_classes, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, object_property_domain, object_property_range, data_property_domain, data_property_range. For any OTHER axiom_type (e.g. a property-hierarchy or property-characteristic entailment) it falls back to confirming whether the axiom is entailed and returning the asserted axioms that mention the same entities as structural context (not a minimal justification). To explain why a class C is unsatisfiable, use axiom_type=class_assertion with class=C and any individual, or subclass_of with sub=C, super=\"owl:Nothing\". Requires a reasoner (see list_reasoners / set_reasoner).",
@@ -43235,6 +45614,1323 @@
       "anyOf" : [ {
         "additionalProperties" : true,
         "description" : "Legacy 0.7.2 structured result; individual 0.8 contracts may narrow this schema.",
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Validate FOL Alignment"
+    },
+    "description" : "Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against the entity's OWL axioms, checking syntax, top-level connective alignment (primitive vs. defined), bound/free variables, predicate arities, and vocabulary coverage. Pass entity for single-entity validation or omit entity for batch validation across FOL-annotated entities.",
+    "documented_result_fields" : [ "mode" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "annotation_property" : {
+          "description" : "Optional annotation property IRI/name storing the FOL definition.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "entity" : {
+          "description" : "Target entity IRI, CURIE, or label. Omit to run batch validation over FOL-annotated entities.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "fol_text" : {
+          "description" : "Explicit FOL or CLIF formula to validate against 'entity' instead of reading an annotation.",
+          "maxLength" : 32768,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "include_imports" : {
+          "description" : "Batch mode: include imported ontologies when scanning FOL-annotated entities (default false).",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "Batch mode: maximum number of entities to validate (default 50, max 500).",
+          "maximum" : 500,
+          "minimum" : 1,
+          "type" : "integer"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "aligned_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "annotation_property" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "checked_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "connective_alignment" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "dialect" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "entity_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "entity_label" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "fol_text" : {
+            "maxLength" : 32768,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "free_variables" : {
+            "items" : {
+              "maxLength" : 256,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 128,
+            "type" : "array"
+          },
+          "higher_arity_predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "items" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "annotation_property" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "connective_alignment" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "dialect" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "entity_iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "entity_label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "fol_text" : {
+                  "maxLength" : 32768,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "free_variables" : {
+                  "items" : {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 128,
+                  "type" : "array"
+                },
+                "higher_arity_predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "matched_entities" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "owl_entities_missing_from_fol" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "owl_fol_reference" : {
+                  "items" : {
+                    "maxLength" : 32768,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 100,
+                  "type" : "array"
+                },
+                "owl_is_primitive" : {
+                  "type" : "boolean"
+                },
+                "owl_referenced_entities" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "resolved_entity_type" : {
+                        "anyOf" : [ {
+                          "maxLength" : 64,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "resolved_iri" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "resolved_label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "quantifiers" : {
+                  "items" : {
+                    "maxLength" : 16,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "review_required" : {
+                  "type" : "boolean"
+                },
+                "status" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "syntax_errors" : {
+                  "items" : {
+                    "maxLength" : 2048,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 100,
+                  "type" : "array"
+                },
+                "syntax_valid" : {
+                  "type" : "boolean"
+                },
+                "top_level_connective" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "unresolved_predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "uses_equality" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "matched_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "mismatch_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "mode" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "needs_review_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "owl_entities_missing_from_fol" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "owl_fol_reference" : {
+            "items" : {
+              "maxLength" : 32768,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          },
+          "owl_is_primitive" : {
+            "type" : "boolean"
+          },
+          "owl_referenced_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "resolved_entity_type" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resolved_iri" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resolved_label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "quantifiers" : {
+            "items" : {
+              "maxLength" : 16,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 32,
+            "type" : "array"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "syntax_error_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "syntax_errors" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          },
+          "syntax_valid" : {
+            "type" : "boolean"
+          },
+          "top_level_connective" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "unresolved_predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "uses_equality" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "name" : "validate_fol_alignment",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "aligned_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "annotation_property" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "checked_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "connective_alignment" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "dialect" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "entity_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "entity_label" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "fol_text" : {
+            "maxLength" : 32768,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "free_variables" : {
+            "items" : {
+              "maxLength" : 256,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 128,
+            "type" : "array"
+          },
+          "higher_arity_predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "items" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "annotation_property" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "connective_alignment" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "dialect" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "entity_iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "entity_label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "fol_text" : {
+                  "maxLength" : 32768,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "free_variables" : {
+                  "items" : {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 128,
+                  "type" : "array"
+                },
+                "higher_arity_predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "matched_entities" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "owl_entities_missing_from_fol" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "owl_fol_reference" : {
+                  "items" : {
+                    "maxLength" : 32768,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 100,
+                  "type" : "array"
+                },
+                "owl_is_primitive" : {
+                  "type" : "boolean"
+                },
+                "owl_referenced_entities" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "resolved_entity_type" : {
+                        "anyOf" : [ {
+                          "maxLength" : 64,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "resolved_iri" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "resolved_label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "quantifiers" : {
+                  "items" : {
+                    "maxLength" : 16,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "review_required" : {
+                  "type" : "boolean"
+                },
+                "status" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "syntax_errors" : {
+                  "items" : {
+                    "maxLength" : 2048,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 100,
+                  "type" : "array"
+                },
+                "syntax_valid" : {
+                  "type" : "boolean"
+                },
+                "top_level_connective" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "unresolved_predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "uses_equality" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "matched_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "mismatch_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "mode" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "needs_review_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "owl_entities_missing_from_fol" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "owl_fol_reference" : {
+            "items" : {
+              "maxLength" : 32768,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          },
+          "owl_is_primitive" : {
+            "type" : "boolean"
+          },
+          "owl_referenced_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "resolved_entity_type" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resolved_iri" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resolved_label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "quantifiers" : {
+            "items" : {
+              "maxLength" : 16,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 32,
+            "type" : "array"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "syntax_error_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "syntax_errors" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          },
+          "syntax_valid" : {
+            "type" : "boolean"
+          },
+          "top_level_connective" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "unresolved_predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "uses_equality" : {
+            "type" : "boolean"
+          }
+        },
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -154859,6 +158555,318 @@
           }
         },
         "required" : [ "answered" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Focus Entity in UI"
+    },
+    "description" : "Inspect or update the entity or axiom currently selected in Protégé Desktop's active workspace UI. Pass action='get' to read the current GUI selection, or action='focus' with entity (and optional axiom_type/axiom args) to navigate Protégé's selection to that entity or axiom.",
+    "documented_result_fields" : [ "action", "ui_available", "focused", "selected_entity", "selected_axiom", "message" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "action" : {
+          "description" : "Action to perform: 'get' (default) reads current Protégé UI selection; 'focus' selects the target entity/axiom in Protégé.",
+          "enum" : [ "get", "focus" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "axiom_type" : {
+          "description" : "Optional structured axiom_type (same schema as add_axiom) to highlight an axiom.",
+          "maxLength" : 128,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "class" : {
+          "description" : "Optional ClassAssertion class expression.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "classes" : {
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "entity" : {
+          "description" : "Target entity IRI, CURIE, or label when action='focus'.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "entity_type" : {
+          "description" : "Optional entity type hint when resolving 'entity'.",
+          "enum" : [ "class", "object_property", "data_property", "annotation_property", "individual", "datatype" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "individual" : {
+          "description" : "Optional individual IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "object" : {
+          "description" : "Optional assertion object.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "property" : {
+          "description" : "Optional property IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "sub" : {
+          "description" : "Optional SubClassOf subclass expression.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "subject" : {
+          "description" : "Optional assertion subject.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "super" : {
+          "description" : "Optional SubClassOf superclass expression.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "super_property" : {
+          "description" : "Optional super-property IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "action" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "focused" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "selected_axiom" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "selected_entity" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "ui_available" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "name" : "focus_entity_in_ui",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "action" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "focused" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "selected_axiom" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "selected_entity" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "ui_available" : {
+            "type" : "boolean"
+          }
+        },
         "type" : "object"
       }, {
         "additionalProperties" : false,

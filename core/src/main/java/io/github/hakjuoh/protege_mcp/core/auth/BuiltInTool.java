@@ -74,6 +74,8 @@ public enum BuiltInTool {
     SET_ACTIVE_ONTOLOGY("set_active_ontology", ToolFamily.WORKSPACE_DOCUMENTS, true, Capability.ONTOLOGY_ADMIN),
     CREATE_ONTOLOGY("create_ontology", ToolFamily.WORKSPACE_DOCUMENTS, true, Capability.ONTOLOGY_ADMIN),
     EXTRACT_MODULE("extract_module", ToolFamily.WORKSPACE_DOCUMENTS, true, Capability.ONTOLOGY_ADMIN),
+    COMPILE_BRIDGE_MODULE("compile_bridge_module", ToolFamily.WORKSPACE_DOCUMENTS, true,
+            Capability.ONTOLOGY_ADMIN, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
 
     // ---- IMPORT_AND_CATALOG ----
     SET_ONTOLOGY_ID("set_ontology_id", ToolFamily.IMPORT_AND_CATALOG, true, Capability.ONTOLOGY_ADMIN),
@@ -94,6 +96,8 @@ public enum BuiltInTool {
             Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
     WRITE_CATALOG("write_catalog", ToolFamily.IMPORT_AND_CATALOG, true,
             Capability.ONTOLOGY_ADMIN, Capability.FILESYSTEM_PROJECT_WRITE),
+    SIMULATE_FRAMEWORK_MERGE("simulate_framework_merge", ToolFamily.IMPORT_AND_CATALOG, true,
+            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
 
     // ---- REASONING_READ ----
     GET_REASONER_CAPABILITIES("get_reasoner_capabilities", ToolFamily.REASONING_READ, true, Capability.ONTOLOGY_READ),
@@ -105,6 +109,7 @@ public enum BuiltInTool {
     EXPLAIN_INCONSISTENCY("explain_inconsistency", ToolFamily.REASONING_READ, true, Capability.ONTOLOGY_READ),
     EXECUTE_DL_QUERY("execute_dl_query", ToolFamily.REASONING_READ, true, Capability.ONTOLOGY_READ),
     LIST_REASONERS("list_reasoners", ToolFamily.REASONING_READ, true, Capability.ONTOLOGY_READ),
+    DIAGNOSE_MISSING_INFERENCE("diagnose_missing_inference", ToolFamily.REASONING_READ, true, Capability.ONTOLOGY_READ),
 
     // ---- REASONING_ADMIN ----
     SET_REASONER("set_reasoner", ToolFamily.REASONING_ADMIN, true, Capability.ONTOLOGY_ADMIN),
@@ -138,6 +143,7 @@ public enum BuiltInTool {
     RUN_COMPETENCY_QUESTIONS("run_competency_questions", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
     VERIFY_ONTOLOGY("verify_ontology", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
     SHACL_VALIDATE("shacl_validate", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
+    VALIDATE_FOL_ALIGNMENT("validate_fol_alignment", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
 
     // ---- PROJECT_POLICY_AND_QC ----
     GET_PROJECT_POLICY("get_project_policy", ToolFamily.PROJECT_POLICY_AND_QC, true,
@@ -179,6 +185,8 @@ public enum BuiltInTool {
             Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
     COMMIT_MAPPING_TRIAGE("commit_mapping_triage", ToolFamily.MAPPINGS, true,
             Capability.ONTOLOGY_CURATE, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
+    PREVIEW_BRIDGE_MODULE("preview_bridge_module", ToolFamily.MAPPINGS, true,
+            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
 
     // ---- TEMPLATES ----
     INSPECT_ONTOLOGY_TEMPLATE("inspect_ontology_template", ToolFamily.TEMPLATES, true,
@@ -215,6 +223,7 @@ public enum BuiltInTool {
 
     // ---- INTERACTION_AND_SURFACE ----
     ASK_USER_CHOICE("ask_user_choice", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),
+    FOCUS_ENTITY_IN_UI("focus_entity_in_ui", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),
     GET_HEADLESS_CAPABILITIES("get_headless_capabilities", ToolFamily.INTERACTION_AND_SURFACE, false);
 
     private static final Map<String, BuiltInTool> BY_WIRE_NAME;

@@ -642,3 +642,34 @@ If no reasoner is selected, the tool returns an error object `{error}`. If the s
 ```json
 { "timeout_ms": 120000 }
 ```
+
+---
+
+## `diagnose_missing_inference`
+
+Run isolated what-if abduction and counter-model checks against the configured reasoner when an expected axiom is not entailed.
+
+*Read-only (all probes run on isolated private ontology clones).*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `axiom_type` | string | yes | — | `subclass_of`, `equivalent_classes`, `class_assertion`, `object_property_assertion`, or `data_property_assertion`. |
+| `sub`, `super`, `classes`, `class`, `individual`, `property`, `subject`, `object`, `value`, `datatype`, `lang` | — | conditional | — | Target axiom arguments matching `add_axiom` / `explain_entailment`. |
+| `max_candidates` | integer | no | `6` | Maximum candidate repairs to test in isolated reasoners (1–15). |
+| `timeout_ms` | integer | no | `30000` | Abduction budget in milliseconds. |
+
+**Returns**
+
+- `target_axiom`: string — Manchester rendering of the target axiom.
+- `target_axiom_type`: string — OWL axiom type name.
+- `entailed`: boolean — whether the baseline closure already entails the axiom.
+- `baseline_consistent`: boolean — whether the baseline closure is consistent.
+- `counter_model_exists`: boolean — whether a counter-model witness is satisfiable.
+- `static_diagnosis`: object — structural missing-entailment diagnostics (`diagnosed`, `lacks_equivalent_definition`, `owa_blockers`, `missing_conjuncts`, `property_gaps`, etc.).
+- `abduction_candidates`: array — ranked candidate repairs `{kind, added_axioms, axiom_count, achieves_entailment, preserves_consistency, new_unsatisfiable_classes, additional_inferred_superclasses_count}`.
+- `tested_candidates`: integer — count of evaluated candidates.
+- `truncated`: boolean — whether candidate generation exceeded `max_candidates` or `timeout_ms`.
+- `review_required`: boolean.
+

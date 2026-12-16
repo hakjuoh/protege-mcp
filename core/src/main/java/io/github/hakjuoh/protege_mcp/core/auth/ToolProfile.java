@@ -91,9 +91,11 @@ public enum ToolProfile {
                         BuiltInTool.INSPECT_IMPORTS,
                         BuiltInTool.VERIFY_IMPORT_LOCK,
                         BuiltInTool.VALIDATE_CATALOG,
+                        BuiltInTool.SIMULATE_FRAMEWORK_MERGE,
                         BuiltInTool.LIST_MAPPINGS,
                         BuiltInTool.VALIDATE_MAPPINGS,
                         BuiltInTool.PREVIEW_MAPPING_TRIAGE,
+                        BuiltInTool.PREVIEW_BRIDGE_MODULE,
                         BuiltInTool.INSPECT_ONTOLOGY_TEMPLATE,
                         BuiltInTool.VALIDATE_RULES,
                         BuiltInTool.GET_JOB,
@@ -107,6 +109,7 @@ public enum ToolProfile {
                 EnumSet.of(
                         BuiltInTool.PREVIEW_CHANGES,
                         BuiltInTool.ASK_USER_CHOICE,
+                        BuiltInTool.FOCUS_ENTITY_IN_UI,
                         BuiltInTool.LIST_RULES,
                         BuiltInTool.SEARCH_EXTERNAL_TERMS,
                         BuiltInTool.INSPECT_EXTERNAL_TERM,
@@ -133,6 +136,7 @@ public enum ToolProfile {
                         BuiltInTool.REMOVE_PREFIX,
                         BuiltInTool.ADD_ONTOLOGY_ANNOTATION,
                         BuiltInTool.REMOVE_ONTOLOGY_ANNOTATION,
+                        BuiltInTool.SIMULATE_FRAMEWORK_MERGE,
                         BuiltInTool.SET_REASONER,
                         BuiltInTool.RUN_PROJECT_QC,
                         BuiltInTool.RUN_QC_SUITE,
@@ -142,6 +146,7 @@ public enum ToolProfile {
                         BuiltInTool.LIST_JOBS,
                         BuiltInTool.EXPORT_GROUNDING_SIGNALS,
                         BuiltInTool.ASK_USER_CHOICE,
+                        BuiltInTool.FOCUS_ENTITY_IN_UI,
                         BuiltInTool.GET_HEADLESS_CAPABILITIES));
     }
 

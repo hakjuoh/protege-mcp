@@ -32,6 +32,7 @@ public final class ToolCatalog {
             ModuleTools::register,
             RuleTools::register,
             ImportTools::register,
+            BridgeTools::register,
             ImportLockTools::register,
             CatalogTools::register,
             DiffTools::register,
@@ -55,7 +56,8 @@ public final class ToolCatalog {
             ReleaseTools::register,
             AuditTools::register,
             GroundingSignalTools::register,
-            AskUserChoiceTools::register);
+            AskUserChoiceTools::register,
+            UiFocusTools::register);
 
     /** Build the full tool catalog (delegates to {@link ToolProfile#FULL}). */
     public static List<SyncToolSpecification> buildAll(ToolContext ctx) {

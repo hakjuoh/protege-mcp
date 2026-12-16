@@ -47,6 +47,7 @@ import org.semanticweb.owlapi.reasoner.ReasonerInterruptedException;
 import com.clarkparsia.owlapi.explanation.DefaultExplanationGenerator;
 import com.clarkparsia.owlapi.explanation.util.SilentExplanationProgressMonitor;
 
+import io.github.hakjuoh.protege_mcp.core.qc.MissingInferenceAbductionService;
 import io.github.hakjuoh.protege_mcp.core.qc.SwrlReasonerSupport;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
@@ -221,6 +222,49 @@ public final class ReasonerTools {
                             () -> ctx.access().compute(mm ->
                                     Tools.ok(explainEntailment(mm, requireReasoner(mm),
                                             Axioms.build(mm, a), diagnoseMissing))));
+                });
+        tools.tool("diagnose_missing_inference",
+                (ex, req) -> {
+                    Map<String, Object> a = Tools.args(req);
+                    int maxCandidates = Tools.optInt(a, "max_candidates", 6);
+                    int timeout = Tools.optInt(a, "timeout_ms", 30_000);
+                    Object[] snap = ctx.access().compute(mm -> {
+                        OWLReasonerManager rm = mm.getOWLReasonerManager();
+                        IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(rm);
+                        if (spec == null) {
+                            return null;
+                        }
+                        OWLAxiom ax = Axioms.build(mm, a);
+                        OWLOntology working = isolatedClosure(mm.getActiveOntology());
+                        return new Object[] {spec, ax, working};
+                    });
+                    if (snap == null) {
+                        return Tools.error("No reasoner is selected in Protégé. Use set_reasoner "
+                                + "(or the Reasoner menu) to choose one first.");
+                    }
+                    IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[0];
+                    OWLAxiom ax = (OWLAxiom) snap[1];
+                    OWLOntology working = (OWLOntology) snap[2];
+                    FutureTask<Map<String, Object>> task = new FutureTask<>(() ->
+                            MissingInferenceAbductionService.diagnose(
+                                    working, ax, spec.configuredFactory(), maxCandidates, timeout));
+                    Thread worker = new Thread(task, "protege-mcp-abduction");
+                    worker.setDaemon(true);
+                    worker.start();
+                    try {
+                        return Tools.ok(task.get(Math.max(timeout, 100), TimeUnit.MILLISECONDS));
+                    } catch (TimeoutException e) {
+                        task.cancel(true);
+                        return Tools.error("Missing inference abduction timed out after " + timeout + " ms.");
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        task.cancel(true);
+                        return Tools.error("Missing inference abduction interrupted.");
+                    } catch (ExecutionException e) {
+                        Throwable cause = e.getCause();
+                        throw new ToolArgException("Abduction failed: "
+                                + (cause == null ? e.getMessage() : cause.getMessage()));
+                    }
                 });
         tools.tool("get_explanations",
                 (ex, req) -> {

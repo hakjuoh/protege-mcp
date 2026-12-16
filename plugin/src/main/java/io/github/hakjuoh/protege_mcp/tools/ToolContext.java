@@ -62,6 +62,7 @@ public final class ToolContext {
     private final AssistantGrantStore assistantGrants = new AssistantGrantStore();
     private final ConcurrentHashMap<String, String> turnWriteAllowances = new ConcurrentHashMap<>();
     private volatile InteractivePromptGateway directGateway;
+    private volatile UiFocusGateway uiFocusGateway;
     private final CopyOnWriteArrayList<InteractivePromptGateway> registeredGateways =
             new CopyOnWriteArrayList<>();
     private final InteractivePromptGateway dispatchingGateway = new DispatchingPromptGateway();
@@ -91,6 +92,15 @@ public final class ToolContext {
                 reuseProposals, "reuseProposals");
         this.audit = new WorkspaceAudit(this);
         this.jobRuntime = new WindowJobRuntime(audit);
+        this.uiFocusGateway = UiFocusGateway.protegeDefault(access);
+    }
+
+    UiFocusGateway uiFocusGateway() {
+        return uiFocusGateway;
+    }
+
+    void setUiFocusGateway(UiFocusGateway gateway) {
+        this.uiFocusGateway = gateway == null ? UiFocusGateway.protegeDefault(access) : gateway;
     }
 
     public OntologyAccess access() {

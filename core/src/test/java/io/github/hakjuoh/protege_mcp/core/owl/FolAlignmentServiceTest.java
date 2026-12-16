@@ -1,0 +1,163 @@
+package io.github.hakjuoh.protege_mcp.core.owl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLAnnotationProperty;
+import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLObjectProperty;
+import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyManager;
+
+class FolAlignmentServiceTest {
+
+    private static final String NS = "https://example.org/fol#";
+
+    @Test
+    void validatesAlignedUnicodeInfixAndClifDefinitions() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol"));
+
+        OWLClass person = df.getOWLClass(IRI.create(NS + "Person"));
+        OWLClass parent = df.getOWLClass(IRI.create(NS + "Parent"));
+        OWLObjectProperty hasChild = df.getOWLObjectProperty(IRI.create(NS + "hasChild"));
+        OWLAnnotationProperty folProp = df.getOWLAnnotationProperty(
+                IRI.create(NS + "firstOrderLogicDefinition"));
+
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(person));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(parent));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasChild));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(folProp));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), parent.getIRI(), df.getOWLLiteral("Parent", "en")));
+
+        // Defined class: Parent ≡ Person ⊓ ∃hasChild.Person
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(parent,
+                df.getOWLObjectIntersectionOf(person, df.getOWLObjectSomeValuesFrom(hasChild, person))));
+
+        String unicodeFol = "∀x (Parent(x) ↔ (Person(x) ∧ ∃y (hasChild(x, y) ∧ Person(y))))";
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                folProp, parent.getIRI(), df.getOWLLiteral(unicodeFol)));
+
+        Map<String, Object> single = FolAlignmentService.validateSingle(ont, parent, null, null);
+        assertEquals("infix", single.get("dialect"));
+        assertEquals(true, single.get("syntax_valid"));
+        assertEquals("aligned", single.get("connective_alignment"));
+        assertEquals("aligned", single.get("status"));
+        assertEquals(false, single.get("review_required"));
+        assertTrue(((List<?>) single.get("unresolved_predicates")).isEmpty());
+        assertTrue(((List<?>) single.get("owl_entities_missing_from_fol")).isEmpty());
+
+        String clifFol = "(forall (x) (iff (Parent x) (and (Person x) (exists (y) (and (hasChild x y) (Person y))))))";
+        Map<String, Object> clifResult = FolAlignmentService.validateSingle(ont, parent, clifFol, null);
+        assertEquals("clif", clifResult.get("dialect"));
+        assertEquals(true, clifResult.get("syntax_valid"));
+        assertEquals("aligned", clifResult.get("connective_alignment"));
+        assertEquals("aligned", clifResult.get("status"));
+        assertEquals(false, clifResult.get("review_required"));
+    }
+
+    @Test
+    void detectsConnectiveMismatchUnresolvedPredicatesAndHigherArity() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol-mismatch"));
+
+        OWLClass vehicle = df.getOWLClass(IRI.create(NS + "Vehicle"));
+        OWLClass car = df.getOWLClass(IRI.create(NS + "Car"));
+        OWLObjectProperty hasWheel = df.getOWLObjectProperty(IRI.create(NS + "hasWheel"));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(car, vehicle));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(car,
+                df.getOWLObjectSomeValuesFrom(hasWheel, df.getOWLThing())));
+
+        // Car is primitive, but FOL claims biconditional + uses unknown predicate + ternary predicate
+        String badFol = "forall x (Car(x) <-> (Vehicle(x) and GhostProp(x, y, z)))";
+        Map<String, Object> res = FolAlignmentService.validateSingle(ont, car, badFol, null);
+        assertEquals(true, res.get("syntax_valid"));
+        assertEquals("mismatch", res.get("connective_alignment"));
+        assertEquals("mismatch", res.get("status"));
+        assertEquals(true, res.get("review_required"));
+        assertFalse(((List<?>) res.get("unresolved_predicates")).isEmpty());
+        assertFalse(((List<?>) res.get("higher_arity_predicates")).isEmpty());
+        assertFalse(((List<?>) res.get("owl_entities_missing_from_fol")).isEmpty());
+    }
+
+    @Test
+    void reportsSyntaxErrorAndBatchSummary() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol-batch"));
+
+        OWLClass item = df.getOWLClass(IRI.create(NS + "Item"));
+        OWLAnnotationProperty folProp = df.getOWLAnnotationProperty(IRI.create(NS + "fol"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(item));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                folProp, item.getIRI(), df.getOWLLiteral("∀x (Item(x) →", "en")));
+
+        Map<String, Object> batch = FolAlignmentService.validateBatch(ont, false, null, 20);
+        assertEquals("batch", batch.get("mode"));
+        assertEquals(1, batch.get("checked_count"));
+        assertEquals(1, batch.get("syntax_error_count"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void parsesCommaSeparatedQuantifiersSpaceQuantifiersAndAxiomLabelPrefixes() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol-edge-cases"));
+
+        OWLClass person = df.getOWLClass(IRI.create(NS + "Person"));
+        OWLClass parent = df.getOWLClass(IRI.create(NS + "Parent"));
+        OWLObjectProperty hasChild = df.getOWLObjectProperty(IRI.create(NS + "hasChild"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(person));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(parent));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasChild));
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(parent,
+                df.getOWLObjectIntersectionOf(person, df.getOWLObjectSomeValuesFrom(hasChild, person))));
+
+        // 1. Comma-separated quantifier variables before a parenthesized body
+        String commaVars = "Parent(x) ↔ Person(x) ∧ ∃y, z (hasChild(x, y) ∧ Person(y) ∧ hasChild(x, z))";
+        Map<String, Object> r1 = FolAlignmentService.validateSingle(ont, parent, commaVars, null);
+        assertEquals(true, r1.get("syntax_valid"));
+        assertEquals("biconditional", r1.get("top_level_connective"));
+        assertTrue(((List<?>) r1.get("unresolved_predicates")).isEmpty());
+        List<String> free1 = (List<String>) r1.get("free_variables");
+        assertFalse(free1.contains("y"));
+        assertFalse(free1.contains("z"));
+
+        // 2. Space-separated quantifier variables before a parenthesized body
+        String spaceVars = "∀x y (hasChild(x, y) → Person(x))";
+        Map<String, Object> r2 = FolAlignmentService.validateSingle(ont, parent, spaceVars, null);
+        assertEquals(true, r2.get("syntax_valid"));
+        assertTrue(((List<?>) r2.get("free_variables")).isEmpty());
+        List<Map<String, Object>> preds2 = (List<Map<String, Object>>) r2.get("predicates");
+        assertTrue(preds2.stream().anyMatch(p -> "hasChild".equals(p.get("name")) && Integer.valueOf(2).equals(p.get("arity"))));
+        assertTrue(preds2.stream().anyMatch(p -> "Person".equals(p.get("name")) && Integer.valueOf(1).equals(p.get("arity"))));
+
+        // 3. Leading axiom label prefix + comma-chained quantifiers
+        String labeled = "LA2: Parent(x) → Person(x) ∧ ∃y,∃z (hasChild(x, y) ∧ Person(z))";
+        Map<String, Object> r3 = FolAlignmentService.validateSingle(ont, parent, labeled, null);
+        assertEquals(true, r3.get("syntax_valid"));
+        assertEquals("implication", r3.get("top_level_connective"));
+        assertEquals(List.of("x"), r3.get("free_variables"));
+        assertTrue(((List<?>) r3.get("unresolved_predicates")).isEmpty());
+
+        // 4. Quantifier immediately followed by unparenthesized predicate
+        String unparenthesized = "∀x Parent(x)";
+        Map<String, Object> r4 = FolAlignmentService.validateSingle(ont, parent, unparenthesized, null);
+        assertEquals(true, r4.get("syntax_valid"));
+        assertTrue(((List<?>) r4.get("free_variables")).isEmpty());
+        List<Map<String, Object>> preds4 = (List<Map<String, Object>>) r4.get("predicates");
+        assertTrue(preds4.stream().anyMatch(p -> "Parent".equals(p.get("name")) && Integer.valueOf(1).equals(p.get("arity"))));
+    }
+}

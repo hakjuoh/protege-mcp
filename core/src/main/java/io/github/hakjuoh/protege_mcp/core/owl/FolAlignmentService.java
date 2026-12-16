@@ -1,0 +1,983 @@
+package io.github.hakjuoh.protege_mcp.core.owl;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom;
+import org.semanticweb.owlapi.model.OWLAnnotationProperty;
+import org.semanticweb.owlapi.model.OWLEntity;
+import org.semanticweb.owlapi.model.OWLLiteral;
+import org.semanticweb.owlapi.model.OWLOntology;
+
+import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
+import io.github.hakjuoh.protege_mcp.core.qc.OwnedSignature;
+
+/**
+ * Ontology-agnostic First-Order Logic (FOL) & Common Logic (CLIF) alignment checker comparing
+ * user-supplied or annotation-stored FOL definitions against deterministic OWL renderings.
+ */
+public final class FolAlignmentService {
+
+    private static final int DEFAULT_BATCH_LIMIT = 50;
+    private static final int MAX_BATCH_LIMIT = 500;
+
+    private FolAlignmentService() {
+    }
+
+    public static Map<String, Object> validateSingle(OWLOntology active, OWLEntity entity,
+            String explicitFolText, String annotationPropertyArg) {
+        if (active == null || entity == null) {
+            throw new IllegalArgumentException("active ontology and entity must not be null");
+        }
+        Set<OWLOntology> closure = active.getImportsClosure();
+        SignatureIndex index = SignatureIndex.build(closure);
+
+        String resolvedPropIri = null;
+        String folText = explicitFolText;
+        if (folText == null || folText.isBlank()) {
+            AnnotationMatch match = findFolAnnotation(entity, closure, annotationPropertyArg);
+            if (match != null) {
+                resolvedPropIri = match.propertyIri();
+                folText = match.text();
+            }
+        }
+        return evaluateEntity(active, closure, index, entity, folText, resolvedPropIri);
+    }
+
+    public static Map<String, Object> validateBatch(OWLOntology active, boolean includeImports,
+            String annotationPropertyArg, int requestedLimit) {
+        if (active == null) {
+            throw new IllegalArgumentException("active ontology must not be null");
+        }
+        int limit = requestedLimit <= 0 ? DEFAULT_BATCH_LIMIT : Math.min(requestedLimit, MAX_BATCH_LIMIT);
+        Set<OWLOntology> scope = includeImports ? active.getImportsClosure() : Set.of(active);
+        Set<OWLOntology> closure = active.getImportsClosure();
+        SignatureIndex index = SignatureIndex.build(closure);
+
+        OwnedSignature signature = OwnedSignature.of(scope, closure);
+        List<OWLEntity> candidates = new ArrayList<>();
+        candidates.addAll(signature.ownedClasses);
+        candidates.addAll(signature.objectProperties);
+        candidates.addAll(signature.dataProperties);
+        candidates.sort(Comparator.comparing(e -> e.getIRI().toString()));
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        int alignedCount = 0;
+        int mismatchCount = 0;
+        int syntaxErrorCount = 0;
+        int needsReviewCount = 0;
+        boolean truncated = false;
+
+        for (OWLEntity entity : candidates) {
+            AnnotationMatch match = findFolAnnotation(entity, scope, annotationPropertyArg);
+            if (match == null) {
+                continue;
+            }
+            if (items.size() >= limit) {
+                truncated = true;
+                break;
+            }
+            Map<String, Object> item = evaluateEntity(active, closure, index, entity,
+                    match.text(), match.propertyIri());
+            items.add(item);
+            String status = String.valueOf(item.get("status"));
+            switch (status) {
+                case "aligned" -> alignedCount++;
+                case "syntax_error" -> syntaxErrorCount++;
+                case "mismatch" -> mismatchCount++;
+                default -> needsReviewCount++;
+            }
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("mode", "batch");
+        out.put("checked_count", items.size());
+        out.put("aligned_count", alignedCount);
+        out.put("mismatch_count", mismatchCount);
+        out.put("syntax_error_count", syntaxErrorCount);
+        out.put("needs_review_count", needsReviewCount);
+        out.put("truncated", truncated);
+        out.put("items", items);
+        return out;
+    }
+
+    private static Map<String, Object> evaluateEntity(OWLOntology active, Set<OWLOntology> closure,
+            SignatureIndex index, OWLEntity entity, String folText, String annotationPropIri) {
+        String entityIri = entity.getIRI().toString();
+        String entityLabel = HeadlessEntitySupport.preferredLabel(entity, closure);
+        boolean isPrimitive = LogicalRenderingService.isPrimitive(entity, closure);
+        List<Map<String, Object>> owlRenderings = LogicalRenderingService.renderForEntity(
+                entity, closure, closure, 20, LogicalRenderingService.FOL_STYLE_QUANTIFIED);
+
+        List<String> owlFolReference = new ArrayList<>();
+        Map<String, Map<String, Object>> owlReferencedByIri = new LinkedHashMap<>();
+        for (Map<String, Object> rendered : owlRenderings) {
+            Object fol = rendered.get("fol");
+            if (fol instanceof String s && !s.isBlank()) {
+                owlFolReference.add(s);
+            }
+            if (rendered.get("referenced_entities") instanceof List<?> refs) {
+                for (Object refObj : refs) {
+                    if (refObj instanceof Map<?, ?> refMap) {
+                        Object iriObj = refMap.get("iri");
+                        if (iriObj instanceof String refIri && !refIri.equals(entityIri)) {
+                            Map<String, Object> copy = new LinkedHashMap<>();
+                            copy.put("iri", refIri);
+                            Object rawType = refMap.get("entity_type") != null
+                                    ? refMap.get("entity_type") : refMap.get("type");
+                            String normType = normalizeEntityType(
+                                    rawType == null ? "entity" : String.valueOf(rawType));
+                            copy.put("entity_type", normType);
+                            Object rawLabel = refMap.get("label") != null
+                                    ? refMap.get("label") : refMap.get("display");
+                            if (rawLabel instanceof String lbl && !lbl.isBlank()) {
+                                copy.put("label", lbl);
+                            }
+                            owlReferencedByIri.putIfAbsent(refIri, copy);
+                        }
+                    }
+                }
+            }
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("entity_iri", entityIri);
+        if (entityLabel != null) {
+            out.put("entity_label", entityLabel);
+        }
+        if (annotationPropIri != null) {
+            out.put("annotation_property", annotationPropIri);
+        }
+        out.put("owl_is_primitive", isPrimitive);
+        out.put("owl_fol_reference", owlFolReference);
+        out.put("owl_referenced_entities", new ArrayList<>(owlReferencedByIri.values()));
+
+        if (folText == null || folText.isBlank()) {
+            out.put("fol_text", "");
+            out.put("dialect", "none");
+            out.put("syntax_valid", false);
+            out.put("syntax_errors", List.of("No FOL text or matching FOL annotation found for entity."));
+            out.put("top_level_connective", "none");
+            out.put("quantifiers", List.of());
+            out.put("free_variables", List.of());
+            out.put("uses_equality", false);
+            out.put("predicates", List.of());
+            out.put("matched_entities", List.of());
+            out.put("unresolved_predicates", List.of());
+            out.put("owl_entities_missing_from_fol", new ArrayList<>(owlReferencedByIri.values()));
+            out.put("higher_arity_predicates", List.of());
+            out.put("connective_alignment", "indeterminate");
+            out.put("status", "needs_review");
+            out.put("review_required", true);
+            return out;
+        }
+
+        ParsedFol parsed = parseFol(folText);
+        out.put("fol_text", folText);
+        out.put("dialect", parsed.dialect());
+        out.put("syntax_valid", parsed.syntaxErrors().isEmpty());
+        out.put("syntax_errors", parsed.syntaxErrors());
+        out.put("top_level_connective", parsed.topLevelConnective());
+        out.put("quantifiers", parsed.quantifiers());
+        out.put("free_variables", parsed.freeVariables());
+        out.put("uses_equality", parsed.usesEquality());
+
+        List<Map<String, Object>> predicateRows = new ArrayList<>();
+        List<Map<String, Object>> matchedEntities = new ArrayList<>();
+        List<Map<String, Object>> unresolvedPredicates = new ArrayList<>();
+        List<Map<String, Object>> higherArity = new ArrayList<>();
+        Set<String> matchedIris = new LinkedHashSet<>();
+
+        for (PredicateOccurrence pred : parsed.predicates()) {
+            OWLEntity resolved = index.resolve(pred.name());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", pred.name());
+            row.put("arity", pred.arity());
+            if (resolved != null) {
+                String resIri = resolved.getIRI().toString();
+                String resType = entityTypeName(resolved);
+                String resLabel = HeadlessEntitySupport.preferredLabel(resolved, closure);
+                row.put("resolved_iri", resIri);
+                row.put("resolved_entity_type", resType);
+                if (resLabel != null) {
+                    row.put("resolved_label", resLabel);
+                }
+                if (matchedIris.add(resIri)) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("iri", resIri);
+                    m.put("entity_type", resType);
+                    if (resLabel != null) {
+                        m.put("label", resLabel);
+                    }
+                    matchedEntities.add(m);
+                }
+            } else {
+                unresolvedPredicates.add(Map.of("name", pred.name(), "arity", pred.arity()));
+            }
+            if (pred.arity() > 2) {
+                higherArity.add(Map.of("name", pred.name(), "arity", pred.arity()));
+            }
+            predicateRows.add(row);
+        }
+
+        List<Map<String, Object>> missingFromFol = new ArrayList<>();
+        for (Map.Entry<String, Map<String, Object>> entry : owlReferencedByIri.entrySet()) {
+            if (!matchedIris.contains(entry.getKey())) {
+                missingFromFol.add(entry.getValue());
+            }
+        }
+
+        String connectiveAlignment = evaluateConnectiveAlignment(
+                parsed.syntaxErrors().isEmpty(), parsed.topLevelConnective(),
+                isPrimitive, owlRenderings.isEmpty());
+
+        boolean syntaxValid = parsed.syntaxErrors().isEmpty();
+        boolean hasGap = !syntaxValid
+                || "mismatch".equals(connectiveAlignment)
+                || !unresolvedPredicates.isEmpty()
+                || !missingFromFol.isEmpty()
+                || !higherArity.isEmpty()
+                || !parsed.freeVariables().isEmpty();
+
+        String status;
+        if (!syntaxValid) {
+            status = "syntax_error";
+        } else if ("mismatch".equals(connectiveAlignment)) {
+            status = "mismatch";
+        } else if (hasGap || "indeterminate".equals(connectiveAlignment)) {
+            status = "needs_review";
+        } else {
+            status = "aligned";
+        }
+
+        out.put("predicates", predicateRows);
+        out.put("matched_entities", matchedEntities);
+        out.put("unresolved_predicates", unresolvedPredicates);
+        out.put("owl_entities_missing_from_fol", missingFromFol);
+        out.put("higher_arity_predicates", higherArity);
+        out.put("connective_alignment", connectiveAlignment);
+        out.put("status", status);
+        out.put("review_required", !"aligned".equals(status));
+        return out;
+    }
+
+    private static String evaluateConnectiveAlignment(boolean syntaxValid, String topLevel,
+            boolean isPrimitive, boolean noLogicalAxioms) {
+        if (!syntaxValid || noLogicalAxioms) {
+            return "indeterminate";
+        }
+        boolean isBiconditional = "biconditional".equals(topLevel)
+                || "universal_biconditional".equals(topLevel);
+        boolean isImplication = "implication".equals(topLevel)
+                || "universal_implication".equals(topLevel);
+        if (!isBiconditional && !isImplication) {
+            return "indeterminate";
+        }
+        if (isPrimitive) {
+            return isImplication ? "aligned" : "mismatch";
+        }
+        return isBiconditional ? "aligned" : "mismatch";
+    }
+
+    private static String normalizeEntityType(String raw) {
+        String norm = raw.trim().toLowerCase(Locale.ROOT).replace(' ', '_');
+        return switch (norm) {
+            case "objectproperty" -> "object_property";
+            case "dataproperty" -> "data_property";
+            case "annotationproperty" -> "annotation_property";
+            case "namedindividual" -> "individual";
+            default -> norm;
+        };
+    }
+
+    private static String entityTypeName(OWLEntity entity) {
+        if (entity.isOWLClass()) return "class";
+        if (entity.isOWLObjectProperty()) return "object_property";
+        if (entity.isOWLDataProperty()) return "data_property";
+        if (entity.isOWLAnnotationProperty()) return "annotation_property";
+        if (entity.isOWLNamedIndividual()) return "individual";
+        if (entity.isOWLDatatype()) return "datatype";
+        return "entity";
+    }
+
+    private record AnnotationMatch(String propertyIri, String text) {
+    }
+
+    private static AnnotationMatch findFolAnnotation(OWLEntity entity, Set<OWLOntology> scope,
+            String explicitPropArg) {
+        String targetPropNorm = explicitPropArg == null || explicitPropArg.isBlank()
+                ? null : explicitPropArg.trim().toLowerCase(Locale.ROOT);
+        for (OWLOntology ont : scope) {
+            for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(entity.getIRI())) {
+                if (!(ax.getValue() instanceof OWLLiteral lit)) {
+                    continue;
+                }
+                String text = lit.getLiteral();
+                if (text == null || text.isBlank()) {
+                    continue;
+                }
+                OWLAnnotationProperty prop = ax.getProperty();
+                String propIri = prop.getIRI().toString();
+                if (targetPropNorm != null) {
+                    String local = IriNames.localName(propIri).toLowerCase(Locale.ROOT);
+                    String label = HeadlessEntitySupport.preferredLabel(prop, scope);
+                    String labelNorm = label == null ? "" : label.toLowerCase(Locale.ROOT);
+                    if (propIri.toLowerCase(Locale.ROOT).equals(targetPropNorm)
+                            || local.equals(targetPropNorm)
+                            || labelNorm.equals(targetPropNorm)) {
+                        return new AnnotationMatch(propIri, text.trim());
+                    }
+                } else if (isFolAnnotationProperty(prop, scope)) {
+                    return new AnnotationMatch(propIri, text.trim());
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isFolAnnotationProperty(OWLAnnotationProperty prop, Set<OWLOntology> scope) {
+        String iri = prop.getIRI().toString();
+        String local = IriNames.localName(iri).toLowerCase(Locale.ROOT);
+        if (matchesFolCue(local)) {
+            return true;
+        }
+        String label = HeadlessEntitySupport.preferredLabel(prop, scope);
+        return label != null && matchesFolCue(label.toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean matchesFolCue(String text) {
+        return text.contains("firstorderlogic")
+                || text.contains("first-order")
+                || text.contains("first order logic")
+                || text.contains("commonlogic")
+                || text.contains("common logic")
+                || text.equals("fol")
+                || text.equals("clif")
+                || text.endsWith("_fol")
+                || text.startsWith("fol_");
+    }
+
+    // ---- Signature index ----
+
+    private static final class SignatureIndex {
+        private final Map<String, OWLEntity> exactIri = new LinkedHashMap<>();
+        private final Map<String, OWLEntity> byNormalizedKey = new LinkedHashMap<>();
+        private final Set<String> ambiguousKeys = new LinkedHashSet<>();
+
+        static SignatureIndex build(Set<OWLOntology> closure) {
+            SignatureIndex idx = new SignatureIndex();
+            for (OWLOntology ont : closure) {
+                for (OWLEntity entity : ont.getSignature()) {
+                    if (entity.isBuiltIn()) {
+                        continue;
+                    }
+                    String iri = entity.getIRI().toString();
+                    idx.exactIri.putIfAbsent(iri, entity);
+                    String local = IriNames.localName(iri);
+                    idx.registerKey(local, entity);
+                    String pref = HeadlessEntitySupport.preferredLabel(entity, closure);
+                    if (pref != null && !pref.isBlank()) {
+                        idx.registerKey(pref, entity);
+                    }
+                }
+            }
+            return idx;
+        }
+
+        private void registerKey(String rawKey, OWLEntity entity) {
+            if (rawKey == null || rawKey.isBlank()) {
+                return;
+            }
+            String norm = normalizeName(rawKey);
+            if (norm.isEmpty()) {
+                return;
+            }
+            OWLEntity prev = byNormalizedKey.get(norm);
+            if (prev == null) {
+                byNormalizedKey.put(norm, entity);
+            } else if (!prev.getIRI().equals(entity.getIRI())) {
+                ambiguousKeys.add(norm);
+            }
+            String collapsed = norm.replace(" ", "").replace("_", "").replace("-", "");
+            if (!collapsed.isEmpty() && !collapsed.equals(norm)) {
+                OWLEntity prevC = byNormalizedKey.get(collapsed);
+                if (prevC == null) {
+                    byNormalizedKey.put(collapsed, entity);
+                } else if (!prevC.getIRI().equals(entity.getIRI())) {
+                    ambiguousKeys.add(collapsed);
+                }
+            }
+        }
+
+        OWLEntity resolve(String rawName) {
+            if (rawName == null || rawName.isBlank()) {
+                return null;
+            }
+            String trimmed = rawName.trim();
+            OWLEntity direct = exactIri.get(trimmed);
+            if (direct != null) {
+                return direct;
+            }
+            int colon = trimmed.indexOf(':');
+            if (colon > 0 && colon + 1 < trimmed.length() && !trimmed.contains("://")) {
+                trimmed = trimmed.substring(colon + 1);
+            }
+            String norm = normalizeName(trimmed);
+            if (!ambiguousKeys.contains(norm) && byNormalizedKey.containsKey(norm)) {
+                return byNormalizedKey.get(norm);
+            }
+            String collapsed = norm.replace(" ", "").replace("_", "").replace("-", "");
+            if (!ambiguousKeys.contains(collapsed) && byNormalizedKey.containsKey(collapsed)) {
+                return byNormalizedKey.get(collapsed);
+            }
+            return null;
+        }
+
+        private static String normalizeName(String s) {
+            return s.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        }
+    }
+
+    // ---- Recursive-descent FOL & CLIF Parser ----
+
+    private record PredicateOccurrence(String name, int arity) {
+    }
+
+    private record ParsedFol(
+            String dialect,
+            List<String> syntaxErrors,
+            String topLevelConnective,
+            List<String> quantifiers,
+            List<String> freeVariables,
+            boolean usesEquality,
+            List<PredicateOccurrence> predicates) {
+    }
+
+    private static ParsedFol parseFol(String text) {
+        String trimmed = text.trim();
+        if (trimmed.startsWith("(") && looksLikeClif(trimmed)) {
+            return parseClif(trimmed);
+        }
+        return parseInfix(trimmed);
+    }
+
+    private static boolean looksLikeClif(String s) {
+        String lower = s.toLowerCase(Locale.ROOT);
+        return lower.startsWith("(forall") || lower.startsWith("(exists")
+                || lower.startsWith("(iff") || lower.startsWith("(if")
+                || lower.startsWith("(implies") || lower.startsWith("(and")
+                || lower.startsWith("(or") || lower.startsWith("(not")
+                || lower.startsWith("(=");
+    }
+
+    private static ParsedFol parseClif(String input) {
+        List<String> errors = new ArrayList<>();
+        Set<String> quantifiers = new LinkedHashSet<>();
+        Set<String> freeVars = new LinkedHashSet<>();
+        Map<String, Integer> predArity = new LinkedHashMap<>();
+        boolean[] usesEq = {false};
+
+        List<String> tokens = tokenizeClif(input, errors);
+        int[] pos = {0};
+        String top = parseClifExpr(tokens, pos, new LinkedHashSet<>(), quantifiers, freeVars, predArity, usesEq, errors);
+        if (pos[0] < tokens.size() && errors.isEmpty()) {
+            errors.add("Unexpected trailing token in CLIF expression: '" + tokens.get(pos[0]) + "'");
+        }
+        List<PredicateOccurrence> preds = new ArrayList<>();
+        predArity.forEach((k, v) -> preds.add(new PredicateOccurrence(k, v)));
+        return new ParsedFol("clif", errors, top, List.copyOf(quantifiers), List.copyOf(freeVars), usesEq[0], preds);
+    }
+
+    private static List<String> tokenizeClif(String s, List<String> errors) {
+        List<String> tokens = new ArrayList<>();
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (Character.isWhitespace(c)) {
+                i++;
+            } else if (c == '(' || c == ')') {
+                tokens.add(String.valueOf(c));
+                i++;
+            } else if (c == '"' || c == '\'') {
+                char quote = c;
+                int start = ++i;
+                while (i < s.length() && s.charAt(i) != quote) {
+                    i++;
+                }
+                if (i >= s.length()) {
+                    errors.add("Unterminated quoted identifier in CLIF.");
+                    break;
+                }
+                tokens.add(s.substring(start, i));
+                i++;
+            } else {
+                int start = i;
+                while (i < s.length() && !Character.isWhitespace(s.charAt(i))
+                        && s.charAt(i) != '(' && s.charAt(i) != ')') {
+                    i++;
+                }
+                tokens.add(s.substring(start, i));
+            }
+        }
+        return tokens;
+    }
+
+    private static String parseClifExpr(List<String> tokens, int[] pos, Set<String> boundVars,
+            Set<String> quantifiers, Set<String> freeVars, Map<String, Integer> predArity,
+            boolean[] usesEq, List<String> errors) {
+        if (pos[0] >= tokens.size()) {
+            errors.add("Unexpected end of CLIF expression.");
+            return "unknown";
+        }
+        String tok = tokens.get(pos[0]++);
+        if (!"(".equals(tok)) {
+            if (!boundVars.contains(tok)) {
+                freeVars.add(tok);
+            }
+            return "term";
+        }
+        if (pos[0] >= tokens.size()) {
+            errors.add("Empty CLIF S-expression '()'.");
+            return "unknown";
+        }
+        String head = tokens.get(pos[0]++);
+        String headLower = head.toLowerCase(Locale.ROOT);
+        if ("forall".equals(headLower) || "exists".equals(headLower)) {
+            quantifiers.add("forall".equals(headLower) ? "∀" : "∃");
+            if (pos[0] >= tokens.size() || !"(".equals(tokens.get(pos[0]++))) {
+                errors.add("Expected variable list '(' after '" + head + "'.");
+                return "unknown";
+            }
+            Set<String> nextBound = new LinkedHashSet<>(boundVars);
+            while (pos[0] < tokens.size() && !")".equals(tokens.get(pos[0]))) {
+                String v = tokens.get(pos[0]++);
+                if ("(".equals(v)) {
+                    errors.add("Nested '(' in CLIF quantifier binder.");
+                    break;
+                }
+                nextBound.add(v);
+            }
+            if (pos[0] >= tokens.size() || !")".equals(tokens.get(pos[0]++))) {
+                errors.add("Expected ')' closing quantifier variable list.");
+                return "unknown";
+            }
+            String inner = parseClifExpr(tokens, pos, nextBound, quantifiers, freeVars, predArity, usesEq, errors);
+            consumeCloseParen(tokens, pos, errors);
+            if ("forall".equals(headLower)) {
+                if ("biconditional".equals(inner) || "universal_biconditional".equals(inner)) {
+                    return "universal_biconditional";
+                }
+                if ("implication".equals(inner) || "universal_implication".equals(inner)) {
+                    return "universal_implication";
+                }
+                return "universal";
+            }
+            return "existential";
+        }
+        if ("iff".equals(headLower) || "if".equals(headLower) || "implies".equals(headLower)
+                || "and".equals(headLower) || "or".equals(headLower) || "not".equals(headLower)) {
+            int argCount = 0;
+            while (pos[0] < tokens.size() && !")".equals(tokens.get(pos[0]))) {
+                parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity, usesEq, errors);
+                argCount++;
+            }
+            consumeCloseParen(tokens, pos, errors);
+            if ("not".equals(headLower) && argCount != 1) {
+                errors.add("CLIF 'not' expects 1 argument (got " + argCount + ").");
+            } else if (("iff".equals(headLower) || "if".equals(headLower) || "implies".equals(headLower))
+                    && argCount != 2) {
+                errors.add("CLIF '" + headLower + "' expects 2 arguments (got " + argCount + ").");
+            }
+            return switch (headLower) {
+                case "iff" -> "biconditional";
+                case "if", "implies" -> "implication";
+                case "and" -> "conjunction";
+                case "or" -> "disjunction";
+                default -> "negation";
+            };
+        }
+        if ("=".equals(headLower) || "!=".equals(headLower)) {
+            usesEq[0] = true;
+            int argCount = 0;
+            while (pos[0] < tokens.size() && !")".equals(tokens.get(pos[0]))) {
+                String arg = tokens.get(pos[0]++);
+                if ("(".equals(arg)) {
+                    pos[0]--;
+                    parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity, usesEq, errors);
+                } else if (!boundVars.contains(arg)) {
+                    freeVars.add(arg);
+                }
+                argCount++;
+            }
+            consumeCloseParen(tokens, pos, errors);
+            if (argCount != 2) {
+                errors.add("CLIF equality '=' expects 2 terms (got " + argCount + ").");
+            }
+            return "equality";
+        }
+
+        // Predicate application
+        int arity = 0;
+        while (pos[0] < tokens.size() && !")".equals(tokens.get(pos[0]))) {
+            String arg = tokens.get(pos[0]++);
+            if ("(".equals(arg)) {
+                pos[0]--;
+                parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity, usesEq, errors);
+            } else if (!boundVars.contains(arg)) {
+                freeVars.add(arg);
+            }
+            arity++;
+        }
+        consumeCloseParen(tokens, pos, errors);
+        predArity.putIfAbsent(head, arity);
+        return "atom";
+    }
+
+    private static void consumeCloseParen(List<String> tokens, int[] pos, List<String> errors) {
+        if (pos[0] >= tokens.size() || !")".equals(tokens.get(pos[0]))) {
+            errors.add("Missing closing ')' in CLIF expression.");
+        } else {
+            pos[0]++;
+        }
+    }
+
+    // ---- Infix Parser ----
+
+    private enum TokKind {
+        LPAREN, RPAREN, COMMA, DOT, COLON,
+        FORALL, EXISTS, IFF, IMPLIES, OR, AND, NOT, EQ, NEQ,
+        IDENT
+    }
+
+    private record Tok(TokKind kind, String text) {
+    }
+
+    private static ParsedFol parseInfix(String input) {
+        List<String> errors = new ArrayList<>();
+        List<Tok> tokens = tokenizeInfix(input, errors);
+        if (!errors.isEmpty()) {
+            return new ParsedFol("infix", errors, "unknown", List.of(), List.of(), false, List.of());
+        }
+        InfixParser parser = new InfixParser(tokens, errors);
+        if (tokens.size() >= 3 && tokens.get(0).kind() == TokKind.IDENT
+                && tokens.get(1).kind() == TokKind.COLON) {
+            parser.pos = 2;
+        }
+        String top = parser.parseFormula(new LinkedHashSet<>());
+        if (parser.pos < tokens.size() && errors.isEmpty()) {
+            errors.add("Unexpected trailing token: '" + tokens.get(parser.pos).text() + "'");
+        }
+        List<PredicateOccurrence> preds = new ArrayList<>();
+        parser.predArity.forEach((k, v) -> preds.add(new PredicateOccurrence(k, v)));
+        return new ParsedFol("infix", errors, top,
+                List.copyOf(parser.quantifiers), List.copyOf(parser.freeVars), parser.usesEquality, preds);
+    }
+
+    private static List<Tok> tokenizeInfix(String s, List<String> errors) {
+        List<Tok> out = new ArrayList<>();
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (Character.isWhitespace(c)) {
+                i++;
+                continue;
+            }
+            if (c == '(') { out.add(new Tok(TokKind.LPAREN, "(")); i++; continue; }
+            if (c == ')') { out.add(new Tok(TokKind.RPAREN, ")")); i++; continue; }
+            if (c == ',') { out.add(new Tok(TokKind.COMMA, ",")); i++; continue; }
+            if (c == '.') { out.add(new Tok(TokKind.DOT, ".")); i++; continue; }
+            if (c == '∀') { out.add(new Tok(TokKind.FORALL, "∀")); i++; continue; }
+            if (c == '∃') { out.add(new Tok(TokKind.EXISTS, "∃")); i++; continue; }
+            if (c == '↔') { out.add(new Tok(TokKind.IFF, "↔")); i++; continue; }
+            if (c == '→') { out.add(new Tok(TokKind.IMPLIES, "→")); i++; continue; }
+            if (c == '∨' || c == '|') { out.add(new Tok(TokKind.OR, String.valueOf(c))); i++; continue; }
+            if (c == '∧' || c == '&') { out.add(new Tok(TokKind.AND, String.valueOf(c))); i++; continue; }
+            if (c == '¬' || c == '~') { out.add(new Tok(TokKind.NOT, String.valueOf(c))); i++; continue; }
+            if (c == '≠') { out.add(new Tok(TokKind.NEQ, "≠")); i++; continue; }
+            if (c == '=') { out.add(new Tok(TokKind.EQ, "=")); i++; continue; }
+            if (c == '!') {
+                if (i + 1 < s.length() && s.charAt(i + 1) == '=') {
+                    out.add(new Tok(TokKind.NEQ, "!="));
+                    i += 2;
+                } else {
+                    out.add(new Tok(TokKind.NOT, "!"));
+                    i++;
+                }
+                continue;
+            }
+            if (s.startsWith("<->", i) || s.startsWith("<=>", i)) {
+                out.add(new Tok(TokKind.IFF, s.substring(i, i + 3)));
+                i += 3;
+                continue;
+            }
+            if (s.startsWith("->", i) || s.startsWith("=>", i)) {
+                out.add(new Tok(TokKind.IMPLIES, s.substring(i, i + 2)));
+                i += 2;
+                continue;
+            }
+            if (c == '\'' || c == '`' || c == '"') {
+                char quote = c;
+                int start = ++i;
+                while (i < s.length() && s.charAt(i) != quote) {
+                    i++;
+                }
+                if (i >= s.length()) {
+                    errors.add("Unterminated quoted identifier.");
+                    return out;
+                }
+                out.add(new Tok(TokKind.IDENT, s.substring(start, i)));
+                i++;
+                continue;
+            }
+            if (c == ':') {
+                out.add(new Tok(TokKind.COLON, ":"));
+                i++;
+                continue;
+            }
+            if (isIdentChar(c)) {
+                int start = i;
+                while (i < s.length() && (isIdentChar(s.charAt(i))
+                        || (s.charAt(i) == ':' && i + 1 < s.length() && isIdentChar(s.charAt(i + 1))))) {
+                    i++;
+                }
+                String word = s.substring(start, i);
+                String lower = word.toLowerCase(Locale.ROOT);
+                switch (lower) {
+                    case "forall" -> out.add(new Tok(TokKind.FORALL, word));
+                    case "exists" -> out.add(new Tok(TokKind.EXISTS, word));
+                    case "iff" -> out.add(new Tok(TokKind.IFF, word));
+                    case "implies" -> out.add(new Tok(TokKind.IMPLIES, word));
+                    case "or" -> out.add(new Tok(TokKind.OR, word));
+                    case "and" -> out.add(new Tok(TokKind.AND, word));
+                    case "not" -> out.add(new Tok(TokKind.NOT, word));
+                    default -> out.add(new Tok(TokKind.IDENT, word));
+                }
+                continue;
+            }
+            errors.add("Unexpected character '" + c + "' at position " + i + ".");
+            return out;
+        }
+        return out;
+    }
+
+    private static boolean isIdentChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_' || c == '-' || c == '/' || c == '#' || c == '.';
+    }
+
+    private static final class InfixParser {
+        private final List<Tok> tokens;
+        private final List<String> errors;
+        private int pos = 0;
+        final Set<String> quantifiers = new LinkedHashSet<>();
+        final Set<String> freeVars = new LinkedHashSet<>();
+        final Map<String, Integer> predArity = new LinkedHashMap<>();
+        boolean usesEquality = false;
+
+        InfixParser(List<Tok> tokens, List<String> errors) {
+            this.tokens = tokens;
+            this.errors = errors;
+        }
+
+        String parseFormula(Set<String> bound) {
+            return parseIff(bound);
+        }
+
+        private String parseIff(Set<String> bound) {
+            String left = parseImplies(bound);
+            if (match(TokKind.IFF)) {
+                parseIff(bound);
+                return "biconditional";
+            }
+            return left;
+        }
+
+        private String parseImplies(Set<String> bound) {
+            String left = parseOr(bound);
+            if (match(TokKind.IMPLIES)) {
+                parseImplies(bound);
+                return "implication";
+            }
+            return left;
+        }
+
+        private String parseOr(Set<String> bound) {
+            String left = parseAnd(bound);
+            if (match(TokKind.OR)) {
+                parseAnd(bound);
+                while (match(TokKind.OR)) {
+                    parseAnd(bound);
+                }
+                return "disjunction";
+            }
+            return left;
+        }
+
+        private String parseAnd(Set<String> bound) {
+            String left = parseUnary(bound);
+            if (match(TokKind.AND)) {
+                parseUnary(bound);
+                while (match(TokKind.AND)) {
+                    parseUnary(bound);
+                }
+                return "conjunction";
+            }
+            return left;
+        }
+
+        private String parseUnary(Set<String> bound) {
+            if (match(TokKind.NOT)) {
+                parseUnary(bound);
+                return "negation";
+            }
+            if (peekKind() == TokKind.FORALL || peekKind() == TokKind.EXISTS) {
+                TokKind q = tokens.get(pos++).kind();
+                quantifiers.add(q == TokKind.FORALL ? "∀" : "∃");
+                Set<String> nextBound = new LinkedHashSet<>(bound);
+                int varCount = 0;
+                boolean afterComma = false;
+                while (peekKind() == TokKind.IDENT) {
+                    if (!afterComma && varCount > 0 && peekKind(1) == TokKind.LPAREN
+                            && !looksLikeFormulaParens(pos + 1)) {
+                        break;
+                    }
+                    nextBound.add(tokens.get(pos++).text());
+                    varCount++;
+                    afterComma = match(TokKind.COMMA);
+                }
+                if (varCount == 0) {
+                    errors.add("Expected bound variable after quantifier.");
+                    return "unknown";
+                }
+                match(TokKind.DOT);
+                match(TokKind.COLON);
+                String inner = parseUnary(nextBound);
+                if (q == TokKind.FORALL) {
+                    if ("biconditional".equals(inner) || "universal_biconditional".equals(inner)) {
+                        return "universal_biconditional";
+                    }
+                    if ("implication".equals(inner) || "universal_implication".equals(inner)) {
+                        return "universal_implication";
+                    }
+                    return "universal";
+                }
+                return "existential";
+            }
+            if (match(TokKind.LPAREN)) {
+                String inner = parseFormula(bound);
+                if (!match(TokKind.RPAREN)) {
+                    errors.add("Expected closing ')'.");
+                }
+                return inner;
+            }
+            return parseAtom(bound);
+        }
+
+        private String parseAtom(Set<String> bound) {
+            if (peekKind() != TokKind.IDENT) {
+                errors.add("Expected predicate or term at position " + pos + ".");
+                if (pos < tokens.size()) {
+                    pos++;
+                }
+                return "unknown";
+            }
+            String first = tokens.get(pos++).text();
+            if (match(TokKind.LPAREN)) {
+                int arity = 0;
+                if (peekKind() != TokKind.RPAREN) {
+                    while (true) {
+                        parseTerm(bound);
+                        arity++;
+                        if (!match(TokKind.COMMA)) {
+                            break;
+                        }
+                    }
+                }
+                if (!match(TokKind.RPAREN)) {
+                    errors.add("Expected closing ')' after arguments of '" + first + "'.");
+                }
+                predArity.putIfAbsent(first, arity);
+                return "atom";
+            }
+            if (match(TokKind.EQ) || match(TokKind.NEQ)) {
+                usesEquality = true;
+                if (!bound.contains(first)) {
+                    freeVars.add(first);
+                }
+                parseTerm(bound);
+                return "equality";
+            }
+            if (!bound.contains(first)) {
+                freeVars.add(first);
+            }
+            return "atom";
+        }
+
+        private void parseTerm(Set<String> bound) {
+            if (peekKind() != TokKind.IDENT) {
+                errors.add("Expected term in predicate/equality.");
+                return;
+            }
+            String name = tokens.get(pos++).text();
+            if (match(TokKind.LPAREN)) {
+                if (peekKind() != TokKind.RPAREN) {
+                    while (true) {
+                        parseTerm(bound);
+                        if (!match(TokKind.COMMA)) {
+                            break;
+                        }
+                    }
+                }
+                if (!match(TokKind.RPAREN)) {
+                    errors.add("Expected closing ')' in function term '" + name + "'.");
+                }
+            } else if (!bound.contains(name)) {
+                freeVars.add(name);
+            }
+        }
+
+        private boolean match(TokKind kind) {
+            if (peekKind() == kind) {
+                pos++;
+                return true;
+            }
+            return false;
+        }
+
+        private TokKind peekKind() {
+            return pos < tokens.size() ? tokens.get(pos).kind() : null;
+        }
+
+        private TokKind peekKind(int offset) {
+            int idx = pos + offset;
+            return idx < tokens.size() ? tokens.get(idx).kind() : null;
+        }
+
+        private boolean looksLikeFormulaParens(int openParenPos) {
+            int depth = 1;
+            int idx = openParenPos + 1;
+            while (idx < tokens.size() && depth > 0) {
+                TokKind kind = tokens.get(idx).kind();
+                switch (kind) {
+                    case LPAREN -> {
+                        depth++;
+                        return true;
+                    }
+                    case RPAREN -> depth--;
+                    case FORALL, EXISTS, IFF, IMPLIES, OR, AND, NOT, EQ, NEQ -> {
+                        return true;
+                    }
+                    default -> {
+                    }
+                }
+                idx++;
+            }
+            return false;
+        }
+    }
+}

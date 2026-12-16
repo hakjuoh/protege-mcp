@@ -26,8 +26,12 @@ import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.GroundingSignalToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.JobToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.CrossFrameworkBridgeToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.RefactorToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.UiFocusToolSchemas;
 import io.modelcontextprotocol.spec.McpSchema.PromptArgument;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 
@@ -147,6 +151,14 @@ public final class McpCatalog {
                 description = TemplateToolSchemas.description(name);
             } else if (RefactorToolSchemas.NAMES.contains(name)) {
                 description = RefactorToolSchemas.description(name);
+            } else if (UiFocusToolSchemas.NAMES.contains(name)) {
+                description = UiFocusToolSchemas.description(name);
+            } else if (FolAlignmentToolSchemas.NAMES.contains(name)) {
+                description = FolAlignmentToolSchemas.description(name);
+            } else if (MissingInferenceToolSchemas.NAMES.contains(name)) {
+                description = MissingInferenceToolSchemas.description(name);
+            } else if (CrossFrameworkBridgeToolSchemas.NAMES.contains(name)) {
+                description = CrossFrameworkBridgeToolSchemas.description(name);
             }
             JsonNode schemaNode = required(node, "input_schema", path);
             requireObject(schemaNode, path + ".input_schema");
@@ -169,6 +181,14 @@ public final class McpCatalog {
                 schema = GroundingSignalToolSchemas.input(true);
             } else if (RefactorToolSchemas.NAMES.contains(name)) {
                 schema = RefactorToolSchemas.input(name);
+            } else if (UiFocusToolSchemas.NAMES.contains(name)) {
+                schema = UiFocusToolSchemas.input(name);
+            } else if (FolAlignmentToolSchemas.NAMES.contains(name)) {
+                schema = FolAlignmentToolSchemas.input(name);
+            } else if (MissingInferenceToolSchemas.NAMES.contains(name)) {
+                schema = MissingInferenceToolSchemas.input(name);
+            } else if (CrossFrameworkBridgeToolSchemas.NAMES.contains(name)) {
+                schema = CrossFrameworkBridgeToolSchemas.input(name);
             }
             Map<String, Object> outputSchema = ToolContractSchemas.legacySuccessSchema();
             JsonNode outputNode = node.get("output_schema");
@@ -207,6 +227,22 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (RefactorToolSchemas.NAMES.contains(name)) {
                 outputSchema = RefactorToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (UiFocusToolSchemas.NAMES.contains(name)) {
+                outputSchema = UiFocusToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (FolAlignmentToolSchemas.NAMES.contains(name)) {
+                outputSchema = FolAlignmentToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (MissingInferenceToolSchemas.NAMES.contains(name)) {
+                outputSchema = MissingInferenceToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (CrossFrameworkBridgeToolSchemas.NAMES.contains(name)) {
+                outputSchema = CrossFrameworkBridgeToolSchemas.output(name);
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (!Legacy072ToolContracts.liveToolNames().contains(name)) {

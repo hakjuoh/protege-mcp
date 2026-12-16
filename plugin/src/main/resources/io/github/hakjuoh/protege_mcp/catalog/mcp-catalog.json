@@ -7192,6 +7192,102 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "focus_entity_in_ui",
+      "description": "Inspect or update the entity or axiom currently selected in Protégé Desktop's active workspace UI.",
+      "annotations": {
+        "title": "Focus Entity in UI",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "validate_fol_alignment",
+      "description": "Parse and compare First-Order Logic (infix FOL or CLIF) definitions against OWL axioms.",
+      "annotations": {
+        "title": "Validate FOL Alignment",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "diagnose_missing_inference",
+      "description": "Run isolated what-if abduction and counter-model checks when an expected axiom is not entailed.",
+      "annotations": {
+        "title": "Diagnose Missing Inference",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "simulate_framework_merge",
+      "description": "Simulate importing external or workspace ontologies together with the active ontology in an isolated sandbox.",
+      "annotations": {
+        "title": "Simulate Framework Merge",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "preview_bridge_module",
+      "description": "Dry-run compilation of SSSOM mappings and complex Manchester alignments into a standalone OWL bridge module.",
+      "annotations": {
+        "title": "Preview Bridge Module",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "compile_bridge_module",
+      "description": "Compile SSSOM mappings and complex Manchester alignments into a standalone OWL bridge module file.",
+      "annotations": {
+        "title": "Compile Bridge Module",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     }
   ],
   "prompts": [
