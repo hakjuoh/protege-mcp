@@ -620,6 +620,7 @@ public final class HeadlessEntitySupport {
         IRI curieIri = (!wildcardAll && !hasWildcard) ? expandIriOrCurie(q, prefixes(active)) : null;
         String expandedCurie = curieIri == null ? null : curieIri.toString();
         String expandedCurieLower = expandedCurie == null ? null : expandedCurie.toLowerCase(Locale.ROOT);
+        AnnotationRoles annotationRoles = null;
         List<RankedHit> ranked = new ArrayList<>();
         Map<String, Set<String>> exactLabelOwners = new LinkedHashMap<>();
 
@@ -717,7 +718,11 @@ public final class HeadlessEntitySupport {
                 }
             }
             if (bestHit == null && includeDefinitions) {
-                bestHit = searchLiteralAnnotations(entity, closure, qLower, hasWildcard, tokens);
+                if (annotationRoles == null) {
+                    annotationRoles = annotationRoles(closure);
+                }
+                bestHit = searchLiteralAnnotations(entity, closure, qLower, hasWildcard, tokens,
+                        annotationRoles);
             }
             if (bestHit != null) {
                 ranked.add(bestHit);
@@ -779,14 +784,23 @@ public final class HeadlessEntitySupport {
         return out;
     }
 
+    /** Definition/example/note annotation-property sets, resolved once per search (each resolve scans the closure). */
+    private record AnnotationRoles(Set<String> defProps, Set<String> exampleProps, Set<String> noteProps) {
+    }
+
+    private static AnnotationRoles annotationRoles(Set<OWLOntology> closure) {
+        return new AnnotationRoles(
+                io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.resolveDefinitionProperties(
+                        closure, io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE),
+                io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.resolveExampleProperties(closure),
+                io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.resolveNoteProperties(closure));
+    }
+
     private static RankedHit searchLiteralAnnotations(OWLEntity entity, Set<OWLOntology> closure,
-            String qLower, boolean hasWildcard, String[] tokens) {
-        Set<String> defProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.resolveDefinitionProperties(
-                closure, io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
-        Set<String> exampleProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
-                .resolveExampleProperties(closure);
-        Set<String> noteProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
-                .resolveNoteProperties(closure);
+            String qLower, boolean hasWildcard, String[] tokens, AnnotationRoles roles) {
+        Set<String> defProps = roles.defProps();
+        Set<String> exampleProps = roles.exampleProps();
+        Set<String> noteProps = roles.noteProps();
         RankedHit fallback = null;
         for (OWLOntology ont : closure) {
             for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(entity.getIRI())) {

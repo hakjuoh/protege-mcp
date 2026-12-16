@@ -300,6 +300,15 @@ final class EntitySearch {
             for (Scored s : scored) {
                 alreadyIncluded.add(s.entity.getIRI());
             }
+            // Resolve the definition/example/note property sets once: each resolve scans every annotation
+            // assertion in the closure, so doing it per entity was quadratic and froze the EDT.
+            Set<String> defProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                    .resolveDefinitionProperties(closure,
+                            io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
+            Set<String> exampleProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                    .resolveExampleProperties(closure);
+            Set<String> noteProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
+                    .resolveNoteProperties(closure);
             for (OWLOntology ont : closure) {
                 for (OWLEntity e : ont.getSignature()) {
                     if (e.isBuiltIn() || !typeAllows(e, typeFilter)
@@ -310,7 +319,7 @@ final class EntitySearch {
                         continue;
                     }
                     Evidence defEvidence = secondaryDefinitionEvidence(
-                            e, closure, nq, hasWildcard, tokens, settings);
+                            e, closure, nq, hasWildcard, tokens, settings, defProps, exampleProps, noteProps);
                     if (defEvidence != null) {
                         alreadyIncluded.add(e.getIRI());
                         scored.add(new Scored(e, defEvidence, mm.getRendering(e)));
@@ -795,15 +804,9 @@ final class EntitySearch {
     }
 
     private static Evidence secondaryDefinitionEvidence(OWLEntity e, Set<OWLOntology> closure,
-            String nq, boolean hasWildcard, String[] tokens, Settings settings) {
+            String nq, boolean hasWildcard, String[] tokens, Settings settings,
+            Set<String> defProps, Set<String> exampleProps, Set<String> noteProps) {
         int secondaryScore = Math.max(10, MatchType.FALLBACK.score - 50);
-        Set<String> defProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
-                .resolveDefinitionProperties(closure,
-                        io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
-        Set<String> exampleProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
-                .resolveExampleProperties(closure);
-        Set<String> noteProps = io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary
-                .resolveNoteProperties(closure);
         Evidence fallbackAnnotation = null;
         for (OWLOntology ont : closure) {
             for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(e.getIRI())) {
