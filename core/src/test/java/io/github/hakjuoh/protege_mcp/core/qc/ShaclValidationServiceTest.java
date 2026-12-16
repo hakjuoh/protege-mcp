@@ -181,4 +181,39 @@ class ShaclValidationServiceTest {
             ShaclValidationService.Validation validation) {
         return (List<Map<String, Object>>) validation.report().get("results");
     }
+
+    @Test
+    void shaclSparqlServiceNeverReachesTheNetwork() throws Exception {
+        try (java.net.ServerSocket listener = new java.net.ServerSocket(0, 5,
+                java.net.InetAddress.getLoopbackAddress())) {
+            listener.setSoTimeout(3_000);
+            java.util.concurrent.atomic.AtomicBoolean contacted =
+                    new java.util.concurrent.atomic.AtomicBoolean();
+            Thread accept = new Thread(() -> {
+                try (java.net.Socket ignored = listener.accept()) {
+                    contacted.set(true);
+                } catch (java.io.IOException timeoutOrClosed) {
+                    // no connection within the window is the expected outcome
+                }
+            });
+            accept.setDaemon(true);
+            accept.start();
+
+            String shapes = ""
+                    + "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+                    + "@prefix ex: <http://ex/> .\n"
+                    + "ex:S a sh:NodeShape ; sh:targetClass ex:C ;\n"
+                    + "  sh:sparql [ sh:select \"\"\"SELECT $this WHERE { $this <http://ex/label> ?l .\n"
+                    + "      SERVICE <http://127.0.0.1:" + listener.getLocalPort()
+                    + "/sparql> { ?x ?p ?l } }\"\"\" ] .\n";
+            try {
+                ShaclValidationService.validate(
+                        data("ex:a a ex:C ; <http://ex/label> \"SECRET\" .\n"), shapes, null, 100, 5_000L);
+            } catch (ShaclValidationService.ValidationException refused) {
+                // refusing is acceptable; the only requirement is that nothing left the machine
+            }
+            accept.join(4_000);
+            assertFalse(contacted.get(), "SHACL-SPARQL SERVICE must not open an outbound connection");
+        }
+    }
 }

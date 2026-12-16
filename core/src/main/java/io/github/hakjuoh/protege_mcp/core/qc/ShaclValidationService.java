@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.apache.jena.graph.Graph;
+import org.apache.jena.query.ARQ;
 import org.apache.jena.query.QueryExecution;
 import org.apache.jena.query.QueryExecutionFactory;
 import org.apache.jena.query.QuerySolution;
@@ -191,6 +192,11 @@ public final class ShaclValidationService {
         Thread.currentThread().setContextClassLoader(ShaclValidationService.class.getClassLoader());
         try {
             JenaSystem.init();
+            // SHACL-SPARQL (sh:sparql / sh:select, SPARQL targets) executes through plain QueryExecution
+            // with the default ARQ context, which allows SERVICE: a shapes graph could then ship ontology
+            // values to an arbitrary HTTP endpoint. Validation is offline by contract, so disable it
+            // globally for this (bundle-private) Jena instance, exactly as sparql_query does per execution.
+            ARQ.getContext().set(ARQ.httpServiceAllowed, false);
             Graph dataGraph = parseTurtle(dataTurtle).getGraph();
             final Model shapes;
             try {
