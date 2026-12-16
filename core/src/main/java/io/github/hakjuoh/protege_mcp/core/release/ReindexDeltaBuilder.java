@@ -25,9 +25,74 @@ public final class ReindexDeltaBuilder {
     private ReindexDeltaBuilder() {
     }
 
+    /**
+     * What a verified baseline release contributes to the delta: its entity IRIs, a per-IRI digest of the
+     * axioms that mention the entity (so an entity whose axioms changed is reported as modified, not merely
+     * "present in both"), and the manifest's semantic fingerprint.
+     */
+    public record Baseline(Set<String> iris, Map<String, String> axiomDigestByIri, String fingerprint) {
+
+        /** Capture the baseline's (non-built-in) entity signature and per-entity axiom digests. */
+        public static Baseline capture(OWLOntology baselineOntology, String fingerprint) {
+            Set<String> iris = new LinkedHashSet<>();
+            Map<String, java.util.List<String>> axiomsByIri = new LinkedHashMap<>();
+            for (OWLEntity e : baselineOntology.getSignature()) {
+                if (e.isBuiltIn()) {
+                    continue;
+                }
+                String iri = e.getIRI().toString();
+                iris.add(iri);
+                List<String> rendered = axiomsByIri.computeIfAbsent(iri, k -> new ArrayList<>());
+                for (org.semanticweb.owlapi.model.OWLAxiom axiom : baselineOntology.getReferencingAxioms(e)) {
+                    rendered.add(axiom.toString());
+                }
+            }
+            return new Baseline(iris, digests(axiomsByIri), fingerprint);
+        }
+    }
+
+    private static Map<String, String> digests(Map<String, java.util.List<String>> axiomsByIri) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Map.Entry<String, java.util.List<String>> entry : axiomsByIri.entrySet()) {
+            List<String> sorted = new ArrayList<>(entry.getValue());
+            java.util.Collections.sort(sorted);
+            try {
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                for (String line : sorted) {
+                    md.update(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    md.update((byte) '\n');
+                }
+                out.put(entry.getKey(), java.util.HexFormat.of().formatHex(md.digest()));
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException("SHA-256 unavailable", e);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Delta against a verified baseline release: {@code removed_iris} are entities the baseline had and the
+     * current release lacks, {@code modified_iris} only those whose axioms differ. {@code baseline} may be
+     * {@code null} (no baseline compared): the delta is then marked {@code "baseline": "none"} and lists the
+     * whole signature as added, which is NOT a change set against any prior release.
+     */
+    public static Map<String, Object> build(OWLOntology activeOntology, Baseline baseline,
+            List<String> mappingIds) {
+        return build(activeOntology, baseline == null ? null : baseline.fingerprint(),
+                baseline == null ? null : baseline.iris(), baseline == null ? null : baseline.axiomDigestByIri(),
+                mappingIds, baseline != null);
+    }
+
     public static Map<String, Object> build(OWLOntology activeOntology,
             String baselineFingerprint, List<String> baselineIris,
             List<String> mappingIds) {
+        return build(activeOntology, baselineFingerprint, baselineIris == null ? null : new LinkedHashSet<>(baselineIris),
+                null, mappingIds, baselineIris != null);
+    }
+
+    private static Map<String, Object> build(OWLOntology activeOntology,
+            String baselineFingerprint, Set<String> baselineIris, Map<String, String> baselineDigests,
+            List<String> mappingIds, boolean hasBaseline) {
         String ontologyIri = activeOntology != null
                 && activeOntology.getOntologyID().getOntologyIRI().isPresent()
                 ? activeOntology.getOntologyID().getOntologyIRI().get().toString()
@@ -80,7 +145,26 @@ public final class ReindexDeltaBuilder {
         Set<String> prev = baselineIris == null ? Set.of() : new LinkedHashSet<>(baselineIris);
         List<String> added = currentIris.stream().filter(i -> !prev.contains(i)).sorted().toList();
         List<String> removed = prev.stream().filter(i -> !currentIris.contains(i)).sorted().toList();
-        List<String> modified = currentIris.stream().filter(prev::contains).sorted().toList();
+        final Map<String, String> currentDigests = new LinkedHashMap<>();
+        if (baselineDigests != null && activeOntology != null) {
+            Map<String, java.util.List<String>> axiomsByIri = new LinkedHashMap<>();
+            for (OWLEntity e : activeOntology.getSignature()) {
+                if (e.isBuiltIn() || !prev.contains(e.getIRI().toString())) {
+                    continue;
+                }
+                List<String> rendered = axiomsByIri.computeIfAbsent(e.getIRI().toString(), k -> new ArrayList<>());
+                for (org.semanticweb.owlapi.model.OWLAxiom axiom : activeOntology.getReferencingAxioms(e)) {
+                    rendered.add(axiom.toString());
+                }
+            }
+            currentDigests.putAll(digests(axiomsByIri));
+        }
+        // With per-entity axiom digests "modified" means the entity's axioms actually changed; without them
+        // (IRI-only baseline) the best available statement is "present in both".
+        List<String> modified = currentIris.stream().filter(prev::contains)
+                .filter(i -> baselineDigests == null
+                        || !java.util.Objects.equals(baselineDigests.get(i), currentDigests.get(i)))
+                .sorted().toList();
 
         List<Map<String, Object>> entityMetadata = new ArrayList<>();
         for (String iri : currentIris.stream().sorted().toList()) {
@@ -92,6 +176,7 @@ public final class ReindexDeltaBuilder {
 
         Map<String, Object> delta = new LinkedHashMap<>();
         delta.put("schema_version", 1);
+        delta.put("baseline", hasBaseline ? "compared" : "none");
         if (ontologyIri != null) {
             delta.put("ontology_iri", ontologyIri);
         }

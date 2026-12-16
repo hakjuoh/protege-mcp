@@ -144,6 +144,18 @@ public final class ReleaseBundleService {
             io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy,
             org.semanticweb.owlapi.model.OWLOntology activeOntology,
             String baselineFingerprint) throws java.io.IOException {
+        return collectOptInArtifacts(policy, activeOntology, baselineFingerprint, null);
+    }
+
+    /**
+     * As above, with the verified baseline release's signature so {@code reports/reindex-delta.json} is a
+     * real delta (added/removed/modified) instead of a full listing; {@code baseline == null} marks it
+     * {@code "baseline": "none"}.
+     */
+    public static List<Artifact> collectOptInArtifacts(
+            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy,
+            org.semanticweb.owlapi.model.OWLOntology activeOntology,
+            String baselineFingerprint, ReindexDeltaBuilder.Baseline baseline) throws java.io.IOException {
         if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
             return List.of();
         }
@@ -194,8 +206,7 @@ public final class ReleaseBundleService {
                     exported.jsonl()));
         }
         if (emitDelta && activeOntology != null) {
-            Map<String, Object> delta = ReindexDeltaBuilder.build(
-                    activeOntology, baselineFingerprint, List.of(), mappingIds);
+            Map<String, Object> delta = ReindexDeltaBuilder.build(activeOntology, baseline, mappingIds);
             extras.add(text("reports/reindex-delta.json", "application/json", prettyJson(delta)));
         }
         return List.copyOf(extras);

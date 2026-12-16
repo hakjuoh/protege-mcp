@@ -210,7 +210,8 @@ public final class HeadlessReleaseGateService {
         ReleaseBundleService.Bundle bundle = null;
         if (gate.gate() == GateStatus.PASS && serialized != null) {
             List<ReleaseBundleService.Artifact> extras = ReleaseBundleService.collectOptInArtifacts(
-                    policy, snapshot.root(), string(baseline.summary().get("semantic_fingerprint")));
+                    policy, snapshot.root(), string(baseline.summary().get("semantic_fingerprint")),
+                    baseline.signature());
             bundle = ReleaseBundleService.build(new ReleaseBundleService.Request(
                     string(policy.effective().get("project_id")), ontologyIri, versionIri,
                     request.createdAt(), license, policy.digest(), snapshot.importLockDigest(),
@@ -311,7 +312,9 @@ public final class HeadlessReleaseGateService {
                 summary.put("unresolved_imports", distinct);
                 summary.put("compatibility", diff.get("compatibility"));
                 summary.put("identical", diff.get("identical"));
-                return new BaselineEvidence(summary, diff, pins);
+                return new BaselineEvidence(summary, diff, pins,
+                        ReindexDeltaBuilder.Baseline.capture(baseline,
+                                string(parsed.get("semantic_fingerprint"))));
             } finally {
                 removeManager(baseline.getOWLOntologyManager());
             }
@@ -453,7 +456,11 @@ public final class HeadlessReleaseGateService {
     }
 
     private record BaselineEvidence(Map<String, Object> summary, Map<String, Object> diff,
-            List<SourcePin> sources) {
+            List<SourcePin> sources, ReindexDeltaBuilder.Baseline signature) {
+        BaselineEvidence(Map<String, Object> summary, Map<String, Object> diff, List<SourcePin> sources) {
+            this(summary, diff, sources, null);
+        }
+
         static BaselineEvidence none() {
             return new BaselineEvidence(Map.of("compared", false, "status", "not_compared"),
                     null, List.of());

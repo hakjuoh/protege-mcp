@@ -370,6 +370,7 @@ final class ReleaseGate {
         // Optional baseline comparison (ASSERTED only; ADR 0004 defers inferred baseline diff).
         Map<String, Object> baseline = new LinkedHashMap<>();
         Map<String, Object> baselineDiff = null;
+        io.github.hakjuoh.protege_mcp.core.release.ReindexDeltaBuilder.Baseline baselineSignature = null;
         if (args.baselineManifest() == null) {
             baseline.put("compared", false);
             baseline.put("status", "not_compared");
@@ -380,6 +381,7 @@ final class ReleaseGate {
             BaselineResult br = compareBaseline(rules, args, cap);
             baseline = br.summary();
             baselineDiff = br.diff();
+            baselineSignature = br.signature();
             if (!"compared".equals(baseline.get("status"))) {
                 releaseFindings.add(finding("release.baseline_invalid", "release",
                         FindingSeverity.ERROR,
@@ -419,7 +421,8 @@ final class ReleaseGate {
         if (releaseStable && ontologyBytes != null && policy != null) {
             try {
                 b.extraArtifacts = ReleaseBundleService.collectOptInArtifacts(
-                        policy, cap.snapshot.ontology(), str(baseline.get("semantic_fingerprint")));
+                        policy, cap.snapshot.ontology(), str(baseline.get("semantic_fingerprint")),
+                        baselineSignature);
             } catch (IOException ex) {
                 throw new ToolArgException("Failed to collect opt-in release artifacts: " + ex.getMessage());
             }
@@ -439,7 +442,11 @@ final class ReleaseGate {
                 .provenance(report.ontologies, null);
     }
 
-    private record BaselineResult(Map<String, Object> summary, Map<String, Object> diff) {
+    private record BaselineResult(Map<String, Object> summary, Map<String, Object> diff,
+            io.github.hakjuoh.protege_mcp.core.release.ReindexDeltaBuilder.Baseline signature) {
+        BaselineResult(Map<String, Object> summary, Map<String, Object> diff) {
+            this(summary, diff, null);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -652,7 +659,10 @@ final class ReleaseGate {
             summary.put("unresolved_imports", baselineUnresolved);
             summary.put("compatibility", diff.get("compatibility"));
             summary.put("identical", diff.get("identical"));
-            return new BaselineResult(summary, diff);
+            // The verified baseline's entity signature feeds the reindex delta (removed/modified entities).
+            return new BaselineResult(summary, diff,
+                    io.github.hakjuoh.protege_mcp.core.release.ReindexDeltaBuilder.Baseline.capture(
+                            baselineOntology, str(manifest.get("semantic_fingerprint"))));
         } catch (ToolArgException e) {
             summary.put("status", "error");
             summary.put("error", e.getMessage());
