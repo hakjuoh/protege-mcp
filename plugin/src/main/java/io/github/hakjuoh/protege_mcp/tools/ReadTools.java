@@ -211,10 +211,15 @@ public final class ReadTools {
                         throw new ToolArgException(invalid.getMessage());
                     }
                     return ctx.access().compute(mm -> {
-                        OWLEntity e = Tools.findEntity(mm, ref);
-                        if (e == null) {
+                        Set<OWLEntity> found = Tools.findEntities(mm, ref);
+                        if (found.isEmpty()) {
                             return Tools.error("No entity found for '" + ref + "'.");
                         }
+                        // Every pun of the IRI: getReferencingAxioms is type-specific, so a single arbitrary
+                        // pun would drop the other entity types' axioms.
+                        List<OWLEntity> puns = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport
+                                .orderPuns(found);
+                        OWLEntity e = puns.get(0);
                         OWLOntology active = mm.getActiveOntology();
                         List<OWLOntology> orderedScope = switch (parsedScope) {
                             case ACTIVE -> List.of(active);
@@ -228,7 +233,7 @@ public final class ReadTools {
                         Map<String, Integer> byOntology = new LinkedHashMap<>();
                         for (OWLOntology o : orderedScope) {
                             Collection<OWLAxiom> refs = referenceFinder
-                                    .getReferenceSet(Collections.singleton(e), o)
+                                    .getReferenceSet(new LinkedHashSet<>(puns), o)
                                     .getReferencingAxioms();
                             refsByOntology.put(o, refs);
                             if (!refs.isEmpty()) {
@@ -279,6 +284,13 @@ public final class ReadTools {
                                 .put("entity", Tools.entityJson(mm, e))
                                 .put("include_imports", effectiveIncludeImports)
                                 .put("axioms", axiomsPage);
+                        if (puns.size() > 1) {
+                            List<Map<String, Object>> punCards = new ArrayList<>();
+                            for (OWLEntity pun : puns) {
+                                punCards.add(Tools.entityJson(mm, pun));
+                            }
+                            out.put("puns", punCards);
+                        }
                         if (parsedScope == WorkspaceScope.LOADED || includeOntologySource) {
                             out.put("scope", parsedScope.wireName());
                             out.put("by_ontology", byOntology);
@@ -293,6 +305,21 @@ public final class ReadTools {
                                     io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
                                             .renderForEntity(e, scopeSet, active.getImportsClosure(),
                                                     limit, folStyle));
+                            if (puns.size() > 1) {
+                                List<Map<String, Object>> other = new ArrayList<>();
+                                for (OWLEntity pun : puns) {
+                                    if (!pun.equals(e)) {
+                                        Map<String, Object> row = new LinkedHashMap<>();
+                                        row.put("entity", Tools.entityJson(mm, pun));
+                                        row.put("logical_renderings",
+                                                io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
+                                                        .renderForEntity(pun, scopeSet,
+                                                                active.getImportsClosure(), limit, folStyle));
+                                        other.add(row);
+                                    }
+                                }
+                                out.put("pun_logical_renderings", other);
+                            }
                         }
                         return out.result();
                     });

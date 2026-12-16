@@ -173,10 +173,15 @@ public final class EntityResolver {
         if (strict && iriFor(mm, ref) == null) {
             requireUnambiguous(mm, ref, cls, typeLabel);
         }
-        OWLEntity e = findEntity(mm, ref, false);
-        if (cls.isInstance(e)) {
-            return cls.cast(e);
+        Set<OWLEntity> candidates = findEntities(mm, ref);
+        // A punned IRI yields several entity types in hash order: prefer the requested type before
+        // reporting a mismatch.
+        for (OWLEntity candidate : candidates) {
+            if (cls.isInstance(candidate)) {
+                return cls.cast(candidate);
+            }
         }
+        OWLEntity e = candidates.isEmpty() ? null : candidates.iterator().next();
         if (e != null) {
             throw new ToolArgException(
                     "'" + ref + "' is a " + e.getEntityType().getName() + ", not a " + typeLabel + ".");

@@ -128,4 +128,23 @@ class EntityResolverCurieTest {
         // It resolves to the class already declared in the ontology, not a freshly minted junk entity.
         assertEquals(mm.getOWLDataFactory().getOWLClass(IRI.create(GDC)), resolved);
     }
+
+    @Test
+    void punnedIriResolvesToTheRequestedType() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/pun"));
+        for (String local : new String[] {"A", "Person", "Dog", "Cat", "Fish", "Bird"}) {
+            IRI iri = IRI.create("http://example.org/" + local);
+            m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLClass(iri)));
+            m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLNamedIndividual(iri)));
+        }
+        OWLModelManager mm = FakeModelManager.over(o);
+        // Whatever the finder's hash order is, the requested type must win for every punned IRI.
+        for (String local : new String[] {"A", "Person", "Dog", "Cat", "Fish", "Bird"}) {
+            String ref = "http://example.org/" + local;
+            assertEquals(df.getOWLClass(IRI.create(ref)), EntityResolver.resolveClass(mm, ref), ref);
+            assertEquals(df.getOWLNamedIndividual(IRI.create(ref)), EntityResolver.resolveIndividual(mm, ref), ref);
+        }
+    }
 }

@@ -94,4 +94,27 @@ class HeadlessEntitySupportBatchTest {
         assertFalse(renderings.isEmpty());
         assertFalse(((List<?>) renderings.get(0).get("referenced_entities")).isEmpty());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void axiomsForEntityCoversEveryPunOfAnIri() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology ont = m.createOntology(IRI.create("http://example.org/pun"));
+        IRI dogIri = IRI.create("http://example.org/pun#Dog");
+        OWLClass dog = df.getOWLClass(dogIri);
+        OWLClass animal = df.getOWLClass(IRI.create("http://example.org/pun#Animal"));
+        OWLClass species = df.getOWLClass(IRI.create("http://example.org/pun#Species"));
+        m.addAxiom(ont, df.getOWLSubClassOfAxiom(dog, animal));
+        m.addAxiom(ont, df.getOWLClassAssertionAxiom(species, df.getOWLNamedIndividual(dogIri)));
+
+        Map<String, Object> out = HeadlessEntitySupport.axiomsForEntity(
+                ont, ont.getImportsClosure(), dogIri.toString(), false, 0, 50);
+
+        Map<String, Object> page = (Map<String, Object>) out.get("axioms");
+        assertEquals(2, page.get("count"), "both the SubClassOf and the ClassAssertion are returned");
+        assertEquals(2, ((List<?>) out.get("puns")).size(), "both pun types are reported");
+        assertEquals("Class", ((Map<String, Object>) out.get("entity")).get("type"),
+                "the primary pun is deterministic (class first)");
+    }
 }

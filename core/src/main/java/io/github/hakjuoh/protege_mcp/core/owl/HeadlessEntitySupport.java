@@ -1120,7 +1120,12 @@ public final class HeadlessEntitySupport {
             String ref, boolean includeImports, WorkspaceScope requestedScope,
             boolean includeOntologySource, int offset, int limit,
             boolean includeLogicalRenderings, String folStyle) {
-        OWLEntity entity = resolveEntity(active, closure, ref, null, false, false);
+        OWLEntity resolved = resolveEntity(active, closure, ref, null, false, false);
+        // A punned IRI names several entities (class + individual ...) and getReferencingAxioms is
+        // type-specific, so gather references for every pun instead of an arbitrary one.
+        List<OWLEntity> puns = orderPuns(punSiblings(closure, resolved));
+        OWLEntity entity = expandIriOrCurie(stripOuterQuotes(ref.trim()), prefixes(active)) != null
+                ? puns.get(0) : resolved;
         WorkspaceScope effectiveScope = requestedScope != null
                 ? requestedScope
                 : (includeImports ? WorkspaceScope.IMPORTS_CLOSURE : WorkspaceScope.ACTIVE);
@@ -1133,7 +1138,10 @@ public final class HeadlessEntitySupport {
         Set<OWLOntology> scope = new LinkedHashSet<>(orderedScope);
         Map<String, Integer> byOntology = new LinkedHashMap<>();
         for (OWLOntology ont : orderedScope) {
-            Set<OWLAxiom> refs = ont.getReferencingAxioms(entity);
+            Set<OWLAxiom> refs = new LinkedHashSet<>();
+            for (OWLEntity pun : puns) {
+                refs.addAll(ont.getReferencingAxioms(pun));
+            }
             if (!refs.isEmpty()) {
                 byOntology.put(ontologyLabel(ont), refs.size());
             }
@@ -1144,7 +1152,11 @@ public final class HeadlessEntitySupport {
             List<SourcedAxiom> rows = new ArrayList<>();
             for (OWLOntology ont : orderedScope) {
                 String label = ontologyLabel(ont);
-                for (OWLAxiom ax : ont.getReferencingAxioms(entity)) {
+                Set<OWLAxiom> ontRefs = new LinkedHashSet<>();
+                for (OWLEntity pun : puns) {
+                    ontRefs.addAll(ont.getReferencingAxioms(pun));
+                }
+                for (OWLAxiom ax : ontRefs) {
                     rows.add(new SourcedAxiom(label, renderAxiom(ax, closure), ax));
                 }
             }
@@ -1159,12 +1171,21 @@ public final class HeadlessEntitySupport {
         } else {
             Set<OWLAxiom> axioms = new LinkedHashSet<>();
             for (OWLOntology ont : orderedScope) {
-                axioms.addAll(ont.getReferencingAxioms(entity));
+                for (OWLEntity pun : puns) {
+                    axioms.addAll(ont.getReferencingAxioms(pun));
+                }
             }
             axiomsPage = axiomPage(axioms, closure, offset, limit);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("entity", entityJson(entity, closure));
+        if (puns.size() > 1) {
+            List<Map<String, Object>> punCards = new ArrayList<>();
+            for (OWLEntity pun : puns) {
+                punCards.add(entityJson(pun, closure));
+            }
+            out.put("puns", punCards);
+        }
         out.put("include_imports", effectiveScope != WorkspaceScope.ACTIVE || includeImports);
         out.put("axioms", axiomsPage);
         if (effectiveScope == WorkspaceScope.LOADED || includeOntologySource) {
@@ -1177,8 +1198,45 @@ public final class HeadlessEntitySupport {
             }
             out.put("logical_renderings", LogicalRenderingService.renderForEntity(
                     entity, scope, closure, limit, folStyle));
+            if (puns.size() > 1) {
+                List<Map<String, Object>> other = new ArrayList<>();
+                for (OWLEntity pun : puns) {
+                    if (!pun.equals(entity)) {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("entity", entityJson(pun, closure));
+                        row.put("logical_renderings", LogicalRenderingService.renderForEntity(
+                                pun, scope, closure, limit, folStyle));
+                        other.add(row);
+                    }
+                }
+                out.put("pun_logical_renderings", other);
+            }
         }
         return out;
+    }
+
+    /**
+     * Deterministic ordering of the entities sharing one IRI (punning): class first, then properties,
+     * individual, datatype. Lets callers pick a stable primary instead of a hash-order accident.
+     */
+    public static List<OWLEntity> orderPuns(java.util.Collection<? extends OWLEntity> entities) {
+        List<OWLEntity> sorted = new ArrayList<>(new LinkedHashSet<OWLEntity>(entities));
+        List<String> order = List.of("Class", "ObjectProperty", "DataProperty", "AnnotationProperty",
+                "NamedIndividual", "Datatype");
+        sorted.sort(Comparator.comparingInt((OWLEntity e) -> {
+            int i = order.indexOf(e.getEntityType().getName());
+            return i < 0 ? order.size() : i;
+        }));
+        return sorted;
+    }
+
+    private static Set<OWLEntity> punSiblings(Set<OWLOntology> closure, OWLEntity entity) {
+        Set<OWLEntity> all = new LinkedHashSet<>();
+        all.add(entity);
+        for (OWLOntology ont : closure) {
+            all.addAll(ont.getEntitiesInSignature(entity.getIRI()));
+        }
+        return all;
     }
 
     private static List<OWLOntology> sortOntologiesActiveFirst(
