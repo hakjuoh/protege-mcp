@@ -441,9 +441,11 @@ public final class CoverageAuditService {
                 if (fixturePath == null || !Files.isRegularFile(fixturePath)) {
                     continue;
                 }
-                OWLOntologyManager mgr = OwlManagers.create();
+                // Coverage only needs the fixture's own signature: never follow its owl:imports.
+                OWLOntologyManager mgr = OwlManagers.createWithoutImportResolution();
                 OWLOntologyLoaderConfiguration cfg = new OWLOntologyLoaderConfiguration()
-                        .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
+                        .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
+                        .setFollowRedirects(false);
                 try {
                     OWLOntology ont = mgr.loadOntologyFromOntologyDocument(
                             new org.semanticweb.owlapi.io.FileDocumentSource(fixturePath.toFile()), cfg);

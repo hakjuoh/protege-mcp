@@ -76,9 +76,12 @@ final class SuiteExecutionSupport {
 
     static OWLOntology loadOverlayOntology(Set<OWLOntology> baseClosure, List<Path> overlayFiles)
             throws OWLOntologyCreationException {
-        OWLOntologyManager isolatedManager = OwlManagers.create();
+        // The base closure is merged in explicitly below, so a fixture's owl:imports (scaffold_abox_fixture
+        // imports the active ontology by default) must never be dereferenced over the network.
+        OWLOntologyManager isolatedManager = OwlManagers.createWithoutImportResolution();
         OWLOntologyLoaderConfiguration loaderConfig = new OWLOntologyLoaderConfiguration()
-                .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
+                .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
+                .setFollowRedirects(false);
         isolatedManager.setOntologyLoaderConfiguration(loaderConfig);
 
         OWLOntology merged = isolatedManager.createOntology();
