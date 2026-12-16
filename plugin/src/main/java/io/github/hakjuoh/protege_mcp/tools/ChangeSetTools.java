@@ -199,8 +199,8 @@ public final class ChangeSetTools {
                     ? null : active.getOntologyID().getOntologyIRI().orNull().toString();
             String activeVersionIri = active.getOntologyID().getVersionIRI().orNull() == null
                     ? null : active.getOntologyID().getVersionIRI().orNull().toString();
-            return new Captured(revision, planner.plan(mm), reasonerSelection(mm),
-                    activeIri, activeVersionIri);
+            return new Captured(revision, pinActiveOntology(planner.plan(mm), active),
+                    reasonerSelection(mm), activeIri, activeVersionIri);
         });
 
         // A rebase pins its resolution comparison to the SAME captured plan this preview would
@@ -930,6 +930,20 @@ public final class ChangeSetTools {
 
     private static long estimate(Object retained) {
         return retained == null ? 0L : retained.toString().length() * 2L;
+    }
+
+    /**
+     * Changes without an explicit target bind to whichever ontology is active at commit time, and their
+     * signature entries carry no ontology identity. Append the concrete active-ontology key to the retained
+     * resolution so a rebase after the active ontology switched reports a rebase_conflict instead of
+     * silently retargeting a reviewed delta (appended last so request positions stay stable).
+     */
+    static ChangePlanner.Plan pinActiveOntology(ChangePlanner.Plan plan, OWLOntology active) {
+        List<String> resolved = new ArrayList<>(plan.resolved());
+        resolved.add("active-ontology" + ChangePlanner.RESOLVED_SEPARATOR
+                + io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints.ontologyKey(active));
+        return new ChangePlanner.Plan(plan.changes(), plan.operations(), plan.summary(), plan.errors(),
+                plan.estimatedBytes(), List.copyOf(resolved));
     }
 
     private record Captured(ModelRevision revision, ChangePlanner.Plan plan,

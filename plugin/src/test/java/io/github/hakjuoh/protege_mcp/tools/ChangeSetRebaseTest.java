@@ -450,6 +450,39 @@ class ChangeSetRebaseTest {
 
     // ------------------------------------------------------------------ fixtures
 
+    @Test
+    void switchingTheActiveOntologyFailsTheRebaseClosed(@TempDir Path temp) throws Exception {
+        OWLOntology a = ontology(temp);
+        OWLOntology b = a.getOWLOntologyManager()
+                .createOntology(IRI.create("https://example.org/other"));
+        java.util.concurrent.atomic.AtomicReference<OWLOntology> active =
+                new java.util.concurrent.atomic.AtomicReference<>(a);
+        OWLModelManager base = FakeModelManager.withNoReasonerSelected(a);
+        OWLModelManager mm = (OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                FakeModelManager.class.getClassLoader(), new Class<?>[] {OWLModelManager.class},
+                (proxy, method, args) -> {
+                    if ("getActiveOntology".equals(method.getName())) {
+                        return active.get();
+                    }
+                    try {
+                        return method.invoke(base, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+        ToolContext ctx = context(mm);
+        // No `ontology` on the operation: the reviewed delta targets whatever is active (A).
+        String originalId = (String) committablePreview(ctx, subclassByIri()).get("change_set_id");
+
+        active.set(b);
+        Map<String, Object> rebased = structured(
+                ChangeSetTools.rebase(ctx, null, Map.of("change_set_id", originalId)));
+
+        assertEquals("rebase_conflict", rebased.get("error_code"), rebased::toString);
+        assertEquals(Boolean.FALSE, rebased.get("rebased"));
+        assertTrue(ctx.changeSets().discard(originalId), "the original entry stays intact for review");
+    }
+
     private static ToolContext context(OWLModelManager mm) {
         return new ToolContext(HeadlessAccess.over(mm),
                 new McpServerController(new OntologyAccess(null)));
