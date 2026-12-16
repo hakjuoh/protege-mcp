@@ -117,6 +117,12 @@ class HeadlessParityToolsTest {
             assertNotNull(validated.get("recommended_next_step"));
             assertNotNull(validated.get("reasoner"));
 
+            HeadlessExecutionException invalidChecks = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(service, "validate_ontology", Map.of(
+                            "checks", List.of("missing_label", "duplicate_labels"))));
+            assertEquals("invalid_request", invalidChecks.code());
+            assertTrue(invalidChecks.getMessage().contains("Unknown checks: [duplicate_labels]"));
+
             final Map<String, Object> previewOk;
             try {
                 previewOk = exec(service, "preview_change_set", Map.of(

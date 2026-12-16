@@ -1580,6 +1580,11 @@ final class HeadlessSessionWorkspace {
             explicitProfile = null;
         }
         List<String> requestedChecks = stringList(args, "checks");
+        try {
+            StructuralQcService.validateRequestedChecks(requestedChecks);
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
         boolean includeQualitySmells = bool(args, "include_quality_smells", false);
         int limit = integer(args, "limit", 25, 0, 10_000);
 

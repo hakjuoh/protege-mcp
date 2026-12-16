@@ -136,7 +136,7 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `include_imports` | boolean | no | false | Audit the imports closure too. |
-| `checks` | string array | no | all 11 built-in | Subset of built-in check IDs and/or any of the 28 opt-in modeling quality smell IDs to run (see [QC checks & smells](qc-checks.html)). |
+| `checks` | string array | no | all 11 built-in | Subset of built-in check IDs and/or any of the 28 opt-in modeling quality smell IDs to run (see [QC checks & smells](qc-checks.html)). An unknown ID returns an argument error listing the valid IDs. |
 | `with_reasoner` | boolean | no | false | Also report the reasoner's consistency / unsatisfiable classes (uses the already-classified reasoner; run `run_reasoner` first for a current verdict), and supply inferred entailments to `redundant_subclass_axiom` when smells are enabled. |
 | `check_profile` | boolean | no | false | Also run bounded OWL 2 profile conformance alongside the structural checks. |
 | `owl_profile` | string | no | active policy or `DL` | Target OWL 2 profile when `check_profile=true`: `DL`, `EL`, `QL`, or `RL`. |

@@ -64,6 +64,11 @@ public final class ValidationTools {
                         explicitProfile = null;
                     }
                     List<String> requested = Tools.stringList(a, "checks");
+                    try {
+                        StructuralQcService.validateRequestedChecks(requested);
+                    } catch (IllegalArgumentException invalid) {
+                        throw new ToolArgException(invalid.getMessage());
+                    }
                     int limit = Tools.optInt(a, "limit", 25);
                     if (limit < 0 || limit > 10_000) {
                         throw new ToolArgException("limit must be between 0 and 10000.");

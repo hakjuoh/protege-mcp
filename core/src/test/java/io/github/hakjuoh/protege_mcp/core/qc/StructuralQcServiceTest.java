@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.core.qc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -15,6 +16,17 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLOntology;
 
 class StructuralQcServiceTest {
+
+    @Test
+    void rejectsUnknownIdsAlongsideValidChecks() {
+        String smell = ModelingQualitySmells.SMELL_IDS.iterator().next();
+        StructuralQcService.validateRequestedChecks(List.of("missing_label", smell));
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> StructuralQcService.validateRequestedChecks(List.of("missing_label", "duplicate_labels")));
+        assertTrue(error.getMessage().contains("Unknown checks: [duplicate_labels]"));
+        assertTrue(error.getMessage().contains("duplicate_label,"));
+        assertTrue(error.getMessage().contains(smell));
+    }
 
     @Test
     void appliesDisabledRulesSeverityOverridesAndInfoSurfacing() throws Exception {

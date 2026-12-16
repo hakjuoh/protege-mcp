@@ -36,6 +36,18 @@ public final class StructuralQcService {
     private StructuralQcService() {
     }
 
+    public static void validateRequestedChecks(List<String> requestedChecks) {
+        if (requestedChecks == null || requestedChecks.isEmpty()) {
+            return;
+        }
+        Set<String> validIds = new LinkedHashSet<>(CHECK_IDS);
+        validIds.addAll(ModelingQualitySmells.SMELL_IDS);
+        List<String> unknownIds = requestedChecks.stream().filter(id -> !validIds.contains(id)).distinct().toList();
+        if (!unknownIds.isEmpty()) {
+            throw new IllegalArgumentException("Unknown checks: " + unknownIds + ". Valid checks: " + validIds);
+        }
+    }
+
     /** Detailed structural check findings formatted for {@code validate_ontology} (live/headless parity). */
     public record InspectionResult(List<Map<String, Object>> checksJson,
             List<ValidationSupport.CheckCount> mechanicalCounts, int totalIssues) {
