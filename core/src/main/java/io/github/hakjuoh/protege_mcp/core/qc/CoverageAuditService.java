@@ -57,8 +57,12 @@ public final class CoverageAuditService {
     private static final Pattern SPARQL_PREFIX_PATTERN = Pattern.compile(
             "(?i)\\bPREFIX\\s+([A-Za-z0-9_-]*):\\s*<([^>\\s]+)>");
     private static final Pattern IRI_BRACKET_PATTERN = Pattern.compile("<([^>\\s]+)>");
+    /**
+     * A prefixed name in a query. The prefix may be empty (the default prefix, {@code :Process}), and the
+     * local name never ends in '.' so a triple-terminating dot ({@code ex:Process.}) is not swallowed.
+     */
     private static final Pattern CURIE_PATTERN = Pattern.compile(
-            "(?<![A-Za-z0-9_/:])([A-Za-z][A-Za-z0-9_-]*):([A-Za-z0-9_.-]+)");
+            "(?<![A-Za-z0-9_/:])([A-Za-z][A-Za-z0-9_-]*)?:([A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?)");
     private static final Pattern DL_TOKEN_PATTERN = Pattern.compile(
             "'([^']+)'|\"([^\"]+)\"|([A-Za-z0-9_.:-]+)");
 
@@ -336,7 +340,7 @@ public final class CoverageAuditService {
 
         Matcher cm = CURIE_PATTERN.matcher(query);
         while (cm.find()) {
-            String ns = effectivePrefixes.get(cm.group(1));
+            String ns = effectivePrefixes.get(cm.group(1) == null ? "" : cm.group(1));
             if (ns != null) {
                 String expanded = ns + cm.group(2);
                 if (ownedByIri.containsKey(expanded)) {

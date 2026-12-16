@@ -123,4 +123,34 @@ class CoverageAuditServiceTest {
         assertFalse(Boolean.TRUE.equals(matrix.get(0).get("covered")));
         assertTrue(Boolean.TRUE.equals(uncoveredOnly.get("review_required")));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void defaultPrefixAndTripleTerminatingDotStillCountAsCoverage() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/cov"));
+        OWLClass process = df.getOWLClass(IRI.create(NS + "Process"));
+        OWLClass step = df.getOWLClass(IRI.create(NS + "Step"));
+        OWLClass lonely = df.getOWLClass(IRI.create(NS + "Lonely"));
+        for (OWLClass c : List.of(process, step, lonely)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+        }
+
+        List<CqInput> cqs = List.of(
+                // Default prefix: the ontology's ':' prefix reaches the live query through the prefix map.
+                new CqInput("CQ-1", "active", "processes", "sparql",
+                        "SELECT ?x WHERE { ?x a :Process }", List.of()),
+                // Local name directly followed by the triple-terminating dot.
+                new CqInput("CQ-2", "active", "steps", "sparql",
+                        "PREFIX ex: <" + NS + ">\nSELECT ?x WHERE { ?x a ex:Step. }", List.of()));
+
+        Map<String, Object> res = CoverageAuditService.analyze(
+                ont, cqs, Map.of("", NS, "ex", NS), List.of(), List.of(), List.of(),
+                Options.defaults());
+
+        List<Map<String, Object>> uncovered = (List<Map<String, Object>>) res.get("uncovered_classes");
+        assertEquals(1, uncovered.size(), uncovered::toString);
+        assertEquals(NS + "Lonely", uncovered.get(0).get("iri"));
+    }
 }
