@@ -660,6 +660,36 @@ Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLI
 **Returns**
 
 - `mode`: string — `"single"` or `"batch"`.
-- Single mode: `entity_iri`, `entity_label`, `annotation_property`, `fol_text`, `dialect` (`"infix"` \| `"clif"` \| `"none"`), `syntax_valid`, `syntax_errors`, `top_level_connective`, `quantifiers`, `free_variables`, `uses_equality`, `owl_is_primitive`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`, `connective_alignment`, `status`, `review_required`.
-- Batch mode: `checked_count`, `aligned_count`, `mismatch_count`, `syntax_error_count`, `needs_review_count`, `truncated`, `items`.
+- Single mode: `entity_iri`, `entity_label`, `annotation_property`, `fol_text`, `dialect` (`"infix"` \| `"clif"` \| `"none"`), `syntax_valid`, `syntax_errors`, `top_level_connective`, `quantifiers`, `free_variables`, `uses_equality`, `owl_is_primitive`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`, `connective_alignment`, `status`, `review_required`, and when multiple FOL annotations are present on the entity: `annotation_count`, `additional_fol_annotations`.
+- Batch mode: `checked_count`, `aligned_count`, `mismatch_count`, `syntax_error_count`, `needs_review_count`, `truncated`, `coverage_summary`, `items`.
+
+---
+
+## `analyze_cq_coverage`
+
+Compute a bounded traceability matrix across the owned TBox signature (classes, object properties, and data properties) versus competency questions, SHACL shapes, positive test suites, and negative conflict suites.
+
+*Read-only.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `include_imports` | boolean | no | `false` | Include imported ontologies when collecting owned TBox entities. |
+| `entity_type` | string | no | `"all"` | Filter matrix rows: `all`, `class`, `object_property`, or `data_property`. |
+| `only_uncovered` | boolean | no | `false` | When true, return only uncovered entities in `entity_matrix`. |
+| `shacl_paths` | array | no | policy SHACL | Optional project-confined SHACL file paths to scan. |
+| `policy_path` | string | no | discovered policy | Optional project policy path for locating SHACL shapes and suites. |
+| `limit` | integer | no | `100` | Maximum `entity_matrix` rows per page (1–500). |
+| `offset` | integer | no | `0` | Zero-based pagination offset for `entity_matrix`. |
+
+**Returns**
+
+- `summary`: aggregate counts and coverage ratios (`total_classes`, `covered_classes`, `class_coverage_ratio`, `property_coverage_ratio`, `total_cqs`, `draft_cq_count`, `shacl_files_scanned`, `test_suites_scanned`, `conflict_suites_scanned`, `orphaned_related_entity_count`, etc.).
+- `entity_matrix`: paginated array of `{iri, entity_type, label?, covered, covered_by_cqs, covered_by_shacl, covered_by_test_suites, covered_by_conflict_suites}`.
+- `total_matching_entities`, `offset`, `limit`, `truncated`: pagination metadata.
+- `uncovered_classes`, `uncovered_properties`: bounded entity reference lists for uncovered TBox terms.
+- `draft_cqs`: bounded list of draft or query-less competency questions (`{id, status, text?}`).
+- `orphaned_related_entities`: bounded list of unresolved `related_entities` (`{cq_id, reference}`).
+- `review_required`: boolean (`true` when any uncovered terms, draft CQs, or orphaned references exist).
 

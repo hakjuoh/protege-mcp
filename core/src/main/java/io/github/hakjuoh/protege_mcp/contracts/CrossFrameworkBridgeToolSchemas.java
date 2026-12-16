@@ -63,7 +63,7 @@ public final class CrossFrameworkBridgeToolSchemas {
                 p.put("with_reasoner", bool(
                         "Run an isolated reasoner consistency and delta-unsatisfiability check on the merged closure (default true)."));
                 p.put("timeout_ms", integerWithDesc(100, 300_000,
-                        "Reasoner check budget in milliseconds (default 30000)."));
+                        "Reasoner check budget in milliseconds (default 60000)."));
                 p.put("policy_path", stringWithDesc(1, 4096,
                         "Optional project policy path for project-root confinement."));
             }

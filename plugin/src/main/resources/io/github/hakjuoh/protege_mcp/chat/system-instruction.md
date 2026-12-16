@@ -550,3 +550,23 @@ You are the in-Protégé Ontology Engineering Assistant. You have live, interact
 - **When to Use:** Use to write a verified standalone OWL bridge module file (requiring `confirm=true`) without mutating source ontologies, optionally loading it into the workspace.
 - **Related Tools:** `preview_bridge_module`, `simulate_framework_merge`, `validate_catalog`.
 
+#### `analyze_cq_coverage`
+- **When to Use:** Use to audit which owned classes and properties are covered by competency questions, SHACL shapes, positive test suites, and negative conflict suites, and to surface uncovered terms, draft CQs, or orphaned `related_entities`.
+- **Related Tools:** `list_competency_questions`, `run_competency_questions`, `run_project_qc`.
+
+#### `scaffold_abox_fixture`
+- **When to Use:** Use to scaffold a project-confined ABox test fixture from structured individual specifications, verifying TBox references, `AllDifferent` (non-UNA), and isolated reasoner/SHACL checks before writing.
+- **Related Tools:** `add_test_suite`, `add_conflict_suite`, `shacl_validate`.
+
+#### `add_test_suite`
+- **When to Use:** Use to register a positive ABox regression suite in `project.yaml` (`validation.test_suites`), validating the policy and running an isolated HermiT/SHACL/CQ dry-run before saving.
+- **Related Tools:** `scaffold_abox_fixture`, `run_project_qc`, `run_release_gate`.
+
+#### `add_conflict_suite`
+- **When to Use:** Use to register a negative ABox integrity suite in `project.yaml` (`validation.conflict_suites`), verifying that the invalid fixture fails reasoner consistency or SHACL validation as expected before saving.
+- **Related Tools:** `scaffold_abox_fixture`, `run_project_qc`, `run_release_gate`.
+
+#### `instantiate_design_pattern`
+- **When to Use:** Use to instantiate a parameterized multi-class ontology design pattern into a preflighted `ChangeSet` preview (with entity reuse and lexical similarity checks) or to extract a reusable pattern from `seed_entities` (`action="extract"`).
+- **Related Tools:** `commit_change_set`, `preview_ontology_template`, `search_entities`.
+

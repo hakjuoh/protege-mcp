@@ -227,7 +227,7 @@ public final class ReasonerTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     int maxCandidates = Tools.optInt(a, "max_candidates", 6);
-                    int timeout = Tools.optInt(a, "timeout_ms", 30_000);
+                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
                     Object[] snap = ctx.access().compute(mm -> {
                         OWLReasonerManager rm = mm.getOWLReasonerManager();
                         IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(rm);
@@ -252,7 +252,7 @@ public final class ReasonerTools {
                     worker.setDaemon(true);
                     worker.start();
                     try {
-                        return Tools.ok(task.get(Math.max(timeout, 100), TimeUnit.MILLISECONDS));
+                        return Tools.ok(task.get(Math.max(timeout, 100) + 5_000L, TimeUnit.MILLISECONDS));
                     } catch (TimeoutException e) {
                         task.cancel(true);
                         return Tools.error("Missing inference abduction timed out after " + timeout + " ms.");
@@ -1067,7 +1067,7 @@ public final class ReasonerTools {
         return out.map();
     }
 
-    private static OWLReasoner requireReasoner(OWLModelManager mm) {
+    static OWLReasoner requireReasoner(OWLModelManager mm) {
         OWLReasonerManager rm = mm.getOWLReasonerManager();
         ReasonerStatus status = rm.getReasonerStatus();
         if (status == ReasonerStatus.NO_REASONER_FACTORY_CHOSEN) {

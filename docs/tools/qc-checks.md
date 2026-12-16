@@ -176,3 +176,77 @@ Protégé MCP keeps ecosystem-specific constraints out of the universal structur
 * **OWL 2 profile limits (EL/QL/RL/DL)** belong in the `profile` stage (`owl_profile`).
 * **Closed-world instance, datatype, and unit constraints** belong in the `shacl` stage (`shacl_validate`).
 * **Community or metamodeling conventions** (e.g., OBO FP-019 `"obsolete "` label prefixes, IOF semi-formal/FOL annotations, OntoClean/gUFO rules) belong in `project.yaml` SPARQL `invariants` and [policy presets](../project-policy.html).
+
+---
+
+## `scaffold_abox_fixture`
+
+Scaffold a project-confined ABox fixture ontology from typed individual specifications, validating TBox term references, optionally enforcing `owl:AllDifferent` (non-UNA), running isolated reasoner and SHACL checks, and atomically writing a round-trip verified RDF/OWL file when `dry_run=false` and `confirm=true`.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `individuals` | array | yes | — | List of `{id, types?, label?, annotations?, object_properties?, data_properties?}`. |
+| `extra_assertions` | array | no | `[]` | Negative property assertions, `same_individual`, or `different_individuals`. |
+| `ontology_iri` | string | no | derived | Optional ontology IRI for the generated ABox fixture. |
+| `imports_active` | boolean | no | `true` | Add `owl:imports` pointing to the active ontology IRI. |
+| `all_different` | boolean | no | `true` | Add `owl:AllDifferent` across all scaffolded individuals. |
+| `allow_undeclared` | boolean | no | `false` | Allow referencing TBox classes/properties not declared in the active closure. |
+| `format` | string | no | `"turtle"` | `turtle`, `rdf_xml`, `owl_xml`, `manchester`, or `functional`. |
+| `shacl_paths` | array | no | policy SHACL | Optional project-confined SHACL files to evaluate against the fixture. |
+| `output` | string | conditional | — | Project-confined output path (required when `dry_run=false`). |
+| `dry_run` | boolean | no | `true` | Preview serialization and isolated checks without writing to disk. |
+| `overwrite` | boolean | no | `false` | Allow overwriting an existing file. |
+| `confirm` | boolean | conditional | `false` | Must be `true` when `dry_run=false`. |
+| `policy_path` | string | no | discovered policy | Optional project policy path for confinement. |
+| `timeout_ms` | integer | no | `30000` | Isolated check budget in milliseconds. |
+
+**Returns**
+
+- `ontology_iri`, `format`, `individual_count`, `axiom_count`, `all_different_applied`, `unresolved_references`, `serialized_preview`, `preview_truncated`, `round_trip_class`, `sha256`, `bytes`, `checks`, `written`, `output_path`, `review_required`.
+
+---
+
+## `add_test_suite`
+
+Register a positive `validation.test_suites` entry in `.protege-mcp/project.yaml`, validating the patched policy against schema rules, optionally running an isolated HermiT/SHACL/CQ dry-run check, and atomically updating `project.yaml` when `dry_run=false` and `confirm=true`.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | — | Unique test suite id (`^[A-Za-z0-9._-]+$`). |
+| `data_paths` | array | yes | — | Project-relative ABox fixture paths. |
+| `domain`, `description`, `shacl_paths`, `cq_convention`, `cq_path`, `tier`, `graph_mode`, `private_data` | — | no | — | Standard `validation.test_suites` fields. |
+| `overwrite` | boolean | no | `false` | Replace an existing suite with the same `id`. |
+| `verify` | boolean | no | `true` | Run an isolated dry-run verification before saving. |
+| `require_passing` | boolean | no | `true` | Refuse writing if `verify=true` and verification fails. |
+| `dry_run` | boolean | no | `true` | Validate and verify without writing `project.yaml`. |
+| `confirm` | boolean | conditional | `false` | Must be `true` when `dry_run=false`. |
+| `policy_path` | string | no | discovered policy | Optional explicit project policy path. |
+| `timeout_ms` | integer | no | `30000` | Isolated verification budget in milliseconds. |
+
+**Returns**
+
+- `suite_id`, `suite_kind`, `policy_path`, `policy_valid`, `policy_digest`, `written`, `dry_run`, `verified`, `verification_passed`, `verification_verdict`, `verification_details`, `review_required`.
+
+---
+
+## `add_conflict_suite`
+
+Register a negative `validation.conflict_suites` entry in `.protege-mcp/project.yaml`, validating the patched policy, optionally verifying that the invalid fixture triggers the expected reasoner inconsistency or SHACL violation, and atomically updating `project.yaml` when `dry_run=false` and `confirm=true`.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | — | Unique conflict suite id (`^[A-Za-z0-9._-]+$`). |
+| `path` | string | yes | — | Project-relative path to the negative ABox fixture. |
+| `expected_failure` | string | yes | — | `inconsistent`, `shacl_violation`, or `either`. |
+| `description`, `shacl_paths`, `tier`, `private_data` | — | no | — | Standard `validation.conflict_suites` fields. |
+| `overwrite`, `verify`, `require_passing`, `dry_run`, `confirm`, `policy_path`, `timeout_ms` | — | no | — | Same dry-run, verification, and write-gate controls as `add_test_suite`. |
+
+**Returns**
+
+- `suite_id`, `suite_kind`, `policy_path`, `policy_valid`, `policy_digest`, `written`, `dry_run`, `verified`, `verification_passed`, `verification_verdict`, `verification_details`, `review_required`.

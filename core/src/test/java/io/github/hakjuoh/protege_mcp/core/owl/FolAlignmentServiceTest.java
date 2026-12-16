@@ -13,6 +13,7 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLDataProperty;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
@@ -159,5 +160,89 @@ class FolAlignmentServiceTest {
         assertTrue(((List<?>) r4.get("free_variables")).isEmpty());
         List<Map<String, Object>> preds4 = (List<Map<String, Object>>) r4.get("predicates");
         assertTrue(preds4.stream().anyMatch(p -> "Parent".equals(p.get("name")) && Integer.valueOf(1).equals(p.get("arity"))));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void validatesMultipleFolAnnotationsPerEntityAndReportsBatchCoverageSummary() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol-multi"));
+
+        OWLClass person = df.getOWLClass(IRI.create(NS + "Person"));
+        OWLClass parent = df.getOWLClass(IRI.create(NS + "Parent"));
+        OWLObjectProperty hasChild = df.getOWLObjectProperty(IRI.create(NS + "hasChild"));
+        OWLAnnotationProperty folProp = df.getOWLAnnotationProperty(
+                IRI.create(NS + "firstOrderLogicDefinition"));
+        OWLAnnotationProperty folAxProp = df.getOWLAnnotationProperty(
+                IRI.create(NS + "firstOrderLogicAxiom"));
+
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(person));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(parent));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasChild));
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(parent,
+                df.getOWLObjectIntersectionOf(person, df.getOWLObjectSomeValuesFrom(hasChild, person))));
+
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                folProp, parent.getIRI(),
+                df.getOWLLiteral("∀x (Parent(x) ↔ (Person(x) ∧ ∃y (hasChild(x, y) ∧ Person(y))))")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                folAxProp, parent.getIRI(),
+                df.getOWLLiteral("LA1: ∀x, y (hasChild(x, y) → Person(x))")));
+
+        Map<String, Object> single = FolAlignmentService.validateSingle(ont, parent, null, null);
+        assertEquals(2, single.get("annotation_count"));
+        List<Map<String, Object>> extra = (List<Map<String, Object>>) single.get("additional_fol_annotations");
+        assertEquals(1, extra.size());
+        assertEquals(true, extra.get(0).get("syntax_valid"));
+
+        Map<String, Object> batch = FolAlignmentService.validateBatch(ont, false, null, 20);
+        assertEquals(2, batch.get("checked_count"));
+        Map<String, Object> cov = (Map<String, Object>) batch.get("coverage_summary");
+        assertEquals(3, cov.get("total_owned_entities"));
+        assertEquals(1, cov.get("annotated_entity_count"));
+        assertEquals(2, cov.get("unannotated_entity_count"));
+        assertEquals(2, cov.get("fol_annotation_count"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void parsesInfixAndClifComparisonOperatorsAndCommaChainedQuantifiers() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol-comparisons"));
+
+        OWLClass instant = df.getOWLClass(IRI.create(NS + "TemporalInstant"));
+        OWLObjectProperty precedes = df.getOWLObjectProperty(IRI.create(NS + "precedes"));
+        OWLObjectProperty hasValue = df.getOWLObjectProperty(IRI.create(NS + "hasValue"));
+        OWLDataProperty hasStamp = df.getOWLDataProperty(IRI.create(NS + "hasStamp"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(instant));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(precedes));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasValue));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasStamp));
+
+        String infixCmp = "LA5: precedes(i,j) ∧ TemporalInstant(i) ∧ TemporalInstant(j) → "
+                + "∃k,l (hasValue(i,k) ∧ hasValue(j,l) ∧ ∃ v1, v2 (hasStamp(k, v1) ∧ hasStamp(l, v2) ∧ (v1 < v2)))";
+        Map<String, Object> r1 = FolAlignmentService.validateSingle(ont, precedes, infixCmp, null);
+        assertEquals(true, r1.get("syntax_valid"));
+        assertEquals(List.of(), r1.get("syntax_errors"));
+        assertEquals(false, r1.get("uses_equality"));
+
+        String allOps = "∀a, b ((a <= b) ∧ (b >= a) ∧ (a ≤ b) ∧ (b ≥ a) ∧ (b > a) → TemporalInstant(a))";
+        Map<String, Object> r2 = FolAlignmentService.validateSingle(ont, precedes, allOps, null);
+        assertEquals(true, r2.get("syntax_valid"));
+        assertEquals(List.of(), r2.get("syntax_errors"));
+
+        String chained = "∃c, ∃c1 (TemporalInstant(c) ∧ TemporalInstant(c1))";
+        Map<String, Object> r3 = FolAlignmentService.validateSingle(ont, precedes, chained, null);
+        assertEquals(true, r3.get("syntax_valid"));
+        assertEquals(List.of(), r3.get("free_variables"));
+
+        String clifCmp = "(forall (v1 v2) (if (< v1 v2) (<= v1 v2)))";
+        Map<String, Object> r4 = FolAlignmentService.validateSingle(ont, precedes, clifCmp, null);
+        assertEquals("clif", r4.get("dialect"));
+        assertEquals(true, r4.get("syntax_valid"));
+        assertEquals(List.of(), r4.get("syntax_errors"));
+        assertEquals(false, r4.get("uses_equality"));
     }
 }

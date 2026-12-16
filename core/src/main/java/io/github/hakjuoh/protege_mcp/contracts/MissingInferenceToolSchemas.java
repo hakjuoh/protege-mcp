@@ -52,7 +52,7 @@ public final class MissingInferenceToolSchemas {
         p.put("max_candidates", integerWithDesc(1, 15,
                 "Maximum candidate repairs to test in isolated reasoners (default 6, max 15)."));
         p.put("timeout_ms", integerWithDesc(100, 300_000,
-                "Isolated abduction budget in milliseconds (default 30000)."));
+                "Isolated abduction budget in milliseconds (default 60000)."));
         return object(p, List.of("axiom_type"));
     }
 
@@ -68,6 +68,7 @@ public final class MissingInferenceToolSchemas {
         p.put("abduction_candidates", array(abductionCandidateSchema(), 32));
         p.put("tested_candidates", integer(0, 100));
         p.put("truncated", boolType());
+        p.put("timed_out", boolType());
         p.put("review_required", boolType());
         return object(p, List.of());
     }

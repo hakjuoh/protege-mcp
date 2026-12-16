@@ -75,14 +75,29 @@ public final class FolAlignmentToolSchemas {
         p.put("connective_alignment", string(1, 32));
         p.put("status", string(1, 32));
         p.put("review_required", boolType());
+        p.put("annotation_count", integer(1, 100));
+        p.put("additional_fol_annotations", array(folItemSchema(), 100));
         p.put("checked_count", integer(0, 10000));
         p.put("aligned_count", integer(0, 10000));
         p.put("mismatch_count", integer(0, 10000));
         p.put("syntax_error_count", integer(0, 10000));
         p.put("needs_review_count", integer(0, 10000));
         p.put("truncated", boolType());
+        p.put("coverage_summary", coverageSummarySchema());
         p.put("items", array(folItemSchema(), 500));
         return object(p, List.of());
+    }
+
+    private static Map<String, Object> coverageSummarySchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("total_owned_entities", integer(0, 100000));
+        props.put("annotated_entity_count", integer(0, 100000));
+        props.put("unannotated_entity_count", integer(0, 100000));
+        props.put("fol_annotation_count", integer(0, 100000));
+        props.put("coverage_ratio", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
+        return object(props, List.of(
+                "total_owned_entities", "annotated_entity_count",
+                "unannotated_entity_count", "fol_annotation_count", "coverage_ratio"));
     }
 
     private static Map<String, Object> predicateRowSchema() {

@@ -77,10 +77,10 @@ class ToolProfileCatalogTest {
                 .map(s -> s.tool().name()).collect(Collectors.toSet());
 
         assertEquals(McpCatalog.get().toolNames(), full);
-        assertEquals(129, full.size());
-        assertEquals(94, authoring.size());
-        assertEquals(50, qcOnly.size());
-        assertEquals(57, readOnly.size());
+        assertEquals(134, full.size());
+        assertEquals(99, authoring.size());
+        assertEquals(51, qcOnly.size());
+        assertEquals(58, readOnly.size());
 
         assertTrue(full.contains("gather_ontologies"));
         assertFalse(authoring.contains("gather_ontologies"));

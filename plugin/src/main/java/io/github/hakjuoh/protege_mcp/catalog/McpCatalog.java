@@ -26,11 +26,14 @@ import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.GroundingSignalToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.JobToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.CrossFrameworkBridgeToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.DesignPatternToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.RefactorToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.TestSuiteAuthoringToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.UiFocusToolSchemas;
 import io.modelcontextprotocol.spec.McpSchema.PromptArgument;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
@@ -159,6 +162,12 @@ public final class McpCatalog {
                 description = MissingInferenceToolSchemas.description(name);
             } else if (CrossFrameworkBridgeToolSchemas.NAMES.contains(name)) {
                 description = CrossFrameworkBridgeToolSchemas.description(name);
+            } else if (CoverageAuditToolSchemas.NAMES.contains(name)) {
+                description = CoverageAuditToolSchemas.description(name);
+            } else if (TestSuiteAuthoringToolSchemas.NAMES.contains(name)) {
+                description = TestSuiteAuthoringToolSchemas.description(name);
+            } else if (DesignPatternToolSchemas.NAMES.contains(name)) {
+                description = DesignPatternToolSchemas.description(name);
             }
             JsonNode schemaNode = required(node, "input_schema", path);
             requireObject(schemaNode, path + ".input_schema");
@@ -189,6 +198,12 @@ public final class McpCatalog {
                 schema = MissingInferenceToolSchemas.input(name);
             } else if (CrossFrameworkBridgeToolSchemas.NAMES.contains(name)) {
                 schema = CrossFrameworkBridgeToolSchemas.input(name);
+            } else if (CoverageAuditToolSchemas.NAMES.contains(name)) {
+                schema = CoverageAuditToolSchemas.input(name);
+            } else if (TestSuiteAuthoringToolSchemas.NAMES.contains(name)) {
+                schema = TestSuiteAuthoringToolSchemas.input(name);
+            } else if (DesignPatternToolSchemas.NAMES.contains(name)) {
+                schema = DesignPatternToolSchemas.input(name);
             }
             Map<String, Object> outputSchema = ToolContractSchemas.legacySuccessSchema();
             JsonNode outputNode = node.get("output_schema");
@@ -243,6 +258,18 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (CrossFrameworkBridgeToolSchemas.NAMES.contains(name)) {
                 outputSchema = CrossFrameworkBridgeToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (CoverageAuditToolSchemas.NAMES.contains(name)) {
+                outputSchema = CoverageAuditToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (TestSuiteAuthoringToolSchemas.NAMES.contains(name)) {
+                outputSchema = TestSuiteAuthoringToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (DesignPatternToolSchemas.NAMES.contains(name)) {
+                outputSchema = DesignPatternToolSchemas.output(name);
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (!Legacy072ToolContracts.liveToolNames().contains(name)) {

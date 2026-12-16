@@ -179,3 +179,30 @@ Protégé MCP's built-in template compiler targets **deterministic TBox ontology
 2. **Tabular Bulk ABox / Axiom-Annotation Tables -> ROBOT CLI + SSSOM Triage**:
    - When a workflow requires full ROBOT `template` features outside the deterministic subset (label-based lookup, `AP`/`PROPERTY_TYPE`/`IP`/`SI`/`DI`, or `> 10,000` ABox triples), run `robot template --input data.tsv --output module.ofn` offline.
    - If the ETL pipeline also produces cross-ontology candidate matches, stage them separately with `stage_mapping_candidates`, triage via `preview_mapping_triage` + `commit_mapping_triage`, and verify the resulting project via `verify_import_lock` + `run_project_qc`.
+
+---
+
+## `instantiate_design_pattern`
+
+Instantiate a parameterized multi-class ontology design pattern (ODP) into an isolated `ChangeSet` preview (with entity reuse/similarity analysis, reasoner/QC gates, and atomic commit via `commit_change_set`), or extract a reusable pattern definition from `seed_entities` (`action="extract"`).
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `action` | string | no | `"preview"` | `"preview"` (compile and preview a ChangeSet) or `"extract"` (extract a reusable pattern from `seed_entities`). |
+| `pattern` | object | conditional | — | Inline declarative pattern `{id?, parameters?, entities, axioms?, disjoint_groups?}`. |
+| `pattern_path` | string | conditional | — | Project-confined YAML/JSON pattern file path (alternative to `pattern`). |
+| `bindings` | object | no | `{}` | Parameter values substituting `{{param}}` placeholders. |
+| `ontology` | string | no | active | Optional target loaded ontology IRI/label. |
+| `strict` | boolean | no | `false` | Fail if referenced entities are not declared. |
+| `include_impact` | string | no | `"asserted"` | Syntactic impact mode (`none` or `asserted`). |
+| `gates`, `policy_path`, `timeout_ms`, `ttl_seconds` | — | no | — | Standard `preview_change_set` preflight options. |
+| `seed_entities` | array | conditional | — | For `action="extract"`: 1–20 entity IRIs/labels to extract a pattern from. |
+| `depth` | integer | no | `1` | For `action="extract"`: neighborhood depth (`1` or `2`). |
+
+**Returns**
+
+- `action`: `"preview"` or `"extract"`.
+- Preview mode: `pattern_id`, `pattern_digest`, `reused_entities`, `minted_entities`, `existing_similar_entities`, `review_required`, plus all standard ChangeSet preview fields (`change_set_id`, `base_revision`, `normalized_changes`, `include_impact`, `operations`, `summary`, `preflight`, `committable_reasons`, `expires_at`, `committable`, `satisfiability_checked`, `satisfiability_note`, `policy_loaded`, `policy_digest`, `preflight_contract_digest`, `snapshot_consistent`, `live_mutated`).
+- Extract mode: `extracted_pattern`.

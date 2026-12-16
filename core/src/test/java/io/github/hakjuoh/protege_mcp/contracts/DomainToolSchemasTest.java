@@ -23,6 +23,12 @@ class DomainToolSchemasTest {
                 MissingInferenceToolSchemas::description, MissingInferenceToolSchemas::input, MissingInferenceToolSchemas::output);
         assertValidGroup(CrossFrameworkBridgeToolSchemas.NAMES, 3,
                 CrossFrameworkBridgeToolSchemas::description, CrossFrameworkBridgeToolSchemas::input, CrossFrameworkBridgeToolSchemas::output);
+        assertValidGroup(CoverageAuditToolSchemas.NAMES, 1,
+                CoverageAuditToolSchemas::description, CoverageAuditToolSchemas::input, CoverageAuditToolSchemas::output);
+        assertValidGroup(TestSuiteAuthoringToolSchemas.NAMES, 3,
+                TestSuiteAuthoringToolSchemas::description, TestSuiteAuthoringToolSchemas::input, TestSuiteAuthoringToolSchemas::output);
+        assertValidGroup(DesignPatternToolSchemas.NAMES, 1,
+                DesignPatternToolSchemas::description, DesignPatternToolSchemas::input, DesignPatternToolSchemas::output);
     }
 
     private static void assertValidGroup(

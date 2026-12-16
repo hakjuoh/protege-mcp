@@ -658,7 +658,7 @@ Run isolated what-if abduction and counter-model checks against the configured r
 | `axiom_type` | string | yes | — | `subclass_of`, `equivalent_classes`, `class_assertion`, `object_property_assertion`, or `data_property_assertion`. |
 | `sub`, `super`, `classes`, `class`, `individual`, `property`, `subject`, `object`, `value`, `datatype`, `lang` | — | conditional | — | Target axiom arguments matching `add_axiom` / `explain_entailment`. |
 | `max_candidates` | integer | no | `6` | Maximum candidate repairs to test in isolated reasoners (1–15). |
-| `timeout_ms` | integer | no | `30000` | Abduction budget in milliseconds. |
+| `timeout_ms` | integer | no | `60000` | Abduction budget in milliseconds. |
 
 **Returns**
 
@@ -671,5 +671,6 @@ Run isolated what-if abduction and counter-model checks against the configured r
 - `abduction_candidates`: array — ranked candidate repairs `{kind, added_axioms, axiom_count, achieves_entailment, preserves_consistency, new_unsatisfiable_classes, additional_inferred_superclasses_count}`.
 - `tested_candidates`: integer — count of evaluated candidates.
 - `truncated`: boolean — whether candidate generation exceeded `max_candidates` or `timeout_ms`.
+- `timed_out`: boolean — whether abduction reached its internal timeout budget and returned partial results.
 - `review_required`: boolean.
 

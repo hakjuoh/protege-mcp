@@ -185,7 +185,7 @@ class FolAbductionAndBridgeToolsTest {
         return specs.stream().filter(s -> name.equals(s.tool().name())).findFirst().orElseThrow();
     }
 
-    private static OWLModelManager withHermit(OWLOntology ontology) {
+    static OWLModelManager withHermit(OWLOntology ontology) {
         ReasonerFactory factory = new ReasonerFactory();
         ProtegeOWLReasonerInfo info = (ProtegeOWLReasonerInfo) Proxy.newProxyInstance(
                 FolAbductionAndBridgeToolsTest.class.getClassLoader(),
@@ -207,6 +207,7 @@ class FolAbductionAndBridgeToolsTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getReasonerStatus" -> ReasonerStatus.INITIALIZED;
                     case "getCurrentReasonerFactory" -> info;
+                    case "getInstalledReasonerFactories" -> java.util.Set.of(info);
                     case "getCurrentReasonerFactoryId" -> "org.semanticweb.HermiT.ReasonerFactory";
                     case "getCurrentReasonerName" -> "HermiT";
                     case "toString" -> "HermiTReasonerManager";
@@ -228,5 +229,26 @@ class FolAbductionAndBridgeToolsTest {
                         throw e.getCause();
                     }
                 });
+    }
+
+    @Test
+    void isolatedCopyPreservesImportClosureAndOntologyAnnotations() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology parentOnt = mgr.createOntology(IRI.create("https://example.org/isolated-parent"));
+        OWLClass mid = df.getOWLClass(IRI.create("https://example.org/isolated#Mid"));
+        OWLClass top = df.getOWLClass(IRI.create("https://example.org/isolated#Top"));
+        mgr.addAxiom(parentOnt, df.getOWLSubClassOfAxiom(mid, top));
+
+        OWLOntology childOnt = mgr.createOntology(IRI.create("https://example.org/isolated-child"));
+        mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(childOnt,
+                df.getOWLImportsDeclaration(IRI.create("https://example.org/isolated-parent"))));
+        OWLClass sub = df.getOWLClass(IRI.create("https://example.org/isolated#Sub"));
+        mgr.addAxiom(childOnt, df.getOWLSubClassOfAxiom(sub, mid));
+
+        OWLOntology copy = BridgeTools.isolatedCopy(childOnt);
+        assertEquals(2, copy.getImportsClosure().size());
+        assertTrue(copy.getAxioms(org.semanticweb.owlapi.model.parameters.Imports.INCLUDED)
+                .contains(df.getOWLSubClassOfAxiom(mid, top)));
     }
 }

@@ -18,10 +18,14 @@ import java.util.concurrent.TimeoutException;
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
+import org.semanticweb.owlapi.model.AddImport;
+import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
+import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
@@ -49,7 +53,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  * Live Protégé adapters for {@code simulate_framework_merge}, {@code preview_bridge_module},
  * and {@code compile_bridge_module}.
  */
-final class BridgeTools {
+public final class BridgeTools {
 
     private static final long MAX_INPUT_ONTOLOGY_BYTES = 64L * 1024 * 1024;
 
@@ -71,7 +75,7 @@ final class BridgeTools {
             throw new ToolArgException("Provide at least one entry in 'sources' or 'loaded_ontologies'.");
         }
         boolean withReasoner = Tools.optBool(args, "with_reasoner", true);
-        int timeoutMs = Tools.optInt(args, "timeout_ms", 30_000);
+        int timeoutMs = Tools.optInt(args, "timeout_ms", 60_000);
         String policyPath = Tools.optString(args, "policy_path");
         if (!sources.isEmpty()) {
             DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_READ);
@@ -232,7 +236,7 @@ final class BridgeTools {
         String rawExact = Tools.optString(args, "exact_match_axiom");
         String exactMatchAxiom = rawExact == null || rawExact.isBlank() ? "equivalent" : rawExact;
         boolean withReasoner = Tools.optBool(args, "with_reasoner", true);
-        int timeoutMs = Tools.optInt(args, "timeout_ms", 30_000);
+        int timeoutMs = Tools.optInt(args, "timeout_ms", 60_000);
         String policyPath = Tools.optString(args, "policy_path");
 
         if (useSssomStore || !contextRefs.isEmpty()) {
@@ -300,7 +304,7 @@ final class BridgeTools {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<MappingInput> loadMappingsFromSssomStore(Path root, ProjectPolicy policy) {
+    static List<MappingInput> loadMappingsFromSssomStore(Path root, ProjectPolicy policy) {
         try {
             Object rawMappings = policy.effective().get("mappings");
             if (!(rawMappings instanceof Map<?, ?> m) || !(m.get("path") instanceof String relPath)
@@ -411,7 +415,7 @@ final class BridgeTools {
         return OntologySerializationFormat.fromPathExtension(destination.toString());
     }
 
-    private static OWLOntology loadConfinedOntology(Path root, String relativePath) {
+    static OWLOntology loadConfinedOntology(Path root, String relativePath) {
         try {
             Path resolved = root.resolve(relativePath).normalize();
             if (!resolved.startsWith(root)) {
@@ -442,28 +446,42 @@ final class BridgeTools {
         return null;
     }
 
-    private static OWLOntology isolatedCopy(OWLOntology source) {
+    public static OWLOntology isolatedCopy(OWLOntology source) {
         try {
             OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
-            Set<OWLOntology> copied = new LinkedHashSet<>();
-            OWLOntology rootCopy = null;
+            Map<OWLOntology, OWLOntology> origToCopy = new LinkedHashMap<>();
             for (OWLOntology ont : source.getImportsClosure()) {
-                var id = ont.getOntologyID();
+                OWLOntologyID id = ont.getOntologyID();
                 if (id.isAnonymous()) {
-                    id = new org.semanticweb.owlapi.model.OWLOntologyID(
-                            IRI.create("urn:protege-mcp:anon-copy:" + copied.size()), null);
+                    id = new OWLOntologyID(
+                            IRI.create("urn:protege-mcp:anon-copy:" + origToCopy.size()), null);
                 }
                 if (mgr.contains(id)) {
+                    origToCopy.put(ont, mgr.getOntology(id));
                     continue;
                 }
                 OWLOntology copy = mgr.createOntology(id);
                 mgr.addAxioms(copy, ont.getAxioms());
-                copied.add(copy);
-                if (ont.equals(source)) {
-                    rootCopy = copy;
+                for (OWLAnnotation ann : ont.getAnnotations()) {
+                    mgr.applyChange(new AddOntologyAnnotation(copy, ann));
+                }
+                origToCopy.put(ont, copy);
+            }
+            for (Map.Entry<OWLOntology, OWLOntology> entry : origToCopy.entrySet()) {
+                OWLOntology orig = entry.getKey();
+                OWLOntology copy = entry.getValue();
+                for (OWLOntology directImp : orig.getDirectImports()) {
+                    OWLOntology impCopy = origToCopy.get(directImp);
+                    if (impCopy != null) {
+                        IRI targetIri = impCopy.getOntologyID().getDefaultDocumentIRI().orNull();
+                        if (targetIri != null) {
+                            mgr.applyChange(new AddImport(copy,
+                                    mgr.getOWLDataFactory().getOWLImportsDeclaration(targetIri)));
+                        }
+                    }
                 }
             }
-            return rootCopy != null ? rootCopy : copied.iterator().next();
+            return origToCopy.getOrDefault(source, origToCopy.values().iterator().next());
         } catch (Exception e) {
             throw new ToolArgException("Failed to snapshot ontology: " + e.getMessage());
         }

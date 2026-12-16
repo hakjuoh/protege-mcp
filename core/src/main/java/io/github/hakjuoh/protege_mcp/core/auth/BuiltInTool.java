@@ -144,6 +144,8 @@ public enum BuiltInTool {
     VERIFY_ONTOLOGY("verify_ontology", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
     SHACL_VALIDATE("shacl_validate", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
     VALIDATE_FOL_ALIGNMENT("validate_fol_alignment", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
+    ANALYZE_CQ_COVERAGE("analyze_cq_coverage", ToolFamily.QUALITY_AND_DIFF, true,
+            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
 
     // ---- PROJECT_POLICY_AND_QC ----
     GET_PROJECT_POLICY("get_project_policy", ToolFamily.PROJECT_POLICY_AND_QC, true,
@@ -159,6 +161,12 @@ public enum BuiltInTool {
     RUN_QC_SUITE("run_qc_suite", ToolFamily.PROJECT_POLICY_AND_QC, true, Capability.ONTOLOGY_READ),
     RUN_RELEASE_GATE("run_release_gate", ToolFamily.PROJECT_POLICY_AND_QC, true,
             Capability.ONTOLOGY_RELEASE, Capability.FILESYSTEM_PROJECT_READ),
+    SCAFFOLD_ABOX_FIXTURE("scaffold_abox_fixture", ToolFamily.PROJECT_POLICY_AND_QC, true,
+            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
+    ADD_TEST_SUITE("add_test_suite", ToolFamily.PROJECT_POLICY_AND_QC, true,
+            Capability.ONTOLOGY_ADMIN, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
+    ADD_CONFLICT_SUITE("add_conflict_suite", ToolFamily.PROJECT_POLICY_AND_QC, true,
+            Capability.ONTOLOGY_ADMIN, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
 
     // ---- MAPPINGS ----
     LIST_MAPPINGS("list_mappings", ToolFamily.MAPPINGS, true,
@@ -194,6 +202,8 @@ public enum BuiltInTool {
     COMPILE_ONTOLOGY_TEMPLATE("compile_ontology_template", ToolFamily.TEMPLATES, true,
             Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
     PREVIEW_ONTOLOGY_TEMPLATE("preview_ontology_template", ToolFamily.TEMPLATES, true,
+            Capability.ONTOLOGY_CURATE, Capability.FILESYSTEM_PROJECT_READ),
+    INSTANTIATE_DESIGN_PATTERN("instantiate_design_pattern", ToolFamily.TEMPLATES, true,
             Capability.ONTOLOGY_CURATE, Capability.FILESYSTEM_PROJECT_READ),
 
     // ---- EXTERNAL_TERMS ----

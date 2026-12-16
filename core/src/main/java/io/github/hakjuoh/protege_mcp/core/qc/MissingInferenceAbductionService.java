@@ -20,6 +20,7 @@ import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
+import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLObjectPropertyExpression;
 import org.semanticweb.owlapi.model.OWLObjectSomeValuesFrom;
 import org.semanticweb.owlapi.model.OWLOntology;
@@ -27,8 +28,12 @@ import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
+import org.semanticweb.owlapi.model.RemoveAxiom;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
+import org.semanticweb.owlapi.reasoner.ReasonerInterruptedException;
+import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
+import org.semanticweb.owlapi.reasoner.TimeOutException;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
@@ -60,7 +65,8 @@ public final class MissingInferenceAbductionService {
         int maxCandidates = requestedMaxCandidates <= 0
                 ? DEFAULT_MAX_CANDIDATES
                 : Math.min(requestedMaxCandidates, MAX_CANDIDATES_CAP);
-        long deadlineNanos = System.nanoTime() + Math.max(timeoutMs, 100L) * 1_000_000L;
+        long budgetMs = Math.max(timeoutMs, 100L);
+        long softDeadlineNanos = System.nanoTime() + Math.max(100L, (long) (budgetMs * 0.80)) * 1_000_000L;
 
         Set<OWLOntology> closure = active.getImportsClosure();
         String targetRendered = HeadlessEntitySupport.renderObject(targetAxiom, closure);
@@ -108,6 +114,7 @@ public final class MissingInferenceAbductionService {
             out.put("abduction_candidates", List.of());
             out.put("tested_candidates", 0);
             out.put("truncated", false);
+            out.put("timed_out", false);
             out.put("review_required", !baselineConsistent);
             return out;
         }
@@ -117,20 +124,30 @@ public final class MissingInferenceAbductionService {
 
         List<CandidateSpec> generated = generateCandidates(active, closure, targetAxiom);
         boolean truncated = generated.size() > maxCandidates;
+        boolean timedOut = false;
         List<CandidateSpec> toTest = generated.subList(0, Math.min(generated.size(), maxCandidates));
 
         List<Map<String, Object>> evaluated = new ArrayList<>();
         int testedCount = 0;
+        OWLOntology reusableClone = cloneClosure(active);
         for (CandidateSpec spec : toTest) {
-            if (System.nanoTime() > deadlineNanos) {
+            long remainingMs = (softDeadlineNanos - System.nanoTime()) / 1_000_000L;
+            if (remainingMs < 50L) {
                 truncated = true;
+                timedOut = true;
                 break;
             }
-            testedCount++;
-            Map<String, Object> eval = evaluateCandidate(
-                    active, closure, targetAxiom, spec, reasonerFactory,
-                    baselineUnsat, baselineSubSuperclasses);
-            evaluated.add(eval);
+            try {
+                Map<String, Object> eval = evaluateCandidate(
+                        reusableClone, closure, targetAxiom, spec, reasonerFactory,
+                        baselineUnsat, baselineSubSuperclasses, remainingMs);
+                evaluated.add(eval);
+                testedCount++;
+            } catch (TimeOutException | ReasonerInterruptedException e) {
+                truncated = true;
+                timedOut = true;
+                break;
+            }
         }
 
         evaluated.sort(Comparator
@@ -143,6 +160,7 @@ public final class MissingInferenceAbductionService {
         out.put("abduction_candidates", evaluated);
         out.put("tested_candidates", testedCount);
         out.put("truncated", truncated);
+        out.put("timed_out", timedOut);
         out.put("review_required", true);
         return out;
     }
@@ -289,10 +307,21 @@ public final class MissingInferenceAbductionService {
             out.add(new CandidateSpec("add_all_missing_conjuncts", List.copyOf(missingSingleAxioms)));
         }
 
-        // Property-gap candidates: inverseOf / subPropertyOf between subject's & target's existential restrictions
+        // Property-gap candidates: inverseOf / subPropertyOf / domain / range
         if (sub != null) {
             List<OWLObjectSomeValuesFrom> subExistentials = collectExistentials(sub, closure);
             List<OWLObjectSomeValuesFrom> supExistentials = collectExistentials(sup, closure);
+            for (OWLObjectSomeValuesFrom subEx : subExistentials) {
+                OWLObjectPropertyExpression subProp = subEx.getProperty();
+                if (subProp.isAnonymous()) {
+                    continue;
+                }
+                OWLObjectProperty srcP = subProp.asOWLObjectProperty();
+                if (!EntitySearcher.getDomains(srcP, closure).contains(sup)) {
+                    out.add(new CandidateSpec("add_property_domain",
+                            List.of(df.getOWLObjectPropertyDomainAxiom(srcP, sup))));
+                }
+            }
             for (OWLObjectSomeValuesFrom supEx : supExistentials) {
                 OWLObjectPropertyExpression supProp = supEx.getProperty();
                 if (supProp.isAnonymous()) {
@@ -310,6 +339,28 @@ public final class MissingInferenceAbductionService {
                                 List.of(df.getOWLInverseObjectPropertiesAxiom(srcP, targetP))));
                         out.add(new CandidateSpec("add_sub_property",
                                 List.of(df.getOWLSubObjectPropertyOfAxiom(srcP, targetP))));
+                    }
+                }
+            }
+        } else if (ind != null) {
+            for (OWLOntology ont : closure) {
+                for (OWLObjectPropertyAssertionAxiom opa : ont.getObjectPropertyAssertionAxioms(ind)) {
+                    if (opa.getProperty().isAnonymous()) {
+                        continue;
+                    }
+                    OWLObjectProperty p = opa.getProperty().asOWLObjectProperty();
+                    if (!EntitySearcher.getDomains(p, closure).contains(sup)) {
+                        out.add(new CandidateSpec("add_property_domain",
+                                List.of(df.getOWLObjectPropertyDomainAxiom(p, sup))));
+                    }
+                }
+                for (OWLObjectPropertyAssertionAxiom opa : ont.getAxioms(AxiomType.OBJECT_PROPERTY_ASSERTION)) {
+                    if (opa.getObject().equals(ind) && !opa.getProperty().isAnonymous()) {
+                        OWLObjectProperty p = opa.getProperty().asOWLObjectProperty();
+                        if (!EntitySearcher.getRanges(p, closure).contains(sup)) {
+                            out.add(new CandidateSpec("add_property_range",
+                                    List.of(df.getOWLObjectPropertyRangeAxiom(p, sup))));
+                        }
                     }
                 }
             }
@@ -335,9 +386,10 @@ public final class MissingInferenceAbductionService {
         return out;
     }
 
-    private static Map<String, Object> evaluateCandidate(OWLOntology active, Set<OWLOntology> closure,
-            OWLAxiom targetAxiom, CandidateSpec spec, OWLReasonerFactory reasonerFactory,
-            Set<String> baselineUnsat, Set<OWLClass> baselineSubSuperclasses) {
+    private static Map<String, Object> evaluateCandidate(OWLOntology reusableClone,
+            Set<OWLOntology> closure, OWLAxiom targetAxiom, CandidateSpec spec,
+            OWLReasonerFactory reasonerFactory, Set<String> baselineUnsat,
+            Set<OWLClass> baselineSubSuperclasses, long remainingMs) {
         TrackingReasonerFactory tracking = new TrackingReasonerFactory(
                 reasonerFactory, () -> new IllegalStateException("Abduction cancelled"));
         boolean achieves = false;
@@ -345,13 +397,17 @@ public final class MissingInferenceAbductionService {
         Set<String> newUnsat = new TreeSet<>();
         int additionalSuperCount = 0;
 
+        OWLOntologyManager mgr = reusableClone.getOWLOntologyManager();
+        List<OWLAxiom> actuallyAdded = new ArrayList<>();
         try {
-            OWLOntology clone = cloneClosure(active);
-            OWLOntologyManager mgr = clone.getOWLOntologyManager();
             for (OWLAxiom ax : spec.axioms()) {
-                mgr.applyChange(new AddAxiom(clone, ax));
+                if (!reusableClone.containsAxiom(ax)) {
+                    mgr.applyChange(new AddAxiom(reusableClone, ax));
+                    actuallyAdded.add(ax);
+                }
             }
-            OWLReasoner r = tracking.createNonBufferingReasoner(clone);
+            OWLReasoner r = tracking.createNonBufferingReasoner(
+                    reusableClone, new SimpleConfiguration(Math.max(50L, remainingMs)));
             consistent = r.isConsistent();
             if (consistent) {
                 achieves = r.isEntailed(targetAxiom);
@@ -374,6 +430,9 @@ public final class MissingInferenceAbductionService {
             }
         } finally {
             tracking.disposeAll();
+            for (OWLAxiom ax : actuallyAdded) {
+                mgr.applyChange(new RemoveAxiom(reusableClone, ax));
+            }
         }
 
         List<String> renderedAxioms = new ArrayList<>();

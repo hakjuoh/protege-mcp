@@ -7288,6 +7288,86 @@
         "properties": {},
         "additionalProperties": false
       }
+    },
+    {
+      "name": "analyze_cq_coverage",
+      "description": "Compute a bounded traceability matrix across the owned TBox signature versus competency questions, SHACL shapes, test suites, and conflict suites.",
+      "annotations": {
+        "title": "Analyze CQ Coverage",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scaffold_abox_fixture",
+      "description": "Scaffold a project-confined ABox fixture ontology with TBox reference checks, AllDifferent enforcement, and isolated reasoner/SHACL validation.",
+      "annotations": {
+        "title": "Scaffold ABox Fixture",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_test_suite",
+      "description": "Register a positive validation.test_suites entry in .protege-mcp/project.yaml with schema validation and isolated dry-run verification.",
+      "annotations": {
+        "title": "Add Test Suite",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_conflict_suite",
+      "description": "Register a negative validation.conflict_suites entry in .protege-mcp/project.yaml with schema validation and isolated dry-run verification.",
+      "annotations": {
+        "title": "Add Conflict Suite",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "instantiate_design_pattern",
+      "description": "Instantiate a parameterized multi-class ontology design pattern into an isolated ChangeSet preview or extract a pattern from seed entities.",
+      "annotations": {
+        "title": "Instantiate Design Pattern",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     }
   ],
   "prompts": [

@@ -92,5 +92,44 @@ class MissingInferenceAbductionServiceTest {
         assertEquals(true, already.get("entailed"));
         assertEquals(false, already.get("counter_model_exists"));
         assertEquals(false, already.get("review_required"));
+        assertEquals(false, already.get("timed_out"));
+    }
+
+    @Test
+    void abductsPropertyDomainAndRangeRepairsForClassAssertions() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/abduction-dom-rng"));
+
+        OWLClass agent = df.getOWLClass(IRI.create(NS + "Agent"));
+        OWLClass artifact = df.getOWLClass(IRI.create(NS + "Artifact"));
+        OWLObjectProperty creates = df.getOWLObjectProperty(IRI.create(NS + "creates"));
+        var alice = df.getOWLNamedIndividual(IRI.create(NS + "alice"));
+        var widget = df.getOWLNamedIndividual(IRI.create(NS + "widget"));
+
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(agent));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(artifact));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyAssertionAxiom(creates, alice, widget));
+
+        Map<String, Object> domRes = MissingInferenceAbductionService.diagnose(
+                ont, df.getOWLClassAssertionAxiom(agent, alice), new ReasonerFactory(), 6, 30_000L);
+        assertEquals(false, domRes.get("entailed"));
+        assertEquals(false, domRes.get("timed_out"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> domCands = (List<Map<String, Object>>) domRes.get("abduction_candidates");
+        assertTrue(domCands.stream().anyMatch(c ->
+                "add_property_domain".equals(c.get("kind"))
+                        && Boolean.TRUE.equals(c.get("achieves_entailment"))
+                        && Boolean.TRUE.equals(c.get("preserves_consistency"))));
+
+        Map<String, Object> rngRes = MissingInferenceAbductionService.diagnose(
+                ont, df.getOWLClassAssertionAxiom(artifact, widget), new ReasonerFactory(), 6, 30_000L);
+        assertEquals(false, rngRes.get("entailed"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rngCands = (List<Map<String, Object>>) rngRes.get("abduction_candidates");
+        assertTrue(rngCands.stream().anyMatch(c ->
+                "add_property_range".equals(c.get("kind"))
+                        && Boolean.TRUE.equals(c.get("achieves_entailment"))
+                        && Boolean.TRUE.equals(c.get("preserves_consistency"))));
     }
 }

@@ -450,7 +450,7 @@ Simulate importing one or more external or workspace ontologies together with th
 | `sources` | string array | no | `[]` | Project-confined relative ontology file paths to simulate importing. |
 | `loaded_ontologies` | string array | no | `[]` | Already-loaded workspace ontology IRIs/version IRIs to simulate merging. |
 | `with_reasoner` | boolean | no | `true` | Run isolated baseline vs. merged reasoner consistency/unsatisfiability check. |
-| `timeout_ms` | integer | no | `30000` | Simulation budget in milliseconds. |
+| `timeout_ms` | integer | no | `60000` | Simulation budget in milliseconds. |
 | `policy_path` | string | no | discovered | Optional project policy path for project-root confinement. |
 
 **Returns**

@@ -38,16 +38,33 @@ public final class FolAlignmentService {
         Set<OWLOntology> closure = active.getImportsClosure();
         SignatureIndex index = SignatureIndex.build(closure);
 
-        String resolvedPropIri = null;
-        String folText = explicitFolText;
-        if (folText == null || folText.isBlank()) {
-            AnnotationMatch match = findFolAnnotation(entity, closure, annotationPropertyArg);
-            if (match != null) {
-                resolvedPropIri = match.propertyIri();
-                folText = match.text();
-            }
+        if (explicitFolText != null && !explicitFolText.isBlank()) {
+            return evaluateEntity(active, closure, index, entity, explicitFolText, null);
         }
-        return evaluateEntity(active, closure, index, entity, folText, resolvedPropIri);
+        List<AnnotationMatch> matches = findAllFolAnnotations(entity, closure, annotationPropertyArg);
+        if (matches.isEmpty()) {
+            return evaluateEntity(active, closure, index, entity, null, null);
+        }
+        AnnotationMatch primary = matches.get(0);
+        Map<String, Object> out = evaluateEntity(active, closure, index, entity,
+                primary.text(), primary.propertyIri());
+        if (matches.size() > 1) {
+            List<Map<String, Object>> additional = new ArrayList<>(matches.size() - 1);
+            boolean anyReview = Boolean.TRUE.equals(out.get("review_required"));
+            for (int i = 1; i < matches.size(); i++) {
+                AnnotationMatch extra = matches.get(i);
+                Map<String, Object> item = evaluateEntity(active, closure, index, entity,
+                        extra.text(), extra.propertyIri());
+                if (Boolean.TRUE.equals(item.get("review_required"))) {
+                    anyReview = true;
+                }
+                additional.add(item);
+            }
+            out.put("annotation_count", matches.size());
+            out.put("additional_fol_annotations", additional);
+            out.put("review_required", anyReview);
+        }
+        return out;
     }
 
     public static Map<String, Object> validateBatch(OWLOntology active, boolean includeImports,
@@ -72,28 +89,46 @@ public final class FolAlignmentService {
         int mismatchCount = 0;
         int syntaxErrorCount = 0;
         int needsReviewCount = 0;
+        int annotatedEntityCount = 0;
+        int unannotatedEntityCount = 0;
+        int folAnnotationCount = 0;
         boolean truncated = false;
 
         for (OWLEntity entity : candidates) {
-            AnnotationMatch match = findFolAnnotation(entity, scope, annotationPropertyArg);
-            if (match == null) {
+            List<AnnotationMatch> matches = findAllFolAnnotations(entity, scope, annotationPropertyArg);
+            if (matches.isEmpty()) {
+                unannotatedEntityCount++;
                 continue;
             }
-            if (items.size() >= limit) {
-                truncated = true;
-                break;
-            }
-            Map<String, Object> item = evaluateEntity(active, closure, index, entity,
-                    match.text(), match.propertyIri());
-            items.add(item);
-            String status = String.valueOf(item.get("status"));
-            switch (status) {
-                case "aligned" -> alignedCount++;
-                case "syntax_error" -> syntaxErrorCount++;
-                case "mismatch" -> mismatchCount++;
-                default -> needsReviewCount++;
+            annotatedEntityCount++;
+            folAnnotationCount += matches.size();
+            for (AnnotationMatch match : matches) {
+                if (items.size() >= limit) {
+                    truncated = true;
+                    continue;
+                }
+                Map<String, Object> item = evaluateEntity(active, closure, index, entity,
+                        match.text(), match.propertyIri());
+                items.add(item);
+                String status = String.valueOf(item.get("status"));
+                switch (status) {
+                    case "aligned" -> alignedCount++;
+                    case "syntax_error" -> syntaxErrorCount++;
+                    case "mismatch" -> mismatchCount++;
+                    default -> needsReviewCount++;
+                }
             }
         }
+
+        int totalOwned = candidates.size();
+        double coverageRatio = totalOwned == 0 ? 0.0
+                : Math.round(((double) annotatedEntityCount / totalOwned) * 10000.0) / 10000.0;
+        Map<String, Object> coverageSummary = new LinkedHashMap<>();
+        coverageSummary.put("total_owned_entities", totalOwned);
+        coverageSummary.put("annotated_entity_count", annotatedEntityCount);
+        coverageSummary.put("unannotated_entity_count", unannotatedEntityCount);
+        coverageSummary.put("fol_annotation_count", folAnnotationCount);
+        coverageSummary.put("coverage_ratio", coverageRatio);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("mode", "batch");
@@ -103,6 +138,7 @@ public final class FolAlignmentService {
         out.put("syntax_error_count", syntaxErrorCount);
         out.put("needs_review_count", needsReviewCount);
         out.put("truncated", truncated);
+        out.put("coverage_summary", coverageSummary);
         out.put("items", items);
         return out;
     }
@@ -309,10 +345,11 @@ public final class FolAlignmentService {
     private record AnnotationMatch(String propertyIri, String text) {
     }
 
-    private static AnnotationMatch findFolAnnotation(OWLEntity entity, Set<OWLOntology> scope,
-            String explicitPropArg) {
+    private static List<AnnotationMatch> findAllFolAnnotations(OWLEntity entity,
+            Set<OWLOntology> scope, String explicitPropArg) {
         String targetPropNorm = explicitPropArg == null || explicitPropArg.isBlank()
                 ? null : explicitPropArg.trim().toLowerCase(Locale.ROOT);
+        Set<AnnotationMatch> matches = new LinkedHashSet<>();
         for (OWLOntology ont : scope) {
             for (OWLAnnotationAssertionAxiom ax : ont.getAnnotationAssertionAxioms(entity.getIRI())) {
                 if (!(ax.getValue() instanceof OWLLiteral lit)) {
@@ -331,14 +368,17 @@ public final class FolAlignmentService {
                     if (propIri.toLowerCase(Locale.ROOT).equals(targetPropNorm)
                             || local.equals(targetPropNorm)
                             || labelNorm.equals(targetPropNorm)) {
-                        return new AnnotationMatch(propIri, text.trim());
+                        matches.add(new AnnotationMatch(propIri, text.trim()));
                     }
                 } else if (isFolAnnotationProperty(prop, scope)) {
-                    return new AnnotationMatch(propIri, text.trim());
+                    matches.add(new AnnotationMatch(propIri, text.trim()));
                 }
             }
         }
-        return null;
+        List<AnnotationMatch> sorted = new ArrayList<>(matches);
+        sorted.sort(Comparator.comparing(AnnotationMatch::propertyIri)
+                .thenComparing(AnnotationMatch::text));
+        return sorted;
     }
 
     private static boolean isFolAnnotationProperty(OWLAnnotationProperty prop, Set<OWLOntology> scope) {
@@ -621,6 +661,25 @@ public final class FolAlignmentService {
             }
             return "equality";
         }
+        if ("<".equals(headLower) || "<=".equals(headLower) || ">".equals(headLower)
+                || ">=".equals(headLower) || "≤".equals(headLower) || "≥".equals(headLower)) {
+            int argCount = 0;
+            while (pos[0] < tokens.size() && !")".equals(tokens.get(pos[0]))) {
+                String arg = tokens.get(pos[0]++);
+                if ("(".equals(arg)) {
+                    pos[0]--;
+                    parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity, usesEq, errors);
+                } else if (!boundVars.contains(arg)) {
+                    freeVars.add(arg);
+                }
+                argCount++;
+            }
+            consumeCloseParen(tokens, pos, errors);
+            if (argCount != 2) {
+                errors.add("CLIF comparison '" + head + "' expects 2 terms (got " + argCount + ").");
+            }
+            return "comparison";
+        }
 
         // Predicate application
         int arity = 0;
@@ -651,7 +710,7 @@ public final class FolAlignmentService {
 
     private enum TokKind {
         LPAREN, RPAREN, COMMA, DOT, COLON,
-        FORALL, EXISTS, IFF, IMPLIES, OR, AND, NOT, EQ, NEQ,
+        FORALL, EXISTS, IFF, IMPLIES, OR, AND, NOT, EQ, NEQ, CMP,
         IDENT
     }
 
@@ -719,6 +778,16 @@ public final class FolAlignmentService {
             if (s.startsWith("->", i) || s.startsWith("=>", i)) {
                 out.add(new Tok(TokKind.IMPLIES, s.substring(i, i + 2)));
                 i += 2;
+                continue;
+            }
+            if (s.startsWith("<=", i) || s.startsWith(">=", i)) {
+                out.add(new Tok(TokKind.CMP, s.substring(i, i + 2)));
+                i += 2;
+                continue;
+            }
+            if (c == '<' || c == '>' || c == '≤' || c == '≥') {
+                out.add(new Tok(TokKind.CMP, String.valueOf(c)));
+                i++;
                 continue;
             }
             if (c == '\'' || c == '`' || c == '"') {
@@ -912,6 +981,13 @@ public final class FolAlignmentService {
                 parseTerm(bound);
                 return "equality";
             }
+            if (match(TokKind.CMP)) {
+                if (!bound.contains(first)) {
+                    freeVars.add(first);
+                }
+                parseTerm(bound);
+                return "comparison";
+            }
             if (!bound.contains(first)) {
                 freeVars.add(first);
             }
@@ -969,7 +1045,7 @@ public final class FolAlignmentService {
                         return true;
                     }
                     case RPAREN -> depth--;
-                    case FORALL, EXISTS, IFF, IMPLIES, OR, AND, NOT, EQ, NEQ -> {
+                    case FORALL, EXISTS, IFF, IMPLIES, OR, AND, NOT, EQ, NEQ, CMP -> {
                         return true;
                     }
                     default -> {
