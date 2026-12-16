@@ -1,41 +1,22 @@
 package io.github.hakjuoh.protege_mcp.broker;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Duration;
-import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongPredicate;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import io.github.hakjuoh.protege_mcp.oauth.OAuthMetadataServlet;
-import io.github.hakjuoh.protege_mcp.oauth.OAuthServlet;
-import io.github.hakjuoh.protege_mcp.oauth.OAuthStore;
-import io.github.hakjuoh.protege_mcp.server.AccessTokenFilter;
 import io.github.hakjuoh.protege_mcp.server.EmbeddedHttpServer;
+import io.github.hakjuoh.protege_mcp.server.HostAndOriginFilter;
 
 /**
  * The shared broker's HTTP host: the one fixed, always-alive MCP entry point that every Protege
- * process (and its windows) registers with. Reuses the plugin's own building blocks - the loopback
- * Jetty host, the bearer/OAuth access filter and the OAuth authorization server - but persists OAuth
- * state to {@code ~/.protege-mcp/oauth.json} instead of Protege preferences (the broker process has
- * no Protege runtime, and the file store has no 8k preference-value limit).
+ * process (and its windows) registers with. Reuses the plugin's own building blocks - the Jetty
+ * host, Host/Origin validation filter, and optional static bearer token filter.
  *
  * <p>Lifetime: a maintenance loop reaps instances whose heartbeats stopped or whose OS process died,
- * and invokes the shutdown callback once the registry has been empty past its linger (the reference
- * count the user asked for: no registered instances -> the broker exits). The static bearer token is
- * whatever the most recently seen instance reported, so a token regenerated in Protege propagates
- * within one heartbeat.
+ * and invokes the shutdown callback once the registry has been empty past its linger (no registered
+ * instances -> the broker exits). The static bearer token and loopback-auth preference are whatever
+ * the most recently seen instance reported, so changes in Protege propagate within one heartbeat.
  */
 public final class BrokerServer {
 
@@ -53,19 +34,11 @@ public final class BrokerServer {
     private final long bootGraceMs;
 
     private final InstanceRegistry registry = new InstanceRegistry(System::currentTimeMillis);
-    private final ObjectMapper mapper = new ObjectMapper();
 
     private EmbeddedHttpServer http;
     private ScheduledExecutorService maintenance;
     private volatile BrokerState identity;
-    private volatile OAuthStore oauthStore;
     private final ActiveProxyRequests activeRequests = new ActiveProxyRequests();
-    private final BackendRevocationFanout backendRevocations;
-    private final HttpClient consentHttpClient = HttpClient.newBuilder()
-            .version(HttpClient.Version.HTTP_1_1)
-            .connectTimeout(Duration.ofSeconds(3))
-            .build();
-    private volatile OAuthServlet.ConsentApprover consentApprover = this::requestBackendOAuthConsent;
 
     public BrokerServer(BrokerHome home, String dirSecret, String version, Runnable shutdown) {
         this(home, dirSecret, version, shutdown, HEARTBEAT_STALE_MS, IDLE_LINGER_MS, BOOT_GRACE_MS);
@@ -81,8 +54,6 @@ public final class BrokerServer {
         this.staleMs = staleMs;
         this.lingerMs = lingerMs;
         this.bootGraceMs = bootGraceMs;
-        this.backendRevocations = new BackendRevocationFanout(registry,
-                this::readRevocationState, this::writeRevocationState);
     }
 
     public InstanceRegistry registry() {
@@ -93,20 +64,7 @@ public final class BrokerServer {
         return identity;
     }
 
-    /** Test seam: inject a non-interactive OAuth consent approver for wired broker tests. */
-    void setConsentApprover(OAuthServlet.ConsentApprover consentApprover) {
-        this.consentApprover = consentApprover == null
-                ? this::requestBackendOAuthConsent : consentApprover;
-    }
-
-    /** Test seam: the OAuth store the maintenance loop sweeps (null before {@code start}). */
-    OAuthStore oauthStore() {
-        return oauthStore;
-    }
-
-    /**
-     * Bind the loopback default. See {@link #start(String, int)}.
-     */
+    /** Bind the loopback default. See {@link #start(String, int)}. */
     public synchronized int start(int port) throws Exception {
         return start(BrokerState.DEFAULT_HOST, port);
     }
@@ -121,64 +79,23 @@ public final class BrokerServer {
      * @return the bound port.
      */
     public synchronized int start(String bindAddress, int port) throws Exception {
-        // oauth.json is a normal file, not one java.util.prefs value: keep every active client
-        // instead of applying the standalone store's 8k preference-size eviction policy.
-        OAuthStore oauthStore = new OAuthStore(registry::latestToken, this::readOauthState,
-                this::writeOauthState, true, 0);
-        oauthStore.setLifecycleListener(new OAuthStore.LifecycleListener() {
-            @Override
-            public void onGrantReplaced(String clientId, String replacedGrantId) {
-                activeRequests.closeGrantStreams(clientId, replacedGrantId);
-                registry.unpinSessionsForGrant(clientId, replacedGrantId);
-            }
-
-            @Override
-            public void onClientDropped(String clientId) {
-                activeRequests.closeClientStreams(clientId);
-                registry.unpinSessionsForClient(clientId);
-            }
-
-            @Override
-            public void onRefreshReuseDetected(String clientId, String grantId) {
-                backendRevocations.prepareGrant(clientId, grantId);
-                activeRequests.prepareGrant(clientId, grantId);
-                registry.prepareGrantRevocation(clientId, grantId);
-                activeRequests.terminateGrant(clientId, grantId);
-                registry.dropSessionsForGrant(clientId, grantId);
-                backendRevocations.executeGrant(clientId, grantId);
-            }
-        });
-        this.oauthStore = oauthStore;
-        backendRevocations.replayOAuthRevocations(oauthStore);
-
+        final boolean nonLoopbackBind = !EmbeddedHttpServer.isLoopback(bindAddress);
         http = new EmbeddedHttpServer();
         http.bindTo(bindAddress);
-        // Same auth gate as a window server - OAuth access token or a static bearer token - except
-        // the static check accepts ANY registered process's current token (regeneration propagates
-        // per heartbeat). /internal is deliberately NOT behind it: its auth is the directory secret.
-        http.addFilter(new BrokerTokenFilter(registry, new AccessTokenFilter(oauthStore)), "/mcp/*");
-        http.addFilter(new BrokerTokenFilter(registry, new AccessTokenFilter(oauthStore)), "/instances/*");
+        // Protect /mcp and /instances against DNS rebinding and cross-origin browser requests,
+        // then enforce optional loopback / mandatory non-loopback static bearer token auth.
+        // /internal is deliberately NOT behind these filters: its auth is the directory secret.
+        HostAndOriginFilter hostAndOrigin = new HostAndOriginFilter(bindAddress);
+        BrokerTokenFilter tokenFilter = new BrokerTokenFilter(
+                registry, () -> nonLoopbackBind || registry.isRequireBearerToken());
+        http.addFilter(hostAndOrigin, "/mcp/*");
+        http.addFilter(tokenFilter, "/mcp/*");
+        http.addFilter(hostAndOrigin, "/instances/*");
+        http.addFilter(tokenFilter, "/instances/*");
         http.addServlet(new McpProxyServlet(registry, activeRequests), "/mcp/*", true);
         http.addServlet(new McpProxyServlet(registry, activeRequests), "/instances/*", true);
-        http.addServlet(new OAuthMetadataServlet(mapper), "/.well-known/*", false);
-        http.addServlet(new OAuthServlet(oauthStore, mapper, new OAuthServlet.GrantRevoker() {
-            @Override
-            public void prepare(String clientId, String grantId) {
-                backendRevocations.prepareGrant(clientId, grantId);
-                activeRequests.prepareGrant(clientId, grantId);
-                registry.prepareGrantRevocation(clientId, grantId);
-            }
-
-            @Override
-            public void revoke(String clientId, String grantId) {
-                activeRequests.terminateGrant(clientId, grantId);
-                registry.dropSessionsForGrant(clientId, grantId);
-                backendRevocations.executeGrant(clientId, grantId);
-            }
-        }, req -> consentApprover.approve(req)), "/oauth/*", false);
-        http.addServlet(new InternalApiServlet(dirSecret, registry, this::identity, this::shutdownAsync,
-                oauthStore, activeRequests, backendRevocations),
-                "/internal/*", false);
+        http.addServlet(new InternalApiServlet(dirSecret, registry, this::identity,
+                this::shutdownAsync, activeRequests), "/internal/*", false);
 
         int bound = http.start(port);
         identity = new BrokerState(ProcessHandle.current().pid(),
@@ -217,26 +134,10 @@ public final class BrokerServer {
                     .orElse(false);
             int reaped = registry.reap(staleMs, pidAlive);
             if (reaped > 0) {
-                // A reap is either a crashed instance or one whose heartbeats stalled; both are
-                // invisible from the instance side, so leave a trace in the broker log.
                 System.out.println("protege-mcp-broker: dropped " + reaped
                         + " instance registration(s): heartbeat stale or process gone");
             }
-            OAuthStore store = oauthStore;
-            if (store != null) {
-                // The broker has no clients view; time-based cleanup of dead OAuth registrations
-                // (abandoned re-connects, long-gone clients) happens here instead.
-                store.sweepInactiveClients();
-                backendRevocations.replayOAuthRevocations(store);
-            }
-            backendRevocations.retryPending();
-            // After the retry, so an endpoint that came back was offered this tick's fence before its
-            // obligation is answered by the registration that made it reachable again.
-            backendRevocations.dischargeSettledObligations(pidAlive);
-            // The linger is the user's preference, delivered with every register/heartbeat - the
-            // spawn-time value only covers the window before the first registration.
-            if (registry.sealIfShouldExit(registry.effectiveLingerMs(lingerMs), bootGraceMs,
-                    backendRevocations::clearForQuiescentShutdown)) {
+            if (registry.sealIfShouldExit(registry.effectiveLingerMs(lingerMs), bootGraceMs)) {
                 System.out.println("protege-mcp-broker: no registered instances - exiting");
                 shutdown.run();
             }
@@ -252,90 +153,5 @@ public final class BrokerServer {
         Thread t = new Thread(shutdown, "protege-mcp-broker-shutdown");
         t.setDaemon(true);
         t.start();
-    }
-
-    private boolean requestBackendOAuthConsent(OAuthServlet.ConsentRequest request) {
-        if (request == null) {
-            return false;
-        }
-        Optional<InstanceRegistry.Window> windowOpt = registry.defaultWindow();
-        if (windowOpt.isEmpty()) {
-            return false;
-        }
-        InstanceRegistry.Window window = windowOpt.get();
-        try {
-            var payload = mapper.createObjectNode();
-            payload.put("client_id", request.clientId());
-            payload.put("client_name", request.clientName());
-            payload.put("redirect_uri", request.redirectUri());
-            if (request.scope() != null) {
-                payload.put("scope", request.scope());
-            }
-            var caps = payload.putArray("capabilities");
-            request.capabilities().stream().sorted().forEach(caps::add);
-            HttpRequest httpReq = HttpRequest.newBuilder(
-                            URI.create("http://127.0.0.1:" + window.port + "/broker-control/approve-oauth"))
-                    .timeout(Duration.ofMinutes(2))
-                    .header("Content-Type", "application/json")
-                    .header(McpProxyServlet.BROKER_SECRET_HEADER, window.secret)
-                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
-                    .build();
-            HttpResponse<String> resp = consentHttpClient.send(
-                    httpReq, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() != 200) {
-                return false;
-            }
-            return mapper.readTree(resp.body()).path("approved").asBoolean(false);
-        } catch (Exception e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            return false;
-        }
-    }
-
-    private String readOauthState() {
-        try {
-            Path file = home.oauthFile();
-            if (!Files.exists(file)) {
-                return null;
-            }
-            if (Files.size(file) > OAuthStore.MAX_PERSISTED_STATE_BYTES) {
-                throw new IOException("OAuth state exceeds its byte bound");
-            }
-            return Files.readString(file, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return null; // unreadable state = start fresh; OAuthStore logs and continues
-        }
-    }
-
-    private String readRevocationState() {
-        try {
-            Path file = home.revocationsFile();
-            if (!Files.exists(file)) return null;
-            if (Files.size(file) > BackendRevocationFanout.MAX_JOURNAL_BYTES) {
-                throw new IOException("revocation state exceeds its byte bound");
-            }
-            return Files.readString(file, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException("failed to read broker revocation state", e);
-        }
-    }
-
-    private void writeOauthState(String json) {
-        try {
-            // Owner-only + atomic, same discipline as broker.json (tokens live in this file).
-            home.writeOauthState(json);
-        } catch (IOException e) {
-            throw new UncheckedIOException("failed to persist broker OAuth state", e);
-        }
-    }
-
-    private void writeRevocationState(String json) {
-        try {
-            home.writeRevocationState(json);
-        } catch (IOException e) {
-            throw new UncheckedIOException("failed to persist broker revocation state", e);
-        }
     }
 }

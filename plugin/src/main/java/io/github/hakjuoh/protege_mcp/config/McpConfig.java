@@ -17,7 +17,7 @@ import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
  */
 public final class McpConfig {
 
-    // Preferences node holding this plugin's persisted settings (token / OAuth clients / port).
+    // Preferences node holding this plugin's persisted settings (token / port / bind address).
     public static final String PREFS_SET = "io.github.hakjuoh.protege_mcp";
     public static final String PREFS_GROUP = "server";
 
@@ -41,8 +41,8 @@ public final class McpConfig {
     public static final String KEY_BROKER_LINGER_SECONDS = "brokerLingerSeconds";
     public static final String KEY_READ_ONLY = "readOnly";
     public static final String KEY_CONFIRM_WRITES = "confirmWrites";
-    /** Opt-in in-Protégé confirmation dialog for OAuth consent (default false). */
-    public static final String KEY_REQUIRE_OAUTH_DIALOG = "requireOAuthDialog";
+    /** Opt-in bearer token requirement on loopback binds (for shared multi-user machines; default false). */
+    public static final String KEY_REQUIRE_BEARER_TOKEN = "requireBearerToken";
     /** Selectable advertised MCP tool profile ({@code full}, {@code authoring}, {@code qc-only}, {@code read-only}). */
     public static final String KEY_TOOL_PROFILE = "toolProfile";
     /** Advertised MCP output-schema profile ({@code full}, {@code compact}, or {@code off}). */
@@ -51,8 +51,6 @@ public final class McpConfig {
     public static final String KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS =
             "allowUnrestrictedNoPolicyPaths";
     public static final String KEY_TOKEN = "bearerToken";
-    /** Persisted embedded-OAuth state (registered clients + access/refresh tokens) as a JSON blob. */
-    public static final String KEY_OAUTH_STATE = "oauthState";
 
     // ---- In-Protégé chat (Architecture Approach B) settings ----
     /** Selected chat provider's stable client id. */
@@ -105,14 +103,14 @@ public final class McpConfig {
     private final int brokerLingerSeconds;
     private final boolean readOnly;
     private final boolean confirmWrites;
-    private final boolean requireOAuthDialog;
+    private final boolean requireBearerToken;
     private final ToolProfile toolProfile;
     private final OutputSchemaProfile outputSchemaProfile;
     private final String token;
 
     private McpConfig(int port, String bindAddress, boolean autoStart, boolean sharedBroker,
             int brokerLingerSeconds, boolean readOnly, boolean confirmWrites,
-            boolean requireOAuthDialog, ToolProfile toolProfile,
+            boolean requireBearerToken, ToolProfile toolProfile,
             OutputSchemaProfile outputSchemaProfile, String token) {
         this.port = port;
         this.bindAddress = bindAddress;
@@ -121,7 +119,7 @@ public final class McpConfig {
         this.brokerLingerSeconds = brokerLingerSeconds;
         this.readOnly = readOnly;
         this.confirmWrites = confirmWrites;
-        this.requireOAuthDialog = requireOAuthDialog;
+        this.requireBearerToken = requireBearerToken;
         this.toolProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
         this.outputSchemaProfile = outputSchemaProfile == null
                 ? OutputSchemaProfile.FULL : outputSchemaProfile;
@@ -155,7 +153,7 @@ public final class McpConfig {
                 p.getInt(KEY_BROKER_LINGER_SECONDS, DEFAULT_BROKER_LINGER_SECONDS));
         boolean readOnly = p.getBoolean(KEY_READ_ONLY, false);
         boolean confirmWrites = p.getBoolean(KEY_CONFIRM_WRITES, false);
-        boolean requireOAuthDialog = p.getBoolean(KEY_REQUIRE_OAUTH_DIALOG, false);
+        boolean requireBearerToken = p.getBoolean(KEY_REQUIRE_BEARER_TOKEN, false);
         ToolProfile toolProfile = ToolProfile.fromConfig(p.getString(KEY_TOOL_PROFILE, ""));
         OutputSchemaProfile outputSchemaProfile = OutputSchemaProfile.fromConfig(
                 p.getString(KEY_OUTPUT_SCHEMA_PROFILE, ""));
@@ -165,7 +163,7 @@ public final class McpConfig {
             p.putString(KEY_TOKEN, token);
         }
         return new McpConfig(port, bindAddress, autoStart, sharedBroker, brokerLingerSeconds,
-                readOnly, confirmWrites, requireOAuthDialog, toolProfile,
+                readOnly, confirmWrites, requireBearerToken, toolProfile,
                 outputSchemaProfile, token);
     }
 
@@ -246,9 +244,18 @@ public final class McpConfig {
         return confirmWrites;
     }
 
-    /** Whether OAuth consent also requires an in-Protégé confirmation dialog (default false). */
-    public boolean isRequireOAuthDialog() {
-        return requireOAuthDialog;
+    /** Whether loopback binds also require the static bearer token (default false). */
+    public boolean isRequireBearerToken() {
+        return requireBearerToken;
+    }
+
+    /**
+     * Effective bearer-token requirement for the configured bind address: always {@code true} on
+     * non-loopback binds, and follows {@link #isRequireBearerToken()} on loopback binds.
+     */
+    public boolean isBearerTokenEffectivelyRequired() {
+        return requireBearerToken
+                || !io.github.hakjuoh.protege_mcp.server.EmbeddedHttpServer.isLoopback(bindAddress);
     }
 
     /** Selected MCP tool profile ceiling filtering exposed tools at server start. */

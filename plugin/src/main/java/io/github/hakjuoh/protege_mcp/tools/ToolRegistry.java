@@ -426,9 +426,9 @@ public final class ToolRegistry {
         if (principal == null || principal.capabilities().isEmpty()) {
             return;
         }
-        Set<ToolProfile> oauthProfiles =
+        Set<ToolProfile> scopeProfiles =
                 ToolProfileNegotiator.parseOAuthProfileScopes(principal.capabilities());
-        if (oauthProfiles.isEmpty()) {
+        if (scopeProfiles.isEmpty()) {
             return;
         }
         ToolProfileNegotiator.NegotiatedProfile effective = ToolProfileNegotiator.negotiate(
@@ -436,7 +436,7 @@ public final class ToolRegistry {
                 List.of(), List.of(), ToolProfileNegotiator.InitializeChannels.none());
         if (!effective.allows(tool)) {
             throw new ToolArgException("tool_profile_denied",
-                    "Tool '" + tool + "' is excluded by OAuth profile scope '"
+                    "Tool '" + tool + "' is excluded by profile scope '"
                             + effective.effectiveId() + "'.",
                     Map.of("tool", tool,
                             "tool_profile", effective.effectiveId(),

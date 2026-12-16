@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.hakjuoh.protege_mcp.chat.ChatListener;
 import io.github.hakjuoh.protege_mcp.chat.ChatProcess;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
-import io.github.hakjuoh.protege_mcp.oauth.OAuthStore;
+import io.github.hakjuoh.protege_mcp.server.LocalTokenStore;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
 import io.github.hakjuoh.protege_mcp.tools.ToolArgException;
@@ -175,9 +175,9 @@ class ChatTurnControllerTest {
     @Test
     void aFailedRenewalRevokesAndFencesTheTurnsGrant() throws Exception {
         McpServerController server = new McpServerController(new OntologyAccess(null));
-        OAuthStore store = new OAuthStore(() -> null, () -> null, ignored -> {});
+        LocalTokenStore store = new LocalTokenStore(() -> null);
         ToolContext context = new ToolContext(null, server);
-        setControllerField(server, "oauthStore", store);
+        setControllerField(server, "tokenStore", store);
         setControllerField(server, "toolContext", context);
         setControllerRunning(server, true);
         McpServerController.AssistantCredential credential =

@@ -34,7 +34,7 @@ import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
  *
  * <p>The client was already authenticated by the broker's token filter before reaching this servlet;
  * the forwarded request additionally carries the target window's private broker secret, which the
- * backend accepts in place of a bearer token (the backend never has to re-validate OAuth tokens it
+ * backend accepts in place of a bearer token (the backend never has to re-validate bearer tokens it
  * has never seen).
  */
 public final class McpProxyServlet extends HttpServlet {
@@ -435,14 +435,7 @@ public final class McpProxyServlet extends HttpServlet {
 
     private void writeUnauthorized(HttpServletRequest req, HttpServletResponse resp, String error,
             String detail) throws IOException {
-        String host = req.getHeader("Host");
-        if (host == null || host.isEmpty()) {
-            host = req.getServerName() + ":" + req.getServerPort();
-        }
-        String metadataUrl = req.getScheme() + "://" + host
-                + "/.well-known/oauth-protected-resource";
-        resp.setHeader("WWW-Authenticate",
-                "Bearer resource_metadata=\"" + metadataUrl + "\", error=\"invalid_token\"");
+        resp.setHeader("WWW-Authenticate", "Bearer realm=\"protege-mcp\", error=\"invalid_token\"");
         writeError(resp, HttpServletResponse.SC_UNAUTHORIZED, error, detail);
     }
 

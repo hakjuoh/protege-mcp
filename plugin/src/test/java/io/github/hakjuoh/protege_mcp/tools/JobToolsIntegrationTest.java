@@ -79,8 +79,9 @@ class JobToolsIntegrationTest {
                 "[classification, project_qc, semantic_diff, inference_materialization]");
         Path firstRight = rightOntology(temp.resolve("right-one.ttl"), "RightOne");
         Path secondRight = rightOntology(temp.resolve("right-two.ttl"), "RightTwo");
-        McpSyncServerExchange owner = exchange(
-                AuthenticatedPrincipal.oauthAdmin("client-a", "A", "grant-a"));
+        McpSyncServerExchange owner = exchange(new AuthenticatedPrincipal(
+                1, "assistant:claude", "client-a", "A",
+                AuthenticatedPrincipal.staticAdmin().capabilities(), "grant-a"));
         Map<String, SyncToolSpecification> tools = jobTools(context);
         Map<String, Object> request = Map.of(
                 "right_document", firstRight.toString(),
@@ -116,8 +117,9 @@ class JobToolsIntegrationTest {
         assertTrue(list(listed.get("jobs")).stream().map(JobToolsIntegrationTest::map)
                 .anyMatch(job -> jobId.equals(job.get("job_id"))));
 
-        McpSyncServerExchange other = exchange(
-                AuthenticatedPrincipal.oauthAdmin("client-b", "B", "grant-b"));
+        McpSyncServerExchange other = exchange(new AuthenticatedPrincipal(
+                1, "assistant:claude", "client-b", "B",
+                AuthenticatedPrincipal.staticAdmin().capabilities(), "grant-b"));
         CallToolResult hidden = call(
                 tools, other, "get_job", Map.of("job_id", jobId));
         assertError(hidden, "unknown_job");

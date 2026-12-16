@@ -64,15 +64,4 @@ class McpProxyServletSseTest {
         assertTrue(state.isClosed());
         assertFalse(state.shouldEmitKeepalive(TimeUnit.SECONDS.toNanos(15)));
     }
-
-    @Test
-    void brokerServerHasSingleReusableConsentHttpClient(@TempDir Path temp) throws Exception {
-        BrokerServer server = new BrokerServer(
-                new BrokerHome(temp), "secret", "0.8.2", () -> { });
-        Field f = BrokerServer.class.getDeclaredField("consentHttpClient");
-        f.setAccessible(true);
-        Object first = f.get(server);
-        Object second = f.get(server);
-        assertSame(first, second);
-    }
 }

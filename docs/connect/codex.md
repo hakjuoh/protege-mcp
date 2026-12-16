@@ -10,7 +10,7 @@ nav_order: 4
 [OpenAI Codex](https://github.com/openai/codex) — including the **Codex CLI** (`codex`), the
 **Codex desktop app**, and the **Codex IDE extension** (VS Code / Cursor) — shares a single TOML
 configuration file (`~/.codex/config.toml`, or `.codex/config.toml` per trusted project) and
-connects natively over Streamable HTTP with OAuth or bearer tokens.
+connects natively over Streamable HTTP.
 {: .fs-6 .fw-300 }
 
 ## Table of contents
@@ -23,19 +23,16 @@ connects natively over Streamable HTTP with OAuth or bearer tokens.
 
 ## Codex CLI (`codex`)
 
-### OAuth (recommended)
+### Loopback (default)
 
 ```bash
 # Task-focused authoring preset (recommended for lower tool-schema overhead)
 codex mcp add protege-mcp --url "http://127.0.0.1:8123/mcp?tool_profile=authoring"
-codex mcp login protege-mcp
 
 # Use ?tool_profile=qc-only or ?tool_profile=read-only (or omit for full) without restarting Protégé.
 ```
 
-`codex mcp login` opens the browser consent flow — click **Allow** and you're connected.
-
-### Static bearer token
+### With bearer token (shared multi-user machine or non-loopback bind)
 
 Read the token from Protégé's **MCP Server** view, expose it via an environment variable, then add
 the server referencing that variable:
@@ -57,16 +54,14 @@ as the CLI, running the `codex mcp add` commands above configures them automatic
 To configure manually from the app or IDE extension, open **Settings ▸ Open `config.toml`** (or
 edit `~/.codex/config.toml` directly) and add:
 
-### OAuth
+### Loopback (default)
 
 ```toml
 [mcp_servers.protege-mcp]
 url = "http://127.0.0.1:8123/mcp?tool_profile=authoring"
 ```
 
-Then sign in from the MCP server settings in the app (or run `codex mcp login protege-mcp`).
-
-### Static bearer token
+### With bearer token (shared multi-user machine or non-loopback bind)
 
 ```toml
 [mcp_servers.protege-mcp]
@@ -89,8 +84,8 @@ via protege-mcp"* to confirm tool calls reach Protégé.
 
 ## Troubleshooting
 
-- **`401 Unauthorized`** — run `codex mcp login protege-mcp` (OAuth), or confirm `PROTEGE_MCP_TOKEN`
-  is set in the environment and matches the current token in Protégé.
+- **`401 Unauthorized`** — if bearer token auth is enabled, confirm `PROTEGE_MCP_TOKEN` is set in
+  the environment and matches the current token in Protégé.
 - **Connection refused** — start the server from Protégé's **MCP Server** view and verify the port.
 - **Project `.codex/config.toml` ignored** — Codex loads project-level overrides only in trusted
   directories; use `~/.codex/config.toml` for global availability.

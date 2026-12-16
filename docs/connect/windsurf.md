@@ -14,10 +14,9 @@ Cascade panel (**MCP servers ▸ Configure ▸ View raw config**) or from the Co
 - **macOS / Linux**: `~/.codeium/windsurf/mcp_config.json`
 - **Windows**: `%USERPROFILE%\.codeium\windsurf\mcp_config.json`
 
-## OAuth (recommended)
+## Loopback (default)
 
-Add `protege-mcp` without a bearer token header so Windsurf triggers OAuth via its local loopback
-callback:
+On a single-user local desktop, add `protege-mcp` without a bearer token header:
 
 ```json
 {
@@ -29,16 +28,15 @@ callback:
 }
 ```
 
-Save `mcp_config.json`, open the Cascade MCP panel, click **Refresh**, and click **Authenticate**
-next to `protege-mcp`. Your browser opens Protégé's consent page — click **Allow** to connect.
+Save `mcp_config.json`, open the Cascade MCP panel, and click **Refresh**.
 
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-## Static bearer token (fallback)
+## With bearer token (shared multi-user machine or non-loopback bind)
 
-If your Windsurf version does not prompt for OAuth on a loopback endpoint, read the token from
-Protégé's **MCP Server** view, export `PROTEGE_MCP_TOKEN`, and pass it via `headers`:
+If you enabled **Require bearer token on loopback** or bound a non-loopback address, read the token
+from Protégé's **MCP Server** view, export `PROTEGE_MCP_TOKEN`, and pass it via `headers`:
 
 ```json
 {
@@ -67,6 +65,6 @@ Protégé's **MCP Server** view, export `PROTEGE_MCP_TOKEN`, and pass it via `he
   launching environment; set `PROTEGE_MCP_TOKEN` in your shell profile or start Windsurf from a
   shell where it is exported.
 - **Connection refused / `401`** — verify the server is running in Protégé's **MCP Server** view
-  and complete OAuth consent (or check the bearer token).
+  and, if bearer token auth is enabled, check that the token matches.
 - **Edits rejected** — check for **read-only** mode or a pending **confirm-each-write** dialog in
   Protégé (Settings ▸ MCP).

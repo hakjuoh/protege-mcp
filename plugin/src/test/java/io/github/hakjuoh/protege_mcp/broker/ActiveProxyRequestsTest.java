@@ -19,7 +19,7 @@ class ActiveProxyRequestsTest {
     @Test
     void revocationClosesAttachedBodiesAndPermanentlyRejectsThatClient() {
         ActiveProxyRequests requests = new ActiveProxyRequests();
-        AuthenticatedPrincipal owner = AuthenticatedPrincipal.oauthAdmin("client-a", "A", "grant-a");
+        AuthenticatedPrincipal owner = testPrincipal("client-a", "A", "grant-a");
         ActiveProxyRequests.Reservation reservation = requests.open(owner, "session-a");
         TrackingInputStream body = new TrackingInputStream();
 
@@ -35,7 +35,7 @@ class ActiveProxyRequestsTest {
     @Test
     void revocationBetweenReservationAndAttachFailsClosed() {
         ActiveProxyRequests requests = new ActiveProxyRequests();
-        AuthenticatedPrincipal owner = AuthenticatedPrincipal.oauthAdmin("client-race", "R", "grant-r");
+        AuthenticatedPrincipal owner = testPrincipal("client-race", "R", "grant-r");
         ActiveProxyRequests.Reservation reservation = requests.open(owner, null);
 
         assertEquals(1, requests.terminateClient("client-race"));
@@ -49,8 +49,8 @@ class ActiveProxyRequestsTest {
     @Test
     void clientAndSessionTerminationArePreciselyScoped() {
         ActiveProxyRequests requests = new ActiveProxyRequests();
-        AuthenticatedPrincipal a = AuthenticatedPrincipal.oauthAdmin("a", "A", "ga");
-        AuthenticatedPrincipal b = AuthenticatedPrincipal.oauthAdmin("b", "B", "gb");
+        AuthenticatedPrincipal a = testPrincipal("a", "A", "ga");
+        AuthenticatedPrincipal b = testPrincipal("b", "B", "gb");
         ActiveProxyRequests.Reservation a1 = requests.open(a, "s-a");
         ActiveProxyRequests.Reservation b1 = requests.open(b, "s-b");
         TrackingInputStream aBody = new TrackingInputStream();
@@ -72,9 +72,9 @@ class ActiveProxyRequestsTest {
     @Test
     void grantTerminationRejectsOnlyThatGrant() {
         ActiveProxyRequests requests = new ActiveProxyRequests();
-        AuthenticatedPrincipal revoked = AuthenticatedPrincipal.oauthAdmin(
+        AuthenticatedPrincipal revoked = testPrincipal(
                 "client", "Client", "grant-a");
-        AuthenticatedPrincipal retained = AuthenticatedPrincipal.oauthAdmin(
+        AuthenticatedPrincipal retained = testPrincipal(
                 "client", "Client", "grant-b");
         ActiveProxyRequests.Reservation reservation = requests.open(revoked, null);
         TrackingInputStream body = new TrackingInputStream();
@@ -90,8 +90,8 @@ class ActiveProxyRequestsTest {
     @Test
     void closingGrantOrClientStreamsDoesNotInstallPermanentTombstones() {
         ActiveProxyRequests requests = new ActiveProxyRequests();
-        AuthenticatedPrincipal first = AuthenticatedPrincipal.oauthAdmin("client-x", "X", "grant-1");
-        AuthenticatedPrincipal second = AuthenticatedPrincipal.oauthAdmin("client-x", "X", "grant-2");
+        AuthenticatedPrincipal first = testPrincipal("client-x", "X", "grant-1");
+        AuthenticatedPrincipal second = testPrincipal("client-x", "X", "grant-2");
 
         ActiveProxyRequests.Reservation r1 = requests.open(first, "s1");
         TrackingInputStream body1 = new TrackingInputStream();
@@ -131,6 +131,11 @@ class ActiveProxyRequestsTest {
         }
         assertThrows(IllegalStateException.class,
                 () -> requests.prepareClient("one-more-client"));
+    }
+
+    private static AuthenticatedPrincipal testPrincipal(String clientId, String name, String grantId) {
+        return new AuthenticatedPrincipal(1, "assistant:claude", clientId, name,
+                AuthenticatedPrincipal.staticAdmin().capabilities(), grantId);
     }
 
     private static final class TrackingInputStream extends ByteArrayInputStream {

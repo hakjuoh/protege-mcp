@@ -324,8 +324,8 @@ class ToolRegistryTest {
 
     @Test
     void readScopedPrincipalCanReadButCannotCurateAdminReleaseOrReadFiles() {
-        AuthenticatedPrincipal reader = AuthenticatedPrincipal.oauth(
-                "reader", "Reader", "grant-r", "read");
+        AuthenticatedPrincipal reader = new AuthenticatedPrincipal(
+                1, "assistant:claude", "reader", "Reader", Set.of("ontology:read"), "grant-r");
         assertAuthorized("list_ontologies", reader);
         for (String denied : new String[] {"create_class", "set_ontology_id",
                 "extract_module", "get_project_policy", "run_release_gate", "prepare_release"}) {
@@ -336,27 +336,27 @@ class ToolRegistryTest {
 
     @Test
     void explicitCapabilitiesComposeAndMissingProductionPrincipalFailsClosed() {
-        AuthenticatedPrincipal policyReader = AuthenticatedPrincipal.oauth(
-                "policy", "Policy reader", "grant-p",
-                "ontology:read filesystem:project:read");
+        AuthenticatedPrincipal policyReader = new AuthenticatedPrincipal(
+                1, "assistant:claude", "policy", "Policy reader",
+                Set.of("ontology:read", "filesystem:project:read"), "grant-p");
         assertAuthorized("get_project_policy", policyReader);
-        assertDenied("get_project_policy", AuthenticatedPrincipal.oauth(
-                "reader", "Reader", "grant-r", "ontology:read"));
+        assertDenied("get_project_policy", new AuthenticatedPrincipal(
+                1, "assistant:claude", "reader", "Reader", Set.of("ontology:read"), "grant-r"));
         assertDenied("list_ontologies", null);
 
-        AuthenticatedPrincipal legacy = AuthenticatedPrincipal.oauth(
-                "legacy", "Legacy", "grant-l", "mcp");
+        AuthenticatedPrincipal admin = AuthenticatedPrincipal.localAdmin();
         for (String tool : new String[] {"create_class", "set_ontology_id",
                 "get_project_policy", "prepare_release"}) {
-            assertAuthorized(tool, legacy);
+            assertAuthorized(tool, admin);
         }
     }
 
     @Test
     void externalTermsScopeIsAcceptedOnlyForTheGovernedProviderTools() {
-        AuthenticatedPrincipal terminology = AuthenticatedPrincipal.oauth(
-                "assistant", "Assistant", "grant-t",
-                "ontology:read filesystem:project:read external-terms:read");
+        AuthenticatedPrincipal terminology = new AuthenticatedPrincipal(
+                1, "assistant:claude", "assistant", "Assistant",
+                Set.of("ontology:read", "filesystem:project:read", "external-terms:read"),
+                "grant-t");
 
         assertAuthorizationReachedHandler("search_external_terms", terminology);
         assertAuthorizationReachedHandler("inspect_external_term", terminology);
@@ -369,8 +369,9 @@ class ToolRegistryTest {
     void guardedHandlerCannotFinishAfterItsClientRevocationCompletes() throws Exception {
         PrincipalExecutionGate gate = new PrincipalExecutionGate();
         ToolRegistry registry = new ToolRegistry(null, gate);
-        AuthenticatedPrincipal principal = AuthenticatedPrincipal.oauthAdmin(
-                "commit-client", "Commit client", "commit-grant");
+        AuthenticatedPrincipal principal = new AuthenticatedPrincipal(
+                1, "assistant:claude", "commit-client", "Commit client",
+                AuthenticatedPrincipal.staticAdmin().capabilities(), "commit-grant");
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch allowCommit = new CountDownLatch(1);
         AtomicInteger commits = new AtomicInteger();

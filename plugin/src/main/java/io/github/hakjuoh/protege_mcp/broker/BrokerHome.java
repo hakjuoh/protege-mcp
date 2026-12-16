@@ -23,9 +23,7 @@ import java.util.Set;
  * {@code secret} (the same-user trust anchor for the {@code /internal} API and never sent to MCP
  * clients), {@code broker.json} (the live broker's pid/port/version, written atomically), {@code
  * broker.lock} (the singleton {@link java.nio.channels.FileLock} a broker holds while it serves -
- * see {@link BrokerMain}), {@code oauth.json} (the broker's persisted OAuth clients + tokens),
- * {@code revocations.json} (backend commit fences awaiting current or future window acknowledgement),
- * {@code broker.log} (the spawned process's stdout/stderr) and {@code jars/} (content-named
+ * see {@link BrokerMain}), {@code broker.log} (the spawned process's stdout/stderr) and {@code jars/} (content-named
  * classpath copies the broker runs from - see {@link BrokerSpawner}). Same-user trust comes from the
  * file permissions: only a process that can read {@code secret} may register instances or ask the
  * broker to shut down.
@@ -59,14 +57,6 @@ public final class BrokerHome {
 
     public Path secretFile() {
         return dir.resolve("secret");
-    }
-
-    public Path oauthFile() {
-        return dir.resolve("oauth.json");
-    }
-
-    public Path revocationsFile() {
-        return dir.resolve("revocations.json");
     }
 
     public Path logFile() {
@@ -155,31 +145,6 @@ public final class BrokerHome {
             return BrokerState.fromJson(Files.readString(file, StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException e) {
             return Optional.empty();
-        }
-    }
-
-    /** Atomically replace {@code oauth.json}, owner-only (same discipline as the state file). */
-    public void writeOauthState(String json) throws IOException {
-        ensureDir();
-        Path tmp = dir.resolve("oauth.json.tmp-" + ProcessHandle.current().pid());
-        writeOwnerOnly(tmp, json, true);
-        try {
-            Files.move(tmp, oauthFile(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException nonAtomicFs) {
-            Files.move(tmp, oauthFile(), StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    /** Atomically replace the owner-only backend revocation tombstone journal. */
-    public void writeRevocationState(String json) throws IOException {
-        ensureDir();
-        Path tmp = dir.resolve("revocations.json.tmp-" + ProcessHandle.current().pid());
-        writeOwnerOnly(tmp, json, true);
-        try {
-            Files.move(tmp, revocationsFile(), StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException nonAtomicFs) {
-            Files.move(tmp, revocationsFile(), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

@@ -50,8 +50,9 @@ Everything an AI client does flows through Protégé's own model manager, so:
 - **Edits appear in the GUI immediately** and join the shared **Edit ▸ Undo** stack.
 - **Safety gates apply to every write** — a **read-only** mode and a **confirm-each-write** prompt you
   control from **Settings ▸ MCP**.
-- **The server is local and authorized** — it binds to `127.0.0.1` unless you deliberately pick
-  another interface, and requires an OAuth authorization or a bearer token on every request.
+- **The server is local and protected** — it binds to `127.0.0.1` by default with `Host` and `Origin`
+  validation (no token needed for single-user local desktops), plus an opt-in static bearer token for
+  shared multi-user machines (automatically enforced on non-loopback binds).
 
 ## Why use it?
 
@@ -105,7 +106,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | Section | What's inside |
 | --- | --- |
 | [Installation](installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
-| [Connecting a client](connect/) | The server model (ports, OAuth vs. bearer token) and grouped OAuth-first recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
+| [Connecting a client](connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) and recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](ontology-assistant.html) | The in-Protégé chat: what it is, how it works, attachments, privacy, and settings. |
 | [Workflows](workflows.html) | End-to-end recipes for auditing, grounded definition authoring, reasoner debugging, safe refactoring, and policy-gated releases. |
 | [Tools](tools/) | All 117 tools by category. |

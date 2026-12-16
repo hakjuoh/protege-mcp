@@ -22,9 +22,9 @@ local Protégé MCP server.
 ## Claude Code (`claude`)
 
 [Claude Code](https://docs.claude.com/en/docs/claude-code) connects natively over Streamable HTTP
-and supports OAuth, so you can connect with nothing to copy.
+with no token required on loopback by default.
 
-### OAuth (recommended)
+### Loopback (default)
 
 ```bash
 # Task-focused authoring preset (recommended for ontology editing, lower schema token overhead)
@@ -38,12 +38,10 @@ claude mcp add --transport http protege-mcp "http://127.0.0.1:8123/mcp?tool_prof
 Pass `-s user` to register the server across all projects, or `-s project` to write a shared
 `.mcp.json` in the current repository.
 
-The first time a tool from `protege-mcp` is used, Claude Code opens a browser consent page — click
-**Allow** in Protégé's flow and you're connected.
+### With bearer token (shared multi-user machine or non-loopback bind)
 
-### Static bearer token
-
-Read the token from Protégé's **MCP Server** view, then:
+If you enabled **Require bearer token on loopback** in **Settings ▸ MCP** or bound a non-loopback
+address, read the token from Protégé's **MCP Server** view and pass it via `--header`:
 
 ```bash
 claude mcp add --transport http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring" \
@@ -73,9 +71,9 @@ Claude Desktop.
 - **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
 - **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 
-### OAuth (recommended)
+### Loopback (default)
 
-Omit `--header` so `mcp-remote` handles OAuth automatically via a local loopback callback:
+Omit `--header` on a single-user local desktop:
 
 ```json
 {
@@ -92,13 +90,13 @@ Omit `--header` so `mcp-remote` handles OAuth automatically via a local loopback
 }
 ```
 
-When Claude Desktop starts the server, `mcp-remote` opens a browser consent page — click **Allow**
-and you're connected.
+When Claude Desktop starts the server, `mcp-remote` connects directly; no browser sign-in is involved.
 
-### Static bearer token (fallback)
+### With bearer token (shared multi-user machine or non-loopback bind)
 
-If you prefer not to use OAuth, read the token from Protégé's **MCP Server** view and pass it via
-`--header` (using an environment variable keeps the token out of `args`):
+If you enabled **Require bearer token on loopback** or bound a non-loopback address, read the token
+from Protégé's **MCP Server** view and pass it via `--header` (using an environment variable keeps
+the token out of `args`):
 
 ```json
 {
@@ -124,9 +122,8 @@ If you prefer not to use OAuth, read the token from Protégé's **MCP Server** v
 
 ## Troubleshooting
 
-- **`401 Unauthorized`** — the server needs auth. Complete the OAuth consent, or check that the
-  bearer token matches the current token in Protégé's **MCP Server** view (regenerating the token
-  invalidates the old one).
+- **`401 Unauthorized`** — if bearer token auth is enabled, check that the bearer token matches the
+  current token in Protégé's **MCP Server** view (regenerating the token invalidates the old one).
 - **Connection refused** — the MCP server is not running, or the port differs. Start it from the
   **MCP Server** view and confirm the URL/port there.
 - **`npx` not found (Claude Desktop)** — install Node.js so `npx` is on `PATH`, then fully restart

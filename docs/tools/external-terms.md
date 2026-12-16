@@ -155,9 +155,7 @@ has not completed within 10 seconds is cancelled with guidance to check the orig
 Search exactly one enabled provider. A result is evidence for review only; it never suppresses local
 minting, chooses a reuse action, edits the ontology, or writes a mapping. Provider continuation state is
 kept in server memory and represented by a five-minute opaque cursor scoped to the principal, grant,
-and workspace. OAuth grant/client revocation erases matching cursors. In broker mode, any backend
-that cannot immediately confirm the exact revocation fence is retried from an owner-only durable
-journal, including when that window registers later.
+and workspace. Ephemeral Assistant grant revocation erases matching cursors.
 
 **Arguments**
 
@@ -234,7 +232,7 @@ term-content fingerprint to match the preceding direct inspection. It then binds
 current model revision, canonical mapping revision, project-policy digest, canonical project root,
 canonical policy source, canonical mapping target, mapping-store existence, principal, grant, and
 workspace. Filesystem identities appear only as opaque SHA-256 fingerprints. Proposal state exists only in memory,
-expires after 15 minutes, and is erased by matching OAuth revocation, window close, or restart.
+expires after 15 minutes, and is erased by matching grant revocation, window close, or restart.
 
 **Arguments**
 

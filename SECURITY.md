@@ -28,26 +28,21 @@ and a fix or mitigation plan once the report is triaged.
 Protégé MCP is designed for a **single user on their own desktop**. Understanding this scope helps
 frame what is and isn't in-scope:
 
-- **Transport.** The MCP endpoint binds **loopback** (`127.0.0.1`) **by default** and authenticates
-  every `/mcp` request with a bearer token (OAuth 2.1 + PKCE `S256`, or a static fallback token). Since
-  0.5.0 a bind-address preference can expose a non-loopback interface; it is opt-in, warned about in the
-  UI, and OAuth **authorization** stays restricted to **same-machine** clients with a validated local
-  `Host` header (DNS-rebinding protection), mandatory same-origin `Origin` and Fetch Metadata checks,
-  single-use `HttpOnly; SameSite=Strict` consent-cookie CSRF binding, and anti-framing
-  headers (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`). By default,
-  approving in the browser completes authorization in one step; an opt-in **Require in-Protégé
-  confirmation dialog for OAuth consent** preference is available in **Settings ▸ MCP** (failing closed
-  when enabled in headless environments or dismissed), and the consent page discloses all resolved
-  capabilities (including a read-only downgrade option for high-privilege grants). Refresh tokens have
-  finite lifetimes, are rotated on every use, and reuse of a rotated refresh token revokes the grant family.
+- **Transport.** The MCP endpoint binds **loopback** (`127.0.0.1`) **by default** and guards every
+  `/mcp` and `/instances` request with strict `Host` (DNS-rebinding) and `Origin` (cross-origin
+  browser) validation. For single-user local desktops on loopback, no bearer token is required by
+  default; on shared multi-user machines, enable **Require bearer token on loopback** under
+  **Settings ▸ MCP ▸ Server ▸ Safety** to require `Authorization: Bearer <token>` on every request.
+  A non-loopback bind-address preference is opt-in, warned about in the UI, and **automatically
+  enforces** static bearer token authentication. An invalid or revoked `Authorization` header is
+  always rejected with `401`, even when anonymous loopback access is enabled.
 - **Broker (0.5.0).** By default the configured port is owned by a small standalone **broker** process
-  shared by every Protégé window and instance. It terminates auth exactly as above and proxies `/mcp`
-  (and `/instances/{id}/mcp`) traffic strictly to `/mcp` paths on per-window backends that stay on
-  **loopback regardless** of the bind-address preference; its control plane (`/internal/*`) uses
-  mutual HMAC-SHA256 authentication with replay protection and AES-256-GCM payload encryption keyed
-  from the owner-only directory secret. Broker state lives under `~/.protege-mcp/` (`0700`),
-  including OAuth client registrations and tokens persisted to `oauth.json` — superseded, abandoned,
-  or long-inactive registrations are swept automatically and live client registrations are bounded.
+  shared by every Protégé window and instance. It enforces the same `Host`/`Origin` and bearer-token
+  gates and proxies `/mcp` (and `/instances/{id}/mcp`) traffic strictly to `/mcp` paths on per-window
+  backends that stay on **loopback regardless** of the bind-address preference; its control plane
+  (`/internal/*`) uses mutual HMAC-SHA256 authentication with replay protection and AES-256-GCM
+  payload encryption keyed from the owner-only directory secret. Broker state lives under
+  `~/.protege-mcp/` (`0700`).
 - **Document & import network egress.** When project policy permits remote ontology or import fetches,
   URLs with embedded credentials (`userinfo`), forbidden local hostnames (`localhost`, `*.local`),
   non-public/special-use IPs (loopback, link-local metadata, RFC1918, multicast), and unchecked
@@ -62,9 +57,9 @@ frame what is and isn't in-scope:
   `0600` config file for Claude) so it is not exposed on the process command line.
 
 ### In scope
-Authentication/authorization bypass of `/mcp` (standalone or through the broker); the broker's
-`/internal` control-plane guard; the OAuth/PKCE flow; token handling and disclosure (including
-`~/.protege-mcp/oauth.json`); command/argument injection into the spawned CLIs; path traversal or
+Authentication/authorization bypass of `/mcp` (standalone or through the broker); `Host`/`Origin`
+validation bypass; the broker's `/internal` control-plane guard; bearer and ephemeral Assistant token
+handling and disclosure; command/argument injection into the spawned CLIs; path traversal or
 over-broad directory grants via attachments; any write that bypasses the read-only / confirmation gates.
 
 ### Out of scope

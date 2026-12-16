@@ -1,8 +1,11 @@
 package io.github.hakjuoh.protege_mcp.server;
 
 import java.io.IOException;
-
-import io.github.hakjuoh.protege_mcp.oauth.OAuthStore;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -13,16 +16,21 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Guards the {@code /mcp} endpoint. A request must carry {@code Authorization: Bearer <token>} where
- * the token is either a live OAuth access token or the plugin's static bearer token (so manual
- * setups keep working). On a missing/invalid token it returns {@code 401} with a
- * {@code WWW-Authenticate} challenge pointing at the protected-resource metadata (RFC 9728), which
- * is what makes OAuth-capable clients (e.g. Claude) launch the browser authorization flow.
+ * Guards the {@code /mcp} endpoint.
  *
- * <p>A broker-managed backend additionally accepts its own per-start broker secret (the
- * {@code X-Protege-Mcp-Broker} header): the shared broker authenticated the client itself and
- * attaches the secret when forwarding, so the backend does not have to re-validate OAuth tokens it
- * has never issued.
+ * <p>Authentication rules:
+ * <ul>
+ *   <li>A broker-managed backend accepts its per-start broker secret ({@code X-Protege-Mcp-Broker})
+ *       and trusts the broker-propagated {@link AuthenticatedPrincipal}.
+ *   <li>If an {@code Authorization} header is present, it must carry a valid {@code Bearer <token>}
+ *       matching either an active ephemeral Ontology Assistant token or the static bearer token.
+ *       An invalid or revoked bearer token is always rejected with {@code 401} (never downgraded
+ *       to anonymous local access).
+ *   <li>If no {@code Authorization} header is present, requests are allowed as
+ *       {@link AuthenticatedPrincipal#localAdmin()} when {@code requireBearerToken} is {@code false}
+ *       (loopback single-user default), and rejected with {@code 401} when {@code requireBearerToken}
+ *       is {@code true} (shared multi-user opt-in or non-loopback bind).
+ * </ul>
  */
 public final class AccessTokenFilter implements Filter {
 
@@ -30,17 +38,28 @@ public final class AccessTokenFilter implements Filter {
     /** Must match {@code McpProxyServlet.BROKER_SECRET_HEADER} (kept literal — no broker import). */
     private static final String BROKER_SECRET_HEADER = "X-Protege-Mcp-Broker";
 
-    private final OAuthStore store;
-    private final java.util.function.Supplier<String> brokerSecret;
+    private final LocalTokenStore store;
+    private final Supplier<String> brokerSecret;
+    private final BooleanSupplier requireBearerToken;
 
-    public AccessTokenFilter(OAuthStore store) {
-        this(store, () -> null);
+    public AccessTokenFilter(LocalTokenStore store) {
+        this(store, () -> null, () -> true);
     }
 
-    /** @param brokerSecret live per-start broker secret; supplies null when not broker-managed. */
-    public AccessTokenFilter(OAuthStore store, java.util.function.Supplier<String> brokerSecret) {
-        this.store = store;
-        this.brokerSecret = brokerSecret;
+    public AccessTokenFilter(LocalTokenStore store, Supplier<String> brokerSecret) {
+        this(store, brokerSecret, () -> true);
+    }
+
+    /**
+     * @param store validates static and ephemeral Assistant bearer tokens.
+     * @param brokerSecret live per-start broker secret; supplies null when not broker-managed.
+     * @param requireBearerToken whether requests without an Authorization header must be rejected.
+     */
+    public AccessTokenFilter(LocalTokenStore store, Supplier<String> brokerSecret,
+            BooleanSupplier requireBearerToken) {
+        this.store = Objects.requireNonNull(store, "store");
+        this.brokerSecret = brokerSecret == null ? () -> null : brokerSecret;
+        this.requireBearerToken = requireBearerToken == null ? () -> true : requireBearerToken;
     }
 
     @Override
@@ -49,58 +68,50 @@ public final class AccessTokenFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
-        String header = httpRequest.getHeader("Authorization");
-        String token = header != null && header.startsWith(PREFIX) ? header.substring(PREFIX.length()) : null;
-
         AuthenticatedPrincipal principal = null;
         if (isBrokerAuthenticated(httpRequest)) {
             String encoded = httpRequest.getHeader(AuthenticatedPrincipal.BROKER_HEADER);
             if (encoded == null) {
-                // A pre-0.6.0 broker authenticates the client but forwards no principal header.
-                // Mixed-version operation is supported, so accept it as a legacy broker identity;
-                // a PRESENT but malformed header still denies below.
                 principal = AuthenticatedPrincipal.legacyBroker();
             } else {
                 try {
                     principal = AuthenticatedPrincipal.decode(encoded);
                 } catch (IllegalArgumentException malformed) {
-                    deny(httpRequest, httpResponse);
+                    deny(httpResponse);
                     return;
                 }
             }
         } else {
-            OAuthStore.TokenIdentity identity = store.authenticate(token);
-            if (identity != null) {
-                try {
-                    principal = identity.principal();
-                } catch (IllegalArgumentException invalidScope) {
-                    deny(httpRequest, httpResponse);
+            String header = httpRequest.getHeader("Authorization");
+            if (header != null && !header.isBlank()) {
+                if (!header.startsWith(PREFIX)) {
+                    deny(httpResponse);
                     return;
                 }
+                String token = header.substring(PREFIX.length());
+                principal = store.authenticate(token);
+                if (principal == null) {
+                    deny(httpResponse);
+                    return;
+                }
+            } else if (!requireBearerToken.getAsBoolean()) {
+                principal = AuthenticatedPrincipal.localAdmin();
             }
         }
+
         if (principal != null) {
             httpRequest.setAttribute(AuthenticatedPrincipal.REQUEST_ATTRIBUTE, principal);
             chain.doFilter(request, response);
             return;
         }
 
-        deny(httpRequest, httpResponse);
+        deny(httpResponse);
     }
 
-    private static void deny(HttpServletRequest httpRequest, HttpServletResponse httpResponse)
-            throws IOException {
-
-        String host = httpRequest.getHeader("Host");
-        if (host == null || host.isEmpty()) {
-            host = httpRequest.getServerName() + ":" + httpRequest.getServerPort();
-        }
-        String metadataUrl = httpRequest.getScheme() + "://" + host
-                + "/.well-known/oauth-protected-resource";
-
+    private static void deny(HttpServletResponse httpResponse) throws IOException {
         httpResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         httpResponse.setHeader("WWW-Authenticate",
-                "Bearer resource_metadata=\"" + metadataUrl + "\", error=\"invalid_token\"");
+                "Bearer realm=\"protege-mcp\", error=\"invalid_token\"");
         httpResponse.setContentType("application/json");
         httpResponse.getWriter().write("{\"error\":\"invalid_token\"}");
     }
@@ -108,8 +119,8 @@ public final class AccessTokenFilter implements Filter {
     private boolean isBrokerAuthenticated(HttpServletRequest request) {
         String expected = brokerSecret.get();
         String presented = request.getHeader(BROKER_SECRET_HEADER);
-        return expected != null && presented != null && java.security.MessageDigest.isEqual(
-                presented.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                expected.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return expected != null && presented != null && MessageDigest.isEqual(
+                presented.getBytes(StandardCharsets.UTF_8),
+                expected.getBytes(StandardCharsets.UTF_8));
     }
 }

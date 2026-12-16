@@ -39,8 +39,6 @@ class BrokerHomeTest {
         BrokerHome home = home();
         home.ensureDirSecret();
         home.writeState(new BrokerState(123, 5001, "1.0", 42));
-        home.writeOauthState("{}");
-        home.writeRevocationState("{\"version\":1,\"revocations\":[]}");
         if (!Files.getFileStore(home.dir()).supportsFileAttributeView("posix")) {
             return; // permission assertions are POSIX-only
         }
@@ -48,8 +46,7 @@ class BrokerHomeTest {
         assertFalse(dirPerms.stream().anyMatch(p -> p.name().startsWith("GROUP")
                         || p.name().startsWith("OTHERS")),
                 "the broker home must be private to the user: " + dirPerms);
-        for (Path file : List.of(home.secretFile(), home.stateFile(), home.oauthFile(),
-                home.revocationsFile())) {
+        for (Path file : List.of(home.secretFile(), home.stateFile())) {
             Set<PosixFilePermission> filePerms = Files.getPosixFilePermissions(file);
             assertFalse(filePerms.stream().anyMatch(p -> p.name().startsWith("GROUP")
                             || p.name().startsWith("OTHERS")),

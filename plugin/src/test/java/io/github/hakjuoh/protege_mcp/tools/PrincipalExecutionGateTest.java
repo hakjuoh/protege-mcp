@@ -18,8 +18,7 @@ class PrincipalExecutionGateTest {
     @Test
     void clientRevocationWaitsForOlderLeaseThenRejectsQueuedAndFutureWork() throws Exception {
         PrincipalExecutionGate gate = new PrincipalExecutionGate();
-        AuthenticatedPrincipal principal = AuthenticatedPrincipal.oauthAdmin(
-                "client-a", "A", "grant-a");
+        AuthenticatedPrincipal principal = testPrincipal("client-a", "A", "grant-a");
         PrincipalExecutionGate.Lease active = gate.acquire(principal);
         var pool = Executors.newFixedThreadPool(2);
         try {
@@ -55,15 +54,20 @@ class PrincipalExecutionGateTest {
     @Test
     void revokingOneGrantLeavesAnotherGrantAndAnotherClientUsable() {
         PrincipalExecutionGate gate = new PrincipalExecutionGate();
-        AuthenticatedPrincipal first = AuthenticatedPrincipal.oauthAdmin("client", "C", "grant-1");
-        AuthenticatedPrincipal second = AuthenticatedPrincipal.oauthAdmin("client", "C", "grant-2");
-        AuthenticatedPrincipal other = AuthenticatedPrincipal.oauthAdmin("other", "O", "grant-o");
+        AuthenticatedPrincipal first = testPrincipal("client", "C", "grant-1");
+        AuthenticatedPrincipal second = testPrincipal("client", "C", "grant-2");
+        AuthenticatedPrincipal other = testPrincipal("other", "O", "grant-o");
 
         gate.revokeGrant(first.clientId(), first.grantId());
         assertThrows(ToolArgException.class, () -> gate.acquire(first));
         try (var ignored = gate.acquire(second); var ignoredOther = gate.acquire(other)) {
             assertTrue(true);
         }
+    }
+
+    private static AuthenticatedPrincipal testPrincipal(String clientId, String name, String grantId) {
+        return new AuthenticatedPrincipal(1, "assistant:claude", clientId, name,
+                AuthenticatedPrincipal.staticAdmin().capabilities(), grantId);
     }
 
     @Test

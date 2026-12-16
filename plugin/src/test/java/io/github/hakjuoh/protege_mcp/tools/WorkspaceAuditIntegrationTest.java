@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -50,8 +51,9 @@ class WorkspaceAuditIntegrationTest {
                     "valid", true, "ontology_content", "must-not-be-logged")));
             var handler = registry.build().get(0).callHandler();
 
-            var success = handler.apply(exchange(AuthenticatedPrincipal.oauth(
-                    "reader-1", "Reader One", "grant-1", "read")), null);
+            var success = handler.apply(exchange(new AuthenticatedPrincipal(
+                    1, "assistant:claude", "reader-1", "Reader One",
+                    Set.of("ontology:read"), "grant-1")), null);
             assertFalse(Boolean.TRUE.equals(success.isError()));
             var denied = handler.apply(null, null);
             assertEquals(Boolean.TRUE, denied.isError());
@@ -92,8 +94,9 @@ class WorkspaceAuditIntegrationTest {
             });
 
             var result = registry.build().get(0).callHandler().apply(
-                    exchange(AuthenticatedPrincipal.oauth(
-                            "reader-1", "Reader One", "grant-1", "read")), null);
+                    exchange(new AuthenticatedPrincipal(
+                            1, "assistant:claude", "reader-1", "Reader One",
+                            Set.of("ontology:read"), "grant-1")), null);
 
             assertEquals(Boolean.TRUE, result.isError());
             String error = String.valueOf(result.structuredContent());
@@ -122,8 +125,9 @@ class WorkspaceAuditIntegrationTest {
             });
 
             var result = registry.build().get(0).callHandler().apply(
-                    exchange(AuthenticatedPrincipal.oauth(
-                            "reader-1", "Reader One", "grant-1", "read")), null);
+                    exchange(new AuthenticatedPrincipal(
+                            1, "assistant:claude", "reader-1", "Reader One",
+                            Set.of("ontology:read"), "grant-1")), null);
 
             assertEquals(Boolean.TRUE, result.isError());
             Map<?, ?> error = (Map<?, ?>) result.structuredContent();
@@ -152,8 +156,9 @@ class WorkspaceAuditIntegrationTest {
             });
 
             var result = registry.build().get(0).callHandler().apply(
-                    exchange(AuthenticatedPrincipal.oauth(
-                            "reader-1", "Reader One", "grant-1", "read")), null);
+                    exchange(new AuthenticatedPrincipal(
+                            1, "assistant:claude", "reader-1", "Reader One",
+                            Set.of("ontology:read"), "grant-1")), null);
 
             assertEquals(Boolean.TRUE, result.isError());
             String error = String.valueOf(result.structuredContent());
@@ -184,8 +189,9 @@ class WorkspaceAuditIntegrationTest {
                 throw io.github.hakjuoh.protege_mcp.server.McpAccessException
                         .effectsPrevented("queued body cancelled");
             });
-            var admin = exchange(AuthenticatedPrincipal.oauthAdmin(
-                    "admin-1", "Admin One", "grant-a"));
+            var admin = exchange(new AuthenticatedPrincipal(
+                    1, "assistant:claude", "admin-1", "Admin One",
+                    AuthenticatedPrincipal.staticAdmin().capabilities(), "grant-a"));
             assertEquals("mutation_outcome_unknown", ((Map<?, ?>) registry.build().get(0)
                     .callHandler().apply(admin, null).structuredContent()).get("code"));
             assertEquals("model_access_prevented", ((Map<?, ?>) registry.build().get(1)

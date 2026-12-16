@@ -16,7 +16,7 @@ classification and explanation, and final application/broker shutdown. Its JSON 
 runtime logs are uploaded as workflow artifacts.
 
 For full automated test-suite coverage, see [`TESTING.md`](https://github.com/hakjuoh/protege-mcp/blob/main/TESTING.md).
-The short checklist below covers platform packaging, visual responsiveness, OAuth consent, and live
+The short checklist below covers platform packaging, visual responsiveness, and live
 desktop interactions that the bounded Linux harness cannot observe directly. Run it against the built
 `v{{ site.version }}` jar before publishing a release.
 

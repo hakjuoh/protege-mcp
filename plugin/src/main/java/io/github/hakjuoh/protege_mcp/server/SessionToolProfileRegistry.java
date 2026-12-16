@@ -34,7 +34,7 @@ public final class SessionToolProfileRegistry {
     public SessionToolProfileRegistry(ToolProfile serverCeiling, Set<String> registeredTools) {
         this.serverCeiling = serverCeiling == null ? ToolProfile.FULL : serverCeiling;
         // Retain the full unfiltered transport catalog so negotiate() detects when a requested
-        // profile includes tools excluded by the server/OAuth ceiling (e.g. authoring vs qc-only).
+        // profile includes tools excluded by the server ceiling (e.g. authoring vs qc-only).
         this.registeredTools = Collections.unmodifiableSet(new java.util.LinkedHashSet<>(
                 Objects.requireNonNull(registeredTools, "registeredTools")));
     }
@@ -86,7 +86,7 @@ public final class SessionToolProfileRegistry {
 
     /**
      * Resolve the active profile for a {@code tools/call} invocation. Uses the session binding when
-     * present; otherwise enforces the server ceiling and any {@code profile:<id>} OAuth scopes on
+     * present; otherwise enforces the server ceiling and any {@code profile:<id>} capability scopes on
      * {@code principal}.
      */
     public NegotiatedProfile effectiveForCall(String sessionId, AuthenticatedPrincipal principal) {

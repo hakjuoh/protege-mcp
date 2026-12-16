@@ -8,9 +8,6 @@ import java.util.UUID;
 
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
-import io.github.hakjuoh.protege_mcp.oauth.OAuthMetadataServlet;
-import io.github.hakjuoh.protege_mcp.oauth.OAuthServlet;
-import io.github.hakjuoh.protege_mcp.oauth.OAuthStore;
 import io.github.hakjuoh.protege_mcp.tools.AssistantGrantStore;
 import io.github.hakjuoh.protege_mcp.tools.InteractivePromptGateway;
 import io.github.hakjuoh.protege_mcp.tools.ToolCatalog;
@@ -18,8 +15,6 @@ import io.github.hakjuoh.protege_mcp.tools.ToolContext;
 import io.github.hakjuoh.protege_mcp.tools.WriteConfirmer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 
@@ -44,7 +39,6 @@ public final class McpServerController implements ManagedServer {
 
     private final OntologyAccess access;
     private final WriteConfirmer confirmer;
-    private final OAuthServlet.ConsentApprover consentApprover;
     private final String assistantWindowId = UUID.randomUUID().toString();
 
     private volatile boolean running;
@@ -64,9 +58,8 @@ public final class McpServerController implements ManagedServer {
 
     private McpServerManager serverManager;
     private EmbeddedHttpServer httpServer;
-    private volatile OAuthStore oauthStore;
-    /** Latched true exactly while this server's hydrated OAuth store may write the shared blob. */
-    private volatile boolean oauthPersistAllowed;
+    private volatile LocalTokenStore tokenStore;
+    private volatile String activeBindAddress = McpConfig.DEFAULT_BIND_ADDRESS;
     private volatile ToolContext toolContext;
 
     public McpServerController(OntologyAccess access) {
@@ -79,14 +72,8 @@ public final class McpServerController implements ManagedServer {
      *     confirm-writes preference is on).
      */
     public McpServerController(OntologyAccess access, WriteConfirmer confirmer) {
-        this(access, confirmer, OAuthServlet.DENY_ALL);
-    }
-
-    public McpServerController(OntologyAccess access, WriteConfirmer confirmer,
-            OAuthServlet.ConsentApprover consentApprover) {
         this.access = access;
         this.confirmer = confirmer;
-        this.consentApprover = consentApprover == null ? OAuthServlet.DENY_ALL : consentApprover;
         // Ensure a bearer token exists from the moment the controller is visible in the view
         // (load() mints and persists one when the stored token is blank).
         McpConfig.load();
@@ -99,8 +86,8 @@ public final class McpServerController implements ManagedServer {
     /**
      * Start as a broker-managed backend: always on an ephemeral port (the shared broker owns the
      * user-facing configured port), with a fresh per-window secret the broker's proxy presents in
-     * place of a bearer token, and with NO shared-blob OAuth hydration/persistence (the broker is
-     * the single OAuth authority in this mode).
+     * place of a bearer token, and with NO shared token hydration/persistence (the broker is
+     * the single token authority in this mode).
      */
     public synchronized void startBrokerManaged() throws Exception {
         startInternal(true);
@@ -144,6 +131,7 @@ public final class McpServerController implements ManagedServer {
             // configured address.
             String bindAddress = asBrokerBackend ? McpConfig.DEFAULT_BIND_ADDRESS
                     : config.getBindAddress();
+            this.activeBindAddress = bindAddress;
             this.advertisedHost = EmbeddedHttpServer.connectHost(bindAddress);
 
             ToolContext context = new ToolContext(access, this, confirmer);
@@ -162,57 +150,24 @@ public final class McpServerController implements ManagedServer {
             serverManager = new McpServerManager();
             serverManager.build(tools, sessionProfiles, config.getOutputSchemaProfile());
 
-            ObjectMapper objectMapper = new ObjectMapper();
-            // Persist OAuth clients + tokens to the preferences store so a client that connected once
-            // keeps working across Protege restarts (instead of failing with "Unknown client").
-            // The store starts EMPTY and is hydrated from the user-global persisted blob only after
-            // the bind proves this server holds the configured port: a fallback-port server must
-            // neither accept grants the configured-port owner may later revoke (revocation would
-            // never reach this server's memory) nor persist its own - it serves the static bearer
-            // token and clients registered live with it, in memory only.
-            this.oauthStore = new OAuthStore(this::getToken,
-                    () -> McpConfig.prefs().getString(McpConfig.KEY_OAUTH_STATE, null),
-                    this::persistOAuthState, false);
-            this.oauthStore.setLifecycleListener(new OAuthStore.LifecycleListener() {
-                @Override
-                public void onRefreshReuseDetected(String clientId, String grantId) {
-                    context.executions().revokeGrant(clientId, grantId);
-                    context.revokeExternalGrant(clientId, grantId);
-                }
-            });
+            this.tokenStore = new LocalTokenStore(this::getToken);
+            final boolean nonLoopbackBind = !EmbeddedHttpServer.isLoopback(bindAddress);
 
             httpServer = new EmbeddedHttpServer();
             httpServer.bindTo(bindAddress);
-            // Auth gate only on /mcp; the OAuth + discovery endpoints must stay public. In broker
-            // mode the filter additionally accepts this window's broker secret, which the broker's
-            // proxy attaches after IT authenticated the client.
-            httpServer.addFilter(new AccessTokenFilter(oauthStore, this::getBrokerSecret), "/mcp/*");
+            // Guard /mcp against DNS rebinding and cross-origin browser requests, then enforce
+            // optional loopback / mandatory non-loopback bearer token auth (plus ephemeral
+            // Assistant tokens and broker-secret forwarding).
+            httpServer.addFilter(new HostAndOriginFilter(bindAddress), "/mcp/*");
+            httpServer.addFilter(new AccessTokenFilter(tokenStore, this::getBrokerSecret,
+                    () -> nonLoopbackBind || isRequireBearerToken()), "/mcp/*");
             httpServer.addFilter(new SessionToolProfileFilter(sessionProfiles), "/mcp/*");
             httpServer.addFilter(new SseHeaderFlushFilter(), "/mcp/*");
             httpServer.addServlet(serverManager.getTransportServlet(), "/mcp/*", true);
-            if (asBrokerBackend) {
-                httpServer.addServlet(new BrokerControlServlet(this::getBrokerSecret,
-                        context.executions(), context::revokeExternalClient,
-                        context::revokeExternalGrant, consentApprover),
-                        BrokerControlServlet.PATH + "/*", false);
-            } else {
-                httpServer.addServlet(new OAuthMetadataServlet(objectMapper), "/.well-known/*", false);
-                httpServer.addServlet(new OAuthServlet(oauthStore, objectMapper,
-                        (clientId, grantId) -> {
-                            context.executions().revokeGrant(clientId, grantId);
-                            context.revokeExternalGrant(clientId, grantId);
-                        }, consentApprover), "/oauth/*", false);
-            }
             // The configured port is process-exclusive: another Protege window or a second Protege
             // instance may already hold it. Chat and the tools need a server bound to THIS window's
             // ontologies, so fall back to an ephemeral port instead of failing the whole start.
             boundPort = httpServer.startWithFallback(configuredPort);
-            if (!asBrokerBackend && !isPortFallback()) {
-                // Standalone configured-port owner only: a broker backend never touches the shared
-                // preferences OAuth blob (the broker process is the OAuth authority in that mode).
-                oauthStore.loadPersisted();
-                oauthPersistAllowed = true;
-            }
 
             running = true;
             lastError = null;
@@ -249,9 +204,6 @@ public final class McpServerController implements ManagedServer {
     }
 
     private void safeStopInternals() {
-        // Close the persist gate before tearing anything down so an in-flight OAuth request that
-        // outlives the bounded Jetty stop can no longer write the shared blob.
-        oauthPersistAllowed = false;
         if (serverManager != null) {
             try {
                 serverManager.close();
@@ -279,9 +231,8 @@ public final class McpServerController implements ManagedServer {
                 toolContext = null;
             }
         }
-        // Drop the in-memory store so the view shows no clients while stopped; the next start()
-        // rebuilds it from the persisted clients + tokens, so existing clients stay connected.
-        oauthStore = null;
+        // Drop the in-memory token store while stopped.
+        tokenStore = null;
     }
 
     public boolean isRunning() {
@@ -331,23 +282,6 @@ public final class McpServerController implements ManagedServer {
     }
 
     /**
-     * Save hook for the {@link OAuthStore}. KEY_OAUTH_STATE is a single user-global blob shared by
-     * every Protege window and process, so only a store known to hold the full persisted state may
-     * write it back. The gate is a fact latched in {@code start()} exactly when
-     * {@link OAuthStore#loadPersisted()} has hydrated this store - i.e. only on the configured-port
-     * owner, only after hydration - and closed again on stop. Gating on the latch rather than on
-     * live port state means neither a mutation racing the post-bind hydration nor an in-flight
-     * request outliving {@code stop()} can clobber the blob with a partial snapshot; a fallback-port
-     * server is never hydrated, so it never persists at all (its OAuth state stays in memory).
-     */
-    synchronized void persistOAuthState(String json) {
-        if (!oauthPersistAllowed) {
-            return;
-        }
-        McpConfig.prefs().putString(McpConfig.KEY_OAUTH_STATE, json);
-    }
-
-    /**
      * This server's own MCP URL. The host is derived from the bind address of the last start
      * (wildcard binds advertise loopback - locally always correct; remote clients substitute the
      * machine's address); before any start it is the loopback default.
@@ -370,41 +304,15 @@ public final class McpServerController implements ManagedServer {
         return McpConfig.regenerateToken();
     }
 
-    /** Snapshot of OAuth-registered clients (empty when the server is stopped). */
-    public List<OAuthStore.ClientInfo> listClients() {
-        OAuthStore s = oauthStore;
-        return s == null ? Collections.emptyList() : s.listClients();
+    /** Live read - whether loopback binds also require the static bearer token. */
+    public boolean isRequireBearerToken() {
+        return McpConfig.prefs().getBoolean(McpConfig.KEY_REQUIRE_BEARER_TOKEN, false);
     }
 
-    /** Revoke a registered OAuth client and all its tokens; returns true if it existed. */
-    public boolean revokeClient(String clientId) {
-        final boolean revoked;
-        final ToolContext context;
-        synchronized (this) {
-            OAuthStore store = oauthStore;
-            if (store == null) {
-                return false;
-            }
-            // Remove the credential under the lifecycle monitor so stop/restart cannot swap stores
-            // between removal and the context snapshot. The potentially long execution-fence wait
-            // deliberately happens after releasing this monitor.
-            revoked = store.revokeClient(clientId);
-            context = toolContext;
-        }
-        if (revoked) {
-            if (context != null) {
-                context.revokeExternalClient(clientId);
-                context.executions().revokeClient(clientId);
-            }
-            log.info("protege-mcp: revoked OAuth client {}", clientId);
-        }
-        return revoked;
-    }
-
-    /** Last time the static fallback token authenticated a request (0 = never / server stopped). */
-    public long getStaticTokenLastSeen() {
-        OAuthStore s = oauthStore;
-        return s == null ? 0L : s.getStaticTokenLastSeen();
+    /** Whether bearer token auth is effectively required for the active/configured bind address. */
+    public boolean isBearerTokenEffectivelyRequired() {
+        String bind = running && !brokerManaged ? activeBindAddress : McpConfig.load().getBindAddress();
+        return isRequireBearerToken() || !EmbeddedHttpServer.isLoopback(bind);
     }
 
     /**
@@ -423,7 +331,7 @@ public final class McpServerController implements ManagedServer {
     public AssistantCredential issueAssistantCredential(String provider, String chatIdentity,
             boolean allowWrites, boolean allowExternalTerms,
             io.github.hakjuoh.protege_mcp.core.auth.ToolProfile profile) {
-        OAuthStore store = oauthStore;
+        LocalTokenStore store = tokenStore;
         if (!running || store == null) {
             throw new IllegalStateException("MCP server is not running");
         }
@@ -444,7 +352,7 @@ public final class McpServerController implements ManagedServer {
                 clientId, "Ontology Assistant (" + provider + ")",
                 Collections.unmodifiableSet(capabilities),
                 "assistant-grant-" + UUID.randomUUID());
-        OAuthStore.EphemeralToken issued = store.issueEphemeralToken(
+        LocalTokenStore.EphemeralToken issued = store.issueEphemeralToken(
                 principal, ASSISTANT_TOKEN_TTL_MS);
         return new AssistantCredential(issued.token(), issued.expiresAt(), issued.principal());
     }
@@ -482,7 +390,7 @@ public final class McpServerController implements ManagedServer {
         final AuthenticatedPrincipal principal;
         final ToolContext context;
         synchronized (this) {
-            OAuthStore store = oauthStore;
+            LocalTokenStore store = tokenStore;
             if (store == null) {
                 return false;
             }
@@ -503,7 +411,7 @@ public final class McpServerController implements ManagedServer {
 
     /** Renew the lease only while the same server/store still owns a live turn credential. */
     public boolean renewAssistantCredential(String token) {
-        OAuthStore store = oauthStore;
+        LocalTokenStore store = tokenStore;
         return running && store != null
                 && store.renewEphemeralToken(token, ASSISTANT_TOKEN_TTL_MS);
     }

@@ -168,7 +168,7 @@ After restarting **on Java 17+**, you should see:
 - A **MCP Server** view — add it from **Window ▸ Views ▸ Miscellaneous views**, or to any tab. It shows
   the server status, bound URL, and bearer token.
 - A **MCP** settings tab under **Settings ▸ MCP** with **Server** (port/ephemeral port, bind address,
-  shared broker and idle linger, autostart, read-only, confirm-writes, OAuth confirmation dialog,
+  shared broker and idle linger, autostart, read-only, confirm-writes, loopback bearer-token enforcement,
   no-policy path compatibility, tool profile) and **Externals** (terminology registries and credentials).
 - An **Ontology Assistant** top-level tab, and an **Ontology Assistant** settings tab under
   **Settings ▸ Ontology Assistant**.

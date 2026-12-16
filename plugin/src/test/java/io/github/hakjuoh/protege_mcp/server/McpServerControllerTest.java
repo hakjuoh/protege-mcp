@@ -28,7 +28,6 @@ import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
 import io.github.hakjuoh.protege_mcp.external.ProviderInspectRequest;
 import io.github.hakjuoh.protege_mcp.external.ProviderSearchRequest;
 import io.github.hakjuoh.protege_mcp.external.ProviderSessionScope;
-import io.github.hakjuoh.protege_mcp.oauth.OAuthStore;
 import io.github.hakjuoh.protege_mcp.tools.ToolArgException;
 import io.github.hakjuoh.protege_mcp.tools.ToolContext;
 import io.github.hakjuoh.protege_mcp.tools.WriteConfirmer;
@@ -307,68 +306,10 @@ class McpServerControllerTest {
                 "two consecutive regenerations must produce different tokens (SecureRandom)");
     }
 
-    // ---- listClients (server stopped -> null store) ----------------------------------------------
-
-    @Test
-    void listClientsIsEmptyWhenServerStopped() {
-        List<OAuthStore.ClientInfo> clients = newController().listClients();
-        assertNotNull(clients, "listClients() must never return null");
-        assertTrue(clients.isEmpty(), "with no running server (null oauthStore) the list is empty");
-    }
-
-    @Test
-    void listClientsEmptyAfterStop() {
-        McpServerController c = newController();
-        c.stop();
-        assertTrue(c.listClients().isEmpty(),
-                "stop() nulls the store, so listClients() stays empty");
-    }
-
-    // ---- revokeClient (server stopped -> null store) ---------------------------------------------
-
-    @Test
-    void revokeClientReturnsFalseWhenServerStopped() {
-        assertFalse(newController().revokeClient("some-client"),
-                "revokeClient() must return false when there is no store to revoke from");
-    }
-
-    @Test
-    void revokeClientWithNullIdReturnsFalseWhenServerStopped() {
-        assertDoesNotThrow(() -> {
-            boolean revoked = newController().revokeClient(null);
-            assertFalse(revoked,
-                    "a null clientId with no store returns false via the early null-store guard");
-        });
-    }
-
-    @Test
-    void revokeClientAfterStopReturnsFalse() {
-        McpServerController c = newController();
-        c.stop();
-        assertFalse(c.revokeClient("client-id"),
-                "after stop() the store is null so revocation reports false");
-    }
-
-    // ---- getStaticTokenLastSeen (server stopped -> null store) -----------------------------------
-
-    @Test
-    void getStaticTokenLastSeenIsZeroWhenServerStopped() {
-        assertEquals(0L, newController().getStaticTokenLastSeen(),
-                "with no running server the static-token last-seen timestamp is 0");
-    }
-
-    @Test
-    void getStaticTokenLastSeenIsZeroAfterStop() {
-        McpServerController c = newController();
-        c.stop();
-        assertEquals(0L, c.getStaticTokenLastSeen(),
-                "stop() nulls the store, so last-seen reports 0");
-    }
-
     @Test
     void assistantCredentialUsesBoundedWriteOrReadProfileAndRevokes() throws Exception {
         McpServerController controller = newController();
-        OAuthStore store = new OAuthStore(() -> null, () -> null, ignored -> { });
+        LocalTokenStore store = new LocalTokenStore(() -> null);
         setRuntimeStore(controller, store);
         prefs.putBoolean(McpConfig.KEY_READ_ONLY, false);
 
@@ -382,7 +323,7 @@ class McpServerControllerTest {
         assertFalse(capabilities.contains("filesystem:external"));
         assertFalse(capabilities.contains("network:access"));
         assertFalse(capabilities.contains("local:admin"));
-        assertEquals("assistant:codex", store.authenticate(writable.token()).principalType());
+        assertEquals("assistant:codex", store.authenticate(writable.token()).type());
         assertTrue(controller.renewAssistantCredential(writable.token()));
         assertTrue(controller.revokeAssistantCredential(writable.token()));
         assertNull(store.authenticate(writable.token()));
@@ -411,7 +352,7 @@ class McpServerControllerTest {
     void assistantExternalTermsOptInSatisfiesProviderToolsWithoutGeneralNetworkAuthority()
             throws Exception {
         McpServerController controller = newController();
-        OAuthStore store = new OAuthStore(() -> null, () -> null, ignored -> { });
+        LocalTokenStore store = new LocalTokenStore(() -> null);
         setRuntimeStore(controller, store);
         prefs.putBoolean(McpConfig.KEY_READ_ONLY, false);
 
@@ -441,7 +382,7 @@ class McpServerControllerTest {
         assertThrows(IllegalStateException.class,
                 () -> stopped.issueAssistantCredential("codex", "turn-1", true, false));
 
-        OAuthStore store = new OAuthStore(() -> null, () -> null, ignored -> { });
+        LocalTokenStore store = new LocalTokenStore(() -> null);
         setRuntimeStore(stopped, store);
         assertThrows(IllegalArgumentException.class,
                 () -> stopped.issueAssistantCredential("Codex/../../", "turn-1", true, false));
@@ -451,48 +392,13 @@ class McpServerControllerTest {
     }
 
     @Test
-    void standaloneClientRevocationWaitsForExecutionWithoutBlockingServerStop() throws Exception {
+    void assistantRevocationWiresGrantToExternalProviderRuntime() throws Exception {
         McpServerController controller = newController();
-        OAuthStore store = new OAuthStore(() -> null, () -> null, ignored -> { });
-        ToolContext context = new ToolContext(null, controller);
-        setRuntimeStore(controller, store);
-        setRuntimeContext(controller, context);
-        OAuthStore.Client client = store.registerClient(List.of("http://127.0.0.1/client"), "client");
-        AuthenticatedPrincipal principal = AuthenticatedPrincipal.oauthAdmin(
-                client.clientId, "client", "grant-client");
-        var active = context.executions().acquire(principal);
-        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
-        try {
-            var revoked = pool.submit(() -> controller.revokeClient(client.clientId));
-            assertThrows(java.util.concurrent.TimeoutException.class,
-                    () -> revoked.get(100, java.util.concurrent.TimeUnit.MILLISECONDS));
-            var stopped = pool.submit(controller::stop);
-            stopped.get(1, java.util.concurrent.TimeUnit.SECONDS);
-            assertFalse(controller.isRunning(),
-                    "the controller lifecycle monitor must not be held during the fence wait");
-            active.close();
-            assertTrue(revoked.get(2, java.util.concurrent.TimeUnit.SECONDS));
-            assertThrows(ToolArgException.class, () -> context.executions().acquire(principal));
-        } finally {
-            active.close();
-            pool.shutdownNow();
-        }
-    }
-
-    @Test
-    void standaloneRevocationWiresClientAndGrantToExternalProviderRuntime() throws Exception {
-        McpServerController controller = newController();
-        OAuthStore store = new OAuthStore(() -> null, () -> null, ignored -> { });
+        LocalTokenStore store = new LocalTokenStore(() -> null);
         RecordingExternalGateway gateway = new RecordingExternalGateway();
         ToolContext context = contextWithGateway(controller, gateway);
         setRuntimeStore(controller, store);
         setRuntimeContext(controller, context);
-
-        OAuthStore.Client client = store.registerClient(
-                List.of("http://127.0.0.1/client"), "client");
-        store.issueTokens(client.clientId, "mcp", null);
-        assertTrue(controller.revokeClient(client.clientId));
-        assertEquals(client.clientId, gateway.clientId);
 
         McpServerController.AssistantCredential assistant = controller.issueAssistantCredential(
                 "codex", "external-revocation", true, false);
@@ -504,7 +410,7 @@ class McpServerControllerTest {
     @Test
     void assistantRevocationFencesOnlyThatTurnsGrant() throws Exception {
         McpServerController controller = newController();
-        OAuthStore store = new OAuthStore(() -> null, () -> null, ignored -> { });
+        LocalTokenStore store = new LocalTokenStore(() -> null);
         ToolContext context = new ToolContext(null, controller);
         setRuntimeStore(controller, store);
         setRuntimeContext(controller, context);
@@ -619,9 +525,9 @@ class McpServerControllerTest {
         bf.setInt(c, bound);
     }
 
-    private static void setRuntimeStore(McpServerController controller, OAuthStore store)
+    private static void setRuntimeStore(McpServerController controller, LocalTokenStore store)
             throws Exception {
-        Field storeField = McpServerController.class.getDeclaredField("oauthStore");
+        Field storeField = McpServerController.class.getDeclaredField("tokenStore");
         storeField.setAccessible(true);
         storeField.set(controller, store);
         Field runningField = McpServerController.class.getDeclaredField("running");
@@ -704,60 +610,6 @@ class McpServerControllerTest {
 
         setPorts(c, 8123, 0);
         assertFalse(c.isPortFallback(), "bound 0 means stopped / failed start, not a fallback");
-    }
-
-    /** The persist gate is latched by start() after hydration; latch it directly here (no Jetty). */
-    private static void setPersistAllowed(McpServerController c, boolean allowed) throws Exception {
-        Field f = McpServerController.class.getDeclaredField("oauthPersistAllowed");
-        f.setAccessible(true);
-        f.setBoolean(c, allowed);
-    }
-
-    @Test
-    void persistOAuthStatePersistsOnceHydrationLatchedTheGate() throws Exception {
-        String savedOauth = prefs.getString(McpConfig.KEY_OAUTH_STATE, "");
-        try {
-            McpServerController c = newController();
-            setPersistAllowed(c, true); // as start() does on the configured-port owner post-hydration
-            c.persistOAuthState("{\"clients\":\"owner\"}");
-            assertEquals("{\"clients\":\"owner\"}", prefs.getString(McpConfig.KEY_OAUTH_STATE, ""),
-                    "the hydrated configured-port owner persists the user-global OAuth blob");
-        } finally {
-            prefs.putString(McpConfig.KEY_OAUTH_STATE, savedOauth);
-        }
-    }
-
-    @Test
-    void persistOAuthStateSkipsWriteWhileTheGateIsUnlatched() throws Exception {
-        // The unlatched gate covers every state that must not write the shared blob: a fallback-port
-        // server (never hydrated), an owner-side mutation racing the post-bind hydration, and an
-        // in-flight request that outlives stop().
-        String savedOauth = prefs.getString(McpConfig.KEY_OAUTH_STATE, "");
-        try {
-            prefs.putString(McpConfig.KEY_OAUTH_STATE, "{\"clients\":\"owner\"}");
-            McpServerController c = newController();
-            c.persistOAuthState("{\"clients\":\"fallback\"}");
-            assertEquals("{\"clients\":\"owner\"}", prefs.getString(McpConfig.KEY_OAUTH_STATE, ""),
-                    "an unhydrated server must not clobber the owner's persisted OAuth clients");
-        } finally {
-            prefs.putString(McpConfig.KEY_OAUTH_STATE, savedOauth);
-        }
-    }
-
-    @Test
-    void stopClosesThePersistGate() throws Exception {
-        String savedOauth = prefs.getString(McpConfig.KEY_OAUTH_STATE, "");
-        try {
-            prefs.putString(McpConfig.KEY_OAUTH_STATE, "{\"clients\":\"owner\"}");
-            McpServerController c = newController();
-            setPersistAllowed(c, true);
-            c.stop();
-            c.persistOAuthState("{\"clients\":\"late-request\"}");
-            assertEquals("{\"clients\":\"owner\"}", prefs.getString(McpConfig.KEY_OAUTH_STATE, ""),
-                    "a request outliving stop() must no longer write the shared blob");
-        } finally {
-            prefs.putString(McpConfig.KEY_OAUTH_STATE, savedOauth);
-        }
     }
 
     @Test

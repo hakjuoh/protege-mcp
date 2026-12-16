@@ -486,7 +486,6 @@
                                         <include>io.github.hakjuoh.protege_mcp.tools.*</include>
                                         <include>io.github.hakjuoh.protege_mcp.prompts.*</include>
                                         <include>io.github.hakjuoh.protege_mcp.server.*</include>
-                                        <include>io.github.hakjuoh.protege_mcp.oauth.*</include>
                                     </includes>
                                     <limits>
                                         <!-- Floors set just below the current measured coverage of these

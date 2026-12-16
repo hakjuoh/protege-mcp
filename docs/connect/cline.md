@@ -15,9 +15,10 @@ using `streamable-http` falls back to legacy SSE.
   **Configure MCP Servers**.
 - **Cline CLI**: `~/.cline/data/settings/cline_mcp_settings.json` (or `CLINE_MCP_SETTINGS_PATH`).
 
-## OAuth (Cline CLI — recommended)
+## Loopback (default)
 
-Add `protege-mcp` without a bearer token header:
+On a single-user local desktop, add `protege-mcp` without a bearer token header (works in both the
+VS Code / IDE extension and Cline CLI):
 
 ```json
 {
@@ -32,17 +33,7 @@ Add `protege-mcp` without a bearer token header:
 }
 ```
 
-In **Cline CLI**, run `cline mcp`, choose **Authorize OAuth**, and select `protege-mcp`. Your
-browser opens Protégé's consent page — click **Allow** to connect.
-
-{: .note }
-> **Dynamic custom-scheme callbacks:** For security, Protégé MCP intentionally does not support
-> dynamic or wildcard custom-scheme `redirect_uri`s (only RFC 8252 loopback callbacks and exact-match
-> allowlisted callbacks are accepted). Clients that generate per-server dynamic custom-scheme
-> callbacks — such as Cline's VS Code extension (`vscode://saoudrizwan.claude-dev/mcp-auth/callback/<hash>`)
-> — should use the **static bearer token** fallback below.
-
-## Static bearer token (VS Code extension / fallback)
+## With bearer token (shared multi-user machine or non-loopback bind)
 
 Read the token from Protégé's **MCP Server** view and add it under `headers`:
 
@@ -75,8 +66,6 @@ to switch presets without restarting Protégé.
 ## Troubleshooting
 
 - **Legacy SSE / connection errors** — ensure `"type": "streamableHttp"` (exact camelCase) is set.
-- **`invalid_redirect_uri` during OAuth** — Protégé MCP rejects dynamic or unallowlisted
-  custom-scheme callbacks by design; use the static bearer token fallback above.
 - **Connection refused / `401`** — verify the server is running in Protégé's **MCP Server** view
   and that the URL/token are current.
 - **Edits rejected** — check for **read-only** mode or a pending **confirm-each-write** dialog in

@@ -15,7 +15,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | Guide | What's inside |
 | --- | --- |
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
-| [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (ports, OAuth vs. token) + grouped OAuth-first recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
+| [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) + recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
 | [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 117 tools by category. |
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 14 guided workflows available to MCP clients. |
@@ -51,7 +51,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   `preview_mapping_triage`, `commit_mapping_triage`, `triage_mappings` prompt) and authoring enhancements
   (`update_mapping`, `update_mapping_set_metadata`, `extract_mappings_from_ontology`) with offline schema-drift
   verification; dynamic per-session `tool-profile` negotiation without restarts (`?tool_profile=`,
-  `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`, OAuth `profile:*` scopes) plus UI task presets
+  `X-Protege-Tool-Profile`, `initialize._meta.tool_profile`) plus UI task presets
   and Java 17+ / OSGi startup diagnostics; 45-tool headless stdio parity (`semantic_diff`, SSSOM triage &
   authoring, `run_competency_questions`, `export_grounding_signals`); negative `conflict_suites`, dual
   `graph_mode` + AES-256-GCM entailment caching, `--obfuscate` QC/CQ reporting, GraphRAG `get_entity_context`
@@ -71,10 +71,9 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   with request-scoped filesystem capabilities, policy network/import controls block unapproved fetches,
   locked-import checksums are automatic gates, and verified rollback rejects a failing delta before it
   reaches the live ontology.
-- **Least-privilege OAuth** — all 117 tools declare and enforce ontology, release, filesystem, network,
-  and server capabilities from the propagated principal. Explicit `read` grants cannot mutate, release,
-  or open caller-selected files; existing `mcp` grants and the static token retain the documented local-admin
-  compatibility profile.
+- **Capability-gated execution** — all 117 tools declare and enforce ontology, release, filesystem, network,
+  and server capabilities from the propagated principal. Built-in Ontology Assistant turns receive short-lived,
+  least-privilege ephemeral credentials bounded to the turn's read/write/external-term settings.
 - **Attributable local operations** — every authorized, denied, successful, and failed tool call is
   written to a rotated owner-only stream without tokens, prompts, attachments, or ontology content;
   `export_audit_log` produces an explicitly confirmed, project-contained review artifact.
@@ -100,9 +99,10 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   warning default and support strict `missing_imports=error` for project/release workflows.
 - **Edits are GUI-visible and undoable** — every edit goes through Protégé's shared `OWLModelManager`,
   so it appears in the editor immediately and joins the **Edit ▸ Undo** stack.
-- **Safe by default** — a local server, bound to loopback (`127.0.0.1`) unless you change the
-  bind-address preference, that requires **OAuth** or a **bearer token** on every request, with
-  optional **read-only** mode and **confirm-each-write**.
+- **Safe by default** — a local server bound to loopback (`127.0.0.1`) with `Host` and `Origin` validation
+  (DNS-rebinding and cross-origin browser protection), an opt-in **static bearer token** for shared
+  multi-user machines (automatically enforced on non-loopback binds), plus optional **read-only** mode
+  and **confirm-each-write**.
 - **In-app Ontology Assistant** — chat that drives your existing `claude`, `codex`, `agy`, or `opencode` CLI
   back into the server with one short-lived, attributable credential per turn instead of the static admin token;
   **no API key is stored by Protégé**.

@@ -15,10 +15,9 @@ same `mcp.json` configuration files:
 
 You can also open this file from **Settings (Cmd/Ctrl + ,) ▸ Tools & MCP ▸ New MCP Server**.
 
-## OAuth (recommended)
+## Loopback (default)
 
-Cursor supports OAuth against Protégé MCP out of the box (`cursor://anysphere.cursor-mcp/oauth/callback`
-is allowlisted by the server):
+On a single-user local desktop, point Cursor directly at the local endpoint with no token:
 
 ```json
 {
@@ -30,13 +29,12 @@ is allowlisted by the server):
 }
 ```
 
-Save the file, enable `protege-mcp` under **Settings ▸ Tools & MCP**, and click **Connect** (or
-**Needs login**). A browser consent page opens — click **Allow** to finish connecting.
+Save the file and enable `protege-mcp` under **Settings ▸ Tools & MCP**.
 
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-## Static bearer token
+## With bearer token (shared multi-user machine or non-loopback bind)
 
 Read the token from Protégé's **MCP Server** view and pass it in `headers`:
 
@@ -79,9 +77,6 @@ Read the token from Protégé's **MCP Server** view and pass it in `headers`:
 
 ## Troubleshooting
 
-- **OAuth callback does not return to Cursor** — ensure Protégé's MCP server is running on loopback
-  (`127.0.0.1`) and click **Reconnect** in **Settings ▸ Tools & MCP**, or fall back to the static
-  bearer token.
 - **`${env:PROTEGE_MCP_TOKEN}` is empty** — Cursor only inherits environment variables from the
   process that launched it; export `PROTEGE_MCP_TOKEN` and start Cursor from that shell, or set it
   in your login profile.

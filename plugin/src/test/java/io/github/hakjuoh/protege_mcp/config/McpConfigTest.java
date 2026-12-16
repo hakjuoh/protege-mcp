@@ -97,7 +97,7 @@ class McpConfigTest {
         assertEquals("readOnly", McpConfig.KEY_READ_ONLY);
         assertEquals("confirmWrites", McpConfig.KEY_CONFIRM_WRITES);
         assertEquals("bearerToken", McpConfig.KEY_TOKEN);
-        assertEquals("oauthState", McpConfig.KEY_OAUTH_STATE);
+        assertEquals("requireBearerToken", McpConfig.KEY_REQUIRE_BEARER_TOKEN);
     }
 
     @Test

@@ -200,103 +200,33 @@ final class SessionToolProfileNegotiationTest {
             controller.stop();
         }
 
-        // Now boot FULL ceiling server and verify OAuth profile:qc-only limits session and blocks read-only
+        // Now boot FULL ceiling server and verify a profile:qc-only Assistant credential limits the session
         prefs.putString(McpConfig.KEY_TOOL_PROFILE, "full");
         McpServerController fullController = newController();
         try {
             fullController.start();
             String endpoint = fullController.getEndpointUrl();
-            String oauthAccessToken = mintOAuthAccessToken(fullController, "profile:qc-only");
+            String scopedToken = fullController.issueAssistantCredential(
+                    "codex", "qc-turn", false, false, ToolProfile.QC_ONLY).token();
 
-            // Widening beyond OAuth profile:qc-only -> 403
-            HttpResponse<String> widenOAuth = sendInitialize(
-                    endpoint + "?tool_profile=read-only", oauthAccessToken, null, null);
-            assertEquals(403, widenOAuth.statusCode());
+            // Widening beyond profile:qc-only -> 403
+            HttpResponse<String> widenScoped = sendInitialize(
+                    endpoint + "?tool_profile=read-only", scopedToken, null, null);
+            assertEquals(403, widenScoped.statusCode());
             assertEquals(ToolProfileNegotiator.ERROR_TOOL_PROFILE_EXCEEDS_CEILING,
-                    parseRpc(widenOAuth).path("error").path("data").path("error").asText());
+                    parseRpc(widenScoped).path("error").path("data").path("error").asText());
 
-            // Defaulted OAuth session inherits profile:qc-only
-            String oauthSid = initializeSession(endpoint, oauthAccessToken, null, null);
-            Set<String> oauthTools = listTools(endpoint, oauthAccessToken, oauthSid, null);
+            // Defaulted session inherits profile:qc-only
+            String scopedSid = initializeSession(endpoint, scopedToken, null, null);
+            Set<String> scopedTools = listTools(endpoint, scopedToken, scopedSid, null);
             assertEquals(ToolProfile.QC_ONLY.explicitAllowedTools().size() - 1, // -get_headless_capabilities
-                    oauthTools.size(),
-                    () -> "Expected QC_ONLY live tools, got " + oauthTools);
-            assertTrue(oauthTools.contains("run_project_qc"));
-            assertFalse(oauthTools.contains("search_external_terms"));
+                    scopedTools.size(),
+                    () -> "Expected QC_ONLY live tools, got " + scopedTools);
+            assertTrue(scopedTools.contains("run_project_qc"));
+            assertFalse(scopedTools.contains("search_external_terms"));
         } finally {
             fullController.stop();
         }
-    }
-
-    private String mintOAuthAccessToken(McpServerController controller, String scope) throws Exception {
-        String base = "http://127.0.0.1:" + controller.getBoundPort();
-        String regJson = "{\"redirect_uris\":[\"http://127.0.0.1/cb\"],\"client_name\":\"NegotiationTest\"}";
-        HttpResponse<String> regResp = http.send(
-                HttpRequest.newBuilder(URI.create(base + "/oauth/register"))
-                        .POST(HttpRequest.BodyPublishers.ofString(regJson))
-                        .header("Content-Type", "application/json")
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
-        assertEquals(201, regResp.statusCode(), regResp::body);
-        String clientId = JSON.readTree(regResp.body()).path("client_id").asText();
-
-        String verifier = "test-pkce-verifier-value-with-enough-entropy-1234567890";
-        String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
-                MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.UTF_8)));
-
-        String authQuery = "client_id=" + enc(clientId)
-                + "&redirect_uri=" + enc("http://127.0.0.1/cb")
-                + "&response_type=code"
-                + "&scope=" + enc(scope)
-                + "&code_challenge=" + enc(challenge)
-                + "&code_challenge_method=S256";
-        HttpResponse<String> authGet = http.send(
-                HttpRequest.newBuilder(URI.create(base + "/oauth/authorize?" + authQuery))
-                        .GET().build(),
-                HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, authGet.statusCode());
-        String html = authGet.body();
-        String marker = "name=\"csrf_token\" value=\"";
-        int start = html.indexOf(marker) + marker.length();
-        String csrf = html.substring(start, html.indexOf('"', start));
-        String setCookie = authGet.headers().firstValue("Set-Cookie").orElseThrow();
-        String cookiePair = setCookie.split(";", 2)[0];
-
-        String form = authQuery
-                + "&csrf_token=" + enc(csrf)
-                + "&decision=allow";
-        HttpClient noRedirect = HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NEVER).build();
-        HttpResponse<String> authPost = noRedirect.send(
-                HttpRequest.newBuilder(URI.create(base + "/oauth/authorize"))
-                        .POST(HttpRequest.BodyPublishers.ofString(form))
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .header("Origin", base)
-                        .header("Sec-Fetch-Site", "same-origin")
-                        .header("Sec-Fetch-Mode", "navigate")
-                        .header("Sec-Fetch-Dest", "document")
-                        .header("Cookie", cookiePair)
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
-        String location = authPost.headers().firstValue("Location").orElseThrow();
-        assertTrue(location.contains("code="), () -> "Expected code redirect, got " + location);
-        int cStart = location.indexOf("code=") + 5;
-        int cEnd = location.indexOf('&', cStart);
-        String code = cEnd < 0 ? location.substring(cStart) : location.substring(cStart, cEnd);
-
-        String tokenForm = "grant_type=authorization_code"
-                + "&code=" + enc(code)
-                + "&client_id=" + enc(clientId)
-                + "&redirect_uri=" + enc("http://127.0.0.1/cb")
-                + "&code_verifier=" + enc(verifier);
-        HttpResponse<String> tokenResp = http.send(
-                HttpRequest.newBuilder(URI.create(base + "/oauth/token"))
-                        .POST(HttpRequest.BodyPublishers.ofString(tokenForm))
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, tokenResp.statusCode(), tokenResp::body);
-        return JSON.readTree(tokenResp.body()).path("access_token").asText();
     }
 
     private String initializeSession(String url, String token, String headerProfile,
@@ -404,7 +334,7 @@ final class SessionToolProfileNegotiationTest {
                     case "getRendering" -> args != null && args.length > 0 ? String.valueOf(args[0]) : "";
                     default -> null;
                 });
-        return new McpServerController(HeadlessAccess.over(mm), null, req -> true);
+        return new McpServerController(HeadlessAccess.over(mm), null);
     }
 
     @Test

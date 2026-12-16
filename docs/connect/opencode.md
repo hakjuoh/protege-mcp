@@ -8,21 +8,20 @@ nav_order: 6
 {: .no_toc }
 
 [OpenCode](https://opencode.ai/docs/) (CLI and desktop app) connects natively to Streamable HTTP
-servers as `"type": "remote"` and supports both OAuth and bearer tokens.
+servers as `"type": "remote"`.
 
-## OAuth (recommended)
+## Loopback (default)
+
+On a single-user local desktop, no token is required:
 
 ```bash
 opencode mcp add protege-mcp --url "http://127.0.0.1:8123/mcp?tool_profile=authoring"
-opencode mcp auth protege-mcp
 ```
-
-`opencode mcp auth` opens the browser consent page — click **Allow** and you're connected.
 
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-## Static bearer token
+## With bearer token (shared multi-user machine or non-loopback bind)
 
 ### Via the CLI
 
@@ -70,8 +69,6 @@ confirm tool calls reach Protégé.
 
 - **Header flag rejected** — `opencode mcp add --header` expects `KEY=VALUE` (with `=`, e.g.
   `Authorization=Bearer <TOKEN>`), not `Key: Value`.
-- **OAuth debugging** — run `opencode mcp debug protege-mcp` to inspect the OAuth handshake, or
-  `opencode mcp logout protege-mcp` followed by `opencode mcp auth protege-mcp` to re-authenticate.
 - **Connection refused / `401`** — confirm Protégé's MCP server is running and the URL/token match
   the **MCP Server** view.
 - **Edits rejected** — check for **read-only** mode or a pending **confirm-each-write** dialog in

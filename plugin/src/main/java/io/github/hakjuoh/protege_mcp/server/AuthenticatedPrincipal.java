@@ -21,8 +21,6 @@ public record AuthenticatedPrincipal(int version, String type, String clientId, 
     public static final String CONTEXT_KEY = "protege_mcp.principal";
     public static final String BROKER_HEADER = "X-Protege-Mcp-Principal";
     private static final ObjectMapper JSON = new ObjectMapper();
-    public static final String LEGACY_FULL_SCOPE = "mcp";
-    public static final String READ_SCOPE = "read";
     public static final String LOCAL_ADMIN_CAPABILITY = CapabilityAuthorizer.LOCAL_ADMIN;
     private static final Set<String> LOCAL_ADMIN = localAdminCapabilities();
 
@@ -34,95 +32,16 @@ public record AuthenticatedPrincipal(int version, String type, String clientId, 
                 capabilities == null ? Set.of() : capabilities));
     }
 
-    public static AuthenticatedPrincipal staticAdmin() {
-        return new AuthenticatedPrincipal(1, "static", "static-local-admin", "Static local token",
+    /** Identity for an unauthenticated loopback request when bearer auth is not required. */
+    public static AuthenticatedPrincipal localAdmin() {
+        return new AuthenticatedPrincipal(1, "local", "local-loopback-admin", "Local loopback client",
                 LOCAL_ADMIN, null);
     }
 
-    public static AuthenticatedPrincipal oauthAdmin(String clientId, String name, String grantId) {
-        return new AuthenticatedPrincipal(1, "oauth", clientId,
-                name == null || name.isBlank() ? clientId : name, LOCAL_ADMIN, grantId);
-    }
-
-    /** Resolve an OAuth scope string to the exact capabilities propagated with that grant. */
-    public static AuthenticatedPrincipal oauth(String clientId, String name, String grantId,
-            String scope) {
-        return new AuthenticatedPrincipal(1, "oauth", clientId,
-                name == null || name.isBlank() ? clientId : name,
-                capabilitiesForScope(scope), grantId);
-    }
-
-    /**
-     * Backward-compatible scope mapping. Existing clients use {@code mcp} (or omitted scope) and
-     * retain local-admin access. A deliberately requested {@code read} scope is ontology-read only;
-     * otherwise each whitespace-separated token must be one public capability value.
-     */
-    public static Set<String> capabilitiesForScope(String scope) {
-        if (scope == null || scope.isBlank()) return LOCAL_ADMIN;
-        Set<String> resolved = new LinkedHashSet<>();
-        Set<String> profileTokens = new LinkedHashSet<>();
-        Set<io.github.hakjuoh.protege_mcp.core.auth.ToolProfile> parsedProfiles = new LinkedHashSet<>();
-        boolean legacyFull = false;
-        boolean hasExplicitCapability = false;
-        for (String token : scope.trim().split("\\s+")) {
-            if (LEGACY_FULL_SCOPE.equals(token)) {
-                legacyFull = true;
-            } else if (READ_SCOPE.equals(token)) {
-                hasExplicitCapability = true;
-                resolved.add(Capability.ONTOLOGY_READ.value());
-            } else {
-                var parsedProfile = io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
-                        .parseProfileScopeToken(token);
-                if (parsedProfile.isPresent()) {
-                    io.github.hakjuoh.protege_mcp.core.auth.ToolProfile profile = parsedProfile.get();
-                    parsedProfiles.add(profile);
-                    profileTokens.add(io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
-                            .PROFILE_SCOPE_PREFIX + profile.id());
-                } else {
-                    hasExplicitCapability = true;
-                    resolved.add(Capability.fromValue(token).value());
-                }
-            }
-        }
-        if (legacyFull) {
-            if (profileTokens.isEmpty()) {
-                return LOCAL_ADMIN;
-            }
-            Set<String> combined = new LinkedHashSet<>(LOCAL_ADMIN);
-            combined.addAll(profileTokens);
-            return Collections.unmodifiableSet(combined);
-        }
-        if (hasExplicitCapability) {
-            resolved.addAll(profileTokens);
-            return Collections.unmodifiableSet(resolved);
-        }
-        Set<String> baseline = null;
-        for (io.github.hakjuoh.protege_mcp.core.auth.ToolProfile profile : parsedProfiles) {
-            Set<String> caps = profile == io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.FULL
-                    ? LOCAL_ADMIN
-                    : io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
-                            .baselineCapabilitiesForProfile(profile);
-            if (baseline == null) {
-                baseline = new LinkedHashSet<>(caps);
-            } else {
-                baseline.retainAll(caps);
-            }
-        }
-        if (baseline == null) {
-            baseline = new LinkedHashSet<>();
-        }
-        baseline.addAll(profileTokens);
-        return Collections.unmodifiableSet(baseline);
-    }
-
-    public static Set<String> supportedScopes() {
-        Set<String> scopes = new LinkedHashSet<>();
-        scopes.add(LEGACY_FULL_SCOPE);
-        scopes.add(READ_SCOPE);
-        scopes.addAll(Capability.valuesSet());
-        scopes.addAll(io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
-                .oauthProfileScopeStrings());
-        return Collections.unmodifiableSet(scopes);
+    /** Identity for a request authenticated with the static bearer token. */
+    public static AuthenticatedPrincipal staticAdmin() {
+        return new AuthenticatedPrincipal(1, "static", "static-local-admin", "Static local token",
+                LOCAL_ADMIN, null);
     }
 
     public boolean allows(String capability) {
@@ -130,13 +49,12 @@ public record AuthenticatedPrincipal(int version, String type, String clientId, 
     }
 
     /**
-     * Identity for a request forwarded by a pre-0.6.0 broker, which authenticates the client but
-     * sends no principal header. Mixed-version operation is supported (an older shared broker stays
-     * alive while other instances still reference it), so these requests must not be locked out.
+     * Identity for a request forwarded by an older broker that sends no principal header.
+     * Mixed-version operation is supported while an older shared broker is still alive.
      */
     public static AuthenticatedPrincipal legacyBroker() {
         return new AuthenticatedPrincipal(1, "broker-legacy", "legacy-broker",
-                "Pre-0.6.0 broker (no principal propagation)", LOCAL_ADMIN, null);
+                "Legacy broker (no principal propagation)", LOCAL_ADMIN, null);
     }
 
     public String encode() {
@@ -191,7 +109,7 @@ public record AuthenticatedPrincipal(int version, String type, String clientId, 
 
     private static Set<String> localAdminCapabilities() {
         Set<String> capabilities = new LinkedHashSet<>(Capability.valuesSet());
-        capabilities.add("ontology:write"); // accepted by pre-capability 0.6.x principal envelopes
+        capabilities.add("ontology:write"); // accepted by pre-capability principal envelopes
         capabilities.add(LOCAL_ADMIN_CAPABILITY);
         return Collections.unmodifiableSet(capabilities);
     }

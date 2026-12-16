@@ -9,10 +9,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import io.github.hakjuoh.protege_mcp.oauth.OAuthStore;
+import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,9 +57,9 @@ final class BackendPrincipalTrustWiredTest {
     void startBackend() throws Exception {
         // A store that accepts no bearer token at all, so the ONLY way past the filter is a valid
         // broker envelope (mirrors AccessTokenFilterTest#storeAcceptingNothing).
-        OAuthStore store = new OAuthStore(() -> null, () -> null, s -> { });
+        LocalTokenStore store = new LocalTokenStore(() -> null);
         server = new EmbeddedHttpServer();
-        server.addFilter(new AccessTokenFilter(store, () -> BROKER_SECRET), "/mcp/*");
+        server.addFilter(new AccessTokenFilter(store, () -> BROKER_SECRET, () -> true), "/mcp/*");
         server.addServlet(new EchoPrincipalServlet(backendHits), "/mcp/*", false);
         port = server.start(0);
         http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
@@ -74,8 +75,8 @@ final class BackendPrincipalTrustWiredTest {
     // Case A: co-resident spoof with NO broker secret is rejected and never reaches the backend.
     @Test
     void forgedPrincipalWithoutBrokerSecretIsRejectedAndNeverReachesBackend() throws Exception {
-        AuthenticatedPrincipal forged =
-                AuthenticatedPrincipal.oauthAdmin("attacker", "Attacker", "grant-x");
+        AuthenticatedPrincipal forged = new AuthenticatedPrincipal(1, "assistant:claude",
+                "attacker", "Attacker", AuthenticatedPrincipal.staticAdmin().capabilities(), "grant-x");
         HttpRequest request = post()
                 .header(AuthenticatedPrincipal.BROKER_HEADER, forged.encode())
                 .build();
@@ -94,8 +95,8 @@ final class BackendPrincipalTrustWiredTest {
     // twin of AccessTokenFilterTest#wrongBrokerSecretWithForgedPrincipalIsRejected).
     @Test
     void forgedPrincipalWithWrongBrokerSecretIsRejected() throws Exception {
-        AuthenticatedPrincipal forged =
-                AuthenticatedPrincipal.oauthAdmin("attacker", "Attacker", "grant-x");
+        AuthenticatedPrincipal forged = new AuthenticatedPrincipal(1, "assistant:claude",
+                "attacker", "Attacker", AuthenticatedPrincipal.staticAdmin().capabilities(), "grant-x");
         HttpRequest request = post()
                 .header(BROKER_SECRET_HEADER, "wrong-secret")
                 .header(AuthenticatedPrincipal.BROKER_HEADER, forged.encode())
@@ -118,8 +119,8 @@ final class BackendPrincipalTrustWiredTest {
         // oauthAdmin's LOCAL_ADMIN set equals the legacy/static-admin default, so if the receiving hop
         // ever re-minted the principal as admin the assertion could not tell. A read-only grant means
         // echoed[1] must be exactly ontology:read, and any escalation on decode would flip it and fail.
-        AuthenticatedPrincipal forwarded =
-                AuthenticatedPrincipal.oauth("codex-client", "Codex", "grant-1", "read");
+        AuthenticatedPrincipal forwarded = new AuthenticatedPrincipal(1, "assistant:codex",
+                "codex-client", "Codex", Set.of(Capability.ONTOLOGY_READ.value()), "grant-1");
         HttpRequest request = post()
                 .header(BROKER_SECRET_HEADER, BROKER_SECRET)
                 .header(AuthenticatedPrincipal.BROKER_HEADER, forwarded.encode())

@@ -11,8 +11,6 @@ import java.util.List;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import io.github.hakjuoh.protege_mcp.oauth.OAuthStore;
 
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,13 +24,11 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * <ul>
  *   <li>{@code GET  /internal/info} - liveness/identity probe used by discovery.
- *   <li>{@code POST /internal/register} - {@code {pid, version, token, lingerMs?, windows[]}}
+ *   <li>{@code POST /internal/register} - {@code {pid, version, token, lingerMs?, requireBearerToken?, windows[]}}
  *       -> {@code {processId}}. {@code lingerMs} carries the user's idle-linger preference; a
  *       payload without it (older plugin) leaves the broker's current linger untouched.
  *   <li>{@code POST /internal/heartbeat} - same body plus {@code processId}; 404 = re-register.
  *   <li>{@code POST /internal/unregister} - {@code {processId}}; may drop the refcount to zero.
- *   <li>{@code GET  /internal/clients} - list OAuth clients and their effective capabilities.
- *   <li>{@code POST /internal/revoke-client} - revoke a client and invalidate its session pins.
  *   <li>{@code POST /internal/terminate-session} - invalidate one routed session pin.
  *   <li>{@code POST /internal/shutdown} - graceful exit (used by tests and version takeover).
  * </ul>
@@ -48,35 +44,24 @@ public final class InternalApiServlet extends HttpServlet {
     private final InstanceRegistry registry;
     private final java.util.function.Supplier<BrokerState> identity;
     private final Runnable shutdown;
-    private final OAuthStore oauthStore;
     private final ActiveProxyRequests activeRequests;
-    private final BackendRevocationFanout backendRevocations;
     private final BrokerInternalAuth.ReplayTracker replayTracker = new BrokerInternalAuth.ReplayTracker();
     private final ObjectMapper mapper = new ObjectMapper();
 
     /** {@code identity} is a supplier because the bound port is only known after the bind. */
     public InternalApiServlet(String dirSecret, InstanceRegistry registry,
             java.util.function.Supplier<BrokerState> identity, Runnable shutdown) {
-        this(dirSecret, registry, identity, shutdown, null, new ActiveProxyRequests());
+        this(dirSecret, registry, identity, shutdown, new ActiveProxyRequests());
     }
 
     public InternalApiServlet(String dirSecret, InstanceRegistry registry,
-            java.util.function.Supplier<BrokerState> identity, Runnable shutdown, OAuthStore oauthStore,
+            java.util.function.Supplier<BrokerState> identity, Runnable shutdown,
             ActiveProxyRequests activeRequests) {
-        this(dirSecret, registry, identity, shutdown, oauthStore, activeRequests,
-                new BackendRevocationFanout(registry));
-    }
-
-    InternalApiServlet(String dirSecret, InstanceRegistry registry,
-            java.util.function.Supplier<BrokerState> identity, Runnable shutdown, OAuthStore oauthStore,
-            ActiveProxyRequests activeRequests, BackendRevocationFanout backendRevocations) {
         this.dirSecret = dirSecret;
         this.registry = registry;
         this.identity = identity;
         this.shutdown = shutdown;
-        this.oauthStore = oauthStore;
         this.activeRequests = activeRequests;
-        this.backendRevocations = backendRevocations;
     }
 
     @Override
@@ -109,7 +94,7 @@ public final class InternalApiServlet extends HttpServlet {
             return;
         }
         AuthContext ctx = new AuthContext(req.getMethod(), fullPath, timestamp, nonce);
-        boolean getOnly = "/info".equals(path) || "/clients".equals(path);
+        boolean getOnly = "/info".equals(path);
         if ((getOnly && !"GET".equals(req.getMethod()))
                 || (!getOnly && !"POST".equals(req.getMethod()))) {
             resp.setHeader("Allow", getOnly ? "GET" : "POST");
@@ -122,8 +107,6 @@ public final class InternalApiServlet extends HttpServlet {
             case "/register" -> register(req, rawBody, resp, ctx);
             case "/heartbeat" -> heartbeat(req, rawBody, resp, ctx);
             case "/unregister" -> unregister(rawBody, resp, ctx);
-            case "/clients" -> clients(resp, ctx);
-            case "/revoke-client" -> revokeClient(rawBody, resp, ctx);
             case "/terminate-session" -> terminateSession(rawBody, resp, ctx);
             case "/shutdown" -> shutdown(resp, ctx);
             default -> writeSignedJson(resp, HttpServletResponse.SC_NOT_FOUND,
@@ -207,6 +190,9 @@ public final class InternalApiServlet extends HttpServlet {
             return;
         }
         registry.noteRequestedLinger(body.path("lingerMs").asLong(-1));
+        if (body.has("requireBearerToken") && body.get("requireBearerToken").isBoolean()) {
+            registry.noteRequireBearerToken(body.get("requireBearerToken").asBoolean());
+        }
         ObjectNode node = mapper.createObjectNode();
         node.put("processId", processId);
         writeSignedJson(resp, 200, node, ctx);
@@ -241,6 +227,9 @@ public final class InternalApiServlet extends HttpServlet {
         }
         if (known) {
             registry.noteRequestedLinger(body.path("lingerMs").asLong(-1));
+            if (body.has("requireBearerToken") && body.get("requireBearerToken").isBoolean()) {
+                registry.noteRequireBearerToken(body.get("requireBearerToken").asBoolean());
+            }
             writeSignedJson(resp, 200, mapper.createObjectNode().put("ok", true), ctx);
         } else {
             // 404 tells the instance the broker lost it (e.g. broker restart) - re-register.
@@ -274,75 +263,6 @@ public final class InternalApiServlet extends HttpServlet {
                 mapper.createObjectNode().put("error", "broker_unavailable"), ctx);
     }
 
-    private void clients(HttpServletResponse resp, AuthContext ctx) throws IOException {
-        if (oauthStore == null) {
-            writeSignedJson(resp, 503, mapper.createObjectNode().put("error", "oauth_store_unavailable"), ctx);
-            return;
-        }
-        ArrayNode clients = mapper.createArrayNode();
-        for (OAuthStore.ClientInfo client : oauthStore.listClients()) {
-            ObjectNode item = clients.addObject();
-            item.put("client_id", client.clientId);
-            item.put("client_name", client.clientName);
-            item.put("registered_at", client.registeredAt);
-            item.put("last_seen_at", client.lastSeenAt);
-            item.put("active_access_tokens", client.activeAccessTokens);
-            item.put("latest_access_expiry", client.latestAccessExpiry);
-            ArrayNode capabilities = item.putArray("capabilities");
-            client.capabilities.stream().sorted().forEach(capabilities::add);
-        }
-        ObjectNode body = mapper.createObjectNode();
-        body.set("clients", clients);
-        writeSignedJson(resp, 200, body, ctx);
-    }
-
-    private void revokeClient(byte[] rawBody, HttpServletResponse resp, AuthContext ctx)
-            throws IOException {
-        if (oauthStore == null) {
-            writeSignedJson(resp, 503, mapper.createObjectNode().put("error", "oauth_store_unavailable"), ctx);
-            return;
-        }
-        JsonNode body = mapper.readTree(rawBody);
-        String clientId = body.path("client_id").asText("");
-        if (clientId.isBlank() || clientId.length() > 512) {
-            writeSignedJson(resp, 400, mapper.createObjectNode().put("error", "invalid_client_id"), ctx);
-            return;
-        }
-        try {
-            backendRevocations.prepareClient(clientId);
-            activeRequests.prepareClient(clientId);
-            registry.prepareClientRevocation(clientId);
-        } catch (RuntimeException unavailable) {
-            ObjectNode failed = mapper.createObjectNode().put("revoked", false)
-                    .put("credential_removed", false)
-                    .put("commit_fence_confirmed", false)
-                    .put("error", "revocation_fence_unavailable");
-            writeSignedJson(resp, 503, failed, ctx);
-            return;
-        }
-        boolean credentialRemoved = oauthStore.revokeClient(clientId);
-        // Idempotent by design: after a partial 503 the credential is already absent, but retrying
-        // this same request must still re-send every backend fence until all windows acknowledge.
-        int inFlight = activeRequests.terminateClient(clientId);
-        int sessions = registry.dropSessionsForPrincipal(clientId);
-        BackendRevocationFanout.Result backend = backendRevocations.executeClient(clientId);
-        ObjectNode result = mapper.createObjectNode();
-        result.put("revoked", backend.confirmed());
-        result.put("credential_removed", credentialRemoved);
-        result.put("terminated_session_pins", sessions);
-        result.put("terminated_in_flight_requests", inFlight);
-        result.put("in_flight_termination", inFlight > 0);
-        result.put("backend_windows", backend.windows());
-        result.put("backend_acknowledged", backend.acknowledged());
-        result.put("commit_fence_confirmed", backend.confirmed());
-        // Counted as well as listed: the ids come from a bounded set, so a client that measured the list
-        // would understate how many windows are still owed a fence.
-        result.put("unacknowledged_windows", backend.unacknowledged());
-        ArrayNode failed = result.putArray("unacknowledged_window_ids");
-        backend.failedWindowIds().forEach(failed::add);
-        writeSignedJson(resp, backend.confirmed() ? 200 : 503, result, ctx);
-    }
-
     private void terminateSession(byte[] rawBody, HttpServletResponse resp, AuthContext ctx)
             throws IOException {
         JsonNode body = mapper.readTree(rawBody);
@@ -369,19 +289,7 @@ public final class InternalApiServlet extends HttpServlet {
     }
 
     private void shutdown(HttpServletResponse resp, AuthContext ctx) throws IOException {
-        boolean sealed;
-        try {
-            // The same durable compaction the idle exit runs, under the same registry monitor: this
-            // shutdown ends the memory holding every obligation for an endpoint released on age alone, and
-            // a successor that never heard of one would confirm a fence nothing proved.
-            sealed = registry.sealForRequestedShutdown(backendRevocations::clearForQuiescentShutdown);
-        } catch (RuntimeException notDurable) {
-            // Nothing could be written down, so nothing may be forgotten: keep this broker running with
-            // its obligations intact rather than acknowledge an exit that drops them.
-            writeSignedJson(resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE, mapper.createObjectNode()
-                    .put("error", "revocation_fence_unavailable"), ctx);
-            return;
-        }
+        boolean sealed = registry.sealForRequestedShutdown();
         if (!sealed) {
             writeSignedJson(resp, HttpServletResponse.SC_CONFLICT, mapper.createObjectNode()
                     .put("error", "broker_not_quiescent"), ctx);

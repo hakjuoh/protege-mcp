@@ -54,9 +54,22 @@ final class ServerViewText {
 
     /** Ready-to-paste {@code claude mcp add} command for an optional session preset. */
     static String connectCommand(String endpointUrl, ToolProfile preset) {
+        return connectCommand(endpointUrl, preset, false, null);
+    }
+
+    /**
+     * Ready-to-paste {@code claude mcp add} command for an optional session preset, adding the
+     * {@code Authorization: Bearer} header when bearer token authentication is required.
+     */
+    static String connectCommand(String endpointUrl, ToolProfile preset,
+            boolean requireBearerToken, String token) {
         String resolved = endpointUrlWithProfile(endpointUrl, preset);
         String url = resolved.indexOf('[') >= 0 ? "\"" + resolved + "\"" : resolved;
-        return "claude mcp add --transport http protege " + url;
+        String base = "claude mcp add --transport http protege " + url;
+        if (requireBearerToken && token != null && !token.isEmpty()) {
+            return base + " --header \"Authorization: Bearer " + token + "\"";
+        }
+        return base;
     }
 
     /**

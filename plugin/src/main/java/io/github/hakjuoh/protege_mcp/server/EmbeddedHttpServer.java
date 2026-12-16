@@ -17,8 +17,7 @@ import org.eclipse.jetty.server.ServerConnector;
 
 /**
  * A minimal embedded Jetty 12 (Jakarta Servlet 6 / {@code ee10}) host, bound to {@code 127.0.0.1}
- * unless {@link #bindTo} chose another address. Hosts the MCP transport servlet plus the OAuth
- * authorization-server endpoints, with the access-token filter scoped to {@code /mcp}. Async is
+ * unless {@link #bindTo} chose another address. Hosts the MCP transport servlet with the access-token filter scoped to {@code /mcp}. Async is
  * enabled because the Streamable-HTTP transport uses {@code request.startAsync()} for SSE streams.
  * Register servlets/filters, then {@link #start}.
  */

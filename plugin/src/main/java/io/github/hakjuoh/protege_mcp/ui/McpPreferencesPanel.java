@@ -52,7 +52,7 @@ public class McpPreferencesPanel extends PreferencesPanel {
     private JCheckBox autoStartCheck;
     private JCheckBox readOnlyCheck;
     private JCheckBox confirmWritesCheck;
-    private JCheckBox requireOAuthDialogCheck;
+    private JCheckBox requireBearerTokenCheck;
     private JCheckBox unrestrictedNoPolicyPathsCheck;
     private JComboBox<String> toolProfileCombo;
 
@@ -120,9 +120,9 @@ public class McpPreferencesPanel extends PreferencesPanel {
 
         bindWarning = new ResponsiveHelpText(
                 "Warning: a non-loopback bind address exposes the MCP endpoint (and the shared "
-                + "broker) to the network over plain, unencrypted HTTP — the static bearer token "
-                + "transits in clear text, and anyone who captures it gets full MCP access (OAuth "
-                + "authorization itself stays same-machine only). Prefer keeping 127.0.0.1 and "
+                + "broker) to the network over plain, unencrypted HTTP — bearer token "
+                + "authentication is automatically enforced, but the token transits in clear text "
+                + "and anyone who captures it gets full MCP access. Prefer keeping 127.0.0.1 and "
                 + "tunnelling instead (ssh -L 8123:127.0.0.1:8123 <this-machine>); bind other "
                 + "addresses only on networks you trust.");
         bindWarning.setForeground(ChatPalette.forComponent(bindWarning).error);
@@ -164,9 +164,9 @@ public class McpPreferencesPanel extends PreferencesPanel {
                 p.getBoolean(McpConfig.KEY_READ_ONLY, false));
         confirmWritesCheck = new JCheckBox("Confirm each write with a dialog",
                 p.getBoolean(McpConfig.KEY_CONFIRM_WRITES, false));
-        requireOAuthDialogCheck = new JCheckBox(
-                "Require in-Protégé confirmation dialog for OAuth consent",
-                p.getBoolean(McpConfig.KEY_REQUIRE_OAUTH_DIALOG, false));
+        requireBearerTokenCheck = new JCheckBox(
+                "Require bearer token on loopback (recommended on shared multi-user machines)",
+                p.getBoolean(McpConfig.KEY_REQUIRE_BEARER_TOKEN, false));
         unrestrictedNoPolicyPathsCheck = new JCheckBox(
                 "Allow unrestricted local-admin paths when no project policy is loaded",
                 p.getBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, true));
@@ -193,9 +193,9 @@ public class McpPreferencesPanel extends PreferencesPanel {
                 + "IPv6-preferring clients connect fine over IPv4 loopback, so ::1 is only for a "
                 + "client hard-wired to the IPv6 loopback. 0.0.0.0 serves every interface, but "
                 + "handed-out URLs still say 127.0.0.1 — on another machine, replace that host "
-                + "with this machine's address, and authenticate with the static token (OAuth "
-                + "authorization is same-machine only). With the shared broker on, the port "
-                + "belongs to a small broker process that outlives any single window and routes "
+                + "with this machine's address, and authenticate with the static bearer token "
+                + "(automatically enforced on non-loopback binds). With the shared broker on, the "
+                + "port belongs to a small broker process that outlives any single window and routes "
                 + "MCP clients to the right window; each window's own server uses an ephemeral "
                 + "loopback port behind it. Port, bind-address and broker changes apply the next "
                 + "time a server (or the broker) starts — for a clean switch, close all Protégé "
@@ -220,14 +220,17 @@ public class McpPreferencesPanel extends PreferencesPanel {
         panel.addGroup("Safety");
         panel.addGroupComponent(readOnlyCheck);
         panel.addGroupComponent(confirmWritesCheck);
-        panel.addGroupComponent(requireOAuthDialogCheck);
+        panel.addGroupComponent(requireBearerTokenCheck);
         panel.addGroupComponent(unrestrictedNoPolicyPathsCheck);
         panel.addGroupComponent(PreferencesRows.labelled("Tool profile:", toolProfileCombo));
         panel.addHelpText(
-                "Read-only, write confirmation, OAuth dialog confirmation, and the no-policy path "
-                        + "compatibility switch apply immediately, without a restart. By default, OAuth "
-                        + "consent is completed in the browser alone (protected by same-machine origin, "
-                        + "local Host, Fetch Metadata, anti-framing, and cookie-bound CSRF checks). "
+                "Read-only, write confirmation, loopback bearer-token enforcement, and the "
+                        + "no-policy path compatibility switch apply immediately, without a restart. "
+                        + "On loopback binds (127.0.0.1 / ::1), requests are protected by Host and "
+                        + "Origin validation (blocking DNS rebinding and cross-origin browser "
+                        + "requests) and require no token by default for single-user convenience; "
+                        + "enable the bearer-token option on shared multi-user machines. Non-loopback "
+                        + "binds always require the static bearer token. "
                         + "Disable the compatibility switch to require a project policy before any "
                         + "caller-selected local path or document URL. "
                         + "Tool profile (full [default], authoring, qc-only, read-only) sets the "
@@ -312,11 +315,12 @@ public class McpPreferencesPanel extends PreferencesPanel {
         p.putBoolean(McpConfig.KEY_AUTOSTART, autoStartCheck.isSelected());
         p.putBoolean(McpConfig.KEY_READ_ONLY, readOnlyCheck.isSelected());
         p.putBoolean(McpConfig.KEY_CONFIRM_WRITES, confirmWritesCheck.isSelected());
-        p.putBoolean(McpConfig.KEY_REQUIRE_OAUTH_DIALOG, requireOAuthDialogCheck.isSelected());
+        p.putBoolean(McpConfig.KEY_REQUIRE_BEARER_TOKEN, requireBearerTokenCheck.isSelected());
         p.putBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS,
                 unrestrictedNoPolicyPathsCheck.isSelected());
         String selectedProfile = String.valueOf(toolProfileCombo.getSelectedItem());
         p.putString(McpConfig.KEY_TOOL_PROFILE, ToolProfile.parse(selectedProfile).id());
+        io.github.hakjuoh.protege_mcp.broker.BrokerLink.get().pokeHeartbeat();
     }
 
     @Override

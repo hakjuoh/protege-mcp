@@ -8,15 +8,14 @@ nav_order: 11
 {: .no_toc }
 
 [Goose](https://block.github.io/goose/) (by Block, desktop app and CLI) connects natively to
-Streamable HTTP MCP servers (`type: streamable_http`) and triggers **OAuth 2.1 + PKCE** via a local
-loopback listener automatically when the server responds with `401 Unauthorized`.
+Streamable HTTP MCP servers (`type: streamable_http`).
 
 Configuration file locations:
 
 - **macOS / Linux**: `~/.config/goose/config.yaml`
 - **Windows**: `%APPDATA%\Block\goose\config\config.yaml`
 
-## OAuth (recommended)
+## Loopback (default)
 
 ### Via `goose configure`
 
@@ -26,7 +25,7 @@ goose configure
 
 1. Select **Add Extension** ▸ **Remote Extension (Streamable HTTP)**.
 2. Name it `protege-mcp` and set the URI to `http://127.0.0.1:8123/mcp?tool_profile=authoring`.
-3. Leave static auth headers empty so Goose triggers OAuth automatically.
+3. Leave auth headers empty on a single-user local desktop.
 
 ### Via `config.yaml`
 
@@ -40,13 +39,10 @@ extensions:
     timeout: 300
 ```
 
-When Goose initializes the extension, it opens Protégé's browser consent page — click **Allow** and
-Goose caches the OAuth tokens locally.
-
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
-## Static bearer token (fallback)
+## With bearer token (shared multi-user machine or non-loopback bind)
 
 ```yaml
 extensions:
@@ -69,7 +65,7 @@ active ontology?"* to confirm tool calls reach Protégé.
 
 - **Extension fails to initialize** — confirm Protégé's MCP server is running in the **MCP Server**
   view and that `type: streamable_http` (with an underscore) is set.
-- **`401 Unauthorized`** — complete the browser OAuth prompt or switch to the static bearer token
-  fallback.
+- **`401 Unauthorized`** — if bearer token auth is enabled, verify the `Authorization: Bearer <TOKEN>`
+  header matches Protégé's **MCP Server** view.
 - **Edits rejected** — check for **read-only** mode or a pending **confirm-each-write** dialog in
   Protégé (Settings ▸ MCP).
