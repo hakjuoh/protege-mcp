@@ -176,6 +176,13 @@ public final class SparqlTools {
                     + "Null reasoner (check ~/.Protege/logs/protege.log). Run run_reasoner first, or query "
                     + "without inferences.");
         }
+        if (status == ReasonerStatus.OUT_OF_SYNC) {
+            // Pending edits: the buffering reasoner still answers from the last classification, so the
+            // inferred triples would be stale against the current asserted closure.
+            throw new ToolArgException("include_inferred=true but the reasoner results are stale — the "
+                    + "ontology changed since the last classification (status OUT_OF_SYNC). Run "
+                    + "run_reasoner to synchronize, or query without inferences.");
+        }
         return mm.getReasoner();
     }
 

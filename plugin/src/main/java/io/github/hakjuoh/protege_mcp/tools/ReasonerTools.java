@@ -1078,6 +1078,13 @@ public final class ReasonerTools {
                     + "or the last classification failed and reset to the Null reasoner (check "
                     + "~/.Protege/logs/protege.log). Run run_reasoner first.");
         }
+        if (status == ReasonerStatus.OUT_OF_SYNC) {
+            // OUT_OF_SYNC also enables Stop but means the buffering reasoner has pending edits and still
+            // answers from the last classification — never serve those as current (parity with the
+            // headless reasoner_not_classified refusal and ContextTools' results_available=false).
+            throw new ToolArgException("The reasoner results are stale — the ontology changed since the last "
+                    + "classification (status OUT_OF_SYNC). Run run_reasoner to synchronize, then retry.");
+        }
         return mm.getReasoner();
     }
 }
