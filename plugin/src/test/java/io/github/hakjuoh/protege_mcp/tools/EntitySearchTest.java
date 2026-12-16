@@ -16,6 +16,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
@@ -74,6 +75,24 @@ class EntitySearchTest {
     }
 
     // ------------------------------------------------------------------ ranking
+
+    @Test
+    void propertySearchResolvesCurieDomainAndRangeFilters() throws Exception {
+        OWLModelManager mm = fixture();
+        TurtleDocumentFormat format = new TurtleDocumentFormat();
+        format.setPrefix("ex:", NS);
+        m.setOntologyFormat(o, format);
+        OWLClass person = labelled("Person", "Person", null);
+        var name = df.getOWLDataProperty(IRI.create(NS + "name"));
+        var string = df.getOWLDatatype(IRI.create("http://www.w3.org/2001/XMLSchema#string"));
+        m.addAxiom(o, df.getOWLDataPropertyDomainAxiom(name, person));
+        m.addAxiom(o, df.getOWLDataPropertyRangeAxiom(name, string));
+
+        Map<String, Object> result = EntitySearch.enrichedSearch(mm, "*", Set.of(name), 0, 10,
+                "data_property", EntitySearch.Settings.defaults(), null, -1L, false, "ex:Person", "xsd:string");
+
+        assertEquals(List.of(name.getIRI().toString()), items(result).stream().map(row -> row.get("iri")).toList());
+    }
 
     @Test
     void exactBeatsPrefixBeatsSubstring() throws Exception {

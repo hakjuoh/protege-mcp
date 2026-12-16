@@ -269,11 +269,15 @@ final class EntitySearch {
         }
         boolean filterDomainRange = (domainFilter != null && !domainFilter.isBlank())
                 || (rangeFilter != null && !rangeFilter.isBlank());
+        String domain = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport.normalizeSearchFilter(
+                domainFilter, value -> EntityResolver.expandCurie(mm, value));
+        String range = io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport.normalizeSearchFilter(
+                rangeFilter, value -> EntityResolver.expandCurie(mm, value));
         Set<OWLOntology> closure = (filterDomainRange || includeDefinitions)
                 ? mm.getActiveOntology().getImportsClosure()
                 : Set.of();
         for (OWLEntity e : candidates) {
-            if (filterDomainRange && !matchesDomainRange(mm, e, closure, domainFilter, rangeFilter)) {
+            if (filterDomainRange && !matchesDomainRange(mm, e, closure, domain, range)) {
                 continue;
             }
             String display = mm.getRendering(e);
@@ -292,7 +296,7 @@ final class EntitySearch {
                             || alreadyIncluded.contains(e.getIRI())) {
                         continue;
                     }
-                    if (filterDomainRange && !matchesDomainRange(mm, e, closure, domainFilter, rangeFilter)) {
+                    if (filterDomainRange && !matchesDomainRange(mm, e, closure, domain, range)) {
                         continue;
                     }
                     Evidence defEvidence = secondaryDefinitionEvidence(e, closure, nq);

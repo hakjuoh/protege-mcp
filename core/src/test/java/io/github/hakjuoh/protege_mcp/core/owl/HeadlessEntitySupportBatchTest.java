@@ -11,6 +11,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
@@ -19,6 +20,30 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
 class HeadlessEntitySupportBatchTest {
+
+    @Test
+    void propertyFiltersExpandRegisteredPrefixesAndAcceptBracketedIris() throws Exception {
+        var manager = OWLManager.createOWLOntologyManager();
+        var data = manager.getOWLDataFactory();
+        var ontology = manager.createOntology();
+        String namespace = "http://example.org/test#";
+        var format = new TurtleDocumentFormat();
+        format.setPrefix("ex:", namespace);
+        manager.setOntologyFormat(ontology, format);
+        var person = data.getOWLClass(IRI.create(namespace + "Person"));
+        var owns = data.getOWLObjectProperty(IRI.create(namespace + "owns"));
+        var name = data.getOWLDataProperty(IRI.create(namespace + "name"));
+        manager.addAxiom(ontology, data.getOWLObjectPropertyDomainAxiom(owns, person));
+        manager.addAxiom(ontology, data.getOWLDataPropertyDomainAxiom(name, person));
+        var stringType = data.getOWLDatatype(IRI.create("http://www.w3.org/2001/XMLSchema#string"));
+        manager.addAxiom(ontology, data.getOWLDataPropertyRangeAxiom(name, stringType));
+
+        assertEquals(1, HeadlessEntitySupport.searchEntities(
+                ontology, Set.of(ontology), "*", "object_property", 0, 10, false, "ex:Person", null).get("count"));
+        assertEquals(1, HeadlessEntitySupport.searchEntities(
+                ontology, Set.of(ontology), "*", "data_property", 0, 10, false,
+                "<" + namespace + "Person>", "xsd:string").get("count"));
+    }
 
     @Test
     @SuppressWarnings("unchecked")

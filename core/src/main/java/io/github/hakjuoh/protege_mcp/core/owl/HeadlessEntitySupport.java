@@ -587,9 +587,12 @@ public final class HeadlessEntitySupport {
         Set<OWLEntity> candidates = allEntitiesByType(closure, normType);
         if ((domainFilter != null && !domainFilter.isBlank())
                 || (rangeFilter != null && !rangeFilter.isBlank())) {
+            Map<String, String> prefixMap = prefixes(active);
+            String domain = normalizeSearchFilter(domainFilter, value -> expandIriOrCurie(value, prefixMap));
+            String range = normalizeSearchFilter(rangeFilter, value -> expandIriOrCurie(value, prefixMap));
             Set<OWLEntity> filtered = new LinkedHashSet<>();
             for (OWLEntity e : candidates) {
-                if (matchesDomainRange(e, closure, domainFilter, rangeFilter)) {
+                if (matchesDomainRange(e, closure, domain, range)) {
                     filtered.add(e);
                 }
             }
@@ -774,6 +777,15 @@ public final class HeadlessEntitySupport {
             }
         }
         return commentFallback;
+    }
+
+    public static String normalizeSearchFilter(String filter, Function<String, IRI> expand) {
+        if (filter == null || filter.isBlank()) {
+            return filter;
+        }
+        String term = stripAngleBrackets(filter.trim());
+        IRI expanded = expand.apply(term);
+        return expanded == null ? term : expanded.toString();
     }
 
     private static boolean matchesDomainRange(OWLEntity entity, Set<OWLOntology> closure,
