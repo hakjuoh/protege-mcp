@@ -225,6 +225,10 @@ final class QcRunConfig {
                 disabledStructural, structuralSeverity, projectMode, requiredReasoner,
                 requiredOntologyIri, interoperability, projectGovernanceChecks, policyPrefixes,
                 evidencedExternalIris);
+        // The 25-argument constructor resets graphMode/cqTier/obfuscate/policy to their defaults, so
+        // re-apply them: tightening the time budget must change ONLY the budget (a dropped policy made
+        // test_suites/conflict_suites error and silently changed the CQ tier and graph mode).
+        config = new QcRunConfig(config, graphMode, cqTier, obfuscate, policy);
         return captureImportReport ? new QcRunConfig(config, true) : config;
     }
 
