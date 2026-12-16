@@ -88,6 +88,26 @@ class OntologyRefactorServiceTest {
     }
 
     @Test
+    void searchReplaceReportsAMergeWithAnUnchangedExistingEntity() throws Exception {
+        OWLOntologyManager om = OwlManagers.create();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/collide"));
+        OWLClass person = df.getOWLClass(IRI.create(NS + "Person"));
+        OWLClass person2 = df.getOWLClass(IRI.create(NS + "Person2"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(person));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(person2));
+
+        // Person (unchanged by the find/replace) is itself a candidate; Person2 -> Person merges into it.
+        var batch = OntologyRefactorService.planSearchReplaceRename(
+                om, Set.of(ont), Set.of(ont), "Person2", "Person", false, MatchTarget.IRI,
+                Set.of(), null);
+
+        assertEquals(1, batch.mappings().size());
+        assertEquals(1, batch.collisions().size(), batch.collisions()::toString);
+        assertTrue(batch.collisions().get(0).contains(NS + "Person"), batch.collisions().get(0));
+    }
+
+    @Test
     void convertIrisToLabelsGeneratesOpaqueIdsAndPreservesPunsAndAlreadyOpaque() throws Exception {
         OWLOntologyManager om = OwlManagers.create();
         OWLDataFactory df = om.getOWLDataFactory();

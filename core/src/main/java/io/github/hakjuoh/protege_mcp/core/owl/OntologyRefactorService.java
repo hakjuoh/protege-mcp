@@ -404,7 +404,9 @@ public final class OntologyRefactorService {
             }
             mappings.add(new RenameMapping(oldIri.toString(), newIri.toString(), null));
             reverseTargets.computeIfAbsent(newIri, k -> new LinkedHashSet<>()).add(oldIri);
-            if (signatureIris.contains(newIri) && !iriMap.containsKey(newIri)) {
+            // iriMap also holds candidates whose IRI is unchanged (null value): only an entity that is itself
+            // renamed away (non-null) frees its IRI, so an unchanged candidate at newIri is a real merge.
+            if (signatureIris.contains(newIri) && iriMap.get(newIri) == null) {
                 collisions.add(newIri + " (already exists in signature; rename merges with existing entity)");
             }
         }
