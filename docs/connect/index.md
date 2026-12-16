@@ -163,6 +163,9 @@ setting or restarting Protégé (constrained by the active OAuth token and **Set
 - **HTTP header**: send `X-Protege-Tool-Profile: authoring|qc-only|read-only|full`.
 - **MCP `initialize` metadata** (HTTP and headless `stdio`): set `params._meta.tool_profile` or `params.capabilities.experimental["protege-mcp/tool-profile"]`.
 
+**Copy connect command** quotes endpoint URLs with preset query parameters so zsh treats the URL
+as a single argument.
+
 All supplied channels must agree and remain within the server and OAuth `profile:<id>` ceiling
 (requests that widen, mix incomparable presets like `qc-only` on an `authoring` server, or specify
 unknown profiles fail closed).

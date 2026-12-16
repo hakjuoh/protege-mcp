@@ -36,8 +36,7 @@ final class ServerViewText {
 
     /**
      * The ready-to-paste {@code claude mcp add} command for a running server at {@code endpointUrl}.
-     * A bracketed IPv6 URL is quoted: zsh (the macOS default shell) treats {@code [::1]} as a glob
-     * character class and kills the whole command with "no matches found" when left bare.
+     * URLs with shell metacharacters are quoted so the shell passes them as a single argument.
      */
     static String connectCommand(String endpointUrl) {
         return connectCommand(endpointUrl, null);
@@ -55,7 +54,9 @@ final class ServerViewText {
     /** Ready-to-paste {@code claude mcp add} command for an optional session preset. */
     static String connectCommand(String endpointUrl, ToolProfile preset) {
         String resolved = endpointUrlWithProfile(endpointUrl, preset);
-        String url = resolved.indexOf('[') >= 0 ? "\"" + resolved + "\"" : resolved;
+        // zsh treats an unquoted '?' in a profile query or '[' in an IPv6 address as a glob.
+        boolean needsQuotes = "[?*& ".chars().anyMatch(character -> resolved.indexOf(character) >= 0);
+        String url = needsQuotes ? "\"" + resolved + "\"" : resolved;
         return "claude mcp add --transport http protege " + url;
     }
 

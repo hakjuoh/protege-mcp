@@ -121,12 +121,10 @@ class ServerViewTextTest {
     }
 
     @Test
-    void connectCommandAppendsUrlVerbatim() {
+    void connectCommandQuotesUrlWithQueryAndSpaces() {
         String prefix = "claude mcp add --transport http protege ";
         String url = "https://host:9999/some/weird path?q=1&x=2";
-        String cmd = ServerViewText.connectCommand(url);
-        assertEquals(prefix + url, cmd);
-        assertEquals(url, cmd.substring(prefix.length()));
+        assertEquals(prefix + "\"" + url + "\"", ServerViewText.connectCommand(url));
     }
 
     @Test
@@ -246,12 +244,12 @@ class ServerViewTextTest {
     }
 
     @Test
-    void presetHelpersAppendNonFullQueryParamAndQuoteIpv6Commands() {
+    void presetHelpersAppendNonFullQueryParamAndQuoteConnectCommands() {
         assertEquals("http://127.0.0.1:8123/mcp",
                 ServerViewText.endpointUrlWithProfile("http://127.0.0.1:8123/mcp", ToolProfile.FULL));
         assertEquals("http://127.0.0.1:8123/mcp?tool_profile=qc-only",
                 ServerViewText.endpointUrlWithProfile("http://127.0.0.1:8123/mcp", ToolProfile.QC_ONLY));
-        assertEquals("claude mcp add --transport http protege http://127.0.0.1:8123/mcp?tool_profile=authoring",
+        assertEquals("claude mcp add --transport http protege \"http://127.0.0.1:8123/mcp?tool_profile=authoring\"",
                 ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", ToolProfile.AUTHORING));
         assertEquals("claude mcp add --transport http protege \"http://[::1]:8123/mcp?tool_profile=read-only\"",
                 ServerViewText.connectCommand("http://[::1]:8123/mcp", ToolProfile.READ_ONLY));
