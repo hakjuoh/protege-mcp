@@ -32,4 +32,26 @@ class IsolatedPreflightDeltaTest {
                 proposed.fingerprint().semanticFingerprint());
         assertNotEquals(before.closureFingerprint(), proposed.closureFingerprint());
     }
+
+    @Test
+    void changeTargetingAnOntologyOutsideTheClosureFailsClosed() throws Exception {
+        var manager = OWLManager.createOWLOntologyManager();
+        var active = manager.createOntology(IRI.create("http://example.org/preflight"));
+        var outside = manager.createOntology(IRI.create("http://example.org/outside"));
+        var df = manager.getOWLDataFactory();
+        var axiom = df.getOWLSubClassOfAxiom(
+                df.getOWLClass(IRI.create("http://example.org/preflight#A")),
+                df.getOWLClass(IRI.create("http://example.org/preflight#B")));
+        IsolatedValidationSnapshot before = IsolatedValidationSnapshot.capture(
+                FakeModelManager.over(active));
+        String outsideKey = io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints
+                .ontologyKey(outside);
+
+        IllegalStateException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> before.withChanges(List.of(new NormalizedChange(
+                        NormalizedChange.Operation.ADD, axiom, outsideKey))));
+        assertTrue(refused.getMessage().contains("outside the active imports closure"),
+                refused.getMessage());
+    }
 }

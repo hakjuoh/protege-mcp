@@ -201,9 +201,15 @@ final class IsolatedValidationSnapshot {
                 bound.add(change.bind(active));
             } else {
                 OWLOntology member = closureByKey.get(change.targetOntologyKey());
-                if (member != null) {
-                    bound.add(change.bind(member));
+                if (member == null) {
+                    // QC only captures the active ontology's imports closure. Dropping the change would
+                    // let the gate pass over a delta it never evaluated, so fail the preflight closed.
+                    throw new IllegalStateException("A change targets an ontology outside the active "
+                            + "imports closure, so the QC gate cannot evaluate it. Switch to that "
+                            + "ontology (set_active_ontology) or target an ontology in the active "
+                            + "imports closure.");
                 }
+                bound.add(change.bind(member));
             }
         }
         if (!bound.isEmpty()) {
