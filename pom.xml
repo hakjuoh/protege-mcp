@@ -161,6 +161,7 @@
                             <java.io.tmpdir>${project.build.directory}/test-tmp</java.io.tmpdir>
                             <http.keepAlive>false</http.keepAlive>
                             <jdk.httpclient.keepalive.timeout>0</jdk.httpclient.keepalive.timeout>
+                            <apple.awt.UIElement>true</apple.awt.UIElement>
                         </systemPropertyVariables>
                     </configuration>
                 </plugin>
