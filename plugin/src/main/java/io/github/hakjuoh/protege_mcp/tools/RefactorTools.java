@@ -326,6 +326,11 @@ public final class RefactorTools {
         Set<IRI> propFilter = resolveAnnotationPropertyIris(mm, Tools.stringList(a, "properties"));
         Set<IRI> entityFilter = resolveEntityIris(mm, Tools.stringList(a, "entities"));
         String langFilter = Tools.optString(a, "lang_filter");
+        // Tools.optString maps "" to null (= no filter), but the documented contract is that an empty
+        // lang_filter means "untagged literals only" — keep that intent instead of widening to every language.
+        if (langFilter == null && a.get("lang_filter") != null) {
+            langFilter = "none";
+        }
         boolean trimWhitespace = Tools.optBool(a, "trim_whitespace", false);
         boolean collapseWhitespace = Tools.optBool(a, "collapse_whitespace", false);
         String setLang = Tools.optString(a, "set_lang");

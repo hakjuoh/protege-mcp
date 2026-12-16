@@ -374,4 +374,27 @@ class RefactorToolsTest {
         assertTrue(h.imported().containsAxiom(h.df().getOWLAnnotationAssertionAxiom(
                 h.df().getRDFSLabel(), newTerm.getIRI(), h.df().getOWLLiteral("New Concept", "en"))));
     }
+
+    @Test
+    void emptyLangFilterRestrictsNormalizationToUntaggedLiterals() throws Exception {
+        Harness h = createHarness();
+        OWLClass cat = h.df().getOWLClass(IRI.create(NS + "Cat"));
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(cat));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), cat.getIRI(), h.df().getOWLLiteral("Cat")));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), cat.getIRI(), h.df().getOWLLiteral("Chat", "fr")));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), cat.getIRI(), h.df().getOWLLiteral("Katze", "de")));
+
+        Map<String, Object> preview = callOk(h, "normalize_annotations", Map.of(
+                "set_lang", "en",
+                "overwrite_lang", true,
+                "lang_filter", "",
+                "gates", List.of("profile"),
+                "preview", true));
+
+        assertEquals(1, ((Number) preview.get("normalized_axioms")).intValue(),
+                () -> "only the untagged literal may be rewritten: " + preview);
+    }
 }
