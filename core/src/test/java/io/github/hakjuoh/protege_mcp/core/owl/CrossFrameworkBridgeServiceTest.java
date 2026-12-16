@@ -153,4 +153,40 @@ class CrossFrameworkBridgeServiceTest {
         assertTrue(String.valueOf(reasoning.get("new_unsatisfiable_classes")).contains("incoming#E"),
                 () -> "the disjointness lives in the imported lib: " + reasoning);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sameOntologyIriWithDifferentContentIsNotMergedById() throws Exception {
+        OWLOntologyManager activeMgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = activeMgr.getOWLDataFactory();
+        IRI upperIri = IRI.create("http://ex.org/upper.owl");
+        IRI x = IRI.create("http://ex.org/upper/X");
+
+        OWLOntology upper2020 = activeMgr.createOntology(new org.semanticweb.owlapi.model.OWLOntologyID(
+                upperIri, IRI.create("http://ex.org/upper/2020.owl")));
+        activeMgr.addAxiom(upper2020, df.getOWLDeclarationAxiom(df.getOWLClass(x)));
+        OWLOntology active = activeMgr.createOntology(IRI.create("http://ex.org/active"));
+        activeMgr.applyChange(new org.semanticweb.owlapi.model.AddImport(active,
+                df.getOWLImportsDeclaration(upperIri)));
+
+        // A separate manager: the same ontology IRI, a different version, X redeclared as a property.
+        OWLOntologyManager incomingMgr = OWLManager.createOWLOntologyManager();
+        OWLOntology upper2024 = incomingMgr.createOntology(new org.semanticweb.owlapi.model.OWLOntologyID(
+                upperIri, IRI.create("http://ex.org/upper/2024.owl")));
+        incomingMgr.addAxiom(upper2024, incomingMgr.getOWLDataFactory()
+                .getOWLDeclarationAxiom(incomingMgr.getOWLDataFactory().getOWLObjectProperty(x)));
+
+        Map<String, Object> sim = CrossFrameworkBridgeService.simulateMerge(
+                active,
+                List.of(new CrossFrameworkBridgeService.IncomingOntology("upper-2024", upper2024)),
+                null,
+                30_000L);
+
+        assertEquals(true, sim.get("review_required"));
+        assertFalse(((List<?>) sim.get("punning_conflicts")).isEmpty(),
+                "the 2024 content must be examined, not dropped: " + sim);
+        Map<String, Object> frameworks = (Map<String, Object>) sim.get("framework_conflicts");
+        assertTrue(String.valueOf(frameworks.get("cross_framework_hazards"))
+                .contains("same_ontology_iri_different_content"), frameworks::toString);
+    }
 }

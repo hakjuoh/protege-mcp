@@ -89,12 +89,13 @@ public final class CrossFrameworkBridgeService {
         OWLDataFactory df = simMgr.getOWLDataFactory();
         try {
             Map<OWLOntology, OWLOntology> copied = new LinkedHashMap<>();
-            OWLOntology activeCopy = copyOntologyClosure(active, simMgr, copied);
+            List<String> idCollisions = new ArrayList<>();
+            OWLOntology activeCopy = copyOntologyClosure(active, simMgr, copied, idCollisions);
             List<OWLOntology> incomingRoots = new ArrayList<>();
             List<String> simulatedSources = new ArrayList<>();
             for (IncomingOntology inc : incomingList) {
                 simulatedSources.add(inc.label());
-                incomingRoots.add(copyOntologyClosure(inc.ontology(), simMgr, copied));
+                incomingRoots.add(copyOntologyClosure(inc.ontology(), simMgr, copied, idCollisions));
             }
 
             IRI syntheticIri = IRI.create("urn:protege-mcp:merge-simulation");
@@ -104,7 +105,8 @@ public final class CrossFrameworkBridgeService {
                 addImportIfHasIri(simMgr, df, syntheticRoot, incRoot);
             }
 
-            Map<String, Object> frameworkConflicts = ImportGraphAnalysisService.analyzeFrameworkConflicts(syntheticRoot);
+            Map<String, Object> frameworkConflicts = withIdCollisionHazards(
+                    ImportGraphAnalysisService.analyzeFrameworkConflicts(syntheticRoot), idCollisions);
 
             Set<OWLOntology> activeClosure = activeCopy.getImportsClosure();
             Set<OWLOntology> incomingClosure = new LinkedHashSet<>();
@@ -247,13 +249,14 @@ public final class CrossFrameworkBridgeService {
         try {
             Map<OWLOntology, OWLOntology> copied = new LinkedHashMap<>();
             List<OWLOntology> contextRoots = new ArrayList<>();
+            List<String> contextCollisions = new ArrayList<>();
             if (active != null) {
-                contextRoots.add(copyOntologyClosure(active, mgr, copied));
+                contextRoots.add(copyOntologyClosure(active, mgr, copied, contextCollisions));
             }
             if (extraContextOntologies != null) {
                 for (OWLOntology extra : extraContextOntologies) {
                     if (extra != null) {
-                        contextRoots.add(copyOntologyClosure(extra, mgr, copied));
+                        contextRoots.add(copyOntologyClosure(extra, mgr, copied, contextCollisions));
                     }
                 }
             }
@@ -355,7 +358,10 @@ public final class CrossFrameworkBridgeService {
             response.put("review_flagged_mappings", reviewFlaggedMappings);
             response.put("validation", validation);
             response.put("review_required",
-                    !skippedMappings.isEmpty() || !reviewFlaggedMappings.isEmpty() || reasonerIssue);
+                    !skippedMappings.isEmpty() || !reviewFlaggedMappings.isEmpty() || reasonerIssue
+                            // Context ontologies sharing an IRI but differing in content/version are both
+                            // kept (never merged by ID); the ambiguity itself needs a human look.
+                            || !contextCollisions.isEmpty());
             return new BridgeBuildResult(bridge, response);
         } catch (OWLOntologyCreationException e) {
             throw new IllegalStateException("Failed to compile bridge module: " + e.getMessage(), e);
@@ -642,7 +648,8 @@ public final class CrossFrameworkBridgeService {
     // ---- Shared Helpers ----
 
     private static OWLOntology copyOntologyClosure(OWLOntology root, OWLOntologyManager targetMgr,
-            Map<OWLOntology, OWLOntology> copied) throws OWLOntologyCreationException {
+            Map<OWLOntology, OWLOntology> copied, List<String> idCollisions)
+            throws OWLOntologyCreationException {
         OWLOntology existing = copied.get(root);
         if (existing != null) {
             return existing;
@@ -656,8 +663,18 @@ public final class CrossFrameworkBridgeService {
             if (id.isAnonymous()) {
                 id = new OWLOntologyID(IRI.create("urn:protege-mcp:anon:" + copied.size()), null);
             } else if (targetMgr.contains(id)) {
-                copied.put(member, targetMgr.getOntology(id));
-                continue;
+                OWLOntology sameIdCopy = targetMgr.getOntology(id);
+                // OWLOntologyManager.contains/getOntology match on the ontology IRI alone, so two distinct
+                // sources (e.g. different versions of the same upstream) would collapse onto one copy and
+                // the later one's axioms would be dropped unexamined. Reuse only a genuinely identical
+                // ontology; otherwise keep both and surface the collision for review.
+                if (sameIdCopy != null && sameOntology(sameIdCopy, member)) {
+                    copied.put(member, sameIdCopy);
+                    continue;
+                }
+                idCollisions.add(describeCollision(member, sameIdCopy));
+                id = new OWLOntologyID(IRI.create("urn:protege-mcp:dup:" + copied.size() + ":"
+                        + id.getOntologyIRI().get()), null);
             }
             OWLOntology copy = targetMgr.createOntology(id);
             targetMgr.addAxioms(copy, member.getAxioms());
@@ -685,6 +702,45 @@ public final class CrossFrameworkBridgeService {
             }
         }
         return copied.get(root);
+    }
+
+    private static boolean sameOntology(OWLOntology existing, OWLOntology candidate) {
+        return existing.getOntologyID().equals(candidate.getOntologyID())
+                && existing.getAxioms().equals(candidate.getAxioms())
+                && existing.getAnnotations().equals(candidate.getAnnotations());
+    }
+
+    private static String describeCollision(OWLOntology member, OWLOntology existing) {
+        String version = member.getOntologyID().getVersionIRI().isPresent()
+                ? member.getOntologyID().getVersionIRI().get().toString() : "none";
+        String existingVersion = existing == null || !existing.getOntologyID().getVersionIRI().isPresent()
+                ? "none" : existing.getOntologyID().getVersionIRI().get().toString();
+        return member.getOntologyID().getOntologyIRI().isPresent()
+                ? member.getOntologyID().getOntologyIRI().get() + " (version " + existingVersion + " vs "
+                        + version + ")"
+                : String.valueOf(member.getOntologyID());
+    }
+
+    /** Append a review-required hazard for ontologies that share an IRI but differ in content/version. */
+    private static Map<String, Object> withIdCollisionHazards(Map<String, Object> frameworkConflicts,
+            List<String> idCollisions) {
+        if (idCollisions.isEmpty()) {
+            return frameworkConflicts;
+        }
+        Map<String, Object> out = new LinkedHashMap<>(frameworkConflicts);
+        List<Object> hazards = new ArrayList<>();
+        if (frameworkConflicts.get("cross_framework_hazards") instanceof List<?> existing) {
+            hazards.addAll(existing);
+        }
+        Map<String, Object> hazard = new LinkedHashMap<>();
+        hazard.put("kind", "same_ontology_iri_different_content");
+        hazard.put("review_required", true);
+        hazard.put("frameworks", List.of());
+        hazard.put("subjects", List.copyOf(idCollisions));
+        hazards.add(hazard);
+        out.put("cross_framework_hazards", hazards);
+        out.put("clean", false);
+        return out;
     }
 
     private static void addImportIfHasIri(OWLOntologyManager mgr, OWLDataFactory df,
