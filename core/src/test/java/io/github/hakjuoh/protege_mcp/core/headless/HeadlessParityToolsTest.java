@@ -229,6 +229,78 @@ class HeadlessParityToolsTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void loadOntologyNeverFollowsFileOrJarImportsOutsideTheProject(@TempDir Path temp) throws Exception {
+        withHome(temp.resolve("home"), () -> {
+            Path project = createSampleProject(temp.resolve("project"));
+            Path outside = temp.resolve("outside-secret.ttl");
+            Files.writeString(outside, """
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                    <https://example.org/secret> a owl:Ontology .
+                    <https://example.org/secret#TopSecretClass> a owl:Class ; rdfs:label "outside-file secret" .
+                    """);
+            // A loopback listener: a jar:http: import would make the JVM itself issue a request to it.
+            try (java.net.ServerSocket listener = new java.net.ServerSocket(0, 5,
+                    java.net.InetAddress.getLoopbackAddress())) {
+                listener.setSoTimeout(2_000);
+                java.util.concurrent.atomic.AtomicBoolean contacted =
+                        new java.util.concurrent.atomic.AtomicBoolean();
+                Thread accept = new Thread(() -> {
+                    try (java.net.Socket ignored = listener.accept()) {
+                        contacted.set(true);
+                    } catch (java.io.IOException noConnection) {
+                        // expected: nothing connected within the window
+                    }
+                });
+                accept.setDaemon(true);
+                accept.start();
+
+                Files.writeString(project.resolve("leak.ttl"), """
+                        @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                        <https://example.org/leak> a owl:Ontology ;
+                            owl:imports <%s> , <jar:http://127.0.0.1:%d/probe.jar!/a.ttl> .
+                        <https://example.org/leak#Own> a owl:Class .
+                        """.formatted(outside.toUri(), listener.getLocalPort()));
+
+                HeadlessToolService service = new HeadlessToolService(
+                        project.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+                // Run the load on its own thread with a deadline: against a vulnerable loader the jar:http:
+                // dereference blocks on the listener, and a hung test is a worse signal than a failed one.
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+                final Map<String, Object> loaded;
+                final Map<String, Object> found;
+                try {
+                    var future = pool.submit(() -> {
+                        Map<String, Object> l = exec(service, "load_ontology", Map.of(
+                                "source", "leak.ttl", "missing_imports", "warn"));
+                        return List.of(l, exec(service, "search_entities", Map.of("query", "secret")));
+                    });
+                    List<Map<String, Object>> both;
+                    try {
+                        both = future.get(20, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (java.util.concurrent.TimeoutException blocked) {
+                        throw new AssertionError("the load blocked dereferencing a jar:http: import "
+                                + "(contacted=" + contacted.get() + ")");
+                    }
+                    loaded = both.get(0);
+                    found = both.get(1);
+                } finally {
+                    pool.shutdownNow();
+                }
+
+                accept.join(3_000);
+                assertFalse(contacted.get(), "a jar:http: import must not open an outbound connection");
+                assertFalse(String.valueOf(found).contains("TopSecretClass"),
+                        "a file: import outside the project must not leak its content: " + found);
+                List<?> unresolved = (List<?>) loaded.get("unresolved_imports");
+                assertTrue(unresolved.contains(outside.toUri().toString()), String.valueOf(unresolved));
+            }
+            return null;
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void toolProfilesFilterParityExecutionAndCapabilitiesSurface(@TempDir Path temp)
             throws Exception {
         withHome(temp.resolve("home"), () -> {

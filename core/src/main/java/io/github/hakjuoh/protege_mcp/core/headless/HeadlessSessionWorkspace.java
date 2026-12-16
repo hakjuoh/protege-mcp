@@ -676,12 +676,21 @@ final class HeadlessSessionWorkspace {
                     .setFollowRedirects(false);
             IRI blockedOfflineSentinel = IRI.create(
                     projectRoot.resolve(".protege-mcp-blocked-" + UUID.randomUUID() + ".ofn").toUri());
+            Path realProjectRoot = projectRoot.toRealPath();
             scratch.getIRIMappers().add(iri -> {
-                if (!catalogMappings.containsKey(iri.toString()) && isRemoteScheme(iri.toString())) {
-                    blockedIris.add(iri.toString());
-                    return blockedOfflineSentinel;
+                String text = iri.toString();
+                if (catalogMappings.containsKey(text)) {
+                    return null;
                 }
-                return null;
+                // Fail closed for EVERY scheme: only a confined local file may be dereferenced. Mapping just
+                // http/https/ftp let file:///elsewhere load an arbitrary local file into results, and
+                // jar:http://host/x.jar!/a.ttl make the JVM issue the request itself.
+                if (io.github.hakjuoh.protege_mcp.core.workspace.OfflineImportGuard
+                        .isConfinedLocalFile(text, realProjectRoot)) {
+                    return null;
+                }
+                blockedIris.add(text);
+                return blockedOfflineSentinel;
             });
             parsedRoot = scratch.loadOntologyFromOntologyDocument(
                     new StreamDocumentSource(new ByteArrayInputStream(rootBytes),

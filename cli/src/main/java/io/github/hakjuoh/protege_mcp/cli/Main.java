@@ -725,9 +725,11 @@ public final class Main {
         Path path = operand.document().toAbsolutePath().normalize();
         OWLOntologyManager manager = io.github.hakjuoh.protege_mcp.core.owl.OwlManagers.create();
         Map<String, Path> localMappings = new LinkedHashMap<>();
+        Path confinedImportRoot = null;   // file: imports may only resolve inside the operand's folder
         if (allowLocalCatalog) {
             Path parentDir = path.getParent();
             Path realParent = parentDir == null ? null : parentDir.toRealPath();
+            confinedImportRoot = realParent;
             if (realParent != null) {
                 Path siblingCatalog = realParent.resolve("catalog-v001.xml");
                 if (Files.isRegularFile(siblingCatalog, LinkOption.NOFOLLOW_LINKS)
@@ -761,16 +763,20 @@ public final class Main {
                         IRI.create(m.getKey()), IRI.create(m.getValue().toUri())));
             }
             if (allowLocalCatalog) {
+                final Path importRoot = confinedImportRoot;
                 manager.getIRIMappers().add(iri -> {
                     String text = iri.toString();
-                    if (!localMappings.containsKey(text)) {
-                        String low = text.toLowerCase(Locale.ROOT);
-                        if (low.startsWith("http://") || low.startsWith("https://")
-                                || low.startsWith("ftp://")) {
-                            return placeholderIri;
-                        }
+                    if (localMappings.containsKey(text)) {
+                        return null;
                     }
-                    return null;
+                    // Fail closed for EVERY scheme (file:///elsewhere would load a local file outside the
+                    // operand folder; jar:http://...!/x would make the JVM issue the request itself): only a
+                    // file: import confined to the operand's folder is followed.
+                    if (io.github.hakjuoh.protege_mcp.core.workspace.OfflineImportGuard
+                            .isConfinedLocalFile(text, importRoot)) {
+                        return null;
+                    }
+                    return placeholderIri;
                 });
             } else {
                 manager.getIRIMappers().add(importIri -> placeholderIri);

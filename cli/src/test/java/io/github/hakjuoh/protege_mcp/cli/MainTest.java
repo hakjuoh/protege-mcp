@@ -234,6 +234,46 @@ class MainTest {
     }
 
     @Test
+    void includeImportsNeverFollowsFileOrJarImportsOutsideTheOperandFolder() throws Exception {
+        Path inside = Files.createDirectories(temp.resolve("in"));
+        Path outsideDir = Files.createDirectories(temp.resolve("outside"));
+        Path secret = outsideDir.resolve("secret.ofn");
+        Files.writeString(secret,
+                "Ontology(<https://example.org/secret> Declaration(Class(<https://example.org/secret#TopSecretClass>)))",
+                StandardCharsets.UTF_8);
+        Path sibling = inside.resolve("sibling.ofn");
+        Files.writeString(sibling,
+                "Ontology(<https://example.org/sibling> Declaration(Class(<https://example.org/sibling#Neighbour>)))",
+                StandardCharsets.UTF_8);
+        Path left = inside.resolve("left.ofn");
+        Path right = inside.resolve("right.ofn");
+        Files.writeString(left, "Ontology(<https://example.org/o> Declaration(Class(<https://example.org/A>)))",
+                StandardCharsets.UTF_8);
+        // The right side imports: a file OUTSIDE the operand folder, a jar:http: URL (the JVM would issue the
+        // request itself), and a sibling file inside the folder (legitimate and still followed).
+        Files.writeString(right, "Ontology(<https://example.org/o>\n"
+                + "Import(<" + secret.toUri() + ">)\n"
+                + "Import(<jar:http://127.0.0.1:1/probe.jar!/a.ttl>)\n"
+                + "Import(<" + sibling.toUri() + ">)\n"
+                + "Declaration(Class(<https://example.org/A>)))\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {"diff", "--left", left.toString(), "--right", right.toString(),
+                "--include-imports"}, new PrintStream(out), new PrintStream(err));
+
+        String json = out.toString();
+        assertEquals(0, code, () -> "diff must not abort: " + err);
+        assertFalse(json.contains("TopSecretClass"),
+                "a file: import outside the operand folder must not leak its axioms into the diff: " + json);
+        assertTrue(json.contains("Neighbour"), "a sibling file inside the operand folder is still followed");
+        assertTrue(json.contains(secret.toUri().toString()),
+                "the blocked outside import is reported as unresolved");
+        assertTrue(json.contains("jar:http://127.0.0.1:1/probe.jar"),
+                "the blocked jar: import is reported as unresolved");
+    }
+
+    @Test
     void manchesterDocumentsWithImportsDiffWithoutFetchingThem() throws Exception {
         // OWLAPI's Manchester frame parser dereferences each imported ontology without a null guard,
         // so a blocked import must still RESOLVE (to an empty local placeholder) rather than merely
