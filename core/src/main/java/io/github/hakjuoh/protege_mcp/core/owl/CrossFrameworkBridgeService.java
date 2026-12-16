@@ -647,6 +647,7 @@ public final class CrossFrameworkBridgeService {
         if (existing != null) {
             return existing;
         }
+        Map<OWLOntology, OWLOntology> newlyCopied = new LinkedHashMap<>();
         for (OWLOntology member : root.getImportsClosure()) {
             if (copied.containsKey(member)) {
                 continue;
@@ -664,6 +665,24 @@ public final class CrossFrameworkBridgeService {
                 targetMgr.applyChange(new AddOntologyAnnotation(copy, ann));
             }
             copied.put(member, copy);
+            newlyCopied.put(member, copy);
+        }
+        // Keep the import structure: without these declarations the copy's imports closure collapses to
+        // itself, so every later closure-based step (entity typing, punning/divergence analysis,
+        // reasoning, mapping resolution) silently ignores everything the compared ontologies import.
+        OWLDataFactory df = targetMgr.getOWLDataFactory();
+        for (Map.Entry<OWLOntology, OWLOntology> entry : newlyCopied.entrySet()) {
+            for (OWLOntology directImport : entry.getKey().getDirectImports()) {
+                OWLOntology importCopy = copied.get(directImport);
+                if (importCopy == null) {
+                    continue;
+                }
+                IRI target = importCopy.getOntologyID().getDefaultDocumentIRI().orNull();
+                if (target != null) {
+                    targetMgr.applyChange(new AddImport(entry.getValue(),
+                            df.getOWLImportsDeclaration(target)));
+                }
+            }
         }
         return copied.get(root);
     }

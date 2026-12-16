@@ -121,4 +121,36 @@ class CrossFrameworkBridgeServiceTest {
         assertEquals(true, validation.get("consistent"));
         assertTrue(((List<?>) validation.get("unsatisfiable_classes")).isEmpty());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void simulateMergeSeesConflictsThatLiveInAnImportedOntology() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology lib = mgr.createOntology(IRI.create("https://example.org/lib"));
+        OWLClass c = df.getOWLClass(IRI.create("https://example.org/lib#C"));
+        OWLClass d = df.getOWLClass(IRI.create("https://example.org/lib#D"));
+        mgr.addAxiom(lib, df.getOWLDeclarationAxiom(c));
+        mgr.addAxiom(lib, df.getOWLDeclarationAxiom(d));
+        mgr.addAxiom(lib, df.getOWLDisjointClassesAxiom(c, d));
+
+        OWLOntology active = mgr.createOntology(IRI.create("https://example.org/active"));
+        mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(active,
+                df.getOWLImportsDeclaration(IRI.create("https://example.org/lib"))));
+
+        OWLOntology incoming = mgr.createOntology(IRI.create("https://example.org/incoming"));
+        OWLClass e = df.getOWLClass(IRI.create("https://example.org/incoming#E"));
+        mgr.addAxiom(incoming, df.getOWLSubClassOfAxiom(e, c));
+        mgr.addAxiom(incoming, df.getOWLSubClassOfAxiom(e, d));
+
+        Map<String, Object> sim = CrossFrameworkBridgeService.simulateMerge(
+                active,
+                List.of(new CrossFrameworkBridgeService.IncomingOntology("incoming", incoming)),
+                new ReasonerFactory(),
+                30_000L);
+
+        Map<String, Object> reasoning = (Map<String, Object>) sim.get("reasoning");
+        assertTrue(String.valueOf(reasoning.get("new_unsatisfiable_classes")).contains("incoming#E"),
+                () -> "the disjointness lives in the imported lib: " + reasoning);
+    }
 }
