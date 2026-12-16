@@ -94,7 +94,14 @@ public final class ProjectPolicyTools {
         if (configuredPath != null) {
             target = authorizeTarget(rules, ex, configuredPath, null);
         } else {
-            Path defaultTarget = defaultTemplatePath(live);
+            // Discovery walks UP from the document folder, so the governing policy may live in a parent
+            // directory. Without a path, target THAT file: scaffolding a second policy beside the document
+            // would shadow (and silently stop) the reviewed parent policy, since discovery finds the
+            // nearest file first.
+            ProjectPolicy discovered = rules.policy();
+            Path defaultTarget = discovered != null && discovered.loaded() && discovered.path() != null
+                    ? discovered.path().toAbsolutePath().normalize()
+                    : defaultTemplatePath(live);
             if (defaultTarget == null) {
                 return Tools.error("The active ontology has no local document folder, so no default "
                         + "policy location can be derived; pass 'path' to choose where to write the "
@@ -261,7 +268,14 @@ public final class ProjectPolicyTools {
         if (configuredPath != null) {
             target = authorizeTarget(rules, ex, configuredPath, null);
         } else {
-            Path defaultTarget = defaultTemplatePath(live);
+            // Discovery walks UP from the document folder, so the governing policy may live in a parent
+            // directory. Without a path, target THAT file: scaffolding a second policy beside the document
+            // would shadow (and silently stop) the reviewed parent policy, since discovery finds the
+            // nearest file first.
+            ProjectPolicy discovered = rules.policy();
+            Path defaultTarget = discovered != null && discovered.loaded() && discovered.path() != null
+                    ? discovered.path().toAbsolutePath().normalize()
+                    : defaultTemplatePath(live);
             if (defaultTarget == null) {
                 return Tools.error("The active ontology has no local document folder, so no default "
                         + "policy location can be derived; pass 'path' to choose where to write the "

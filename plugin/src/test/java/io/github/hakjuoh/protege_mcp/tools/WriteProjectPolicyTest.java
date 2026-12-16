@@ -302,6 +302,28 @@ class WriteProjectPolicyTest {
         assertFalse(Files.exists(temp.resolve(POLICY_RELATIVE)));
     }
 
+    @Test
+    void patchWithoutPathUpdatesTheDiscoveredParentPolicyInsteadOfShadowingIt(@TempDir Path temp)
+            throws Exception {
+        // The governing policy lives at the project root; the ontology is saved two levels below it.
+        structured(call(ctx(temp, ONTOLOGY_IRI), "write_project_policy_template", Map.of()));
+        Path rootPolicy = temp.resolve(POLICY_RELATIVE);
+        Path nestedDir = Files.createDirectories(temp.resolve("src/ontology"));
+        ToolContext nested = ctx(nestedDir, ONTOLOGY_IRI);
+
+        Map<String, Object> result = structured(call(nested,
+                Map.of("patch", Map.of("network", Map.of("allowed_hosts", List.of("purl.example.org"))))));
+
+        assertEquals(true, result.get("written"), result::toString);
+        assertEquals(rootPolicy.toRealPath().toString(),
+                Path.of(String.valueOf(result.get("path"))).toRealPath().toString(),
+                "the discovered parent policy is the one patched");
+        assertTrue(Files.readString(rootPolicy).contains("purl.example.org"));
+        assertFalse(Files.exists(nestedDir.resolve(POLICY_RELATIVE)),
+                "no second policy may be scaffolded beside the document (it would shadow the parent)");
+        assertFalse(Files.exists(nestedDir.resolve("ro-crate-metadata.json")));
+    }
+
     private static ToolContext ctx(Path temp, String ontologyIri) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ontologyIri));
