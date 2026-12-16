@@ -469,4 +469,68 @@ class CliSupportCoverageTest {
             Files.deleteIfExists(f.toPath());
         }
     }
+
+    // ---------------------------------------------------------------- Windows PATHEXT resolution
+
+    /** Windows (and macOS's default FS) is case-insensitive: the spelling of the resolved extension is not the contract. */
+    private static void assertSamePath(File expected, String actual, String message) {
+        assertNotNull(actual, message);
+        assertTrue(expected.getAbsolutePath().equalsIgnoreCase(actual), message + " expected " + expected + " but was " + actual);
+    }
+
+    private static File executable(File dir, String name) throws Exception {
+        File f = new File(dir, name);
+        assertTrue(f.createNewFile());
+        assertTrue(f.setExecutable(true));
+        return f;
+    }
+
+    @Test
+    void windowsFindsExeAndCmdShimsThroughPathext(@TempDir File dir) throws Exception {
+        File claude = executable(dir, "claude.exe");
+        File codex = executable(dir, "codex.cmd");
+
+        assertSamePath(claude, CliSupport.resolveExecutable("claude", null,
+                dir.getAbsolutePath(), null, "Windows 11", ".COM;.EXE;.BAT;.CMD"), "claude.exe via PATHEXT");
+        assertSamePath(codex, CliSupport.resolveExecutable("codex", null,
+                dir.getAbsolutePath(), null, "Windows 11", ".COM;.EXE;.BAT;.CMD"), "codex.cmd via PATHEXT");
+        // An unset PATHEXT falls back to the Windows default list.
+        assertSamePath(claude, CliSupport.resolveExecutable("claude", null,
+                dir.getAbsolutePath(), null, "Windows 10", null), "default PATHEXT");
+    }
+
+    @Test
+    void windowsRefusesNpmsExtensionlessShShim(@TempDir File dir) throws Exception {
+        executable(dir, "codex");     // npm's sh shim: passes isFile/canExecute, but CreateProcess cannot run it
+        assertNull(CliSupport.resolveExecutable("codex", null, dir.getAbsolutePath(), null,
+                "Windows 11", ".COM;.EXE;.BAT;.CMD"));
+        // The same bare file IS the right answer on POSIX.
+        assertEquals(new File(dir, "codex").getAbsolutePath(), CliSupport.resolveExecutable("codex", null,
+                dir.getAbsolutePath(), null, "Linux", null));
+    }
+
+    @Test
+    void windowsOverrideMustBeAFullPathToARunnableFileOrADirectoryHoldingOne(@TempDir File dir) throws Exception {
+        File exe = executable(dir, "claude.exe");
+        File shim = executable(dir, "opencode");
+
+        assertSamePath(exe, CliSupport.resolveExecutable("claude", exe.getAbsolutePath(),
+                "", null, "Windows 11", ".EXE;.CMD"), "an explicit path to claude.exe");
+        assertSamePath(exe, CliSupport.resolveExecutable("claude", dir.getAbsolutePath(),
+                "", null, "Windows 11", ".EXE;.CMD"), "a folder containing claude.exe");
+        assertNull(CliSupport.resolveExecutable("opencode", shim.getAbsolutePath(),
+                "", null, "Windows 11", ".EXE;.CMD"), "an extension-less file is not runnable on Windows");
+    }
+
+    @Test
+    void posixResolutionIsUnchanged(@TempDir File dir) throws Exception {
+        File plain = executable(dir, "claude");
+        executable(dir, "claude.exe");     // must not be preferred or required on POSIX
+        assertEquals(plain.getAbsolutePath(), CliSupport.resolveExecutable("claude", null,
+                dir.getAbsolutePath(), null, "Mac OS X", ".EXE"));
+        assertEquals(java.util.List.of("claude"), CliSupport.executableNames("claude", false, ".EXE"));
+        // Extensions keep the caller's spelling; a missing leading dot is added ("cmd" -> ".cmd").
+        assertEquals(java.util.List.of("claude.EXE", "claude.cmd"),
+                CliSupport.executableNames("claude", true, ".EXE;cmd"));
+    }
 }

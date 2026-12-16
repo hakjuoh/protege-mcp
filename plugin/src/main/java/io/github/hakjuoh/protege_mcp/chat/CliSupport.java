@@ -41,14 +41,30 @@ public final class CliSupport {
 
     /** Deterministic executable-resolution seam for tests with an explicit PATH and home. */
     static String resolveExecutable(String name, String override, String path, String home) {
+        return resolveExecutable(name, override, path, home, System.getProperty("os.name", ""),
+                System.getenv("PATHEXT"));
+    }
+
+    /**
+     * Windows installs {@code claude.exe} and npm's {@code codex.cmd}/{@code opencode.cmd}, never a bare
+     * {@code claude}, and CreateProcess cannot run npm's extension-less sh shim. On Windows each candidate
+     * is therefore also tried with every {@code PATHEXT} extension, and a bare name is not accepted at all.
+     * POSIX resolution is unchanged.
+     */
+    static String resolveExecutable(String name, String override, String path, String home,
+            String osName, String pathExt) {
+        boolean windows = osName != null && osName.toLowerCase(java.util.Locale.ROOT).contains("win");
+        List<String> names = executableNames(name, windows, pathExt);
         if (override != null && !override.isBlank()) {
             File direct = new File(override.trim());
-            if (direct.isFile() && direct.canExecute()) {
+            if (direct.isFile() && direct.canExecute() && (!windows || hasRunnableExtension(direct, pathExt))) {
                 return direct.getAbsolutePath();
             }
-            File inDir = new File(direct, name);
-            if (inDir.isFile() && inDir.canExecute()) {
-                return inDir.getAbsolutePath();
+            for (String candidate : names) {
+                File inDir = new File(direct, candidate);
+                if (inDir.isFile() && inDir.canExecute()) {
+                    return inDir.getAbsolutePath();
+                }
             }
         }
         List<String> dirs = new ArrayList<>();
@@ -69,12 +85,50 @@ public final class CliSupport {
             if (d == null || d.isBlank()) {
                 continue;
             }
-            File f = new File(d, name);
-            if (f.isFile() && f.canExecute()) {
-                return f.getAbsolutePath();
+            for (String candidate : names) {
+                File f = new File(d, candidate);
+                if (f.isFile() && f.canExecute()) {
+                    return f.getAbsolutePath();
+                }
             }
         }
         return null;
+    }
+
+    private static final String DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
+
+    /** The file names to try for {@code name}: just {@code name} on POSIX, {@code name + PATHEXT} on Windows. */
+    static List<String> executableNames(String name, boolean windows, String pathExt) {
+        if (!windows) {
+            return List.of(name);
+        }
+        List<String> out = new ArrayList<>();
+        for (String ext : windowsExtensions(pathExt)) {
+            out.add(name + ext);
+        }
+        return out;
+    }
+
+    private static boolean hasRunnableExtension(File file, String pathExt) {
+        String lower = file.getName().toLowerCase(java.util.Locale.ROOT);
+        for (String ext : windowsExtensions(pathExt)) {
+            if (lower.endsWith(ext.toLowerCase(java.util.Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> windowsExtensions(String pathExt) {
+        String raw = pathExt == null || pathExt.isBlank() ? DEFAULT_PATHEXT : pathExt;
+        List<String> out = new ArrayList<>();
+        for (String ext : raw.split(";")) {
+            String trimmed = ext.trim();
+            if (!trimmed.isEmpty()) {
+                out.add(trimmed.startsWith(".") ? trimmed : "." + trimmed);
+            }
+        }
+        return out;
     }
 
     /** Run {@code exe --version} and return its first output line, or {@code null} on failure. */
