@@ -96,6 +96,11 @@ final class MappingMintSaga {
             }
             if (!changes.isEmpty()) {
                 mm.applyChanges(changes);
+                // The saga's own mint edit changes the closure fingerprint the guard captured; rebase it on
+                // this same hop so the stores' guard checks do not reject the saga as an external change.
+                if (guard instanceof MappingTools.RebasableGuard rebasable) {
+                    rebasable.rebaseTo(ont);
+                }
             }
             return changes;
         });

@@ -493,10 +493,39 @@ public final class MappingTools {
                 configuredPolicy, model.closureFingerprint());
     }
 
+    /**
+     * The live-state guard every store mutation re-checks. It is "rebasable": a saga that edits the
+     * ontology ITSELF (the mint-and-map flow adds classes before touching the stores) must not trip its own
+     * guard on the closure fingerprint, so it re-baselines the expected fingerprint right after its own edit,
+     * on the same model-thread hop. Any OTHER ontology change still fails the guard.
+     */
+    static final class RebasableGuard implements SssomMappingStore.MutationGuard {
+        private final SssomMappingStore.MutationGuard delegate;
+        private final java.util.concurrent.atomic.AtomicReference<String> expectedClosure;
+
+        RebasableGuard(SssomMappingStore.MutationGuard delegate,
+                java.util.concurrent.atomic.AtomicReference<String> expectedClosure) {
+            this.delegate = delegate;
+            this.expectedClosure = expectedClosure;
+        }
+
+        @Override
+        public void check() throws IOException {
+            delegate.check();
+        }
+
+        /** Accept the current closure of {@code active} as the expected one (call on the model thread). */
+        void rebaseTo(org.semanticweb.owlapi.model.OWLOntology active) {
+            expectedClosure.set(WorkspaceFingerprints.closure(active.getImportsClosure()));
+        }
+    }
+
     private static SssomMappingStore.MutationGuard mutationGuard(ToolContext context,
             McpSyncServerExchange exchange, Map<String, Object> args, Resolved captured,
             boolean writeStore, boolean confirmationMode) {
-        return () -> {
+        java.util.concurrent.atomic.AtomicReference<String> expectedClosure =
+                new java.util.concurrent.atomic.AtomicReference<>(captured.closureFingerprint);
+        SssomMappingStore.MutationGuard check = () -> {
             try {
                 if (context.controller().isReadOnly()) {
                     throw new IOException("server changed to read-only mode");
@@ -511,7 +540,7 @@ public final class MappingTools {
                 String currentModel = context.access().compute(mm ->
                         WorkspaceFingerprints.closure(
                                 mm.getActiveOntology().getImportsClosure()));
-                if (!java.util.Objects.equals(captured.closureFingerprint, currentModel)) {
+                if (!java.util.Objects.equals(expectedClosure.get(), currentModel)) {
                     throw new IOException("ontology closure changed during mapping validation");
                 }
                 if (context.controller().isReadOnly()
@@ -522,6 +551,7 @@ public final class MappingTools {
                 throw new IOException("mapping authorization changed", changed);
             }
         };
+        return new RebasableGuard(check, expectedClosure);
     }
 
     private static Path authorizeStorePath(DirectAccessPolicy.Rules rules,

@@ -220,6 +220,53 @@ class MappingToolsTest {
     }
 
     @Test
+    void mintAndMapCommitSucceedsAndDoesNotTripItsOwnOntologyGuard(@TempDir Path temporary)
+            throws Exception {
+        Path project = temporary.resolve("project");
+        writePolicy(project);
+        ToolContext context = context(project);
+
+        Map<String, Object> initial = structured(call(context, "preview_mapping_triage", Map.of()));
+        String mapRev = String.valueOf(initial.get("mapping_revision"));
+        String candRev = String.valueOf(initial.get("candidate_revision"));
+
+        Map<String, Object> staged = structured(call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "records", List.of(Map.of(
+                        "mapping_id", "https://example.org/m1",
+                        "subject_id", ONTOLOGY + "#A",
+                        "predicate_id", "skos:exactMatch",
+                        "object_id", ONTOLOGY + "#B",
+                        "mapping_justification", "semapv:LexicalMatching",
+                        "confidence", "0.75")),
+                "mint_candidates", List.of(Map.of(
+                        "mint_id", "m9",
+                        "label", "Nine",
+                        "proposed_iri", ONTOLOGY + "#Nine",
+                        "subject_id", ONTOLOGY + "#B")),
+                "mapping_set_id", "https://example.org/candidates",
+                "license", "https://creativecommons.org/licenses/by/4.0/",
+                "mode", "replace",
+                "confirm", true)));
+        String nextCandRev = String.valueOf(staged.get("candidate_revision"));
+
+        // The saga adds the new class to the ontology BEFORE it mutates the stores: its own edit must not be
+        // mistaken for an external change by the closure-fingerprint guard.
+        Map<String, Object> committed = structured(call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", mapRev,
+                "expected_candidate_revision", nextCandRev,
+                "accept_mapping_ids", List.of("https://example.org/m1"),
+                "accept_mint_ids", List.of("m9"),
+                "mapping_set_id", "https://example.org/mappings",
+                "license", "https://creativecommons.org/licenses/by/4.0/",
+                "confirm", true)));
+
+        assertEquals(true, committed.get("committed"), committed::toString);
+        assertTrue(Files.readString(project.resolve(".protege-mcp/mappings.sssom.tsv"))
+                .contains(ONTOLOGY + "#Nine"), "the mint-and-map row reached the canonical store");
+    }
+
+    @Test
     void triageRejectOnlyLeavesAbsentCanonicalStoreUntouched(@TempDir Path temporary)
             throws Exception {
         Path project = temporary.resolve("project");
