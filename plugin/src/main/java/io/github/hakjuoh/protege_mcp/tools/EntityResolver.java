@@ -5,6 +5,7 @@ import java.net.URISyntaxException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -98,11 +99,56 @@ public final class EntityResolver {
         }
         // A normalized-prefix collision is an ambiguity and must not fall through to the misleading
         // absolute IRI "prefix:local".
+        final IRI registered;
         try {
-            return EntityGrounding.expandCurie(ref, prefixes);
+            registered = EntityGrounding.expandCurie(ref, prefixes);
         } catch (IllegalArgumentException ambiguous) {
             throw new ToolArgException(ambiguous.getMessage());
         }
+        if (registered != null) {
+            return registered;
+        }
+        // Metadata vocabularies are routinely used before anyone registered a prefix for them (a brand-new
+        // ontology only has owl/rdf/rdfs/xsd/xml): resolve the well-known ones to their real namespace
+        // instead of letting "dcterms:title" fall through to a junk scheme-"dcterms" IRI.
+        String namespace = WELL_KNOWN_PREFIXES.get(ref.substring(0, colon));
+        return namespace == null ? null : IRI.create(namespace + local);
+    }
+
+    /** Well-known vocabulary prefixes resolved even when the active ontology has not registered them. */
+    private static final Map<String, String> WELL_KNOWN_PREFIXES = Map.of(
+            "dcterms", "http://purl.org/dc/terms/",
+            "dc", "http://purl.org/dc/elements/1.1/",
+            "skos", "http://www.w3.org/2004/02/skos/core#",
+            "foaf", "http://xmlns.com/foaf/0.1/",
+            "prov", "http://www.w3.org/ns/prov#");
+
+    /** URI schemes that are real schemes (so "scheme:rest" can legitimately be an absolute IRI). */
+    private static final Set<String> KNOWN_URI_SCHEMES = Set.of(
+            "http", "https", "urn", "file", "ftp", "mailto", "tag", "doi", "info", "did", "data", "jar",
+            "ni", "tel", "ws", "wss", "ldap", "ssh", "git", "uuid");
+
+    /**
+     * {@code prefix:local} whose "prefix" is neither registered nor a real URI scheme. Treating it as an
+     * absolute IRI would mint an entity whose IRI is the literal string "prefix:local" (e.g.
+     * {@code <dcterms:title>}) — junk that survives a save/reload and that every consumer silently misses.
+     */
+    static boolean looksLikeUnregisteredCurie(String ref) {
+        if (ref == null) {
+            return false;
+        }
+        String clean = ref.trim();
+        if (clean.startsWith("<") && clean.endsWith(">")) {
+            return false;                                  // an explicit <absolute-IRI>
+        }
+        int colon = clean.indexOf(':');
+        if (colon <= 0) {
+            return false;
+        }
+        String scheme = clean.substring(0, colon);
+        String rest = clean.substring(colon + 1);
+        return scheme.matches("[A-Za-z][A-Za-z0-9_.-]*") && !rest.isEmpty() && !rest.startsWith("//")
+                && rest.indexOf(' ') < 0 && !KNOWN_URI_SCHEMES.contains(scheme.toLowerCase(Locale.ROOT));
     }
 
     /** A registered-prefix CURIE expanded to its IRI, else {@code ref} parsed as an absolute IRI (or null). */
@@ -188,6 +234,13 @@ public final class EntityResolver {
         }
         IRI iri = iriFor(mm, ref);
         if (iri != null) {
+            // Only when the ref was NOT expanded through a registered/well-known prefix: then asIri has
+            // merely accepted the "prefix:local" text itself as a scheme-"prefix" IRI.
+            if (expandCurie(mm, ref) == null && looksLikeUnregisteredCurie(ref)) {
+                throw new ToolArgException("The prefix of '" + ref + "' is not registered in the active "
+                        + "ontology, so it cannot be expanded (it would otherwise mint a " + typeLabel
+                        + " whose IRI is literally '" + ref + "'). Register it with set_prefix or pass a full IRI.");
+            }
             return mint.apply(iri);
         }
         throw new ToolArgException(

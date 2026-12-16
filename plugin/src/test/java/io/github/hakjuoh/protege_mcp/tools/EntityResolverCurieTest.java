@@ -147,4 +147,47 @@ class EntityResolverCurieTest {
             assertEquals(df.getOWLNamedIndividual(IRI.create(ref)), EntityResolver.resolveIndividual(mm, ref), ref);
         }
     }
+
+    private OWLModelManager emptyFixture() throws OWLOntologyCreationException {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/core"));
+        m.setOntologyFormat(o, new TurtleDocumentFormat());
+        return FakeModelManager.over(o);
+    }
+
+    @Test
+    void wellKnownMetadataPrefixesResolveEvenWhenNoPrefixWasRegistered() throws Exception {
+        OWLModelManager mm = emptyFixture();   // a brand-new ontology: only owl/rdf/rdfs/xsd are known
+        assertEquals(IRI.create("http://purl.org/dc/terms/title"),
+                AnnotationBuilder.annotationProperty(mm, "dcterms:title").getIRI(),
+                "dcterms:title must be the real DCMI term, not the junk IRI <dcterms:title>");
+        assertEquals(IRI.create("http://www.w3.org/2004/02/skos/core#prefLabel"),
+                AnnotationBuilder.annotationProperty(mm, "skos:prefLabel").getIRI());
+    }
+
+    @Test
+    void aRegisteredPrefixStillWinsOverTheWellKnownTable() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/custom"));
+        TurtleDocumentFormat fmt = new TurtleDocumentFormat();
+        fmt.setPrefix("dcterms:", "http://example.org/my-dcterms#");
+        m.setOntologyFormat(o, fmt);
+
+        assertEquals(IRI.create("http://example.org/my-dcterms#title"),
+                AnnotationBuilder.annotationProperty(FakeModelManager.over(o), "dcterms:title").getIRI());
+    }
+
+    @Test
+    void anUnregisteredPrefixIsRejectedInsteadOfMintingAJunkSchemeIri() throws Exception {
+        OWLModelManager mm = emptyFixture();
+        ToolArgException e = org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> AnnotationBuilder.annotationProperty(mm, "mystery:title"));
+        assertEquals(true, e.getMessage().contains("not registered"), e.getMessage());
+        org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> EntityResolver.resolveClass(mm, "nope:Thing"));
+        // Real URI schemes and full IRIs keep minting normally.
+        assertEquals(IRI.create("urn:example:thing"), EntityResolver.resolveClass(mm, "urn:example:thing").getIRI());
+        assertEquals(IRI.create("http://example.org/core#X"),
+                EntityResolver.resolveClass(mm, "http://example.org/core#X").getIRI());
+    }
 }
