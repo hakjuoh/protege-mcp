@@ -197,6 +197,12 @@ public final class GroundingSignalStore {
         Path realRoot = projectRoot.toRealPath();
         Path confinedSource = confinePath(realRoot, sourcePath);
         Path confinedOut = destination == null ? confinedSource : confinePath(realRoot, destination);
+        if (!dryRun && sameFile(confinedOut, confinedSource)) {
+            // The export is a FILTERED (type/sequence/reconciled) view; writing it over the durable store
+            // would permanently delete every record the filter excluded.
+            throw new IOException("Refusing to overwrite the durable grounding-signal store with an export: "
+                    + "pass an explicit 'output' path that differs from the store (" + confinedSource + ").");
+        }
 
         TreeSet<String> allLines = new TreeSet<>(readLines(confinedSource));
         if (reuseEntries != null) {
@@ -325,6 +331,14 @@ public final class GroundingSignalStore {
         return new ExportResult(dryRun, written, confinedSource, confinedOut,
                 filteredLines.size(), bytes.length, digest, jsonl, Map.copyOf(counts),
                 latestSequence, opts.reconcileActive());
+    }
+
+    private static boolean sameFile(Path a, Path b) throws IOException {
+        if (a.equals(b)) {
+            return true;
+        }
+        return Files.exists(a, LinkOption.NOFOLLOW_LINKS) && Files.exists(b, LinkOption.NOFOLLOW_LINKS)
+                && Files.isSameFile(a, b);
     }
 
     private static List<String> readLines(Path path) throws IOException {

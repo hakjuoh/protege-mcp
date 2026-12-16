@@ -6916,8 +6916,8 @@
       "annotations": {
         "title": "Export Grounding Signals",
         "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "input_schema": {

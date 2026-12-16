@@ -165,4 +165,42 @@ class GroundingSignalStoreTest {
         assertTrue(reconciled.jsonl().contains("\"still_active\":true"));
         assertTrue(reconciled.jsonl().contains("http://ex.org/C"));
     }
+
+    @Test
+    void aFilteredExportCanNeverOverwriteTheDurableStore(@TempDir Path dir) throws Exception {
+        Path root = dir.toRealPath().resolve("project");
+        Files.createDirectories(root.resolve(".protege-mcp"));
+        Path store = root.resolve(".protege-mcp/grounding-signals.jsonl");
+        GroundingSignalRecord accepted = new GroundingSignalRecord(
+                1, "mapping_triage_accepted", "accept",
+                "http://ex.org/A", "skos:exactMatch", "http://ex.org/B",
+                null, null, List.of(), null, null, null, null, null, null, null, 0.9,
+                Map.of("mapping_id", "m1"));
+        GroundingSignalRecord deprecated = new GroundingSignalRecord(
+                1, "term_deprecated", "retract",
+                "http://ex.org/A", null, null,
+                null, null, List.of(), null, null, null, null, null, null, null, null,
+                Map.of("action", "deprecate_entity"));
+        GroundingSignalStore.append(root, store, List.of(accepted, deprecated));
+        String before = Files.readString(store);
+
+        // No 'output' (destination == the store itself) and an explicit path equal to the store.
+        for (Path destination : new Path[] {null, store}) {
+            IOException refused = assertThrows(IOException.class, () -> GroundingSignalStore.export(
+                    root, store, destination, false, true, null, List.of(),
+                    new GroundingSignalStore.ExportOptions(List.of("term_deprecated"), null, null, false)));
+            assertTrue(refused.getMessage().contains("durable grounding-signal store"), refused.getMessage());
+        }
+        assertEquals(before, Files.readString(store), "the durable store must be untouched");
+
+        // A distinct output is still fine, and a dry run against the store path stays allowed.
+        Path out = root.resolve("exports/term-deprecated.jsonl");
+        Files.createDirectories(out.getParent());
+        var written = GroundingSignalStore.export(root, store, out, false, false, null, List.of(),
+                new GroundingSignalStore.ExportOptions(List.of("term_deprecated"), null, null, false));
+        assertEquals(1, written.recordCount());
+        assertEquals(before, Files.readString(store));
+        assertEquals(2, GroundingSignalStore.export(root, store, null, true, false, null, List.of())
+                .recordCount());
+    }
 }

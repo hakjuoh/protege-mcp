@@ -159307,8 +159307,8 @@
     "title" : null
   }, {
     "annotations" : {
-      "destructiveHint" : false,
-      "idempotentHint" : true,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
       "openWorldHint" : false,
       "readOnlyHint" : false,
       "title" : "Export Grounding Signals"
