@@ -169,4 +169,58 @@ class GroundingSignalToolsTest {
         assertEquals(dryJson.get("export_digest"), writtenJson.get("export_digest"));
         assertEquals(jsonl, Files.readString(realDir.resolve("signals-export.jsonl")));
     }
+
+    @Test
+    void policyPathCannotPointAtAnotherProjectWithoutFilesystemExternal(@TempDir Path dir) throws Exception {
+        Path realDir = dir.toRealPath();
+        // Project A is the active project; project B is a different project elsewhere on disk.
+        Path projectA = project(realDir.resolve("a"), "https://example.org/a");
+        Path projectB = project(realDir.resolve("b"), "https://example.org/b");
+        Files.writeString(projectB.resolve(".protege-mcp/grounding-signals.jsonl"),
+                "{\"sequence\":1,\"signal_type\":\"term_minted\",\"secret\":\"PROJECT-B-ONLY\"}\n");
+
+        OWLOntologyManager man = OWLManager.createOWLOntologyManager();
+        OWLOntology ont = man.loadOntologyFromOntologyDocument(projectA.resolve("ontology.ttl").toFile());
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.withNoReasonerSelected(ont));
+        ToolContext ctx = new ToolContext(access, new McpServerController(access));
+        ToolRegistry registry = new ToolRegistry();
+        GroundingSignalTools.register(registry, ctx);
+        SyncToolSpecification export = registry.build().stream()
+                .filter(spec -> spec.tool().name().equals("export_grounding_signals")).findFirst().orElseThrow();
+
+        // The Ontology Assistant-style principal: project read/write but NO filesystem:external.
+        var principal = new io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal(
+                1, "assistant:claude", "assistant-1", "Assistant",
+                java.util.Set.of(
+                        io.github.hakjuoh.protege_mcp.core.auth.Capability.ONTOLOGY_READ.value(),
+                        io.github.hakjuoh.protege_mcp.core.auth.Capability.FILESYSTEM_PROJECT_READ.value(),
+                        io.github.hakjuoh.protege_mcp.core.auth.Capability.FILESYSTEM_PROJECT_WRITE.value()),
+                "assistant-grant-1");
+
+        CallToolResult leaked = export.callHandler().apply(ToolTestExchange.principal(principal),
+                new CallToolRequest("export_grounding_signals",
+                        Map.of("policy_path", projectB.resolve(".protege-mcp/project.yaml").toString())));
+
+        assertTrue(Boolean.TRUE.equals(leaked.isError()), () -> String.valueOf(leaked.structuredContent()));
+        assertFalse(String.valueOf(leaked.structuredContent()).contains("PROJECT-B-ONLY"),
+                "another project's signals must not be returned");
+
+        // The discovered project's own policy_path (and no policy_path at all) still work.
+        for (Map<String, Object> args : List.<Map<String, Object>>of(Map.of(),
+                Map.of("policy_path", projectA.resolve(".protege-mcp/project.yaml").toString()))) {
+            CallToolResult own = export.callHandler().apply(ToolTestExchange.principal(principal),
+                    new CallToolRequest("export_grounding_signals", args));
+            assertFalse(Boolean.TRUE.equals(own.isError()), () -> String.valueOf(own.structuredContent()));
+        }
+    }
+
+    private static Path project(Path dir, String ontologyIri) throws Exception {
+        Files.createDirectories(dir.resolve(".protege-mcp"));
+        Files.writeString(dir.resolve("ontology.ttl"), "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                + "<" + ontologyIri + "> a owl:Ontology .\n");
+        ProjectPolicyFixtures.writePolicy(dir.resolve(".protege-mcp/project.yaml"),
+                ProjectPolicyFixtures.minimalPolicy("proj-" + dir.getFileName(), ontologyIri)
+                        + "validation:\n  required_stages: [structural]\n  fail_on: error\n");
+        return dir;
+    }
 }

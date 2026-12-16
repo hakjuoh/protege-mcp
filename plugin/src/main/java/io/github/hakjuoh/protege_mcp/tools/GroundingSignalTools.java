@@ -26,7 +26,10 @@ public final class GroundingSignalTools {
             String expectedTargetDigest = Tools.optString(args, "expected_target_digest");
             String policyPathArg = Tools.optString(args, "policy_path");
 
-            ProjectPolicy policy = RevisionTools.resolvePolicy(ctx, policyPathArg).policy();
+            // An explicit policy_path must be authorized against the DISCOVERED project (or filesystem:external):
+            // loading a caller-named policy directly would let a principal turn another project's directory
+            // into "the project" and read/write its signal store and output files.
+            ProjectPolicy policy = DirectAccessPolicy.resolve(ctx, exchange, policyPathArg).policy();
             if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
                 return Tools.error("export_grounding_signals requires a valid discovered project policy.");
             }
