@@ -258,7 +258,10 @@ class OntologyDocumentMetricsRebindTest {
 
     private static OWLModelManager modelManagerProxy(
             OWLOntologyManager manager, AtomicReference<OWLOntology> active) {
+        org.protege.editor.owl.model.history.HistoryManager history =
+                new org.protege.editor.owl.model.history.HistoryManagerImpl(manager);
         InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
+            case "getHistoryManager" -> history;
             case "getOWLOntologyManager" -> manager;
             case "getOWLDataFactory" -> manager.getOWLDataFactory();
             case "getActiveOntology" -> active.get();

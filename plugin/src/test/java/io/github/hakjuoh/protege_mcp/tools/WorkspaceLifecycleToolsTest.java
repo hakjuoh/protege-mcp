@@ -231,6 +231,7 @@ class WorkspaceLifecycleToolsTest {
         assertTrue(fx.mm().getActiveOntology().containsClassInSignature(dirtyClass.getIRI()));
 
         // 5. reload=true with force=true discards dirty edits cleanly and reloads ThirdVersion
+        assertTrue(fx.history().canUndo(), "the dirty edit is on the undo stack before the reload");
         CallToolResult forcedReload = call(fx.ctx(), "load_ontology", Map.of(
                 "source", file.toString(),
                 "reload", true,
@@ -243,6 +244,9 @@ class WorkspaceLifecycleToolsTest {
         assertFalse(fx.mm().getActiveOntology().containsClassInSignature(dirtyClass.getIRI()));
         assertTrue(fx.mm().getActiveOntology().containsClassInSignature(IRI.create(ONT_A + "#ThirdVersion")));
         assertTrue(fx.mm().getDirtyOntologies().isEmpty(), "reloaded ontology should no longer be dirty");
+        assertFalse(fx.history().canUndo(),
+                "reload must drop undo entries that point at the removed ontology object");
+        assertFalse(fx.history().canRedo());
     }
 
     @Test
@@ -271,6 +275,9 @@ class WorkspaceLifecycleToolsTest {
         assertEquals(3, mgr.getOntologies().size());
 
         // 3. Force close active A selects non-imported root B over imported IMP
+        fx.history().logChanges(List.of(new org.semanticweb.owlapi.model.AddAxiom(a,
+                df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create(ONT_A + "#Logged"))))));
+        assertTrue(fx.history().canUndo());
         CallToolResult forcedCloseA = call(fx.ctx(), "close_ontology", Map.of("force", true));
         assertFalse(Boolean.TRUE.equals(forcedCloseA.isError()), () -> "unexpected error: " + forcedCloseA);
         Map<String, Object> closedABody = structured(forcedCloseA);
@@ -282,6 +289,8 @@ class WorkspaceLifecycleToolsTest {
         assertEquals(true, closedABody.get("was_active"));
         assertEquals(true, closedABody.get("forced"));
         assertEquals(true, closedABody.get("dirty_discarded"));
+        assertFalse(fx.history().canUndo(),
+                "close must drop undo entries that point at the removed ontology object");
 
         // 4. Close non-active IMP cleanly without force
         CallToolResult closeImp = call(fx.ctx(), "close_ontology", Map.of("ontology_iri", ONT_IMP));

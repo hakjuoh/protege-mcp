@@ -594,6 +594,9 @@ public final class OntologyDocumentLoader {
                                 OntologyImportResolver.ontologyLabel(stalePrimary.getOntologyID())),
                         false);
             }
+            // The undo/redo stacks still hold changes bound to the object just removed; undoing them
+            // would "succeed" against a detached ontology while the live one keeps the edit.
+            mm.getHistoryManager().clear();
             reloaded = true;
         }
 
@@ -797,6 +800,9 @@ public final class OntologyDocumentLoader {
                         "Protégé refused to remove ontology '" + closedIri + "' from the workspace.",
                         Map.of("ontology_iri", closedIri), false);
             }
+            // Logged changes reference the removed ontology object; drop them so undo/redo cannot replay
+            // onto a detached copy (or a later re-load of the same ontology id).
+            mm.getHistoryManager().clear();
             if (wasActive) {
                 mm.fireEvent(EventType.ACTIVE_ONTOLOGY_CHANGED);
             } else {
