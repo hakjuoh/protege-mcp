@@ -1119,6 +1119,9 @@ public final class CurationTools {
         List<OWLClass> created = new ArrayList<>();
         Set<OWLEntity> createdSet = new LinkedHashSet<>();
         Map<String, Set<OWLClass>> siblingGroups = new LinkedHashMap<>();
+        // Named superclasses (asserted parents and named genus conjuncts of equivalent_to) per term, used to
+        // keep a class from being declared disjoint with a batch-internal ancestor.
+        Map<OWLClass, Set<OWLClass>> batchSupers = new LinkedHashMap<>();
         boolean useFactoryPreview = preview && countFactoryMintedSpecs(termSpecs, defaultNamespace) <= 1;
         for (int i = 0; i < termSpecs.size(); i++) {
             Map<String, Object> spec =
@@ -1143,6 +1146,14 @@ public final class CurationTools {
                         Tools.optString(spec, "definition_lang"),
                         Tools.annotationSet(mm, spec, "annotations", strict)));
                 if (makeSiblingsDisjoint) {
+                    Set<OWLClass> supers = new LinkedHashSet<>();
+                    for (OWLClassExpression parent : parents) {
+                        collectNamedGenus(parent, supers);
+                    }
+                    for (OWLClassExpression equivalent : equivalents) {
+                        collectNamedGenus(equivalent, supers);
+                    }
+                    batchSupers.put(cls, supers);
                     boolean hadNamedParent = false;
                     for (OWLClassExpression parent : parents) {
                         if (!parent.isAnonymous()) {
@@ -1171,7 +1182,8 @@ public final class CurationTools {
         }
         int disjointGroupsAdded = 0;
         if (makeSiblingsDisjoint) {
-            for (Set<OWLClass> group : siblingGroups.values()) {
+            for (Set<OWLClass> rawGroup : siblingGroups.values()) {
+                Set<OWLClass> group = unrelatedMembers(rawGroup, batchSupers);
                 if (group.size() >= 2) {
                     OWLAxiom disjoint = df.getOWLDisjointClassesAxiom(group);
                     if (!ont.containsAxiom(disjoint)) {
@@ -1182,6 +1194,57 @@ public final class CurationTools {
             }
         }
         return new BuiltBatch(changes, createdSet, created, changes.resolution(), disjointGroupsAdded);
+    }
+
+    /** The named classes {@code expr} is subsumed by outright: itself, or the named conjuncts of an intersection. */
+    private static void collectNamedGenus(OWLClassExpression expr, Set<OWLClass> out) {
+        if (!expr.isAnonymous()) {
+            out.add(expr.asOWLClass());
+        } else if (expr instanceof org.semanticweb.owlapi.model.OWLObjectIntersectionOf intersection) {
+            for (OWLClassExpression operand : intersection.getOperands()) {
+                collectNamedGenus(operand, out);
+            }
+        }
+    }
+
+    /**
+     * The members of a would-be sibling group that are pairwise unrelated by in-batch subsumption: a class
+     * and one of its batch-internal superclasses (asserted or the genus of an equivalent_to) must never be
+     * declared disjoint, which would make the subclass unsatisfiable.
+     */
+    private static Set<OWLClass> unrelatedMembers(
+            Set<OWLClass> group, Map<OWLClass, Set<OWLClass>> supers) {
+        Set<OWLClass> kept = new LinkedHashSet<>();
+        for (OWLClass candidate : group) {
+            boolean related = false;
+            for (OWLClass other : kept) {
+                if (reaches(candidate, other, supers) || reaches(other, candidate, supers)) {
+                    related = true;
+                    break;
+                }
+            }
+            if (!related) {
+                kept.add(candidate);
+            }
+        }
+        return kept;
+    }
+
+    private static boolean reaches(
+            OWLClass from, OWLClass to, Map<OWLClass, Set<OWLClass>> supers) {
+        Set<OWLClass> seen = new LinkedHashSet<>();
+        java.util.ArrayDeque<OWLClass> queue = new java.util.ArrayDeque<>(
+                supers.getOrDefault(from, Set.of()));
+        while (!queue.isEmpty()) {
+            OWLClass next = queue.poll();
+            if (next.equals(to)) {
+                return true;
+            }
+            if (seen.add(next)) {
+                queue.addAll(supers.getOrDefault(next, Set.of()));
+            }
+        }
+        return false;
     }
 
     /** Count batch specs that will mint via Protégé's OWLEntityFactory (neither explicit iri nor namespace). */

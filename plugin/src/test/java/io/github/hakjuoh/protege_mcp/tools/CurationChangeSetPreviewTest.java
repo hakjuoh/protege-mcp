@@ -242,6 +242,32 @@ class CurationChangeSetPreviewTest {
     }
 
     @Test
+    void siblingDisjointnessNeverPairsAClassWithItsBatchInternalAncestor(@TempDir Path temp) throws Exception {
+        OWLOntology ontology = ontology(temp);
+        ToolContext ctx = context(ontology);
+
+        // B has both X and A as parents and A has X: grouping by shared named parent X would declare
+        // Disjoint(A, B) beside B subClassOf A, making B unsatisfiable. C is a genuine sibling of A.
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("terms", List.of(
+                Map.of("name", "A", "parents", List.of(NS + "X")),
+                Map.of("name", "B", "parents", List.of(NS + "X", NS + "A")),
+                Map.of("name", "C", "parents", List.of(NS + "X"))));
+        args.put("namespace", NS);
+        args.put("make_siblings_disjoint", true);
+        structured(call(ctx, "create_terms", args));
+
+        var df = ontology.getOWLOntologyManager().getOWLDataFactory();
+        var a = df.getOWLClass(IRI.create(NS + "A"));
+        var b = df.getOWLClass(IRI.create(NS + "B"));
+        var c = df.getOWLClass(IRI.create(NS + "C"));
+        assertTrue(ontology.getDisjointClassesAxioms(a).stream().noneMatch(ax -> ax.getClassExpressions().contains(b)),
+                "A and its subclass B are not declared disjoint");
+        assertTrue(ontology.getDisjointClassesAxioms(a).stream().anyMatch(ax -> ax.getClassExpressions().contains(c)),
+                "unrelated siblings A and C still are");
+    }
+
+    @Test
     void batchPreviewAcceptsAGatesOverride(@TempDir Path temp) throws Exception {
         // Review finding: the batch schemas rejected `gates`, leaving no documented way to preview a
         // harmless batch in an ontology whose pre-existing unsatisfiable classes fail the default
