@@ -167,8 +167,7 @@ final class CodexEventParser implements Consumer<String> {
                     String server = item.path("server").asText("");
                     String tool = firstNonEmpty(item.path("tool").asText(""),
                             item.path("tool_name").asText(""), item.path("name").asText(""));
-                    String display = tool.isEmpty() ? "tool call"
-                            : (server.isEmpty() ? tool : server + " / " + tool);
+                    String display = ToolActivity.formatMcpToolName(server, tool);
                     JsonNode args = item.path("arguments");
                     String rawErr = item.path("error").isObject()
                             ? item.path("error").path("message").asText(item.path("error").toString())

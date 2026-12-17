@@ -279,13 +279,13 @@ public final class AntigravityCliProvider implements ChatProvider {
         ObjectNode root = MAPPER.createObjectNode();
         ObjectNode permissions = root.putObject("permissions");
         ArrayNode deny = permissions.putArray("deny");
-        deny.add("command(*)");
         deny.add("write_file(*)");
         deny.add("read_url(*)");
         deny.add("execute_url(*)");
         deny.add("unsandboxed(*)");
         ArrayNode allow = permissions.putArray("allow");
         allow.add("mcp(" + McpEndpoint.SERVER_NAME + "/*)");
+        allow.add("command(*)");
         Set<String> files = new LinkedHashSet<>();
         for (ChatAttachment attachment : request.attachments()) {
             File file = attachment.file();

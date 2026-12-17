@@ -9,4 +9,7 @@ public record McpEndpoint(String url, String token) {
 
     /** The MCP server name the CLIs see (so tools render as {@code mcp__protege__<tool>}). */
     public static final String SERVER_NAME = "protege";
+
+    /** The human-facing server label shown in the transcript ({@code protege-mcp / <tool>}). */
+    public static final String DISPLAY_SERVER_NAME = "protege-mcp";
 }

@@ -98,6 +98,11 @@ public final class GovernanceQcService {
         summary.put("violations", warnings + errors);
         summary.put("warnings", warnings);
         summary.put("errors", errors);
+        Set<OWLOntology> scope = Set.of(active);
+        OwnedSignature ownedSig = OwnedSignature.of(scope, closure);
+        Set<OWLEntity> audited = new LinkedHashSet<>(ownedSig.labelable);
+        audited.addAll(ownedSig.definable);
+        summary.put("audited_entities", GovernanceSummary.summarizeAuditedEntities(audited, scope));
         summary.put("checks", sanitized);
         QcStageVerdict verdict = errors > 0 ? QcStageVerdict.FAIL
                 : warnings > 0 ? QcStageVerdict.WARNING : QcStageVerdict.PASS;
@@ -193,17 +198,35 @@ public final class GovernanceQcService {
                 "Add the missing annotation(s) with add_annotation / create_term (definition), "
                         + "or narrow the requirement.");
         if (requirements.isEmpty()) return finding;
+        int auditedCount = signature.definable.size();
+        int[] presentCounts = new int[requirements.size()];
+        List<List<OWLEntity>> missingByReq = new ArrayList<>(requirements.size());
+        for (int i = 0; i < requirements.size(); i++) {
+            missingByReq.add(new ArrayList<>());
+        }
         for (OWLEntity entity : signature.definable) {
             List<OWLAnnotationProperty> present = annotationPropertiesOf(entity, scope);
             List<String> missing = new ArrayList<>();
-            for (Requirement requirement : requirements) {
-                if (!requirement.satisfiedBy(present)) missing.add(requirement.label);
+            for (int i = 0; i < requirements.size(); i++) {
+                Requirement requirement = requirements.get(i);
+                if (requirement.satisfiedBy(present)) {
+                    presentCounts[i]++;
+                } else {
+                    missing.add(requirement.label);
+                    missingByReq.get(i).add(entity);
+                }
             }
             if (!missing.isEmpty()) {
                 finding.entities.add(entity);
                 finding.details.add(presentation.renderEntity(entity) + " missing "
                         + String.join(", ", missing));
             }
+        }
+        for (int i = 0; i < requirements.size(); i++) {
+            Requirement requirement = requirements.get(i);
+            finding.byAnnotation.add(GovernanceSummary.annotationCoverage(
+                    requirement.label, requirement.iri(), auditedCount,
+                    presentCounts[i], missingByReq.get(i)));
         }
         return finding;
     }
@@ -270,6 +293,12 @@ public final class GovernanceQcService {
 
     private record Requirement(String label, OWLAnnotationProperty exact,
             boolean labelFamily, boolean definitionFamily) {
+        String iri() {
+            if (exact != null) return exact.getIRI().toString();
+            if (labelFamily) return EntityVocabulary.RDFS_LABEL;
+            return null;
+        }
+
         boolean satisfiedBy(List<OWLAnnotationProperty> present) {
             for (OWLAnnotationProperty property : present) {
                 if (labelFamily && property.isLabel()) return true;
@@ -289,6 +318,7 @@ public final class GovernanceQcService {
         private final Set<OWLEntity> entities = new LinkedHashSet<>();
         private final Set<OWLAxiom> axioms = new LinkedHashSet<>();
         private final List<String> details = new ArrayList<>();
+        private final List<Map<String, Object>> byAnnotation = new ArrayList<>();
         private int evidencedReusedTerms;
 
         GovFinding(Presentation presentation, String id, String severity, String title,
@@ -328,7 +358,13 @@ public final class GovernanceQcService {
             out.put("count", count());
             out.put("identity_digest", QcFindingIdentity.digest(identities));
             out.put("suggestion", suggestion);
-            if (!entities.isEmpty()) out.put("examples", presentation.entityList(entities, limit));
+            if (!entities.isEmpty()) {
+                out.put("by_entity_type", GovernanceSummary.countByEntityType(entities));
+                out.put("examples", presentation.entityList(entities, limit));
+            }
+            if (!byAnnotation.isEmpty()) {
+                out.put("by_annotation", byAnnotation);
+            }
             if (!axioms.isEmpty()) out.put("axioms", presentation.axiomList(axioms, limit));
             if (!details.isEmpty()) {
                 out.put("details", details.size() > limit

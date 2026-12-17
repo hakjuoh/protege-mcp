@@ -51,6 +51,20 @@ public record ToolActivity(
         return new ToolActivity(summary, null, Status.UNKNOWN, null, null, null, null);
     }
 
+    /** Formats an MCP tool call label, mapping the internal {@code protege} key to {@code protege-mcp}. */
+    public static String formatMcpToolName(String server, String tool) {
+        if (tool == null || tool.isBlank()) {
+            return "tool call";
+        }
+        if (server == null || server.isBlank()) {
+            return tool;
+        }
+        String displayServer = McpEndpoint.SERVER_NAME.equals(server)
+                ? McpEndpoint.DISPLAY_SERVER_NAME
+                : server;
+        return displayServer + " / " + tool;
+    }
+
     /**
      * Concise header line shown in the transcript: tool name, optional target, and status badge
      * ({@code ✓}/{@code ✗}) only. Duration and result summary live in the expandable bottom bar.

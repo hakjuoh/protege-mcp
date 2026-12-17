@@ -23,6 +23,7 @@ import org.semanticweb.owlapi.search.EntitySearcher;
 
 import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
 import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
+import io.github.hakjuoh.protege_mcp.core.qc.GovernanceSummary;
 import io.github.hakjuoh.protege_mcp.core.qc.QcFindingIdentity;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
@@ -68,6 +69,7 @@ public final class GovernanceTools {
                     boolean checkOwnership = Tools.optBool(a, "check_ownership", true);
                     List<String> requiredNamespaces = Tools.stringList(a, "required_namespaces");
                     List<String> requiredAnnotations = Tools.stringList(a, "required_annotations");
+                    Set<String> entityTypes = parseEntityTypes(Tools.stringList(a, "entity_types"));
                     String iriPatternRaw = Tools.optString(a, "iri_pattern");
                     int limit = Tools.optInt(a, "limit", 25);
                     int timeout = Tools.optInt(a, "timeout_ms", 60_000);
@@ -114,7 +116,7 @@ public final class GovernanceTools {
                     // rendering) plus a flat imports-closure snapshot for the off-EDT profile check.
                     Phase1 p1 = ctx.access().compute(mm -> phase1(mm, includeImports, iriPattern,
                             requiredNamespaces, requiredAnnotations, checkOwnership, profile, limit,
-                            finalEvidencedIris), timeoutMs);
+                            finalEvidencedIris, entityTypes), timeoutMs);
 
                     List<Map<String, Object>> checks = new ArrayList<>();
                     int totalViolations = 0;
@@ -140,8 +142,12 @@ public final class GovernanceTools {
                             .put("scope", includeImports ? "imports_closure" : "active")
                             .put("profile", profile == null ? (profileName == null ? "none" : profileName)
                                     : profileName)
+                            .put("audited_entities", p1.auditedEntities)
                             .put("total_violations", totalViolations)
                             .put("checks", checks);
+                    if (!entityTypes.isEmpty()) {
+                        json.put("entity_types_filter", new ArrayList<>(entityTypes));
+                    }
                     if (!p1.notes.isEmpty()) {
                         json.put("notes", p1.notes);
                     }
@@ -165,14 +171,17 @@ public final class GovernanceTools {
         /** The scope's ontology-header annotations — attributes the axiomless header violations. */
         final Set<OWLAnnotation> ownedAnnotations;
         final List<String> notes;
+        final Map<String, Object> auditedEntities;
 
         Phase1(List<Map<String, Object>> checks, OWLOntology profileSnapshot, Set<OWLAxiom> ownedAxioms,
-                Set<OWLAnnotation> ownedAnnotations, List<String> notes) {
+                Set<OWLAnnotation> ownedAnnotations, List<String> notes,
+                Map<String, Object> auditedEntities) {
             this.checks = checks;
             this.profileSnapshot = profileSnapshot;
             this.ownedAxioms = ownedAxioms;
             this.ownedAnnotations = ownedAnnotations;
             this.notes = notes;
+            this.auditedEntities = auditedEntities;
         }
     }
 
@@ -193,29 +202,39 @@ public final class GovernanceTools {
     private record ActiveLocation(java.nio.file.Path documentPath, String ontologyIri) {
     }
 
-    private static Phase1 phase1(OWLModelManager mm, boolean includeImports, Pattern iriPattern,
-            List<String> requiredNamespaces, List<String> requiredAnnotations, boolean checkOwnership,
-            Profiles profile, int limit) {
-        return phase1(mm, includeImports, iriPattern, requiredNamespaces, requiredAnnotations,
-                checkOwnership, profile, limit, Collections.emptySet());
+    private static Set<String> parseEntityTypes(List<String> raw) {
+        try {
+            return GovernanceSummary.normalizeEntityTypes(raw);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
+        }
     }
 
     private static Phase1 phase1(OWLModelManager mm, boolean includeImports, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations, boolean checkOwnership,
-            Profiles profile, int limit, Set<String> evidencedExternalIris) {
+            Profiles profile, int limit) {
+        return phase1(mm, includeImports, iriPattern, requiredNamespaces, requiredAnnotations,
+                checkOwnership, profile, limit, Collections.emptySet(), Collections.emptySet());
+    }
+
+    private static Phase1 phase1(OWLModelManager mm, boolean includeImports, Pattern iriPattern,
+            List<String> requiredNamespaces, List<String> requiredAnnotations, boolean checkOwnership,
+            Profiles profile, int limit, Set<String> evidencedExternalIris, Set<String> entityTypes) {
         OWLOntology active = mm.getActiveOntology();
         Set<OWLOntology> scope = includeImports
                 ? active.getImportsClosure()
                 : Collections.singleton(active);
         ValidationTools.Signature sig = ValidationTools.Signature.of(scope);
+        Set<OWLEntity> auditedPool = GovernanceSummary.filterByEntityTypes(iriPolicyTargets(sig), entityTypes);
+        Map<String, Object> auditedEntities = GovernanceSummary.summarizeAuditedEntities(auditedPool, scope);
         List<GovFinding> findings = new ArrayList<>();
         List<String> notes = new ArrayList<>();
 
         if (iriPattern != null || !requiredNamespaces.isEmpty()) {
-            findings.add(iriPolicy(mm, sig, iriPattern, requiredNamespaces, evidencedExternalIris));
+            findings.add(iriPolicy(mm, sig, iriPattern, requiredNamespaces, evidencedExternalIris, entityTypes));
         }
         if (!requiredAnnotations.isEmpty()) {
-            findings.add(requiredAnnotations(mm, scope, sig, requiredAnnotations, notes));
+            findings.add(requiredAnnotations(mm, scope, sig, requiredAnnotations, notes, entityTypes));
         }
         if (checkOwnership) {
             findings.add(ownership(mm, active));
@@ -232,7 +251,7 @@ public final class GovernanceTools {
         Set<OWLAxiom> owned = profile != null ? axiomsOf(scope) : Collections.emptySet();
         Set<OWLAnnotation> ownedAnnotations = profile != null
                 ? annotationsOf(scope) : Collections.emptySet();
-        return new Phase1(rendered, snapshot, owned, ownedAnnotations, notes);
+        return new Phase1(rendered, snapshot, owned, ownedAnnotations, notes, auditedEntities);
     }
 
     /**
@@ -277,10 +296,12 @@ public final class GovernanceTools {
         List<GovFinding> findings = new ArrayList<>();
         List<String> notes = new ArrayList<>();
         if (iriPattern != null || !requiredNamespaces.isEmpty()) {
-            findings.add(iriPolicy(mm, sig, iriPattern, requiredNamespaces, evidencedExternalIris));
+            findings.add(iriPolicy(mm, sig, iriPattern, requiredNamespaces, evidencedExternalIris,
+                    Collections.emptySet()));
         }
         if (!requiredAnnotations.isEmpty()) {
-            findings.add(requiredAnnotations(mm, scope, sig, requiredAnnotations, notes));
+            findings.add(requiredAnnotations(mm, scope, sig, requiredAnnotations, notes,
+                    Collections.emptySet()));
         }
         if (checkOwnership) {
             findings.add(ownership(mm, active, closure));
@@ -319,7 +340,8 @@ public final class GovernanceTools {
 
     /** Owned entities whose IRI is outside every required namespace or fails the required pattern. */
     private static GovFinding iriPolicy(OWLModelManager mm, ValidationTools.Signature sig,
-            Pattern iriPattern, List<String> requiredNamespaces, Set<String> evidencedExternalIris) {
+            Pattern iriPattern, List<String> requiredNamespaces, Set<String> evidencedExternalIris,
+            Set<String> entityTypes) {
         StringBuilder rule = new StringBuilder("Owned entity IRIs must ");
         if (!requiredNamespaces.isEmpty()) {
             rule.append("start with one of: ").append(String.join(", ", requiredNamespaces));
@@ -331,7 +353,7 @@ public final class GovernanceTools {
         GovFinding f = new GovFinding(mm, "iri_policy", "warn", rule.toString(),
                 "Mint the term in the project namespace (create_class/create_entity with 'namespace'), "
                         + "or rename_entity to a conforming IRI.");
-        for (OWLEntity e : iriPolicyTargets(sig)) {
+        for (OWLEntity e : GovernanceSummary.filterByEntityTypes(iriPolicyTargets(sig), entityTypes)) {
             String iri = e.getIRI().toString();
             if (evidencedExternalIris != null && evidencedExternalIris.contains(iri)) {
                 f.evidencedReusedTerms++;
@@ -367,7 +389,8 @@ public final class GovernanceTools {
 
     /** Owned classes/properties missing one or more of the required annotation properties. */
     private static GovFinding requiredAnnotations(OWLModelManager mm, Set<OWLOntology> scope,
-            ValidationTools.Signature sig, List<String> refs, List<String> notes) {
+            ValidationTools.Signature sig, List<String> refs, List<String> notes,
+            Set<String> entityTypes) {
         // Resolve each requested annotation to a concrete predicate (or a special matcher), collecting
         // config problems as notes rather than failing the whole audit.
         List<Requirement> requirements = new ArrayList<>();
@@ -386,18 +409,34 @@ public final class GovernanceTools {
         if (requirements.isEmpty()) {
             return f;
         }
-        for (OWLEntity e : sig.definable) {
+        Set<OWLEntity> targets = GovernanceSummary.filterByEntityTypes(sig.definable, entityTypes);
+        int auditedCount = targets.size();
+        int[] presentCounts = new int[requirements.size()];
+        List<List<OWLEntity>> missingByReq = new ArrayList<>(requirements.size());
+        for (int i = 0; i < requirements.size(); i++) {
+            missingByReq.add(new ArrayList<>());
+        }
+        for (OWLEntity e : targets) {
             List<OWLAnnotationProperty> present = annotationPropertiesOf(e, scope);
             List<String> missing = new ArrayList<>();
-            for (Requirement r : requirements) {
-                if (!r.satisfiedBy(present)) {
+            for (int i = 0; i < requirements.size(); i++) {
+                Requirement r = requirements.get(i);
+                if (r.satisfiedBy(present)) {
+                    presentCounts[i]++;
+                } else {
                     missing.add(r.label);
+                    missingByReq.get(i).add(e);
                 }
             }
             if (!missing.isEmpty()) {
                 f.entities.add(e);
                 f.details.add(mm.getRendering(e) + " missing " + String.join(", ", missing));
             }
+        }
+        for (int i = 0; i < requirements.size(); i++) {
+            Requirement r = requirements.get(i);
+            f.byAnnotation.add(GovernanceSummary.annotationCoverage(
+                    r.label, r.iri(), auditedCount, presentCounts[i], missingByReq.get(i)));
         }
         return f;
     }
@@ -426,6 +465,16 @@ public final class GovernanceTools {
             this.exact = exact;
             this.labelFamily = labelFamily;
             this.definitionFamily = definitionFamily;
+        }
+
+        String iri() {
+            if (exact != null) {
+                return exact.getIRI().toString();
+            }
+            if (labelFamily) {
+                return EntityVocabulary.RDFS_LABEL;
+            }
+            return null;
         }
 
         boolean satisfiedBy(List<OWLAnnotationProperty> present) {
@@ -605,6 +654,7 @@ public final class GovernanceTools {
         final Set<OWLEntity> entities = new LinkedHashSet<>();
         final Set<OWLAxiom> axioms = new LinkedHashSet<>();
         final List<String> details = new ArrayList<>();
+        final List<Map<String, Object>> byAnnotation = new ArrayList<>();
         int evidencedReusedTerms;
 
         GovFinding(OWLModelManager mm, String id, String severity, String title, String suggestion) {
@@ -650,7 +700,11 @@ public final class GovernanceTools {
                     .put("identity_digest", QcFindingIdentity.digest(identities))
                     .put("suggestion", suggestion);
             if (!entities.isEmpty()) {
+                json.put("by_entity_type", GovernanceSummary.countByEntityType(entities));
                 json.put("examples", Tools.entityList(mm, entities, limit));
+            }
+            if (!byAnnotation.isEmpty()) {
+                json.put("by_annotation", byAnnotation);
             }
             if (!axioms.isEmpty()) {
                 json.put("axioms", Tools.axiomList(mm, axioms, limit));

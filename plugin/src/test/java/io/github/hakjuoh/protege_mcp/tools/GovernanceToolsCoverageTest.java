@@ -620,4 +620,93 @@ class GovernanceToolsCoverageTest {
         assertEquals(expected, json.get("details"),
                 "details are truncated to the limit (first 2 kept)");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void validateGovernanceToolReportsAuditedEntitiesPerAnnotationCoverageAndEntityTypeFilter()
+            throws Exception {
+        OWLOntologyManager m = mgr();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/gov-tool"));
+        OWLClass defined = cls(df, "Defined");
+        OWLClass primitive = cls(df, "Primitive");
+        OWLObjectProperty rel = df.getOWLObjectProperty(IRI.create(NS + "rel"));
+        var exampleAnn = df.getOWLAnnotationProperty(IRI.create(NS + "exampleNote"));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(defined));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(primitive));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(rel));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(exampleAnn));
+        m.addAxiom(o, df.getOWLEquivalentClassesAxiom(
+                defined, df.getOWLObjectSomeValuesFrom(rel, primitive)));
+        for (OWLEntity e : List.of(defined, primitive, rel, exampleAnn)) {
+            m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(
+                    df.getRDFSLabel(), e.getIRI(), df.getOWLLiteral("lbl")));
+        }
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(
+                exampleAnn, defined.getIRI(), df.getOWLLiteral("ex")));
+
+        OWLModelManager mm = FakeModelManager.over(o);
+        ToolRegistry registry = new ToolRegistry();
+        GovernanceTools.register(registry, new ToolContext(
+                io.github.hakjuoh.protege_mcp.server.HeadlessAccess.over(mm), null));
+        var spec = registry.build().stream()
+                .filter(s -> "validate_governance".equals(s.tool().name()))
+                .findFirst().orElseThrow();
+
+        var unfiltered = spec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
+                        "validate_governance", Map.of(
+                                "owl_profile", "none",
+                                "check_ownership", false,
+                                "required_annotations", List.of("label", NS + "exampleNote"))));
+        assertFalse(Boolean.TRUE.equals(unfiltered.isError()));
+        Map<String, Object> body = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readValue(((io.modelcontextprotocol.spec.McpSchema.TextContent) unfiltered.content().get(0)).text(),
+                        Map.class);
+        Map<String, Object> audited = (Map<String, Object>) body.get("audited_entities");
+        assertEquals(4, audited.get("total"));
+        assertEquals(Map.of("Class", 2, "ObjectProperty", 1, "AnnotationProperty", 1),
+                audited.get("by_entity_type"));
+        assertEquals(Map.of("total", 2, "defined", 1, "primitive", 1), audited.get("classes"));
+
+        List<Map<String, Object>> checks = (List<Map<String, Object>>) body.get("checks");
+        Map<String, Object> annCheck = checks.get(0);
+        assertEquals(3, annCheck.get("count"));
+        assertEquals(Map.of("Class", 1, "ObjectProperty", 1, "AnnotationProperty", 1),
+                annCheck.get("by_entity_type"));
+        List<Map<String, Object>> byAnnotation = (List<Map<String, Object>>) annCheck.get("by_annotation");
+        assertEquals(2, byAnnotation.size());
+        assertEquals(4, byAnnotation.get(0).get("present_count"));
+        assertEquals(0, byAnnotation.get(0).get("missing_count"));
+        assertEquals(1, byAnnotation.get(1).get("present_count"));
+        assertEquals(3, byAnnotation.get(1).get("missing_count"));
+
+        // Filtered to Class only.
+        var classOnly = spec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
+                        "validate_governance", Map.of(
+                                "owl_profile", "none",
+                                "check_ownership", false,
+                                "entity_types", List.of("Class"),
+                                "required_annotations", List.of("label", NS + "exampleNote"))));
+        assertFalse(Boolean.TRUE.equals(classOnly.isError()));
+        Map<String, Object> filteredBody = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readValue(((io.modelcontextprotocol.spec.McpSchema.TextContent) classOnly.content().get(0)).text(),
+                        Map.class);
+        assertEquals(List.of("Class"), filteredBody.get("entity_types_filter"));
+        Map<String, Object> filteredAudited = (Map<String, Object>) filteredBody.get("audited_entities");
+        assertEquals(2, filteredAudited.get("total"));
+        assertEquals(Map.of("Class", 2), filteredAudited.get("by_entity_type"));
+        List<Map<String, Object>> filteredChecks = (List<Map<String, Object>>) filteredBody.get("checks");
+        assertEquals(1, filteredChecks.get(0).get("count"));
+        assertEquals(Map.of("Class", 1), filteredChecks.get(0).get("by_entity_type"));
+
+        // Unknown entity type returns a structured error.
+        var bad = spec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
+                        "validate_governance", Map.of(
+                                "owl_profile", "none",
+                                "entity_types", List.of("NotAType"))));
+        assertTrue(Boolean.TRUE.equals(bad.isError()));
+    }
 }

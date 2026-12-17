@@ -118,7 +118,7 @@ final class AntigravityEventParser implements Consumer<String> {
             String mcpTool = firstNonBlank(params.path("ToolName").asText(""),
                     params.path("tool_name").asText(""));
             if (!mcpTool.isEmpty()) {
-                displayName = server.isEmpty() ? mcpTool : server + " / " + mcpTool;
+                displayName = ToolActivity.formatMcpToolName(server, mcpTool);
             }
             if (!params.path("Arguments").isMissingNode()) {
                 inputNode = params.path("Arguments");

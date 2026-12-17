@@ -131,9 +131,11 @@ class AntigravityCliProviderTest {
         JsonNode permissions = MAPPER.readTree(AntigravityCliProvider.settingsJson(request))
                 .path("permissions");
 
-        assertTrue(contains(permissions.path("deny"), "command(*)"));
+        assertFalse(contains(permissions.path("deny"), "command(*)"));
         assertTrue(contains(permissions.path("deny"), "write_file(*)"));
+        assertTrue(contains(permissions.path("deny"), "unsandboxed(*)"));
         assertTrue(contains(permissions.path("allow"), "mcp(protege/*)"));
+        assertTrue(contains(permissions.path("allow"), "command(*)"));
         assertTrue(contains(permissions.path("allow"),
                 "read_file(" + attachment.toFile().getAbsolutePath() + ")"));
         assertFalse(contains(permissions.path("allow"),

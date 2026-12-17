@@ -143,7 +143,7 @@ class AntigravityEventParserTest {
         assertTrue(read.hasDetails());
 
         var mcp = activities.get(1);
-        assertEquals("protege / write_project_policy", mcp.toolName());
+        assertEquals("protege-mcp / write_project_policy", mcp.toolName());
         assertEquals(io.github.hakjuoh.protege_mcp.chat.ToolActivity.Status.SUCCEEDED, mcp.status());
         assertTrue(mcp.compactSummary().contains("valid=true, plugin_version=3"));
         assertFalse(mcp.formattedDetails().contains("top-secret-123"));
