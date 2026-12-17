@@ -651,10 +651,10 @@ public final class SssomAlignmentTriageService {
     /** Matches the semantic_findings item cap in the published output schema. */
     private static final int MAX_SEMANTIC_FINDINGS = 200;
 
-    private record CursorOffsets(int recommended, int conflicts, int deferred, int blocked) {
+    record CursorOffsets(int recommended, int conflicts, int deferred, int blocked) {
     }
 
-    private static String encodeNextCursor(String revToken,
+    static String encodeNextCursor(String revToken,
             int end, boolean recMore,
             int cgEnd, boolean cgMore,
             int defEnd, boolean defMore,
@@ -675,12 +675,23 @@ public final class SssomAlignmentTriageService {
             }
         }
         if (same && common != null) {
+            // parseCursor applies the one value to EVERY section as min(value, size), so a section that is
+            // already finished (end == its size) only stays finished when value >= its size; otherwise it
+            // would restart at the value and repeat rows that were already returned.
+            for (int i = 0; i < 4; i++) {
+                if (!more[i] && vals[i] > common) {
+                    same = false;
+                    break;
+                }
+            }
+        }
+        if (same && common != null) {
             return "rev:" + revToken + ":" + common;
         }
         return "rev:" + revToken + ":" + end + "," + cgEnd + "," + defEnd + "," + blkEnd;
     }
 
-    private static CursorOffsets parseCursor(String cursor, String expectedRevToken) {
+    static CursorOffsets parseCursor(String cursor, String expectedRevToken) {
         if (cursor == null || cursor.isBlank()) {
             return new CursorOffsets(0, 0, 0, 0);
         }

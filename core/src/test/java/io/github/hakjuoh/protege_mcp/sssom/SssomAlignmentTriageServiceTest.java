@@ -755,4 +755,20 @@ class SssomAlignmentTriageServiceTest {
         assertTrue(SssomAlignmentTriageService.impliesOverlap(
                 "http://www.w3.org/2004/02/skos/core#exactMatch", prefixes));
     }
+
+    @Test
+    void aFinishedLongerSectionIsNotRestartedByTheCompactCursor() {
+        // 30 recommended all shown (finished), 25 conflict groups with 20 shown (more): the compact form
+        // "20" would restart recommended_accept at 20 and repeat rows 20-29.
+        String cursor = SssomAlignmentTriageService.encodeNextCursor("tok",
+                30, false, 20, true, 0, false, 0, false);
+        SssomAlignmentTriageService.CursorOffsets parsed =
+                SssomAlignmentTriageService.parseCursor(cursor, "tok");
+        assertEquals(30, Math.min(parsed.recommended(), 30), cursor);
+        assertEquals(20, parsed.conflicts(), cursor);
+
+        // When every finished section ends at or before the shared offset the compact form is kept.
+        assertEquals("rev:tok:1", SssomAlignmentTriageService.encodeNextCursor("tok",
+                1, true, 0, false, 0, false, 0, false));
+    }
 }
