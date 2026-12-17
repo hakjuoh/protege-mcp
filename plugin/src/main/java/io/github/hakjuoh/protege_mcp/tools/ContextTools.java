@@ -143,7 +143,7 @@ public final class ContextTools {
                                 .put("count", cards.size())
                                 .put("include_imports", includeImports)
                                 .putIfNotNull("note", cards.size() > 1
-                                        ? "The IRI is punned across several entity types." : null)
+                                        ? "The IRI or name matches several entities/puns." : null)
                                 .put("entities", cards)
                                 .result();
                     });

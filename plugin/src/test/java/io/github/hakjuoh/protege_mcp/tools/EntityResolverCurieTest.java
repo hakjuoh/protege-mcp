@@ -190,4 +190,20 @@ class EntityResolverCurieTest {
         assertEquals(IRI.create("http://example.org/core#X"),
                 EntityResolver.resolveClass(mm, "http://example.org/core#X").getIRI());
     }
+
+    @Test
+    void aSharedDisplayNameResolvesToEveryEntityAndStrictRefusesIt() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/mod"));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create("http://a.example/Person"))));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create("http://b.example/Person"))));
+        OWLModelManager mm = FakeModelManager.over(o);
+        assertEquals(2, EntityResolver.findEntities(mm, "Person").size(),
+                "both same-named classes are returned, not Protege's first match");
+        org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> EntityResolver.findEntity(mm, "Person", true));
+        org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> EntityResolver.resolveClass(mm, "Person", true));
+    }
 }

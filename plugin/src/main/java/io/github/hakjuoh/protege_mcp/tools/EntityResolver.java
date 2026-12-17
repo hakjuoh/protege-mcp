@@ -210,6 +210,17 @@ public final class EntityResolver {
                 return es;
             }
         }
+        // Every entity sharing the rendering (a local and an imported "Person", a class and an individual
+        // with one label), not just Protégé's first-match heuristic; headless returns all of them too.
+        Set<OWLEntity> byRendering = null;
+        try {
+            byRendering = finder.getOWLEntities(ref);
+        } catch (RuntimeException unsupportedInFakeOrOfflineFinder) {
+            // finders without getOWLEntities(String) fall back to the single-match lookup below
+        }
+        if (byRendering != null && !byRendering.isEmpty()) {
+            return byRendering;
+        }
         OWLEntity e = finder.getOWLEntity(ref);
         return e == null ? Collections.<OWLEntity>emptySet() : Collections.singleton(e);
     }

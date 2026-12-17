@@ -192,6 +192,21 @@ final class FakeModelManager {
                     throw new UnsupportedOperationException(
                             "FakeModelManager finder only supports getEntities(IRI); got "
                                     + Arrays.toString(args));
+                case "getOWLEntities":
+                    // getOWLEntities(String) — every signature entity whose short form matches (Protégé's
+                    // rendering multimap returns all of them, unlike getOWLEntity).
+                    if (args != null && args.length == 1 && args[0] instanceof String) {
+                        Set<OWLEntity> out = new LinkedHashSet<>();
+                        for (OWLEntity e : ontology.getSignature()) {
+                            if (shortForm(e.getIRI()).equals(args[0])) {
+                                out.add(e);
+                            }
+                        }
+                        return out;
+                    }
+                    throw new UnsupportedOperationException(
+                            "FakeModelManager finder only supports getOWLEntities(String); got "
+                                    + Arrays.toString(args));
                 case "getOWLEntity":
                     // getOWLEntity(String) — first signature entity whose short form matches.
                     String ref = (String) args[0];

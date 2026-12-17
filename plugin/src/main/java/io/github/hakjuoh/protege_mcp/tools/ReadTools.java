@@ -172,7 +172,7 @@ public final class ReadTools {
                                 .put("count", matches.size())
                                 .put("matches", matches)
                                 .putIfNotNull("note", matches.size() > 1
-                                        ? "The IRI is punned across several entity types." : null)
+                                        ? "The IRI or name matches several entities/puns." : null)
                                 .result();
                     });
                 });

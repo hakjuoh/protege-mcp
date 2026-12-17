@@ -290,7 +290,7 @@ public final class CurationTools {
                     return WriteTools.write(ctx, ex, "deprecate " + entityRef, mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
-                        OWLEntity target = Tools.findEntity(mm, entityRef);
+                        OWLEntity target = Tools.findEntity(mm, entityRef, true);
                         if (target == null) {
                             return Tools.error("Entity not found: '" + entityRef + "'.");
                         }
@@ -363,7 +363,7 @@ public final class CurationTools {
                     return WriteTools.write(ctx, ex, "move_class " + entityRef, mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
-                        OWLClass cls = Tools.resolveClass(mm, entityRef);
+                        OWLClass cls = Tools.resolveClass(mm, entityRef, true);
                         OWLClassExpression newParent = newParentRef == null
                                 ? null : Tools.resolveClassExpression(mm, newParentRef);
                         if (newParent == null && keepOthers) {
@@ -672,7 +672,7 @@ public final class CurationTools {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         String entityRef = Tools.reqString(a, "entity");
-        OWLEntity target = Tools.findEntity(mm, entityRef);
+        OWLEntity target = Tools.findEntity(mm, entityRef, true);
         if (target == null) {
             throw new ToolArgException("Entity not found: '" + entityRef + "'.");
         }
@@ -704,7 +704,7 @@ public final class CurationTools {
             String newParentRef, boolean keepOthers) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
-        OWLClass cls = Tools.resolveClass(mm, entityRef);
+        OWLClass cls = Tools.resolveClass(mm, entityRef, true);
         OWLClassExpression newParent = newParentRef == null
                 ? null : Tools.resolveClassExpression(mm, newParentRef);
         if (newParent == null && keepOthers) {
@@ -723,7 +723,7 @@ public final class CurationTools {
         DepMeta meta = ctx.access().compute(mm -> {
             OWLDataFactory df = mm.getOWLDataFactory();
             OWLOntology ont = mm.getActiveOntology();
-            OWLEntity target = Tools.findEntity(mm, entityRef);
+            OWLEntity target = Tools.findEntity(mm, entityRef, true);
             if (target == null) {
                 throw new ToolArgException("Entity not found: '" + entityRef + "'.");
             }
@@ -784,7 +784,7 @@ public final class CurationTools {
         MoveMeta meta = ctx.access().compute(mm -> {
             OWLDataFactory df = mm.getOWLDataFactory();
             OWLOntology ont = mm.getActiveOntology();
-            OWLClass cls = Tools.resolveClass(mm, entityRef);
+            OWLClass cls = Tools.resolveClass(mm, entityRef, true);
             OWLClassExpression newParent = newParentRef == null
                     ? null : Tools.resolveClassExpression(mm, newParentRef);
             if (newParent == null && keepOthers) {
