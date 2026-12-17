@@ -368,7 +368,14 @@ final class HeadlessSessionWorkspace {
 
     Map<String, Object> sparqlQuery(Map<String, Object> args) throws IOException {
         ensureLoaded();
-        String query = reqTextOrEmpty(args, "query");
+        boolean hasQuery = args != null && args.get("query") != null;
+        boolean hasQueries = args != null && args.get("queries") != null;
+        if (hasQuery && hasQueries) {
+            throw failure("invalid_request", "Pass either 'query' or 'queries', not both.", false);
+        }
+        if (!hasQuery && !hasQueries) {
+            throw failure("invalid_request", "Missing required argument: pass 'query' or 'queries'.", false);
+        }
         boolean includeInferred = bool(args, "include_inferred", false);
         int limit = integer(args, "limit", 1000, 1, 10_000);
         int timeoutMs = integer(args, "timeout_ms", 120_000, 1, 3_600_000);
@@ -379,6 +386,17 @@ final class HeadlessSessionWorkspace {
                             + "before querying with include_inferred=true.",
                     false);
         }
+        if (hasQueries) {
+            List<String> queries = stringList(args, "queries");
+            if (queries.isEmpty() || queries.size() > 64) {
+                throw failure("invalid_request",
+                        "'queries' must contain between 1 and 64 non-blank SPARQL queries.", false);
+            }
+            return HeadlessSparqlService.sparqlQueryBatch(activeOntology,
+                    activeOntology.getImportsClosure(), classifiedSnapshot,
+                    includeInferred, limit, timeoutMs, queries);
+        }
+        String query = reqTextOrEmpty(args, "query");
         return HeadlessSparqlService.sparqlQuery(activeOntology, activeOntology.getImportsClosure(),
                 classifiedSnapshot, includeInferred, limit, timeoutMs, query);
     }

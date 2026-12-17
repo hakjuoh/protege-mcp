@@ -289,6 +289,39 @@ public final class HeadlessSparqlService {
         return inferredSnapshot.execute(query, true, limit, timeoutMs);
     }
 
+    /** Implement batch {@code sparql_query} against one shared parsed RDF snapshot. */
+    public static Map<String, Object> sparqlQueryBatch(OWLOntology active, Set<OWLOntology> closure,
+            QuerySnapshot inferredSnapshot, boolean includeInferred, int limit, int timeoutMs,
+            List<String> queries) {
+        Map<String, String> prefixes;
+        byte[] turtle;
+        String note = null;
+        if (!includeInferred) {
+            prefixes = HeadlessEntitySupport.prefixes(active);
+            OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
+                    OwlManagers.create(),
+                    active.getOntologyID(), closure);
+            turtle = RdfQueryService.toTurtleBytes(snapshot);
+        } else {
+            if (inferredSnapshot == null || !inferredSnapshot.inferredAvailable()) {
+                throw new IllegalStateException("Reasoner results are not available or inconsistent; "
+                        + "call run_reasoner first before querying with include_inferred=true.");
+            }
+            prefixes = inferredSnapshot.prefixes();
+            turtle = inferredSnapshot.inferredTurtle();
+            note = inferredSnapshot.inferredNote();
+        }
+        List<Map<String, Object>> results = RdfQueryService.executeTurtleBatch(
+                turtle, prefixes, queries, limit, timeoutMs);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("query_count", results.size());
+        out.put("results", results);
+        if (note != null) {
+            out.put("note", note);
+        }
+        return out;
+    }
+
     private record ListResult(List<Map<String, Object>> items, int total) {
     }
 

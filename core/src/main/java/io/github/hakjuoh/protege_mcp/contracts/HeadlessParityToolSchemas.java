@@ -83,8 +83,9 @@ public final class HeadlessParityToolSchemas {
                     "Check a SPARQL query before running it: syntax, query form, projected "
                             + "variables, executability, unknown_terms, and optional dry_run sample.";
             case "sparql_query" ->
-                    "Run a SPARQL 1.1 read query (SELECT, ASK, CONSTRUCT, DESCRIBE) over the "
-                            + "active closure (or materialized inferences with include_inferred=true).";
+                    "Run one or more SPARQL 1.1 read queries (SELECT, ASK, CONSTRUCT, DESCRIBE) "
+                            + "over the active closure (or materialized inferences with "
+                            + "include_inferred=true). Pass either 'query' or 'queries'.";
             case "run_reasoner" ->
                     "Start/synchronize or stop the bundled headless OWL reasoner (with optional "
                             + "selective inference_types and session preference persistence).";
@@ -216,11 +217,13 @@ public final class HeadlessParityToolSchemas {
                     List.of("query"));
             case "sparql_query" -> object(Map.of(
                     "query", Map.of("type", "string",
-                            "description", "SPARQL 1.1 SELECT, ASK, CONSTRUCT, or DESCRIBE query."),
+                            "description", "A single SPARQL 1.1 query (SELECT, ASK, CONSTRUCT, or DESCRIBE). Mutually exclusive with 'queries'."),
+                    "queries", Map.of("type", "array", "items", Map.of("type", "string"),
+                            "description", "Batch of 1-64 SPARQL 1.1 queries evaluated against a single shared RDF snapshot. Mutually exclusive with 'query'."),
                     "include_inferred", bool("Query materialized reasoner inferences (default false)."),
-                    "limit", integer("Max rows/triples (default 1000)."),
-                    "timeout_ms", integer("Time budget in ms (default 120000).")),
-                    List.of("query"));
+                    "limit", integer("Max rows/triples per query (default 1000)."),
+                    "timeout_ms", integer("Overall time budget in ms (default 120000).")),
+                    List.of());
             case "run_reasoner" -> object(Map.of(
                     "action", enumStr("Reasoner action: start (default), sync, or stop.",
                             List.of("start", "sync", "stop")),
@@ -572,16 +575,19 @@ public final class HeadlessParityToolSchemas {
                     Map.entry("note", strType())),
                     List.of("valid", "query_type", "executable", "vars", "uses_service",
                             "unknown_terms", "issues", "note"));
-            case "sparql_query" -> object(Map.of(
-                    "query_type", strType(),
-                    "boolean", boolType(),
-                    "vars", arr(strType()),
-                    "count", intType(),
-                    "bindings", arr(openJsonObject()),
-                    "turtle", strType(),
-                    "truncated", boolType(),
-                    "shown", intType()),
-                    List.of("query_type"));
+            case "sparql_query" -> object(Map.ofEntries(
+                    Map.entry("query_type", strType()),
+                    Map.entry("boolean", boolType()),
+                    Map.entry("vars", arr(strType())),
+                    Map.entry("count", intType()),
+                    Map.entry("bindings", arr(openJsonObject())),
+                    Map.entry("turtle", strType()),
+                    Map.entry("truncated", boolType()),
+                    Map.entry("shown", intType()),
+                    Map.entry("query_count", intType()),
+                    Map.entry("results", arr(openJsonObject())),
+                    Map.entry("note", strType())),
+                    List.of());
             case "run_reasoner" -> object(Map.ofEntries(
                     Map.entry("started", boolType()),
                     Map.entry("completed", boolType()),
