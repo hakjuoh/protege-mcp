@@ -288,6 +288,10 @@ final class EntityWriteService {
                 if ((noLabel || customLabel) && isLabelChangeFor(change, e)) {
                     continue;
                 }
+                if (isCreationMetadataFor(change, e)) {
+                    addCreationMetadata(changes, List.of(change));
+                    continue;
+                }
                 changes.add(change);
             }
             if (!noLabel && customLabel) {
@@ -354,11 +358,33 @@ final class EntityWriteService {
             List<OWLOntologyChange> metadataChanges =
                     provider.getEntityCreationMetadataChanges(entity, ont, df);
             if (metadataChanges != null && !metadataChanges.isEmpty()) {
-                changes.addAll(metadataChanges);
+                addCreationMetadata(changes, metadataChanges);
             }
         } catch (RuntimeException ignored) {
             // Do not fail entity creation if metadata preferences are misconfigured.
         }
+    }
+
+    /**
+     * Add creation metadata without letting its time-dependent values (creation date) into a curation
+     * batch's rebase resolution signature, which would make every later rebase a spurious conflict.
+     */
+    private static void addCreationMetadata(
+            List<OWLOntologyChange> changes, List<OWLOntologyChange> metadata) {
+        if (changes instanceof CurationTools.CurationChanges recording) {
+            recording.addUnrecorded(metadata);
+        } else {
+            changes.addAll(metadata);
+        }
+    }
+
+    /** True for an annotation assertion other than a label on {@code e}: Protégé's creation metadata. */
+    private static boolean isCreationMetadataFor(OWLOntologyChange change, OWLEntity e) {
+        if (!(change instanceof AddAxiom add)
+                || !(add.getAxiom() instanceof OWLAnnotationAssertionAxiom ann)) {
+            return false;
+        }
+        return !ann.getProperty().isLabel() && ann.getSubject().equals(e.getIRI());
     }
 
     /** True for Protégé entity-factory auto-label changes for the entity being created. */

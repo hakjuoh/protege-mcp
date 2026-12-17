@@ -195,6 +195,30 @@ class ProtegeApiIntegrationTest {
     }
 
     @Test
+    void creationMetadataStaysOutOfTheRebaseResolutionSignature() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/ont"));
+        OWLModelManager mm = FakeModelManager.over(ont);
+        OWLAnnotationProperty dateProp = df.getOWLAnnotationProperty(
+                IRI.create("http://purl.org/dc/elements/1.1/date"));
+        EntityCreationMetadataProvider provider = (e, target, f) -> List.of(new AddAxiom(target,
+                f.getOWLAnnotationAssertionAxiom(dateProp, e.getIRI(),
+                        f.getOWLLiteral(java.time.Instant.now().toString()))));
+
+        CurationTools.CurationChanges changes = new CurationTools.CurationChanges();
+        EntityWriteService.createEntity(mm, "class", Map.of("iri", NS + "Stamped", "name", "Stamped"),
+                changes, false, provider);
+
+        assertTrue(changes.stream().anyMatch(c -> String.valueOf(c.getAxiom()).contains("dc/elements/1.1/date")),
+                "the date stamp is still applied");
+        assertTrue(changes.resolution().stream().noneMatch(r -> r.contains("dc/elements/1.1/date")),
+                "but a time-dependent stamp never enters the resolution signature: " + changes.resolution());
+        assertTrue(changes.resolution().stream().anyMatch(r -> r.contains("Stamped")),
+                "the declaration and label still do");
+    }
+
+    @Test
     void createEntityAtAnExistingIriIsRefusedWithoutQueuingChanges() throws Exception {
         OWLOntologyManager om = OWLManager.createOWLOntologyManager();
         OWLDataFactory df = om.getOWLDataFactory();

@@ -973,6 +973,15 @@ public final class CurationTools {
             }
         }
 
+        /**
+         * Append {@code extra} to the change list WITHOUT recording it in the resolution signature. For
+         * time- or state-dependent provenance (Protégé's creation-date/creator metadata): re-planning at
+         * rebase time stamps a new value, which must not read as a different resolution.
+         */
+        void addUnrecorded(java.util.Collection<? extends OWLOntologyChange> extra) {
+            super.addAll(extra);
+        }
+
         @Override
         public boolean add(OWLOntologyChange change) {
             record(change);
