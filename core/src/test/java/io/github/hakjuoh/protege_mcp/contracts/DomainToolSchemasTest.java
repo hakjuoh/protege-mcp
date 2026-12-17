@@ -19,6 +19,8 @@ class DomainToolSchemasTest {
                 UiFocusToolSchemas::description, UiFocusToolSchemas::input, UiFocusToolSchemas::output);
         assertValidGroup(FolAlignmentToolSchemas.NAMES, 1,
                 FolAlignmentToolSchemas::description, FolAlignmentToolSchemas::input, FolAlignmentToolSchemas::output);
+        assertValidGroup(ModelingQualityToolSchemas.NAMES, 1,
+                ModelingQualityToolSchemas::description, ModelingQualityToolSchemas::input, ModelingQualityToolSchemas::output);
         assertValidGroup(MissingInferenceToolSchemas.NAMES, 1,
                 MissingInferenceToolSchemas::description, MissingInferenceToolSchemas::input, MissingInferenceToolSchemas::output);
         assertValidGroup(CrossFrameworkBridgeToolSchemas.NAMES, 3,

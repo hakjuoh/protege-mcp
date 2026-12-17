@@ -45,8 +45,12 @@ Use these tools to run OWL reasoners, explain entailments or inconsistencies, au
 - **Related Tools:** `run_reasoner`, `get_explanations`, `explain_entailment`, `undo_change`.
 
 #### `validate_ontology`
-- **When to Use:** Use during general ontology audits, modeling-quality smell detection (`include_quality_smells=true` — e.g., `unformalized_definition_mention` for definition-vs-OWL gaps, `circular_definition`, `near_duplicate_concepts`, `redundant_subclass_axiom`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`), or before staging releases to detect deprecated entity references, missing declarations, and cycle anomalies.
-- **Related Tools:** `validate_governance`, `verify_ontology`, `run_qc_suite`, `run_project_qc`.
+- **When to Use:** Use during general ontology audits or before staging releases to detect deprecated entity references, missing declarations, missing labels/definitions/domains/ranges, and cycle anomalies (or with `include_quality_smells=true` to combine with modeling quality smells).
+- **Related Tools:** `audit_modeling_quality`, `validate_governance`, `verify_ontology`, `run_qc_suite`, `run_project_qc`.
+
+#### `audit_modeling_quality`
+- **When to Use:** Use to audit the active ontology for 28 ontology-agnostic modeling quality smells — including definition-vs-OWL gaps (`unformalized_definition_mention`), `circular_definition`, `near_duplicate_concepts`, `redundant_subclass_axiom`, `redundant_restriction_or_equivalence`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`, `asymmetric_inverse_property`, `vacuous_axiom`, and `unused_property`. Returns summary counts first followed by structured evidence for review.
+- **Related Tools:** `validate_ontology`, `validate_fol_alignment`, `validate_governance`, `run_project_qc`.
 
 #### `validate_governance`
 - **When to Use:** Use to ensure newly added terms conform to project governance (namespaces, required labels/definitions, profile limits).

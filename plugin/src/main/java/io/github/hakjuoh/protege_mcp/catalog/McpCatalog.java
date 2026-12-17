@@ -30,6 +30,7 @@ import io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.CrossFrameworkBridgeToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.DesignPatternToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.ModelingQualityToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.RefactorToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
@@ -158,6 +159,8 @@ public final class McpCatalog {
                 description = UiFocusToolSchemas.description(name);
             } else if (FolAlignmentToolSchemas.NAMES.contains(name)) {
                 description = FolAlignmentToolSchemas.description(name);
+            } else if (ModelingQualityToolSchemas.NAMES.contains(name)) {
+                description = ModelingQualityToolSchemas.description(name);
             } else if (MissingInferenceToolSchemas.NAMES.contains(name)) {
                 description = MissingInferenceToolSchemas.description(name);
             } else if (CrossFrameworkBridgeToolSchemas.NAMES.contains(name)) {
@@ -194,6 +197,8 @@ public final class McpCatalog {
                 schema = UiFocusToolSchemas.input(name);
             } else if (FolAlignmentToolSchemas.NAMES.contains(name)) {
                 schema = FolAlignmentToolSchemas.input(name);
+            } else if (ModelingQualityToolSchemas.NAMES.contains(name)) {
+                schema = ModelingQualityToolSchemas.input(name);
             } else if (MissingInferenceToolSchemas.NAMES.contains(name)) {
                 schema = MissingInferenceToolSchemas.input(name);
             } else if (CrossFrameworkBridgeToolSchemas.NAMES.contains(name)) {
@@ -250,6 +255,10 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (FolAlignmentToolSchemas.NAMES.contains(name)) {
                 outputSchema = FolAlignmentToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (ModelingQualityToolSchemas.NAMES.contains(name)) {
+                outputSchema = ModelingQualityToolSchemas.output(name);
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (MissingInferenceToolSchemas.NAMES.contains(name)) {

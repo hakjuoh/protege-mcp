@@ -177,16 +177,66 @@ class ValidationToolsEnhancementTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void auditModelingQualityDetectsUnformalizedDefinitionsAndRejectsUnknownCheckIds() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = manager.getOWLDataFactory();
+        OWLOntology active = manager.createOntology(IRI.create(ONT));
+        var skosDef = df.getOWLAnnotationProperty(IRI.create(ValidationTools.SKOS_DEFINITION));
+
+        OWLClass widget = df.getOWLClass(IRI.create(ONT + "#Widget"));
+        OWLClass sensor = df.getOWLClass(IRI.create(ONT + "#SensorModule"));
+        manager.addAxiom(active, df.getOWLDeclarationAxiom(widget));
+        manager.addAxiom(active, df.getOWLDeclarationAxiom(sensor));
+        manager.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), widget.getIRI(), df.getOWLLiteral("widget", "en")));
+        manager.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), sensor.getIRI(), df.getOWLLiteral("sensor module", "en")));
+        manager.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                skosDef, widget.getIRI(),
+                df.getOWLLiteral("A device that contains a sensor module for telemetry.", "en")));
+
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.withNoReasonerSelected(active));
+        ToolContext ctx = new ToolContext(access, new McpServerController(access));
+
+        CallToolResult allRes = callTool(ctx, "audit_modeling_quality", Map.of());
+        assertFalse(Boolean.TRUE.equals(allRes.isError()));
+        Map<String, Object> allBody = structured(allRes);
+        assertEquals("active", allBody.get("scope"));
+        assertEquals(28, ((Number) allBody.get("checks_run")).intValue());
+        Map<String, Object> summary = (Map<String, Object>) allBody.get("summary");
+        assertNotNull(summary);
+        assertTrue(summary.containsKey("unformalized_definition_mention"),
+                "unformalized_definition_mention must be detected in default all-checks run");
+
+        CallToolResult filtered = callTool(ctx, "audit_modeling_quality",
+                Map.of("checks", List.of("unformalized_definition_mention")));
+        assertFalse(Boolean.TRUE.equals(filtered.isError()));
+        Map<String, Object> filteredBody = structured(filtered);
+        assertEquals(1, ((Number) filteredBody.get("checks_run")).intValue());
+        assertEquals(1, ((Number) filteredBody.get("findings_count")).intValue());
+
+        CallToolResult invalid = callTool(ctx, "audit_modeling_quality",
+                Map.of("checks", List.of("nonexistent_smell_id")));
+        assertTrue(Boolean.TRUE.equals(invalid.isError()),
+                "unknown smell check ids must be rejected with an actionable error");
+    }
+
     private static CallToolResult call(ToolContext ctx, Map<String, Object> args) {
+        return callTool(ctx, "validate_ontology", args);
+    }
+
+    private static CallToolResult callTool(ToolContext ctx, String toolName, Map<String, Object> args) {
         ToolRegistry registry = new ToolRegistry(ctx.audit());
         ValidationTools.register(registry, ctx);
         for (SyncToolSpecification spec : registry.build()) {
-            if ("validate_ontology".equals(spec.tool().name())) {
+            if (toolName.equals(spec.tool().name())) {
                 return spec.callHandler().apply(ToolTestExchange.localAdmin(),
-                        new CallToolRequest("validate_ontology", args));
+                        new CallToolRequest(toolName, args));
             }
         }
-        throw new AssertionError("Missing validate_ontology");
+        throw new AssertionError("Missing " + toolName);
     }
 
     @SuppressWarnings("unchecked")

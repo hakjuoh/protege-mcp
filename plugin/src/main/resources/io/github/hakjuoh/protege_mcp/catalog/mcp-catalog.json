@@ -5050,6 +5050,46 @@
       }
     },
     {
+      "name": "audit_modeling_quality",
+      "description": "Audit the active ontology for 28 ontology-agnostic modeling quality smells, including definition-vs-OWL gaps (unformalized_definition_mention), circular definitions (circular_definition), near-duplicate concepts (near_duplicate_concepts), redundant subclass/restriction axioms, sibling pattern asymmetry, missing sibling disjointness, asymmetric inverse properties, universal-without-existential restrictions, vacuous axioms, unused properties, top-property attachments, and annotation or metadata consistency issues.",
+      "annotations": {
+        "title": "Audit Modeling Quality",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional subset of modeling quality smell check IDs to run (default: all 28 checks)."
+          },
+          "include_imports": {
+            "type": "boolean",
+            "description": "Audit the full imports closure instead of the active ontology alone (default false)."
+          },
+          "with_reasoner": {
+            "type": "boolean",
+            "description": "Use the already-classified reasoner for reasoner-enhanced smell checks (default false)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum sample examples returned per check (default 25; 0 returns counts only)."
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Time budget in ms before the call returns a timeout error (default 60000)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "validate_governance",
       "description": "Audit the active ontology against PROJECT GOVERNANCE rules (complements validate_ontology's generic quality checks and run_reasoner's logic checks). Checks: (1) owl_profile — OWL 2 profile conformance (default DL; or EL/QL/RL; 'none'/'Full' skips), reporting the axioms that leave the profile; (4) check_ownership (default true) — the active module must not assert logical axioms about IMPORTED terms (import-layering / module ownership) — both run BY DEFAULT; (2) required_namespaces / iri_pattern — every owned entity's IRI must start with one of the namespaces and/or match the regex; and (3) required_annotations — every owned class/property must carry each listed annotation property (use 'label' and 'definition' for rdfs:label / any definition property) — are opt-in. Returns summary fields before sample lists: audited_entities ({total, by_entity_type, classes?: {total, defined, primitive, partition_basis}, basis: {ownership, axioms, filtered_by_entity_types, exact}} — exact OWL API counts over asserted axioms in scope, unaffected by 'limit'), per-finding by_entity_type, and per-annotation coverage (by_annotation) for required_annotations. Owned = declared in the audited scope, not purely imported. Set include_imports=true to audit the whole imports closure as owned.",
       "annotations": {

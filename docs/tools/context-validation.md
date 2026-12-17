@@ -161,6 +161,37 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 { "include_imports": false, "checks": ["missing_label", "subclass_cycle"], "with_reasoner": true, "limit": 10 }
 ```
 
+## `audit_modeling_quality`
+
+Audits the active ontology for 28 ontology-agnostic modeling quality smells — including definition-vs-OWL gaps (`unformalized_definition_mention`), `circular_definition`, `near_duplicate_concepts`, `redundant_subclass_axiom`, `redundant_restriction_or_equivalence`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`, `asymmetric_inverse_property`, `universal_without_existential`, `vacuous_axiom`, `unused_property`, `top_property_attachment`, and annotation/metadata consistency checks. See [QC checks & smells](qc-checks.html) for the full smell catalog.
+
+*Read-only.* Can widen to the imports closure via `include_imports`.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `checks` | string array | no | all 28 smells | Optional subset of modeling quality smell check IDs to run. |
+| `include_imports` | boolean | no | false | Audit the full imports closure instead of the active ontology alone. |
+| `with_reasoner` | boolean | no | false | Use the already-classified reasoner for reasoner-enhanced smell checks. |
+| `limit` | integer | no | 25 | Maximum sample examples returned per check (`0` returns counts only). |
+| `timeout_ms` | integer | no | 60000 | Time budget in ms before the call returns a timeout error. |
+
+**Returns**
+
+- `scope`: string, `"imports_closure"` or `"active"`.
+- `checks_run`: integer, number of modeling quality smell checks executed.
+- `findings_count`: integer, number of executed checks that reported at least one finding.
+- `total_issues`: integer, summed finding counts across all reported checks.
+- `summary`: object mapping each reported check ID to its finding count.
+- `checks`: array of per-check structured finding objects (`{id, severity, count, review_required, examples, ...}`).
+
+**Example**
+
+```json
+{ "checks": ["unformalized_definition_mention", "circular_definition"], "limit": 25 }
+```
+
 ## `validate_governance`
 
 Audits the active ontology against PROJECT GOVERNANCE rules — a configurable policy rather than universal smells, complementing `validate_ontology`'s generic quality checks and `run_reasoner`'s logic checks. Two checks run by default: `owl_profile` (OWL 2 profile conformance, default DL, or EL/QL/RL; `'none'`/`'Full'` skips) and `check_ownership` (the active module must not assert logical axioms about IMPORTED terms — an import-layering violation). Two more are opt-in: an IRI policy (`required_namespaces` and/or `iri_pattern`) and a `required_annotations` suite (every owned class/property must carry each listed annotation property). "Owned" means declared in the audited scope, not purely imported; set `include_imports=true` to treat the whole closure as owned.

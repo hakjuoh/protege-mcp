@@ -134,6 +134,7 @@ public enum BuiltInTool {
     SEMANTIC_DIFF("semantic_diff", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
     ANALYZE_CHANGE_IMPACT("analyze_change_impact", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
     VALIDATE_ONTOLOGY("validate_ontology", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
+    AUDIT_MODELING_QUALITY("audit_modeling_quality", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
     VALIDATE_GOVERNANCE("validate_governance", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
     ADD_COMPETENCY_QUESTION("add_competency_question", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_CURATE),
     LIST_COMPETENCY_QUESTIONS("list_competency_questions", ToolFamily.QUALITY_AND_DIFF, true,

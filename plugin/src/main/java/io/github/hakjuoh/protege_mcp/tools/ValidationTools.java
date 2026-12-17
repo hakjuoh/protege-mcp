@@ -192,6 +192,83 @@ public final class ValidationTools {
                                     + "get_unsatisfiable_classes (or pass with_reasoner=true).")
                             .result();
                 });
+        tools.tool("audit_modeling_quality",
+                (ex, req) -> {
+                    Map<String, Object> a = Tools.args(req);
+                    boolean includeImports = Tools.optBool(a, "include_imports", false);
+                    boolean withReasoner = Tools.optBool(a, "with_reasoner", false);
+                    List<String> requested = Tools.stringList(a, "checks");
+                    Set<String> enabledSmells = new LinkedHashSet<>();
+                    if (requested.isEmpty()) {
+                        enabledSmells.addAll(
+                                io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.SMELL_IDS);
+                    } else {
+                        List<String> unknown = new ArrayList<>();
+                        for (String id : requested) {
+                            if (io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.SMELL_IDS
+                                    .contains(id)) {
+                                enabledSmells.add(id);
+                            } else {
+                                unknown.add(id);
+                            }
+                        }
+                        if (!unknown.isEmpty()) {
+                            throw new ToolArgException("Unknown modeling quality check id(s): "
+                                    + String.join(", ", unknown)
+                                    + ". Valid ids: "
+                                    + String.join(", ",
+                                            io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.SMELL_IDS
+                                                    .stream().sorted().toList()));
+                        }
+                    }
+                    int limit = Tools.optInt(a, "limit", 25);
+                    if (limit < 0 || limit > 10_000) {
+                        throw new ToolArgException("limit must be between 0 and 10000.");
+                    }
+                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
+                    if (timeout <= 0) {
+                        timeout = 60_000;
+                    }
+                    final int timeoutMs = timeout;
+
+                    List<Map<String, Object>> smells = ctx.access().compute(mm -> {
+                        OWLOntology active = mm.getActiveOntology();
+                        ProjectPolicyTools.PolicyContext policyCtx = ProjectPolicyTools.capture(mm);
+                        ProjectPolicy capturedPolicy = ProjectPolicyLoader.load(null,
+                                policyCtx.documentPath(),
+                                policyCtx.activeOntologyIri(),
+                                policyCtx.installedReasoners());
+                        EntityVocabulary.PolicyHints policyHints =
+                                io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
+                                        .policyHints(capturedPolicy);
+                        OWLReasonerManager rm = mm.getOWLReasonerManager();
+                        ReasonerStatus st = rm == null ? null : rm.getReasonerStatus();
+                        OWLReasoner classified =
+                                withReasoner && st == ReasonerStatus.INITIALIZED
+                                        ? rm.getCurrentReasoner()
+                                        : null;
+                        return io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
+                                active, includeImports, enabledSmells, limit, classified, policyHints);
+                    }, timeoutMs);
+
+                    Map<String, Integer> summary = new LinkedHashMap<>();
+                    int totalIssues = 0;
+                    for (Map<String, Object> smell : smells) {
+                        String id = String.valueOf(smell.get("id"));
+                        int count = smell.get("count") instanceof Number n ? n.intValue() : 0;
+                        summary.put(id, count);
+                        totalIssues += count;
+                    }
+
+                    return Tools.json()
+                            .put("scope", includeImports ? "imports_closure" : "active")
+                            .put("checks_run", enabledSmells.size())
+                            .put("findings_count", smells.size())
+                            .put("total_issues", totalIssues)
+                            .put("summary", summary)
+                            .put("checks", smells)
+                            .result();
+                });
         tools.tool("validate_fol_alignment",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
