@@ -56,6 +56,28 @@ class ProjectWorkspaceServiceTest {
     }
 
     @Test
+    void skipsVcsBuildAndDependencyDirectoriesSoTheyDoNotSpendTheEntryBudget(@TempDir Path root)
+            throws Exception {
+        for (String ignored : List.of(".git", "node_modules", ".venv", "target")) {
+            Path dir = Files.createDirectories(root.resolve(ignored));
+            for (int i = 0; i < 30; i++) {
+                Files.writeString(dir.resolve("f" + i + ".txt"), "");
+            }
+        }
+        Files.writeString(root.resolve("onto.ttl"), "");
+        Files.writeString(root.resolve("catalog-v001.xml"), "<catalog/>");
+        // A plain FILE that merely shares a name with an ignored directory is still listed.
+        Files.writeString(root.resolve("build"), "");
+
+        ProjectWorkspaceSnapshot snapshot = new ProjectWorkspaceService(20).build(
+                ProjectPolicy.notFound(), root.resolve("onto.ttl"), List.of());
+        List<String> names = snapshot.files().stream()
+                .map(ProjectWorkspaceSnapshot.ProjectFile::name).toList();
+        assertEquals(List.of("build", "catalog-v001.xml", "onto.ttl"), names);
+        assertFalse(snapshot.filesTruncated(), "ignored directories must not consume the budget");
+    }
+
+    @Test
     void keepsOntologyNamespacesSeparateAndGroupsMultipleDocuments(@TempDir Path root)
             throws Exception {
         Path first = Files.writeString(root.resolve("first.ttl"), "");

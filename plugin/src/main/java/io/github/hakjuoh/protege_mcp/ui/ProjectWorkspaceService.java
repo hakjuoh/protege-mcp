@@ -105,6 +105,12 @@ final class ProjectWorkspaceService {
                     break;
                 }
                 if (IGNORED_NAMES.contains(fileName(child))) continue;
+                // Version-control, build and dependency directories (the ones the watcher ignores) must
+                // not spend the entry budget, or real project files listed after them are dropped.
+                if (RecursiveProjectWatcher.IGNORED_DIRECTORY_NAMES.contains(fileName(child))
+                        && Files.isDirectory(child)) {
+                    continue;
+                }
                 budget.consume();
                 Path normalized = child.toAbsolutePath().normalize();
                 boolean symlink = Files.isSymbolicLink(normalized);
