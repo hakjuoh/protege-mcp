@@ -1070,7 +1070,8 @@ public final class ReasonerTools {
         // every input axiom to build its sort key, and a budget-expired result can still hold
         // thousands of axioms — rendering them all would stall the EDT (mirrors
         // relatedAssertedAxioms' collection cap). The true size is reported as axiom_count.
-        List<OWLAxiom> capped = s.axioms.size() > INCONSISTENCY_RENDER_CAP
+        boolean truncated = s.axioms.size() > INCONSISTENCY_RENDER_CAP;
+        List<OWLAxiom> capped = truncated
                 ? s.axioms.subList(0, INCONSISTENCY_RENDER_CAP)
                 : s.axioms;
         Tools.Json out = Tools.json()
@@ -1081,6 +1082,7 @@ public final class ReasonerTools {
                 .put("axiom_count", s.axioms.size())
                 .put("justification", Tools.axiomList(mm,
                         new LinkedHashSet<>(capped), INCONSISTENCY_RENDER_CAP))
+                .put("justification_truncated", truncated)
                 .put("note", s.minimal
                         ? "A minimal set of asserted logical axioms that are jointly inconsistent: "
                                 + "removing any one of them breaks THIS contradiction (others may "
@@ -1090,16 +1092,33 @@ public final class ReasonerTools {
                                 + "still jointly inconsistent but not necessarily all needed. "
                                 + "Re-run with a larger timeout_ms, or extract_module around the "
                                 + "suspect terms and diagnose the smaller module.");
+        if (truncated) {
+            // The listed window is an arbitrary slice: only the full axiom_count set is known to be
+            // jointly inconsistent, so say so instead of presenting the slice as the justification.
+            out.put("note", out.map().get("note") + " Only the first " + INCONSISTENCY_RENDER_CAP + " of "
+                    + s.axioms.size() + " axioms are listed (an arbitrary slice): only the FULL set of "
+                    + s.axioms.size() + " axioms is known to be jointly inconsistent, not the listed ones.");
+        }
         OWLOntology active = mm.getActiveOntology();
-        if (includeDerivationSteps) {
+        // Derivation steps and repair candidates are meaningful only for a MINIMAL, complete justification:
+        // over an unminimized or capped set every axiom "covers" it, so each would be proposed as a
+        // single-axiom repair that generally does not restore consistency.
+        boolean sound = s.minimal && !truncated;
+        if (includeDerivationSteps && sound) {
             out.put("derivation_steps",
                     io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
                             .buildDerivationSteps(new LinkedHashSet<>(capped), active.getImportsClosure()));
         }
-        if (includeRepairCandidates) {
+        if (includeRepairCandidates && sound) {
             out.put("repair_candidates",
                     io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
                             .proposeRepairCandidates(List.of(new LinkedHashSet<>(capped)), active));
+        }
+        if ((includeDerivationSteps || includeRepairCandidates) && !sound) {
+            out.put("diagnostics_skipped", "derivation_steps / repair_candidates are computed only for a "
+                    + "minimal, untruncated justification; this result is "
+                    + (s.minimal ? "truncated" : "not minimal (the time budget expired)")
+                    + ". Re-run with a larger timeout_ms.");
         }
         return out.map();
     }

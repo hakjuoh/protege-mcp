@@ -250,6 +250,17 @@ class InconsistencyAndSwrlWarningTest {
         assertEquals(100, ((List<?>) just.get("items")).size(), "rendering capped at 100");
         assertTrue(String.valueOf(json.get("note")).contains("time budget"),
                 "budget-expiry note: " + json.get("note"));
+        assertEquals(Boolean.TRUE, json.get("justification_truncated"), "the slice is flagged");
+        assertTrue(String.valueOf(json.get("note")).contains("arbitrary slice"),
+                "the note says only the full set is known inconsistent: " + json.get("note"));
+
+        Map<String, Object> withRepairs = ReasonerTools.inconsistencyJson(
+                FakeModelManager.over(working), s, "HermiT", true, true);
+        assertFalse(withRepairs.containsKey("repair_candidates"),
+                "no single-axiom repairs over an unminimized, capped sample");
+        assertFalse(withRepairs.containsKey("derivation_steps"));
+        assertTrue(String.valueOf(withRepairs.get("diagnostics_skipped")).contains("minimal"),
+                String.valueOf(withRepairs.get("diagnostics_skipped")));
     }
 
     @Test
