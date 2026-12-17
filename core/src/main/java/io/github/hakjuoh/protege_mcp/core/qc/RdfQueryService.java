@@ -259,7 +259,7 @@ public final class RdfQueryService {
 
     private static Map<String, Object> executeOnModel(Model model, Map<String, String> prefixes,
             String query, int limit, long timeoutMs) {
-        Query parsed = parse(withPrefixes(query, prefixes));
+        Query parsed = parse(query, prefixes);
         rejectService(parsed);
         try (QueryExecution execution = QueryExecutionFactory.create(parsed, model)) {
             execution.getContext().set(ARQ.httpServiceAllowed, false);
@@ -317,12 +317,51 @@ public final class RdfQueryService {
         return prologue.length() == 0 ? query : prologue + query;
     }
 
-    private static Query parse(String query) {
+    /**
+     * Parse {@code query} with {@code prefixes} pre-registered on the Query's prefix mapping instead of
+     * pasted in front of the text, so a syntax error's "line N, column M" refers to the caller's own query
+     * (a concatenated prologue of 6-30+ PREFIX lines shifted every reported line). A PREFIX declared in the
+     * query still overrides a registered one. Throws {@link QueryParseException}.
+     */
+    public static Query parseWithPrefixes(String query, Map<String, String> prefixes,
+            org.apache.jena.query.Syntax syntax) {
+        Query parsed = new Query();
+        org.apache.jena.shared.PrefixMapping mapping = new org.apache.jena.shared.impl.PrefixMappingImpl();
+        if (prefixes != null) {
+            for (Map.Entry<String, String> entry : prefixes.entrySet()) {
+                String name = entry.getKey();
+                String namespace = entry.getValue();
+                if (name == null || namespace == null || namespace.isEmpty()) continue;
+                String label = name.endsWith(":") ? name.substring(0, name.length() - 1) : name;
+                try {
+                    mapping.setNsPrefix(label, namespace);
+                } catch (RuntimeException illegalPrefix) {
+                    // an unusable prefix name is simply not offered to the query
+                }
+            }
+        }
+        parsed.setPrefixMapping(mapping);
+        return QueryFactory.parse(parsed, query, null, syntax);
+    }
+
+    private static Query parse(String query, Map<String, String> prefixes) {
         try {
-            return QueryFactory.create(query);
+            return parseWithPrefixes(query, prefixes, org.apache.jena.query.Syntax.syntaxSPARQL_11);
         } catch (QueryParseException error) {
-            throw new QueryException("SPARQL query error: " + error.getMessage()
-                    + " (sparql_query accepts only read queries: SELECT, ASK, CONSTRUCT, or DESCRIBE.)");
+            // Blame the read-only restriction only when the text really is an UPDATE; a plain typo in a
+            // SELECT must not be explained as "only read queries are accepted".
+            String hint = parsesAsUpdate(withPrefixes(query, prefixes))
+                    ? " (sparql_query accepts only read queries: SELECT, ASK, CONSTRUCT, or DESCRIBE.)"
+                    : "";
+            throw new QueryException("SPARQL query error: " + error.getMessage() + hint);
+        }
+    }
+
+    private static boolean parsesAsUpdate(String text) {
+        try {
+            return !org.apache.jena.update.UpdateFactory.create(text).getOperations().isEmpty();
+        } catch (RuntimeException notAnUpdate) {
+            return false;
         }
     }
 

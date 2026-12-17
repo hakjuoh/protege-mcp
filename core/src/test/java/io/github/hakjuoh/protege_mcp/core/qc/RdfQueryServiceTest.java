@@ -62,6 +62,36 @@ class RdfQueryServiceTest {
     }
 
     @Test
+    void syntaxErrorPositionsReferToTheCallersQueryNotTheHiddenPrologue() throws Exception {
+        OWLOntology ontology = ontology();
+        java.util.LinkedHashMap<String, String> prefixes = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < 12; i++) {
+            prefixes.put("p" + i + ":", "https://example.org/p" + i + "#");
+        }
+
+        RdfQueryService.QueryException error = assertThrows(RdfQueryService.QueryException.class,
+                () -> RdfQueryService.execute(ontology, prefixes, "SELECT ?x WHERE { ?x a }", 10, 10_000));
+
+        assertTrue(error.getMessage().contains("line 1,") || error.getMessage().contains("Line 1,"),
+                "a one-line query errors at line 1, not after 12 hidden PREFIX lines: " + error.getMessage());
+        assertFalse(error.getMessage().contains("accepts only read queries"),
+                "a plain typo in a SELECT is not explained as a read-only restriction: " + error.getMessage());
+    }
+
+    @Test
+    void registeredPrefixesStillResolveAndAQueryPrefixOverridesThem() throws Exception {
+        OWLOntology ontology = ontology();
+        Map<String, Object> viaRegistered = RdfQueryService.execute(ontology,
+                Map.of("owl:", "http://www.w3.org/2002/07/owl#"),
+                "ASK { ?s a owl:Ontology }", 10, 10_000);
+        assertEquals(Boolean.TRUE, viaRegistered.get("boolean"));
+        Map<String, Object> overridden = RdfQueryService.execute(ontology,
+                Map.of("owl:", "https://example.org/not-owl#"),
+                "PREFIX owl: <http://www.w3.org/2002/07/owl#> ASK { ?s a owl:Ontology }", 10, 10_000);
+        assertEquals(Boolean.TRUE, overridden.get("boolean"), "the query's own PREFIX wins");
+    }
+
+    @Test
     void rejectsServiceAndRestoresTheCallingThreadClassLoader() throws Exception {
         OWLOntology ontology = ontology();
         ClassLoader marker = new ClassLoader() { };

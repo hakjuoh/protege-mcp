@@ -181,8 +181,18 @@ class SparqlToolsCoverageTest {
                 "an unclosed group must fail to parse");
         assertTrue(ex.getMessage().contains("SPARQL query error"),
                 "the wrapped message should lead with the engine error");
+        assertFalse(ex.getMessage().contains("SELECT, ASK, CONSTRUCT, or DESCRIBE"),
+                "a plain typo is not explained as a read-only restriction");
+    }
+
+    @Test
+    void anUpdateIsRejectedWithTheReadOnlyCapabilityNote() throws OWLOntologyCreationException {
+        OWLOntology o = ontology();
+        ToolArgException ex = assertThrows(ToolArgException.class, () -> SparqlTools.execute(o,
+                prefixes(), "INSERT DATA { <http://example.org/a> <http://example.org/p> <http://example.org/b> }",
+                1000, TIMEOUT));
         assertTrue(ex.getMessage().contains("SELECT, ASK, CONSTRUCT, or DESCRIBE"),
-                "the wrapped message should state the read-only capability note");
+                "an actual UPDATE gets the read-only capability note: " + ex.getMessage());
     }
 
     @Test

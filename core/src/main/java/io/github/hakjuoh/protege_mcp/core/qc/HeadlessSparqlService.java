@@ -462,9 +462,8 @@ public final class HeadlessSparqlService {
 
     private static Inspection inspect(String query, Map<String, String> prefixes) {
         Inspection out = new Inspection();
-        String expanded = RdfQueryService.withPrefixes(query == null ? "" : query, prefixes);
         try {
-            Query q = QueryFactory.create(expanded, Syntax.syntaxARQ);
+            Query q = RdfQueryService.parseWithPrefixes(query == null ? "" : query, prefixes, Syntax.syntaxARQ);
             out.valid = true;
             out.queryType = switch (q.queryType()) {
                 case SELECT -> "SELECT";
@@ -520,7 +519,8 @@ public final class HeadlessSparqlService {
             return out;
         } catch (QueryParseException parseErr) {
             try {
-                UpdateRequest ignored = UpdateFactory.create(expanded);
+                UpdateRequest ignored = UpdateFactory.create(
+                        RdfQueryService.withPrefixes(query == null ? "" : query, prefixes));
                 out.valid = true;
                 out.isUpdate = true;
                 out.queryType = "UPDATE";

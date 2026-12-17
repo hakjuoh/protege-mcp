@@ -532,11 +532,14 @@ public final class SparqlAuthoringTools {
      */
     static QueryInspection inspect(String rawQuery, Map<String, String> prefixes) {
         return withJena(() -> {
+            // Positions in a parse error must refer to the caller's own text, so the prefixes are registered
+            // on the Query rather than pasted in front of it; only the UPDATE probe needs the expanded text.
             String text = SparqlTools.withPrefixes(rawQuery, prefixes);
             QueryInspection ins = new QueryInspection();
             Query query;
             try {
-                query = QueryFactory.create(text);
+                query = io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.parseWithPrefixes(
+                        rawQuery, prefixes, org.apache.jena.query.Syntax.syntaxSPARQL_11);
             } catch (QueryParseException parseError) {
                 boolean update = parsesAsUpdate(text);
                 ins.valid = update;
