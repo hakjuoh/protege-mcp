@@ -106,8 +106,11 @@ public final class Prompts {
                         + "removed, and only after I approve apply the batch with apply_changes (the same "
                         + "operations array — ONE undoable transaction) with verify=\"report\", which "
                         + "re-classifies and flags anything the fix makes newly unsatisfiable or "
-                        + "inconsistent. Confirm with get_unsatisfiable_classes; a single undo_change "
-                        + "reverts the whole batch if not.");
+                        + "inconsistent. verify=\"report\" leaves the live reasoner OUT_OF_SYNC, so "
+                        + "call run_reasoner again BEFORE confirming with get_unsatisfiable_classes "
+                        + "(or read the verify result's reasoner stage); an un-synchronized reasoner "
+                        + "still lists the pre-fix set. Only if a freshly synchronized reasoner still "
+                        + "reports the problem does a single undo_change revert the whole batch.");
 
         prompts.prompt("author_sparql_query",
                 args -> {
@@ -359,17 +362,20 @@ public final class Prompts {
                             + "alongside minimal candidate OWL axioms (SubClassOf / EquivalentClasses "
                             + "restrictions using declared vocabulary; search_entities first if unsure).\n"
                             + "4. Dry-run and check alignment BEFORE writing: call preview_change_set "
-                            + "(strict=true, gates=[\"reasoner\"]) — or preview_changes with strict=true — "
-                            + "and if any unsatisfiable class or inconsistency appears, run get_explanations "
-                            + "in a repair loop before continuing. Also run validate_ontology(include_quality_smells=true) "
+                            + "(strict=true, gates=[\"reasoner\"]) — its preflight runs the reasoner. "
+                            + "preview_changes only lists what would be added and runs NO reasoner, so it "
+                            + "cannot show an unsatisfiable class or inconsistency; do not treat it as an "
+                            + "alignment check. If any unsatisfiable class or inconsistency appears, run "
+                            + "get_explanations in a repair loop before continuing. Also run validate_ontology(include_quality_smells=true) "
                             + "(checking circular_definition and unformalized_definition_mention) and validate_governance"
                             + (ns.isEmpty() ? " (passing required_annotations=[\"label\",\"definition\"]). "
                                     : " with required_namespaces=[\"" + ns + "\"] and "
                                             + "required_annotations=[\"label\",\"definition\"]. ")
                             + "If competency questions cover this term, run run_competency_questions.\n"
                             + "5. Present the candidate definition, axioms, and QC findings clearly; "
-                            + "wait for confirmation before applying with commit_change_set / apply_changes / "
-                            + "add_annotation.";
+                            + "wait for confirmation before applying with commit_change_set, or with "
+                            + "apply_changes passing verify=\"rollback\" (apply_changes defaults to "
+                            + "verify=none, which runs no reasoner), or add_annotation.";
                 });
 
         prompts.prompt("audit_axioms_aba",

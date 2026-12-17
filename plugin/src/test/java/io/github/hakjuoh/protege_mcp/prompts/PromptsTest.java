@@ -392,7 +392,10 @@ class PromptsTest {
                 () -> assertTrue(text.contains("owl:Nothing"), "mentions owl:Nothing"),
                 () -> assertTrue(text.contains("explain_inconsistency"), "covers the inconsistent branch"),
                 () -> assertTrue(text.contains("apply_changes"), "applies via apply_changes"),
-                () -> assertTrue(text.contains("verify=\"report\""), "uses verify=report"));
+                () -> assertTrue(text.contains("verify=\"report\""), "uses verify=report"),
+                () -> assertTrue(text.indexOf("run_reasoner again") > text.indexOf("verify=\"report\"")
+                        && text.indexOf("run_reasoner again") < text.lastIndexOf("get_unsatisfiable_classes"),
+                        "re-classifies before confirming, so a stale answer cannot trigger undo_change"));
     }
 
     @Test
@@ -725,6 +728,8 @@ class PromptsTest {
         assertTrue(def.contains("validate_governance"));
         assertTrue(def.contains("gates=[\"reasoner\"]"));
         assertTrue(def.contains("get_explanations"));
+        assertTrue(def.contains("runs NO reasoner"), "preview_changes is not offered as an alignment check");
+        assertTrue(def.contains("verify=\"rollback\""), "apply_changes is gated, not the verify=none default");
 
         String tailored = textOf(render(spec, Map.of(
                 "entity", "Mammal",
