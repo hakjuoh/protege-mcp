@@ -40,7 +40,7 @@ public final class PreviewTools {
                 });
     }
 
-    private static io.modelcontextprotocol.spec.McpSchema.CallToolResult preview(OWLModelManager mm,
+    static io.modelcontextprotocol.spec.McpSchema.CallToolResult preview(OWLModelManager mm,
             List<Map<String, Object>> operations, boolean strict, String defaultOnt) {
         OWLOntology active = mm.getActiveOntology();
         RefactorTools.resolveTargetOntologyOrActive(mm, null, defaultOnt);
@@ -51,6 +51,12 @@ public final class PreviewTools {
         int removes = 0;
         int noOps = 0;
         int errors = 0;
+        // Operations are evaluated in order against what earlier ones in the batch plan, exactly as
+        // apply_changes and preview_change_set do, so the preview predicts the real outcome for
+        // [remove Y, add Y], [add X, remove X] and [add X, add X].
+        Map<OWLOntology, Set<OWLAxiom>> simAddedByOnt = new java.util.LinkedHashMap<>();
+        Map<OWLOntology, Set<OWLAxiom>> simRemovedByOnt = new java.util.LinkedHashMap<>();
+        Set<OWLAxiom> allSimAdded = new LinkedHashSet<>();
 
         for (int i = 0; i < operations.size(); i++) {
             Map<String, Object> item = operations.get(i);
@@ -76,17 +82,33 @@ public final class PreviewTools {
                 }
                 OWLAxiom ax = Axioms.build(mm, item, strict);
                 row.put("axiom", Tools.axiomJson(mm, ax));
-                boolean present = targetOnt.containsAxiom(ax);
+                Set<OWLAxiom> simAdded = simAddedByOnt.computeIfAbsent(
+                        targetOnt, k -> new LinkedHashSet<>());
+                Set<OWLAxiom> simRemoved = simRemovedByOnt.computeIfAbsent(
+                        targetOnt, k -> new LinkedHashSet<>());
+                boolean present = (targetOnt.containsAxiom(ax) || simAdded.contains(ax))
+                        && !simRemoved.contains(ax);
                 if ("remove".equals(op)) {
                     row.put("present", present);
                     row.put("effect", present ? "would remove" : "no-op (not present)");
                     if (present) {
+                        if (targetOnt.containsAxiom(ax)) {
+                            simRemoved.add(ax);
+                        }
+                        simAdded.remove(ax);
                         removes++;
                     } else {
                         noOps++;
                     }
                 } else {
-                    Set<OWLEntity> ne = newEntities(closure, ax);
+                    Set<OWLEntity> ne = BatchWriteService.newEntitiesAfterSimulatedAdds(
+                            closure, allSimAdded, ax);
+                    if (strict && !ne.isEmpty()) {
+                        row.put("error", "strict: would mint " + EntityRendering.renderMinted(mm, ne));
+                        errors++;
+                        rows.add(row);
+                        continue;
+                    }
                     List<Map<String, Object>> neJson = new ArrayList<>();
                     for (OWLEntity e : ne) {
                         neJson.add(Tools.entityJson(mm, e));
@@ -98,6 +120,9 @@ public final class PreviewTools {
                     if (present) {
                         noOps++;
                     } else {
+                        simAdded.add(ax);
+                        allSimAdded.add(ax);
+                        simRemoved.remove(ax);
                         adds++;
                     }
                 }
