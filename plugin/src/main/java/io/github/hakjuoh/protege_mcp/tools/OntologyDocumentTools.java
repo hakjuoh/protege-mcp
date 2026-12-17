@@ -292,6 +292,7 @@ public final class OntologyDocumentTools {
                                     ? e.getClass().getSimpleName()
                                     : e.getMessage()));
         }
+        applyFormatForPath(mm.getOWLOntologyManager(), created, path);
         boolean keptActive =
                 keepActive
                         && prevActive != null
@@ -318,6 +319,35 @@ public final class OntologyDocumentTools {
                         "New ontology created; this is not on the undo stack (undo_change cannot "
                                 + "revert it).")
                 .result();
+    }
+
+    /**
+     * OWLAPI gives every new ontology an RDF/XML format whatever its document IRI says, so an
+     * argument-less save of a {@code .ttl}-bound ontology wrote RDF/XML into the Turtle-named file.
+     * Derive the format from a recognised extension (prefixes carried over); an unrecognised or missing
+     * extension keeps the default and leaves any error to save_ontology.
+     */
+    static void applyFormatForPath(
+            org.semanticweb.owlapi.model.OWLOntologyManager om, OWLOntology created, String path) {
+        if (path == null) {
+            return;
+        }
+        io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat parsed;
+        try {
+            parsed = io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat
+                    .fromPathExtension(path);
+        } catch (IllegalArgumentException unrecognised) {
+            return;
+        }
+        if (parsed == null) {
+            return;
+        }
+        org.semanticweb.owlapi.model.OWLDocumentFormat previous = om.getOntologyFormat(created);
+        org.semanticweb.owlapi.model.OWLDocumentFormat format = parsed.createFormat();
+        if (previous != null && previous.isPrefixOWLOntologyFormat() && format.isPrefixOWLOntologyFormat()) {
+            format.asPrefixOWLOntologyFormat().copyPrefixesFrom(previous.asPrefixOWLOntologyFormat());
+        }
+        om.setOntologyFormat(created, format);
     }
 
     /**
