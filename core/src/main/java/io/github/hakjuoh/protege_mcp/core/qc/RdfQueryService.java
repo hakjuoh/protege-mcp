@@ -276,10 +276,10 @@ public final class RdfQueryService {
                     return out;
                 }
                 if (parsed.isConstructType()) {
-                    return graphJson("CONSTRUCT", execution.execConstruct(), model, limit);
+                    return graphJson("CONSTRUCT", execution.execConstructTriples(), model, limit);
                 }
                 if (parsed.isDescribeType()) {
-                    return graphJson("DESCRIBE", execution.execDescribe(), model, limit);
+                    return graphJson("DESCRIBE", execution.execDescribeTriples(), model, limit);
                 }
                 throw new QueryException("Unsupported query form. Use SELECT, ASK, CONSTRUCT, or "
                         + "DESCRIBE (SPARQL UPDATE is not allowed — use the write tools to edit).");
@@ -435,27 +435,62 @@ public final class RdfQueryService {
         return out;
     }
 
-    private static Map<String, Object> graphJson(String type, Model result,
+    /** Distinct triples tracked exactly before the count degrades to a streamed (non-distinct) tally. */
+    private static final int DISTINCT_TRACK_CAP = 200_000;
+
+    /**
+     * Stream a CONSTRUCT/DESCRIBE result instead of materializing it: memory is bounded by {@code limit}
+     * (plus a capped distinct-tracking set) rather than by the result size, and the work runs inside the
+     * query's time budget. The shown subset is still the {@code limit} smallest triples by their string form,
+     * so it is stable run-to-run. {@code count} is the exact distinct size up to {@link #DISTINCT_TRACK_CAP}
+     * triples; beyond that duplicates are no longer filtered and {@code count_exact} is false.
+     */
+    private static Map<String, Object> graphJson(String type, java.util.Iterator<org.apache.jena.graph.Triple> triples,
             Model source, int limit) {
-        result.setNsPrefixes(source.getNsPrefixMap());
-        long total = result.size();
-        Model output = result;
-        boolean truncated = false;
-        if (total > limit) {
-            List<Statement> statements = result.listStatements().toList();
-            statements.sort(Comparator.comparing(statement -> statement.asTriple().toString()));
-            output = ModelFactory.createDefaultModel();
-            output.setNsPrefixes(result.getNsPrefixMap());
-            for (int index = 0; index < limit && index < statements.size(); index++) {
-                output.add(statements.get(index));
+        int keep = Math.max(0, limit);
+        java.util.Comparator<org.apache.jena.graph.Triple> byKey = Comparator.comparing(
+                (org.apache.jena.graph.Triple triple) -> triple.toString());
+        java.util.PriorityQueue<org.apache.jena.graph.Triple> smallest =
+                new java.util.PriorityQueue<>(Math.max(1, keep + 1), byKey.reversed());
+        java.util.Set<org.apache.jena.graph.Triple> seen = new java.util.HashSet<>();
+        boolean exact = true;
+        long total = 0;
+        while (triples.hasNext()) {
+            org.apache.jena.graph.Triple triple = triples.next();
+            if (exact) {
+                if (!seen.add(triple)) {
+                    continue;
+                }
+                if (seen.size() > DISTINCT_TRACK_CAP) {
+                    exact = false;
+                    seen.clear();
+                }
             }
-            truncated = true;
+            total++;
+            if (keep == 0) {
+                continue;
+            }
+            if (smallest.size() < keep) {
+                smallest.add(triple);
+            } else if (byKey.compare(triple, smallest.peek()) < 0) {
+                smallest.poll();
+                smallest.add(triple);
+            }
         }
+        Model output = ModelFactory.createDefaultModel();
+        output.setNsPrefixes(source.getNsPrefixMap());
+        for (org.apache.jena.graph.Triple triple : smallest) {
+            output.getGraph().add(triple);
+        }
+        boolean truncated = total > keep;
         StringWriter turtle = new StringWriter();
         output.write(turtle, "TURTLE");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("query_type", type);
         out.put("count", total);
+        if (!exact) {
+            out.put("count_exact", false);
+        }
         out.put("turtle", turtle.toString());
         if (truncated) {
             out.put("truncated", true);

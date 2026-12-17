@@ -92,6 +92,31 @@ class RdfQueryServiceTest {
     }
 
     @Test
+    void constructStreamsAndKeepsTheLimitSmallestTriplesWithoutMaterializingTheCrossProduct() throws Exception {
+        OWLOntology ontology = ontology();
+        var manager = ontology.getOWLOntologyManager();
+        var data = manager.getOWLDataFactory();
+        for (int i = 0; i < 120; i++) {
+            manager.addAxiom(ontology, data.getOWLDeclarationAxiom(
+                    data.getOWLClass(IRI.create("https://example.org/test#C" + i))));
+        }
+        String cross = "CONSTRUCT { ?a <https://example.org/rel> ?b } WHERE { "
+                + "?a a <http://www.w3.org/2002/07/owl#Class> . ?b a <http://www.w3.org/2002/07/owl#Class> }";
+
+        Map<String, Object> first = RdfQueryService.execute(ontology, Map.of(), cross, 5, 60_000);
+        Map<String, Object> second = RdfQueryService.execute(ontology, Map.of(), cross, 5, 60_000);
+
+        assertEquals(14_400L, first.get("count"), "exact distinct count of the 120x120 cross product");
+        assertEquals(Boolean.TRUE, first.get("truncated"));
+        assertEquals(5, first.get("shown"));
+        assertEquals(first.get("turtle"), second.get("turtle"),
+                "the shown subset is the limit smallest triples, stable run-to-run");
+        org.apache.jena.rdf.model.Model rendered = org.apache.jena.rdf.model.ModelFactory.createDefaultModel();
+        rendered.read(new java.io.StringReader((String) first.get("turtle")), null, "TURTLE");
+        assertEquals(5L, rendered.size(), "five triples are rendered");
+    }
+
+    @Test
     void rejectsServiceAndRestoresTheCallingThreadClassLoader() throws Exception {
         OWLOntology ontology = ontology();
         ClassLoader marker = new ClassLoader() { };
