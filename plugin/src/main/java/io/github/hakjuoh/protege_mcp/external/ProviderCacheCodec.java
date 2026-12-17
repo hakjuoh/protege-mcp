@@ -87,7 +87,7 @@ final class ProviderCacheCodec {
                     Instant.parse(text(node, "provider_timestamp", 128)),
                     URI.create(text(node, "source_url", ProviderRequest.MAX_PATH_LENGTH)),
                     Math.toIntExact(integer(node, "retries", 0,
-                            ProviderResponse.MAX_RETRIES * 2L)),
+                            ProviderResult.MAX_RESULT_RETRIES)),
                     bool(node, "deprecated"), optional(node, "replaced_by", 4_096),
                     text(node, "result_fingerprint", 128));
             String termFingerprint = optional(node, "term_fingerprint", 128);

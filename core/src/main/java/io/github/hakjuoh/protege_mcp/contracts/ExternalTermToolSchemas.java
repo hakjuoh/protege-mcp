@@ -409,7 +409,8 @@ public final class ExternalTermToolSchemas {
         properties.put("provider_version", string(1, 512));
         properties.put("provider_timestamp", timestamp());
         properties.put("source_url", httpsUrl());
-        properties.put("retries", integer(0, 4));
+        properties.put("retries", integer(0,
+                io.github.hakjuoh.protege_mcp.external.ProviderResult.MAX_RESULT_RETRIES));
         properties.put("deprecated", Map.of("type", "boolean"));
         properties.put("replaced_by", absoluteIri());
         properties.put("term_fingerprint", digest());

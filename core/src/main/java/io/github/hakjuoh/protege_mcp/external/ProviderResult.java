@@ -24,6 +24,9 @@ public record ProviderResult(String providerId, String profile, String sourceOnt
     /** Maximum number of bounded transport requests represented by one normalized result. */
     private static final int MAX_ACQUISITION_REQUESTS = 3;
 
+    /** Largest aggregate retry count a normalized result can carry (every request retrying fully). */
+    public static final int MAX_RESULT_RETRIES = ProviderResponse.MAX_RETRIES * MAX_ACQUISITION_REQUESTS;
+
     public ProviderResult {
         providerId = ProviderSearchRequest.identifier(providerId, "provider_id");
         profile = ProviderSearchRequest.identifier(profile, "profile");
@@ -53,7 +56,7 @@ public record ProviderResult(String providerId, String profile, String sourceOnt
                 || sourceUrl.getRawFragment() != null
                 || sourceUrl.toASCIIString().length() > ProviderRequest.MAX_PATH_LENGTH
                 || retries < 0
-                || retries > ProviderResponse.MAX_RETRIES * MAX_ACQUISITION_REQUESTS) {
+                || retries > MAX_RESULT_RETRIES) {
             throw new IllegalArgumentException("provider evidence metadata is invalid");
         }
         replacedBy = optionalAbsolute(replacedBy, "replaced_by");
