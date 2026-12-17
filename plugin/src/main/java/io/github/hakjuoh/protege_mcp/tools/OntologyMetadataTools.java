@@ -42,6 +42,17 @@ public final class OntologyMetadataTools {
     private OntologyMetadataTools() {
     }
 
+    /** Undo this call's AddImport when its document could not be loaded (a pre-existing declaration stays). */
+    private static void rollbackImport(ToolContext ctx, OWLImportsDeclaration decl, boolean alreadyPresent) {
+        if (alreadyPresent) {
+            return;
+        }
+        ctx.access().compute(mm -> {
+            mm.applyChange(new org.semanticweb.owlapi.model.RemoveImport(mm.getActiveOntology(), decl));
+            return null;
+        });
+    }
+
     public static void register(ToolRegistry tools, ToolContext ctx) {
         tools.tool("set_ontology_id",
                 (ex, req) -> {
@@ -91,10 +102,20 @@ public final class OntologyMetadataTools {
                         return mm.getOWLOntologyManager().getImportedOntology(decl) != null;
                     });
                     if (!resolved && document != null) {
-                        CallToolResult loadResult = OntologyDocumentLoader.doLoad(ctx, ex, document,
-                                timeoutMs, true, MissingImportsMode.WARN,
-                                accessRules.importNetworkRule(), LockMode.IGNORE, accessRules);
+                        CallToolResult loadResult;
+                        try {
+                            loadResult = OntologyDocumentLoader.doLoad(ctx, ex, document,
+                                    timeoutMs, true, MissingImportsMode.WARN,
+                                    accessRules.importNetworkRule(), LockMode.IGNORE, accessRules);
+                        } catch (RuntimeException loadFailure) {
+                            rollbackImport(ctx, decl, alreadyPresent[0]);
+                            throw loadFailure;
+                        }
                         if (Boolean.TRUE.equals(loadResult.isError())) {
+                            // The declaration was applied before the document was fetched; do not leave a
+                            // dangling owl:imports behind a failed call (parse error, denied network, a
+                            // declined second prompt).
+                            rollbackImport(ctx, decl, alreadyPresent[0]);
                             return loadResult;
                         }
                         resolved = ctx.access().compute(mm ->
