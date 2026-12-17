@@ -372,7 +372,12 @@ public final class GovernanceQcService {
             }
             if (!axioms.isEmpty()) out.put("axioms", presentation.axiomList(axioms, limit));
             if (!details.isEmpty()) {
-                out.put("details", details.size() > limit
+                boolean detailsTruncated = details.size() > limit;
+                if (detailsTruncated) {
+                    out.put("details_truncated", true);
+                    out.put("details_total", details.size());
+                }
+                out.put("details", detailsTruncated
                         ? new ArrayList<>(details.subList(0, limit)) : details);
             }
             return out;

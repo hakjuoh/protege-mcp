@@ -1260,22 +1260,27 @@ public final class HeadlessEntitySupport {
         Map<String, Object> card = entityJson(entity, closure);
         card.put("deprecated", SyntacticImpactService.isDeprecated(entity, scope));
         card.put("referencing_axioms", active.getReferencingAxioms(entity).size());
+
+        Map<String, Object> truncatedFields = new LinkedHashMap<>();
+        Map<String, Object> body = new LinkedHashMap<>();
         List<Map<String, Object>> annotations = new ArrayList<>();
         for (OWLOntology ont : scope) {
             for (OWLAnnotation ann : EntitySearcher.getAnnotations(entity, ont)) {
                 annotations.add(annotationJson(ann, closure));
             }
         }
-        card.put("annotations", annotations);
+        body.put("annotations", annotations);
 
         if (entity.isOWLClass()) {
             OWLClass c = entity.asOWLClass();
-            card.put("super_classes", members(EntitySearcher.getSuperClasses(c, scope), closure, limit));
-            card.put("sub_classes", members(EntitySearcher.getSubClasses(c, scope), closure, limit));
-            card.put("equivalent_classes",
-                    members(EntitySearcher.getEquivalentClasses(c, scope), closure, limit));
-            card.put("disjoint_classes",
-                    members(EntitySearcher.getDisjointClasses(c, scope), closure, limit));
+            putBoundedMembers(body, truncatedFields, "super_classes",
+                    EntitySearcher.getSuperClasses(c, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "sub_classes",
+                    EntitySearcher.getSubClasses(c, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "equivalent_classes",
+                    EntitySearcher.getEquivalentClasses(c, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "disjoint_classes",
+                    EntitySearcher.getDisjointClasses(c, scope), closure, limit);
             Set<OWLNamedIndividual> instances = new TreeSet<>();
             for (OWLOntology ont : scope) {
                 for (OWLIndividual ind : EntitySearcher.getIndividuals(c, ont)) {
@@ -1284,51 +1289,76 @@ public final class HeadlessEntitySupport {
                     }
                 }
             }
-            card.put("instances", members(instances, closure, limit));
+            putBoundedMembers(body, truncatedFields, "instances", instances, closure, limit);
         } else if (entity.isOWLObjectProperty()) {
             OWLObjectProperty p = entity.asOWLObjectProperty();
-            card.put("domains", members(EntitySearcher.getDomains(p, scope), closure, limit));
-            card.put("ranges", members(EntitySearcher.getRanges(p, scope), closure, limit));
-            card.put("super_properties",
-                    members(EntitySearcher.getSuperProperties(p, scope), closure, limit));
-            card.put("sub_properties",
-                    members(EntitySearcher.getSubProperties(p, scope), closure, limit));
-            card.put("inverses", members(EntitySearcher.getInverses(p, scope), closure, limit));
-            card.put("characteristics", objectCharacteristics(p, scope));
+            putBoundedMembers(body, truncatedFields, "domains",
+                    EntitySearcher.getDomains(p, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "ranges",
+                    EntitySearcher.getRanges(p, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "super_properties",
+                    EntitySearcher.getSuperProperties(p, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "sub_properties",
+                    EntitySearcher.getSubProperties(p, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "inverses",
+                    EntitySearcher.getInverses(p, scope), closure, limit);
+            body.put("characteristics", objectCharacteristics(p, scope));
         } else if (entity.isOWLDataProperty()) {
             OWLDataProperty p = entity.asOWLDataProperty();
-            card.put("domains", members(EntitySearcher.getDomains(p, scope), closure, limit));
-            card.put("ranges", members(EntitySearcher.getRanges(p, scope), closure, limit));
-            card.put("super_properties",
-                    members(EntitySearcher.getSuperProperties(p, scope), closure, limit));
-            card.put("sub_properties",
-                    members(EntitySearcher.getSubProperties(p, scope), closure, limit));
-            card.put("functional", has(scope, ont -> EntitySearcher.isFunctional(p, ont)));
+            putBoundedMembers(body, truncatedFields, "domains",
+                    EntitySearcher.getDomains(p, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "ranges",
+                    EntitySearcher.getRanges(p, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "super_properties",
+                    EntitySearcher.getSuperProperties(p, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "sub_properties",
+                    EntitySearcher.getSubProperties(p, scope), closure, limit);
+            body.put("functional", has(scope, ont -> EntitySearcher.isFunctional(p, ont)));
         } else if (entity.isOWLAnnotationProperty()) {
             OWLAnnotationProperty p = entity.asOWLAnnotationProperty();
-            card.put("super_properties",
-                    members(EntitySearcher.getSuperProperties(p, scope), closure, limit));
-            card.put("sub_properties",
-                    members(EntitySearcher.getSubProperties(p, scope), closure, limit));
+            putBoundedMembers(body, truncatedFields, "super_properties",
+                    EntitySearcher.getSuperProperties(p, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "sub_properties",
+                    EntitySearcher.getSubProperties(p, scope), closure, limit);
             List<String> domains = new ArrayList<>();
             EntitySearcher.getDomains(p, scope).forEach(iri -> domains.add(iri.toString()));
             List<String> ranges = new ArrayList<>();
             EntitySearcher.getRanges(p, scope).forEach(iri -> ranges.add(iri.toString()));
-            card.put("domains", domains);
-            card.put("ranges", ranges);
+            body.put("domains", domains);
+            body.put("ranges", ranges);
         } else if (entity.isOWLNamedIndividual()) {
             OWLNamedIndividual ind = entity.asOWLNamedIndividual();
-            card.put("types", members(EntitySearcher.getTypes(ind, scope), closure, limit));
-            card.put("object_property_values",
+            putBoundedMembers(body, truncatedFields, "types",
+                    EntitySearcher.getTypes(ind, scope), closure, limit);
+            body.put("object_property_values",
                     objectPropertyValues(ind, scope, closure, limit));
-            card.put("data_property_values",
+            body.put("data_property_values",
                     dataPropertyValues(ind, scope, closure, limit));
-            card.put("same_as",
-                    members(EntitySearcher.getSameIndividuals(ind, scope), closure, limit));
-            card.put("different_from",
-                    members(EntitySearcher.getDifferentIndividuals(ind, scope), closure, limit));
+            putBoundedMembers(body, truncatedFields, "same_as",
+                    EntitySearcher.getSameIndividuals(ind, scope), closure, limit);
+            putBoundedMembers(body, truncatedFields, "different_from",
+                    EntitySearcher.getDifferentIndividuals(ind, scope), closure, limit);
         }
+        if (!truncatedFields.isEmpty()) {
+            card.put("truncated", true);
+            card.put("limit", limit);
+            card.put("truncated_fields", truncatedFields);
+        }
+        card.putAll(body);
         return card;
+    }
+
+    private static void putBoundedMembers(Map<String, Object> target,
+            Map<String, Object> truncatedFields, String field,
+            Collection<? extends OWLObject> objects, Set<OWLOntology> closure, int limit) {
+        List<Map<String, Object>> bounded = members(objects, closure, limit);
+        target.put(field, bounded);
+        if (objects.size() > bounded.size()) {
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("shown", bounded.size());
+            meta.put("total", objects.size());
+            truncatedFields.put(field, meta);
+        }
     }
 
     private static List<Map<String, Object>> objectPropertyValues(OWLNamedIndividual ind,

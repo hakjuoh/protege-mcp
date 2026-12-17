@@ -83,7 +83,8 @@ public final class FolAlignmentToolSchemas {
         p.put("free_variables", array(string(1, 256), 128));
         p.put("uses_equality", boolType());
         p.put("owl_is_primitive", boolType());
-        p.put("owl_fol_reference", array(string(0, 32768), 100));
+        p.put("incoming_referencing_axiom_count", integer(0, 100000));
+        p.put("owl_fol_reference", array(string(0, 32768), 1000));
         p.put("owl_referenced_entities", array(entityRef(), 500));
         p.put("predicates", array(predicateRowSchema(), 500));
         p.put("matched_entities", array(entityRef(), 500));
@@ -149,7 +150,8 @@ public final class FolAlignmentToolSchemas {
         props.put("free_variables", array(string(1, 256), 128));
         props.put("uses_equality", boolType());
         props.put("owl_is_primitive", boolType());
-        props.put("owl_fol_reference", array(string(0, 32768), 100));
+        props.put("incoming_referencing_axiom_count", integer(0, 100000));
+        props.put("owl_fol_reference", array(string(0, 32768), 1000));
         props.put("owl_referenced_entities", array(entityRef(), 500));
         props.put("predicates", array(predicateRowSchema(), 500));
         props.put("matched_entities", array(entityRef(), 500));

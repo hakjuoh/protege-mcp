@@ -357,7 +357,12 @@ public final class ValidationTools {
                     .put("suggestion", suggestion)
                     .put("examples", Tools.entityList(mm, entities, limit));
             if (!details.isEmpty()) {
-                json.put("details", details.size() > limit
+                boolean detailsTruncated = details.size() > limit;
+                if (detailsTruncated) {
+                    json.put("details_truncated", true);
+                    json.put("details_total", details.size());
+                }
+                json.put("details", detailsTruncated
                         ? new ArrayList<>(details.subList(0, limit)) : details);
             }
             return json.map();

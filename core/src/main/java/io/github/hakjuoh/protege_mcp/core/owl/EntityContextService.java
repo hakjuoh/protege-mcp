@@ -164,8 +164,8 @@ public final class EntityContextService {
                     }
                 }
             }
-            meta.put("outgoing_object_properties", outgoing.stream().limit(25).toList());
-            meta.put("incoming_object_properties", incoming.stream().limit(25).toList());
+            meta.put("outgoing_object_properties", List.copyOf(outgoing));
+            meta.put("incoming_object_properties", List.copyOf(incoming));
             meta.put("cluster_roots", computeClusterRoots(cls, scope));
         } else {
             meta.put("hierarchy_depth", 0);
@@ -240,7 +240,7 @@ public final class EntityContextService {
                 roots.add(current.getIRI().toString());
             }
         }
-        return roots.stream().limit(5).toList();
+        return List.copyOf(roots);
     }
 
     private static void collectPropertyRefs(OWLClassExpression expr, Set<String> out) {
@@ -419,19 +419,16 @@ public final class EntityContextService {
             reasoner.getSuperClasses(cls, false).getFlattened().stream()
                     .filter(s -> !s.isOWLThing() && !s.isOWLNothing() && !s.equals(cls))
                     .sorted(entityComparator(closure))
-                    .limit(25)
                     .forEach(s -> out.add(new Edge(root, "sub_class_of", s, 1)));
             reasoner.getEquivalentClasses(cls).getEntities().stream()
                     .filter(e -> !e.isOWLNothing() && !e.equals(cls))
                     .sorted(entityComparator(closure))
-                    .limit(25)
                     .forEach(e -> out.add(new Edge(root, "equivalent_to", e, 1)));
         } else if (root.isOWLNamedIndividual()) {
             OWLNamedIndividual ind = root.asOWLNamedIndividual();
             reasoner.getTypes(ind, false).getFlattened().stream()
                     .filter(t -> !t.isOWLThing() && !t.isOWLNothing())
                     .sorted(entityComparator(closure))
-                    .limit(25)
                     .forEach(t -> out.add(new Edge(root, "type", t, 1)));
         }
         return out;
@@ -577,27 +574,35 @@ public final class EntityContextService {
         int cap = Math.max(0, limit);
         if (entity.isOWLClass()) {
             OWLClass c = entity.asOWLClass();
-            List<OWLClass> supers = reasoner.getSuperClasses(c, false).getFlattened().stream()
+            List<OWLClass> allSupers = reasoner.getSuperClasses(c, false).getFlattened().stream()
                     .filter(s -> !s.isOWLThing() && !s.isOWLNothing() && !s.equals(c))
                     .sorted(entityComparator(closure))
-                    .limit(cap)
                     .toList();
-            List<OWLClass> equivs = reasoner.getEquivalentClasses(c).getEntities().stream()
+            List<OWLClass> allEquivs = reasoner.getEquivalentClasses(c).getEntities().stream()
                     .filter(e -> !e.equals(c) && !e.isOWLNothing())
                     .sorted(entityComparator(closure))
-                    .limit(cap)
                     .toList();
+            List<OWLClass> supers = allSupers.size() > cap ? allSupers.subList(0, cap) : allSupers;
+            List<OWLClass> equivs = allEquivs.size() > cap ? allEquivs.subList(0, cap) : allEquivs;
+            boolean truncated = allSupers.size() > cap || allEquivs.size() > cap;
+            out.put("truncated", truncated);
+            out.put("limit", cap);
+            out.put("super_classes_total", allSupers.size());
+            out.put("equivalent_classes_total", allEquivs.size());
             out.put("super_classes", supers.stream()
                     .map(s -> HeadlessEntitySupport.entityJson(s, closure)).toList());
             out.put("equivalent_classes", equivs.stream()
                     .map(e -> HeadlessEntitySupport.entityJson(e, closure)).toList());
         } else if (entity.isOWLNamedIndividual()) {
             OWLNamedIndividual ind = entity.asOWLNamedIndividual();
-            List<OWLClass> types = reasoner.getTypes(ind, false).getFlattened().stream()
+            List<OWLClass> allTypes = reasoner.getTypes(ind, false).getFlattened().stream()
                     .filter(t -> !t.isOWLThing() && !t.isOWLNothing())
                     .sorted(entityComparator(closure))
-                    .limit(cap)
                     .toList();
+            List<OWLClass> types = allTypes.size() > cap ? allTypes.subList(0, cap) : allTypes;
+            out.put("truncated", allTypes.size() > cap);
+            out.put("limit", cap);
+            out.put("types_total", allTypes.size());
             out.put("types", types.stream()
                     .map(t -> HeadlessEntitySupport.entityJson(t, closure)).toList());
         }

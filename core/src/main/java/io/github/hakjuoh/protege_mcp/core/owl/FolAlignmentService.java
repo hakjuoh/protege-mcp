@@ -216,8 +216,12 @@ public final class FolAlignmentService {
         String entityIri = entity.getIRI().toString();
         String entityLabel = HeadlessEntitySupport.preferredLabel(entity, closure);
         boolean isPrimitive = LogicalRenderingService.isPrimitive(entity, closure);
-        List<Map<String, Object>> owlRenderings = LogicalRenderingService.renderForEntity(
-                entity, closure, closure, 20, LogicalRenderingService.FOL_STYLE_QUANTIFIED);
+        Set<org.semanticweb.owlapi.model.OWLAxiom> defining =
+                LogicalRenderingService.definingAxioms(entity, closure);
+        int incomingReferencingAxiomCount =
+                LogicalRenderingService.countIncomingReferencingAxioms(entity, closure, defining);
+        List<Map<String, Object>> owlRenderings = LogicalRenderingService.renderDefiningForEntity(
+                entity, closure, closure, LogicalRenderingService.FOL_STYLE_QUANTIFIED);
 
         List<String> owlFolReference = new ArrayList<>();
         Map<String, Map<String, Object>> owlReferencedByIri = new LinkedHashMap<>();
@@ -265,6 +269,7 @@ public final class FolAlignmentService {
             out.put("syntax_valid", false);
             out.put("connective_alignment", "indeterminate");
             out.put("owl_is_primitive", isPrimitive);
+            out.put("incoming_referencing_axiom_count", incomingReferencingAxiomCount);
             out.put("dialect", "none");
             out.put("top_level_connective", "none");
             out.put("syntax_errors", List.of("No FOL text or matching FOL annotation found for entity."));
@@ -357,6 +362,7 @@ public final class FolAlignmentService {
         out.put("syntax_valid", syntaxValid);
         out.put("connective_alignment", connectiveAlignment);
         out.put("owl_is_primitive", isPrimitive);
+        out.put("incoming_referencing_axiom_count", incomingReferencingAxiomCount);
         out.put("dialect", parsed.dialect());
         out.put("top_level_connective", parsed.topLevelConnective());
         out.put("syntax_errors", parsed.syntaxErrors());

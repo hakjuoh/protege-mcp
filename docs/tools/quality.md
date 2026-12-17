@@ -660,7 +660,7 @@ Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLI
 **Returns**
 
 - `mode`: string — `"single"` or `"batch"`.
-- Single mode: summary fields first (`entity_iri`, `entity_label`, `annotation_property`, `status`, `review_required`, `syntax_valid`, `connective_alignment`, `owl_is_primitive`, `dialect`, `top_level_connective`, `syntax_errors`), followed by parsed details (`quantifiers`, `free_variables`, `uses_equality`, `fol_text`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`), and when multiple FOL annotations are present on the entity: `annotation_count`, `additional_fol_annotations`.
+- Single mode: summary fields first (`entity_iri`, `entity_label`, `annotation_property`, `status`, `review_required`, `syntax_valid`, `connective_alignment`, `owl_is_primitive`, `incoming_referencing_axiom_count`, `dialect`, `top_level_connective`, `syntax_errors`), followed by parsed details (`quantifiers`, `free_variables`, `uses_equality`, `fol_text`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`), and when multiple FOL annotations are present on the entity: `annotation_count`, `additional_fol_annotations`. Alignment compares against all defining logical axioms of the entity without truncation, while `incoming_referencing_axiom_count` reports references from other axioms or GCIs separately.
 - Batch mode (`items` or ontology scan): `checked_count`, `aligned_count`, `mismatch_count`, `syntax_error_count`, `needs_review_count`, `truncated`, `coverage_summary` (scan mode), `items`.
 
 ---

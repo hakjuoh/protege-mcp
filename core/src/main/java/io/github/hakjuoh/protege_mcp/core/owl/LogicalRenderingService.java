@@ -115,6 +115,75 @@ public final class LogicalRenderingService {
                 "fol_style must be 'quantified' or 'definition_body' (got '" + raw + "').");
     }
 
+    /**
+     * Returns all logical axioms that directly define {@code entity} (where {@code entity} is the
+     * subject/defined term, excluding incoming references from other classes' axioms or GCIs).
+     */
+    public static Set<OWLAxiom> definingAxioms(OWLEntity entity, Set<OWLOntology> scope) {
+        Set<OWLAxiom> logical = new LinkedHashSet<>();
+        if (entity == null || scope == null) {
+            return logical;
+        }
+        for (OWLOntology ont : scope) {
+            Set<? extends OWLAxiom> raw;
+            if (entity.isOWLClass()) {
+                raw = ont.getAxioms(entity.asOWLClass());
+            } else if (entity.isOWLObjectProperty()) {
+                raw = ont.getAxioms(entity.asOWLObjectProperty());
+            } else if (entity.isOWLDataProperty()) {
+                raw = ont.getAxioms(entity.asOWLDataProperty());
+            } else if (entity.isOWLAnnotationProperty()) {
+                raw = ont.getAxioms(entity.asOWLAnnotationProperty());
+            } else if (entity.isOWLNamedIndividual()) {
+                raw = ont.getAxioms(entity.asOWLNamedIndividual());
+            } else if (entity.isOWLDatatype()) {
+                raw = ont.getAxioms(entity.asOWLDatatype());
+            } else {
+                raw = Set.of();
+            }
+            for (OWLAxiom ax : raw) {
+                if (ax.isLogicalAxiom()) {
+                    logical.add(ax);
+                }
+            }
+        }
+        return logical;
+    }
+
+    /**
+     * Renders every defining logical axiom of {@code entity} without truncation.
+     */
+    public static List<Map<String, Object>> renderDefiningForEntity(OWLEntity entity,
+            Set<OWLOntology> scope, Set<OWLOntology> closure, String folStyle) {
+        String normalizedStyle = normalizeFolStyle(folStyle);
+        Set<OWLAxiom> defining = definingAxioms(entity, scope);
+        List<Map<String, Object>> out = new ArrayList<>(defining.size());
+        for (OWLAxiom ax : defining) {
+            out.add(renderAxiom(ax, closure, normalizedStyle));
+        }
+        return out;
+    }
+
+    /**
+     * Counts logical axioms in {@code scope} that reference {@code entity} without directly
+     * defining it (for example, other classes' restrictions or GCIs).
+     */
+    public static int countIncomingReferencingAxioms(OWLEntity entity, Set<OWLOntology> scope,
+            Set<OWLAxiom> definingAxioms) {
+        if (entity == null || scope == null) {
+            return 0;
+        }
+        Set<OWLAxiom> incoming = new LinkedHashSet<>();
+        for (OWLOntology ont : scope) {
+            for (OWLAxiom ax : ont.getReferencingAxioms(entity)) {
+                if (ax.isLogicalAxiom() && (definingAxioms == null || !definingAxioms.contains(ax))) {
+                    incoming.add(ax);
+                }
+            }
+        }
+        return incoming.size();
+    }
+
     public static List<Map<String, Object>> renderForEntity(OWLEntity entity,
             Set<OWLOntology> scope, Set<OWLOntology> closure, int limit) {
         return renderForEntity(entity, scope, closure, limit, FOL_STYLE_QUANTIFIED);

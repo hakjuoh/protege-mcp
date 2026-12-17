@@ -716,7 +716,12 @@ public final class GovernanceTools {
                 json.put("axioms", Tools.axiomList(mm, axioms, limit));
             }
             if (!details.isEmpty()) {
-                json.put("details", details.size() > limit
+                boolean detailsTruncated = details.size() > limit;
+                if (detailsTruncated) {
+                    json.put("details_truncated", true);
+                    json.put("details_total", details.size());
+                }
+                json.put("details", detailsTruncated
                         ? new ArrayList<>(details.subList(0, limit)) : details);
             }
             return json.map();

@@ -245,4 +245,35 @@ class FolAlignmentServiceTest {
         assertEquals(List.of(), r4.get("syntax_errors"));
         assertEquals(false, r4.get("uses_equality"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ignoresIncomingReferencesFromOtherClassesWhenCheckingAlignment() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol-incoming"));
+
+        OWLClass process = df.getOWLClass(IRI.create(NS + "Process"));
+        OWLClass training = df.getOWLClass(IRI.create(NS + "Training"));
+        OWLClass dataset = df.getOWLClass(IRI.create(NS + "DataSet"));
+        OWLClass pipeline = df.getOWLClass(IRI.create(NS + "Pipeline"));
+        OWLClass epoch = df.getOWLClass(IRI.create(NS + "Epoch"));
+        OWLObjectProperty hasInput = df.getOWLObjectProperty(IRI.create(NS + "hasInput"));
+        OWLObjectProperty hasPart = df.getOWLObjectProperty(IRI.create(NS + "hasPart"));
+
+        // Defining axiom for Training
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(training,
+                df.getOWLObjectIntersectionOf(process, df.getOWLObjectSomeValuesFrom(hasInput, dataset))));
+        // Incoming references from other classes (must not pollute Training's FOL alignment)
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(pipeline, df.getOWLObjectSomeValuesFrom(hasPart, training)));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(epoch, df.getOWLObjectSomeValuesFrom(hasPart, training)));
+
+        String fol = "∀x (Training(x) ↔ (Process(x) ∧ ∃d (hasInput(x, d) ∧ DataSet(d))))";
+        Map<String, Object> res = FolAlignmentService.validateSingle(ont, training, fol, null);
+
+        assertEquals("aligned", res.get("status"));
+        assertEquals(false, res.get("review_required"));
+        assertEquals(2, res.get("incoming_referencing_axiom_count"));
+        assertEquals(List.of(), res.get("owl_entities_missing_from_fol"));
+    }
 }
