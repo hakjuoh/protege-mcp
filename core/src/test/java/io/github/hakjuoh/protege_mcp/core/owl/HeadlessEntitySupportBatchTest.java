@@ -167,4 +167,32 @@ class HeadlessEntitySupportBatchTest {
                 WorkspaceScope.LOADED, false, 0, 50, false, LogicalRenderingService.FOL_STYLE_QUANTIFIED);
         assertEquals(1, ((Map<String, Object>) out.get("axioms")).get("count"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void domainAndRangeFiltersAcceptRegisteredCuries() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology ont = m.createOntology(IRI.create("http://example.org/curie"));
+        org.semanticweb.owlapi.formats.TurtleDocumentFormat fmt =
+                new org.semanticweb.owlapi.formats.TurtleDocumentFormat();
+        fmt.setPrefix("ex:", "http://example.org/curie#");
+        m.setOntologyFormat(ont, fmt);
+        org.semanticweb.owlapi.model.OWLDataProperty name =
+                df.getOWLDataProperty(IRI.create("http://example.org/curie#name"));
+        org.semanticweb.owlapi.model.OWLObjectProperty owns =
+                df.getOWLObjectProperty(IRI.create("http://example.org/curie#owns"));
+        OWLClass person = df.getOWLClass(IRI.create("http://example.org/curie#Person"));
+        m.addAxiom(ont, df.getOWLDataPropertyRangeAxiom(name, df.getOWLDatatype(
+                IRI.create("http://www.w3.org/2001/XMLSchema#string"))));
+        m.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(owns, person));
+        Set<OWLOntology> closure = ont.getImportsClosure();
+
+        Map<String, Object> byRange = HeadlessEntitySupport.searchEntities(
+                ont, closure, "*", "data_property", 0, 50, false, null, "xsd:string");
+        assertEquals(1, byRange.get("count"), "xsd:string CURIE matches the xsd:string range");
+        Map<String, Object> byDomain = HeadlessEntitySupport.searchEntities(
+                ont, closure, "*", "object_property", 0, 50, false, "ex:Person", null);
+        assertEquals(1, byDomain.get("count"), "ex:Person CURIE matches the domain");
+    }
 }

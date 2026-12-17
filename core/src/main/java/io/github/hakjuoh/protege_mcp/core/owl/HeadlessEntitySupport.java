@@ -603,9 +603,14 @@ public final class HeadlessEntitySupport {
         Set<OWLEntity> candidates = allEntitiesByType(closure, normType);
         if ((domainFilter != null && !domainFilter.isBlank())
                 || (rangeFilter != null && !rangeFilter.isBlank())) {
+            // A registered-prefix CURIE ("xsd:string", "ex:Person") or <full IRI> filter is expanded first;
+            // otherwise it matches neither the full IRI nor a substring of the short form.
+            Map<String, String> filterPrefixes = prefixes(active);
+            String domainIri = expandFilterIri(domainFilter, filterPrefixes);
+            String rangeIri = expandFilterIri(rangeFilter, filterPrefixes);
             Set<OWLEntity> filtered = new LinkedHashSet<>();
             for (OWLEntity e : candidates) {
-                if (matchesDomainRange(e, closure, domainFilter, rangeFilter)) {
+                if (matchesDomainRange(e, closure, domainIri, rangeIri)) {
                     filtered.add(e);
                 }
             }
@@ -938,6 +943,14 @@ public final class HeadlessEntitySupport {
             }
         }
         return commentFallback;
+    }
+
+    private static String expandFilterIri(String filter, Map<String, String> prefixes) {
+        if (filter == null || filter.isBlank()) {
+            return filter;
+        }
+        IRI iri = expandIriOrCurie(filter, prefixes);
+        return iri == null ? filter : iri.toString();
     }
 
     private static boolean matchesDomainRange(OWLEntity entity, Set<OWLOntology> closure,

@@ -280,6 +280,10 @@ final class EntitySearch {
                     trimmed, nq, expandedCurie, typeFilter, MAX_LEXICAL_CANDIDATES);
             lexicalMatches.entities.forEach(candidates::add);
         }
+        // A registered-prefix CURIE ("xsd:string", "ex:Person") or <full IRI> filter is expanded once, up front;
+        // otherwise it matched neither the full IRI nor a substring of the short form and filtered everything out.
+        domainFilter = expandFilterIri(mm, domainFilter);
+        rangeFilter = expandFilterIri(mm, rangeFilter);
         boolean filterDomainRange = (domainFilter != null && !domainFilter.isBlank())
                 || (rangeFilter != null && !rangeFilter.isBlank());
         Set<OWLOntology> closure = (filterDomainRange || includeDefinitions)
@@ -451,6 +455,21 @@ final class EntitySearch {
      * the injected best_match can never disagree with the type-filtered {@code matches}: an unrecognised
      * type (including {@code null}/"all") means the finder returned every type, so any best_match is allowed.
      */
+    private static String expandFilterIri(OWLModelManager mm, String filter) {
+        if (filter == null || filter.isBlank()) {
+            return filter;
+        }
+        org.semanticweb.owlapi.model.IRI iri = EntityResolver.expandCurie(mm, filter.trim());
+        if (iri == null) {
+            String trimmed = filter.trim();
+            if (trimmed.startsWith("<") && trimmed.endsWith(">") && trimmed.length() > 2) {
+                return trimmed.substring(1, trimmed.length() - 1);
+            }
+            return filter;
+        }
+        return iri.toString();
+    }
+
     private static boolean matchesDomainRange(OWLModelManager mm, OWLEntity entity,
             Set<OWLOntology> closure, String domainFilter, String rangeFilter) {
         return io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport.matchesDomainRange(
