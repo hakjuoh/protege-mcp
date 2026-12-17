@@ -233,4 +233,31 @@ class GroundingSignalStoreTest {
         GroundingSignalStore.export(root, store, victim, false, true, digest, List.of());
         assertTrue(Files.readString(victim).contains("http://ex.org/A"));
     }
+
+    @Test
+    void realTermIrisAndLabelsAreStoredUnchanged(@TempDir Path dir) throws Exception {
+        Path root = dir.toRealPath().resolve("project");
+        Files.createDirectories(root.resolve(".protege-mcp"));
+        Path store = root.resolve(".protege-mcp/grounding-signals.jsonl");
+        String a = "http://example.org/home/Person";
+        String b = "http://example.org/home/Animal";
+        String batch = "http://ex.org/mfg#batch-process";
+        GroundingSignalRecord minted = new GroundingSignalRecord(
+                1, "term_minted", "mint", null, null, null, batch, "Serial-number / input / output",
+                List.of(a), null, null, null, null, null, null, null, null, Map.of());
+        GroundingSignalRecord accepted = new GroundingSignalRecord(
+                1, "mapping_triage_accepted", "accept", a, "skos:exactMatch", b,
+                null, null, List.of(), null, null, null, null, null, null, null, 0.9,
+                Map.of("mapping_id", "m1"));
+
+        GroundingSignalStore.append(root, store, List.of(minted, accepted));
+
+        String jsonl = Files.readString(store);
+        assertTrue(jsonl.contains(a), jsonl);
+        assertTrue(jsonl.contains(b), jsonl);
+        assertTrue(jsonl.contains(batch), jsonl);
+        assertTrue(jsonl.contains("Serial-number / input / output"), jsonl);
+        assertFalse(jsonl.contains("[REDACTED]"), jsonl);
+        assertFalse(jsonl.contains("[PATH]"), jsonl);
+    }
 }
