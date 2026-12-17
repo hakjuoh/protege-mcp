@@ -165,6 +165,24 @@ class ImpactToolsTest {
                 "right and right_document together must be refused");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void moduleScanBeyondTheBudgetIsDisclosedNotSilentlyDropped() {
+        List<String> paths = new java.util.ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            paths.add("modules/m" + i + ".owl");
+        }
+
+        Map<String, Object> out = ImpactTools.dependentModulesImpact(
+                null, null, paths, List.of(), List.of(ONTOLOGY_IRI + "#Foo"), java.util.Set.of(), 100);
+
+        assertEquals(Boolean.TRUE, out.get("scan_truncated"), "an incomplete scan says so: " + out);
+        assertEquals(8, out.get("unscanned_modules"), "the 8 candidates past the 32-module budget");
+        long exhausted = ((List<Map<String, Object>>) out.get("skipped")).stream()
+                .filter(row -> "scan_budget_exhausted".equals(row.get("reason"))).count();
+        assertEquals(8, exhausted);
+    }
+
     // ------------------------------------------------------------------ pair input form
 
     @Test

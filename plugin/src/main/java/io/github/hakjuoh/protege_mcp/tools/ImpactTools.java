@@ -464,7 +464,7 @@ public final class ImpactTools {
         }
     }
 
-    private static Map<String, Object> dependentModulesImpact(RevisionTools.PolicyState policyState,
+    static Map<String, Object> dependentModulesImpact(RevisionTools.PolicyState policyState,
             DirectAccessPolicy.Rules rules, List<String> requestedModules,
             List<Map<String, Object>> loadedModules, List<String> affectedIris,
             Set<org.semanticweb.owlapi.model.OWLOntologyID> analyzedIds, int limit) {
@@ -483,6 +483,7 @@ public final class ImpactTools {
                 }
             }
         }
+        int unscanned = 0;
         if (!candidatePaths.isEmpty()) {
             Path root = (policyState != null && policyState.policy().projectRoot() != null)
                     ? policyState.policy().projectRoot() : null;
@@ -490,7 +491,11 @@ public final class ImpactTools {
             int scanned = 0;
             for (String rawPath : candidatePaths) {
                 if (scanned >= 32) {
-                    break;
+                    // Never silently drop the rest: an unscanned module may reference the changed term, so
+                    // the result must say the scan was incomplete.
+                    skipped.add(Map.of("path", rawPath, "reason", "scan_budget_exhausted"));
+                    unscanned++;
+                    continue;
                 }
                 scanned++;
                 try {
@@ -557,6 +562,10 @@ public final class ImpactTools {
         }
         if (!skipped.isEmpty()) {
             out.put("skipped", skipped);
+        }
+        if (unscanned > 0) {
+            out.put("scan_truncated", true);
+            out.put("unscanned_modules", unscanned);
         }
         return out;
     }
