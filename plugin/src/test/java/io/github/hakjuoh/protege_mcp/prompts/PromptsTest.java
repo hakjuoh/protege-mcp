@@ -755,6 +755,10 @@ class PromptsTest {
         assertTrue(def.contains("get_explanations"));
         assertTrue(def.contains("ask_user_choice"));
         assertTrue(def.contains("execute_dl_query"));
+        assertTrue(def.contains("DO NOT modify anything until I approve"), "commit needs user approval");
+        assertTrue(def.indexOf("until I approve") < def.indexOf("commit_change_set"),
+                "approval is required before the commit step");
+        assertTrue(def.contains("expected_revision"));
 
         String tailored = textOf(render(spec, Map.of(
                 "focus", "Pizza",

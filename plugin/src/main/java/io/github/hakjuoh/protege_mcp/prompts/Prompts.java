@@ -400,10 +400,13 @@ public final class Prompts {
                             + "3. Verify candidate entailments and potential conflicts with execute_dl_query "
                             + "and get_explanations, and put ambiguous domain choices to the user via "
                             + "ask_user_choice.\n"
-                            + "4. Dry-run accepted candidate axioms in bounded batches via "
+                            + "4. Dry-run candidate axioms in bounded batches via "
                             + "preview_change_set (strict=true, gates=[\"reasoner\"]), repairing any "
-                            + "reasoner findings with get_explanations before committing via "
-                            + "commit_change_set.";
+                            + "reasoner findings with get_explanations.\n"
+                            + "5. DO NOT modify anything until I approve: present each batch's normalized "
+                            + "delta and reasoner gate result and wait for my approval. Only after I approve "
+                            + "commit that batch via commit_change_set, passing the preview's complete "
+                            + "base_revision as expected_revision.";
                 });
 
         prompts.prompt("triage_mappings",

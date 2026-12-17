@@ -281,7 +281,8 @@ Runs a guided Axiom-by-Axiom (AbA) review of sibling `disjoint_classes`, propert
 1. Gather vocabulary and diagnostics with `get_ontology_context`, `summarize_ontology`, `sparql_schema`, and `validate_ontology` (`check_profile=true`, `include_quality_smells=true`), plus `get_entity_context` and `get_axioms_for_entity` when a specific focus term or module is targeted.
 2. Audit axiom gaps axiom-by-axiom (AbA): sibling `disjoint_classes` mutual-exclusivity gaps, missing or over-broad object/data property `domain` and `range` axioms, missing `sub_object_property_of` hierarchy links, quality smells (`asymmetric_inverse_property`, `multiple_domain_or_range`, `subproperty_domain_range_mismatch`, `punning_usage`), and high-risk quantifier or equivalence over-commitments (`some` vs `only`, broad `EquivalentClasses`).
 3. Verify candidate entailments and potential conflicts via `execute_dl_query` and `get_explanations`, and put ambiguous domain choices to the user via `ask_user_choice`.
-4. Dry-run accepted candidate axioms in bounded batches with `preview_change_set(strict=true, gates=["reasoner"])`, repairing any reasoner findings with `get_explanations` before committing via `commit_change_set`.
+4. Dry-run candidate axioms in bounded batches with `preview_change_set(strict=true, gates=["reasoner"])`, repairing any reasoner findings with `get_explanations`.
+5. Present each batch's normalized delta and reasoner gate result and wait for approval; only then commit via `commit_change_set`, passing the preview's complete `base_revision` as `expected_revision`.
 
 ---
 
