@@ -33,11 +33,12 @@ class SystemInstructionsTest {
         assertTrue(instruction.lines().count() <= 80,
                 "base system-instruction.md should stay compact (was " + instruction.lines().count() + " lines)");
 
-        assertTrue(instruction.contains("Use Live Protégé MCP Tools First"));
-        assertTrue(instruction.contains("Ground Entity IRIs Before Lookup or Focus"));
+        assertTrue(instruction.contains("Treat the Live Protégé Model as the Single Source of Truth"));
+        assertTrue(instruction.contains("Ground Identifiers Before Reading, Focusing, or Creating"));
         assertTrue(instruction.contains("search_entities"));
-        assertTrue(instruction.contains("preview_change_set"));
-        assertTrue(instruction.contains("validate_fol_alignment"));
+        assertTrue(instruction.contains("Stage, Preflight, and Commit Atomically"));
+        assertTrue(instruction.contains("Verify Logic, Structure, and Requirements"));
+        assertTrue(instruction.contains("Stay Ontology-Agnostic and Policy-Driven"));
 
         for (GuideResourceCatalog.Guide guide : GuideResourceCatalog.guides()) {
             assertTrue(instruction.contains(guide.uri()),
