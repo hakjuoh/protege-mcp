@@ -292,6 +292,10 @@ public final class MaterializationTools {
         }
     }
 
+    /** Shared placeholder every owl:imports IRI of an existing destination file is redirected to (never fetched). */
+    private static final String INERT_IMPORT_IRI =
+            io.github.hakjuoh.protege_mcp.core.owl.OwlManagers.INERT_IMPORT_DOCUMENT;
+
     static CallToolResult commitOnModelThread(ToolContext context,
             OWLModelManager manager, MaterializationArtifact artifact, String collisionMode,
             IsolatedReasonerSpec.SelectionKey selectionKey,
@@ -560,6 +564,23 @@ public final class MaterializationTools {
         return current;
     }
 
+    /**
+     * Parse an existing destination file with imports disabled. Only the root document is needed (collisions
+     * use Imports.EXCLUDED and only the root is serialized). SILENT merely suppresses failures: OWLAPI would
+     * still dereference every owl:imports IRI over the network, bypassing the project network policy and
+     * stalling the write lock on a slow host. Every import is redirected to an inert URN and redirects are
+     * refused.
+     */
+    static OWLOntology loadExistingDestination(OWLOntologyManager outputManager, Path targetFile)
+            throws org.semanticweb.owlapi.model.OWLOntologyCreationException {
+        outputManager.getIRIMappers().add(ignored -> IRI.create(INERT_IMPORT_IRI));
+        OWLOntologyLoaderConfiguration config = new OWLOntologyLoaderConfiguration()
+                .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
+                .setFollowRedirects(false);
+        return outputManager.loadOntologyFromOntologyDocument(
+                new FileDocumentSource(targetFile.toFile()), config);
+    }
+
     private static CallToolResult commitProjectFile(
             MaterializationArtifact artifact,
             Path targetFile,
@@ -601,10 +622,7 @@ public final class MaterializationTools {
         try {
             OWLOntology output;
             if (exists) {
-                OWLOntologyLoaderConfiguration config = new OWLOntologyLoaderConfiguration()
-                        .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
-                output = outputManager.loadOntologyFromOntologyDocument(
-                        new FileDocumentSource(targetFile.toFile()), config);
+                output = loadExistingDestination(outputManager, targetFile);
             } else {
                 output = outputManager.createOntology(IRI.create(
                         "urn:protege-mcp:materialization:"
