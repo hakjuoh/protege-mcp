@@ -350,6 +350,14 @@ class ChatTranscriptPaneTest {
                 linkCell.getStyledDocument().getCharacterElement(0).getAttributes()
                         .getAttribute(io.github.hakjuoh.protege_mcp.chat.ChatMarkdown.LINK_URL));
         assertEquals(md, AssistantSegment.sourceAt(doc, 0));
+
+        // Selecting across the embedded table serializes it as a Markdown table instead of a blank space
+        pane.selectAll();
+        String selected = pane.getSelectedText();
+        assertNotNull(selected);
+        assertTrue(selected.contains("| Term | Link |"), () -> "Missing header row in: " + selected);
+        assertTrue(selected.contains("| --- | --- |"), () -> "Missing separator row in: " + selected);
+        assertTrue(selected.contains("| Owl | docs |"), () -> "Missing body row in: " + selected);
     }
 
     @Test

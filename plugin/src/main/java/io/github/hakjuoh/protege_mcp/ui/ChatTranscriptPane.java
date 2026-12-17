@@ -748,10 +748,110 @@ final class ChatTranscriptPane extends JTextPane {
         menu.show(this, transcriptPoint.x, transcriptPoint.y);
     }
 
+    private static final String TABLE_MARKDOWN_KEY = "protege.mcp.tableMarkdown";
+
+    @Override
+    public String getSelectedText() {
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        if (start >= end) {
+            return null;
+        }
+        return extractTextWithEmbeddedTables(start, end);
+    }
+
+    @Override
+    public void copy() {
+        String selected = getSelectedText();
+        if (selected != null && !selected.isEmpty()) {
+            copyToClipboard(selected);
+        }
+    }
+
+    private String extractTextWithEmbeddedTables(int start, int end) {
+        StyledDocument doc = getStyledDocument();
+        int clampedStart = Math.max(0, start);
+        int clampedEnd = Math.min(doc.getLength(), end);
+        StringBuilder out = new StringBuilder(clampedEnd - clampedStart);
+        int pos = clampedStart;
+        while (pos < clampedEnd) {
+            Element elem = doc.getCharacterElement(pos);
+            int runEnd = Math.min(elem.getEndOffset(), clampedEnd);
+            if (runEnd <= pos) {
+                runEnd = pos + 1;
+            }
+            java.awt.Component comp = StyleConstants.getComponent(elem.getAttributes());
+            if (comp instanceof JComponent jc) {
+                Object tableMarkdown = jc.getClientProperty(TABLE_MARKDOWN_KEY);
+                if (tableMarkdown instanceof String md && !md.isEmpty()) {
+                    out.append(md);
+                }
+            } else {
+                try {
+                    out.append(doc.getText(pos, runEnd - pos));
+                } catch (BadLocationException ignored) {
+                    // Best-effort selection extraction.
+                }
+            }
+            pos = runEnd;
+        }
+        return out.toString();
+    }
+
+    static String renderTableMarkdown(ChatMarkdown.TableModel model) {
+        int cols = model.alignments().size();
+        if (cols <= 0) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (List<List<ChatMarkdown.Run>> row : model.headerRows()) {
+            appendMarkdownRow(sb, row, cols);
+        }
+        sb.append('|');
+        for (int col = 0; col < cols; col++) {
+            ChatMarkdown.TableAlignment align = model.alignments().get(col);
+            String sep = switch (align) {
+                case CENTER -> " :---: |";
+                case RIGHT -> " ---: |";
+                case LEFT -> " --- |";
+            };
+            sb.append(sep);
+        }
+        sb.append('\n');
+        for (List<List<ChatMarkdown.Run>> row : model.bodyRows()) {
+            appendMarkdownRow(sb, row, cols);
+        }
+        if (sb.length() > 0 && sb.charAt(sb.length() - 1) == '\n') {
+            sb.setLength(sb.length() - 1);
+        }
+        return sb.toString();
+    }
+
+    private static void appendMarkdownRow(StringBuilder sb, List<List<ChatMarkdown.Run>> row, int cols) {
+        sb.append('|');
+        for (int col = 0; col < cols; col++) {
+            List<ChatMarkdown.Run> runs = col < row.size() ? row.get(col) : List.of();
+            StringBuilder cell = new StringBuilder();
+            for (ChatMarkdown.Run run : runs) {
+                if (run.text() != null) {
+                    cell.append(run.text());
+                }
+            }
+            String text = cell.toString()
+                    .replace("\r\n", " ")
+                    .replace('\n', ' ')
+                    .replace("|", "\\|")
+                    .trim();
+            sb.append(' ').append(text).append(" |");
+        }
+        sb.append('\n');
+    }
+
     JComponent buildTableComponent(ChatMarkdown.TableModel model) {
         ChatPalette palette = ChatPalette.forComponent(this);
         int cols = model.alignments().size();
         JPanel table = new JPanel(new GridBagLayout());
+        table.putClientProperty(TABLE_MARKDOWN_KEY, renderTableMarkdown(model));
         table.setOpaque(true);
         table.setBackground(palette.surface);
         table.setBorder(BorderFactory.createMatteBorder(1, 1, 0, 0, palette.border));
