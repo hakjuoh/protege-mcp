@@ -182,6 +182,35 @@ class CompetencyQuestionToolsCoverageTest {
         assertTrue(((List<?>) r.get("skipped")).isEmpty());
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> listCq(OWLModelManager mm, Map<String, Object> args) throws Exception {
+        Method m = CompetencyQuestionTools.class.getDeclaredMethod("listCq", OWLModelManager.class, Map.class);
+        m.setAccessible(true);
+        return (Map<String, Object>) ((CallToolResult) m.invoke(null, mm, args)).structuredContent();
+    }
+
+    @Test
+    void listFiltersRequireAllTagsAndHonourStatus(@TempDir File dir) throws Exception {
+        OWLModelManager mm = saved(dir);
+        CqContext c = CqContext.of(mm);
+        CompetencyQuestion one = cq("CQ-1", "SELECT ?s WHERE { ?s a ?t }", Expectation.nonEmpty());
+        one.tags = List.of("smoke");
+        CompetencyQuestion two = cq("CQ-2", "SELECT ?s WHERE { ?s a ?t }", Expectation.nonEmpty());
+        two.tags = List.of("smoke", "release");
+        two.status = "draft";
+        two.text = "Which things are typed?";
+        new RobotSparqlDirStore().upsert(c, one);
+        new RobotSparqlDirStore().upsert(c, two);
+
+        Map<String, Object> dbg = listCq(mm, args("tags", List.of("smoke")));
+        assertEquals(2, dbg.get("count"), String.valueOf(dbg));
+        // Both tags must be present: only CQ-2 carries smoke AND release (was ANY-match -> 2).
+        assertEquals(1, listCq(mm, args("tags", List.of("smoke", "release"))).get("count"));
+        // status filter is honoured (was ignored, returning every CQ).
+        assertEquals(1, listCq(mm, args("status", "draft")).get("count"));
+        assertEquals(1, listCq(mm, args("status", "active")).get("count"));
+    }
+
     @Test
     void listOneRobotDirStore(@TempDir File dir) throws Exception {
         OWLModelManager mm = saved(dir);

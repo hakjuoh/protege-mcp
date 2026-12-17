@@ -191,6 +191,7 @@ public final class CompetencyQuestionTools {
         String filterType = Tools.optString(a, "type");
         String filterSuite = Tools.optString(a, "suite");
         String filterDomain = Tools.optString(a, "domain");
+        String filterStatus = Tools.optString(a, "status");
         boolean checkCoverage = Tools.optBool(a, "check_coverage", false);
 
         CqContext c = CqContext.of(mm);
@@ -209,7 +210,8 @@ public final class CompetencyQuestionTools {
             conventionsFound.add(store.conventionId());
             CqStore.LoadResult lr = store.load(c);
             for (CompetencyQuestion cq : lr.ok) {
-                if (!matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain)) {
+                if (!matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain,
+                        filterStatus)) {
                     continue;
                 }
                 if ("draft".equalsIgnoreCase(cq.status)) draftCount++;
@@ -285,7 +287,8 @@ public final class CompetencyQuestionTools {
     }
 
     private static boolean matchesFilter(CompetencyQuestion cq, List<String> filterTags,
-            String filterTier, String filterType, String filterSuite, String filterDomain) {
+            String filterTier, String filterType, String filterSuite, String filterDomain,
+            String filterStatus) {
         if (filterTier != null && !filterTier.equalsIgnoreCase(cq.tier)) {
             return false;
         }
@@ -302,17 +305,23 @@ public final class CompetencyQuestionTools {
             if (cq.tags == null || cq.tags.isEmpty()) {
                 return false;
             }
-            boolean anyMatch = false;
+            // ALL-tags semantics, matching the published schema and the headless implementation.
             for (String ft : filterTags) {
+                boolean present = false;
                 for (String qt : cq.tags) {
                     if (ft.equalsIgnoreCase(qt)) {
-                        anyMatch = true;
+                        present = true;
                         break;
                     }
                 }
-                if (anyMatch) break;
+                if (!present) {
+                    return false;
+                }
             }
-            if (!anyMatch) return false;
+        }
+        if (filterStatus != null && !filterStatus.equalsIgnoreCase(
+                cq.status == null ? "active" : cq.status)) {
+            return false;
         }
         return true;
     }
@@ -443,7 +452,8 @@ public final class CompetencyQuestionTools {
             CqStore.LoadResult lr = store.load(c);
             for (CompetencyQuestion cq : lr.ok) {
                 if ((ids.isEmpty() || ids.contains(cq.id))
-                        && matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain)) {
+                        && matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain,
+                                null)) {
                     cqs.add(cq);
                 }
             }

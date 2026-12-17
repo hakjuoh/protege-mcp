@@ -614,7 +614,7 @@ are surfaced, never silent.
 | `convention` | string | no | *(all detected)* | Only run CQs from this convention. |
 | `suite` | string | no | — | Only run CQs matching this `suite`. |
 | `status` | string | no | — | Filter by lifecycle `status` (`active` or `draft`). |
-| `tags` | array | no | — | Only run CQs carrying any of these tags. |
+| `tags` | array | no | — | Only run CQs carrying all of these tags. |
 | `include_drafts` | boolean | no | false | Include `draft` CQs when no explicit `status` filter is set. |
 | `report_coverage` | boolean | no | false | Compute entity/axiom coverage summary across `related_entities`. |
 | `limit` | integer | no | 1000 | Max rows per query. |
