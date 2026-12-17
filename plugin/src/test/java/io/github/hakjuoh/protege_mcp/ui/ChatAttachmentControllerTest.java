@@ -64,6 +64,33 @@ class ChatAttachmentControllerTest {
     }
 
     @Test
+    void copyAndCutStillExportTheComposerSelection() throws Exception {
+        JTextArea input = new JTextArea();
+        ChatAttachmentController controller = controller(input, new ArrayList<>());
+        try {
+            controller.installInputActions();
+            TransferHandler installed = input.getTransferHandler();
+            input.setText("hello composer");
+            input.selectAll();
+            assertEquals(TransferHandler.COPY_OR_MOVE, installed.getSourceActions(input));
+
+            java.awt.datatransfer.Clipboard copied = new java.awt.datatransfer.Clipboard("copy");
+            installed.exportToClipboard(input, copied, TransferHandler.COPY);
+            assertEquals("hello composer",
+                    copied.getContents(null).getTransferData(java.awt.datatransfer.DataFlavor.stringFlavor));
+            assertEquals("hello composer", input.getText(), "copy keeps the text");
+
+            java.awt.datatransfer.Clipboard cut = new java.awt.datatransfer.Clipboard("cut");
+            installed.exportToClipboard(input, cut, TransferHandler.MOVE);
+            assertEquals("hello composer",
+                    cut.getContents(null).getTransferData(java.awt.datatransfer.DataFlavor.stringFlavor));
+            assertEquals("", input.getText(), "cut removes the selection");
+        } finally {
+            controller.dispose();
+        }
+    }
+
+    @Test
     void pasteCompactionKeepsShortMultilineAndCompactsLargeMultiline() {
         ChatAttachmentController controller = controller(new JTextArea(), new ArrayList<>());
         try {

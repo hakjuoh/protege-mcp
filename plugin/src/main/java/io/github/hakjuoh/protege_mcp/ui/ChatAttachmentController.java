@@ -3,9 +3,11 @@ package io.github.hakjuoh.protege_mcp.ui;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Image;
+import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.awt.datatransfer.UnsupportedFlavorException;
+import java.awt.event.InputEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -19,6 +21,7 @@ import java.util.function.Consumer;
 
 import javax.imageio.ImageIO;
 import javax.swing.Action;
+import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
@@ -323,6 +326,30 @@ final class ChatAttachmentController {
 
         private AttachmentTransferHandler(TransferHandler delegate) {
             this.delegate = delegate;
+        }
+
+        // Export side: the base TransferHandler has no property to export, so getSourceActions() is NONE and
+        // copy/cut/drag-out silently do nothing. Forward every public export entry point to the text
+        // component's original handler (its createTransferable/exportDone are protected and are reached
+        // through these).
+        @Override
+        public int getSourceActions(JComponent component) {
+            return delegate != null ? delegate.getSourceActions(component) : NONE;
+        }
+
+        @Override
+        public void exportToClipboard(JComponent component, Clipboard clipboard, int action)
+                throws IllegalStateException {
+            if (delegate != null) {
+                delegate.exportToClipboard(component, clipboard, action);
+            }
+        }
+
+        @Override
+        public void exportAsDrag(JComponent component, InputEvent event, int action) {
+            if (delegate != null) {
+                delegate.exportAsDrag(component, event, action);
+            }
         }
 
         @Override
