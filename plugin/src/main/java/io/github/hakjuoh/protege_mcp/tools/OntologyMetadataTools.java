@@ -145,6 +145,10 @@ public final class OntologyMetadataTools {
                         // model event — so the SPARQL snapshot cache (which caches the prefix map) would
                         // otherwise keep serving the pre-edit prefixes. Invalidate it explicitly.
                         ctx.sparqlCache().invalidate();
+                        // Like Protégé's own prefix editor, mark the ontology modified: without it save-all,
+                        // the close/reload dirty_ontology guards, list_ontologies and the exit prompt all
+                        // treat a prefix-only edit as clean and silently drop it.
+                        mm.setDirty(ont);
                         // Snapshot the map: getPrefixName2PrefixMap() is a live view over the format's
                         // mutable backing map, and the result is serialized later off the model thread —
                         // a copy avoids a concurrent-modification read if another prefix edit lands.
@@ -191,6 +195,7 @@ public final class OntologyMetadataTools {
                         // Like set_prefix, this mutates the document format directly — no OWLOntologyChange,
                         // no model event — so invalidate the SPARQL snapshot cache's stored prefix map.
                         ctx.sparqlCache().invalidate();
+                        mm.setDirty(ont);
                         return Tools.json()
                                 .put("removed", true)
                                 .put("prefix", name)

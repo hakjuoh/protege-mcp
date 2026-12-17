@@ -105,6 +105,7 @@ final class FakeModelManager {
     private static final class ManagerHandler implements InvocationHandler {
         private final OWLOntology ontology;
         private final OWLEntityFinder finder;
+        private final Set<OWLOntology> dirty = new LinkedHashSet<>();
 
         ManagerHandler(OWLOntology ontology, OWLEntityFinder finder) {
             this.ontology = ontology;
@@ -139,6 +140,12 @@ final class FakeModelManager {
                             (java.util.List<? extends org.semanticweb.owlapi.model.OWLOntologyChange>)
                                     args[0]);
                     return null;
+                case "setDirty":
+                    // setDirty(OWLOntology) — recorded so tests can assert an edit marked the ontology modified.
+                    dirty.add((OWLOntology) args[0]);
+                    return null;
+                case "getDirtyOntologies":
+                    return new java.util.LinkedHashSet<>(dirty);
                 case "addListener":
                 case "removeListener":
                     // OWLModelManagerListener (de)registration is a no-op in the fake — model events
