@@ -249,7 +249,10 @@ public final class RuleTools {
                     iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
                     iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
             case BUILTIN -> {
-                IRI builtin = Tools.iriRef(mm, Tools.reqString(spec, "builtin"));
+                // A built-in is identified by its IRI, never looked up as an entity; swrlb:/swrl: resolve to their standard
+                // namespaces even when the ontology never registered those prefixes, and an unregistered prefix is
+                // refused instead of becoming a junk scheme-"swrlb" IRI.
+                IRI builtin = EntityResolver.requireAbsoluteIri(mm, Tools.reqString(spec, "builtin"), "builtin");
                 List<SWRLDArgument> args = new ArrayList<>();
                 for (Object raw : rawList(spec, "args")) {
                     args.add(builtinArg(mm, df, raw, varNs));
@@ -273,7 +276,7 @@ public final class RuleTools {
 
     /** An i-argument (variable or individual). Variables: {@code ?name}/{@code ?<IRI>}. */
     private static SWRLIArgument iArg(OWLModelManager mm, OWLDataFactory df, String arg, String varNs) {
-        IRI varIri = variableIri(arg, varNs);
+        IRI varIri = variableIri(mm, arg, varNs);
         if (varIri != null) {
             return df.getSWRLVariable(varIri);
         }
@@ -285,15 +288,15 @@ public final class RuleTools {
             String varNs) {
         String arg2 = Tools.optString(spec, "arg2");
         if (arg2 != null) {
-            return dArgValue(df, arg2, varNs);
+            return dArgValue(mm, df, arg2, varNs);
         }
         return df.getSWRLLiteralArgument(Axioms.literal(mm, spec));
     }
 
     /** A d-argument from a bare reference: a {@code ?}-variable, else a plain (xsd:string) literal. */
-    private static SWRLDArgument dArgValue(OWLDataFactory df, String ref,
+    private static SWRLDArgument dArgValue(OWLModelManager mm, OWLDataFactory df, String ref,
             String varNs) {
-        IRI varIri = variableIri(ref, varNs);
+        IRI varIri = variableIri(mm, ref, varNs);
         if (varIri != null) {
             return df.getSWRLVariable(varIri);
         }
@@ -311,7 +314,7 @@ public final class RuleTools {
         if (raw instanceof Map) {
             return df.getSWRLLiteralArgument(Axioms.literal(mm, (Map<String, Object>) raw));
         }
-        return dArgValue(df, String.valueOf(raw), varNs);
+        return dArgValue(mm, df, String.valueOf(raw), varNs);
     }
 
     /** The raw (un-coerced) list under {@code key} — builtin args may mix strings and literal objects. */
@@ -336,12 +339,31 @@ public final class RuleTools {
      * {@code varNs}. Package-visible for unit testing of the fidelity-critical variable handling.
      */
     static IRI variableIri(String arg, String varNs) {
+        return variableIri(null, arg, varNs);
+    }
+
+    /**
+     * {@link #variableIri(String, String)} that also expands a registered-prefix CURIE ({@code ?ex:process1})
+     * against the ontology's prefix map and refuses an unregistered {@code ?prefix:name}, which would
+     * otherwise become the literal scheme-"prefix" IRI.
+     */
+    static IRI variableIri(OWLModelManager mm, String arg, String varNs) {
         if (arg == null || arg.isEmpty() || arg.charAt(0) != '?') {
             return null;
         }
         String name = arg.substring(1).trim();
         if (name.isEmpty()) {
             throw new ToolArgException("Empty variable name in '" + arg + "'.");
+        }
+        if (mm != null) {
+            IRI curie = EntityResolver.expandCurie(mm, name);
+            if (curie != null) {
+                return curie;
+            }
+            if (Tools.asIri(name) != null && EntityResolver.looksLikeUnregisteredCurie(name)) {
+                throw new ToolArgException("The prefix of variable '" + arg + "' is not registered in the active "
+                        + "ontology. Register it with set_prefix, use a full ?<IRI>, or use a plain ?name.");
+            }
         }
         IRI asIri = Tools.asIri(name);
         if (asIri != null) {

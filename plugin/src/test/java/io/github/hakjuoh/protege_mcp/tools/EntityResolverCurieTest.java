@@ -227,4 +227,18 @@ class EntityResolverCurieTest {
         assertEquals("http://x.example/ns#", EntityResolver.expandNamespace(mm, "http://x.example/ns#"));
         assertEquals("zzz:", EntityResolver.expandNamespace(mm, "zzz:"), "unregistered stays as given");
     }
+
+    @Test
+    void swrlBuiltinsAndVariablesResolveThroughPrefixesInsteadOfMintingJunkIris() throws Exception {
+        OWLModelManager mm = fixture();
+        assertEquals(IRI.create("http://www.w3.org/2003/11/swrlb#greaterThan"),
+                EntityResolver.requireAbsoluteIri(mm, "swrlb:greaterThan", "builtin"),
+                "swrlb: resolves to its standard namespace even though the ontology never registered it");
+        assertEquals(IRI.create(GDC), RuleTools.variableIri(mm, "?bfo:BFO_0000031", "urn:swrl#"),
+                "a registered-prefix variable CURIE expands");
+        org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> RuleTools.variableIri(mm, "?nope:process1", "urn:swrl#"),
+                "an unregistered ?prefix:name is refused rather than stored as <nope:process1>");
+        assertEquals(IRI.create("urn:swrl#x"), RuleTools.variableIri(mm, "?x", "urn:swrl#"));
+    }
 }
