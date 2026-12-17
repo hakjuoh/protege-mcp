@@ -425,7 +425,7 @@ Reads an inferred relation for a class or individual from the reasoner: supercla
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `entity` | string | yes | — | Class IRI/name (or individual for `types`). |
-| `relation` | string | no | `superclasses` | One of `superclasses` \| `subclasses` \| `equivalent` \| `types` \| `instances`. |
+| `relation` | string | no | `superclasses` | One of `superclasses` \| `subclasses` \| `equivalent` \| `types` \| `instances`. Case-insensitive. Unknown values return an argument error. |
 | `direct` | boolean | no | `true` | Direct relations only. |
 
 **Returns**
@@ -460,7 +460,7 @@ Runs a Protégé DL Query: given a Manchester-syntax class expression, returns t
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `query` | string | yes | — | Manchester-syntax class expression, e.g. `"hasOwner some Person"` or `"Animal and (hasOwner some Person)"`. |
-| `relation` | string | no | `all` | Limits the result: `equivalent` \| `subclasses` \| `superclasses` \| `instances` \| `all`. |
+| `relation` | string | no | `all` | Limits the result to `equivalent` \| `subclasses` \| `superclasses` \| `instances` \| `all`. Case-insensitive. Unknown values return an argument error. |
 | `direct` | boolean | no | `true` | Direct results only for sub/super/instances. |
 | `complete` | boolean | no | `false` | For a complex (anonymous) expression with `direct=false`, reconstruct the exhaustive sub/superclass set (direct + named-class descent) instead of the raw reasoner call — working around reasoners (e.g. ELK) that under-report complex-expression queries. |
 | `timeout_ms` | integer | no | `60000` | Max wait in ms for the query. |

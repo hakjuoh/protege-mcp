@@ -181,8 +181,8 @@ boundary. The grounding fields (`best_match` / `would_mint`) reflect the whole r
 | `queries` | string array | no | — | Batch list of up to 50 search queries (at least one of `query` or `queries`). |
 | `type` | string | no | `all` | Entity type filter. |
 | `include_definitions` | boolean | no | `false` | Include entity definition annotations in each hit. |
-| `domain` | string | no | — | Optional property domain filter IRI/name. |
-| `range` | string | no | — | Optional property range filter IRI/name. |
+| `domain` | string | no | — | Property domain filter. Accepts an IRI, a registered CURIE such as `ex:Person`, or a name fragment. |
+| `range` | string | no | — | Property range filter. Accepts an IRI, a registered CURIE such as `xsd:string`, or a name fragment. |
 | `limit` | integer | no | `50` | Max results in this page. |
 | `offset` | integer | no | `0` | 0-based index of the first match to return (for paging). |
 

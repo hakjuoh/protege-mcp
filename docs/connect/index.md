@@ -126,6 +126,9 @@ setting or restarting Protégé (constrained by the **Settings ▸ MCP** server 
 - **HTTP header**: send `X-Protege-Tool-Profile: authoring|qc-only|read-only|full`.
 - **MCP `initialize` metadata** (HTTP and headless `stdio`): set `params._meta.tool_profile` or `params.capabilities.experimental["protege-mcp/tool-profile"]`.
 
+**Copy connect command** quotes endpoint URLs that contain shell-special characters, such as the
+`?tool_profile=` query of a preset, so zsh passes the URL to `claude mcp add` as a single argument.
+
 All supplied channels must agree and remain within the server `Tool profile` ceiling (requests that
 widen, mix incomparable presets like `qc-only` on an `authoring` server, or specify unknown profiles
 fail closed).
