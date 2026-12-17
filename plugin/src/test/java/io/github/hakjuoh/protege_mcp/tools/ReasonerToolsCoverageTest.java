@@ -512,4 +512,13 @@ class ReasonerToolsCoverageTest {
         assertFalse(types.contains("functional_property"),
                 "property-characteristics are NOT in the explainable set");
     }
+
+    @Test
+    void relationIsValidatedCaseInsensitivelyAndUnknownValuesAreRefused() {
+        assertEquals("instances", ReasonerTools.normalizeRelation("INSTANCES", "all", "all", "instances"));
+        assertEquals("all", ReasonerTools.normalizeRelation(null, "all", "all", "instances"));
+        org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> ReasonerTools.normalizeRelation("subclass", "all", "all", "subclasses"),
+                "an unrecognised relation is an error, not a silent default");
+    }
 }

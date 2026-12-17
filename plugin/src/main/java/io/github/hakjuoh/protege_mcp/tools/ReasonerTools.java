@@ -225,7 +225,8 @@ public final class ReasonerTools {
                     String entity = Tools.reqString(a, "entity");
                     String relation = Tools.optString(a, "relation");
                     boolean direct = Tools.optBool(a, "direct", true);
-                    String rel = relation == null ? "superclasses" : relation.toLowerCase();
+                    String rel = normalizeRelation(relation, "superclasses",
+                            "superclasses", "subclasses", "equivalent", "types", "instances");
                     return guardInconsistency("get_inferred_superclasses",
                             () -> ctx.access().compute(mm ->
                                     Tools.ok(inferredRelation(mm, requireReasoner(mm), entity, rel, direct))));
@@ -425,7 +426,8 @@ public final class ReasonerTools {
                     Map<String, Object> a = Tools.args(req);
                     String query = Tools.reqString(a, "query");
                     String relation = Tools.optString(a, "relation");
-                    String rel = relation == null ? "all" : relation.toLowerCase();
+                    String rel = normalizeRelation(relation, "all",
+                            "all", "equivalent", "superclasses", "subclasses", "instances");
                     boolean direct = Tools.optBool(a, "direct", true);
                     boolean complete = Tools.optBool(a, "complete", false);
                     int timeout = Tools.optInt(a, "timeout_ms", 60_000);
@@ -714,6 +716,25 @@ public final class ReasonerTools {
         out.put("entity", entity);
         out.put("direct", direct);
         return out;
+    }
+
+    /**
+     * The documented {@code relation} value, case-insensitively (Locale.ROOT, so a Turkish default locale
+     * cannot turn "INSTANCES" into "ınstances"). An unrecognised value used to fall through to the default
+     * relation (or to no result section) while the payload echoed what the caller asked for.
+     */
+    static String normalizeRelation(String raw, String defaultValue, String... allowed) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
+        }
+        String norm = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String candidate : allowed) {
+            if (candidate.equals(norm)) {
+                return norm;
+            }
+        }
+        throw new ToolArgException("Unknown relation '" + raw + "'. Use one of: "
+                + String.join(", ", allowed) + ".");
     }
 
     /** Whether the reasoner entails {@code ax}, as {@code {entailed, axiom}}. */
