@@ -55,7 +55,8 @@ final class UiFocusTools {
                     entity = EntityResolver.findEntity(mm, entityRef, false);
                 }
                 if (entity == null) {
-                    throw new ToolArgException("No entity found for '" + entityRef + "'.");
+                    throw new ToolArgException("No entity found for '" + entityRef
+                            + "'. Use search_entities to discover IRIs.");
                 }
             }
             OWLAxiom axiom = null;

@@ -225,7 +225,7 @@ public final class ValidationTools {
                                 OWLEntity entity = EntityResolver.findEntity(mm, itemEntityRef, false);
                                 if (entity == null) {
                                     throw new ToolArgException("Item " + i + ": No entity found for '"
-                                            + itemEntityRef + "'.");
+                                            + itemEntityRef + "'. Use search_entities to discover IRIs.");
                                 }
                                 String itemFol = Tools.optString(item, "fol_text");
                                 String itemAnnProp = Tools.optString(item, "annotation_property");
@@ -240,7 +240,8 @@ public final class ValidationTools {
                         if (hasEntity) {
                             OWLEntity entity = EntityResolver.findEntity(mm, entityRef, false);
                             if (entity == null) {
-                                throw new ToolArgException("No entity found for '" + entityRef + "'.");
+                                throw new ToolArgException("No entity found for '" + entityRef
+                                        + "'. Use search_entities to discover IRIs.");
                             }
                             Map<String, Object> res = new LinkedHashMap<>();
                             res.put("mode", "single");

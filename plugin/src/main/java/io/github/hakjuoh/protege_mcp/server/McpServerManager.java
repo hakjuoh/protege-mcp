@@ -11,6 +11,7 @@ import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
+import io.github.hakjuoh.protege_mcp.resources.GuideResourceCatalog;
 
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -58,7 +59,9 @@ public final class McpServerManager {
                     + "classes, properties, example queries) and sparql_validate checks a draft query "
                     + "before sparql_query runs it.\n"
                     + "The MCP prompts (prompts/list) package these workflows as guided, safe-order "
-                    + "recipes — from audit_ontology and model_domain to release_readiness_check.";
+                    + "recipes — from audit_ontology and model_domain to release_readiness_check.\n"
+                    + "Detailed topic guides are available on demand as MCP resources "
+                    + "(resources/list, protege://guides/*).";
 
     private McpSyncServer server;
     private HttpServletStreamableServerTransportProvider transport;
@@ -119,6 +122,7 @@ public final class McpServerManager {
                 .capabilities(ServerCapabilities.builder()
                         .tools(false)
                         .prompts(false)
+                        .resources(false, false)
                         .build())
                 .instructions(INSTRUCTIONS)
                 .immediateExecution(true)
@@ -127,6 +131,7 @@ public final class McpServerManager {
                 .jsonSchemaValidator(schemaValidator)
                 .tools(tools)
                 .prompts(PromptCatalog.buildAll())
+                .resources(GuideResourceCatalog.buildAll())
                 .build();
     }
 

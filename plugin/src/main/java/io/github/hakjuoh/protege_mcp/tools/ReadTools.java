@@ -160,7 +160,8 @@ public final class ReadTools {
                     return ctx.access().compute(mm -> {
                         Set<OWLEntity> es = Tools.findEntities(mm, ref);
                         if (es.isEmpty()) {
-                            return Tools.error("No entity found for '" + ref + "'.");
+                            return Tools.error("No entity found for '" + ref
+                                    + "'. Use search_entities to discover IRIs.");
                         }
                         List<Map<String, Object>> matches = new ArrayList<>();
                         for (OWLEntity e : es) {
@@ -213,7 +214,8 @@ public final class ReadTools {
                     return ctx.access().compute(mm -> {
                         Set<OWLEntity> found = Tools.findEntities(mm, ref);
                         if (found.isEmpty()) {
-                            return Tools.error("No entity found for '" + ref + "'.");
+                            return Tools.error("No entity found for '" + ref
+                                    + "'. Use search_entities to discover IRIs.");
                         }
                         // Every pun of the IRI: getReferencingAxioms is type-specific, so a single arbitrary
                         // pun would drop the other entity types' axioms.

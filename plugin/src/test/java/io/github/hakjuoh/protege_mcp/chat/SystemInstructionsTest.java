@@ -1,5 +1,6 @@
 package io.github.hakjuoh.protege_mcp.chat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,60 +10,85 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+
+import io.github.hakjuoh.protege_mcp.catalog.McpCatalog;
+import io.github.hakjuoh.protege_mcp.resources.GuideResourceCatalog;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecification;
+import io.modelcontextprotocol.spec.McpSchema.ReadResourceRequest;
+import io.modelcontextprotocol.spec.McpSchema.ReadResourceResult;
+import io.modelcontextprotocol.spec.McpSchema.TextResourceContents;
 
 class SystemInstructionsTest {
 
     @Test
-    void loadsGlobalSystemInstructionSuccessfully() {
+    void loadsCompactSystemInstructionWithCorePrinciplesAndGuideIndex() {
         String instruction = SystemInstructions.get();
         assertNotNull(instruction, "global system instruction must be loaded");
         assertFalse(instruction.isBlank(), "global system instruction must not be empty");
+        assertTrue(instruction.lines().count() <= 80,
+                "base system-instruction.md should stay compact (was " + instruction.lines().count() + " lines)");
+
+        assertTrue(instruction.contains("Use Live Protégé MCP Tools First"));
+        assertTrue(instruction.contains("Ground Entity IRIs Before Lookup or Focus"));
+        assertTrue(instruction.contains("search_entities"));
+        assertTrue(instruction.contains("preview_change_set"));
+        assertTrue(instruction.contains("validate_fol_alignment"));
+
+        for (GuideResourceCatalog.Guide guide : GuideResourceCatalog.guides()) {
+            assertTrue(instruction.contains(guide.uri()),
+                    () -> "system-instruction.md must reference guide resource " + guide.uri());
+        }
     }
 
     @Test
-    void containsKeyOntologyEngineeringPhasesAndToolReferences() {
-        String text = SystemInstructions.get();
-        assertTrue(text.contains("Prioritize Protégé MCP Tools"));
-        assertTrue(text.contains("Phase 1: Specification & Scope"));
-        assertTrue(text.contains("list_competency_questions"));
-        assertTrue(text.contains("add_competency_question"));
-        assertTrue(text.contains("run_competency_questions"));
-        assertTrue(text.contains("search_entities"));
-        assertTrue(text.contains("run_reasoner"));
-        assertTrue(text.contains("run_project_qc"));
-        assertTrue(text.contains("SSSOM"));
-    }
+    void guideResourcesCoverEveryCatalogToolWithWhenAndRelated() {
+        String combinedGuides = GuideResourceCatalog.guides().stream()
+                .map(GuideResourceCatalog.Guide::content)
+                .collect(Collectors.joining("\n\n"));
 
-    @Test
-    void systemInstructionMentionsEveryCatalogTool() {
-        String instruction = SystemInstructions.get();
-        java.util.Set<String> tools = io.github.hakjuoh.protege_mcp.catalog.McpCatalog.get().toolNames();
-        java.util.List<String> missing = tools.stream()
-                .filter(tool -> !instruction.contains(tool))
+        Set<String> tools = McpCatalog.get().toolNames();
+        List<String> missing = tools.stream()
+                .filter(tool -> !combinedGuides.contains("#### `" + tool + "`"))
                 .sorted()
                 .toList();
-        assertTrue(missing.isEmpty(), () -> "system-instruction.md is missing tools: " + missing);
+        assertTrue(missing.isEmpty(), () -> "guide resources are missing tools: " + missing);
+
+        for (String tool : tools) {
+            String heading = "#### `" + tool + "`";
+            int index = combinedGuides.indexOf(heading);
+            assertTrue(index >= 0, () -> "missing heading " + heading + " in guide resources");
+
+            int nextHeading = combinedGuides.indexOf("#### `", index + heading.length());
+            String section = nextHeading >= 0
+                    ? combinedGuides.substring(index, nextHeading)
+                    : combinedGuides.substring(index);
+
+            assertFalse(section.contains("- **Purpose:**"),
+                    () -> tool + " should not have redundant Purpose (present in MCP catalog description)");
+            assertTrue(section.contains("- **When to Use:**"),
+                    () -> tool + " is missing When to Use in guide resources");
+            assertTrue(section.contains("- **Related Tools:**"),
+                    () -> tool + " is missing Related Tools in guide resources");
+        }
     }
 
     @Test
-    void eachToolHasDedicatedDocumentationSectionWithWhenAndRelated() {
-        String instruction = SystemInstructions.get();
-        java.util.Set<String> tools = io.github.hakjuoh.protege_mcp.catalog.McpCatalog.get().toolNames();
-        for (String tool : tools) {
-            String heading = "#### `" + tool + "`";
-            int index = instruction.indexOf(heading);
-            assertTrue(index >= 0, () -> "missing heading " + heading + " in system-instruction.md");
-
-            int nextHeading = instruction.indexOf("#### `", index + heading.length());
-            String section = nextHeading >= 0
-                    ? instruction.substring(index, nextHeading)
-                    : instruction.substring(index);
-
-            assertFalse(section.contains("- **Purpose:**"), () -> tool + " should not have redundant Purpose (present in MCP catalog description)");
-            assertTrue(section.contains("- **When to Use:**"), () -> tool + " is missing When to Use in system-instruction.md");
-            assertTrue(section.contains("- **Related Tools:**"), () -> tool + " is missing Related Tools in system-instruction.md");
+    void guideResourceCatalogBuildsReadableMcpResources() {
+        List<SyncResourceSpecification> specs = GuideResourceCatalog.buildAll();
+        assertEquals(GuideResourceCatalog.guides().size(), specs.size());
+        for (SyncResourceSpecification spec : specs) {
+            String uri = spec.resource().uri();
+            ReadResourceResult result = spec.readHandler().apply(null, new ReadResourceRequest(uri));
+            assertEquals(1, result.contents().size());
+            TextResourceContents text = (TextResourceContents) result.contents().get(0);
+            assertEquals(uri, text.uri());
+            assertEquals(GuideResourceCatalog.MIME_TYPE, text.mimeType());
+            assertFalse(text.text().isBlank());
         }
     }
 
@@ -75,7 +101,7 @@ class SystemInstructionsTest {
     void loadReadsValidStreamContent() {
         InputStream stream = new ByteArrayInputStream("custom instruction".getBytes(StandardCharsets.UTF_8));
         String result = SystemInstructions.load(stream);
-        assertTrue(result.equals("custom instruction"));
+        assertEquals("custom instruction", result);
     }
 
     @Test
