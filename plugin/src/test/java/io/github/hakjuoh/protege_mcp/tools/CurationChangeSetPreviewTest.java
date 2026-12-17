@@ -217,6 +217,31 @@ class CurationChangeSetPreviewTest {
     }
 
     @Test
+    void createClassDeclaresAndReportsAMintedParentAndStrictRefusesIt(@TempDir Path temp) throws Exception {
+        OWLOntology ontology = ontology(temp);
+        ToolContext ctx = context(ontology);
+
+        Map<String, Object> strictArgs = new LinkedHashMap<>();
+        strictArgs.put("name", "Terrier");
+        strictArgs.put("namespace", NS);
+        strictArgs.put("parent", NS + "Dgo");
+        strictArgs.put("strict", true);
+        CallToolResult refused = call(ctx, "create_class", strictArgs);
+        assertEquals(Boolean.TRUE, refused.isError(), "strict refuses a parent that would be minted");
+        assertEquals(0, ontology.getAxiomCount(), "nothing was applied");
+
+        Map<String, Object> args = new LinkedHashMap<>(strictArgs);
+        args.remove("strict");
+        Map<String, Object> result = structured(call(ctx, "create_class", args));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> minted = (List<Map<String, Object>>) result.get("new_entities");
+        assertEquals(1, minted.size(), "the minted parent is reported: " + result);
+        assertEquals(NS + "Dgo", minted.get(0).get("iri"));
+        var dgo = ontology.getOWLOntologyManager().getOWLDataFactory().getOWLClass(IRI.create(NS + "Dgo"));
+        assertTrue(ontology.isDeclared(dgo), "and declared, so the ontology stays within OWL 2 DL");
+    }
+
+    @Test
     void batchPreviewAcceptsAGatesOverride(@TempDir Path temp) throws Exception {
         // Review finding: the batch schemas rejected `gates`, leaving no documented way to preview a
         // harmless batch in an ontology whose pre-existing unsatisfiable classes fail the default
@@ -471,6 +496,7 @@ class CurationChangeSetPreviewTest {
     private static CallToolResult call(ToolContext ctx, String tool, Map<String, Object> args) {
         ToolRegistry registry = new ToolRegistry();
         CurationTools.register(registry, ctx);
+        WriteTools.register(registry, ctx);
         for (SyncToolSpecification spec : registry.build()) {
             if (spec.tool().name().equals(tool)) {
                 return spec.callHandler().apply(ToolTestExchange.localAdmin(),

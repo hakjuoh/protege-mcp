@@ -1177,6 +1177,10 @@
         "parent" : {
           "description" : "Superclass: IRI, name or Manchester class expression (optional).",
           "type" : "string"
+        },
+        "strict" : {
+          "description" : "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in 'parent' (guards against typo'd references). Default false.",
+          "type" : "boolean"
         }
       },
       "type" : "object"

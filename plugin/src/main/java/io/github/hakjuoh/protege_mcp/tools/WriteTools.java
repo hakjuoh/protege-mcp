@@ -24,6 +24,7 @@ import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,18 @@ import java.util.function.Function;
 public final class WriteTools {
 
     private WriteTools() {}
+
+    private static List<Map<String, Object>> newEntitiesJson(
+            OWLModelManager mm, Set<OWLEntity> minted) {
+        if (minted == null || minted.isEmpty()) {
+            return null;
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (OWLEntity e : minted) {
+            out.add(Tools.entityJson(mm, e));
+        }
+        return out;
+    }
 
     /** Whether {@code e} is already in the signature of the ontology or anything it imports. */
     private static boolean alreadyInClosure(OWLOntology ont, OWLEntity e) {
@@ -67,18 +80,30 @@ public final class WriteTools {
                                 OWLClass cls = (OWLClass) createEntity(mm, "class", a, changes);
                                 boolean existed = alreadyInClosure(ont, cls);
                                 String parent = Tools.optString(a, "parent");
+                                boolean strict = Tools.optBool(a, "strict", false);
+                                Set<OWLEntity> minted = Collections.emptySet();
                                 if (parent != null) {
                                     OWLClassExpression sup =
-                                            Tools.resolveClassExpression(mm, parent);
-                                    changes.add(
-                                            new AddAxiom(ont, df.getOWLSubClassOfAxiom(cls, sup)));
+                                            Tools.resolveClassExpression(mm, parent, strict);
+                                    OWLAxiom subclass = df.getOWLSubClassOfAxiom(cls, sup);
+                                    // A typo'd parent IRI/CURIE would otherwise be asserted but never declared,
+                                    // leaving the ontology short of OWL 2 DL; declare and report what is minted.
+                                    minted = PreviewTools.newEntities(ont.getImportsClosure(), subclass);
+                                    minted.remove(cls);
+                                    if (strict && !minted.isEmpty()) {
+                                        return mintError(mm, minted);
+                                    }
+                                    changes.add(new AddAxiom(ont, subclass));
+                                    declareMinted(df, ont, minted, changes);
                                 }
+                                declareUsedAnnotationProperties(df, ont, changes);
                                 mm.applyChanges(changes);
                                 boolean present = ont.containsEntityInSignature(cls);
                                 return Tools.json()
                                         .put("created", Tools.entityJson(mm, cls))
                                         .putIfNotNull("already_existed", existed ? Boolean.TRUE : null)
                                         .putIfNotNull("parent", parent)
+                                        .putIfNotNull("new_entities", newEntitiesJson(mm, minted))
                                         .put("present", present)
                                         .result();
                             });
