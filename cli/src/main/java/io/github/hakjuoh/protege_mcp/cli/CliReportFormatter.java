@@ -6,13 +6,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
+import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockException;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
 import io.github.hakjuoh.protege_mcp.core.release.ReleaseReports;
 import io.github.hakjuoh.protege_mcp.core.workspace.PortablePaths;
@@ -66,7 +66,7 @@ final class CliReportFormatter {
     static Map<String, Object> captureErrorEnvelope(ProjectPolicy policy,
             IOException failure, String scope, boolean noExternal) {
         String errorMessage = OwlParsingErrors.conciseMessage(failure);
-        boolean lockError = isImportLockError(policy, errorMessage);
+        boolean lockError = isImportLockError(failure);
         String source = lockError ? "imports" : "workspace";
         String findingId = lockError ? "imports.lock" : "workspace.capture";
         String lockRel = lockRelativePath(policy);
@@ -106,7 +106,7 @@ final class CliReportFormatter {
         result.put("findings", List.of(finding));
         result.put("error", errorMessage);
         result.put("error_code", lockError ? "import_lock_invalid" : "workspace_capture_failed");
-        if (lockError || isLockedMode(policy)) {
+        if (lockError) {
             Map<String, Object> verification = new LinkedHashMap<>();
             verification.put("valid", false);
             verification.put("errors", List.of(errorMessage));
@@ -147,15 +147,13 @@ final class CliReportFormatter {
         return policy.digest() != null ? 1 : 2;
     }
 
-    private static boolean isLockedMode(ProjectPolicy policy) {
-        if (policy == null || !policy.loaded()) return false;
-        Object rawImports = policy.effective().get("imports");
-        return rawImports instanceof Map<?, ?> map && "locked".equals(map.get("mode"));
-    }
-
-    private static boolean isImportLockError(ProjectPolicy policy, String errorMessage) {
-        if (isLockedMode(policy)) return true;
-        return errorMessage != null && errorMessage.toLowerCase(Locale.ROOT).contains("lock");
+    /**
+     * Classifies by the actual failure: only a typed lock failure from the capture layer is reported as
+     * an import-lock problem. A parse or I/O error in the root ontology stays a workspace capture
+     * failure even when the project uses {@code imports.mode: locked}.
+     */
+    private static boolean isImportLockError(IOException failure) {
+        return ImportLockException.isCausedByLock(failure);
     }
 
     private static String lockRelativePath(ProjectPolicy policy) {
@@ -194,10 +192,11 @@ final class CliReportFormatter {
 
     private static String captureErrorJunit(ProjectPolicy policy, IOException failure) {
         String msg = OwlParsingErrors.conciseMessage(failure);
-        String id = isImportLockError(policy, msg) ? "imports.lock" : "workspace.capture";
+        boolean lockError = isImportLockError(failure);
+        String id = lockError ? "imports.lock" : "workspace.capture";
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<testsuites name=\"protege-mcp-project-qc\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\">\n"
-                + "  <testsuite name=\"" + (isImportLockError(policy, msg) ? "imports" : "workspace")
+                + "  <testsuite name=\"" + (lockError ? "imports" : "workspace")
                 + "\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\" time=\"0\">\n"
                 + "    <testcase name=\"" + id + "\" classname=\"error\" time=\"0\">\n"
                 + "      <error message=\"" + xmlText(msg).replace("\"", "&quot;") + "\">"
@@ -209,8 +208,8 @@ final class CliReportFormatter {
 
     private static Map<String, Object> captureErrorSarif(ProjectPolicy policy, IOException failure) {
         String msg = OwlParsingErrors.conciseMessage(failure);
-        String id = isImportLockError(policy, msg) ? "imports.lock" : "workspace.capture";
-        String uri = isImportLockError(policy, msg) ? lockRelativePath(policy) : rootArtifact(policy);
+        String id = isImportLockError(failure) ? "imports.lock" : "workspace.capture";
+        String uri = isImportLockError(failure) ? lockRelativePath(policy) : rootArtifact(policy);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("ruleId", id);
         result.put("level", "error");

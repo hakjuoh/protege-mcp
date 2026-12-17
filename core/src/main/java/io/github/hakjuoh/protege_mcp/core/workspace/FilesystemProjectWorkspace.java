@@ -414,6 +414,19 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
 
     private static ImportLockFile.Document installLockMappings(ProjectPolicy policy,
             Path projectRoot, CaptureContext context, Map<String, Mapping> mappings) throws IOException {
+        try {
+            return readLockMappings(policy, projectRoot, context, mappings);
+        } catch (ImportLockException lockError) {
+            throw lockError;
+        } catch (IOException failure) {
+            // Everything this method reads is the lock or a locked import, so a failure here is a lock
+            // failure, not an unrelated capture failure.
+            throw new ImportLockException(failure.getMessage(), failure);
+        }
+    }
+
+    private static ImportLockFile.Document readLockMappings(ProjectPolicy policy,
+            Path projectRoot, CaptureContext context, Map<String, Mapping> mappings) throws IOException {
         Map<String, Object> imports = object(policy.effective().get("imports"));
         if (!"locked".equals(string(imports.get("mode")))) {
             return null;
@@ -616,14 +629,14 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
             try {
                 document = Path.of(documentIri.toURI()).toRealPath();
             } catch (Exception invalid) {
-                throw new IOException("loaded import is not backed by a local file: " + key, invalid);
+                throw new ImportLockException("loaded import is not backed by a local file: " + key, invalid);
             }
             Path locked = entry.absolute().toRealPath();
             CapturedFile captured = context.byOriginal.get(document);
             if (!document.equals(locked) || captured == null
                     || !captured.sha256.substring("sha256:".length()).equals(entry.sha256())
                     || direct.contains(member) != entry.direct()) {
-                throw new IOException("import lock mismatch: " + key);
+                throw new ImportLockException("import lock mismatch: " + key);
             }
         }
         Set<String> unlocked = new LinkedHashSet<>(actual);
@@ -631,7 +644,7 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
         Set<String> unloaded = new LinkedHashSet<>(expected.keySet());
         unloaded.removeAll(actual);
         if (!unlocked.isEmpty() || !unloaded.isEmpty()) {
-            throw new IOException("import lock closure mismatch; loaded_without_lock=" + unlocked
+            throw new ImportLockException("import lock closure mismatch; loaded_without_lock=" + unlocked
                     + ", locked_but_not_loaded=" + unloaded);
         }
     }

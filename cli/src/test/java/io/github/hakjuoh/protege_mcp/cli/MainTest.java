@@ -1233,6 +1233,63 @@ class MainTest {
     }
 
     @Test
+    void validateReportsARootParseFailureAsACaptureFailureEvenInLockedMode() throws Exception {
+        Path project = temp.resolve("locked-parse-failure-project");
+        Files.createDirectories(project);
+        Files.writeString(project.resolve("ontology.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/root> a owl:Ontology ;
+                  owl:imports <https://example.org/dep> .
+                """);
+        Files.writeString(project.resolve("dep.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/dep> a owl:Ontology .
+                """);
+        Path policy = project.resolve("project.yaml");
+        Files.writeString(policy, """
+                plugin_version: '>=0.9.0'
+                project_id: cli-lock-parse
+                root_ontology: https://example.org/root
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  root_artifact: ontology.ttl
+                  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
+                  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
+                modules:
+                  - ontology_iri: https://example.org/dep
+                    path: dep.ttl
+                imports:
+                  mode: locked
+                  fail_on_missing: true
+                  lockfile: imports.lock.json
+                validation:
+                  required_stages: [profile, governance, structural]
+                """, StandardCharsets.UTF_8);
+        materializeRoCrate(policy, "cli-lock-parse");
+        // Generate a CORRECT lock first; only the root ontology is broken afterwards.
+        ByteArrayOutputStream lockOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream lockErr = new ByteArrayOutputStream();
+        assertEquals(0, Main.run(new String[] {"imports", "lock", "--project", policy.toString()},
+                new java.io.ByteArrayInputStream(new byte[0]), new PrintStream(lockOut),
+                new PrintStream(lockErr)), () -> lockErr + " / " + lockOut);
+        Files.writeString(project.resolve("ontology.ttl"), "garbage <<<\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {
+                "validate", "--project", policy.toString(), "--format", "json"
+        }, new java.io.ByteArrayInputStream(new byte[0]), new PrintStream(out), new PrintStream(err));
+
+        assertEquals(3, code, () -> err + " / " + out);
+        com.fasterxml.jackson.databind.JsonNode parsed = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(out.toString(StandardCharsets.UTF_8));
+        assertEquals("workspace_capture_failed", parsed.path("error_code").asText(), parsed.path("error").asText());
+        assertEquals("workspace.capture", parsed.path("findings").get(0).path("id").asText());
+        assertTrue(parsed.path("import_lock_verification").isMissingNode(),
+                "a parse failure must not claim the import lock is invalid");
+    }
+
+    @Test
     void diffSupportsInferredAndBothModesWithPolicyAndCheckExitStatus() throws Exception {
         Path left = temp.resolve("inf-left.ofn");
         Path right = temp.resolve("inf-right.ofn");
