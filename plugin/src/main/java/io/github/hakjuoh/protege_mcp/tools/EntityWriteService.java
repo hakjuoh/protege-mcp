@@ -6,6 +6,8 @@ import org.protege.editor.owl.model.annotation.EntityCreationMetadataPreferences
 import org.protege.editor.owl.model.annotation.EntityCreationMetadataPreferencesManager;
 import org.protege.editor.owl.model.annotation.EntityCreationMetadataProvider;
 import org.protege.editor.owl.model.annotation.PreferencesBasedEntityCreationMetadataProviderFactory;
+import org.protege.editor.owl.model.entity.CustomOWLEntityFactory;
+import org.protege.editor.owl.model.entity.EntityCreationPreferences;
 import org.protege.editor.owl.model.entity.OWLEntityCreationException;
 import org.protege.editor.owl.model.entity.OWLEntityCreationSet;
 import org.protege.editor.owl.model.user.OrcidPreferencesManager;
@@ -31,6 +33,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** Entity creation, declaration and label policy shared by write tools. */
 final class EntityWriteService {
@@ -455,6 +458,28 @@ final class EntityWriteService {
         };
     }
 
+    /**
+     * Run {@code action} without letting a dry-run preview persist an advanced AutoID start counter.
+     * Protégé's {@code IterativeAutoIDGenerator} persists {@code autoIDStart} inside {@code getRawID}
+     * whenever {@code saveAutoIDStart} is enabled and does not undo that preference write on
+     * {@code revert()}; restoring it here also causes the generator to reset its in-memory counter
+     * on the next allocation.
+     */
+    static <T> T withAutoIdPreviewGuard(OWLModelManager mm, boolean preview, Supplier<T> action) {
+        if (!preview || !(mm.getOWLEntityFactory() instanceof CustomOWLEntityFactory)) {
+            return action.get();
+        }
+        boolean saveStart = EntityCreationPreferences.getSaveAutoIDStart();
+        int savedStart = saveStart ? EntityCreationPreferences.getAutoIDStart() : 0;
+        try {
+            return action.get();
+        } finally {
+            if (saveStart) {
+                EntityCreationPreferences.setAutoIDStart(savedStart);
+            }
+        }
+    }
+
     private static OWLEntityCreationSet<? extends OWLEntity> createViaFactory(
             OWLModelManager mm, String type, String name, boolean preview)
             throws OWLEntityCreationException {
@@ -469,6 +494,10 @@ final class EntityWriteService {
                             + " annotation_property, individual or datatype.");
         }
         if (preview) {
+            boolean restoreAutoIdStart =
+                    f instanceof CustomOWLEntityFactory
+                            && EntityCreationPreferences.getSaveAutoIDStart();
+            int savedStart = restoreAutoIdStart ? EntityCreationPreferences.getAutoIDStart() : 0;
             try {
                 return switch (parsed) {
                     case CLASS -> f.preview(OWLClass.class, name, null);
@@ -480,6 +509,10 @@ final class EntityWriteService {
                 };
             } catch (UnsupportedOperationException fallback) {
                 // Test fakes that only stub createOWL* fall back to the direct factory call.
+            } finally {
+                if (restoreAutoIdStart) {
+                    EntityCreationPreferences.setAutoIDStart(savedStart);
+                }
             }
         }
         return switch (parsed) {

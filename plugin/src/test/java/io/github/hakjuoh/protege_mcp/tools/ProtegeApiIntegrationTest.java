@@ -219,6 +219,44 @@ class ProtegeApiIntegrationTest {
     }
 
     @Test
+    void curationRebaseRecipesUsePreviewAwareFactoryPath() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/ont"));
+        java.util.concurrent.atomic.AtomicInteger previewCalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger createCalls = new java.util.concurrent.atomic.AtomicInteger();
+        OWLEntityFactory recordingFactory = (OWLEntityFactory) Proxy.newProxyInstance(
+                OWLEntityFactory.class.getClassLoader(),
+                new Class<?>[] { OWLEntityFactory.class },
+                (proxy, method, args) -> {
+                    if ("preview".equals(method.getName())) {
+                        previewCalls.incrementAndGet();
+                        Class<?> cls = (Class<?>) args[0];
+                        String name = (String) args[1];
+                        OWLEntity entity = cls == OWLClass.class
+                                ? df.getOWLClass(IRI.create(NS + name))
+                                : df.getOWLObjectProperty(IRI.create(NS + name));
+                        return new OWLEntityCreationSet<>(entity,
+                                List.of(new AddAxiom(ont, df.getOWLDeclarationAxiom(entity))));
+                    }
+                    if (method.getName().startsWith("createOWL")) {
+                        createCalls.incrementAndGet();
+                        throw new AssertionError("Rebase recipe must use preview(), not " + method.getName());
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        OWLModelManager mm = withEntityFactory(FakeModelManager.over(ont), recordingFactory);
+
+        CurationTools.CREATE_TERMS_RECIPE.plan(mm,
+                Map.of("terms", List.of(Map.of("name", "RebasedTerm"))));
+        CurationTools.CREATE_PROPERTIES_RECIPE.plan(mm,
+                Map.of("properties", List.of(Map.of("name", "rebasedProp", "property_type", "object"))));
+
+        assertEquals(2, previewCalls.get(), "both rebase recipes should call OWLEntityFactory.preview");
+        assertEquals(0, createCalls.get(), "rebase recipes must not call non-preview createOWL*");
+    }
+
+    @Test
     void createEntityAtAnExistingIriIsRefusedWithoutQueuingChanges() throws Exception {
         OWLOntologyManager om = OWLManager.createOWLOntologyManager();
         OWLDataFactory df = om.getOWLDataFactory();

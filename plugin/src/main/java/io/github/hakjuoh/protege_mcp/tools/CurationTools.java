@@ -79,7 +79,8 @@ public final class CurationTools {
             Tools.optBool(replay, "strict", false),
             Tools.optString(replay, "namespace"),
             Tools.optString(replay, "definition_property"),
-            Tools.optBool(replay, "make_siblings_disjoint", false));
+            Tools.optBool(replay, "make_siblings_disjoint", false),
+            true);
 
     static final ChangeSetRecipe CREATE_PROPERTIES_RECIPE = (mm, replay) -> planProperties(
             mm,
@@ -87,7 +88,8 @@ public final class CurationTools {
             Tools.optBool(replay, "strict", false),
             Tools.optString(replay, "namespace"),
             Tools.optString(replay, "definition_property"),
-            Tools.optString(replay, "property_type"));
+            Tools.optString(replay, "property_type"),
+            true);
 
     static final ChangeSetRecipe MOVE_CLASS_RECIPE = ChangeSetRecipe.of(
             (mm, replay) -> planMoveClass(
@@ -1221,6 +1223,16 @@ public final class CurationTools {
     private static BuiltBatch buildTermsBatch(OWLModelManager mm, List<Map<String, Object>> termSpecs,
             boolean strict, String defaultNamespace, String defaultDefProp,
             boolean makeSiblingsDisjoint, boolean preview) {
+        int factoryMinted = countFactoryMintedSpecs(termSpecs, defaultNamespace);
+        boolean useFactoryPreview = preview && factoryMinted <= 1;
+        return EntityWriteService.withAutoIdPreviewGuard(mm, preview && factoryMinted > 0,
+                () -> buildTermsBatchInternal(mm, termSpecs, strict, defaultNamespace,
+                        defaultDefProp, makeSiblingsDisjoint, useFactoryPreview));
+    }
+
+    private static BuiltBatch buildTermsBatchInternal(OWLModelManager mm,
+            List<Map<String, Object>> termSpecs, boolean strict, String defaultNamespace,
+            String defaultDefProp, boolean makeSiblingsDisjoint, boolean useFactoryPreview) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         CurationChanges changes = new CurationChanges();
@@ -1230,7 +1242,6 @@ public final class CurationTools {
         // Named superclasses (asserted parents and named genus conjuncts of equivalent_to) per term, used to
         // keep a class from being declared disjoint with a batch-internal ancestor.
         Map<OWLClass, Set<OWLClass>> batchSupers = new LinkedHashMap<>();
-        boolean useFactoryPreview = preview && countFactoryMintedSpecs(termSpecs, defaultNamespace) <= 1;
         for (int i = 0; i < termSpecs.size(); i++) {
             Map<String, Object> spec =
                     withDefaults(termSpecs.get(i), defaultNamespace, defaultDefProp);
@@ -1396,13 +1407,22 @@ public final class CurationTools {
 
     private static BuiltBatch buildPropertiesBatch(OWLModelManager mm, List<Map<String, Object>> specs,
             boolean strict, String defNs, String defDef, String defType, boolean preview) {
+        int factoryMinted = countFactoryMintedSpecs(specs, defNs);
+        boolean useFactoryPreview = preview && factoryMinted <= 1;
+        return EntityWriteService.withAutoIdPreviewGuard(mm, preview && factoryMinted > 0,
+                () -> buildPropertiesBatchInternal(mm, specs, strict, defNs, defDef, defType,
+                        useFactoryPreview));
+    }
+
+    private static BuiltBatch buildPropertiesBatchInternal(OWLModelManager mm,
+            List<Map<String, Object>> specs, boolean strict, String defNs, String defDef,
+            String defType, boolean useFactoryPreview) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
         CurationChanges changes = new CurationChanges();
         List<OWLEntity> created = new ArrayList<>();
         Set<OWLEntity> createdSet = new LinkedHashSet<>();
         Set<IRI> createdIris = new LinkedHashSet<>();
-        boolean useFactoryPreview = preview && countFactoryMintedSpecs(specs, defNs) <= 1;
         for (int i = 0; i < specs.size(); i++) {
             Map<String, Object> spec = withDefaults(specs.get(i), defNs, defDef, defType);
             try {
