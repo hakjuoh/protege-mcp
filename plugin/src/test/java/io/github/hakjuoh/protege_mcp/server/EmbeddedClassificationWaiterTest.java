@@ -250,6 +250,24 @@ class EmbeddedClassificationWaiterTest {
         });
     }
 
+    // ------------------------------------------------------------------ inference-type subset
+
+    @Test
+    void aSubsetWithoutTheClassHierarchyNeverAsksTheReasonerForUnsatisfiableClasses() throws Exception {
+        FakeState state = new FakeState();
+        state.status = ReasonerStatus.INITIALIZED;
+        state.reasonerThrows = true;      // a call to getUnsatisfiableClasses() would classify (on the EDT)
+        OntologyAccess access = accessOver(managerProxy(state));
+
+        Map<String, Object> result = EmbeddedClassificationWaiter.runAndWait(access, 30_000L,
+                java.util.EnumSet.of(org.semanticweb.owlapi.reasoner.InferenceType.OBJECT_PROPERTY_HIERARCHY));
+
+        assertEquals(Boolean.TRUE, result.get("completed"));
+        assertFalse(result.containsKey("unsatisfiable_count"),
+                "not counted when class_hierarchy was not precomputed: " + result);
+        assertTrue(String.valueOf(result.get("message")).contains("not counted"), String.valueOf(result));
+    }
+
     // ------------------------------------------------------------------ happy path
 
     @Test

@@ -125,7 +125,10 @@ public final class EmbeddedClassificationWaiter {
             if (status == ReasonerStatus.INCONSISTENT) {
                 message.append(" The ontology is INCONSISTENT — run explain_inconsistency to find "
                         + "a minimal set of axioms causing the contradiction.");
-            } else if (status.isEnableStop()) {
+            } else if (status.isEnableStop() && effectiveTypes.contains(InferenceType.CLASS_HIERARCHY)) {
+                // Only when the class hierarchy was precomputed: HermiT's getUnsatisfiableClasses() classifies
+                // the classes itself, so asking after a subset run (e.g. only object_property_hierarchy) would
+                // run the very classification the caller skipped synchronously on the Swing EDT and freeze it.
                 try {
                     OWLReasoner reasoner = mm.getReasoner();
                     int unsat = reasoner.getUnsatisfiableClasses().getEntitiesMinusBottom().size();
@@ -134,6 +137,10 @@ public final class EmbeddedClassificationWaiter {
                 } catch (RuntimeException ignored) {
                     // reasoner may be unable to answer (e.g. mid-state); status line is enough
                 }
+            }
+            if (status.isEnableStop() && !effectiveTypes.contains(InferenceType.CLASS_HIERARCHY)) {
+                message.append(" Unsatisfiable classes were not counted because class_hierarchy was not among "
+                        + "the requested inference types.");
             }
             result.put("message", message.toString());
             return result;
