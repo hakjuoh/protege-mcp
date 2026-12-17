@@ -119,6 +119,55 @@ class FolAbductionAndBridgeToolsTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void validateFolAlignmentBoundsOversizedAxiomsAndEntityListsWithinResultContract() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/large-fol"));
+        OWLClass root = df.getOWLClass(IRI.create("https://example.org/large-fol#Root"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(root));
+
+        java.util.Set<OWLClass> unionMembers = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < 120; i++) {
+            OWLClass c = df.getOWLClass(IRI.create("https://example.org/large-fol#U" + i));
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+            unionMembers.add(c);
+        }
+        // DisjointUnion of 120 classes renders > 32768 characters of pairwise disjoint clauses.
+        mgr.addAxiom(ont, df.getOWLDisjointUnionAxiom(root, unionMembers));
+
+        java.util.Set<OWLClass> disjointMembers = new java.util.LinkedHashSet<>();
+        disjointMembers.add(root);
+        for (int i = 0; i < 520; i++) {
+            OWLClass c = df.getOWLClass(IRI.create("https://example.org/large-fol#D" + i));
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+            disjointMembers.add(c);
+        }
+        // DisjointClasses of 521 classes produces > 500 referenced entities.
+        mgr.addAxiom(ont, df.getOWLDisjointClassesAxiom(disjointMembers));
+
+        OWLModelManager mm = FakeModelManager.over(ont);
+        OntologyAccess access = HeadlessAccess.over(mm);
+        ToolContext ctx = new ToolContext(access, new McpServerController(access));
+        List<SyncToolSpecification> specs = ToolCatalog.buildAll(ctx);
+        SyncToolSpecification folSpec = tool(specs, "validate_fol_alignment");
+
+        CallToolResult res = folSpec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new CallToolRequest("validate_fol_alignment", Map.of(
+                        "entity", root.getIRI().toString(),
+                        "fol_text", "∀x (Root(x) → U0(x))")));
+        assertFalse(Boolean.TRUE.equals(res.isError()),
+                () -> "Oversized axiom should be truncated, not fail contract: " + res.structuredContent());
+        Map<String, Object> body = (Map<String, Object>) res.structuredContent();
+        assertEquals(Boolean.TRUE, body.get("truncated"));
+        List<String> refs = (List<String>) body.get("owl_fol_reference");
+        assertTrue(refs.stream().allMatch(s -> s.length() <= 32_768));
+        assertTrue(refs.stream().anyMatch(s -> s.endsWith("... [truncated]")));
+        List<?> owlRefs = (List<?>) body.get("owl_referenced_entities");
+        assertEquals(500, owlRefs.size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void simulateMergePreviewAndCompileBridgeRespectConfinementAndConfirmGuard() throws Exception {
         Path projectRoot = tempDir.resolve("proj");
         Files.createDirectories(projectRoot.resolve(".protege-mcp"));

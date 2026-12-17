@@ -26,6 +26,18 @@ public final class FolAlignmentService {
 
     private static final int DEFAULT_BATCH_LIMIT = 50;
     private static final int MAX_BATCH_LIMIT = 500;
+    private static final int MAX_TEXT_LENGTH = 32_768;
+    private static final int MAX_ERROR_LENGTH = 2_048;
+    private static final int MAX_VAR_LENGTH = 256;
+    private static final int MAX_REFERENCE_ITEMS = 1_000;
+    private static final int MAX_ENTITY_LIST_ITEMS = 500;
+    private static final int MAX_SYNTAX_ERRORS = 100;
+    private static final int MAX_QUANTIFIERS = 32;
+    private static final int MAX_FREE_VARIABLES = 128;
+    private static final int MAX_ADDITIONAL_ANNOTATIONS = 100;
+    private static final int MAX_ANNOTATION_COUNT = 10_000;
+    private static final int MAX_COVERAGE_COUNT = 10_000_000;
+    private static final String TRUNCATED_SUFFIX = "... [truncated]";
 
     private FolAlignmentService() {
     }
@@ -52,6 +64,7 @@ public final class FolAlignmentService {
         int mismatchCount = 0;
         int syntaxErrorCount = 0;
         int needsReviewCount = 0;
+        boolean truncated = false;
 
         for (BatchTarget target : targets) {
             if (target == null || target.entity() == null) {
@@ -75,6 +88,10 @@ public final class FolAlignmentService {
                 }
             }
             for (Map<String, Object> item : evaluated) {
+                if (items.size() >= MAX_BATCH_LIMIT) {
+                    truncated = true;
+                    continue;
+                }
                 items.add(item);
                 String status = String.valueOf(item.get("status"));
                 switch (status) {
@@ -93,7 +110,7 @@ public final class FolAlignmentService {
         out.put("mismatch_count", mismatchCount);
         out.put("syntax_error_count", syntaxErrorCount);
         out.put("needs_review_count", needsReviewCount);
-        out.put("truncated", false);
+        out.put("truncated", truncated);
         out.put("items", items);
         return out;
     }
@@ -117,7 +134,8 @@ public final class FolAlignmentService {
         Map<String, Object> out = evaluateEntity(active, closure, index, entity,
                 primary.text(), primary.propertyIri());
         if (matches.size() > 1) {
-            List<Map<String, Object>> additional = new ArrayList<>(matches.size() - 1);
+            int additionalCap = Math.min(matches.size() - 1, MAX_ADDITIONAL_ANNOTATIONS);
+            List<Map<String, Object>> additional = new ArrayList<>(additionalCap);
             boolean anyReview = Boolean.TRUE.equals(out.get("review_required"));
             for (int i = 1; i < matches.size(); i++) {
                 AnnotationMatch extra = matches.get(i);
@@ -126,11 +144,16 @@ public final class FolAlignmentService {
                 if (Boolean.TRUE.equals(item.get("review_required"))) {
                     anyReview = true;
                 }
-                additional.add(item);
+                if (additional.size() < MAX_ADDITIONAL_ANNOTATIONS) {
+                    additional.add(item);
+                }
             }
-            out.put("annotation_count", matches.size());
+            out.put("annotation_count", Math.min(matches.size(), MAX_ANNOTATION_COUNT));
             out.put("additional_fol_annotations", additional);
             out.put("review_required", anyReview);
+            if (matches.size() - 1 > MAX_ADDITIONAL_ANNOTATIONS) {
+                out.put("truncated", true);
+            }
         }
         return out;
     }
@@ -192,10 +215,10 @@ public final class FolAlignmentService {
         double coverageRatio = totalOwned == 0 ? 0.0
                 : Math.round(((double) annotatedEntityCount / totalOwned) * 10000.0) / 10000.0;
         Map<String, Object> coverageSummary = new LinkedHashMap<>();
-        coverageSummary.put("total_owned_entities", totalOwned);
-        coverageSummary.put("annotated_entity_count", annotatedEntityCount);
-        coverageSummary.put("unannotated_entity_count", unannotatedEntityCount);
-        coverageSummary.put("fol_annotation_count", folAnnotationCount);
+        coverageSummary.put("total_owned_entities", Math.min(totalOwned, MAX_COVERAGE_COUNT));
+        coverageSummary.put("annotated_entity_count", Math.min(annotatedEntityCount, MAX_COVERAGE_COUNT));
+        coverageSummary.put("unannotated_entity_count", Math.min(unannotatedEntityCount, MAX_COVERAGE_COUNT));
+        coverageSummary.put("fol_annotation_count", Math.min(folAnnotationCount, MAX_COVERAGE_COUNT));
         coverageSummary.put("coverage_ratio", coverageRatio);
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -225,10 +248,19 @@ public final class FolAlignmentService {
 
         List<String> owlFolReference = new ArrayList<>();
         Map<String, Map<String, Object>> owlReferencedByIri = new LinkedHashMap<>();
+        boolean truncated = false;
         for (Map<String, Object> rendered : owlRenderings) {
             Object fol = rendered.get("fol");
             if (fol instanceof String s && !s.isBlank()) {
-                owlFolReference.add(s);
+                if (owlFolReference.size() < MAX_REFERENCE_ITEMS) {
+                    String bounded = truncateText(s, MAX_TEXT_LENGTH);
+                    if (bounded.length() != s.length()) {
+                        truncated = true;
+                    }
+                    owlFolReference.add(bounded);
+                } else {
+                    truncated = true;
+                }
             }
             if (rendered.get("referenced_entities") instanceof List<?> refs) {
                 for (Object refObj : refs) {
@@ -263,13 +295,20 @@ public final class FolAlignmentService {
             out.put("annotation_property", annotationPropIri);
         }
 
+        List<Map<String, Object>> allOwlReferenced = new ArrayList<>(owlReferencedByIri.values());
+        List<Map<String, Object>> boundedOwlReferenced = capList(allOwlReferenced, MAX_ENTITY_LIST_ITEMS);
+        if (boundedOwlReferenced.size() < allOwlReferenced.size()) {
+            truncated = true;
+        }
+
         if (folText == null || folText.isBlank()) {
             out.put("status", "needs_review");
             out.put("review_required", true);
             out.put("syntax_valid", false);
             out.put("connective_alignment", "indeterminate");
             out.put("owl_is_primitive", isPrimitive);
-            out.put("incoming_referencing_axiom_count", incomingReferencingAxiomCount);
+            out.put("incoming_referencing_axiom_count",
+                    Math.min(incomingReferencingAxiomCount, MAX_COVERAGE_COUNT));
             out.put("dialect", "none");
             out.put("top_level_connective", "none");
             out.put("syntax_errors", List.of("No FOL text or matching FOL annotation found for entity."));
@@ -278,12 +317,15 @@ public final class FolAlignmentService {
             out.put("uses_equality", false);
             out.put("fol_text", "");
             out.put("owl_fol_reference", owlFolReference);
-            out.put("owl_referenced_entities", new ArrayList<>(owlReferencedByIri.values()));
+            out.put("owl_referenced_entities", boundedOwlReferenced);
             out.put("predicates", List.of());
             out.put("matched_entities", List.of());
             out.put("unresolved_predicates", List.of());
-            out.put("owl_entities_missing_from_fol", new ArrayList<>(owlReferencedByIri.values()));
+            out.put("owl_entities_missing_from_fol", boundedOwlReferenced);
             out.put("higher_arity_predicates", List.of());
+            if (truncated) {
+                out.put("truncated", true);
+            }
             return out;
         }
 
@@ -357,26 +399,77 @@ public final class FolAlignmentService {
             status = "aligned";
         }
 
+        String boundedFolText = truncateText(folText, MAX_TEXT_LENGTH);
+        if (boundedFolText.length() != folText.length()) {
+            truncated = true;
+        }
+        List<String> boundedSyntaxErrors = capStrings(parsed.syntaxErrors(), MAX_SYNTAX_ERRORS, MAX_ERROR_LENGTH);
+        List<String> boundedQuantifiers = capList(parsed.quantifiers(), MAX_QUANTIFIERS);
+        List<String> boundedFreeVars = capStrings(parsed.freeVariables(), MAX_FREE_VARIABLES, MAX_VAR_LENGTH);
+        List<Map<String, Object>> boundedPredicates = capList(predicateRows, MAX_ENTITY_LIST_ITEMS);
+        List<Map<String, Object>> boundedMatched = capList(matchedEntities, MAX_ENTITY_LIST_ITEMS);
+        List<Map<String, Object>> boundedUnresolved = capList(unresolvedPredicates, MAX_ENTITY_LIST_ITEMS);
+        List<Map<String, Object>> boundedMissing = capList(missingFromFol, MAX_ENTITY_LIST_ITEMS);
+        List<Map<String, Object>> boundedHigherArity = capList(higherArity, MAX_ENTITY_LIST_ITEMS);
+        if (boundedSyntaxErrors.size() < parsed.syntaxErrors().size()
+                || boundedQuantifiers.size() < parsed.quantifiers().size()
+                || boundedFreeVars.size() < parsed.freeVariables().size()
+                || boundedPredicates.size() < predicateRows.size()
+                || boundedMatched.size() < matchedEntities.size()
+                || boundedUnresolved.size() < unresolvedPredicates.size()
+                || boundedMissing.size() < missingFromFol.size()
+                || boundedHigherArity.size() < higherArity.size()) {
+            truncated = true;
+        }
+
         out.put("status", status);
         out.put("review_required", !"aligned".equals(status));
         out.put("syntax_valid", syntaxValid);
         out.put("connective_alignment", connectiveAlignment);
         out.put("owl_is_primitive", isPrimitive);
-        out.put("incoming_referencing_axiom_count", incomingReferencingAxiomCount);
+        out.put("incoming_referencing_axiom_count",
+                Math.min(incomingReferencingAxiomCount, MAX_COVERAGE_COUNT));
         out.put("dialect", parsed.dialect());
         out.put("top_level_connective", parsed.topLevelConnective());
-        out.put("syntax_errors", parsed.syntaxErrors());
-        out.put("quantifiers", parsed.quantifiers());
-        out.put("free_variables", parsed.freeVariables());
+        out.put("syntax_errors", boundedSyntaxErrors);
+        out.put("quantifiers", boundedQuantifiers);
+        out.put("free_variables", boundedFreeVars);
         out.put("uses_equality", parsed.usesEquality());
-        out.put("fol_text", folText);
+        out.put("fol_text", boundedFolText);
         out.put("owl_fol_reference", owlFolReference);
-        out.put("owl_referenced_entities", new ArrayList<>(owlReferencedByIri.values()));
-        out.put("predicates", predicateRows);
-        out.put("matched_entities", matchedEntities);
-        out.put("unresolved_predicates", unresolvedPredicates);
-        out.put("owl_entities_missing_from_fol", missingFromFol);
-        out.put("higher_arity_predicates", higherArity);
+        out.put("owl_referenced_entities", boundedOwlReferenced);
+        out.put("predicates", boundedPredicates);
+        out.put("matched_entities", boundedMatched);
+        out.put("unresolved_predicates", boundedUnresolved);
+        out.put("owl_entities_missing_from_fol", boundedMissing);
+        out.put("higher_arity_predicates", boundedHigherArity);
+        if (truncated) {
+            out.put("truncated", true);
+        }
+        return out;
+    }
+
+    private static String truncateText(String text, int maxLen) {
+        if (text == null || text.length() <= maxLen) {
+            return text;
+        }
+        int keep = Math.max(0, maxLen - TRUNCATED_SUFFIX.length());
+        return text.substring(0, keep) + TRUNCATED_SUFFIX;
+    }
+
+    private static <T> List<T> capList(List<T> list, int maxItems) {
+        if (list.size() <= maxItems) {
+            return list;
+        }
+        return new ArrayList<>(list.subList(0, maxItems));
+    }
+
+    private static List<String> capStrings(List<String> list, int maxItems, int maxLen) {
+        int count = Math.min(list.size(), maxItems);
+        List<String> out = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            out.add(truncateText(list.get(i), maxLen));
+        }
         return out;
     }
 

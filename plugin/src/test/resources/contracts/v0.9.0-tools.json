@@ -47358,7 +47358,7 @@
                   "type" : "array"
                 },
                 "incoming_referencing_axiom_count" : {
-                  "maximum" : 100000,
+                  "maximum" : 10000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
@@ -47546,6 +47546,9 @@
                   "minLength" : 1,
                   "type" : "string"
                 },
+                "truncated" : {
+                  "type" : "boolean"
+                },
                 "unresolved_predicates" : {
                   "items" : {
                     "additionalProperties" : false,
@@ -47582,7 +47585,7 @@
             "type" : "integer"
           },
           "annotation_count" : {
-            "maximum" : 100,
+            "maximum" : 10000,
             "minimum" : 1,
             "type" : "integer"
           },
@@ -47609,7 +47612,7 @@
             "additionalProperties" : false,
             "properties" : {
               "annotated_entity_count" : {
-                "maximum" : 100000,
+                "maximum" : 10000000,
                 "minimum" : 0,
                 "type" : "integer"
               },
@@ -47619,17 +47622,17 @@
                 "type" : "number"
               },
               "fol_annotation_count" : {
-                "maximum" : 100000,
+                "maximum" : 10000000,
                 "minimum" : 0,
                 "type" : "integer"
               },
               "total_owned_entities" : {
-                "maximum" : 100000,
+                "maximum" : 10000000,
                 "minimum" : 0,
                 "type" : "integer"
               },
               "unannotated_entity_count" : {
-                "maximum" : 100000,
+                "maximum" : 10000000,
                 "minimum" : 0,
                 "type" : "integer"
               }
@@ -47692,7 +47695,7 @@
             "type" : "array"
           },
           "incoming_referencing_axiom_count" : {
-            "maximum" : 100000,
+            "maximum" : 10000000,
             "minimum" : 0,
             "type" : "integer"
           },
@@ -47769,7 +47772,7 @@
                   "type" : "array"
                 },
                 "incoming_referencing_axiom_count" : {
-                  "maximum" : 100000,
+                  "maximum" : 10000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
@@ -47956,6 +47959,9 @@
                   "maxLength" : 64,
                   "minLength" : 1,
                   "type" : "string"
+                },
+                "truncated" : {
+                  "type" : "boolean"
                 },
                 "unresolved_predicates" : {
                   "items" : {
@@ -48301,7 +48307,7 @@
                   "type" : "array"
                 },
                 "incoming_referencing_axiom_count" : {
-                  "maximum" : 100000,
+                  "maximum" : 10000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
@@ -48489,6 +48495,9 @@
                   "minLength" : 1,
                   "type" : "string"
                 },
+                "truncated" : {
+                  "type" : "boolean"
+                },
                 "unresolved_predicates" : {
                   "items" : {
                     "additionalProperties" : false,
@@ -48525,7 +48534,7 @@
             "type" : "integer"
           },
           "annotation_count" : {
-            "maximum" : 100,
+            "maximum" : 10000,
             "minimum" : 1,
             "type" : "integer"
           },
@@ -48552,7 +48561,7 @@
             "additionalProperties" : false,
             "properties" : {
               "annotated_entity_count" : {
-                "maximum" : 100000,
+                "maximum" : 10000000,
                 "minimum" : 0,
                 "type" : "integer"
               },
@@ -48562,17 +48571,17 @@
                 "type" : "number"
               },
               "fol_annotation_count" : {
-                "maximum" : 100000,
+                "maximum" : 10000000,
                 "minimum" : 0,
                 "type" : "integer"
               },
               "total_owned_entities" : {
-                "maximum" : 100000,
+                "maximum" : 10000000,
                 "minimum" : 0,
                 "type" : "integer"
               },
               "unannotated_entity_count" : {
-                "maximum" : 100000,
+                "maximum" : 10000000,
                 "minimum" : 0,
                 "type" : "integer"
               }
@@ -48635,7 +48644,7 @@
             "type" : "array"
           },
           "incoming_referencing_axiom_count" : {
-            "maximum" : 100000,
+            "maximum" : 10000000,
             "minimum" : 0,
             "type" : "integer"
           },
@@ -48712,7 +48721,7 @@
                   "type" : "array"
                 },
                 "incoming_referencing_axiom_count" : {
-                  "maximum" : 100000,
+                  "maximum" : 10000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
@@ -48899,6 +48908,9 @@
                   "maxLength" : 64,
                   "minLength" : 1,
                   "type" : "string"
+                },
+                "truncated" : {
+                  "type" : "boolean"
                 },
                 "unresolved_predicates" : {
                   "items" : {

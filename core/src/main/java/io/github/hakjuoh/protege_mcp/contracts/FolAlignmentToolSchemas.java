@@ -83,7 +83,7 @@ public final class FolAlignmentToolSchemas {
         p.put("free_variables", array(string(1, 256), 128));
         p.put("uses_equality", boolType());
         p.put("owl_is_primitive", boolType());
-        p.put("incoming_referencing_axiom_count", integer(0, 100000));
+        p.put("incoming_referencing_axiom_count", integer(0, 10000000));
         p.put("owl_fol_reference", array(string(0, 32768), 1000));
         p.put("owl_referenced_entities", array(entityRef(), 500));
         p.put("predicates", array(predicateRowSchema(), 500));
@@ -94,7 +94,7 @@ public final class FolAlignmentToolSchemas {
         p.put("connective_alignment", string(1, 32));
         p.put("status", string(1, 32));
         p.put("review_required", boolType());
-        p.put("annotation_count", integer(1, 100));
+        p.put("annotation_count", integer(1, 10000));
         p.put("additional_fol_annotations", array(folItemSchema(), 100));
         p.put("checked_count", integer(0, 10000));
         p.put("aligned_count", integer(0, 10000));
@@ -109,10 +109,10 @@ public final class FolAlignmentToolSchemas {
 
     private static Map<String, Object> coverageSummarySchema() {
         Map<String, Object> props = new LinkedHashMap<>();
-        props.put("total_owned_entities", integer(0, 100000));
-        props.put("annotated_entity_count", integer(0, 100000));
-        props.put("unannotated_entity_count", integer(0, 100000));
-        props.put("fol_annotation_count", integer(0, 100000));
+        props.put("total_owned_entities", integer(0, 10000000));
+        props.put("annotated_entity_count", integer(0, 10000000));
+        props.put("unannotated_entity_count", integer(0, 10000000));
+        props.put("fol_annotation_count", integer(0, 10000000));
         props.put("coverage_ratio", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
         return object(props, List.of(
                 "total_owned_entities", "annotated_entity_count",
@@ -150,7 +150,7 @@ public final class FolAlignmentToolSchemas {
         props.put("free_variables", array(string(1, 256), 128));
         props.put("uses_equality", boolType());
         props.put("owl_is_primitive", boolType());
-        props.put("incoming_referencing_axiom_count", integer(0, 100000));
+        props.put("incoming_referencing_axiom_count", integer(0, 10000000));
         props.put("owl_fol_reference", array(string(0, 32768), 1000));
         props.put("owl_referenced_entities", array(entityRef(), 500));
         props.put("predicates", array(predicateRowSchema(), 500));
@@ -161,6 +161,7 @@ public final class FolAlignmentToolSchemas {
         props.put("connective_alignment", string(1, 32));
         props.put("status", string(1, 32));
         props.put("review_required", boolType());
+        props.put("truncated", boolType());
         return object(props, List.of());
     }
 
