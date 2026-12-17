@@ -319,6 +319,7 @@
         },
         "definitions": {
           "type": "object",
+          "description": "Recognized definition annotation properties (an entity satisfies required=true by carrying at least one property from this list).",
           "additionalProperties": false,
           "properties": {
             "properties": {
@@ -334,6 +335,7 @@
           }
         },
         "required": {
+          "description": "Annotation properties unconditionally required on every owned entity regardless of entity type (class, property, etc.) or logical form (defined vs. primitive). For conditional annotation requirements (e.g., only on classes with owl:equivalentClass or only on primitive classes), use validation.invariants instead.",
           "$ref": "#/$defs/termReferences"
         }
       }
