@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -394,14 +395,23 @@ public final class ContextTools {
             Multimap<OWLObjectPropertyExpression, OWLIndividual> values =
                     EntitySearcher.getObjectPropertyValues(ind, o);
             for (Map.Entry<OWLObjectPropertyExpression, OWLIndividual> en : values.entries()) {
-                merged.computeIfAbsent(en.getKey(), k -> new TreeSet<>(byString(mm))).add(en.getValue());
+                merged.computeIfAbsent(en.getKey(), k -> new LinkedHashSet<>()).add(en.getValue());
             }
         }
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map.Entry<OWLObjectPropertyExpression, Set<OWLIndividual>> en : merged.entrySet()) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("property", Tools.renderObject(mm, en.getKey()));
-            row.put("values", renderings(mm, en.getValue(), limit));
+            // Keyed on the individual itself: two individuals that render alike ("Alice" twice) both
+            // stay, and value_members carries the IRIs that tell them apart.
+            List<Map<String, Object>> valueMembers = members(mm, en.getValue(), limit);
+            List<String> display = new ArrayList<>();
+            for (Map<String, Object> member : valueMembers) {
+                Object text = member.containsKey("display") ? member.get("display") : member.get("expression");
+                display.add(String.valueOf(text));
+            }
+            row.put("values", display);
+            row.put("value_members", valueMembers);
             out.add(row);
         }
         return out;
@@ -530,26 +540,5 @@ public final class ContextTools {
             return e.getEntityType().getName() + " " + e.getIRI();
         }
         return o.toString();
-    }
-
-    /** Sorted, capped renderings of OWL objects (entities or class/data-range expressions). */
-    private static List<String> renderings(OWLModelManager mm, Collection<? extends OWLObject> objects,
-            int limit) {
-        TreeSet<String> sorted = new TreeSet<>();
-        for (OWLObject o : objects) {
-            sorted.add(Tools.renderObject(mm, o));
-        }
-        List<String> out = new ArrayList<>();
-        for (String s : sorted) {
-            if (out.size() >= Math.max(0, limit)) {
-                break;
-            }
-            out.add(s);
-        }
-        return out;
-    }
-
-    private static java.util.Comparator<OWLObject> byString(OWLModelManager mm) {
-        return java.util.Comparator.comparing(o -> Tools.renderObject(mm, o));
     }
 }

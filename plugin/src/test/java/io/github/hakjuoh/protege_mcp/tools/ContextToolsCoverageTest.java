@@ -347,36 +347,6 @@ class ContextToolsCoverageTest {
                 "non-entity OWL object falls back to toString()");
     }
 
-    // ------------------------------------------------------------------ byString
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void byStringComparatorOrdersByRendering() {
-        OWLModelManager mm = FakeModelManager.empty();
-        OWLDataFactory df = mm.getOWLDataFactory();
-        Comparator<OWLObject> cmp = invoke("byString",
-                new Class<?>[] { OWLModelManager.class }, mm);
-        OWLNamedIndividual apple = df.getOWLNamedIndividual(iri("Apple"));
-        OWLNamedIndividual banana = df.getOWLNamedIndividual(iri("Banana"));
-        assertTrue(cmp.compare(apple, banana) < 0, "Apple sorts before Banana by rendering");
-        assertTrue(cmp.compare(banana, apple) > 0, "Banana sorts after Apple");
-        assertEquals(0, cmp.compare(apple, apple), "same rendering -> 0");
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void byStringComparatorWorksInTreeSet() {
-        OWLModelManager mm = FakeModelManager.empty();
-        OWLDataFactory df = mm.getOWLDataFactory();
-        Comparator<OWLObject> cmp = invoke("byString",
-                new Class<?>[] { OWLModelManager.class }, mm);
-        TreeSet<OWLObject> set = new TreeSet<>(cmp);
-        set.add(df.getOWLNamedIndividual(iri("Zebra")));
-        set.add(df.getOWLNamedIndividual(iri("Aardvark")));
-        assertEquals("Aardvark", FakeModelManager.shortForm(
-                ((OWLNamedIndividual) set.first()).getIRI()), "TreeSet sorts by rendering");
-    }
-
     // ------------------------------------------------------------------ members
 
     @SuppressWarnings("unchecked")
@@ -498,67 +468,6 @@ class ContextToolsCoverageTest {
         List<OWLObject> objs = java.util.Arrays.asList(
                 df.getOWLClass(iri("A")), df.getOWLClass(iri("B")));
         assertEquals(2, members(mm, objs, 100).size(), "limit above size returns all");
-    }
-
-    // ------------------------------------------------------------------ renderings
-
-    @SuppressWarnings("unchecked")
-    private List<String> renderings(OWLModelManager mm, Collection<? extends OWLObject> objs, int limit) {
-        return invoke("renderings", new Class<?>[] { OWLModelManager.class, Collection.class, int.class },
-                mm, objs, limit);
-    }
-
-    @Test
-    void renderingsEmpty() {
-        assertTrue(renderings(FakeModelManager.empty(), Collections.emptyList(), 50).isEmpty(),
-                "empty collection -> empty renderings");
-    }
-
-    @Test
-    void renderingsSingle() {
-        OWLModelManager mm = FakeModelManager.empty();
-        OWLDataFactory df = mm.getOWLDataFactory();
-        List<String> out = renderings(mm, Collections.singletonList(df.getOWLClass(iri("Solo"))), 50);
-        assertEquals(Collections.singletonList("Solo"), out, "single object -> single rendering");
-    }
-
-    @Test
-    void renderingsSortedAndDeduped() {
-        OWLModelManager mm = FakeModelManager.empty();
-        OWLDataFactory df = mm.getOWLDataFactory();
-        // two distinct entities render to the same short form "Dup" -> TreeSet dedupes to one
-        OWLClass c = df.getOWLClass(iri("Dup"));
-        OWLObjectProperty p = df.getOWLObjectProperty(iri("Dup"));
-        OWLClass alpha = df.getOWLClass(iri("Alpha"));
-        List<String> out = renderings(mm, java.util.Arrays.asList(c, p, alpha), 50);
-        assertEquals(java.util.Arrays.asList("Alpha", "Dup"), out,
-                "sorted TreeSet with duplicate rendering collapsed");
-    }
-
-    @Test
-    void renderingsLimitCaps() {
-        OWLModelManager mm = FakeModelManager.empty();
-        OWLDataFactory df = mm.getOWLDataFactory();
-        List<OWLObject> objs = java.util.Arrays.asList(
-                df.getOWLClass(iri("A")), df.getOWLClass(iri("B")), df.getOWLClass(iri("C")));
-        assertEquals(java.util.Arrays.asList("A", "B"), renderings(mm, objs, 2), "capped at limit");
-    }
-
-    @Test
-    void renderingsNegativeLimitEmpty() {
-        OWLModelManager mm = FakeModelManager.empty();
-        OWLDataFactory df = mm.getOWLDataFactory();
-        assertTrue(renderings(mm, Collections.singletonList(df.getOWLClass(iri("X"))), -1).isEmpty(),
-                "negative limit -> empty");
-    }
-
-    @Test
-    void renderingsLimitAtOrAboveSizeReturnsAll() {
-        OWLModelManager mm = FakeModelManager.empty();
-        OWLDataFactory df = mm.getOWLDataFactory();
-        List<OWLObject> objs = java.util.Arrays.asList(
-                df.getOWLClass(iri("A")), df.getOWLClass(iri("B")));
-        assertEquals(2, renderings(mm, objs, 2).size(), "limit == size returns all");
     }
 
     // ------------------------------------------------------------------ annotations
@@ -756,6 +665,28 @@ class ContextToolsCoverageTest {
         assertEquals(1, out.size(), "same property merged into one row");
         assertEquals(java.util.Arrays.asList("Ann", "Zoe"), out.get(0).get("values"),
                 "values sorted by rendering via byString comparator");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void objectPropertyValuesKeepsDistinctIndividualsThatRenderAlike() throws OWLOntologyCreationException {
+        OWLOntologyManager m = mgr();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = newOntology(m);
+        OWLModelManager mm = FakeModelManager.over(o);
+        OWLNamedIndividual ind = df.getOWLNamedIndividual(iri("Ind"));
+        OWLObjectProperty knows = df.getOWLObjectProperty(iri("knows"));
+        m.addAxiom(o, df.getOWLObjectPropertyAssertionAxiom(knows, ind,
+                df.getOWLNamedIndividual(IRI.create("http://a.example/Alice"))));
+        m.addAxiom(o, df.getOWLObjectPropertyAssertionAxiom(knows, ind,
+                df.getOWLNamedIndividual(IRI.create("http://b.example/Alice"))));
+        List<Map<String, Object>> out = objectPropertyValues(mm, ind, singleton(o), 50);
+        assertEquals(java.util.Arrays.asList("Alice", "Alice"), out.get(0).get("values"),
+                "two individuals that render alike are both listed");
+        List<Map<String, Object>> members = (List<Map<String, Object>>) out.get(0).get("value_members");
+        assertEquals(2, members.size());
+        assertEquals("http://a.example/Alice", members.get(0).get("iri"));
+        assertEquals("http://b.example/Alice", members.get(1).get("iri"));
     }
 
     @Test
