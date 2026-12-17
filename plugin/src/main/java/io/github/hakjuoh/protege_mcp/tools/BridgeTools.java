@@ -30,6 +30,7 @@ import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
+import io.github.hakjuoh.protege_mcp.reasoner.TrackingReasonerFactory;
 import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService;
 import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService.BridgeBuildResult;
 import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService.ComplexAlignmentInput;
@@ -118,9 +119,13 @@ public final class BridgeTools {
             return new Captured(isolatedCopy(mm.getActiveOntology()), incoming, rf);
         });
 
+        // The timeout must reach the reasoner: a worker thread that is merely abandoned keeps classifying
+        // (HermiT honours OWLReasoner.interrupt, not Thread.interrupt) and every retry stacks another one.
+        TrackingReasonerFactory tracked = trackedFactory(captured.reasonerFactory());
         Map<String, Object> result = runWithTimeout(timeoutMs, "simulate_framework_merge", () ->
                 CrossFrameworkBridgeService.simulateMerge(
-                        captured.activeCopy(), captured.incoming(), captured.reasonerFactory(), timeoutMs));
+                        captured.activeCopy(), captured.incoming(), tracked, timeoutMs),
+                tracked == null ? null : tracked::cancel);
         return Tools.ok(result);
     }
 
@@ -317,6 +322,7 @@ public final class BridgeTools {
         }
 
         final String finalBridgeIri = bridgeIri;
+        TrackingReasonerFactory tracked = trackedFactory(captured.reasonerFactory());
         return runWithTimeout(timeoutMs, "bridge_module_compilation", () ->
                 CrossFrameworkBridgeService.compileBridge(
                         finalBridgeIri,
@@ -327,7 +333,8 @@ public final class BridgeTools {
                         mappings,
                         exactMatchAxiom,
                         alignments,
-                        captured.reasonerFactory()));
+                        tracked),
+                tracked == null ? null : tracked::cancel);
     }
 
     @SuppressWarnings("unchecked")
@@ -548,8 +555,13 @@ public final class BridgeTools {
         }
     }
 
-    private static <T> T runWithTimeout(int timeoutMs, String opName,
-            java.util.concurrent.Callable<T> work) {
+    private static TrackingReasonerFactory trackedFactory(OWLReasonerFactory factory) {
+        return factory == null ? null : new TrackingReasonerFactory(
+                factory, () -> new IllegalStateException("Bridge reasoning cancelled"));
+    }
+
+    static <T> T runWithTimeout(int timeoutMs, String opName, java.util.concurrent.Callable<T> work,
+            Runnable onTimeout) {
         FutureTask<T> task = new FutureTask<>(work);
         Thread worker = new Thread(task, "protege-mcp-" + opName);
         worker.setDaemon(true);
@@ -558,10 +570,16 @@ public final class BridgeTools {
             return task.get(Math.max(timeoutMs, 100), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             task.cancel(true);
+            if (onTimeout != null) {
+                onTimeout.run();
+            }
             throw new ToolArgException(opName + " timed out after " + timeoutMs + " ms.");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             task.cancel(true);
+            if (onTimeout != null) {
+                onTimeout.run();
+            }
             throw new ToolArgException(opName + " interrupted.");
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
