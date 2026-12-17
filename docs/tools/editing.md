@@ -600,7 +600,8 @@ Asserts that `child` is a subclass of `parent`. Each may be a class name, a full
 - `applied`: whether the axiom is now present.
 - `axiom`: the resulting axiom as a JSON object.
 - `new_entities`: array of introduced entities (present only when non-empty).
-- `note`: present only when the add had no effect (already present or minimized away).
+- `already_present`: `true` (only when set) — the axiom was already asserted, so nothing new was added and the call recorded no undo entry.
+- `note`: present when the add had no effect or the axiom was already present (an already-present add does not create an undo entry, so `undo_change` would revert an earlier edit).
 
 **Example**
 
@@ -634,7 +635,8 @@ Adds an annotation assertion to an entity (default property `rdfs:label`). The v
 - `applied`: whether the annotation axiom is now present.
 - `axiom`: the resulting axiom as a JSON object.
 - `new_entities`: array of introduced entities (present only when non-empty).
-- `note`: present only when the add had no effect.
+- `already_present`: `true` (only when set) — the axiom was already asserted; no undo entry was recorded.
+- `note`: present when the add had no effect or the axiom was already present.
 
 **Example**
 
@@ -692,7 +694,8 @@ Adds a structured axiom selected by `axiom_type`, supplying the operands the cho
 - `applied`: whether the axiom is now present.
 - `axiom`: the resulting axiom as a JSON object.
 - `new_entities`: array of introduced entities (present only when non-empty).
-- `note`: present only when the add had no effect (already present or minimized away).
+- `already_present`: `true` (only when set) — the axiom was already asserted, so nothing new was added and the call recorded no undo entry.
+- `note`: present when the add had no effect or the axiom was already present (an already-present add does not create an undo entry, so `undo_change` would revert an earlier edit).
 
 **Example**
 

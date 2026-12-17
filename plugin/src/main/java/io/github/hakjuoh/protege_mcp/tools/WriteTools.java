@@ -624,17 +624,29 @@ public final class WriteTools {
         if (strict && !minted.isEmpty()) {
             return mintError(mm, minted);
         }
+        // An already-asserted axiom adds nothing (OWLAPI does not broadcast a no-op), so no undo entry is
+        // recorded for it; say so instead of reporting it like a real add.
+        boolean wasPresent = ont.containsAxiom(ax);
         List<OWLOntologyChange> changes = new ArrayList<>();
         changes.add(new AddAxiom(ont, ax));
         declareMinted(mm.getOWLDataFactory(), ont, minted, changes);
         declareUsedAnnotationProperties(mm.getOWLDataFactory(), ont, changes);
         mm.applyChanges(
                 changes); // axiom + any declarations for side-effect entities, one undo unit
-        return applied(mm, ont, ax, minted);
+        return applied(mm, ont, ax, minted, wasPresent);
     }
 
     private static CallToolResult applied(
             OWLModelManager mm, OWLOntology ont, OWLAxiom ax, Set<OWLEntity> minted) {
+        return applied(mm, ont, ax, minted, false);
+    }
+
+    private static CallToolResult applied(
+            OWLModelManager mm,
+            OWLOntology ont,
+            OWLAxiom ax,
+            Set<OWLEntity> minted,
+            boolean wasPresent) {
         boolean present = ont.containsAxiom(ax);
         Tools.Json json =
                 Tools.json().put("applied", present).put("axiom", Tools.axiomJson(mm, ax));
@@ -645,8 +657,17 @@ public final class WriteTools {
             }
             json.put("new_entities", ne);
         }
+        if (wasPresent) {
+            json.put("already_present", true);
+        }
         return json.putIfNotNull(
-                        "note", present ? null : "No effect — already present or minimized away.")
+                        "note",
+                        !present
+                                ? "No effect — already present or minimized away."
+                                : wasPresent
+                                        ? "Already present — nothing new was added, so this call has no "
+                                                + "undo entry (undo_change would revert an earlier edit)."
+                                        : null)
                 .result();
     }
 

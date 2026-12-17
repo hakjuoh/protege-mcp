@@ -239,6 +239,31 @@ class WriteToolsTest {
         assertTrue(o.containsAxiom(ax), "axiom applied");
     }
 
+    @Test
+    void applyAxiomFlagsAnAlreadyAssertedAxiom() throws Throwable {
+        OWLOntology o = emptyOntology();
+        OWLDataFactory df = o.getOWLOntologyManager().getOWLDataFactory();
+        OWLClass a = declaredClass(o, "Dog");
+        OWLClass b = declaredClass(o, "Animal");
+        OWLAxiom ax = df.getOWLSubClassOfAxiom(a, b);
+        o.getOWLOntologyManager().addAxiom(o, ax);
+        OWLModelManager mm = mutatingManager(o);
+
+        CallToolResult r = (CallToolResult) invoke(
+                priv("applyAxiom", OWLModelManager.class, OWLOntology.class, OWLAxiom.class, boolean.class),
+                mm, o, ax, false);
+        Map<String, Object> m = structured(r);
+        assertEquals(Boolean.TRUE, m.get("already_present"), "a pre-existing axiom is flagged");
+        assertTrue(String.valueOf(m.get("note")).contains("Already present"), "with an undo warning note");
+
+        OWLAxiom fresh = df.getOWLSubClassOfAxiom(a, df.getOWLClass(
+                IRI.create(a.getIRI().toString().replace("Dog", "Mammal"))));
+        Map<String, Object> real = structured((CallToolResult) invoke(
+                priv("applyAxiom", OWLModelManager.class, OWLOntology.class, OWLAxiom.class, boolean.class),
+                mm, o, fresh, false));
+        assertFalse(real.containsKey("already_present"), "a real add carries no flag");
+    }
+
     // ================================================================== applied
 
     @Test

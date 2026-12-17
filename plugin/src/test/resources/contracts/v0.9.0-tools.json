@@ -1396,7 +1396,7 @@
       "title" : "Add Subclass Of"
     },
     "description" : "Assert that 'child' is a subclass of 'parent'. Each may be a class name, a full IRI, or a Manchester-syntax class expression (e.g. 'hasOwner some Person'). Any entities introduced as a side effect are reported as 'new_entities'. This is a direct live edit that bypasses change-set preflight; for normal reviewed axiom editing use preview_change_set, inspect its gate, then commit_change_set. Use this direct tool only when the user explicitly requests or approves that bypass.",
-    "documented_result_fields" : [ "applied", "axiom", "new_entities", "note" ],
+    "documented_result_fields" : [ "applied", "axiom", "new_entities", "already_present", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -1506,7 +1506,7 @@
       "title" : "Add Annotation"
     },
     "description" : "Add an annotation assertion to an entity (default property rdfs:label). The value is a literal (optionally typed with 'datatype' or tagged with 'lang') or, with 'value_iri', an IRI; pass 'annotations' to attach axiom annotations (reified owl:Axiom). For a non-entity subject or full OWL 2 symmetry use add_axiom with axiom_type=annotation_assertion.",
-    "documented_result_fields" : [ "applied", "axiom", "new_entities", "note" ],
+    "documented_result_fields" : [ "applied", "axiom", "new_entities", "already_present", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -1662,7 +1662,7 @@
       "title" : "Add Axiom"
     },
     "description" : "Add a structured axiom. axiom_type is one of: subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition. Provide the operands the chosen type needs (sub/super, classes[], class/individual, property/subject/object, property/subject/value[+lang|datatype], property/domain, property/range). Any class operand may be a named class, a full IRI, or a Manchester-syntax class expression such as \"Animal and (hasOwner some Person)\" — so defined classes and restrictions are expressible via equivalent_classes / subclass_of. Entities introduced as a side effect are reported as 'new_entities'. This is a direct live edit that bypasses change-set preflight; normally submit the same operands through preview_change_set and commit_change_set, and use this tool only after explicit user approval of the bypass.",
-    "documented_result_fields" : [ "applied", "axiom", "new_entities", "note" ],
+    "documented_result_fields" : [ "applied", "axiom", "new_entities", "already_present", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
