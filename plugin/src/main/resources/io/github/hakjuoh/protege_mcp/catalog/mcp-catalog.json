@@ -4144,22 +4144,26 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "include_imports": {
-            "type": "boolean"
+          "limit": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Maximum rules to validate per page (1-10)."
           },
           "offset": {
-            "type": "integer",
+            "maximum": 2000,
             "minimum": 0,
-            "maximum": 2000
-          },
-          "limit": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 10
+            "description": "Zero-based pagination offset into the rule list (default 0)."
           },
           "snapshot_fingerprint": {
             "type": "string",
-            "pattern": "^sha256:[0-9a-f]{64}$"
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "description": "Optional snapshot fingerprint from a prior page to ensure pagination consistency."
+          },
+          "include_imports": {
+            "type": "boolean",
+            "description": "Include SWRL rules from imported ontologies (default false)."
           }
         },
         "additionalProperties": false
@@ -4178,8 +4182,29 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "purpose": {
+                "minLength": 1,
+                "type": "string",
+                "maxLength": 1024
+              },
+              "generator": {
+                "minLength": 1,
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "generator",
+              "purpose"
+            ],
+            "additionalProperties": false,
+            "description": "Provenance metadata (generator and purpose) recorded on materialized artifacts."
+          },
           "categories": {
-            "type": "array",
+            "maxItems": 6,
             "items": {
               "type": "string",
               "enum": [
@@ -4192,12 +4217,18 @@
               ]
             },
             "minItems": 1,
-            "maxItems": 6,
-            "uniqueItems": true
+            "uniqueItems": true,
+            "type": "array",
+            "description": "Inferred axiom categories to materialize (e.g., subclass_axioms, equivalent_class_axioms, class_assertions)."
           },
           "destination": {
             "type": "object",
             "properties": {
+              "identifier": {
+                "minLength": 1,
+                "type": "string",
+                "maxLength": 4096
+              },
               "kind": {
                 "type": "string",
                 "enum": [
@@ -4205,61 +4236,37 @@
                   "project_file",
                   "active_source"
                 ]
-              },
-              "identifier": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
               }
             },
             "required": [
               "kind",
               "identifier"
             ],
-            "additionalProperties": false
-          },
-          "provenance": {
-            "type": "object",
-            "properties": {
-              "generator": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 512
-              },
-              "purpose": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 1024
-              }
-            },
-            "required": [
-              "generator",
-              "purpose"
-            ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Target destination kind (new_ontology, project_file, or active_source) and identifier."
           },
           "limits": {
             "type": "object",
             "properties": {
-              "max_axioms_per_category": {
-                "type": "integer",
+              "timeout_ms": {
+                "maximum": 3600000,
                 "minimum": 1,
-                "maximum": 50000
+                "type": "integer"
               },
               "max_axioms_total": {
-                "type": "integer",
+                "maximum": 50000,
                 "minimum": 1,
-                "maximum": 50000
+                "type": "integer"
+              },
+              "max_axioms_per_category": {
+                "maximum": 50000,
+                "minimum": 1,
+                "type": "integer"
               },
               "max_bytes": {
-                "type": "integer",
+                "maximum": 67108864,
                 "minimum": 1024,
-                "maximum": 67108864
-              },
-              "timeout_ms": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 3600000
+                "type": "integer"
               }
             },
             "required": [
@@ -4268,12 +4275,14 @@
               "max_bytes",
               "timeout_ms"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Upper bounds on materialized axioms per category, total axioms, canonical bytes, and timeout_ms."
           },
           "policy_path": {
-            "type": "string",
             "minLength": 1,
-            "maxLength": 4096
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Optional explicit project policy path governing materialization guardrails."
           }
         },
         "required": [
@@ -4298,20 +4307,30 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "artifact_id": {
+          "expected_target_digest": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9._-]{1,128}$"
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "description": "Optional expected SHA-256 digest of an existing target file for compare-and-swap protection."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Allow overwriting an existing destination file (default false)."
+          },
+          "artifact_id": {
+            "pattern": "^[A-Za-z0-9._-]{1,128}$",
+            "description": "Staged materialization artifact identifier returned by materialize_inferences.",
+            "type": "string"
           },
           "artifact_fingerprint": {
             "type": "string",
-            "pattern": "^sha256:[0-9a-f]{64}$"
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "description": "SHA-256 fingerprint of the staged materialization artifact to verify integrity before commit."
           },
-          "confirm": {
-            "type": "boolean",
-            "const": true
-          },
-          "allow_source": {
-            "type": "boolean"
+          "policy_path": {
+            "minLength": 1,
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Optional explicit project policy path governing commit authorization."
           },
           "collision_mode": {
             "type": "string",
@@ -4319,19 +4338,17 @@
               "reject",
               "merge",
               "replace"
-            ]
+            ],
+            "description": "How to handle existing axioms at the destination: reject, merge, or replace."
           },
-          "overwrite": {
-            "type": "boolean"
+          "allow_source": {
+            "type": "boolean",
+            "description": "Explicit opt-in required when committing into active_source (also requires policy allow_source_write=true)."
           },
-          "expected_target_digest": {
-            "type": "string",
-            "pattern": "^sha256:[0-9a-f]{64}$"
-          },
-          "policy_path": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
+          "confirm": {
+            "description": "Required confirmation flag (must be true) to commit the materialized axioms.",
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

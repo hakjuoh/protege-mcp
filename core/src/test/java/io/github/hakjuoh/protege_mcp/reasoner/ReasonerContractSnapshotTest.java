@@ -20,8 +20,13 @@ import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 
 class ReasonerContractSnapshotTest {
 
+    /**
+     * Digest of the reasoner tool contract. The 0.9.0 parameter-description pass intentionally changed the input
+     * schema descriptions (the structure, names, bounds and capabilities are unchanged), so the digest was
+     * regenerated from the 0.8.0 value.
+     */
     private static final String SNAPSHOT =
-            "sha256:783984c8fa8262cef4dd0c4c1dc8ac015d94a0d3be6211c56a27430623886472";
+            "sha256:9e755721fcc684f2f0a8cfc23be4e30e96fc7d01c81dcee5e2618eee7720bfa6";
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);

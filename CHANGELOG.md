@@ -9,6 +9,7 @@ its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the rel
 
 ### Fixed
 - Headless/CLI Manchester class expressions that start and end with angle-bracketed IRIs (for example `<http://example.org/p> some <http://example.org/A>`) were read as one malformed IRI, silently producing a wrong class; they now parse as expressions.
+- The checked-in `mcp-catalog.json` input schemas of the reasoner tools (`validate_rules` and two others) lacked the parameter descriptions added to the generated contracts, and the reasoner contract digest in `ReasonerContractSnapshotTest` still pinned the 0.8.0 descriptions; both now match the generated contract.
 
 ## [0.8.6] - 2026-12-15
 
