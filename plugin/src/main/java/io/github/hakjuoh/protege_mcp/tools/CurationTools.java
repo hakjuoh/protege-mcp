@@ -569,7 +569,8 @@ public final class CurationTools {
                                 ? df.getOWLLiteral(labelPrefix + val, lit.getLang())
                                 : df.getOWLLiteral(labelPrefix + val);
                         changes.add(new AddAxiom(ont,
-                                df.getOWLAnnotationAssertionAxiom(ax.getProperty(), target.getIRI(), updated)));
+                                df.getOWLAnnotationAssertionAxiom(
+                                        ax.getProperty(), target.getIRI(), updated, ax.getAnnotations())));
                     }
                 }
             }

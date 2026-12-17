@@ -703,4 +703,26 @@ class CurationToolsCoverageTest {
         assertTrue(changes.stream().anyMatch(c -> String.valueOf(c.getAxiom()).contains("a definition")),
                 "a rdfs:comment (not a dedicated definition property) is still copied");
     }
+
+    @Test
+    void labelPrefixKeepsTheAxiomAnnotationsOfTheRewrittenLabel() throws OWLOntologyCreationException {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = ont(m);
+        OWLClass old = cls(df, "Old");
+        org.semanticweb.owlapi.model.OWLAnnotation source = df.getOWLAnnotation(
+                df.getOWLAnnotationProperty(
+                        org.semanticweb.owlapi.model.IRI.create("http://purl.org/dc/elements/1.1/source")),
+                df.getOWLLiteral("PMID:1"));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), old.getIRI(), df.getOWLLiteral("old term"), Collections.singleton(source)));
+
+        List<OWLOntologyChange> changes = CurationTools.deprecationChanges(df, o, old, null,
+                df.getOWLAnnotationProperty(CurationTools.TERM_REPLACED_BY), Collections.emptySet(),
+                false, false, Collections.singleton(o), "obsolete ", false);
+
+        assertTrue(addsAxiom(changes, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), old.getIRI(),
+                        df.getOWLLiteral("obsolete old term"), Collections.singleton(source))),
+                "the prefixed label keeps the original axiom's dc:source annotation: " + changes);
+    }
 }
