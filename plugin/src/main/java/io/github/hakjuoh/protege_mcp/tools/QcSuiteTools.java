@@ -313,7 +313,7 @@ public final class QcSuiteTools {
                 cqResult = QcStageResult.errored(CQS,
                         "one or more required competency questions could not execute with their requested data");
             }
-            results.add(cqResult);
+            results.add(withCqLoadWarnings(cqResult, p1.cqLoadSkipped));
         }
         if (config.stages.contains(SHACL)) {
             results.add(shaclOverGraphMode(config, p1, rowLimit));
@@ -432,6 +432,8 @@ public final class QcSuiteTools {
     /** Everything phase 1 gathers on the model thread. */
     private static final class Phase1 {
         List<CompetencyQuestion> cqs;
+        /** Legacy discovery: "source: reason" for each CQ entry that could not be loaded. */
+        List<String> cqLoadSkipped = new ArrayList<>();
         IsolatedValidationSnapshot validationSnapshot;
         OntologyFingerprint fingerprint;
         String closureFingerprint;
@@ -470,7 +472,7 @@ public final class QcSuiteTools {
             // document (outside the policy's declared, project-root-confined assets). Legacy mode with
             // no policy keeps discovering across every convention.
             p1.cqs = config.policyCqs != null ? config.policyCqs
-                    : config.projectMode ? loadAnnotationCqs(mm) : loadCqs(mm);
+                    : config.projectMode ? loadAnnotationCqs(mm) : loadCqs(mm, p1.cqLoadSkipped);
             if (p1.cqs.stream().anyMatch(cq -> cq.includeInferred)) {
                 p1.needInferred = true;
             }
@@ -957,15 +959,48 @@ public final class QcSuiteTools {
         return InvariantQcService.countInferenceCaveats(questions);
     }
 
-    private static List<CompetencyQuestion> loadCqs(OWLModelManager mm) {
+    private static List<CompetencyQuestion> loadCqs(OWLModelManager mm, List<String> skipped) {
         CqContext c = CqContext.of(mm);
         List<CompetencyQuestion> out = new ArrayList<>();
         for (CqStore store : CqStores.all()) {
             if (store.detect(c)) {
-                out.addAll(store.load(c).ok);
+                CqStore.LoadResult loaded = store.load(c);
+                out.addAll(loaded.ok);
+                for (CqStore.LoadWarning warning : loaded.skipped) {
+                    skipped.add(warning.source + ": " + warning.reason);
+                }
             }
         }
         return out;
+    }
+
+    /**
+     * Legacy discovery used to drop unreadable/invalid CQs silently and judge the stage over the
+     * survivors. Surface them in the stage summary and never leave a clean pass behind them.
+     */
+    static QcStageResult withCqLoadWarnings(QcStageResult stage, List<String> skipped) {
+        if (skipped == null || skipped.isEmpty() || !stage.ran) {
+            return stage;
+        }
+        Map<String, Object> summary = new java.util.LinkedHashMap<>(
+                stage.summary == null ? Map.of() : stage.summary);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (String entry : skipped) {
+            int split = entry.indexOf(": ");
+            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("source", split < 0 ? entry : entry.substring(0, split));
+            row.put("reason", split < 0 ? "" : entry.substring(split + 2));
+            rows.add(row);
+        }
+        summary.put("skipped", rows);
+        String message = skipped.size() + " competency question(s) could not be loaded and were not run: "
+                + String.join("; ", skipped);
+        QcStageResult adjusted = new QcStageResult(stage.stage, true,
+                "pass".equals(stage.verdict) ? "warn" : stage.verdict, summary,
+                stage.reason == null || stage.reason.isBlank() ? message : stage.reason + " " + message);
+        adjusted.attributionIdentities = stage.attributionIdentities;
+        adjusted.attributionUnsatIris = stage.attributionUnsatIris;
+        return adjusted;
     }
 
     /** Project-mode ontology-annotations convention: load only the in-ontology annotation CQ store. */
