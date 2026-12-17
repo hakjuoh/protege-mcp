@@ -121,12 +121,16 @@ class ServerViewTextTest {
     }
 
     @Test
-    void connectCommandAppendsUrlVerbatim() {
+    void connectCommandAppendsUrlVerbatimAndQuotesShellMetacharacters() {
         String prefix = "claude mcp add --transport http protege ";
+        // A plain URL is appended verbatim.
+        String plain = "https://host:9999/some/path";
+        assertEquals(prefix + plain, ServerViewText.connectCommand(plain));
+        // A URL with a space, '?' or '&' is quoted, but its text is otherwise untouched.
         String url = "https://host:9999/some/weird path?q=1&x=2";
         String cmd = ServerViewText.connectCommand(url);
-        assertEquals(prefix + url, cmd);
-        assertEquals(url, cmd.substring(prefix.length()));
+        assertEquals(prefix + "\"" + url + "\"", cmd);
+        assertEquals(url, cmd.substring(prefix.length() + 1, cmd.length() - 1));
     }
 
     @Test
@@ -251,8 +255,12 @@ class ServerViewTextTest {
                 ServerViewText.endpointUrlWithProfile("http://127.0.0.1:8123/mcp", ToolProfile.FULL));
         assertEquals("http://127.0.0.1:8123/mcp?tool_profile=qc-only",
                 ServerViewText.endpointUrlWithProfile("http://127.0.0.1:8123/mcp", ToolProfile.QC_ONLY));
-        assertEquals("claude mcp add --transport http protege http://127.0.0.1:8123/mcp?tool_profile=authoring",
+        // '?' is a zsh glob character: an unquoted URL aborts with "no matches found".
+        assertEquals("claude mcp add --transport http protege \"http://127.0.0.1:8123/mcp?tool_profile=authoring\"",
                 ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", ToolProfile.AUTHORING));
+        // The default (full) preset has no query string and stays unquoted.
+        assertEquals("claude mcp add --transport http protege http://127.0.0.1:8123/mcp",
+                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", ToolProfile.FULL));
         assertEquals("claude mcp add --transport http protege \"http://[::1]:8123/mcp?tool_profile=read-only\"",
                 ServerViewText.connectCommand("http://[::1]:8123/mcp", ToolProfile.READ_ONLY));
     }

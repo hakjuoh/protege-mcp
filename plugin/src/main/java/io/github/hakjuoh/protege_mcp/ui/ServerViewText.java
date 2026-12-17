@@ -36,8 +36,9 @@ final class ServerViewText {
 
     /**
      * The ready-to-paste {@code claude mcp add} command for a running server at {@code endpointUrl}.
-     * A bracketed IPv6 URL is quoted: zsh (the macOS default shell) treats {@code [::1]} as a glob
-     * character class and kills the whole command with "no matches found" when left bare.
+     * A URL containing a shell glob or metacharacter is quoted: zsh (the macOS default shell) treats
+     * {@code [::1]} as a character class and the {@code ?} of {@code ?tool_profile=...} as a wildcard, and
+     * with its default NOMATCH option kills the whole command with "no matches found" when left bare.
      */
     static String connectCommand(String endpointUrl) {
         return connectCommand(endpointUrl, null);
@@ -57,6 +58,19 @@ final class ServerViewText {
         return connectCommand(endpointUrl, preset, false, null);
     }
 
+    /** True when the URL holds a character a POSIX shell (notably zsh) would glob or interpret. */
+    static boolean needsShellQuoting(String url) {
+        for (int i = 0; i < url.length(); i++) {
+            char c = url.charAt(i);
+            boolean safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == ':' || c == '/' || c == '.' || c == '_' || c == '-' || c == '~';
+            if (!safe) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Ready-to-paste {@code claude mcp add} command for an optional session preset, adding the
      * {@code Authorization: Bearer} header when bearer token authentication is required.
@@ -64,7 +78,7 @@ final class ServerViewText {
     static String connectCommand(String endpointUrl, ToolProfile preset,
             boolean requireBearerToken, String token) {
         String resolved = endpointUrlWithProfile(endpointUrl, preset);
-        String url = resolved.indexOf('[') >= 0 ? "\"" + resolved + "\"" : resolved;
+        String url = needsShellQuoting(resolved) ? "\"" + resolved + "\"" : resolved;
         String base = "claude mcp add --transport http protege " + url;
         if (requireBearerToken && token != null && !token.isEmpty()) {
             return base + " --header \"Authorization: Bearer " + token + "\"";
