@@ -1,5 +1,8 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.arrayWithDesc;
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.integerWithDesc;
+
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,10 +35,11 @@ public final class RefactorToolSchemas {
                                 + "or iris_to_labels (move local names to label annotations and mint opaque IDs)."));
                 p.put("scope", boundedEnum(List.of("active", "imports_closure", "loaded"),
                         "Which ontologies to rewrite: active (default), imports_closure, or loaded."));
-                p.put("entity_types", array(boundedEnum(
+                p.put("entity_types", arrayWithDesc(boundedEnum(
                         List.of("class", "object_property", "data_property",
                                 "annotation_property", "individual", "datatype"),
-                        "Entity type filter."), 16));
+                        "Entity type filter."), 16,
+                        "Optional list of OWL entity types to rename (defaults to all entity types)."));
                 p.put("namespace_filter", stringWithDesc(1, 2048,
                         "Optional IRI prefix filter: only entities whose IRI starts with this string are processed."));
                 p.put("find", stringWithDesc(1, 2048,
@@ -87,8 +91,10 @@ public final class RefactorToolSchemas {
             case "normalize_annotations" -> {
                 p.put("scope", boundedEnum(List.of("active", "imports_closure", "loaded"),
                         "Which ontologies to normalize: active (default), imports_closure, or loaded."));
-                p.put("properties", array(string(1, 2048), 128));
-                p.put("entities", array(string(1, 2048), 500));
+                p.put("properties", arrayWithDesc(string(1, 2048), 128,
+                        "Optional annotation property IRIs/names to normalize (defaults to all annotation properties)."));
+                p.put("entities", arrayWithDesc(string(1, 2048), 500,
+                        "Optional entity IRIs/names to restrict normalization to (defaults to all entities in scope)."));
                 p.put("lang_filter", stringWithDesc(0, 64,
                         "Optional literal language filter: BCP-47 tag (e.g. 'en') or 'none'/empty for untagged literals."));
                 p.put("trim_whitespace", bool(
@@ -110,7 +116,8 @@ public final class RefactorToolSchemas {
             case "transfer_axioms" -> {
                 p.put("action", boundedEnum(List.of("copy", "move", "delete"),
                         "Axiom transfer action: copy, move, or delete."));
-                p.put("source_ontologies", array(string(1, 2048), 64));
+                p.put("source_ontologies", arrayWithDesc(string(1, 2048), 64,
+                        "Loaded source ontology IRIs or versions from which axioms are selected (defaults to active ontology)."));
                 p.put("target_ontology", stringWithDesc(1, 2048,
                         "Existing loaded target ontology IRI/version for copy or move."));
                 p.put("new_ontology_iri", stringWithDesc(1, 2048,
@@ -119,9 +126,12 @@ public final class RefactorToolSchemas {
                         "Optional version IRI when creating a new target ontology."));
                 p.put("keep_active", bool(
                         "When creating a new target ontology, keep the previous active ontology selected (default false)."));
-                p.put("axiom_types", array(string(1, 128), 64));
-                p.put("referenced_entities", array(string(1, 2048), 500));
-                p.put("defined_entities", array(string(1, 2048), 500));
+                p.put("axiom_types", arrayWithDesc(string(1, 128), 64,
+                        "Optional OWLAPI axiom type names to match (e.g., SubClassOf, EquivalentClasses, AnnotationAssertion)."));
+                p.put("referenced_entities", arrayWithDesc(string(1, 2048), 500,
+                        "Optional entity IRIs/names: match axioms referencing any of these entities."));
+                p.put("defined_entities", arrayWithDesc(string(1, 2048), 500,
+                        "Optional entity IRIs/names: match defining axioms whose subject is one of these entities."));
                 p.put("profile_violations", boundedEnum(List.of("OWL2_EL", "OWL2_QL", "OWL2_RL", "OWL2_DL"),
                         "Match axioms that violate the selected OWL 2 profile."));
                 p.put("include_all", bool(
@@ -130,7 +140,8 @@ public final class RefactorToolSchemas {
                 required = List.of("action");
             }
             case "merge_ontologies" -> {
-                p.put("source_ontologies", array(string(1, 2048), 64));
+                p.put("source_ontologies", arrayWithDesc(string(1, 2048), 64,
+                        "Loaded source ontology IRIs or versions to merge into the target ontology."));
                 p.put("target_ontology", stringWithDesc(1, 2048,
                         "Existing loaded target ontology IRI/version to merge into."));
                 p.put("new_ontology_iri", stringWithDesc(1, 2048,

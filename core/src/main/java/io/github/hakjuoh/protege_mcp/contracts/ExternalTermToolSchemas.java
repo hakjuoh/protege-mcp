@@ -20,12 +20,18 @@ public final class ExternalTermToolSchemas {
         requireName(name);
         Map<String, Object> properties = new LinkedHashMap<>();
         if ("accept_reuse_proposal".equals(name)) {
-            properties.put("proposal_id", proposalId());
-            properties.put("proposal_fingerprint", digest());
-            properties.put("confirm", Map.of("type", "boolean", "const", true));
-            properties.put("policy_path", string(1, 4096));
-            properties.put("mapping_set_id", absoluteIri());
-            properties.put("license", absoluteIri());
+            properties.put("proposal_id", described(proposalId(),
+                    "Identifier of the pending reuse proposal returned by propose_term_reuse."));
+            properties.put("proposal_fingerprint", described(digest(),
+                    "SHA-256 fingerprint of the proposal payload to verify integrity before acceptance."));
+            properties.put("confirm", Map.of("type", "boolean", "const", true,
+                    "description", "Required confirmation flag (must be true) to accept and apply the reuse proposal."));
+            properties.put("policy_path", described(string(1, 4096),
+                    "Optional explicit project policy path governing reuse and mapping writes."));
+            properties.put("mapping_set_id", described(absoluteIri(),
+                    "Optional SSSOM mapping_set_id IRI used when initializing a new mapping store."));
+            properties.put("license", described(absoluteIri(),
+                    "Optional license IRI recorded when initializing a new mapping store."));
             return object(properties,
                     List.of("proposal_id", "proposal_fingerprint", "confirm"));
         }
@@ -39,7 +45,8 @@ public final class ExternalTermToolSchemas {
                 "Optional explicit project policy path. Normally omit it so project policy is "
                 + "discovered from the active ontology."));
         properties.put("network", Map.of("type", "string",
-                "enum", List.of("deny", "allow")));
+                "enum", List.of("deny", "allow"),
+                "description", "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only."));
         if ("search_external_terms".equals(name)) {
             properties.put("query", described(string(1, 512),
                     "Literal search text to send to the declared provider; never substitute a "
@@ -60,20 +67,27 @@ public final class ExternalTermToolSchemas {
                             "language", "limit")));
             return ImmutableJson.map(schema);
         }
-        properties.put("ontology", identifier());
-        properties.put("iri", absoluteIri());
-        properties.put("language", language());
+        properties.put("ontology", described(identifier(),
+                "Target ontology identifier within the selected external provider."));
+        properties.put("iri", described(absoluteIri(),
+                "Absolute IRI of the external term to inspect or propose for reuse."));
+        properties.put("language", described(language(),
+                "Optional BCP 47 language preference for term labels and definitions."));
         if ("inspect_external_term".equals(name)) {
-            properties.put("fresh", Map.of("type", "boolean"));
+            properties.put("fresh", Map.of("type", "boolean",
+                    "description", "When true, bypass the local cache and fetch a fresh record from the provider (default false)."));
             return object(properties, List.of("provider_id", "ontology", "iri"));
         }
         properties.put("term_fingerprint", Map.of(
                 "type", "string", "pattern", "^sha256:[0-9a-f]{64}$",
                 "description", "Stable term-content fingerprint from direct inspection."));
         properties.put("action", Map.of("type", "string", "enum",
-                List.of("reuse_iri", "add_mapping", "mint_local_with_mapping")));
-        properties.put("mapping", mapping());
-        properties.put("local_entity", localEntity());
+                List.of("reuse_iri", "add_mapping", "mint_local_with_mapping"),
+                "description", "Proposed reuse action: reuse_iri directly, add_mapping to an existing local entity, or mint_local_with_mapping."));
+        properties.put("mapping", described(mapping(),
+                "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping)."));
+        properties.put("local_entity", described(localEntity(),
+                "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping)."));
         List<String> base = List.of("provider_id", "ontology", "iri",
                 "term_fingerprint", "action");
         Map<String, Object> schema = new LinkedHashMap<>(object(properties, base));

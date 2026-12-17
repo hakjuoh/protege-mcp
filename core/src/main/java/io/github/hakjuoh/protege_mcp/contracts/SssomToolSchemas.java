@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.described;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,121 +31,188 @@ public final class SssomToolSchemas {
         if (policyPath) properties.put("policy_path", path("Optional explicit project policy path."));
         switch (name) {
             case "list_mappings", "validate_mappings" -> {
-                properties.put("limit", integer(1, 200));
-                properties.put("cursor", string(1, 512));
+                properties.put("limit", described(integer(1, 200), "Maximum entries to return per page (1-200)."));
+                properties.put("cursor", described(string(1, 512), "Opaque pagination cursor returned by a previous page."));
             }
             case "add_mapping" -> {
-                properties.put("expected_mapping_revision", digest());
-                properties.put("mapping", stringMap(128));
-                properties.put("mapping_set_id", string(1, 4096));
-                properties.put("license", string(1, 4096));
-                properties.put("prefix_map", stringMap(128));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                properties.put("expected_mapping_revision", described(digest(),
+                        "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection."));
+                properties.put("mapping", described(stringMap(128),
+                        "SSSOM mapping row fields (e.g., subject_id, predicate_id, object_id, mapping_justification)."));
+                properties.put("mapping_set_id", described(string(1, 4096),
+                        "Optional mapping_set_id IRI when creating a new mapping store."));
+                properties.put("license", described(string(1, 4096),
+                        "Optional license IRI when creating a new mapping store."));
+                properties.put("prefix_map", described(stringMap(128),
+                        "Optional prefix-to-IRI map merged into the mapping set curie_map."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to write the mapping."));
                 required.addAll(List.of("expected_mapping_revision", "mapping", "confirm"));
             }
             case "remove_mapping" -> {
-                properties.put("expected_mapping_revision", digest());
-                properties.put("mapping_id", string(1, 65_536));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                properties.put("expected_mapping_revision", described(digest(),
+                        "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection."));
+                properties.put("mapping_id", described(string(1, 65_536),
+                        "Identifier of the mapping row to remove."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to remove the mapping."));
                 required.addAll(List.of("expected_mapping_revision", "mapping_id", "confirm"));
             }
             case "update_mapping" -> {
-                properties.put("expected_mapping_revision", digest());
-                properties.put("mapping_id", string(1, 65_536));
-                properties.put("patch", stringMap(128));
-                properties.put("clear_columns", array(string(1, 128), 64));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                properties.put("expected_mapping_revision", described(digest(),
+                        "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection."));
+                properties.put("mapping_id", described(string(1, 65_536),
+                        "Identifier of the mapping row to update."));
+                properties.put("patch", described(stringMap(128),
+                        "Map of SSSOM column names to replacement values."));
+                properties.put("clear_columns", described(array(string(1, 128), 64),
+                        "List of SSSOM column names to clear on the target mapping row."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to update the mapping."));
                 required.addAll(List.of("expected_mapping_revision", "mapping_id", "confirm"));
             }
             case "update_mapping_set_metadata" -> {
-                properties.put("expected_mapping_revision", digest());
-                properties.put("metadata", Map.of("type", "object", "maxProperties", 128));
-                properties.put("remove_metadata_keys", array(string(1, 128), 64));
-                properties.put("prefix_map", stringMap(128));
-                properties.put("remove_prefixes", array(string(1, 64), 64));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                properties.put("expected_mapping_revision", described(digest(),
+                        "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection."));
+                properties.put("metadata", Map.of("type", "object", "maxProperties", 128,
+                        "description", "Mapping-set header metadata keys and values to set or update."));
+                properties.put("remove_metadata_keys", described(array(string(1, 128), 64),
+                        "Header metadata keys to remove from the mapping set."));
+                properties.put("prefix_map", described(stringMap(128),
+                        "Prefix-to-IRI entries to add or update in curie_map."));
+                properties.put("remove_prefixes", described(array(string(1, 64), 64),
+                        "Prefix names to remove from curie_map."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to update mapping set metadata."));
                 required.addAll(List.of("expected_mapping_revision", "confirm"));
             }
             case "extract_mappings_from_ontology" -> {
                 properties.put("candidates_path", path(
                         "Explicit candidate store path for projects without a governing policy."));
-                properties.put("expected_candidate_revision", digest());
+                properties.put("expected_candidate_revision", described(digest(),
+                        "Expected SHA-256 revision of the candidate store for compare-and-swap protection."));
                 properties.put("mode", Map.of("type", "string",
-                        "enum", List.of("replace", "merge")));
-                properties.put("include_imports", Map.of("type", "boolean"));
-                properties.put("justification", string(1, 256));
-                properties.put("max_mappings", integer(1, SssomOntologyExtractor.DEFAULT_MAX_MAPPINGS));
-                properties.put("mapping_set_id", string(1, 4096));
-                properties.put("license", string(1, 4096));
-                properties.put("prefix_map", stringMap(128));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                        "enum", List.of("replace", "merge"),
+                        "description", "Candidate write mode: replace existing candidates or merge with them."));
+                properties.put("include_imports", Map.of("type", "boolean",
+                        "description", "Include mapping annotations from imported ontologies (default false)."));
+                properties.put("justification", described(string(1, 256),
+                        "Default SEMAPV mapping_justification CURIE/IRI assigned to extracted rows."));
+                properties.put("max_mappings", described(integer(1, SssomOntologyExtractor.DEFAULT_MAX_MAPPINGS),
+                        "Maximum number of mapping rows to extract."));
+                properties.put("mapping_set_id", described(string(1, 4096),
+                        "Optional mapping_set_id IRI when creating a new candidate store."));
+                properties.put("license", described(string(1, 4096),
+                        "Optional license IRI when creating a new candidate store."));
+                properties.put("prefix_map", described(stringMap(128),
+                        "Optional prefix-to-IRI map merged into the candidate store curie_map."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to write extracted candidates."));
                 required.addAll(List.of("expected_candidate_revision", "mode", "confirm"));
             }
             case "import_sssom" -> {
-                properties.put("expected_mapping_revision", digest());
+                properties.put("expected_mapping_revision", described(digest(),
+                        "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection."));
                 properties.put("source", path("Project-confined SSSOM 1.0 TSV source."));
                 properties.put("mode", Map.of("type", "string",
-                        "enum", List.of("replace", "merge")));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                        "enum", List.of("replace", "merge"),
+                        "description", "Import mode: replace the canonical mapping set or merge incoming rows."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to import the SSSOM file."));
                 required.addAll(List.of("expected_mapping_revision", "source", "mode", "confirm"));
             }
             case "export_sssom" -> {
-                properties.put("expected_mapping_revision", digest());
+                properties.put("expected_mapping_revision", described(digest(),
+                        "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection."));
                 properties.put("destination", path("Existing project-confined destination directory/file."));
-                properties.put("overwrite", Map.of("type", "boolean"));
-                properties.put("expected_target_digest", digest());
-                properties.put("spreadsheet_safe", Map.of("type", "boolean"));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                properties.put("overwrite", Map.of("type", "boolean",
+                        "description", "Allow overwriting an existing destination file (default false)."));
+                properties.put("expected_target_digest", described(digest(),
+                        "Optional expected SHA-256 digest of an existing destination file for compare-and-swap protection."));
+                properties.put("spreadsheet_safe", Map.of("type", "boolean",
+                        "description", "Escape formula-like leading characters for safer spreadsheet import (default false)."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to export the SSSOM file."));
                 required.addAll(List.of("expected_mapping_revision", "destination", "confirm"));
             }
             case "stage_mapping_candidates" -> {
                 properties.put("candidates_path", path(
                         "Explicit candidate store path for projects without a governing policy."));
-                properties.put("expected_candidate_revision", digest());
+                properties.put("expected_candidate_revision", described(digest(),
+                        "Expected SHA-256 revision of the candidate store for compare-and-swap protection."));
                 properties.put("source", path("Project-confined external-matcher SSSOM 1.0 TSV source."));
                 properties.put("records", Map.of("type", "array", "items", stringMap(128),
-                        "minItems", 1, "maxItems", 5_000));
+                        "minItems", 1, "maxItems", 5_000,
+                        "description", "Inline SSSOM candidate mapping rows to stage (alternative to source)."));
                 properties.put("mint_candidates", Map.of("type", "array",
                         "items", Map.of("type", "object", "additionalProperties", true),
-                        "minItems", 1, "maxItems", 1_000));
-                properties.put("mapping_set_id", string(1, 4096));
-                properties.put("license", string(1, 4096));
-                properties.put("prefix_map", stringMap(128));
+                        "minItems", 1, "maxItems", 1_000,
+                        "description", "Optional candidate new-term minting proposals to stage alongside mappings."));
+                properties.put("mapping_set_id", described(string(1, 4096),
+                        "Optional mapping_set_id IRI when creating a new candidate store."));
+                properties.put("license", described(string(1, 4096),
+                        "Optional license IRI when creating a new candidate store."));
+                properties.put("prefix_map", described(stringMap(128),
+                        "Optional prefix-to-IRI map merged into the candidate store curie_map."));
                 properties.put("mode", Map.of("type", "string",
-                        "enum", List.of("replace", "merge")));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                        "enum", List.of("replace", "merge"),
+                        "description", "Staging mode: replace existing staged candidates or merge with them."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to stage candidates."));
                 required.addAll(List.of("expected_candidate_revision", "mode", "confirm"));
             }
             case "preview_mapping_triage" -> {
                 properties.put("candidates_path", path(
                         "Explicit candidate store path for projects without a governing policy."));
-                properties.put("limit", integer(1, SssomAlignmentTriageService.MAX_PREVIEW_LIMIT));
-                properties.put("max_conflicts", integer(1, SssomAlignmentTriageService.MAX_CONFLICTS));
-                properties.put("cursor", string(1, 128));
-                properties.put("min_confidence", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
-                properties.put("max_confidence", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
-                properties.put("subject_prefix", string(1, 512));
-                properties.put("object_prefix", string(1, 512));
-                properties.put("predicate_id", string(1, 512));
-                properties.put("only_conflicts", Map.of("type", "boolean"));
-                properties.put("include_entity_context", Map.of("type", "boolean"));
+                properties.put("limit", described(integer(1, SssomAlignmentTriageService.MAX_PREVIEW_LIMIT),
+                        "Maximum candidate rows to return per page."));
+                properties.put("max_conflicts", described(integer(1, SssomAlignmentTriageService.MAX_CONFLICTS),
+                        "Maximum conflict groups to include in the preview."));
+                properties.put("cursor", described(string(1, 128),
+                        "Opaque pagination cursor returned by a previous preview_mapping_triage call."));
+                properties.put("min_confidence", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0,
+                        "description", "Filter to candidates with confidence >= min_confidence (0.0-1.0)."));
+                properties.put("max_confidence", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0,
+                        "description", "Filter to candidates with confidence <= max_confidence (0.0-1.0)."));
+                properties.put("subject_prefix", described(string(1, 512),
+                        "Filter candidates whose subject_id starts with this prefix."));
+                properties.put("object_prefix", described(string(1, 512),
+                        "Filter candidates whose object_id starts with this prefix."));
+                properties.put("predicate_id", described(string(1, 512),
+                        "Filter candidates matching this exact predicate_id."));
+                properties.put("only_conflicts", Map.of("type", "boolean",
+                        "description", "When true, return only candidates participating in conflict groups (default false)."));
+                properties.put("include_entity_context", Map.of("type", "boolean",
+                        "description", "Include local entity labels and definitions alongside candidates (default false)."));
                 properties.put("semantic_check", Map.of("type", "string",
-                        "enum", List.of("structural", "reasoner", "none")));
+                        "enum", List.of("structural", "reasoner", "none"),
+                        "description", "Semantic validation mode for candidate mappings: structural, reasoner, or none."));
             }
             case "commit_mapping_triage" -> {
                 properties.put("candidates_path", path(
                         "Explicit candidate store path for projects without a governing policy."));
-                properties.put("expected_mapping_revision", digest());
-                properties.put("expected_candidate_revision", digest());
-                properties.put("accept_mapping_ids", array(string(1, 65_536), 5_000));
-                properties.put("reject_mapping_ids", array(string(1, 65_536), 5_000));
-                properties.put("reject_reasons", Map.of("type", "object", "maxProperties", 5_000));
-                properties.put("accept_mint_ids", array(string(1, 65_536), 1_000));
-                properties.put("reject_mint_ids", array(string(1, 65_536), 1_000));
-                properties.put("mapping_set_id", string(1, 4096));
-                properties.put("license", string(1, 4096));
-                properties.put("prefix_map", stringMap(128));
-                properties.put("confirm", Map.of("type", "boolean", "const", true));
+                properties.put("expected_mapping_revision", described(digest(),
+                        "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection."));
+                properties.put("expected_candidate_revision", described(digest(),
+                        "Expected SHA-256 revision of the candidate store for compare-and-swap protection."));
+                properties.put("accept_mapping_ids", described(array(string(1, 65_536), 5_000),
+                        "Candidate mapping IDs to promote into the canonical mapping store."));
+                properties.put("reject_mapping_ids", described(array(string(1, 65_536), 5_000),
+                        "Candidate mapping IDs to reject and remove from the candidate store."));
+                properties.put("reject_reasons", Map.of("type", "object", "maxProperties", 5_000,
+                        "description", "Optional map of rejected candidate IDs to human-readable rejection rationales."));
+                properties.put("accept_mint_ids", described(array(string(1, 65_536), 1_000),
+                        "Staged mint candidate IDs to accept."));
+                properties.put("reject_mint_ids", described(array(string(1, 65_536), 1_000),
+                        "Staged mint candidate IDs to reject."));
+                properties.put("mapping_set_id", described(string(1, 4096),
+                        "Optional mapping_set_id IRI when initializing a new canonical mapping store."));
+                properties.put("license", described(string(1, 4096),
+                        "Optional license IRI when initializing a new canonical mapping store."));
+                properties.put("prefix_map", described(stringMap(128),
+                        "Optional prefix-to-IRI map merged into the canonical store curie_map."));
+                properties.put("confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to commit triage decisions."));
                 required.addAll(List.of("expected_mapping_revision",
                         "expected_candidate_revision", "confirm"));
             }

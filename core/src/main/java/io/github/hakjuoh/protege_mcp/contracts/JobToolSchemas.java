@@ -1,6 +1,8 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
 import java.util.ArrayList;
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.described;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,19 +43,24 @@ public final class JobToolSchemas {
         requireName(name);
         return switch (name) {
             case "start_job" -> startInput();
-            case "get_job", "cancel_job" -> object(Map.of("job_id", uuid()),
+            case "get_job", "cancel_job" -> object(Map.of(
+                    "job_id", described(uuid(), "UUID of the background job returned by start_job.")),
                     List.of("job_id"));
             case "list_jobs" -> object(Map.of(
-                    "limit", integer(1, 100),
-                    "cursor", string(1, 512)), List.of());
+                    "limit", described(integer(1, 100), "Maximum jobs to return per page (1-100)."),
+                    "cursor", described(string(1, 512), "Opaque pagination cursor returned by a previous list_jobs call.")), List.of());
             case "export_job_artifact" -> object(Map.of(
-                    "job_id", uuid(),
-                    "artifact_id", uuid(),
-                    "destination", string(1, 4096),
-                    "confirm", Map.of("type", "boolean", "const", true),
-                    "overwrite", Map.of("type", "boolean"),
-                    "expected_target_digest", digest(),
-                    "policy_path", string(1, 4096)), List.of(
+                    "job_id", described(uuid(), "UUID of the completed job owning the artifact."),
+                    "artifact_id", described(uuid(), "UUID of the job artifact to export."),
+                    "destination", described(string(1, 4096), "Project-confined destination file path."),
+                    "confirm", Map.of("type", "boolean", "const", true,
+                            "description", "Required confirmation flag (must be true) to write the exported artifact."),
+                    "overwrite", Map.of("type", "boolean",
+                            "description", "Allow overwriting an existing destination file (default false)."),
+                    "expected_target_digest", described(digest(),
+                            "Optional expected SHA-256 digest of an existing destination file for compare-and-swap protection."),
+                    "policy_path", described(string(1, 4096),
+                            "Optional explicit project policy path for destination path confinement.")), List.of(
                             "job_id", "artifact_id", "destination", "confirm"));
             default -> throw new IllegalArgumentException("unknown job tool " + name);
         };
@@ -132,11 +139,14 @@ public final class JobToolSchemas {
         requests.put("semantic_diff", semanticDiff);
         requests.put("inference_materialization", materialization);
         Map<String, Object> schema = object(Map.of(
-                "type", enumString(java.util.Arrays.stream(JobType.values())
+                "type", described(enumString(java.util.Arrays.stream(JobType.values())
                         .map(JobType::id).toList()),
+                        "Background job type to enqueue (classification, project_qc, semantic_diff, or inference_materialization)."),
                 "idempotency_key", Map.of("type", "string",
-                        "pattern", "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"),
-                "request", Map.of("anyOf", List.copyOf(requests.values()))),
+                        "pattern", "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+                        "description", "Caller-supplied idempotency key to deduplicate repeated start_job calls."),
+                "request", Map.of("anyOf", List.copyOf(requests.values()),
+                        "description", "Job-type-specific request parameters matching the selected type.")),
                 List.of("type", "idempotency_key", "request"));
         schema = new LinkedHashMap<>(schema);
         schema.put("oneOf", requests.entrySet().stream()

@@ -3713,6 +3713,7 @@
         },
         "expected_revision" : {
           "additionalProperties" : false,
+          "description" : "Base revision object returned by preview_change_set or get_model_revision to guard against concurrent edits.",
           "properties" : {
             "document_fingerprint" : {
               "description" : "Canonical live-document SHA-256.",
@@ -5305,6 +5306,7 @@
       "additionalProperties" : false,
       "properties" : {
         "entity_types" : {
+          "description" : "Optional list of OWL entity types to rename (defaults to all entity types).",
           "items" : {
             "description" : "Entity type filter.",
             "enum" : [ "class", "object_property", "data_property", "annotation_property", "individual", "datatype" ],
@@ -19467,6 +19469,7 @@
           "type" : "boolean"
         },
         "entities" : {
+          "description" : "Optional entity IRIs/names to restrict normalization to (defaults to all entities in scope).",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -19519,6 +19522,7 @@
           "type" : "boolean"
         },
         "properties" : {
+          "description" : "Optional annotation property IRIs/names to normalize (defaults to all annotation properties).",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -26499,6 +26503,7 @@
           "type" : "string"
         },
         "axiom_types" : {
+          "description" : "Optional OWLAPI axiom type names to match (e.g., SubClassOf, EquivalentClasses, AnnotationAssertion).",
           "items" : {
             "maxLength" : 128,
             "minLength" : 1,
@@ -26508,6 +26513,7 @@
           "type" : "array"
         },
         "defined_entities" : {
+          "description" : "Optional entity IRIs/names: match defining axioms whose subject is one of these entities.",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -26571,6 +26577,7 @@
           "type" : "string"
         },
         "referenced_entities" : {
+          "description" : "Optional entity IRIs/names: match axioms referencing any of these entities.",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -26580,6 +26587,7 @@
           "type" : "array"
         },
         "source_ontologies" : {
+          "description" : "Loaded source ontology IRIs or versions from which axioms are selected (defaults to active ontology).",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -33531,6 +33539,7 @@
           "type" : "boolean"
         },
         "source_ontologies" : {
+          "description" : "Loaded source ontology IRIs or versions to merge into the target ontology.",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -36098,6 +36107,7 @@
       "additionalProperties" : false,
       "properties" : {
         "loaded_ontologies" : {
+          "description" : "Already-loaded ontology IRIs or labels in the active Protégé workspace to include in the isolated merge simulation (does not require a project policy).",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -36113,6 +36123,7 @@
           "type" : "string"
         },
         "sources" : {
+          "description" : "Project-confined local ontology file paths to merge-simulate alongside the active ontology. Requires a loaded project policy with project_root; when no policy is loaded, load ontologies into Protégé and use loaded_ontologies instead.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -36787,6 +36798,7 @@
       "additionalProperties" : false,
       "properties" : {
         "alignments" : {
+          "description" : "Inline complex alignment axioms (e.g., class expression equivalences, subsumptions, or property chains) to include in the bridge.",
           "items" : {
             "additionalProperties" : false,
             "properties" : {
@@ -36837,6 +36849,7 @@
           "type" : "string"
         },
         "context_ontologies" : {
+          "description" : "Additional loaded ontology IRIs or project-confined file paths included as background context when validating the bridge.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -36853,6 +36866,7 @@
           "type" : "string"
         },
         "import_iris" : {
+          "description" : "Ontology IRIs to declare as owl:imports in the generated bridge ontology.",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -36862,6 +36876,7 @@
           "type" : "array"
         },
         "mappings" : {
+          "description" : "Inline 1:1 entity mapping records to compile into bridge axioms.",
           "items" : {
             "additionalProperties" : false,
             "properties" : {
@@ -37302,6 +37317,7 @@
       "additionalProperties" : false,
       "properties" : {
         "alignments" : {
+          "description" : "Inline complex alignment axioms (e.g., class expression equivalences, subsumptions, or property chains) to include in the bridge.",
           "items" : {
             "additionalProperties" : false,
             "properties" : {
@@ -37356,6 +37372,7 @@
           "type" : "boolean"
         },
         "context_ontologies" : {
+          "description" : "Additional loaded ontology IRIs or project-confined file paths included as background context when validating the bridge.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -37379,6 +37396,7 @@
           "type" : "string"
         },
         "import_iris" : {
+          "description" : "Ontology IRIs to declare as owl:imports in the generated bridge ontology.",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,
@@ -37392,6 +37410,7 @@
           "type" : "boolean"
         },
         "mappings" : {
+          "description" : "Inline 1:1 entity mapping records to compile into bridge axioms.",
           "items" : {
             "additionalProperties" : false,
             "properties" : {
@@ -41190,19 +41209,23 @@
       "additionalProperties" : false,
       "properties" : {
         "include_imports" : {
+          "description" : "Include SWRL rules from imported ontologies (default false).",
           "type" : "boolean"
         },
         "limit" : {
+          "description" : "Maximum rules to validate per page (1-10).",
           "maximum" : 10,
           "minimum" : 1,
           "type" : "integer"
         },
         "offset" : {
+          "description" : "Zero-based pagination offset into the rule list (default 0).",
           "maximum" : 2000,
           "minimum" : 0,
           "type" : "integer"
         },
         "snapshot_fingerprint" : {
+          "description" : "Optional snapshot fingerprint from a prior page to ensure pagination consistency.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         }
@@ -42382,6 +42405,7 @@
       "additionalProperties" : false,
       "properties" : {
         "categories" : {
+          "description" : "Inferred axiom categories to materialize (e.g., subclass_axioms, equivalent_class_axioms, class_assertions).",
           "items" : {
             "enum" : [ "subclass_axioms", "equivalent_class_axioms", "class_assertions", "property_hierarchy_axioms", "object_property_assertions", "data_property_assertions" ],
             "type" : "string"
@@ -42393,6 +42417,7 @@
         },
         "destination" : {
           "additionalProperties" : false,
+          "description" : "Target destination kind (new_ontology, project_file, or active_source) and identifier.",
           "properties" : {
             "identifier" : {
               "maxLength" : 4096,
@@ -42409,6 +42434,7 @@
         },
         "limits" : {
           "additionalProperties" : false,
+          "description" : "Upper bounds on materialized axioms per category, total axioms, canonical bytes, and timeout_ms.",
           "properties" : {
             "max_axioms_per_category" : {
               "maximum" : 50000,
@@ -42435,12 +42461,14 @@
           "type" : "object"
         },
         "policy_path" : {
+          "description" : "Optional explicit project policy path governing materialization guardrails.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "provenance" : {
           "additionalProperties" : false,
+          "description" : "Provenance metadata (generator and purpose) recorded on materialized artifacts.",
           "properties" : {
             "generator" : {
               "maxLength" : 512,
@@ -43379,32 +43407,40 @@
       "additionalProperties" : false,
       "properties" : {
         "allow_source" : {
+          "description" : "Explicit opt-in required when committing into active_source (also requires policy allow_source_write=true).",
           "type" : "boolean"
         },
         "artifact_fingerprint" : {
+          "description" : "SHA-256 fingerprint of the staged materialization artifact to verify integrity before commit.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "artifact_id" : {
+          "description" : "Staged materialization artifact identifier returned by materialize_inferences.",
           "pattern" : "^[A-Za-z0-9._-]{1,128}$",
           "type" : "string"
         },
         "collision_mode" : {
+          "description" : "How to handle existing axioms at the destination: reject, merge, or replace.",
           "enum" : [ "reject", "merge", "replace" ],
           "type" : "string"
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to commit the materialized axioms.",
           "type" : "boolean"
         },
         "expected_target_digest" : {
+          "description" : "Optional expected SHA-256 digest of an existing target file for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "overwrite" : {
+          "description" : "Allow overwriting an existing destination file (default false).",
           "type" : "boolean"
         },
         "policy_path" : {
+          "description" : "Optional explicit project policy path governing commit authorization.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -44257,6 +44293,7 @@
           "type" : "string"
         },
         "classes" : {
+          "description" : "Class expressions for equivalent_classes or disjoint_classes target axioms.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -49830,11 +49867,13 @@
       "additionalProperties" : false,
       "properties" : {
         "cursor" : {
+          "description" : "Opaque pagination cursor returned by a previous page.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "limit" : {
+          "description" : "Maximum entries to return per page (1-200).",
           "maximum" : 200,
           "minimum" : 1,
           "type" : "integer"
@@ -50132,13 +50171,16 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to write the mapping.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "license" : {
+          "description" : "Optional license IRI when creating a new mapping store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -50149,10 +50191,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "SSSOM mapping row fields (e.g., subject_id, predicate_id, object_id, mapping_justification).",
           "maxProperties" : 128,
           "type" : "object"
         },
         "mapping_set_id" : {
+          "description" : "Optional mapping_set_id IRI when creating a new mapping store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -50175,6 +50219,7 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Optional prefix-to-IRI map merged into the mapping set curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         }
@@ -50379,6 +50424,7 @@
       "additionalProperties" : false,
       "properties" : {
         "clear_columns" : {
+          "description" : "List of SSSOM column names to clear on the target mapping row.",
           "items" : {
             "maxLength" : 128,
             "minLength" : 1,
@@ -50389,13 +50435,16 @@
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to update the mapping.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "mapping_id" : {
+          "description" : "Identifier of the mapping row to update.",
           "maxLength" : 65536,
           "minLength" : 1,
           "type" : "string"
@@ -50406,6 +50455,7 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Map of SSSOM column names to replacement values.",
           "maxProperties" : 128,
           "type" : "object"
         },
@@ -50633,13 +50683,16 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to remove the mapping.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "mapping_id" : {
+          "description" : "Identifier of the mapping row to remove.",
           "maxLength" : 65536,
           "minLength" : 1,
           "type" : "string"
@@ -50858,13 +50911,16 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to update mapping set metadata.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "metadata" : {
+          "description" : "Mapping-set header metadata keys and values to set or update.",
           "maxProperties" : 128,
           "type" : "object"
         },
@@ -50886,10 +50942,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Prefix-to-IRI entries to add or update in curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         },
         "remove_metadata_keys" : {
+          "description" : "Header metadata keys to remove from the mapping set.",
           "items" : {
             "maxLength" : 128,
             "minLength" : 1,
@@ -50899,6 +50957,7 @@
           "type" : "array"
         },
         "remove_prefixes" : {
+          "description" : "Prefix names to remove from curie_map.",
           "items" : {
             "maxLength" : 64,
             "minLength" : 1,
@@ -51221,36 +51280,44 @@
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to write extracted candidates.",
           "type" : "boolean"
         },
         "expected_candidate_revision" : {
+          "description" : "Expected SHA-256 revision of the candidate store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "include_imports" : {
+          "description" : "Include mapping annotations from imported ontologies (default false).",
           "type" : "boolean"
         },
         "justification" : {
+          "description" : "Default SEMAPV mapping_justification CURIE/IRI assigned to extracted rows.",
           "maxLength" : 256,
           "minLength" : 1,
           "type" : "string"
         },
         "license" : {
+          "description" : "Optional license IRI when creating a new candidate store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "mapping_set_id" : {
+          "description" : "Optional mapping_set_id IRI when creating a new candidate store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "max_mappings" : {
+          "description" : "Maximum number of mapping rows to extract.",
           "maximum" : 5000,
           "minimum" : 1,
           "type" : "integer"
         },
         "mode" : {
+          "description" : "Candidate write mode: replace existing candidates or merge with them.",
           "enum" : [ "replace", "merge" ],
           "type" : "string"
         },
@@ -51272,6 +51339,7 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Optional prefix-to-IRI map merged into the candidate store curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         }
@@ -51529,13 +51597,16 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to import the SSSOM file.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "mode" : {
+          "description" : "Import mode: replace the canonical mapping set or merge incoming rows.",
           "enum" : [ "replace", "merge" ],
           "type" : "string"
         },
@@ -51777,6 +51848,7 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to export the SSSOM file.",
           "type" : "boolean"
         },
         "destination" : {
@@ -51786,14 +51858,17 @@
           "type" : "string"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "expected_target_digest" : {
+          "description" : "Optional expected SHA-256 digest of an existing destination file for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "overwrite" : {
+          "description" : "Allow overwriting an existing destination file (default false).",
           "type" : "boolean"
         },
         "path" : {
@@ -51809,6 +51884,7 @@
           "type" : "string"
         },
         "spreadsheet_safe" : {
+          "description" : "Escape formula-like leading characters for safer spreadsheet import (default false).",
           "type" : "boolean"
         }
       },
@@ -51982,11 +52058,13 @@
       "additionalProperties" : false,
       "properties" : {
         "cursor" : {
+          "description" : "Opaque pagination cursor returned by a previous page.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "limit" : {
+          "description" : "Maximum entries to return per page (1-200).",
           "maximum" : 200,
           "minimum" : 1,
           "type" : "integer"
@@ -52278,23 +52356,28 @@
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to stage candidates.",
           "type" : "boolean"
         },
         "expected_candidate_revision" : {
+          "description" : "Expected SHA-256 revision of the candidate store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "license" : {
+          "description" : "Optional license IRI when creating a new candidate store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "mapping_set_id" : {
+          "description" : "Optional mapping_set_id IRI when creating a new candidate store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "mint_candidates" : {
+          "description" : "Optional candidate new-term minting proposals to stage alongside mappings.",
           "items" : {
             "additionalProperties" : true,
             "type" : "object"
@@ -52304,6 +52387,7 @@
           "type" : "array"
         },
         "mode" : {
+          "description" : "Staging mode: replace existing staged candidates or merge with them.",
           "enum" : [ "replace", "merge" ],
           "type" : "string"
         },
@@ -52325,10 +52409,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Optional prefix-to-IRI map merged into the candidate store curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         },
         "records" : {
+          "description" : "Inline SSSOM candidate mapping rows to stage (alternative to source).",
           "items" : {
             "additionalProperties" : {
               "maxLength" : 65536,
@@ -52583,39 +52669,47 @@
           "type" : "string"
         },
         "cursor" : {
+          "description" : "Opaque pagination cursor returned by a previous preview_mapping_triage call.",
           "maxLength" : 128,
           "minLength" : 1,
           "type" : "string"
         },
         "include_entity_context" : {
+          "description" : "Include local entity labels and definitions alongside candidates (default false).",
           "type" : "boolean"
         },
         "limit" : {
+          "description" : "Maximum candidate rows to return per page.",
           "maximum" : 200,
           "minimum" : 1,
           "type" : "integer"
         },
         "max_confidence" : {
+          "description" : "Filter to candidates with confidence <= max_confidence (0.0-1.0).",
           "maximum" : 1.0,
           "minimum" : 0.0,
           "type" : "number"
         },
         "max_conflicts" : {
+          "description" : "Maximum conflict groups to include in the preview.",
           "maximum" : 50,
           "minimum" : 1,
           "type" : "integer"
         },
         "min_confidence" : {
+          "description" : "Filter to candidates with confidence >= min_confidence (0.0-1.0).",
           "maximum" : 1.0,
           "minimum" : 0.0,
           "type" : "number"
         },
         "object_prefix" : {
+          "description" : "Filter candidates whose object_id starts with this prefix.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "only_conflicts" : {
+          "description" : "When true, return only candidates participating in conflict groups (default false).",
           "type" : "boolean"
         },
         "path" : {
@@ -52631,15 +52725,18 @@
           "type" : "string"
         },
         "predicate_id" : {
+          "description" : "Filter candidates matching this exact predicate_id.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "semantic_check" : {
+          "description" : "Semantic validation mode for candidate mappings: structural, reasoner, or none.",
           "enum" : [ "structural", "reasoner", "none" ],
           "type" : "string"
         },
         "subject_prefix" : {
+          "description" : "Filter candidates whose subject_id starts with this prefix.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
@@ -54058,6 +54155,7 @@
       "additionalProperties" : false,
       "properties" : {
         "accept_mapping_ids" : {
+          "description" : "Candidate mapping IDs to promote into the canonical mapping store.",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,
@@ -54067,6 +54165,7 @@
           "type" : "array"
         },
         "accept_mint_ids" : {
+          "description" : "Staged mint candidate IDs to accept.",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,
@@ -54083,22 +54182,27 @@
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to commit triage decisions.",
           "type" : "boolean"
         },
         "expected_candidate_revision" : {
+          "description" : "Expected SHA-256 revision of the candidate store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "license" : {
+          "description" : "Optional license IRI when initializing a new canonical mapping store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "mapping_set_id" : {
+          "description" : "Optional mapping_set_id IRI when initializing a new canonical mapping store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -54121,10 +54225,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Optional prefix-to-IRI map merged into the canonical store curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         },
         "reject_mapping_ids" : {
+          "description" : "Candidate mapping IDs to reject and remove from the candidate store.",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,
@@ -54134,6 +54240,7 @@
           "type" : "array"
         },
         "reject_mint_ids" : {
+          "description" : "Staged mint candidate IDs to reject.",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,
@@ -54143,6 +54250,7 @@
           "type" : "array"
         },
         "reject_reasons" : {
+          "description" : "Optional map of rejected candidate IDs to human-readable rejection rationales.",
           "maxProperties" : 5000,
           "type" : "object"
         }
@@ -54929,6 +55037,7 @@
           "type" : "string"
         },
         "limit" : {
+          "description" : "Maximum number of compiled operations to return inline (default 10000).",
           "maximum" : 10000,
           "minimum" : 1,
           "type" : "integer"
@@ -55813,11 +55922,13 @@
           "type" : "boolean"
         },
         "timeout_ms" : {
+          "description" : "Isolated preflight timeout in milliseconds.",
           "maximum" : 3600000,
           "minimum" : 1,
           "type" : "integer"
         },
         "ttl_seconds" : {
+          "description" : "Preview change set time-to-live in seconds (default 900).",
           "maximum" : 3600,
           "minimum" : 1,
           "type" : "integer"
@@ -62718,6 +62829,7 @@
                 "type" : "integer"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
@@ -62771,6 +62883,7 @@
               "type" : "integer"
             },
             "network" : {
+              "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
               "enum" : [ "deny", "allow" ],
               "type" : "string"
             },
@@ -62823,6 +62936,7 @@
             "type" : "integer"
           },
           "network" : {
+            "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
             "enum" : [ "deny", "allow" ],
             "type" : "string"
           },
@@ -62878,6 +62992,7 @@
                 "type" : "integer"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
@@ -62931,6 +63046,7 @@
                 "type" : "integer"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
@@ -62984,6 +63100,7 @@
                 "type" : "integer"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
@@ -63037,6 +63154,7 @@
                 "type" : "integer"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
@@ -63090,6 +63208,7 @@
                 "type" : "integer"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
@@ -63143,6 +63262,7 @@
               "type" : "integer"
             },
             "network" : {
+              "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
               "enum" : [ "deny", "allow" ],
               "type" : "string"
             },
@@ -63195,6 +63315,7 @@
             "type" : "integer"
           },
           "network" : {
+            "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
             "enum" : [ "deny", "allow" ],
             "type" : "string"
           },
@@ -63248,6 +63369,7 @@
           "type" : "integer"
         },
         "network" : {
+          "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
           "enum" : [ "deny", "allow" ],
           "type" : "string"
         },
@@ -65713,24 +65835,29 @@
       "additionalProperties" : false,
       "properties" : {
         "fresh" : {
+          "description" : "When true, bypass the local cache and fetch a fresh record from the provider (default false).",
           "type" : "boolean"
         },
         "iri" : {
+          "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
           "maxLength" : 4096,
           "minLength" : 3,
           "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
           "type" : "string"
         },
         "language" : {
+          "description" : "Optional BCP 47 language preference for term labels and definitions.",
           "maxLength" : 64,
           "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
           "type" : "string"
         },
         "network" : {
+          "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
           "enum" : [ "deny", "allow" ],
           "type" : "string"
         },
         "ontology" : {
+          "description" : "Target ontology identifier within the selected external provider.",
           "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
           "type" : "string"
         },
@@ -66151,18 +66278,21 @@
                 "type" : "string"
               },
               "iri" : {
+                "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
                 "maxLength" : 4096,
                 "minLength" : 3,
                 "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
                 "type" : "string"
               },
               "language" : {
+                "description" : "Optional BCP 47 language preference for term labels and definitions.",
                 "maxLength" : 64,
                 "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
                 "type" : "string"
               },
               "local_entity" : {
                 "additionalProperties" : false,
+                "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
                 "properties" : {
                   "iri" : {
                     "maxLength" : 4096,
@@ -66206,6 +66336,7 @@
                   "minLength" : 0,
                   "type" : "string"
                 },
+                "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
                 "maxProperties" : 128,
                 "minProperties" : 3,
                 "properties" : {
@@ -66233,10 +66364,12 @@
                 "type" : "object"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
               "ontology" : {
+                "description" : "Target ontology identifier within the selected external provider.",
                 "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
                 "type" : "string"
               },
@@ -66266,18 +66399,21 @@
                 "type" : "string"
               },
               "iri" : {
+                "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
                 "maxLength" : 4096,
                 "minLength" : 3,
                 "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
                 "type" : "string"
               },
               "language" : {
+                "description" : "Optional BCP 47 language preference for term labels and definitions.",
                 "maxLength" : 64,
                 "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
                 "type" : "string"
               },
               "local_entity" : {
                 "additionalProperties" : false,
+                "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
                 "properties" : {
                   "iri" : {
                     "maxLength" : 4096,
@@ -66321,6 +66457,7 @@
                   "minLength" : 0,
                   "type" : "string"
                 },
+                "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
                 "maxProperties" : 128,
                 "minProperties" : 3,
                 "properties" : {
@@ -66348,10 +66485,12 @@
                 "type" : "object"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
               "ontology" : {
+                "description" : "Target ontology identifier within the selected external provider.",
                 "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
                 "type" : "string"
               },
@@ -66381,18 +66520,21 @@
               "type" : "string"
             },
             "iri" : {
+              "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
               "maxLength" : 4096,
               "minLength" : 3,
               "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
               "type" : "string"
             },
             "language" : {
+              "description" : "Optional BCP 47 language preference for term labels and definitions.",
               "maxLength" : 64,
               "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
               "type" : "string"
             },
             "local_entity" : {
               "additionalProperties" : false,
+              "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
               "properties" : {
                 "iri" : {
                   "maxLength" : 4096,
@@ -66436,6 +66578,7 @@
                 "minLength" : 0,
                 "type" : "string"
               },
+              "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
               "maxProperties" : 128,
               "minProperties" : 3,
               "properties" : {
@@ -66463,10 +66606,12 @@
               "type" : "object"
             },
             "network" : {
+              "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
               "enum" : [ "deny", "allow" ],
               "type" : "string"
             },
             "ontology" : {
+              "description" : "Target ontology identifier within the selected external provider.",
               "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
               "type" : "string"
             },
@@ -66495,18 +66640,21 @@
             "type" : "string"
           },
           "iri" : {
+            "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
             "maxLength" : 4096,
             "minLength" : 3,
             "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
             "type" : "string"
           },
           "language" : {
+            "description" : "Optional BCP 47 language preference for term labels and definitions.",
             "maxLength" : 64,
             "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
             "type" : "string"
           },
           "local_entity" : {
             "additionalProperties" : false,
+            "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
             "properties" : {
               "iri" : {
                 "maxLength" : 4096,
@@ -66550,6 +66698,7 @@
               "minLength" : 0,
               "type" : "string"
             },
+            "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
             "maxProperties" : 128,
             "minProperties" : 3,
             "properties" : {
@@ -66577,10 +66726,12 @@
             "type" : "object"
           },
           "network" : {
+            "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
             "enum" : [ "deny", "allow" ],
             "type" : "string"
           },
           "ontology" : {
+            "description" : "Target ontology identifier within the selected external provider.",
             "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
             "type" : "string"
           },
@@ -66612,18 +66763,21 @@
                 "type" : "string"
               },
               "iri" : {
+                "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
                 "maxLength" : 4096,
                 "minLength" : 3,
                 "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
                 "type" : "string"
               },
               "language" : {
+                "description" : "Optional BCP 47 language preference for term labels and definitions.",
                 "maxLength" : 64,
                 "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
                 "type" : "string"
               },
               "local_entity" : {
                 "additionalProperties" : false,
+                "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
                 "properties" : {
                   "iri" : {
                     "maxLength" : 4096,
@@ -66667,6 +66821,7 @@
                   "minLength" : 0,
                   "type" : "string"
                 },
+                "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
                 "maxProperties" : 128,
                 "minProperties" : 3,
                 "properties" : {
@@ -66694,10 +66849,12 @@
                 "type" : "object"
               },
               "network" : {
+                "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
                 "enum" : [ "deny", "allow" ],
                 "type" : "string"
               },
               "ontology" : {
+                "description" : "Target ontology identifier within the selected external provider.",
                 "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
                 "type" : "string"
               },
@@ -66727,18 +66884,21 @@
               "type" : "string"
             },
             "iri" : {
+              "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
               "maxLength" : 4096,
               "minLength" : 3,
               "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
               "type" : "string"
             },
             "language" : {
+              "description" : "Optional BCP 47 language preference for term labels and definitions.",
               "maxLength" : 64,
               "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
               "type" : "string"
             },
             "local_entity" : {
               "additionalProperties" : false,
+              "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
               "properties" : {
                 "iri" : {
                   "maxLength" : 4096,
@@ -66782,6 +66942,7 @@
                 "minLength" : 0,
                 "type" : "string"
               },
+              "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
               "maxProperties" : 128,
               "minProperties" : 3,
               "properties" : {
@@ -66809,10 +66970,12 @@
               "type" : "object"
             },
             "network" : {
+              "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
               "enum" : [ "deny", "allow" ],
               "type" : "string"
             },
             "ontology" : {
+              "description" : "Target ontology identifier within the selected external provider.",
               "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
               "type" : "string"
             },
@@ -66841,18 +67004,21 @@
             "type" : "string"
           },
           "iri" : {
+            "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
             "maxLength" : 4096,
             "minLength" : 3,
             "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
             "type" : "string"
           },
           "language" : {
+            "description" : "Optional BCP 47 language preference for term labels and definitions.",
             "maxLength" : 64,
             "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
             "type" : "string"
           },
           "local_entity" : {
             "additionalProperties" : false,
+            "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
             "properties" : {
               "iri" : {
                 "maxLength" : 4096,
@@ -66896,6 +67062,7 @@
               "minLength" : 0,
               "type" : "string"
             },
+            "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
             "maxProperties" : 128,
             "minProperties" : 3,
             "properties" : {
@@ -66923,10 +67090,12 @@
             "type" : "object"
           },
           "network" : {
+            "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
             "enum" : [ "deny", "allow" ],
             "type" : "string"
           },
           "ontology" : {
+            "description" : "Target ontology identifier within the selected external provider.",
             "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
             "type" : "string"
           },
@@ -66956,18 +67125,21 @@
             "type" : "string"
           },
           "iri" : {
+            "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
             "maxLength" : 4096,
             "minLength" : 3,
             "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
             "type" : "string"
           },
           "language" : {
+            "description" : "Optional BCP 47 language preference for term labels and definitions.",
             "maxLength" : 64,
             "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
             "type" : "string"
           },
           "local_entity" : {
             "additionalProperties" : false,
+            "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
             "properties" : {
               "iri" : {
                 "maxLength" : 4096,
@@ -67011,6 +67183,7 @@
               "minLength" : 0,
               "type" : "string"
             },
+            "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
             "maxProperties" : 128,
             "minProperties" : 3,
             "properties" : {
@@ -67038,10 +67211,12 @@
             "type" : "object"
           },
           "network" : {
+            "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
             "enum" : [ "deny", "allow" ],
             "type" : "string"
           },
           "ontology" : {
+            "description" : "Target ontology identifier within the selected external provider.",
             "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
             "type" : "string"
           },
@@ -67067,22 +67242,26 @@
       } ],
       "properties" : {
         "action" : {
+          "description" : "Proposed reuse action: reuse_iri directly, add_mapping to an existing local entity, or mint_local_with_mapping.",
           "enum" : [ "reuse_iri", "add_mapping", "mint_local_with_mapping" ],
           "type" : "string"
         },
         "iri" : {
+          "description" : "Absolute IRI of the external term to inspect or propose for reuse.",
           "maxLength" : 4096,
           "minLength" : 3,
           "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
           "type" : "string"
         },
         "language" : {
+          "description" : "Optional BCP 47 language preference for term labels and definitions.",
           "maxLength" : 64,
           "pattern" : "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
           "type" : "string"
         },
         "local_entity" : {
           "additionalProperties" : false,
+          "description" : "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping).",
           "properties" : {
             "iri" : {
               "maxLength" : 4096,
@@ -67126,6 +67305,7 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping).",
           "maxProperties" : 128,
           "minProperties" : 3,
           "properties" : {
@@ -67153,10 +67333,12 @@
           "type" : "object"
         },
         "network" : {
+          "description" : "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.",
           "enum" : [ "deny", "allow" ],
           "type" : "string"
         },
         "ontology" : {
+          "description" : "Target ontology identifier within the selected external provider.",
           "pattern" : "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
           "type" : "string"
         },
@@ -69806,30 +69988,36 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to accept and apply the reuse proposal.",
           "type" : "boolean"
         },
         "license" : {
+          "description" : "Optional license IRI recorded when initializing a new mapping store.",
           "maxLength" : 4096,
           "minLength" : 3,
           "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
           "type" : "string"
         },
         "mapping_set_id" : {
+          "description" : "Optional SSSOM mapping_set_id IRI used when initializing a new mapping store.",
           "maxLength" : 4096,
           "minLength" : 3,
           "pattern" : "^[A-Za-z][A-Za-z0-9+.-]*:.+$",
           "type" : "string"
         },
         "policy_path" : {
+          "description" : "Optional explicit project policy path governing reuse and mapping writes.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "proposal_fingerprint" : {
+          "description" : "SHA-256 fingerprint of the proposal payload to verify integrity before acceptance.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "proposal_id" : {
+          "description" : "Identifier of the pending reuse proposal returned by propose_term_reuse.",
           "pattern" : "^[A-Za-z0-9_-]{43}$",
           "type" : "string"
         }
@@ -90232,6 +90420,7 @@
       } ],
       "properties" : {
         "idempotency_key" : {
+          "description" : "Caller-supplied idempotency key to deduplicate repeated start_job calls.",
           "pattern" : "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
           "type" : "string"
         },
@@ -90380,9 +90569,11 @@
             },
             "required" : [ "categories", "destination", "provenance", "limits" ],
             "type" : "object"
-          } ]
+          } ],
+          "description" : "Job-type-specific request parameters matching the selected type."
         },
         "type" : {
+          "description" : "Background job type to enqueue (classification, project_qc, semantic_diff, or inference_materialization).",
           "enum" : [ "classification", "project_qc", "semantic_diff", "inference_materialization" ],
           "type" : "string"
         }
@@ -107489,6 +107680,7 @@
       "additionalProperties" : false,
       "properties" : {
         "job_id" : {
+          "description" : "UUID of the background job returned by start_job.",
           "pattern" : "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
           "type" : "string"
         }
@@ -124589,6 +124781,7 @@
       "additionalProperties" : false,
       "properties" : {
         "job_id" : {
+          "description" : "UUID of the background job returned by start_job.",
           "pattern" : "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
           "type" : "string"
         }
@@ -141697,11 +141890,13 @@
       "additionalProperties" : false,
       "properties" : {
         "cursor" : {
+          "description" : "Opaque pagination cursor returned by a previous list_jobs call.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "limit" : {
+          "description" : "Maximum jobs to return per page (1-100).",
           "maximum" : 100,
           "minimum" : 1,
           "type" : "integer"
@@ -158824,30 +159019,37 @@
       "additionalProperties" : false,
       "properties" : {
         "artifact_id" : {
+          "description" : "UUID of the job artifact to export.",
           "pattern" : "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
           "type" : "string"
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to write the exported artifact.",
           "type" : "boolean"
         },
         "destination" : {
+          "description" : "Project-confined destination file path.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "expected_target_digest" : {
+          "description" : "Optional expected SHA-256 digest of an existing destination file for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "job_id" : {
+          "description" : "UUID of the completed job owning the artifact.",
           "pattern" : "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
           "type" : "string"
         },
         "overwrite" : {
+          "description" : "Allow overwriting an existing destination file (default false).",
           "type" : "boolean"
         },
         "policy_path" : {
+          "description" : "Optional explicit project policy path for destination path confinement.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -159651,6 +159853,7 @@
           "type" : "string"
         },
         "options" : {
+          "description" : "Selectable choices presented to the user (2 to 10 options, each with an id and human-readable label).",
           "items" : {
             "additionalProperties" : false,
             "properties" : {
@@ -159834,6 +160037,7 @@
           "type" : "string"
         },
         "classes" : {
+          "description" : "Optional class expressions when highlighting an EquivalentClasses or DisjointClasses axiom.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -160160,6 +160364,7 @@
           "type" : "string"
         },
         "shacl_paths" : {
+          "description" : "Optional project-relative SHACL shape file paths or glob patterns to include in coverage scanning.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -160882,6 +161087,7 @@
           "type" : "boolean"
         },
         "extra_assertions" : {
+          "description" : "Additional ABox assertions (object/data property assertions or negative assertions) linking scaffolded individuals.",
           "items" : {
             "additionalProperties" : false,
             "properties" : {
@@ -160950,6 +161156,7 @@
           "type" : "boolean"
         },
         "individuals" : {
+          "description" : "Individuals to scaffold with their asserted types, property assertions, and annotations.",
           "items" : {
             "additionalProperties" : false,
             "properties" : {
@@ -161095,6 +161302,7 @@
           "type" : "string"
         },
         "shacl_paths" : {
+          "description" : "Optional project-relative SHACL shape file paths to validate the scaffolded fixture against.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -161427,6 +161635,7 @@
           "type" : "string"
         },
         "data_paths" : {
+          "description" : "Project-relative paths or glob patterns to positive ABox fixture files.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -161483,6 +161692,7 @@
           "type" : "boolean"
         },
         "shacl_paths" : {
+          "description" : "Optional project-relative SHACL shape file paths evaluated against this test suite.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -161884,6 +162094,7 @@
           "type" : "boolean"
         },
         "shacl_paths" : {
+          "description" : "Optional project-relative SHACL shape file paths evaluated when expected_failure involves shacl_violation.",
           "items" : {
             "maxLength" : 4096,
             "minLength" : 1,
@@ -162257,6 +162468,7 @@
           "type" : "integer"
         },
         "gates" : {
+          "description" : "Optional preflight QC gates to run during preview (e.g., reasoner, profile, governance, structural).",
           "items" : {
             "maxLength" : 64,
             "minLength" : 1,
@@ -162280,6 +162492,7 @@
         },
         "pattern" : {
           "additionalProperties" : false,
+          "description" : "Inline reusable ontology design pattern definition (entities, axioms, parameters, and optional disjoint groups).",
           "properties" : {
             "axioms" : {
               "items" : {
@@ -162449,6 +162662,7 @@
           "type" : "string"
         },
         "seed_entities" : {
+          "description" : "For action='extract': seed entity IRIs, CURIEs, or labels whose local axiom neighborhood is extracted as a pattern.",
           "items" : {
             "maxLength" : 2048,
             "minLength" : 1,

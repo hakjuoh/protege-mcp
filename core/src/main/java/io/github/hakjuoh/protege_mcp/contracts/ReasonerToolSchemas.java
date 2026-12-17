@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.described;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,10 +42,14 @@ public final class ReasonerToolSchemas {
         if ("get_reasoner_capabilities".equals(name)) return object(Map.of(), List.of());
         if ("validate_rules".equals(name)) {
             return object(Map.of(
-                    "include_imports", Map.of("type", "boolean"),
-                    "offset", integer(0, 2_000),
-                    "limit", integer(1, 10),
-                    "snapshot_fingerprint", digest()), List.of());
+                    "include_imports", Map.of("type", "boolean",
+                            "description", "Include SWRL rules from imported ontologies (default false)."),
+                    "offset", described(integer(0, 2_000),
+                            "Zero-based pagination offset into the rule list (default 0)."),
+                    "limit", described(integer(1, 10),
+                            "Maximum rules to validate per page (1-10)."),
+                    "snapshot_fingerprint", described(digest(),
+                            "Optional snapshot fingerprint from a prior page to ensure pagination consistency.")), List.of());
         }
         if ("materialize_inferences".equals(name)) return materializationInput();
         return commitInput();
@@ -82,25 +88,38 @@ public final class ReasonerToolSchemas {
                         "max_axioms_per_category", "max_axioms_total",
                         "max_bytes", "timeout_ms"));
         return object(Map.of(
-                "categories", array(enumString(categories), 1, categories.size(), true),
-                "destination", destination,
-                "provenance", provenance,
-                "limits", limits,
-                "policy_path", string(1, 4096)), List.of(
+                "categories", described(array(enumString(categories), 1, categories.size(), true),
+                        "Inferred axiom categories to materialize (e.g., subclass_axioms, equivalent_class_axioms, class_assertions)."),
+                "destination", described(destination,
+                        "Target destination kind (new_ontology, project_file, or active_source) and identifier."),
+                "provenance", described(provenance,
+                        "Provenance metadata (generator and purpose) recorded on materialized artifacts."),
+                "limits", described(limits,
+                        "Upper bounds on materialized axioms per category, total axioms, canonical bytes, and timeout_ms."),
+                "policy_path", described(string(1, 4096),
+                        "Optional explicit project policy path governing materialization guardrails.")), List.of(
                         "categories", "destination", "provenance", "limits"));
     }
 
     private static Map<String, Object> commitInput() {
         return object(Map.of(
                 "artifact_id", Map.of("type", "string", "pattern",
-                        "^[A-Za-z0-9._-]{1,128}$"),
-                "artifact_fingerprint", digest(),
-                "confirm", Map.of("type", "boolean", "const", true),
-                "allow_source", Map.of("type", "boolean"),
-                "collision_mode", enumString(List.of("reject", "merge", "replace")),
-                "overwrite", Map.of("type", "boolean"),
-                "expected_target_digest", digest(),
-                "policy_path", string(1, 4096)), List.of(
+                        "^[A-Za-z0-9._-]{1,128}$",
+                        "description", "Staged materialization artifact identifier returned by materialize_inferences."),
+                "artifact_fingerprint", described(digest(),
+                        "SHA-256 fingerprint of the staged materialization artifact to verify integrity before commit."),
+                "confirm", Map.of("type", "boolean", "const", true,
+                        "description", "Required confirmation flag (must be true) to commit the materialized axioms."),
+                "allow_source", Map.of("type", "boolean",
+                        "description", "Explicit opt-in required when committing into active_source (also requires policy allow_source_write=true)."),
+                "collision_mode", described(enumString(List.of("reject", "merge", "replace")),
+                        "How to handle existing axioms at the destination: reject, merge, or replace."),
+                "overwrite", Map.of("type", "boolean",
+                        "description", "Allow overwriting an existing destination file (default false)."),
+                "expected_target_digest", described(digest(),
+                        "Optional expected SHA-256 digest of an existing target file for compare-and-swap protection."),
+                "policy_path", described(string(1, 4096),
+                        "Optional explicit project policy path governing commit authorization.")), List.of(
                         "artifact_id", "artifact_fingerprint", "confirm"));
     }
 

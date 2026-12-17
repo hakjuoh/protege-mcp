@@ -1,5 +1,8 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.arrayWithDesc;
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.described;
+
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.array;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.bool;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.boolType;
@@ -38,7 +41,8 @@ public final class DesignPatternToolSchemas {
         p.put("action", boundedEnum(List.of("preview", "extract"),
                 "Operation mode: 'preview' (default) compiles and previews a pattern ChangeSet; "
                         + "'extract' extracts a reusable pattern from seed_entities."));
-        p.put("pattern", patternInputSchema());
+        p.put("pattern", described(patternInputSchema(),
+                "Inline reusable ontology design pattern definition (entities, axioms, parameters, and optional disjoint groups)."));
         p.put("pattern_path", stringWithDesc(1, 4096,
                 "Project-confined YAML/JSON pattern file path (alternative to inline 'pattern')."));
         p.put("bindings", Map.of(
@@ -51,14 +55,16 @@ public final class DesignPatternToolSchemas {
         p.put("strict", bool("When true, fail if referenced entities are not declared (default false)."));
         p.put("include_impact", boundedEnum(List.of("none", "asserted"),
                 "Include syntactic change impact summary in preview (default asserted)."));
-        p.put("gates", array(string(1, 64), 64));
+        p.put("gates", arrayWithDesc(string(1, 64), 64,
+                "Optional preflight QC gates to run during preview (e.g., reasoner, profile, governance, structural)."));
         p.put("policy_path", stringWithDesc(1, 4096,
                 "Optional project policy path for pattern_path confinement and preflight gates."));
         p.put("timeout_ms", integerWithDesc(1, 3_600_000,
                 "Isolated preflight timeout in milliseconds."));
         p.put("ttl_seconds", integerWithDesc(1, 3600,
                 "ChangeSet preview time-to-live in seconds (default 900)."));
-        p.put("seed_entities", array(string(1, 2048), 20));
+        p.put("seed_entities", arrayWithDesc(string(1, 2048), 20,
+                "For action='extract': seed entity IRIs, CURIEs, or labels whose local axiom neighborhood is extracted as a pattern."));
         p.put("depth", integerWithDesc(1, 2,
                 "For action='extract': neighborhood depth around seed_entities (default 1, max 2)."));
         return object(p, List.of());

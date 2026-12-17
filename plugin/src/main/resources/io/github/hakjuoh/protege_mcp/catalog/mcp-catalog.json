@@ -1773,6 +1773,7 @@
           },
           "expected_revision": {
             "type": "object",
+            "description": "Base revision object returned by preview_change_set or get_model_revision to guard against concurrent edits.",
             "properties": {
               "workspace_id": {
                 "type": "string",
@@ -7135,6 +7136,7 @@
           },
           "options": {
             "type": "array",
+            "description": "Selectable choices presented to the user (2 to 10 options, each with an id and human-readable label).",
             "minItems": 2,
             "maxItems": 10,
             "items": {

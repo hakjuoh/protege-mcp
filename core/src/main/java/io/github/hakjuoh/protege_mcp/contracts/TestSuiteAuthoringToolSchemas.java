@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.arrayWithDesc;
+
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.array;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.bool;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.boolType;
@@ -70,8 +72,10 @@ public final class TestSuiteAuthoringToolSchemas {
 
     private static Map<String, Object> scaffoldInput() {
         Map<String, Object> p = new LinkedHashMap<>();
-        p.put("individuals", array(individualInputSchema(), 200));
-        p.put("extra_assertions", array(extraAssertionSchema(), 200));
+        p.put("individuals", arrayWithDesc(individualInputSchema(), 200,
+                "Individuals to scaffold with their asserted types, property assertions, and annotations."));
+        p.put("extra_assertions", arrayWithDesc(extraAssertionSchema(), 200,
+                "Additional ABox assertions (object/data property assertions or negative assertions) linking scaffolded individuals."));
         p.put("ontology_iri", stringWithDesc(1, 2048,
                 "Optional ontology IRI for the generated ABox fixture."));
         p.put("imports_active", bool(
@@ -83,7 +87,8 @@ public final class TestSuiteAuthoringToolSchemas {
         p.put("format", boundedEnum(
                 List.of("turtle", "rdf_xml", "owl_xml", "manchester", "functional"),
                 "Serialization format for the ABox fixture (default turtle)."));
-        p.put("shacl_paths", array(string(1, 4096), 32));
+        p.put("shacl_paths", arrayWithDesc(string(1, 4096), 32,
+                "Optional project-relative SHACL shape file paths to validate the scaffolded fixture against."));
         p.put("output", stringWithDesc(1, 4096,
                 "Project-confined output file path (required when dry_run=false)."));
         p.put("dry_run", bool(
@@ -100,10 +105,12 @@ public final class TestSuiteAuthoringToolSchemas {
     private static Map<String, Object> addTestSuiteInput() {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("id", stringWithDesc(1, 64, "Unique test suite identifier (^[A-Za-z0-9._-]+$)."));
-        p.put("data_paths", array(string(1, 4096), 64));
+        p.put("data_paths", arrayWithDesc(string(1, 4096), 64,
+                "Project-relative paths or glob patterns to positive ABox fixture files."));
         p.put("domain", stringWithDesc(1, 256, "Optional domain grouping label."));
         p.put("description", stringWithDesc(1, 2048, "Optional suite description."));
-        p.put("shacl_paths", array(string(1, 4096), 32));
+        p.put("shacl_paths", arrayWithDesc(string(1, 4096), 32,
+                "Optional project-relative SHACL shape file paths evaluated against this test suite."));
         p.put("cq_convention", boundedEnum(
                 List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations"),
                 "Optional CQ store convention for suite-scoped CQs."));
@@ -132,7 +139,8 @@ public final class TestSuiteAuthoringToolSchemas {
                 List.of("inconsistent", "shacl_violation", "either"),
                 "Expected failure mode proving the negative fixture is rejected."));
         p.put("description", stringWithDesc(1, 2048, "Optional conflict suite description."));
-        p.put("shacl_paths", array(string(1, 4096), 32));
+        p.put("shacl_paths", arrayWithDesc(string(1, 4096), 32,
+                "Optional project-relative SHACL shape file paths evaluated when expected_failure involves shacl_violation."));
         p.put("tier", boundedEnum(List.of("release", "provisional"),
                 "Gate severity tier (default release)."));
         p.put("private_data", bool("Whether fixture data is private (default true)."));

@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.integerWithDesc;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -39,7 +41,8 @@ public final class TemplateToolSchemas {
                 properties.put("dry_run", Map.of("type", "boolean",
                         "description", "When true (default), return compiled plan without writing plan artifact."));
                 properties.put("output", path("Optional project-confined path to write compiled plan artifact."));
-                properties.put("limit", integer(1, 10_000));
+                properties.put("limit", integerWithDesc(1, 10_000,
+                        "Maximum number of compiled operations to return inline (default 10000)."));
             }
             case "preview_ontology_template" -> {
                 properties.put("strict", Map.of("type", "boolean",
@@ -51,8 +54,10 @@ public final class TemplateToolSchemas {
                 properties.put("gates", Map.of("type", "array", "maxItems", 64,
                         "items", string(1, 64),
                         "description", "Optional preflight gates to run (e.g. qc, reasoner)."));
-                properties.put("timeout_ms", integer(1, 3_600_000));
-                properties.put("ttl_seconds", integer(1, 3600));
+                properties.put("timeout_ms", integerWithDesc(1, 3_600_000,
+                        "Isolated preflight timeout in milliseconds."));
+                properties.put("ttl_seconds", integerWithDesc(1, 3600,
+                        "Preview change set time-to-live in seconds (default 900)."));
             }
             default -> throw new IllegalArgumentException("Unknown template tool " + name);
         }

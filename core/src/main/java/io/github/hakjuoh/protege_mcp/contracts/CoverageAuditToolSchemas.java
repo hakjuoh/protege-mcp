@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.arrayWithDesc;
+
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.array;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.bool;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.boolType;
@@ -43,7 +45,8 @@ public final class CoverageAuditToolSchemas {
                 "Filter matrix rows by entity type (default all)."));
         p.put("only_uncovered", bool(
                 "When true, return only uncovered entities in entity_matrix (default false)."));
-        p.put("shacl_paths", array(string(1, 4096), 64));
+        p.put("shacl_paths", arrayWithDesc(string(1, 4096), 64,
+                "Optional project-relative SHACL shape file paths or glob patterns to include in coverage scanning."));
         p.put("policy_path", stringWithDesc(1, 4096,
                 "Optional project policy path for locating SHACL shapes, test suites, and conflict suites."));
         p.put("limit", integerWithDesc(1, 500,

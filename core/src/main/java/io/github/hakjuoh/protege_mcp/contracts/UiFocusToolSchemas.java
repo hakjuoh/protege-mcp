@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.arrayWithDesc;
+
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.array;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.boolType;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.boundedEnum;
@@ -46,7 +48,8 @@ public final class UiFocusToolSchemas {
                 "Optional structured axiom_type (same schema as add_axiom) to highlight an axiom."));
         p.put("sub", stringWithDesc(1, 4096, "Optional SubClassOf subclass expression."));
         p.put("super", stringWithDesc(1, 4096, "Optional SubClassOf superclass expression."));
-        p.put("classes", array(string(1, 4096), 64));
+        p.put("classes", arrayWithDesc(string(1, 4096), 64,
+                "Optional class expressions when highlighting an EquivalentClasses or DisjointClasses axiom."));
         p.put("class", stringWithDesc(1, 4096, "Optional ClassAssertion class expression."));
         p.put("individual", stringWithDesc(1, 2048, "Optional individual IRI/name."));
         p.put("property", stringWithDesc(1, 2048, "Optional property IRI/name."));

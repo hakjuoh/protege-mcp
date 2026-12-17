@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.arrayWithDesc;
+
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.array;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.boolType;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.boundedEnum;
@@ -40,7 +42,8 @@ public final class MissingInferenceToolSchemas {
                 "Structured axiom type to diagnose."));
         p.put("sub", stringWithDesc(1, 4096, "Subject class expression for subclass_of."));
         p.put("super", stringWithDesc(1, 4096, "Superclass expression for subclass_of."));
-        p.put("classes", array(string(1, 4096), 64));
+        p.put("classes", arrayWithDesc(string(1, 4096), 64,
+                "Class expressions for equivalent_classes or disjoint_classes target axioms."));
         p.put("class", stringWithDesc(1, 4096, "Class expression for class_assertion."));
         p.put("individual", stringWithDesc(1, 2048, "Individual IRI/name for class_assertion."));
         p.put("property", stringWithDesc(1, 2048, "Property IRI/name for property assertions."));

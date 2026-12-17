@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.contracts;
 
+import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.arrayWithDesc;
+
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.array;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.bool;
 import static io.github.hakjuoh.protege_mcp.contracts.JsonSchemaBuilders.boolType;
@@ -58,8 +60,10 @@ public final class CrossFrameworkBridgeToolSchemas {
         List<String> required = List.of();
         switch (name) {
             case "simulate_framework_merge" -> {
-                p.put("sources", array(string(1, 4096), 16));
-                p.put("loaded_ontologies", array(string(1, 2048), 16));
+                p.put("sources", arrayWithDesc(string(1, 4096), 16,
+                        "Project-confined local ontology file paths to merge-simulate alongside the active ontology. Requires a loaded project policy with project_root; when no policy is loaded, load ontologies into Protégé and use loaded_ontologies instead."));
+                p.put("loaded_ontologies", arrayWithDesc(string(1, 2048), 16,
+                        "Already-loaded ontology IRIs or labels in the active Protégé workspace to include in the isolated merge simulation (does not require a project policy)."));
                 p.put("with_reasoner", bool(
                         "Run an isolated reasoner consistency and delta-unsatisfiability check on the merged closure (default true)."));
                 p.put("timeout_ms", integerWithDesc(100, 300_000,
@@ -104,12 +108,16 @@ public final class CrossFrameworkBridgeToolSchemas {
                 "IRI of the standalone bridge ontology module (required for compile_bridge_module)."));
         p.put("bridge_version_iri", stringWithDesc(1, 2048,
                 "Optional owl:versionIRI for the bridge ontology."));
-        p.put("import_iris", array(string(1, 2048), 64));
-        p.put("context_ontologies", array(string(1, 4096), 16));
+        p.put("import_iris", arrayWithDesc(string(1, 2048), 64,
+                "Ontology IRIs to declare as owl:imports in the generated bridge ontology."));
+        p.put("context_ontologies", arrayWithDesc(string(1, 4096), 16,
+                "Additional loaded ontology IRIs or project-confined file paths included as background context when validating the bridge."));
         p.put("use_sssom_store", bool(
                 "Load 1:1 mappings from the project's configured SSSOM mapping store (default false)."));
-        p.put("mappings", array(mappingInputSchema(), 5000));
-        p.put("alignments", array(complexAlignmentSchema(), 1000));
+        p.put("mappings", arrayWithDesc(mappingInputSchema(), 5000,
+                "Inline 1:1 entity mapping records to compile into bridge axioms."));
+        p.put("alignments", arrayWithDesc(complexAlignmentSchema(), 1000,
+                "Inline complex alignment axioms (e.g., class expression equivalences, subsumptions, or property chains) to include in the bridge."));
         p.put("exact_match_axiom", boundedEnum(List.of("equivalent", "subclass", "annotation_only"),
                 "How to compile skos:exactMatch: equivalent (default), subclass, or annotation_only."));
         p.put("with_reasoner", bool(

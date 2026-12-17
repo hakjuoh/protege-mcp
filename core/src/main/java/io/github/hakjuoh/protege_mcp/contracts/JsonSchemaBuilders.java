@@ -64,6 +64,16 @@ final class JsonSchemaBuilders {
         return Map.of("type", "array", "items", itemSchema, "maxItems", maxItems);
     }
 
+    static Map<String, Object> arrayWithDesc(Map<String, Object> itemSchema, int maxItems, String description) {
+        return Map.of("type", "array", "items", itemSchema, "maxItems", maxItems, "description", description);
+    }
+
+    static Map<String, Object> described(Map<String, Object> schema, String description) {
+        Map<String, Object> out = new LinkedHashMap<>(schema);
+        out.put("description", description);
+        return Collections.unmodifiableMap(out);
+    }
+
     static Map<String, Object> entityRef() {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("iri", string(1, 4096));
