@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
@@ -302,30 +303,22 @@ public final class OntologySummaryService {
             }
         }
 
-        // Cycle-safe BFS shortest/max path distances from roots (fall back to depth 1 for pure cycles).
-        Map<OWLClass, Integer> maxDepthByClass = new LinkedHashMap<>();
-        Deque<OWLClass> queue = new ArrayDeque<>();
-        for (OWLClass root : roots) {
-            maxDepthByClass.put(root, 1);
-            queue.add(root);
-        }
-        // Traverse edges without infinite loops on cycles.
-        Set<String> relaxedEdges = new LinkedHashSet<>();
+        // Longest-path depth from the roots (a class with several parents sits below its deepest one).
+        // Classes unreachable from a root (pure cycles) fall back to depth 1; a back edge inside a cycle
+        // is ignored so the recursion always terminates.
+        Set<OWLClass> reachable = new LinkedHashSet<>(roots);
+        Deque<OWLClass> queue = new ArrayDeque<>(roots);
         while (!queue.isEmpty()) {
-            OWLClass current = queue.poll();
-            int currentDepth = maxDepthByClass.get(current);
-            for (OWLClass child : children.get(current)) {
-                String edgeKey = current.getIRI() + "->" + child.getIRI();
-                if (!relaxedEdges.add(edgeKey)) {
-                    continue;
-                }
-                int candidate = currentDepth + 1;
-                Integer existing = maxDepthByClass.get(child);
-                if (existing == null || candidate > existing) {
-                    maxDepthByClass.put(child, candidate);
+            for (OWLClass child : children.get(queue.poll())) {
+                if (reachable.add(child)) {
                     queue.add(child);
                 }
             }
+        }
+        Map<OWLClass, Integer> maxDepthByClass = new LinkedHashMap<>();
+        Set<OWLClass> onStack = new LinkedHashSet<>();
+        for (OWLClass cls : reachable) {
+            longestDepth(cls, parents, reachable, maxDepthByClass, onStack);
         }
         for (OWLClass cls : classes) {
             maxDepthByClass.putIfAbsent(cls, 1);
@@ -394,6 +387,25 @@ public final class OntologySummaryService {
             }
         }
         return false;
+    }
+
+    /** Longest root-to-{@code cls} path length (a root is 1), memoised; edges back into the stack are skipped. */
+    private static int longestDepth(OWLClass cls, Map<OWLClass, ? extends Collection<OWLClass>> parents,
+            Set<OWLClass> reachable, Map<OWLClass, Integer> memo, Set<OWLClass> onStack) {
+        Integer known = memo.get(cls);
+        if (known != null) {
+            return known;
+        }
+        onStack.add(cls);
+        int depth = 1;
+        for (OWLClass parent : parents.get(cls)) {
+            if (reachable.contains(parent) && !onStack.contains(parent)) {
+                depth = Math.max(depth, longestDepth(parent, parents, reachable, memo, onStack) + 1);
+            }
+        }
+        onStack.remove(cls);
+        memo.put(cls, depth);
+        return depth;
     }
 
     private static boolean referencedByLogicalAxiom(OWLClass cls, Set<OWLOntology> scope) {

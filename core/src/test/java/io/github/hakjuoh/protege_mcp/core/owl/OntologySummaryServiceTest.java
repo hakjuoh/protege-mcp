@@ -125,4 +125,29 @@ class OntologySummaryServiceTest {
         assertEquals(2, cyclicBalance.get("class_count"));
         assertEquals(1, cyclicBalance.get("max_depth"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void multipleInheritanceUsesTheLongestPathDepth() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology o = mgr.createOntology(IRI.create("https://example.org/diamond"));
+        OWLClass a = df.getOWLClass(IRI.create(NS + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(NS + "B"));
+        OWLClass b2 = df.getOWLClass(IRI.create(NS + "B2"));
+        OWLClass c = df.getOWLClass(IRI.create(NS + "C"));
+        OWLClass d = df.getOWLClass(IRI.create(NS + "D"));
+        for (OWLClass x : new OWLClass[] {a, b, b2, c, d}) {
+            mgr.addAxiom(o, df.getOWLDeclarationAxiom(x));
+        }
+        mgr.addAxiom(o, df.getOWLSubClassOfAxiom(b, a));
+        mgr.addAxiom(o, df.getOWLSubClassOfAxiom(c, a));
+        mgr.addAxiom(o, df.getOWLSubClassOfAxiom(b2, b));
+        mgr.addAxiom(o, df.getOWLSubClassOfAxiom(c, b2));
+        mgr.addAxiom(o, df.getOWLSubClassOfAxiom(d, c));
+        Map<String, Object> balance = (Map<String, Object>)
+                OntologySummaryService.summarize(o, false, 80).get("hierarchy_balance");
+        assertEquals(5, balance.get("max_depth"), "A>B>B2>C>D is the longest path");
+        assertEquals(3.0, balance.get("mean_depth"), "depths 1,2,3,4,5 average 3.0");
+    }
 }
