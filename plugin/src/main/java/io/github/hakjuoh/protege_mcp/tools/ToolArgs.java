@@ -39,19 +39,40 @@ public final class ToolArgs {
         return s;
     }
 
+    /**
+     * Integer argument. Values outside the {@code int} range saturate to {@link Integer#MIN_VALUE} /
+     * {@link Integer#MAX_VALUE} instead of wrapping to the low 32 bits (3000000000 used to become a
+     * negative timeout and 4294967297 a limit of 1).
+     */
     public static int optInt(Map<String, Object> a, String key, int def) {
         Object v = a.get(key);
-        if (v instanceof Number) {
-            return ((Number) v).intValue();
+        if (v instanceof Number n) {
+            if (n instanceof Integer || n instanceof Short || n instanceof Byte) {
+                return n.intValue();
+            }
+            if (n instanceof Long l) {
+                return saturate(l);
+            }
+            double d = n.doubleValue();
+            if (Double.isNaN(d)) {
+                return def;
+            }
+            return d >= Integer.MAX_VALUE ? Integer.MAX_VALUE
+                    : d <= Integer.MIN_VALUE ? Integer.MIN_VALUE : (int) d;
         }
         if (v != null) {
             try {
-                return Integer.parseInt(String.valueOf(v).trim());
+                return saturate(Long.parseLong(String.valueOf(v).trim()));
             } catch (NumberFormatException ignored) {
                 // fall through to default
             }
         }
         return def;
+    }
+
+    private static int saturate(long value) {
+        return value > Integer.MAX_VALUE ? Integer.MAX_VALUE
+                : value < Integer.MIN_VALUE ? Integer.MIN_VALUE : (int) value;
     }
 
     public static boolean optBool(Map<String, Object> a, String key, boolean def) {
