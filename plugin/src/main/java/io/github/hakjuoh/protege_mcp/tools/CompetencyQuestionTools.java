@@ -261,29 +261,20 @@ public final class CompetencyQuestionTools {
         return json.result();
     }
 
+    /**
+     * Whether {@code ref} names an entity already in the signature. Uses the non-minting finder: the
+     * strict resolvers mint a new entity for any well-formed IRI/CURIE, so a renamed or deleted term
+     * written as an IRI was always reported as resolved.
+     */
     private static boolean entityExists(OWLModelManager mm, String ref) {
         if (ref == null || ref.isBlank()) {
             return false;
         }
         try {
-            if (EntityResolver.resolveClass(mm, ref, true) != null) return true;
-        } catch (RuntimeException ignored) { }
-        try {
-            if (EntityResolver.resolveObjectProperty(mm, ref, true) != null) return true;
-        } catch (RuntimeException ignored) { }
-        try {
-            if (EntityResolver.resolveDataProperty(mm, ref, true) != null) return true;
-        } catch (RuntimeException ignored) { }
-        try {
-            if (EntityResolver.resolveIndividual(mm, ref, true) != null) return true;
-        } catch (RuntimeException ignored) { }
-        try {
-            if (EntityResolver.resolveAnnotationProperty(mm, ref, true) != null) return true;
-        } catch (RuntimeException ignored) { }
-        try {
-            if (EntityResolver.resolveDatatype(mm, ref, true) != null) return true;
-        } catch (RuntimeException ignored) { }
-        return false;
+            return !EntityResolver.findEntities(mm, ref).isEmpty();
+        } catch (RuntimeException unresolvable) {
+            return false;
+        }
     }
 
     private static boolean matchesFilter(CompetencyQuestion cq, List<String> filterTags,

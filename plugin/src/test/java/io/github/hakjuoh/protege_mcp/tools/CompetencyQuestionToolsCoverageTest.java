@@ -486,4 +486,21 @@ class CompetencyQuestionToolsCoverageTest {
                     default -> method.invoke(base, args);
                 });
     }
+
+    @Test
+    void coverageCheckDoesNotTreatANonexistentIriAsResolved(@TempDir File dir) throws Exception {
+        OWLModelManager mm = saved(dir);
+        OWLClass real = m.getOWLDataFactory().getOWLClass(IRI.create(NS + "Real"));
+        m.addAxiom(o, m.getOWLDataFactory().getOWLDeclarationAxiom(real));
+        Method exists = CompetencyQuestionTools.class.getDeclaredMethod("entityExists",
+                OWLModelManager.class, String.class);
+        exists.setAccessible(true);
+
+        assertTrue((Boolean) exists.invoke(null, mm, NS + "Real"));
+        assertFalse((Boolean) exists.invoke(null, mm, NS + "DoesNotExist"));
+        assertFalse((Boolean) exists.invoke(null, mm, "http://ex.org/o#Gone"));
+        assertFalse((Boolean) exists.invoke(null, mm, " "));
+        // and checking must not have minted anything
+        assertFalse(o.containsClassInSignature(IRI.create(NS + "DoesNotExist")));
+    }
 }
