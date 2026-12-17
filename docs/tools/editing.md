@@ -987,6 +987,7 @@ Reparents a class — its subtree follows automatically, since subclasses point 
 | `entity` | string | yes | — | Class to move: an IRI or display name. |
 | `new_parent` | string | no | — | New superclass: a class name, IRI or Manchester class expression (omit to detach to a root). |
 | `keep_other_parents` | boolean | no | `false` | Add `new_parent` without removing existing named superclasses (default: replace them). |
+| `strict` | boolean | no | `false` | Fail instead of minting a brand-new class from an unrecognized `new_parent` IRI/name (guards against typos). Minted classes are always reported as `new_entities`. |
 | `preview` | boolean | no | `false` | Dry-run in isolated ChangeSet preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
 
 **Returns**
@@ -995,7 +996,10 @@ Reparents a class — its subtree follows automatically, since subclasses point 
 - `new_parent`: the rendered new parent, present only when one was given.
 - `removed_parents`: number of prior named superclass axioms removed.
 - `applied`: number of changes committed.
+- `new_entities`: array of entities a not-yet-declared `new_parent` introduced (present only when non-empty).
 - `note`: present only when there was no change (with `removed_parents`/`applied` 0).
+
+`entity` must be an existing class (an unknown IRI is refused instead of being minted and "moved").
 
 With `preview=true`: returns `preview: true`, `change_set_id`, `base_revision`, `preflight`, `committable`, and the planned change summary without mutating the active ontology.
 

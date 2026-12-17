@@ -286,6 +286,49 @@ class CurationChangeSetPreviewTest {
     }
 
     @Test
+    void moveClassRefusesAnUnknownEntityAndReportsOrRefusesAMintedParent(@TempDir Path temp) throws Exception {
+        OWLOntology ontology = ontology(temp);
+        OWLDataFactory df = ontology.getOWLOntologyManager().getOWLDataFactory();
+        var dog = df.getOWLClass(IRI.create(NS + "Dog"));
+        var animal = df.getOWLClass(IRI.create(NS + "Animal"));
+        ontology.getOWLOntologyManager().addAxiom(ontology, df.getOWLDeclarationAxiom(dog));
+        ontology.getOWLOntologyManager().addAxiom(ontology, df.getOWLDeclarationAxiom(animal));
+        ontology.getOWLOntologyManager().addAxiom(ontology, df.getOWLSubClassOfAxiom(dog, animal));
+        ToolContext ctx = context(ontology);
+        int before = ontology.getAxiomCount();
+
+        CallToolResult unknown = call(ctx, "move_class",
+                Map.of("entity", NS + "Dgo", "new_parent", NS + "Animal"));
+        assertEquals(Boolean.TRUE, unknown.isError(), "an unknown entity is never silently minted and moved");
+        assertEquals(before, ontology.getAxiomCount());
+
+        CallToolResult strict = call(ctx, "move_class",
+                Map.of("entity", NS + "Dog", "new_parent", NS + "Animl", "strict", true));
+        assertEquals(Boolean.TRUE, strict.isError(), "strict refuses a parent that would be minted");
+        assertEquals(before, ontology.getAxiomCount());
+
+        Map<String, Object> ok = structured(call(ctx, "move_class",
+                Map.of("entity", NS + "Dog", "new_parent", NS + "Animl")));
+        assertTrue(String.valueOf(ok.get("new_entities")).contains("Animl"),
+                "non-strict still mints but now reports it: " + ok);
+    }
+
+    @Test
+    void deprecateRefusesToMigrateToAnUndeclaredReplacement(@TempDir Path temp) throws Exception {
+        OWLOntology ontology = ontology(temp);
+        OWLDataFactory df = ontology.getOWLOntologyManager().getOWLDataFactory();
+        var old = df.getOWLClass(IRI.create(NS + "OldThing"));
+        ontology.getOWLOntologyManager().addAxiom(ontology, df.getOWLDeclarationAxiom(old));
+        ToolContext ctx = context(ontology);
+
+        CallToolResult result = call(ctx, "deprecate_entity", Map.of(
+                "entity", NS + "OldThing", "replaced_by", NS + "NewThng", "migrate_references", true));
+        assertEquals(Boolean.TRUE, result.isError(), "a typo'd replacement is refused for migration");
+        assertTrue(String.valueOf(result.structuredContent()).contains("does not exist"),
+                String.valueOf(result.structuredContent()));
+    }
+
+    @Test
     void batchPreviewAcceptsAGatesOverride(@TempDir Path temp) throws Exception {
         // Review finding: the batch schemas rejected `gates`, leaving no documented way to preview a
         // harmless batch in an ontology whose pre-existing unsatisfiable classes fail the default

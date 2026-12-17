@@ -94,7 +94,8 @@ public final class CurationTools {
                     mm,
                     Tools.reqString(replay, "entity"),
                     Tools.optString(replay, "new_parent"),
-                    Tools.optBool(replay, "keep_other_parents", false)),
+                    Tools.optBool(replay, "keep_other_parents", false),
+                    Tools.optBool(replay, "strict", false)),
             (mm, entry) -> {
                 if (entry.plannerArguments == null) return;
                 String clsIri = Tools.optString(entry.plannerArguments, "entity_iri");
@@ -357,15 +358,17 @@ public final class CurationTools {
                     String entityRef = Tools.reqString(a, "entity");
                     String newParentRef = Tools.optString(a, "new_parent");
                     boolean keepOthers = Tools.optBool(a, "keep_other_parents", false);
+                    boolean strict = Tools.optBool(a, "strict", false);
                     if (Tools.optBool(a, "preview", false)) {
-                        return previewMoveClass(ctx, a, entityRef, newParentRef, keepOthers);
+                        return previewMoveClass(ctx, a, entityRef, newParentRef, keepOthers, strict);
                     }
                     return WriteTools.write(ctx, ex, "move_class " + entityRef, mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
-                        OWLClass cls = Tools.resolveClass(mm, entityRef, true);
+                        OWLClass cls = requireExistingClass(
+                                mm, ont, Tools.resolveClass(mm, entityRef, true), entityRef);
                         OWLClassExpression newParent = newParentRef == null
-                                ? null : Tools.resolveClassExpression(mm, newParentRef);
+                                ? null : Tools.resolveClassExpression(mm, newParentRef, strict);
                         if (newParent == null && keepOthers) {
                             return Tools.error("Nothing to do: provide new_parent, or omit "
                                     + "keep_other_parents to detach the class to a root.");
@@ -383,6 +386,12 @@ public final class CurationTools {
                                     .put("note", "No change — the class already has exactly this parent.")
                                     .result();
                         }
+                        Set<OWLEntity> minted = mintedByChanges(ont, changes, cls);
+                        if (strict && !minted.isEmpty()) {
+                            return Tools.error("Refusing to apply (strict): new_parent would mint "
+                                    + EntityRendering.renderMinted(mm, minted)
+                                    + " — likely a typo'd IRI/name. Fix the reference or set strict=false.");
+                        }
                         WriteTools.declareMintedFromChanges(mm, ont, changes, cls);
                         mm.applyChanges(changes);
                         RefactorTools.emitCompensatingSignal(mm, "parent_reassigned",
@@ -397,6 +406,7 @@ public final class CurationTools {
                                         : Tools.renderObject(mm, newParent))
                                 .put("removed_parents", removed)
                                 .put("applied", changes.size())
+                                .putIfNotNull("new_entities", mintedJson(mm, minted))
                                 .result();
                     });
                 });
@@ -635,6 +645,15 @@ public final class CurationTools {
         }
     }
 
+    private static boolean existsInClosure(OWLOntology ont, IRI iri) {
+        for (OWLOntology o : ont.getImportsClosure()) {
+            if (o.containsEntityInSignature(iri)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static IRI resolveDeprecationReplacedBy(
             OWLModelManager mm, OWLOntology ont, OWLEntity target, Map<String, Object> a,
             OWLAnnotationProperty replacedByProp, boolean migrateRefs, boolean copyAnnotations) {
@@ -650,6 +669,12 @@ public final class CurationTools {
             String flag = migrateRefs ? "migrate_references=true" : "copy_annotations=true";
             throw new ToolArgException(flag + " requires 'replaced_by' (or an "
                     + "existing replaced_by annotation on the entity).");
+        }
+        if ((migrateRefs || copyAnnotations) && !existsInClosure(ont, replacedBy)) {
+            String flag = migrateRefs ? "migrate_references=true" : "copy_annotations=true";
+            throw new ToolArgException("replaced_by <" + replacedBy + "> does not exist in the imports "
+                    + "closure, so " + flag + " would point references at an undeclared entity (a typo'd "
+                    + "IRI?). Declare the replacement first or fix the IRI.");
         }
         if ((migrateRefs || copyAnnotations) && replacedBy.equals(target.getIRI())) {
             throw new ToolArgException(
@@ -716,16 +741,28 @@ public final class CurationTools {
 
     static ChangePlanner.Plan planMoveClass(OWLModelManager mm, String entityRef,
             String newParentRef, boolean keepOthers) {
+        return planMoveClass(mm, entityRef, newParentRef, keepOthers, false);
+    }
+
+    static ChangePlanner.Plan planMoveClass(OWLModelManager mm, String entityRef,
+            String newParentRef, boolean keepOthers, boolean strict) {
         OWLDataFactory df = mm.getOWLDataFactory();
         OWLOntology ont = mm.getActiveOntology();
-        OWLClass cls = Tools.resolveClass(mm, entityRef, true);
+        OWLClass cls = requireExistingClass(
+                mm, ont, Tools.resolveClass(mm, entityRef, true), entityRef);
         OWLClassExpression newParent = newParentRef == null
-                ? null : Tools.resolveClassExpression(mm, newParentRef);
+                ? null : Tools.resolveClassExpression(mm, newParentRef, strict);
         if (newParent == null && keepOthers) {
             throw new ToolArgException("Nothing to do: provide new_parent, or omit "
                     + "keep_other_parents to detach the class to a root.");
         }
         List<OWLOntologyChange> changes = moveClassChanges(df, ont, cls, newParent, keepOthers);
+        Set<OWLEntity> minted = mintedByChanges(ont, changes, cls);
+        if (strict && !minted.isEmpty()) {
+            throw new ToolArgException("Refusing to plan (strict): new_parent would mint "
+                    + EntityRendering.renderMinted(mm, minted)
+                    + " — likely a typo'd IRI/name. Fix the reference or set strict=false.");
+        }
         WriteTools.declareMintedFromChanges(mm, ont, changes, cls);
         return ChangeSetTools.planFromChanges(mm, changes);
     }
@@ -793,19 +830,26 @@ public final class CurationTools {
     }
 
     private static CallToolResult previewMoveClass(ToolContext ctx, Map<String, Object> a,
-            String entityRef, String newParentRef, boolean keepOthers) {
+            String entityRef, String newParentRef, boolean keepOthers, boolean strict) {
         record MoveMeta(Map<String, Object> extra, String entityIri, String newParentIri) {}
         MoveMeta meta = ctx.access().compute(mm -> {
             OWLDataFactory df = mm.getOWLDataFactory();
             OWLOntology ont = mm.getActiveOntology();
-            OWLClass cls = Tools.resolveClass(mm, entityRef, true);
+            OWLClass cls = requireExistingClass(
+                    mm, ont, Tools.resolveClass(mm, entityRef, true), entityRef);
             OWLClassExpression newParent = newParentRef == null
-                    ? null : Tools.resolveClassExpression(mm, newParentRef);
+                    ? null : Tools.resolveClassExpression(mm, newParentRef, strict);
             if (newParent == null && keepOthers) {
                 throw new ToolArgException("Nothing to do: provide new_parent, or omit "
                         + "keep_other_parents to detach the class to a root.");
             }
             List<OWLOntologyChange> changes = moveClassChanges(df, ont, cls, newParent, keepOthers);
+            Set<OWLEntity> mintedParents = mintedByChanges(ont, changes, cls);
+            if (strict && !mintedParents.isEmpty()) {
+                throw new ToolArgException("Refusing to preview (strict): new_parent would mint "
+                        + EntityRendering.renderMinted(mm, mintedParents)
+                        + " — likely a typo'd IRI/name. Fix the reference or set strict=false.");
+            }
             int removed = 0;
             for (OWLOntologyChange ch : changes) {
                 if (ch instanceof RemoveAxiom) removed++;
@@ -816,6 +860,9 @@ public final class CurationTools {
             if (newParent != null) extra.put("new_parent", Tools.renderObject(mm, newParent));
             extra.put("removed_parents", removed);
             extra.put("planned_changes", changes.size());
+            if (!mintedParents.isEmpty()) {
+                extra.put("new_entities", mintedJson(mm, mintedParents));
+            }
             String npIri = newParent != null && !newParent.isAnonymous()
                     ? newParent.asOWLClass().getIRI().toString() : null;
             return new MoveMeta(extra, cls.getIRI().toString(), npIri);
@@ -826,8 +873,9 @@ public final class CurationTools {
         if (newParentRef != null) replay.put("new_parent", newParentRef);
         if (meta.newParentIri() != null) replay.put("new_parent_iri", meta.newParentIri());
         replay.put("keep_other_parents", keepOthers);
+        if (strict) replay.put("strict", true);
         return ChangeSetTools.previewPrepared(ctx, a,
-                mm -> planMoveClass(mm, entityRef, newParentRef, keepOthers),
+                mm -> planMoveClass(mm, entityRef, newParentRef, keepOthers, strict),
                 MOVE_CLASS_RECIPE, replay, null, meta.extra(), null);
     }
 
@@ -856,6 +904,42 @@ public final class CurationTools {
     }
 
     // ================================================================== shared helpers
+
+    /** The class {@code cls} resolved from {@code ref}, which must already exist: moving an unknown IRI is never meaningful. */
+    private static OWLClass requireExistingClass(
+            OWLModelManager mm, OWLOntology ont, OWLClass cls, String ref) {
+        for (OWLOntology o : ont.getImportsClosure()) {
+            if (o.containsEntityInSignature(cls)) {
+                return cls;
+            }
+        }
+        throw new ToolArgException("Class not found: '" + ref + "'. Only an existing class can be moved; "
+                + "pass a new_parent IRI to mint a parent, not an entity.");
+    }
+
+    /** Entities the added axioms would introduce into the imports closure (excluding {@code exclude}). */
+    private static Set<OWLEntity> mintedByChanges(
+            OWLOntology ont, List<OWLOntologyChange> changes, OWLEntity exclude) {
+        Set<OWLEntity> out = new LinkedHashSet<>();
+        for (OWLOntologyChange change : changes) {
+            if (change.isAddAxiom()) {
+                out.addAll(PreviewTools.newEntities(ont.getImportsClosure(), change.getAxiom()));
+            }
+        }
+        out.remove(exclude);
+        return out;
+    }
+
+    private static List<Map<String, Object>> mintedJson(OWLModelManager mm, Set<OWLEntity> minted) {
+        if (minted.isEmpty()) {
+            return null;
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (OWLEntity e : minted) {
+            out.add(Tools.entityJson(mm, e));
+        }
+        return out;
+    }
 
     /** Add an {@link AddAxiom} for {@code ax} unless the ontology already asserts it. */
     private static void add(List<OWLOntologyChange> changes, OWLOntology ont, OWLAxiom ax) {

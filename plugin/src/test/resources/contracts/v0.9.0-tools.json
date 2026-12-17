@@ -5075,7 +5075,7 @@
       "title" : "Move Class"
     },
     "description" : "Reparent a class (its subtree follows automatically, since subclasses point at it): removes the class's asserted NAMED superclass axioms and asserts SubClassOf(class, new_parent). Anonymous restriction superclasses are left untouched. Pass keep_other_parents=true to ADD the new parent without removing the existing ones; omit new_parent to detach the class to a root. One undoable change.",
-    "documented_result_fields" : [ "moved", "new_parent", "removed_parents", "applied", "note" ],
+    "documented_result_fields" : [ "moved", "new_parent", "removed_parents", "applied", "new_entities", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -5094,6 +5094,10 @@
         },
         "preview" : {
           "description" : "Dry-run in isolated ChangeSet preflight and return change_set_id without mutating (default false).",
+          "type" : "boolean"
+        },
+        "strict" : {
+          "description" : "If true, fail instead of minting a brand-new class from an unrecognized new_parent IRI / name (guards against typo'd references). Default false; minted entities are always reported as new_entities.",
           "type" : "boolean"
         }
       },

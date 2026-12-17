@@ -2534,6 +2534,10 @@
             "type": "boolean",
             "description": "Add new_parent without removing existing named superclasses (default false: replace them)."
           },
+          "strict": {
+            "type": "boolean",
+            "description": "If true, fail instead of minting a brand-new class from an unrecognized new_parent IRI / name (guards against typo'd references). Default false; minted entities are always reported as new_entities."
+          },
           "preview": {
             "type": "boolean",
             "description": "Dry-run in isolated ChangeSet preflight and return change_set_id without mutating (default false)."
