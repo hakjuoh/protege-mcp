@@ -392,6 +392,15 @@ public final class QcSuiteTools {
             return phase1.reasonerSpec;
         }
 
+        /**
+         * Whether this run will actually reason (the reasoner stage, inferred CQs or DL queries). The
+         * reasoner spec is captured for every project-mode run, so its presence alone must not demand
+         * proven bounded cancellation.
+         */
+        boolean reasoningRequired() {
+            return config.stages.contains(REASONER) || phase1.needInferred || phase1.needDl;
+        }
+
         ModelRevision modelRevision() {
             if (phase1.modelRevision == null) {
                 throw new IllegalStateException(

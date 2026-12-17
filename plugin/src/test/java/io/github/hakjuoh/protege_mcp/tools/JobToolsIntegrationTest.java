@@ -206,6 +206,26 @@ class JobToolsIntegrationTest {
     }
 
     @Test
+    void projectQcWithoutReasoningIsAcceptedEvenWhenAnUnprovenReasonerIsSelected(
+            @TempDir Path temp) throws Exception {
+        ToolContext context = context(temp, new org.semanticweb.HermiT.ReasonerFactory());
+        Path policy = policy(temp, null, "[project_qc]");
+        Map<String, SyncToolSpecification> tools = jobTools(context);
+        McpSyncServerExchange owner = ToolTestExchange.localAdmin();
+
+        Map<String, Object> accepted = success(call(tools, owner, "start_job", Map.of(
+                "type", "project_qc",
+                "idempotency_key", "qc-hermit",
+                "request", Map.of(
+                        "lock_mode", "ignore",
+                        "policy_path", policy.toString()))));
+        Map<String, Object> completed = await(
+                tools, owner, string(map(accepted.get("job")), "job_id"));
+
+        assertEquals("succeeded", completed.get("state"), completed::toString);
+    }
+
+    @Test
     void reasonerJobsRejectUnprovenCancellationAndReportCapabilityLimitsHonestly(
             @TempDir Path temp) throws Exception {
         ToolContext hermit = context(temp.resolve("hermit"),

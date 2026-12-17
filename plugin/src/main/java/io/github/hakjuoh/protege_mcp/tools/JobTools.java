@@ -291,7 +291,7 @@ public final class JobTools {
             IsolatedReasonerSpec spec = qc.reasonerSpec();
             String reasonerDigest = spec == null
                     ? null : spec.capabilityIdentity().profileKey();
-            boolean cancellation = spec == null
+            boolean cancellation = spec == null || !qc.reasoningRequired()
                     || context.reasonerCancellation().proven(spec);
             if (!cancellation) {
                 throw prevented("job_reasoner_not_cancellable",
