@@ -268,6 +268,24 @@ class CurationChangeSetPreviewTest {
     }
 
     @Test
+    void createPropertiesRefusesTheSameIriAsObjectAndDataProperty(@TempDir Path temp) throws Exception {
+        OWLOntology ontology = ontology(temp);
+        ToolContext ctx = context(ontology);
+
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("namespace", NS);
+        args.put("properties", List.of(
+                Map.of("name", "hasValue"),
+                Map.of("name", "hasValue", "property_type", "data")));
+        CallToolResult result = call(ctx, "create_properties", args);
+
+        assertEquals(Boolean.TRUE, result.isError(), "one IRI as both property kinds is refused");
+        assertTrue(String.valueOf(result.structuredContent()).contains("duplicates an earlier property"),
+                String.valueOf(result.structuredContent()));
+        assertEquals(0, ontology.getAxiomCount(), "nothing was applied");
+    }
+
+    @Test
     void batchPreviewAcceptsAGatesOverride(@TempDir Path temp) throws Exception {
         // Review finding: the batch schemas rejected `gates`, leaving no documented way to preview a
         // harmless batch in an ontology whose pre-existing unsatisfiable classes fail the default

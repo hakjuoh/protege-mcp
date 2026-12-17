@@ -1307,6 +1307,7 @@ public final class CurationTools {
         CurationChanges changes = new CurationChanges();
         List<OWLEntity> created = new ArrayList<>();
         Set<OWLEntity> createdSet = new LinkedHashSet<>();
+        Set<IRI> createdIris = new LinkedHashSet<>();
         boolean useFactoryPreview = preview && countFactoryMintedSpecs(specs, defNs) <= 1;
         for (int i = 0; i < specs.size(); i++) {
             Map<String, Object> spec = withDefaults(specs.get(i), defNs, defDef, defType);
@@ -1314,7 +1315,9 @@ public final class CurationTools {
                 String type = propertyType(spec);
                 OWLEntity prop = WriteTools.createEntity(
                         mm, type + "_property", spec, changes, useFactoryPreview);
-                if (!createdSet.add(prop)) {
+                // Compare IRIs, not typed entities: ObjectProperty(ex:p) and DataProperty(ex:p) are different
+                // entities, but declaring both is illegal punning under OWL 2 DL.
+                if (!createdIris.add(prop.getIRI()) || !createdSet.add(prop)) {
                     throw new ToolArgException("duplicates an earlier property in this "
                             + "batch (IRI <" + prop.getIRI() + ">) — each must mint a "
                             + "distinct IRI.");
