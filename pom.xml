@@ -159,6 +159,9 @@
                         <reuseForks>true</reuseForks>
                         <systemPropertyVariables>
                             <java.io.tmpdir>${project.build.directory}/test-tmp</java.io.tmpdir>
+                            <!-- Per-user state (~/.protege-mcp audit streams, locks, broker files) must never
+                                 land in the developer's real home; see TestHomeSandboxGuardTest. -->
+                            <user.home>${project.build.directory}/test-home</user.home>
                             <http.keepAlive>false</http.keepAlive>
                             <jdk.httpclient.keepalive.timeout>0</jdk.httpclient.keepalive.timeout>
                             <apple.awt.UIElement>true</apple.awt.UIElement>
@@ -225,6 +228,8 @@
                             <target>
                                 <delete dir="${project.build.directory}/test-tmp" quiet="true"/>
                                 <mkdir dir="${project.build.directory}/test-tmp"/>
+                                <delete dir="${project.build.directory}/test-home" quiet="true"/>
+                                <mkdir dir="${project.build.directory}/test-home"/>
                             </target>
                         </configuration>
                     </execution>
