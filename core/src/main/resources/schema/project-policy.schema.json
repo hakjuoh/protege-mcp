@@ -4,7 +4,12 @@
   "title": "Protégé MCP project policy",
   "description": "Strict ontology-project policy. Its version field is a semver range of the protege-mcp plugin versions the policy is written for. It covers interoperability, governance, bounded external-provider, SSSOM mapping, asynchronous-job and inference-materialization policy, and bounded physical workspace membership with logical ontology/document bindings. Opaque alias names may be serialized, but exact endpoint and credential bindings remain owner-local. Unknown fields are rejected.",
   "type": "object",
-  "required": ["plugin_version", "project_id", "root_ontology", "interoperability"],
+  "required": [
+    "plugin_version",
+    "project_id",
+    "root_ontology",
+    "interoperability"
+  ],
   "additionalProperties": false,
   "properties": {
     "plugin_version": {
@@ -14,12 +19,15 @@
       "maxLength": 128
     },
     "project_id": {
+      "description": "Stable identifier for this ontology project.",
       "$ref": "#/$defs/nonEmptyString"
     },
     "root_ontology": {
+      "description": "Logical IRI of the project's primary ontology entry point.",
       "$ref": "#/$defs/iri"
     },
     "project_root": {
+      "description": "Project base directory relative to the policy anchor directory (defaults to '.').",
       "$ref": "#/$defs/safeRelativePath",
       "default": "."
     },
@@ -30,25 +38,36 @@
       "properties": {
         "files": {
           "type": "array",
+          "description": "Project-relative ontology document paths belonging to this workspace.",
           "maxItems": 10000,
-          "items": {"$ref": "#/$defs/projectPath"},
+          "items": {
+            "$ref": "#/$defs/projectPath"
+          },
           "uniqueItems": true,
           "default": []
         },
         "ontologies": {
           "type": "array",
+          "description": "Canonical bindings mapping each project ontology IRI to one or more document paths.",
           "maxItems": 10000,
           "items": {
             "type": "object",
-            "required": ["iri", "documents"],
+            "required": [
+              "iri",
+              "documents"
+            ],
             "additionalProperties": false,
             "properties": {
-              "iri": {"$ref": "#/$defs/iri"},
+              "iri": {
+                "$ref": "#/$defs/iri"
+              },
               "documents": {
                 "type": "array",
                 "minItems": 1,
                 "maxItems": 10000,
-                "items": {"$ref": "#/$defs/projectPath"},
+                "items": {
+                  "$ref": "#/$defs/projectPath"
+                },
                 "uniqueItems": true
               }
             }
@@ -59,43 +78,82 @@
     },
     "interoperability": {
       "type": "object",
-      "required": ["profile", "root_artifact", "metadata", "canonicalization"],
+      "description": "Interoperability, RO-Crate metadata, and deterministic RDF canonicalization settings.",
+      "required": [
+        "profile",
+        "root_artifact",
+        "metadata",
+        "canonicalization"
+      ],
       "additionalProperties": false,
       "properties": {
         "profile": {
+          "description": "Fixed URI identifying the project interoperability profile version.",
           "const": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"
         },
         "additional_profiles": {
           "type": "array",
+          "description": "Optional additional interoperability profile IRIs declared by the project.",
           "maxItems": 16,
-          "items": {"$ref": "#/$defs/iri"},
+          "items": {
+            "$ref": "#/$defs/iri"
+          },
           "uniqueItems": true,
           "default": []
         },
         "root_artifact": {
+          "description": "Project-relative path to the serialized root ontology artifact.",
           "$ref": "#/$defs/safeRelativePath"
         },
         "metadata": {
           "type": "object",
+          "description": "RO-Crate metadata descriptor location and format.",
           "additionalProperties": false,
           "properties": {
-            "path": {"enum": ["ro-crate-metadata.jsonld", "ro-crate-metadata.json"]},
+            "path": {
+              "description": "Metadata filename ('ro-crate-metadata.json' for 1.1+, 'ro-crate-metadata.jsonld' for 1.0).",
+              "enum": [
+                "ro-crate-metadata.jsonld",
+                "ro-crate-metadata.json"
+              ]
+            },
             "format": {
-              "enum": ["ro-crate-1.0", "ro-crate-1.1", "ro-crate-1.2", "ro-crate-1.3"],
+              "description": "RO-Crate specification version for the project metadata file.",
+              "enum": [
+                "ro-crate-1.0",
+                "ro-crate-1.1",
+                "ro-crate-1.2",
+                "ro-crate-1.3"
+              ],
               "default": "ro-crate-1.1"
             }
           }
         },
         "canonicalization": {
           "type": "object",
-          "required": ["algorithm", "hash", "scope"],
+          "description": "Deterministic RDF canonicalization and hashing configuration for release fingerprints.",
+          "required": [
+            "algorithm",
+            "hash",
+            "scope"
+          ],
           "additionalProperties": false,
           "properties": {
-            "algorithm": {"const": "RDFC-1.0"},
-            "hash": {"const": "SHA-256"},
-            "scope": {"const": "root-ontology"},
+            "algorithm": {
+              "description": "RDF canonicalization algorithm (fixed to RDFC-1.0).",
+              "const": "RDFC-1.0"
+            },
+            "hash": {
+              "description": "Cryptographic hash algorithm applied to the canonicalized graph (fixed to SHA-256).",
+              "const": "SHA-256"
+            },
+            "scope": {
+              "description": "Graph scope hashed for canonicalization (fixed to root-ontology).",
+              "const": "root-ontology"
+            },
             "timeout_ms": {
               "type": "integer",
+              "description": "Maximum time in milliseconds allowed for RDF canonicalization.",
               "minimum": 1,
               "maximum": 3600000,
               "default": 120000
@@ -108,22 +166,36 @@
           "if": {
             "properties": {
               "metadata": {
-                "properties": {"format": {"const": "ro-crate-1.0"}},
-                "required": ["format"]
+                "properties": {
+                  "format": {
+                    "const": "ro-crate-1.0"
+                  }
+                },
+                "required": [
+                  "format"
+                ]
               }
             }
           },
           "then": {
             "properties": {
               "metadata": {
-                "properties": {"path": {"const": "ro-crate-metadata.jsonld"}}
+                "properties": {
+                  "path": {
+                    "const": "ro-crate-metadata.jsonld"
+                  }
+                }
               }
             }
           },
           "else": {
             "properties": {
               "metadata": {
-                "properties": {"path": {"const": "ro-crate-metadata.json"}}
+                "properties": {
+                  "path": {
+                    "const": "ro-crate-metadata.json"
+                  }
+                }
               }
             }
           }
@@ -132,6 +204,7 @@
     },
     "prefixes": {
       "type": "object",
+      "description": "Map of prefix names to namespace IRIs used to resolve CURIEs across policy rules and tools.",
       "propertyNames": {
         "pattern": "^[A-Za-z_][A-Za-z0-9._-]*$"
       },
@@ -146,25 +219,31 @@
       "additionalProperties": false,
       "properties": {
         "preferred_properties": {
+          "description": "Annotation properties prioritized for primary lexical matching in search_entities.",
           "$ref": "#/$defs/termReferences"
         },
         "synonym_properties": {
+          "description": "Annotation properties treated as synonyms during lexical search.",
           "$ref": "#/$defs/termReferences"
         },
         "preferred_languages": {
+          "description": "Ordered BCP 47 language tags preferred when ranking lexical matches.",
           "$ref": "#/$defs/languagePriority"
         },
         "fallback_languages": {
+          "description": "Ordered fallback BCP 47 language tags used when preferred languages have no match.",
           "$ref": "#/$defs/languagePriority"
         }
       }
     },
     "filesystem": {
       "type": "object",
+      "description": "Filesystem boundary settings for project-scoped file access.",
       "additionalProperties": false,
       "properties": {
         "allow_external_paths": {
           "type": "boolean",
+          "description": "Whether policy-referenced paths may resolve outside project_root (false confines paths to project_root).",
           "default": false
         }
       },
@@ -179,18 +258,21 @@
       "properties": {
         "retention_days": {
           "type": "integer",
+          "description": "Number of days to retain local owner-only audit log files.",
           "minimum": 1,
           "maximum": 3650,
           "default": 90
         },
         "max_file_bytes": {
           "type": "integer",
+          "description": "Maximum size in bytes of a single audit log file before rotation.",
           "minimum": 1024,
           "maximum": 1073741824,
           "default": 10485760
         },
         "max_files": {
           "type": "integer",
+          "description": "Maximum number of rotated audit log files retained.",
           "minimum": 2,
           "maximum": 100,
           "default": 10
@@ -204,10 +286,15 @@
     },
     "network": {
       "type": "object",
+      "description": "Outbound network access policy for imports and external term providers.",
       "additionalProperties": false,
       "properties": {
         "default": {
-          "enum": ["deny", "allow"],
+          "description": "Default outbound network stance ('deny' blocks unless host is explicitly allowed).",
+          "enum": [
+            "deny",
+            "allow"
+          ],
           "default": "deny"
         },
         "allowed_hosts": {
@@ -242,9 +329,13 @@
     },
     "modules": {
       "type": "array",
+      "description": "Multi-module ontology declarations mapping module IRIs to paths and owned namespaces.",
       "items": {
         "type": "object",
-        "required": ["ontology_iri", "path"],
+        "required": [
+          "ontology_iri",
+          "path"
+        ],
         "additionalProperties": false,
         "properties": {
           "ontology_iri": {
@@ -267,21 +358,33 @@
     },
     "reasoning": {
       "type": "object",
+      "description": "Reasoner, OWL 2 profile, and timeout requirements for reproducible verification.",
       "additionalProperties": false,
       "properties": {
         "reasoner": {
+          "description": "Exact installed reasoner display name required for classification and QC.",
           "$ref": "#/$defs/nonEmptyString"
         },
         "owl_profile": {
-          "enum": ["DL", "FULL", "EL", "QL", "RL", "NONE"],
+          "description": "Target OWL 2 profile enforced by profile validation ('NONE' disables profile gating).",
+          "enum": [
+            "DL",
+            "FULL",
+            "EL",
+            "QL",
+            "RL",
+            "NONE"
+          ],
           "default": "DL"
         },
         "required": {
           "type": "boolean",
+          "description": "Whether a configured reasoner is mandatory for QC and release gates.",
           "default": false
         },
         "timeout_ms": {
           "type": "integer",
+          "description": "Maximum time in milliseconds allowed for a single reasoner run.",
           "minimum": 1,
           "maximum": 3600000,
           "default": 120000
@@ -290,29 +393,44 @@
       "allOf": [
         {
           "if": {
-            "required": ["required"],
-            "properties": {"required": {"const": true}}
+            "required": [
+              "required"
+            ],
+            "properties": {
+              "required": {
+                "const": true
+              }
+            }
           },
-          "then": {"required": ["reasoner"]}
+          "then": {
+            "required": [
+              "reasoner"
+            ]
+          }
         }
       ]
     },
     "annotations": {
       "type": "object",
+      "description": "Annotation governance rules for labels, definitions, and unconditionally required properties.",
       "additionalProperties": false,
       "properties": {
         "labels": {
           "type": "object",
+          "description": "Label annotation governance rules checked across owned entities.",
           "additionalProperties": false,
           "properties": {
             "properties": {
+              "description": "Annotation properties recognized as labels (CURIEs or full IRIs).",
               "$ref": "#/$defs/termReferences"
             },
             "required_languages": {
+              "description": "BCP 47 language tags required on labels.",
               "$ref": "#/$defs/languages"
             },
             "one_preferred_per_language": {
               "type": "boolean",
+              "description": "When true, flags owned entities with more than one preferred label per language.",
               "default": false
             }
           }
@@ -323,13 +441,16 @@
           "additionalProperties": false,
           "properties": {
             "properties": {
+              "description": "Annotation properties recognized as definitions (CURIEs or full IRIs).",
               "$ref": "#/$defs/termReferences"
             },
             "required": {
               "type": "boolean",
+              "description": "When true, every owned entity must carry at least one property from definitions.properties.",
               "default": false
             },
             "required_languages": {
+              "description": "BCP 47 language tags required on definition annotations.",
               "$ref": "#/$defs/languages"
             }
           }
@@ -342,10 +463,12 @@
     },
     "iri_policy": {
       "type": "object",
+      "description": "Namespace and regex naming rules enforced on owned entity IRIs.",
       "additionalProperties": false,
       "properties": {
         "required_namespaces": {
           "type": "array",
+          "description": "Allowed namespace IRIs for owned entities.",
           "items": {
             "$ref": "#/$defs/iri"
           },
@@ -353,6 +476,7 @@
         },
         "pattern": {
           "type": "string",
+          "description": "Regular expression that owned entity IRIs must match.",
           "minLength": 1,
           "format": "regex"
         }
@@ -360,23 +484,36 @@
     },
     "lifecycle": {
       "type": "object",
-      "required": ["status_property", "allowed_values"],
+      "description": "Term lifecycle and deprecation governance rules.",
+      "required": [
+        "status_property",
+        "allowed_values"
+      ],
       "additionalProperties": false,
       "properties": {
-        "status_property": {"$ref": "#/$defs/nonEmptyString"},
+        "status_property": {
+          "description": "Annotation property recording an entity's lifecycle status.",
+          "$ref": "#/$defs/nonEmptyString"
+        },
         "allowed_values": {
           "type": "array",
+          "description": "Permitted lifecycle status values (IRIs or literals).",
           "minItems": 1,
-          "items": {"$ref": "#/$defs/nonEmptyString"},
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          },
           "uniqueItems": true
         },
         "deprecated_values": {
           "type": "array",
           "description": "When omitted, defaults to [\"deprecated\"] only if allowed_values contains \"deprecated\" (case-insensitive); otherwise defaults to an empty list so the default can never contradict the authored allowed_values.",
-          "items": {"$ref": "#/$defs/nonEmptyString"},
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          },
           "uniqueItems": true
         },
         "replaced_by_properties": {
+          "description": "Annotation properties accepted as replacement pointers on deprecated entities.",
           "$ref": "#/$defs/termReferences"
         },
         "require_replacement": {
@@ -387,55 +524,99 @@
     },
     "imports": {
       "type": "object",
+      "description": "Import resolution, lockfile, and offline enforcement rules.",
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "enum": ["locked", "unlocked"],
+          "description": "Import resolution mode ('locked' requires a lockfile pinning every import; 'unlocked' allows unpinned local/catalog imports).",
+          "enum": [
+            "locked",
+            "unlocked"
+          ],
           "default": "unlocked"
         },
         "fail_on_missing": {
           "type": "boolean",
+          "description": "When true, unresolved owl:imports fail QC instead of warning.",
           "default": false
         },
         "lockfile": {
+          "description": "Project-relative path to the import lockfile (required when imports.mode is 'locked').",
           "$ref": "#/$defs/projectPath"
         },
         "network": {
-          "enum": ["deny", "allow"]
+          "description": "Per-imports override for outbound network access ('deny' or 'allow').",
+          "enum": [
+            "deny",
+            "allow"
+          ]
         }
       },
       "allOf": [
         {
           "if": {
-            "required": ["mode"],
-            "properties": {"mode": {"const": "locked"}}
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "const": "locked"
+              }
+            }
           },
-          "then": {"required": ["lockfile"]}
+          "then": {
+            "required": [
+              "lockfile"
+            ]
+          }
         }
       ]
     },
     "validation": {
       "type": "object",
+      "description": "Project QC pipeline stages, failure threshold, structural overrides, invariants, SHACL, CQs, test suites, and waivers.",
       "additionalProperties": false,
       "properties": {
         "required_stages": {
           "type": "array",
+          "description": "Ordered QC stages executed and gated by run_project_qc and release gates.",
           "items": {
-            "enum": ["interoperability", "reasoner", "profile", "governance", "structural", "invariants", "cqs", "shacl", "provider_evidence", "test_suites", "conflict_suites"]
+            "enum": [
+              "interoperability",
+              "reasoner",
+              "profile",
+              "governance",
+              "structural",
+              "invariants",
+              "cqs",
+              "shacl",
+              "provider_evidence",
+              "test_suites",
+              "conflict_suites"
+            ]
           },
           "uniqueItems": true,
-          "default": ["interoperability", "reasoner", "profile", "governance", "structural"]
+          "default": [
+            "interoperability",
+            "reasoner",
+            "profile",
+            "governance",
+            "structural"
+          ]
         },
         "fail_on": {
+          "description": "Minimum finding severity that fails the QC gate ('error', 'warning'/'warn', or 'info').",
           "$ref": "#/$defs/severity",
           "default": "warning"
         },
         "structural": {
           "type": "object",
+          "description": "Structural QC and opt-in modeling quality smell configuration.",
           "additionalProperties": false,
           "properties": {
             "disabled": {
               "type": "array",
+              "description": "Structural check or smell IDs suppressed during structural QC.",
               "items": {
                 "$ref": "#/$defs/nonEmptyString"
               },
@@ -444,6 +625,7 @@
             },
             "severity_overrides": {
               "type": "object",
+              "description": "Map of structural check or modeling quality smell IDs to override severities ('error', 'warning'/'warn', 'info'); naming an opt-in smell ID here enables it in run_project_qc.",
               "additionalProperties": {
                 "$ref": "#/$defs/severity"
               },
@@ -453,49 +635,74 @@
         },
         "invariants": {
           "type": "object",
-          "required": ["paths"],
+          "description": "SPARQL invariant query configuration for custom or conditional governance checks.",
+          "required": [
+            "paths"
+          ],
           "additionalProperties": false,
           "properties": {
             "paths": {
+              "description": "Project-relative file paths or glob patterns (e.g., 'quality/invariants/*.rq') locating SPARQL invariant queries.",
               "$ref": "#/$defs/pathList"
             }
           }
         },
         "shacl": {
           "type": "object",
-          "required": ["paths"],
+          "description": "SHACL shapes configuration for graph constraint validation.",
+          "required": [
+            "paths"
+          ],
           "additionalProperties": false,
           "properties": {
             "paths": {
+              "description": "Project-relative file paths or glob patterns locating SHACL shape files.",
               "$ref": "#/$defs/pathList"
             }
           }
         },
         "competency_questions": {
           "type": "object",
+          "description": "Competency question suite configuration (either a single suite or a list of named suites).",
           "oneOf": [
             {
-              "required": ["convention"],
+              "required": [
+                "convention"
+              ],
               "additionalProperties": false,
               "properties": {
                 "convention": {
-                  "enum": ["robot-sparql-dir", "sidecar-manifest", "ontology-annotations"]
+                  "enum": [
+                    "robot-sparql-dir",
+                    "sidecar-manifest",
+                    "ontology-annotations"
+                  ]
                 },
                 "path": {
                   "$ref": "#/$defs/projectPath"
                 },
                 "tier": {
-                  "enum": ["release", "provisional"],
+                  "enum": [
+                    "release",
+                    "provisional"
+                  ],
                   "default": "release"
                 },
                 "graph_mode": {
-                  "enum": ["auto", "asserted", "entailed", "both"],
+                  "enum": [
+                    "auto",
+                    "asserted",
+                    "entailed",
+                    "both"
+                  ],
                   "default": "auto"
                 }
               }
             },
             {
-              "required": ["suites"],
+              "required": [
+                "suites"
+              ],
               "additionalProperties": false,
               "properties": {
                 "suites": {
@@ -504,7 +711,10 @@
                   "maxItems": 256,
                   "items": {
                     "type": "object",
-                    "required": ["id", "convention"],
+                    "required": [
+                      "id",
+                      "convention"
+                    ],
                     "additionalProperties": false,
                     "properties": {
                       "id": {
@@ -517,17 +727,29 @@
                         "$ref": "#/$defs/nonEmptyString"
                       },
                       "convention": {
-                        "enum": ["robot-sparql-dir", "sidecar-manifest", "ontology-annotations"]
+                        "enum": [
+                          "robot-sparql-dir",
+                          "sidecar-manifest",
+                          "ontology-annotations"
+                        ]
                       },
                       "path": {
                         "$ref": "#/$defs/projectPath"
                       },
                       "tier": {
-                        "enum": ["release", "provisional"],
+                        "enum": [
+                          "release",
+                          "provisional"
+                        ],
                         "default": "release"
                       },
                       "graph_mode": {
-                        "enum": ["auto", "asserted", "entailed", "both"],
+                        "enum": [
+                          "auto",
+                          "asserted",
+                          "entailed",
+                          "both"
+                        ],
                         "default": "auto"
                       }
                     }
@@ -539,16 +761,23 @@
         },
         "test_suites": {
           "type": "object",
-          "required": ["suites"],
+          "description": "Positive ABox test suite definitions verified against the ontology.",
+          "required": [
+            "suites"
+          ],
           "additionalProperties": false,
           "properties": {
             "suites": {
               "type": "array",
+              "description": "List of ABox qualification test suites (data files, optional SHACL shapes, and optional CQs).",
               "minItems": 1,
               "maxItems": 256,
               "items": {
                 "type": "object",
-                "required": ["id", "data_paths"],
+                "required": [
+                  "id",
+                  "data_paths"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "id": {
@@ -570,17 +799,29 @@
                     "$ref": "#/$defs/pathList"
                   },
                   "cq_convention": {
-                    "enum": ["robot-sparql-dir", "sidecar-manifest", "ontology-annotations"]
+                    "enum": [
+                      "robot-sparql-dir",
+                      "sidecar-manifest",
+                      "ontology-annotations"
+                    ]
                   },
                   "cq_path": {
                     "$ref": "#/$defs/projectPath"
                   },
                   "tier": {
-                    "enum": ["release", "provisional"],
+                    "enum": [
+                      "release",
+                      "provisional"
+                    ],
                     "default": "release"
                   },
                   "graph_mode": {
-                    "enum": ["auto", "asserted", "entailed", "both"],
+                    "enum": [
+                      "auto",
+                      "asserted",
+                      "entailed",
+                      "both"
+                    ],
                     "default": "auto"
                   },
                   "private_data": {
@@ -594,16 +835,24 @@
         },
         "conflict_suites": {
           "type": "object",
-          "required": ["suites"],
+          "description": "Negative integrity test suites expected to trigger inconsistency or SHACL violations.",
+          "required": [
+            "suites"
+          ],
           "additionalProperties": false,
           "properties": {
             "suites": {
               "type": "array",
+              "description": "List of negative test fixtures and their expected failure modes.",
               "minItems": 1,
               "maxItems": 256,
               "items": {
                 "type": "object",
-                "required": ["id", "path", "expected_failure"],
+                "required": [
+                  "id",
+                  "path",
+                  "expected_failure"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "id": {
@@ -619,11 +868,18 @@
                     "$ref": "#/$defs/safeRelativePath"
                   },
                   "tier": {
-                    "enum": ["release", "provisional"],
+                    "enum": [
+                      "release",
+                      "provisional"
+                    ],
                     "default": "release"
                   },
                   "expected_failure": {
-                    "enum": ["inconsistent", "shacl_violation", "either"]
+                    "enum": [
+                      "inconsistent",
+                      "shacl_violation",
+                      "either"
+                    ]
                   },
                   "shacl_paths": {
                     "$ref": "#/$defs/pathList"
@@ -639,33 +895,40 @@
         },
         "entailment_cache": {
           "type": "object",
+          "description": "Optional local cache settings for materialized entailments used during validation.",
           "additionalProperties": false,
           "properties": {
             "enabled": {
               "type": "boolean",
+              "description": "Whether persistent entailment caching is enabled.",
               "default": false
             },
             "path": {
+              "description": "Project-relative directory storing cached entailments.",
               "$ref": "#/$defs/safeRelativePath",
               "default": ".protege-mcp/cache/entailments"
             },
             "key_env": {
               "type": "string",
+              "description": "Environment variable name supplying the cache integrity key.",
               "minLength": 2,
               "maxLength": 64,
               "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
             },
             "credential_id": {
+              "description": "Owner-local credential alias used for cache signing.",
               "$ref": "#/$defs/credentialId"
             },
             "max_entries": {
               "type": "integer",
+              "description": "Maximum number of cached entailment snapshots retained.",
               "minimum": 1,
               "maximum": 128,
               "default": 16
             },
             "max_total_bytes": {
               "type": "integer",
+              "description": "Maximum total disk usage in bytes for cached entailments.",
               "minimum": 65536,
               "maximum": 536870912,
               "default": 134217728
@@ -674,28 +937,43 @@
         },
         "provider_evidence": {
           "type": "object",
-          "required": ["providers"],
+          "description": "External-provider evidence requirements for the provider_evidence QC stage.",
+          "required": [
+            "providers"
+          ],
           "additionalProperties": false,
           "properties": {
             "providers": {
               "type": "array",
+              "description": "Provider IDs whose lookup receipts must be verified.",
               "minItems": 1,
               "maxItems": 16,
-              "items": {"$ref": "#/$defs/providerId"},
+              "items": {
+                "$ref": "#/$defs/providerId"
+              },
               "uniqueItems": true
             },
             "freshness": {
-              "enum": ["cache_ok", "fresh_required"],
+              "description": "Whether cached provider receipts are acceptable ('cache_ok') or fresh lookups are required ('fresh_required').",
+              "enum": [
+                "cache_ok",
+                "fresh_required"
+              ],
               "default": "fresh_required"
             }
           }
         },
         "waivers": {
           "type": "array",
+          "description": "Time-bounded, owner-attributed waivers suppressing specific QC findings.",
           "maxItems": 128,
           "items": {
             "type": "object",
-            "required": ["rule_id", "reason", "owner"],
+            "required": [
+              "rule_id",
+              "reason",
+              "owner"
+            ],
             "additionalProperties": false,
             "properties": {
               "rule_id": {
@@ -723,68 +1001,159 @@
       "allOf": [
         {
           "if": {
-            "required": ["required_stages"],
-            "properties": {"required_stages": {"contains": {"const": "invariants"}}}
+            "required": [
+              "required_stages"
+            ],
+            "properties": {
+              "required_stages": {
+                "contains": {
+                  "const": "invariants"
+                }
+              }
+            }
           },
-          "then": {"required": ["invariants"]}
+          "then": {
+            "required": [
+              "invariants"
+            ]
+          }
         },
         {
           "if": {
-            "required": ["required_stages"],
-            "properties": {"required_stages": {"contains": {"const": "cqs"}}}
+            "required": [
+              "required_stages"
+            ],
+            "properties": {
+              "required_stages": {
+                "contains": {
+                  "const": "cqs"
+                }
+              }
+            }
           },
-          "then": {"required": ["competency_questions"]}
+          "then": {
+            "required": [
+              "competency_questions"
+            ]
+          }
         },
         {
           "if": {
-            "required": ["required_stages"],
-            "properties": {"required_stages": {"contains": {"const": "shacl"}}}
+            "required": [
+              "required_stages"
+            ],
+            "properties": {
+              "required_stages": {
+                "contains": {
+                  "const": "shacl"
+                }
+              }
+            }
           },
-          "then": {"required": ["shacl"]}
+          "then": {
+            "required": [
+              "shacl"
+            ]
+          }
         },
         {
           "if": {
-            "required": ["required_stages"],
-            "properties": {"required_stages": {"contains": {"const": "provider_evidence"}}}
+            "required": [
+              "required_stages"
+            ],
+            "properties": {
+              "required_stages": {
+                "contains": {
+                  "const": "provider_evidence"
+                }
+              }
+            }
           },
-          "then": {"required": ["provider_evidence"]}
+          "then": {
+            "required": [
+              "provider_evidence"
+            ]
+          }
         },
         {
           "if": {
-            "required": ["required_stages"],
-            "properties": {"required_stages": {"contains": {"const": "test_suites"}}}
+            "required": [
+              "required_stages"
+            ],
+            "properties": {
+              "required_stages": {
+                "contains": {
+                  "const": "test_suites"
+                }
+              }
+            }
           },
-          "then": {"required": ["test_suites"]}
+          "then": {
+            "required": [
+              "test_suites"
+            ]
+          }
         },
         {
           "if": {
-            "required": ["required_stages"],
-            "properties": {"required_stages": {"contains": {"const": "conflict_suites"}}}
+            "required": [
+              "required_stages"
+            ],
+            "properties": {
+              "required_stages": {
+                "contains": {
+                  "const": "conflict_suites"
+                }
+              }
+            }
           },
-          "then": {"required": ["conflict_suites"]}
+          "then": {
+            "required": [
+              "conflict_suites"
+            ]
+          }
         }
       ]
     },
     "external_terms": {
       "type": "object",
+      "description": "Configuration for external ontology term search and reuse governance.",
       "additionalProperties": false,
       "properties": {
         "receipts_path": {
+          "description": "Project-relative path storing external term lookup receipts.",
           "$ref": "#/$defs/safeRelativePath"
         },
         "providers": {
           "type": "array",
+          "description": "Bounded list of external terminology provider profiles and origin aliases.",
           "maxItems": 16,
           "uniqueItems": true,
           "items": {
             "type": "object",
-            "required": ["id", "profile", "enabled", "origin_alias"],
+            "required": [
+              "id",
+              "profile",
+              "enabled",
+              "origin_alias"
+            ],
             "additionalProperties": false,
             "properties": {
-              "id": {"$ref": "#/$defs/providerId"},
-              "profile": {"enum": ["ols4", "ontoportal"]},
-              "enabled": {"type": "boolean"},
-              "origin_alias": {"$ref": "#/$defs/providerId"},
+              "id": {
+                "$ref": "#/$defs/providerId"
+              },
+              "profile": {
+                "enum": [
+                  "ols4",
+                  "ontoportal"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "origin_alias": {
+                "$ref": "#/$defs/providerId"
+              },
               "ontologies": {
                 "type": "array",
                 "maxItems": 64,
@@ -798,81 +1167,193 @@
               "languages": {
                 "type": "array",
                 "maxItems": 16,
-                "items": {"type": "string", "maxLength": 64, "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"},
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+                },
                 "uniqueItems": true,
                 "default": []
               },
-              "ttl_seconds": {"type": "integer", "minimum": 0, "maximum": 86400, "default": 900},
-              "freshness": {"enum": ["cache_ok", "fresh_required"], "default": "cache_ok"},
+              "ttl_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400,
+                "default": 900
+              },
+              "freshness": {
+                "enum": [
+                  "cache_ok",
+                  "fresh_required"
+                ],
+                "default": "cache_ok"
+              },
               "required_evidence_for": {
                 "type": "array",
-                "items": {"enum": ["reuse", "mint", "provider_evidence"]},
+                "items": {
+                  "enum": [
+                    "reuse",
+                    "mint",
+                    "provider_evidence"
+                  ]
+                },
                 "uniqueItems": true,
                 "default": []
               },
-              "credential_id": {"$ref": "#/$defs/credentialId"},
-              "max_results": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25}
+              "credential_id": {
+                "$ref": "#/$defs/credentialId"
+              },
+              "max_results": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 25
+              }
             },
             "allOf": [
               {
                 "if": {
-                  "required": ["profile"],
-                  "properties": {"profile": {"const": "ontoportal"}}
+                  "required": [
+                    "profile"
+                  ],
+                  "properties": {
+                    "profile": {
+                      "const": "ontoportal"
+                    }
+                  }
                 },
-                "then": {"required": ["credential_id"]}
+                "then": {
+                  "required": [
+                    "credential_id"
+                  ]
+                }
               }
             ]
           },
           "default": []
         }
       },
-      "default": {"providers": []}
+      "default": {
+        "providers": []
+      }
     },
     "mappings": {
       "type": "object",
+      "description": "SSSOM mapping store paths and cross-ontology mapping governance rules.",
       "additionalProperties": false,
       "properties": {
-        "path": {"$ref": "#/$defs/safeRelativePath", "default": ".protege-mcp/mappings.sssom.tsv"},
-        "candidates_path": {"$ref": "#/$defs/safeRelativePath"},
-        "allowed_predicates": {"$ref": "#/$defs/termReferences"},
-        "allowed_sources": {"$ref": "#/$defs/boundedStringList"},
-        "allowed_licenses": {"$ref": "#/$defs/boundedStringList"},
-        "require_license": {"type": "boolean", "default": false},
+        "path": {
+          "description": "Project-relative path to the canonical SSSOM TSV mapping file.",
+          "$ref": "#/$defs/safeRelativePath",
+          "default": ".protege-mcp/mappings.sssom.tsv"
+        },
+        "candidates_path": {
+          "description": "Optional project-relative path to staged mapping candidates awaiting triage.",
+          "$ref": "#/$defs/safeRelativePath"
+        },
+        "allowed_predicates": {
+          "description": "Mapping predicates permitted in the project mapping set (empty allows any).",
+          "$ref": "#/$defs/termReferences"
+        },
+        "allowed_sources": {
+          "description": "Permitted mapping source identifiers (empty allows any).",
+          "$ref": "#/$defs/boundedStringList"
+        },
+        "allowed_licenses": {
+          "description": "Permitted mapping license IRIs or identifiers (empty allows any).",
+          "$ref": "#/$defs/boundedStringList"
+        },
+        "require_license": {
+          "type": "boolean",
+          "description": "When true, every mapping set must declare a license.",
+          "default": false
+        },
         "required_findings": {
           "type": "array",
-          "items": {"enum": [
-            "missing_source", "deprecated_source", "missing_target", "deprecated_target",
-            "predicate_not_allowed", "source_not_allowed", "license_not_allowed"
-          ]},
+          "description": "Mapping validation finding codes treated as required gate failures.",
+          "items": {
+            "enum": [
+              "missing_source",
+              "deprecated_source",
+              "missing_target",
+              "deprecated_target",
+              "predicate_not_allowed",
+              "source_not_allowed",
+              "license_not_allowed"
+            ]
+          },
           "uniqueItems": true,
           "default": []
         },
         "directional_cycle_policy": {
           "type": "object",
+          "description": "Severity policy for directional cycles across hierarchical SKOS mapping predicates.",
           "additionalProperties": false,
           "properties": {
-            "skos:broadMatch": {"enum": ["allow", "warning", "error"], "default": "error"},
-            "skos:narrowMatch": {"enum": ["allow", "warning", "error"], "default": "error"}
+            "skos:broadMatch": {
+              "description": "Action when a skos:broadMatch cycle is detected ('allow', 'warning', or 'error').",
+              "enum": [
+                "allow",
+                "warning",
+                "error"
+              ],
+              "default": "error"
+            },
+            "skos:narrowMatch": {
+              "description": "Action when a skos:narrowMatch cycle is detected ('allow', 'warning', or 'error').",
+              "enum": [
+                "allow",
+                "warning",
+                "error"
+              ],
+              "default": "error"
+            }
           },
-          "default": {"skos:broadMatch": "error", "skos:narrowMatch": "error"}
+          "default": {
+            "skos:broadMatch": "error",
+            "skos:narrowMatch": "error"
+          }
         },
         "many_to_one_rules": {
           "type": "array",
+          "description": "Rules governing allowed many-to-one mappings scoped by predicate and ontology/provider.",
           "maxItems": 64,
           "items": {
             "type": "object",
-            "required": ["predicate"],
+            "required": [
+              "predicate"
+            ],
             "additionalProperties": false,
             "properties": {
-              "predicate": {"$ref": "#/$defs/nonEmptyString"},
-              "subject_ontologies": {"$ref": "#/$defs/termReferences"},
-              "subject_providers": {"$ref": "#/$defs/boundedStringList"},
-              "target_ontologies": {"$ref": "#/$defs/termReferences"}
+              "predicate": {
+                "$ref": "#/$defs/nonEmptyString"
+              },
+              "subject_ontologies": {
+                "$ref": "#/$defs/termReferences"
+              },
+              "subject_providers": {
+                "$ref": "#/$defs/boundedStringList"
+              },
+              "target_ontologies": {
+                "$ref": "#/$defs/termReferences"
+              }
             },
             "anyOf": [
-              {"required": ["subject_ontologies"]},
-              {"required": ["subject_providers"]},
-              {"required": ["target_ontologies"]}
+              {
+                "required": [
+                  "subject_ontologies"
+                ]
+              },
+              {
+                "required": [
+                  "subject_providers"
+                ]
+              },
+              {
+                "required": [
+                  "target_ontologies"
+                ]
+              }
             ]
           },
           "default": []
@@ -885,29 +1366,87 @@
         "allowed_licenses": [],
         "require_license": false,
         "required_findings": [],
-        "directional_cycle_policy": {"skos:broadMatch": "error", "skos:narrowMatch": "error"},
+        "directional_cycle_policy": {
+          "skos:broadMatch": "error",
+          "skos:narrowMatch": "error"
+        },
         "many_to_one_rules": []
       }
     },
     "jobs": {
       "type": "object",
+      "description": "Concurrency, queueing, and retention limits for asynchronous background jobs.",
       "additionalProperties": false,
       "properties": {
         "allowed_types": {
           "type": "array",
-          "items": {"enum": ["classification", "project_qc", "semantic_diff", "inference_materialization"]},
+          "description": "Job types permitted to run asynchronously in this project.",
+          "items": {
+            "enum": [
+              "classification",
+              "project_qc",
+              "semantic_diff",
+              "inference_materialization"
+            ]
+          },
           "uniqueItems": true,
-          "default": ["classification", "project_qc", "semantic_diff", "inference_materialization"]
+          "default": [
+            "classification",
+            "project_qc",
+            "semantic_diff",
+            "inference_materialization"
+          ]
         },
-        "workers": {"type": "integer", "minimum": 1, "maximum": 2, "default": 2},
-        "queue_capacity": {"type": "integer", "minimum": 1, "maximum": 32, "default": 32},
-        "active_per_principal": {"type": "integer", "minimum": 1, "maximum": 8, "default": 8},
-        "retained_per_principal": {"type": "integer", "minimum": 1, "maximum": 32, "default": 32},
-        "retained_per_backend": {"type": "integer", "minimum": 1, "maximum": 128, "default": 128},
-        "retention_seconds": {"type": "integer", "minimum": 60, "maximum": 3600, "default": 3600}
+        "workers": {
+          "type": "integer",
+          "description": "Maximum number of concurrent background job worker threads.",
+          "minimum": 1,
+          "maximum": 2,
+          "default": 2
+        },
+        "queue_capacity": {
+          "type": "integer",
+          "description": "Maximum number of queued jobs waiting for execution.",
+          "minimum": 1,
+          "maximum": 32,
+          "default": 32
+        },
+        "active_per_principal": {
+          "type": "integer",
+          "description": "Maximum concurrent active jobs per calling principal.",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 8
+        },
+        "retained_per_principal": {
+          "type": "integer",
+          "description": "Maximum completed job records retained per principal.",
+          "minimum": 1,
+          "maximum": 32,
+          "default": 32
+        },
+        "retained_per_backend": {
+          "type": "integer",
+          "description": "Maximum completed job records retained across the backend.",
+          "minimum": 1,
+          "maximum": 128,
+          "default": 128
+        },
+        "retention_seconds": {
+          "type": "integer",
+          "description": "Time in seconds to retain completed job results before eviction.",
+          "minimum": 60,
+          "maximum": 3600,
+          "default": 3600
+        }
       },
       "default": {
-        "allowed_types": ["classification", "project_qc", "semantic_diff", "inference_materialization"],
+        "allowed_types": [
+          "classification",
+          "project_qc",
+          "semantic_diff",
+          "inference_materialization"
+        ],
         "workers": 2,
         "queue_capacity": 32,
         "active_per_principal": 8,
@@ -918,47 +1457,126 @@
     },
     "materialization": {
       "type": "object",
+      "description": "Guardrails and size limits for inference materialization.",
       "additionalProperties": false,
       "properties": {
-        "allowed_reasoners": {"$ref": "#/$defs/boundedStringList"},
+        "allowed_reasoners": {
+          "description": "Reasoner display names permitted for materialization (empty allows any installed reasoner).",
+          "$ref": "#/$defs/boundedStringList"
+        },
         "allowed_categories": {
           "type": "array",
-          "items": {"enum": [
-            "subclass_axioms", "equivalent_class_axioms", "class_assertions",
-            "property_hierarchy_axioms", "object_property_assertions", "data_property_assertions"
-          ]},
+          "description": "Inferred axiom categories permitted to be materialized.",
+          "items": {
+            "enum": [
+              "subclass_axioms",
+              "equivalent_class_axioms",
+              "class_assertions",
+              "property_hierarchy_axioms",
+              "object_property_assertions",
+              "data_property_assertions"
+            ]
+          },
           "uniqueItems": true,
           "default": [
-            "subclass_axioms", "equivalent_class_axioms", "class_assertions",
-            "property_hierarchy_axioms", "object_property_assertions", "data_property_assertions"
+            "subclass_axioms",
+            "equivalent_class_axioms",
+            "class_assertions",
+            "property_hierarchy_axioms",
+            "object_property_assertions",
+            "data_property_assertions"
           ]
         },
         "allowed_destinations": {
           "type": "array",
-          "items": {"enum": ["new_ontology", "project_file", "active_source"]},
+          "description": "Output targets permitted for materialized axioms ('new_ontology', 'project_file', 'active_source').",
+          "items": {
+            "enum": [
+              "new_ontology",
+              "project_file",
+              "active_source"
+            ]
+          },
           "uniqueItems": true,
-          "default": ["new_ontology", "project_file"]
+          "default": [
+            "new_ontology",
+            "project_file"
+          ]
         },
-        "allow_source_write": {"type": "boolean", "default": false},
-        "max_axioms_per_category": {"type": "integer", "minimum": 1, "maximum": 50000, "default": 50000},
-        "max_axioms_total": {"type": "integer", "minimum": 1, "maximum": 50000, "default": 50000},
-        "max_bytes": {"type": "integer", "minimum": 1024, "maximum": 67108864, "default": 67108864},
-        "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 3600000, "default": 120000}
+        "allow_source_write": {
+          "type": "boolean",
+          "description": "Explicit opt-in required when 'active_source' is included in allowed_destinations.",
+          "default": false
+        },
+        "max_axioms_per_category": {
+          "type": "integer",
+          "description": "Maximum inferred axioms materialized for any single category.",
+          "minimum": 1,
+          "maximum": 50000,
+          "default": 50000
+        },
+        "max_axioms_total": {
+          "type": "integer",
+          "description": "Maximum total inferred axioms materialized in one run.",
+          "minimum": 1,
+          "maximum": 50000,
+          "default": 50000
+        },
+        "max_bytes": {
+          "type": "integer",
+          "description": "Maximum serialized output size in bytes for materialized axioms.",
+          "minimum": 1024,
+          "maximum": 67108864,
+          "default": 67108864
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "description": "Maximum time in milliseconds allowed for inference materialization.",
+          "minimum": 1,
+          "maximum": 3600000,
+          "default": 120000
+        }
       },
-      "allOf": [{
-        "if": {
-          "properties": {"allowed_destinations": {"contains": {"const": "active_source"}}},
-          "required": ["allowed_destinations"]
-        },
-        "then": {"properties": {"allow_source_write": {"const": true}}, "required": ["allow_source_write"]}
-      }],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "allowed_destinations": {
+                "contains": {
+                  "const": "active_source"
+                }
+              }
+            },
+            "required": [
+              "allowed_destinations"
+            ]
+          },
+          "then": {
+            "properties": {
+              "allow_source_write": {
+                "const": true
+              }
+            },
+            "required": [
+              "allow_source_write"
+            ]
+          }
+        }
+      ],
       "default": {
         "allowed_reasoners": [],
         "allowed_categories": [
-          "subclass_axioms", "equivalent_class_axioms", "class_assertions",
-          "property_hierarchy_axioms", "object_property_assertions", "data_property_assertions"
+          "subclass_axioms",
+          "equivalent_class_axioms",
+          "class_assertions",
+          "property_hierarchy_axioms",
+          "object_property_assertions",
+          "data_property_assertions"
         ],
-        "allowed_destinations": ["new_ontology", "project_file"],
+        "allowed_destinations": [
+          "new_ontology",
+          "project_file"
+        ],
         "allow_source_write": false,
         "max_axioms_per_category": 50000,
         "max_axioms_total": 50000,
@@ -968,9 +1586,11 @@
     },
     "grounding_signals": {
       "type": "object",
+      "description": "Export settings for structured grounding-signal records.",
       "additionalProperties": false,
       "properties": {
         "path": {
+          "description": "Project-relative JSONL path for exported grounding signals.",
           "$ref": "#/$defs/safeRelativePath",
           "default": ".protege-mcp/grounding-signals.jsonl"
         }
@@ -981,33 +1601,47 @@
     },
     "release": {
       "type": "object",
+      "description": "Release packaging format, destination, and pre-release integrity checks.",
       "additionalProperties": false,
       "properties": {
         "format": {
-          "enum": ["rdfxml", "turtle", "functional", "owlxml", "obo"],
+          "description": "Target OWL serialization format for release artifacts.",
+          "enum": [
+            "rdfxml",
+            "turtle",
+            "functional",
+            "owlxml",
+            "obo"
+          ],
           "default": "turtle"
         },
         "output_dir": {
+          "description": "Project-relative directory where release artifacts are written.",
           "$ref": "#/$defs/projectPath"
         },
         "require_version_iri": {
           "type": "boolean",
+          "description": "When true, release preparation requires an explicit owl:versionIRI.",
           "default": true
         },
         "require_clean_round_trip": {
           "type": "boolean",
+          "description": "When true, release preparation verifies semantic round-trip equivalence after serialization.",
           "default": true
         },
         "include_mappings": {
           "type": "boolean",
+          "description": "When true, bundles the project SSSOM mapping set into the release.",
           "default": false
         },
         "include_grounding_signals": {
           "type": "boolean",
+          "description": "When true, bundles exported grounding signals into the release.",
           "default": false
         },
         "emit_reindex_delta": {
           "type": "boolean",
+          "description": "When true, emits a semantic reindex delta manifest alongside the release.",
           "default": false
         }
       }
@@ -1016,33 +1650,44 @@
   "$defs": {
     "nonEmptyString": {
       "type": "string",
+      "description": "Non-empty, non-whitespace string (up to 2048 characters).",
       "minLength": 1,
       "maxLength": 2048,
       "pattern": "\\S"
     },
     "iri": {
       "type": "string",
+      "description": "Absolute IRI/URI without whitespace or control characters.",
       "maxLength": 4096,
       "format": "uri",
       "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^ \\u0000-\\u001F\\u007F]+$"
     },
     "safeRelativePath": {
       "type": "string",
+      "description": "Project-relative path without leading slash, drive letter, or '..' traversal segments.",
       "minLength": 1,
       "maxLength": 4096,
       "pattern": "^(?![/\\\\])(?![A-Za-z]:)(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+$"
     },
     "projectPath": {
       "type": "string",
+      "description": "Non-empty path string (resolved relative to project_root unless external paths are enabled).",
       "minLength": 1,
       "maxLength": 4096,
       "pattern": "\\S"
     },
     "severity": {
-      "enum": ["error", "warning", "warn", "info"]
+      "description": "Finding or gate severity level ('error', 'warning' or 'warn', and 'info').",
+      "enum": [
+        "error",
+        "warning",
+        "warn",
+        "info"
+      ]
     },
     "termReferences": {
       "type": "array",
+      "description": "Unique list of CURIEs or full IRIs referencing ontology terms.",
       "maxItems": 128,
       "items": {
         "$ref": "#/$defs/nonEmptyString"
@@ -1052,6 +1697,7 @@
     },
     "languages": {
       "type": "array",
+      "description": "Unique list of BCP 47 language tags (e.g., 'en', 'en-US').",
       "maxItems": 16,
       "items": {
         "type": "string",
@@ -1062,6 +1708,7 @@
     },
     "languagePriority": {
       "type": "array",
+      "description": "Ordered priority list of up to 4 BCP 47 language tags.",
       "maxItems": 4,
       "items": {
         "type": "string",
@@ -1072,25 +1719,31 @@
     },
     "providerId": {
       "type": "string",
+      "description": "Lowercase identifier for an external terminology provider or origin alias.",
       "minLength": 1,
       "maxLength": 64,
       "pattern": "^[a-z][a-z0-9_-]{0,63}$"
     },
     "credentialId": {
       "type": "string",
+      "description": "Opaque owner-local credential alias (secrets are never stored in policy files).",
       "minLength": 1,
       "maxLength": 64,
       "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
     },
     "boundedStringList": {
       "type": "array",
+      "description": "Unique list of up to 128 non-empty strings.",
       "maxItems": 128,
-      "items": {"$ref": "#/$defs/nonEmptyString"},
+      "items": {
+        "$ref": "#/$defs/nonEmptyString"
+      },
       "uniqueItems": true,
       "default": []
     },
     "pathList": {
       "type": "array",
+      "description": "Non-empty unique list of project paths or glob patterns.",
       "minItems": 1,
       "maxItems": 128,
       "items": {

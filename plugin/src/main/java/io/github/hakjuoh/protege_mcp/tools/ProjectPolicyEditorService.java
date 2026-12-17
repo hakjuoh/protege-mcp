@@ -119,8 +119,10 @@ public final class ProjectPolicyEditorService {
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(
                 targetPath, activeDocument, activeOntologyIri, reasoners,
                 selectedReasoner, profile, projectId);
-        ValidationReport report = validateDraft(
-                targetPath, scaffold.template().yaml(), activeDocument, activeOntologyIri, reasoners);
+        boolean hasPendingInvariants = !scaffold.recommendedInvariantFiles().isEmpty();
+        ValidationReport report = validateDraftInternal(
+                targetPath, scaffold.template().yaml(), activeDocument, activeOntologyIri, reasoners,
+                true, hasPendingInvariants);
         return new StarterPreview(
                 DirectAccessPolicy.canonicalCandidate(targetPath.toAbsolutePath().normalize()),
                 scaffold.projectRoot(),
@@ -140,7 +142,7 @@ public final class ProjectPolicyEditorService {
             String activeOntologyIri,
             List<String> installedReasoners) throws IOException {
         return validateDraftInternal(
-                targetPath, draftYaml, activeDocument, activeOntologyIri, installedReasoners, true);
+                targetPath, draftYaml, activeDocument, activeOntologyIri, installedReasoners, true, false);
     }
 
     private static ValidationReport validateDraftInternal(
@@ -150,6 +152,19 @@ public final class ProjectPolicyEditorService {
             String activeOntologyIri,
             List<String> installedReasoners,
             boolean ignorePendingMetadata) throws IOException {
+        return validateDraftInternal(
+                targetPath, draftYaml, activeDocument, activeOntologyIri, installedReasoners,
+                ignorePendingMetadata, false);
+    }
+
+    private static ValidationReport validateDraftInternal(
+            Path targetPath,
+            String draftYaml,
+            Path activeDocument,
+            String activeOntologyIri,
+            List<String> installedReasoners,
+            boolean ignorePendingMetadata,
+            boolean ignorePendingInvariants) throws IOException {
         Objects.requireNonNull(targetPath, "targetPath");
         Path canonicalTarget = validateAndCanonicalizeTarget(targetPath);
         byte[] bytes = (draftYaml == null ? "" : draftYaml).getBytes(StandardCharsets.UTF_8);
@@ -165,21 +180,22 @@ public final class ProjectPolicyEditorService {
         ProjectPolicy candidate = ProjectPolicyTools.validateCandidate(canonicalTarget, bytes, live);
         List<PolicyIssue> issues = combineWithOwnerWarnings(candidate);
         Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
-        boolean pendingMetadataValid = !candidate.valid() && ignorePendingMetadata
-                && isValidIgnoringPendingMetadata(canonicalTarget, projectRoot, candidate);
-        boolean valid = candidate.valid() || pendingMetadataValid;
-        if (pendingMetadataValid) {
-            issues = removePendingMetadataError(issues);
+        boolean pendingAssetsValid = !candidate.valid() && ignorePendingMetadata
+                && isValidIgnoringPendingScaffoldAssets(
+                        canonicalTarget, projectRoot, candidate, ignorePendingInvariants);
+        boolean valid = candidate.valid() || pendingAssetsValid;
+        if (pendingAssetsValid) {
+            issues = removePendingScaffoldAssetErrors(issues, ignorePendingInvariants);
         }
         return new ValidationReport(valid, candidate, issues);
     }
 
-    private static List<PolicyIssue> removePendingMetadataError(List<PolicyIssue> issues) {
+    private static List<PolicyIssue> removePendingScaffoldAssetErrors(
+            List<PolicyIssue> issues, boolean ignorePendingInvariants) {
         List<PolicyIssue> out = new ArrayList<>(issues.size());
         for (PolicyIssue issue : issues) {
-            if ("error".equals(issue.severity())
-                    && "asset_missing".equals(issue.code())
-                    && "interoperability.metadata.path".equals(issue.path())) {
+            if (isPendingMetadataIssue(issue)
+                    || (ignorePendingInvariants && isPendingInvariantIssue(issue))) {
                 continue;
             }
             out.add(issue);
@@ -187,25 +203,39 @@ public final class ProjectPolicyEditorService {
         return List.copyOf(out);
     }
 
-    private static boolean isValidIgnoringPendingMetadata(
-            Path canonicalTarget, Path projectRoot, ProjectPolicy candidate) {
-        if (Files.exists(canonicalTarget)
-                || Files.exists(projectRoot.resolve(ProjectPolicyScaffold.RO_CRATE_METADATA))) {
+    private static boolean isPendingMetadataIssue(PolicyIssue issue) {
+        return "error".equals(issue.severity())
+                && "asset_missing".equals(issue.code())
+                && "interoperability.metadata.path".equals(issue.path());
+    }
+
+    private static boolean isPendingInvariantIssue(PolicyIssue issue) {
+        return "error".equals(issue.severity())
+                && "asset_pattern_empty".equals(issue.code())
+                && "validation.invariants.paths".equals(issue.path());
+    }
+
+    private static boolean isValidIgnoringPendingScaffoldAssets(
+            Path canonicalTarget, Path projectRoot, ProjectPolicy candidate,
+            boolean ignorePendingInvariants) {
+        if (Files.exists(canonicalTarget)) {
             return false;
         }
-        boolean sawPendingMetadata = false;
+        boolean allowMetadata = !Files.exists(projectRoot.resolve(ProjectPolicyScaffold.RO_CRATE_METADATA));
+        boolean sawPendingAsset = false;
         for (PolicyIssue issue : candidate.issues()) {
             if (!"error".equals(issue.severity())) {
                 continue;
             }
-            if ("asset_missing".equals(issue.code())
-                    && "interoperability.metadata.path".equals(issue.path())) {
-                sawPendingMetadata = true;
+            if (allowMetadata && isPendingMetadataIssue(issue)) {
+                sawPendingAsset = true;
+            } else if (ignorePendingInvariants && isPendingInvariantIssue(issue)) {
+                sawPendingAsset = true;
             } else {
                 return false;
             }
         }
-        return sawPendingMetadata;
+        return sawPendingAsset;
     }
 
     public static String applyStructuredPatch(String draftYaml, Map<String, Object> patch)
