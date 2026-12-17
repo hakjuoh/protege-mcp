@@ -957,10 +957,23 @@ public final class RefactorTools {
             extra.put("changes", changes.size());
             extra.put("new_iri_already_in_signature", res.collision());
             extra.put("rewritten_axioms_sample", sample);
-            extra.put("note", "Nothing was changed. Call commit_change_set with change_set_id "
-                    + "to apply atomically.");
+            if (hasOntologyAnnotationChanges(changes)) {
+                // A change set carries axiom changes only; an ontology header annotation that references
+                // the entity is rewritten too, so report the rewrite without a committable change set (as
+                // delete_entity does) instead of failing the whole preview.
+                extra.put("committable", false);
+                extra.put("note", "Nothing was changed. An ontology annotation references this entity, so "
+                        + "this rename cannot be staged as a change set; re-run without 'preview' to apply "
+                        + "(it rewrites the header annotation too).");
+            } else {
+                extra.put("note", "Nothing was changed. Call commit_change_set with change_set_id "
+                        + "to apply atomically.");
+            }
             return extra;
         });
+        if (Boolean.FALSE.equals(meta.get("committable"))) {
+            return Tools.ok(meta);
+        }
         Map<String, Object> replay = new LinkedHashMap<>();
         replay.put("entity", entityRef);
         replay.put("new_iri", newIriRef);
@@ -968,6 +981,15 @@ public final class RefactorTools {
         replay.put("scope", scope);
         return ChangeSetTools.previewPrepared(ctx, a, mm -> planRename(mm, entityRef, newIriRef, scope),
                 RENAME_ENTITY_RECIPE, replay, null, meta, null);
+    }
+
+    private static boolean hasOntologyAnnotationChanges(List<OWLOntologyChange> changes) {
+        for (OWLOntologyChange change : changes) {
+            if (!change.isAxiomChange()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static CallToolResult previewDelete(ToolContext ctx, Map<String, Object> a,
@@ -1418,7 +1440,8 @@ public final class RefactorTools {
     private static CallToolResult previewRenameEntities(ToolContext ctx, Map<String, Object> a) {
         String mode = normalizeRenameMode(Tools.optString(a, "mode"));
         String scope = normalizeScope(Tools.optString(a, "scope"));
-        record BatchMeta(Map<String, Object> extra, List<Map<String, String>> renamedPairs) {}
+        record BatchMeta(Map<String, Object> extra, List<Map<String, String>> renamedPairs,
+                boolean committable) {}
         BatchMeta meta = ctx.access().compute(mm -> {
             OntologyRefactorService.BatchRenameResult res = computeBatchRename(mm, a);
             List<Map<String, Object>> sample = new ArrayList<>();
@@ -1446,11 +1469,22 @@ public final class RefactorTools {
             extra.put("collisions", res.collisions());
             extra.put("affected_ontologies", res.affectedOntologies());
             extra.put("mappings_sample", sample);
+            boolean committable = !hasOntologyAnnotationChanges(res.changes());
+            if (!committable) {
+                extra.put("committable", false);
+            }
             extra.put("note", res.changes().isEmpty()
                     ? "No matching entities required renaming."
-                    : "Nothing was changed. Call commit_change_set with change_set_id to apply atomically.");
-            return new BatchMeta(extra, pairs);
+                    : !committable
+                            ? "Nothing was changed. An ontology annotation references a renamed entity, so "
+                                    + "this batch cannot be staged as a change set; re-run without "
+                                    + "'preview' to apply (it rewrites the header annotation too)."
+                            : "Nothing was changed. Call commit_change_set with change_set_id to apply atomically.");
+            return new BatchMeta(extra, pairs, committable);
         });
+        if (!meta.committable()) {
+            return Tools.ok(meta.extra());
+        }
         Map<String, Object> replay = new LinkedHashMap<>(a);
         replay.put("mode", mode);
         replay.put("scope", scope);

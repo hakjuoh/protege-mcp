@@ -329,6 +329,23 @@ class CurationChangeSetPreviewTest {
     }
 
     @Test
+    void renamePreviewSucceedsWhenAnOntologyHeaderAnnotationReferencesTheEntity(@TempDir Path temp)
+            throws Exception {
+        OWLOntology ontology = ontology(temp);
+        OWLDataFactory df = ontology.getOWLOntologyManager().getOWLDataFactory();
+        var foo = df.getOWLClass(IRI.create(NS + "Foo"));
+        ontology.getOWLOntologyManager().addAxiom(ontology, df.getOWLDeclarationAxiom(foo));
+        ontology.getOWLOntologyManager().applyChange(new org.semanticweb.owlapi.model.AddOntologyAnnotation(
+                ontology, df.getOWLAnnotation(df.getRDFSSeeAlso(), foo.getIRI())));
+        ToolContext ctx = context(ontology);
+
+        Map<String, Object> preview = structured(call(ctx, "rename_entity", Map.of(
+                "entity", NS + "Foo", "new_iri", NS + "Bar", "preview", true)));
+        assertEquals(Boolean.FALSE, preview.get("committable"), preview::toString);
+        assertTrue(String.valueOf(preview.get("note")).contains("ontology annotation"), preview::toString);
+    }
+
+    @Test
     void batchPreviewAcceptsAGatesOverride(@TempDir Path temp) throws Exception {
         // Review finding: the batch schemas rejected `gates`, leaving no documented way to preview a
         // harmless batch in an ontology whose pre-existing unsatisfiable classes fail the default
@@ -584,6 +601,7 @@ class CurationChangeSetPreviewTest {
         ToolRegistry registry = new ToolRegistry();
         CurationTools.register(registry, ctx);
         WriteTools.register(registry, ctx);
+        RefactorTools.register(registry, ctx);
         for (SyncToolSpecification spec : registry.build()) {
             if (spec.tool().name().equals(tool)) {
                 return spec.callHandler().apply(ToolTestExchange.localAdmin(),
