@@ -1,0 +1,35 @@
+package io.github.hakjuoh.protege_mcp.tools;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.google.common.base.Optional;
+import org.junit.jupiter.api.Test;
+import org.protege.editor.owl.model.OWLModelManager;
+import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyID;
+import org.semanticweb.owlapi.model.OWLOntologyManager;
+
+/** Two loaded versions of one ontology share an ontology IRI; a reference to it must not silently pick one. */
+class LoadedOntologyAmbiguityTest {
+
+    @Test
+    void sharedOntologyIriIsAmbiguousButAVersionIriIsExact() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        IRI ontologyIri = IRI.create("http://example.org/ont");
+        OWLOntology v1 = manager.createOntology(new OWLOntologyID(
+                Optional.of(ontologyIri), Optional.of(IRI.create("http://example.org/ont/1.0"))));
+        OWLOntology v2 = manager.createOntology(new OWLOntologyID(
+                Optional.of(ontologyIri), Optional.of(IRI.create("http://example.org/ont/2.0"))));
+        OWLModelManager mm = FakeModelManager.over(v2);
+
+        assertSame(v1, OntologyDocumentTools.findLoadedOntology(mm, "http://example.org/ont/1.0"));
+        assertSame(v2, OntologyDocumentTools.findLoadedOntology(mm, "http://example.org/ont/2.0"));
+        ToolArgException ambiguous = assertThrows(ToolArgException.class,
+                () -> OntologyDocumentTools.findLoadedOntology(mm, "http://example.org/ont"));
+        assertEquals("ambiguous_ontology", ambiguous.code());
+    }
+}

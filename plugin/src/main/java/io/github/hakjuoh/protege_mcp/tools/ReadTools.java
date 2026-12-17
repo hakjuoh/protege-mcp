@@ -41,6 +41,9 @@ public final class ReadTools {
                     for (OWLOntology o : onts) {
                         Map<String, Object> entry = new LinkedHashMap<>();
                         entry.put("id", ontologyLabel(o));
+                        // Two loaded versions of one ontology share the id; the version IRI tells them apart.
+                        entry.put("version_iri", o.getOntologyID().getVersionIRI().isPresent()
+                                ? o.getOntologyID().getVersionIRI().get().toString() : null);
                         entry.put("anonymous", o.getOntologyID().isAnonymous());
                         entry.put("active", o.equals(active));
                         entry.put("dirty", dirty.contains(o));

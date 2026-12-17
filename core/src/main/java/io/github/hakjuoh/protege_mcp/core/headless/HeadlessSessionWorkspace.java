@@ -749,15 +749,22 @@ final class HeadlessSessionWorkspace {
 
     private OWLOntology findLoadedOntology(String ref) {
         String trimmed = ref.trim();
+        List<OWLOntology> byVersion = new ArrayList<>();
+        List<OWLOntology> others = new ArrayList<>();
         for (OWLOntology candidate : manager.getOntologies()) {
             OWLOntologyID id = candidate.getOntologyID();
             String ont = id.getOntologyIRI().isPresent()
                     ? id.getOntologyIRI().get().toString() : null;
             String ver = id.getVersionIRI().isPresent()
                     ? id.getVersionIRI().get().toString() : null;
-            if (trimmed.equals(ont) || trimmed.equals(ver)
+            if (trimmed.equals(ver)) {
+                byVersion.add(candidate);
+                continue;
+            }
+            if (trimmed.equals(ont)
                     || (ont != null && ver != null && trimmed.equals(ont + " @ " + ver))) {
-                return candidate;
+                others.add(candidate);
+                continue;
             }
             Path doc = documentPaths.get(candidate);
             if (doc != null && (trimmed.equals(doc.toString())
@@ -766,10 +773,24 @@ final class HeadlessSessionWorkspace {
                                     .replace('\\', '/')))
                     || (doc.getFileName() != null
                             && trimmed.equals(doc.getFileName().toString())))) {
-                return candidate;
+                others.add(candidate);
             }
         }
-        return null;
+        List<OWLOntology> matches = byVersion.isEmpty() ? others : byVersion;
+        if (matches.size() > 1) {
+            List<String> labels = new ArrayList<>();
+            for (OWLOntology match : matches) {
+                labels.add(match.getOntologyID().getOntologyIRI().isPresent()
+                        ? match.getOntologyID().getOntologyIRI().get()
+                                + (match.getOntologyID().getVersionIRI().isPresent()
+                                        ? " @ " + match.getOntologyID().getVersionIRI().get() : "")
+                        : String.valueOf(documentPaths.get(match)));
+            }
+            throw failure("ambiguous_ontology", "'" + trimmed + "' matches " + matches.size()
+                    + " loaded ontologies (" + String.join(", ", labels)
+                    + "). Pass a version IRI (or 'ontology IRI @ version IRI') to choose one.", false);
+        }
+        return matches.isEmpty() ? null : matches.get(0);
     }
 
     private void validateHeadlessReasoner(String requested) {

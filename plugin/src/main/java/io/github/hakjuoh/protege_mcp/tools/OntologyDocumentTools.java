@@ -321,24 +321,48 @@ public final class OntologyDocumentTools {
     }
 
     /**
-     * Find a loaded ontology by ontology IRI or version IRI string (exact match); null matches
-     * nothing.
+     * Find a loaded ontology by ontology IRI or version IRI string (exact match); null matches nothing.
+     * An exact version-IRI match wins; when several loaded ontologies share the referenced ontology IRI (two
+     * versions of one ontology) the reference is ambiguous and is refused with the candidates instead of
+     * silently picking whichever iterates first.
      */
     static OWLOntology findLoadedOntology(OWLModelManager mm, String ref) {
         if (ref == null) {
             return null;
         }
+        List<OWLOntology> byVersion = new ArrayList<>();
+        List<OWLOntology> byOntologyIri = new ArrayList<>();
         for (OWLOntology o : mm.getOntologies()) {
             OWLOntologyID id = o.getOntologyID();
-            if (id.getOntologyIRI().isPresent()
-                    && id.getOntologyIRI().get().toString().equals(ref)) {
-                return o;
-            }
             if (id.getVersionIRI().isPresent() && id.getVersionIRI().get().toString().equals(ref)) {
-                return o;
+                byVersion.add(o);
+            } else if (id.getOntologyIRI().isPresent()
+                    && id.getOntologyIRI().get().toString().equals(ref)) {
+                byOntologyIri.add(o);
             }
         }
-        return null;
+        List<OWLOntology> matches = byVersion.isEmpty() ? byOntologyIri : byVersion;
+        if (matches.size() <= 1) {
+            return matches.isEmpty() ? null : matches.get(0);
+        }
+        List<Map<String, Object>> candidates = new ArrayList<>();
+        for (OWLOntology o : matches) {
+            Map<String, Object> candidate = new java.util.LinkedHashMap<>();
+            OWLOntologyID id = o.getOntologyID();
+            candidate.put("ontology_iri", id.getOntologyIRI().isPresent()
+                    ? id.getOntologyIRI().get().toString() : null);
+            candidate.put("version_iri", id.getVersionIRI().isPresent()
+                    ? id.getVersionIRI().get().toString() : null);
+            candidate.put("document", String.valueOf(mm.getOWLOntologyManager().getOntologyDocumentIRI(o)));
+            candidates.add(candidate);
+        }
+        Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("reference", ref);
+        details.put("candidates", candidates);
+        throw new ToolArgException("ambiguous_ontology",
+                "'" + ref + "' matches " + matches.size() + " loaded ontologies (versions of one ontology). "
+                        + "Pass a version IRI to choose one; see the candidates.",
+                details, false);
     }
 
     static CallToolResult doLoad(
