@@ -172,6 +172,25 @@ class OntologyRefactorServiceTest {
     }
 
     @Test
+    void iriToLabelRenameSkipsReferencedButUndeclaredExternalTerms() throws Exception {
+        OWLOntologyManager om = OwlManagers.create();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/ext"));
+        OWLClass mine = df.getOWLClass(IRI.create("http://example.org/ext#MyActivity"));
+        OWLClass external = df.getOWLClass(IRI.create("http://www.w3.org/ns/prov#Activity"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(mine));
+        om.addAxiom(ont, df.getOWLSubClassOfAxiom(mine, external));
+        var cfg = new ConvertIrisConfig("http://example.org/id/", "EX_", IdGenerator.SEQUENTIAL, 1, 7,
+                df.getRDFSLabel(), "en", WordSeparator.SPACE, false, false, Set.of(), null);
+
+        var res = OntologyRefactorService.planConvertIrisToLabels(om, df, Set.of(ont), Set.of(ont), cfg);
+
+        assertEquals(1, res.mappings().size(), "only the declared local term is renamed");
+        assertEquals(mine.getIRI().toString(), res.mappings().get(0).oldIri());
+        assertTrue(res.skippedCount() >= 1, "the external prov:Activity is skipped");
+    }
+
+    @Test
     void changeOntologyIdCascadesEntityIrisAndImports() throws Exception {
         OWLOntologyManager om = OwlManagers.create();
         OWLDataFactory df = om.getOWLDataFactory();

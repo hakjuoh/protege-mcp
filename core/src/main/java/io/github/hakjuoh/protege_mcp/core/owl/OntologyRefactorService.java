@@ -476,6 +476,14 @@ public final class OntologyRefactorService {
                 skipped++;
                 continue;
             }
+            // Without an explicit namespace_filter only terms the target ontologies DECLARE are renamed: an
+            // entity that is merely referenced (prov:Activity under SubClassOf, an imported upper-ontology
+            // class) belongs to someone else, and renaming it would cut the active ontology off from its
+            // definition and leave an orphan IRI.
+            if (!hasNamespaceFilter && !isDeclaredIn(entry.getValue(), targets)) {
+                skipped++;
+                continue;
+            }
             String local = localName(oldIri);
             if (local.isBlank()) {
                 skipped++;
@@ -1856,6 +1864,17 @@ public final class OntologyRefactorService {
             }
         }
         return Set.copyOf(hosts);
+    }
+
+    private static boolean isDeclaredIn(List<OWLEntity> group, Set<OWLOntology> targets) {
+        for (OWLEntity entity : group) {
+            for (OWLOntology ont : targets) {
+                if (ont.isDeclared(entity)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean isExternalOrReserved(List<OWLEntity> group, Set<String> scopeHosts) {
