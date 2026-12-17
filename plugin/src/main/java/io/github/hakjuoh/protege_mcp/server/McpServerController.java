@@ -42,6 +42,8 @@ public final class McpServerController implements ManagedServer {
     private final String assistantWindowId = UUID.randomUUID().toString();
 
     private volatile boolean running;
+    /** The ceiling the RUNNING server enforces (fixed at start); null while stopped. */
+    private volatile io.github.hakjuoh.protege_mcp.core.auth.ToolProfile enforcedToolProfile;
     private volatile int boundPort;
     private volatile int configuredPort;
     /** Last startup error if start() failed. */
@@ -141,6 +143,7 @@ public final class McpServerController implements ManagedServer {
             }
             this.toolContext = context;
             io.github.hakjuoh.protege_mcp.core.auth.ToolProfile ceiling = config.getToolProfile();
+            recordEnforcedToolProfile(ceiling);
             SessionToolProfileRegistry sessionProfiles = new SessionToolProfileRegistry(
                     ceiling,
                     io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog.names());
@@ -192,6 +195,7 @@ public final class McpServerController implements ManagedServer {
     public synchronized void stop() {
         safeStopInternals();
         running = false;
+        enforcedToolProfile = null;
         boundPort = 0;
         brokerManaged = false;
         brokerSecret = null;
@@ -431,9 +435,19 @@ public final class McpServerController implements ManagedServer {
                 McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, true);
     }
 
-    /** Live read - configured server-wide MCP tool profile ceiling. */
+    /**
+     * The tool-profile ceiling Assistant/preset profiles must be clamped against: the one the running
+     * server enforces (fixed at start, so widening the preference needs a restart), else the live
+     * preference when no server is running yet. Clamping against the live preference made every
+     * Assistant turn request a profile the running server refused with tool_profile_exceeds_ceiling.
+     */
     public io.github.hakjuoh.protege_mcp.core.auth.ToolProfile getConfiguredToolProfile() {
-        return McpConfig.load().getToolProfile();
+        io.github.hakjuoh.protege_mcp.core.auth.ToolProfile enforced = enforcedToolProfile;
+        return enforced != null ? enforced : McpConfig.load().getToolProfile();
+    }
+
+    void recordEnforcedToolProfile(io.github.hakjuoh.protege_mcp.core.auth.ToolProfile ceiling) {
+        this.enforcedToolProfile = ceiling;
     }
 
     /** Record an actionable startup failure when startup fails outside {@code startInternal}. */
