@@ -666,4 +666,41 @@ class CurationToolsCoverageTest {
             }
         }
     }
+
+    @Test
+    void copyAnnotationsSkipsWhatAnImportedReplacementAlreadyCarries() throws OWLOntologyCreationException {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology imported = m.createOntology(org.semanticweb.owlapi.model.IRI.create("http://example.org/imp"));
+        OWLOntology o = m.createOntology(org.semanticweb.owlapi.model.IRI.create("http://example.org/main"));
+        m.applyChange(new org.semanticweb.owlapi.model.AddImport(o,
+                df.getOWLImportsDeclaration(org.semanticweb.owlapi.model.IRI.create("http://example.org/imp"))));
+        OWLClass replacement = cls(df, "CL_0000000");
+        OWLClass old = cls(df, "OldCell");
+        m.addAxiom(imported, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), replacement.getIRI(), df.getOWLLiteral("cell")));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), old.getIRI(), df.getOWLLiteral("old cell")));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSComment(), old.getIRI(), df.getOWLLiteral("a definition")));
+        org.semanticweb.owlapi.model.OWLAnnotationProperty skosDefinition = df.getOWLAnnotationProperty(
+                org.semanticweb.owlapi.model.IRI.create("http://www.w3.org/2004/02/skos/core#definition"));
+        m.addAxiom(imported, df.getOWLAnnotationAssertionAxiom(
+                skosDefinition, replacement.getIRI(), df.getOWLLiteral("the real definition")));
+        m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(
+                skosDefinition, old.getIRI(), df.getOWLLiteral("a second definition")));
+
+        List<OWLOntologyChange> changes = new java.util.ArrayList<>();
+        CurationTools.copyNonDeprecationAnnotations(changes, df, o, old, replacement.getIRI(),
+                df.getOWLAnnotationProperty(org.semanticweb.owlapi.model.IRI.create(
+                        "http://purl.obolibrary.org/obo/IAO_0100001")),
+                Collections.singleton(o));
+
+        assertTrue(changes.stream().noneMatch(c -> String.valueOf(c.getAxiom()).contains("old cell")),
+                "the imported replacement already has a label, so the old label is not copied: " + changes);
+        assertTrue(changes.stream().noneMatch(c -> String.valueOf(c.getAxiom()).contains("second definition")),
+                "a second skos:definition is not stacked on the imported replacement's definition");
+        assertTrue(changes.stream().anyMatch(c -> String.valueOf(c.getAxiom()).contains("a definition")),
+                "a rdfs:comment (not a dedicated definition property) is still copied");
+    }
 }

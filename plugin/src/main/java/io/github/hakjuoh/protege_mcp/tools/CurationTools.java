@@ -571,7 +571,7 @@ public final class CurationTools {
         return changes;
     }
 
-    private static void copyNonDeprecationAnnotations(
+    static void copyNonDeprecationAnnotations(
             List<OWLOntologyChange> changes,
             OWLDataFactory df,
             OWLOntology ont,
@@ -585,9 +585,16 @@ public final class CurationTools {
         record PropVal(IRI prop, OWLAnnotationValue val) {}
         Set<PropVal> existingOnTarget = new LinkedHashSet<>();
         Set<IRI> replacementLabelPropIris = new LinkedHashSet<>();
-        for (OWLOntology scoped : effectiveScope) {
+        Set<IRI> replacementPropIris = new LinkedHashSet<>();
+        // What the replacement already carries is judged over the whole imports closure (plus the copy scope):
+        // replacing a local term by an imported reference term is the common case, and its label/definition
+        // live in the import. Only where the new axioms land depends on the scope.
+        Set<OWLOntology> existenceScope = new LinkedHashSet<>(ont.getImportsClosure());
+        existenceScope.addAll(effectiveScope);
+        for (OWLOntology scoped : existenceScope) {
             for (OWLAnnotationAssertionAxiom ax : scoped.getAnnotationAssertionAxioms(replacedBy)) {
                 existingOnTarget.add(new PropVal(ax.getProperty().getIRI(), ax.getValue()));
+                replacementPropIris.add(ax.getProperty().getIRI());
                 if (io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.isLabelProperty(
                         ax.getProperty(), labelProps)) {
                     replacementLabelPropIris.add(ax.getProperty().getIRI());
@@ -609,6 +616,13 @@ public final class CurationTools {
                 if (io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.isLabelProperty(
                         ax.getProperty(), labelProps)
                         && replacementLabelPropIris.contains(propIri)) {
+                    continue;
+                }
+                // A definition is single-valued in spirit: do not stack a second one on a replacement that
+                // already carries a definition under the same property.
+                if (io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.DEDICATED_DEFINITION_PROPERTIES
+                                .contains(propIri.toString())
+                        && replacementPropIris.contains(propIri)) {
                     continue;
                 }
                 PropVal key = new PropVal(propIri, ax.getValue());
