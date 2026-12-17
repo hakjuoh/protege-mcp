@@ -107,25 +107,25 @@ public final class EntityContextService {
         if (options == null) {
             return;
         }
+        if (options.includeLogicalRenderings() && entity.isOWLClass()) {
+            card.put("is_primitive", LogicalRenderingService.isPrimitive(entity, scope));
+        }
+        if (options.includeVisualMetadata()) {
+            card.put("visual_metadata", buildVisualMetadata(entity, scope));
+        }
+        if (options.includeLogicalRenderings()) {
+            card.put("logical_renderings", LogicalRenderingService.renderForEntity(
+                    entity, scope, closure, limit, options.folStyle()));
+        }
+        if (options.includeInferred()) {
+            card.put("inferred", buildInferred(entity, closure, limit, reasoner, reasonerStatus));
+        }
         if (options.includeSiblings() && entity.isOWLClass()) {
             attachSiblings(card, entity.asOWLClass(), scope, closure, options.maxNodes());
         }
         if (options.depth() > 1 || options.includeVisualMetadata()) {
             card.put("neighborhood", buildNeighborhood(entity, scope, closure, options,
                     reasoner, reasonerStatus));
-        }
-        if (options.includeInferred()) {
-            card.put("inferred", buildInferred(entity, closure, limit, reasoner, reasonerStatus));
-        }
-        if (options.includeVisualMetadata()) {
-            card.put("visual_metadata", buildVisualMetadata(entity, scope));
-        }
-        if (options.includeLogicalRenderings()) {
-            if (entity.isOWLClass()) {
-                card.put("is_primitive", LogicalRenderingService.isPrimitive(entity, scope));
-            }
-            card.put("logical_renderings", LogicalRenderingService.renderForEntity(
-                    entity, scope, closure, limit, options.folStyle()));
         }
     }
 
@@ -295,8 +295,8 @@ public final class EntityContextService {
             row.put("shared_parents", parentRows);
             siblingRows.add(row);
         }
-        card.put("siblings", siblingRows);
         card.put("siblings_truncated", truncated);
+        card.put("siblings", siblingRows);
     }
 
     private record Edge(OWLEntity source, String predicate, OWLEntity target, int hop) {
@@ -401,13 +401,13 @@ public final class EntityContextService {
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("depth", options.depth());
-        out.put("nodes", List.copyOf(nodesByIri.values()));
-        out.put("edges", List.copyOf(edgeRows));
         out.put("node_count", nodesByIri.size());
         out.put("edge_count", edgeRows.size());
         out.put("max_nodes", options.maxNodes());
         out.put("max_edges", options.maxEdges());
         out.put("truncated", truncated);
+        out.put("nodes", List.copyOf(nodesByIri.values()));
+        out.put("edges", List.copyOf(edgeRows));
         return out;
     }
 

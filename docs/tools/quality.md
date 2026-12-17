@@ -650,17 +650,18 @@ Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLI
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `entity` | string | no | — | Target entity IRI, CURIE, or label. Omit for batch validation over FOL-annotated entities. |
+| `entity` | string | no | — | Target entity IRI, CURIE, or label. Omit (along with `items`) to scan FOL-annotated entities. |
 | `fol_text` | string | no | — | Explicit FOL or CLIF formula to validate against `entity` instead of reading an annotation. |
+| `items` | array | no | — | Explicit batch of 1–64 `{entity, fol_text?, annotation_property?}` entries to validate in one call (mutually exclusive with `entity`/`fol_text`). |
 | `annotation_property` | string | no | auto | Optional annotation property IRI/name storing the FOL definition. |
-| `include_imports` | boolean | no | `false` | Batch mode: include imported ontologies. |
-| `limit` | integer | no | `50` | Batch mode: maximum entities to validate (1–500). |
+| `include_imports` | boolean | no | `false` | Scan-batch mode: include imported ontologies. |
+| `limit` | integer | no | `50` | Scan-batch mode: maximum entities to validate (1–500). |
 
 **Returns**
 
 - `mode`: string — `"single"` or `"batch"`.
-- Single mode: `entity_iri`, `entity_label`, `annotation_property`, `fol_text`, `dialect` (`"infix"` \| `"clif"` \| `"none"`), `syntax_valid`, `syntax_errors`, `top_level_connective`, `quantifiers`, `free_variables`, `uses_equality`, `owl_is_primitive`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`, `connective_alignment`, `status`, `review_required`, and when multiple FOL annotations are present on the entity: `annotation_count`, `additional_fol_annotations`.
-- Batch mode: `checked_count`, `aligned_count`, `mismatch_count`, `syntax_error_count`, `needs_review_count`, `truncated`, `coverage_summary`, `items`.
+- Single mode: summary fields first (`entity_iri`, `entity_label`, `annotation_property`, `status`, `review_required`, `syntax_valid`, `connective_alignment`, `owl_is_primitive`, `dialect`, `top_level_connective`, `syntax_errors`), followed by parsed details (`quantifiers`, `free_variables`, `uses_equality`, `fol_text`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`), and when multiple FOL annotations are present on the entity: `annotation_count`, `additional_fol_annotations`.
+- Batch mode (`items` or ontology scan): `checked_count`, `aligned_count`, `mismatch_count`, `syntax_error_count`, `needs_review_count`, `truncated`, `coverage_summary` (scan mode), `items`.
 
 ---
 

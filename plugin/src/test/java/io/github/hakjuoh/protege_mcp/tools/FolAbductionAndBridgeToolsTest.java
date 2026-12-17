@@ -73,6 +73,36 @@ class FolAbductionAndBridgeToolsTest {
         assertFalse(Boolean.TRUE.equals(folRes.isError()), () -> String.valueOf(folRes.structuredContent()));
         Map<String, Object> folBody = (Map<String, Object>) folRes.structuredContent();
         assertEquals("aligned", folBody.get("status"));
+        List<String> folKeys = List.copyOf(folBody.keySet());
+        assertEquals("mode", folKeys.get(0));
+        assertTrue(folKeys.indexOf("status") < folKeys.indexOf("predicates"),
+                "Expected summary field 'status' before verbose 'predicates': " + folKeys);
+
+        // Explicit batch draft validation validates multiple entities/formulas in one call
+        CallToolResult batchRes = folSpec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new CallToolRequest("validate_fol_alignment", Map.of(
+                        "items", List.of(
+                                Map.of("entity", parent.getIRI().toString(),
+                                        "fol_text", "∀x (Parent(x) → (Person(x) ∧ ∃y (hasChild(x, y) ∧ Person(y))))"),
+                                Map.of("entity", personWithChild.getIRI().toString(),
+                                        "fol_text", "∀x (PersonWithChild(x) ↔ (Person(x) ∧ ∃y (hasChild(x, y) ∧ Person(y))))")))));
+        assertFalse(Boolean.TRUE.equals(batchRes.isError()), () -> String.valueOf(batchRes.structuredContent()));
+        Map<String, Object> batchBody = (Map<String, Object>) batchRes.structuredContent();
+        assertEquals("batch", batchBody.get("mode"));
+        assertEquals(2, batchBody.get("checked_count"));
+        assertEquals(1, batchBody.get("aligned_count"));
+        assertEquals(1, batchBody.get("mismatch_count"));
+        assertEquals(false, batchBody.get("truncated"));
+        List<String> batchKeys = List.copyOf(batchBody.keySet());
+        assertTrue(batchKeys.indexOf("checked_count") < batchKeys.indexOf("items"),
+                "Expected summary counts before items: " + batchKeys);
+
+        // Mutual exclusion: items + entity fails closed
+        CallToolResult conflictRes = folSpec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new CallToolRequest("validate_fol_alignment", Map.of(
+                        "entity", parent.getIRI().toString(),
+                        "items", List.of(Map.of("entity", parent.getIRI().toString())))));
+        assertTrue(Boolean.TRUE.equals(conflictRes.isError()));
 
         SyncToolSpecification abdSpec = tool(specs, "diagnose_missing_inference");
         CallToolResult abdRes = abdSpec.callHandler().apply(ToolTestExchange.localAdmin(),

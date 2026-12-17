@@ -198,21 +198,56 @@ public final class ValidationTools {
                     String entityRef = Tools.optString(a, "entity");
                     String folText = Tools.optString(a, "fol_text");
                     String annProp = Tools.optString(a, "annotation_property");
+                    boolean hasEntity = entityRef != null && !entityRef.isBlank();
+                    boolean hasFolText = folText != null && !folText.isBlank();
+                    boolean hasItems = a.containsKey("items") && a.get("items") != null;
+                    if (hasItems && (hasEntity || hasFolText)) {
+                        throw new ToolArgException("Pass either 'items' or 'entity', not both.");
+                    }
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
                     int limit = Tools.optInt(a, "limit", 50);
+                    if (hasItems) {
+                        List<Map<String, Object>> rawItems = Tools.objList(a, "items");
+                        if (rawItems.isEmpty()
+                                || rawItems.size() > FolAlignmentService.MAX_EXPLICIT_BATCH_ITEMS) {
+                            throw new ToolArgException("'items' must contain between 1 and "
+                                    + FolAlignmentService.MAX_EXPLICIT_BATCH_ITEMS + " entries.");
+                        }
+                        return ctx.access().compute(mm -> {
+                            OWLOntology active = mm.getActiveOntology();
+                            List<FolAlignmentService.BatchTarget> targets = new ArrayList<>(rawItems.size());
+                            for (int i = 0; i < rawItems.size(); i++) {
+                                Map<String, Object> item = rawItems.get(i);
+                                String itemEntityRef = Tools.optString(item, "entity");
+                                if (itemEntityRef == null || itemEntityRef.isBlank()) {
+                                    throw new ToolArgException("Item " + i + ": missing required 'entity'.");
+                                }
+                                OWLEntity entity = EntityResolver.findEntity(mm, itemEntityRef, false);
+                                if (entity == null) {
+                                    throw new ToolArgException("Item " + i + ": No entity found for '"
+                                            + itemEntityRef + "'.");
+                                }
+                                String itemFol = Tools.optString(item, "fol_text");
+                                String itemAnnProp = Tools.optString(item, "annotation_property");
+                                targets.add(new FolAlignmentService.BatchTarget(
+                                        entity, itemFol, itemAnnProp != null ? itemAnnProp : annProp));
+                            }
+                            return Tools.ok(FolAlignmentService.validateExplicitBatch(active, targets));
+                        });
+                    }
                     return ctx.access().compute(mm -> {
                         OWLOntology active = mm.getActiveOntology();
-                        if (entityRef != null && !entityRef.isBlank()) {
+                        if (hasEntity) {
                             OWLEntity entity = EntityResolver.findEntity(mm, entityRef, false);
                             if (entity == null) {
                                 throw new ToolArgException("No entity found for '" + entityRef + "'.");
                             }
-                            Map<String, Object> res = new LinkedHashMap<>(
-                                    FolAlignmentService.validateSingle(active, entity, folText, annProp));
+                            Map<String, Object> res = new LinkedHashMap<>();
                             res.put("mode", "single");
+                            res.putAll(FolAlignmentService.validateSingle(active, entity, folText, annProp));
                             return Tools.ok(res);
                         }
-                        if (folText != null && !folText.isBlank()) {
+                        if (hasFolText) {
                             throw new ToolArgException("'fol_text' requires 'entity'.");
                         }
                         return Tools.ok(FolAlignmentService.validateBatch(

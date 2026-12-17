@@ -320,11 +320,15 @@ public final class ChangeSetTools {
                         + estimate(retainedPolicyPath) + estimate(retainedReplay)
                         + estimate(captured.plan.resolved()));
         ChangeSetStore.Entry entry = ctx.changeSets().put(draft, ttlSeconds * 1_000L);
-        Map<String, Object> result = basePreview(captured, preflight, reasons, assertedImpact);
+        Map<String, Object> result = new LinkedHashMap<>();
         result.put("change_set_id", entry.id);
-        result.put("expires_at", entry.expiresAtIso());
         result.put("committable", committable);
+        result.put("committable_reasons", List.copyOf(reasons));
         putSatisfiability(result, preflight);
+        result.put("expires_at", entry.expiresAtIso());
+        result.put("normalized_changes", captured.plan.changes().size());
+        result.put("summary", captured.plan.summary());
+        result.put("include_impact", assertedImpact ? "asserted" : "none");
         result.put("policy_loaded", policy.loaded());
         if (policy.digest() != null) {
             result.put("policy_digest", policy.digest());
@@ -332,6 +336,11 @@ public final class ChangeSetTools {
         }
         result.put("snapshot_consistent", true);
         result.put("live_mutated", false);
+        result.put("base_revision", RevisionTools.revisionJson(captured.revision));
+        result.put("preflight", preflight);
+        if (assertedImpact) {
+            result.put("operations", captured.plan.operations());
+        }
         if (extraResultFields != null) {
             result.putAll(extraResultFields);
         }
@@ -457,23 +466,6 @@ public final class ChangeSetTools {
         result.put("base_revision", RevisionTools.revisionJson(source.baseRevision));
         result.put("current_revision", RevisionTools.revisionJson(captured.revision));
         return Tools.ok(result);
-    }
-
-    private static Map<String, Object> basePreview(Captured captured, Map<String, Object> preflight,
-            List<String> reasons, boolean assertedImpact) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("base_revision", RevisionTools.revisionJson(captured.revision));
-        result.put("normalized_changes", captured.plan.changes().size());
-        // include_impact=asserted (default) returns the per-operation asserted detail; =none returns only
-        // the counts/summary for a lighter response (inferred impact belongs to semantic_diff either way).
-        result.put("include_impact", assertedImpact ? "asserted" : "none");
-        if (assertedImpact) {
-            result.put("operations", captured.plan.operations());
-        }
-        result.put("summary", captured.plan.summary());
-        result.put("preflight", preflight);
-        result.put("committable_reasons", List.copyOf(reasons));
-        return result;
     }
 
     static QcRunConfig preflightConfig(RevisionTools.PolicyState state,

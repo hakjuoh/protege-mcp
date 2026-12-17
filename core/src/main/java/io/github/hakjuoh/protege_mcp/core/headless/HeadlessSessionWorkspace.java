@@ -1880,33 +1880,33 @@ final class HeadlessSessionWorkspace {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("change_set_id", "headless-preview-" + UUID.randomUUID());
         out.put("committable", committable);
-        out.put("expires_at", Instant.now(clock).plusSeconds(ttlSeconds).toString());
-        out.put("ttl_seconds", ttlSeconds);
-        out.put("active_ontology", activeObj);
-        out.put("base_revision", Map.of(
-                "workspace_id", baseRev.workspaceId(),
-                "session_revision", baseRev.sessionRevision(),
-                "semantic_fingerprint", baseRev.semanticFingerprint(),
-                "document_fingerprint", baseRev.documentFingerprint()));
-        out.put("normalized_changes", plannedChanges.size());
-        out.put("include_impact", includeImpact);
-        if ("asserted".equals(includeImpact)) {
-            out.put("operations", opRows);
-            out.put("impact", impactSummary(syntacticImpact, baseClosure));
-        }
-        out.put("summary", summary);
-        out.put("preflight", preflight);
         out.put("committable_reasons", reasons);
         out.put("satisfiability_checked", satisfiability);
         if (!satisfiability) {
             out.put("satisfiability_note", "The preflight gate did not produce a reasoner verdict.");
         }
+        out.put("expires_at", Instant.now(clock).plusSeconds(ttlSeconds).toString());
+        out.put("ttl_seconds", ttlSeconds);
+        out.put("normalized_changes", plannedChanges.size());
+        out.put("summary", summary);
+        out.put("include_impact", includeImpact);
         out.put("policy_loaded", loadedPolicy != null && loadedPolicy.loaded());
         if (loadedPolicy != null && loadedPolicy.digest() != null) {
             out.put("policy_digest", loadedPolicy.digest());
         }
         out.put("snapshot_consistent", true);
         out.put("live_mutated", false);
+        out.put("active_ontology", activeObj);
+        out.put("base_revision", Map.of(
+                "workspace_id", baseRev.workspaceId(),
+                "session_revision", baseRev.sessionRevision(),
+                "semantic_fingerprint", baseRev.semanticFingerprint(),
+                "document_fingerprint", baseRev.documentFingerprint()));
+        out.put("preflight", preflight);
+        if ("asserted".equals(includeImpact)) {
+            out.put("impact", impactSummary(syntacticImpact, baseClosure));
+            out.put("operations", opRows);
+        }
         return out;
     }
 

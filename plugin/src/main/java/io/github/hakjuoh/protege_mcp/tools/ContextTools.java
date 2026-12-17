@@ -122,8 +122,8 @@ public final class ContextTools {
                             return Tools.json()
                                     .put("count", cards.size())
                                     .put("include_imports", includeImports)
-                                    .put("entities", cards)
                                     .put("not_found", notFound)
+                                    .put("entities", cards)
                                     .result();
                         }
                         Set<OWLEntity> matches = Tools.findEntities(mm, ref);
@@ -142,9 +142,9 @@ public final class ContextTools {
                                 .put("query", ref)
                                 .put("count", cards.size())
                                 .put("include_imports", includeImports)
-                                .put("entities", cards)
                                 .putIfNotNull("note", cards.size() > 1
                                         ? "The IRI is punned across several entity types." : null)
+                                .put("entities", cards)
                                 .result();
                     });
                 });
@@ -279,8 +279,8 @@ public final class ContextTools {
             Set<OWLOntology> scope, int limit) {
         Map<String, Object> card = Tools.entityJson(mm, e);
         card.put("deprecated", isDeprecated(e, scope));
-        card.put("annotations", annotations(mm, e, scope));
         card.put("referencing_axioms", active.getReferencingAxioms(e).size());
+        card.put("annotations", annotations(mm, e, scope));
 
         if (e.isOWLClass()) {
             OWLClass c = e.asOWLClass();

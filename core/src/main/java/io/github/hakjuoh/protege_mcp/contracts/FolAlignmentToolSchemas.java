@@ -30,23 +30,41 @@ public final class FolAlignmentToolSchemas {
                 + "definitions against the entity's OWL axioms, checking syntax, top-level "
                 + "connective alignment (primitive vs. defined), bound/free variables, "
                 + "predicate arities, and vocabulary coverage. Pass entity for single-entity "
-                + "validation or omit entity for batch validation across FOL-annotated entities.";
+                + "validation, pass items to validate multiple explicit entities/draft formulas in "
+                + "one call, or omit both to scan FOL-annotated entities across the ontology.";
     }
 
     public static Map<String, Object> input(String name) {
         requireName(name);
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("entity", stringWithDesc(1, 2048,
-                "Target entity IRI, CURIE, or label. Omit to run batch validation over FOL-annotated entities."));
+                "Target entity IRI, CURIE, or label. Omit (along with 'items') to scan FOL-annotated entities."));
         p.put("fol_text", stringWithDesc(1, 32768,
                 "Explicit FOL or CLIF formula to validate against 'entity' instead of reading an annotation."));
+        Map<String, Object> itemsSchema = new LinkedHashMap<>(array(batchItemInputSchema(), 64));
+        itemsSchema.put("minItems", 1);
+        itemsSchema.put("description",
+                "Explicit batch of 1-64 {entity, fol_text?, annotation_property?} entries to validate in one call "
+                        + "(mutually exclusive with 'entity' and 'fol_text').");
+        p.put("items", itemsSchema);
         p.put("annotation_property", stringWithDesc(1, 2048,
                 "Optional annotation property IRI/name storing the FOL definition."));
         p.put("include_imports", bool(
-                "Batch mode: include imported ontologies when scanning FOL-annotated entities (default false)."));
+                "Scan-batch mode: include imported ontologies when scanning FOL-annotated entities (default false)."));
         p.put("limit", integerWithDesc(1, 500,
-                "Batch mode: maximum number of entities to validate (default 50, max 500)."));
+                "Scan-batch mode: maximum number of entities to validate (default 50, max 500)."));
         return object(p, List.of());
+    }
+
+    private static Map<String, Object> batchItemInputSchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("entity", stringWithDesc(1, 2048,
+                "Target entity IRI, CURIE, or label."));
+        props.put("fol_text", stringWithDesc(1, 32768,
+                "Optional explicit FOL or CLIF draft formula to validate against this entity instead of reading an annotation."));
+        props.put("annotation_property", stringWithDesc(1, 2048,
+                "Optional annotation property IRI/name override for this entity."));
+        return object(props, List.of("entity"));
     }
 
     public static Map<String, Object> output(String name) {

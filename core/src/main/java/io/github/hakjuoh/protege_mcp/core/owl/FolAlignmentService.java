@@ -30,6 +30,74 @@ public final class FolAlignmentService {
     private FolAlignmentService() {
     }
 
+    public static final int MAX_EXPLICIT_BATCH_ITEMS = 64;
+
+    public record BatchTarget(OWLEntity entity, String explicitFolText, String annotationProperty) {
+    }
+
+    public static Map<String, Object> validateExplicitBatch(OWLOntology active,
+            List<BatchTarget> targets) {
+        if (active == null) {
+            throw new IllegalArgumentException("active ontology must not be null");
+        }
+        if (targets == null || targets.isEmpty() || targets.size() > MAX_EXPLICIT_BATCH_ITEMS) {
+            throw new IllegalArgumentException(
+                    "targets must contain between 1 and " + MAX_EXPLICIT_BATCH_ITEMS + " entries");
+        }
+        Set<OWLOntology> closure = active.getImportsClosure();
+        SignatureIndex index = SignatureIndex.build(closure);
+
+        List<Map<String, Object>> items = new ArrayList<>(targets.size());
+        int alignedCount = 0;
+        int mismatchCount = 0;
+        int syntaxErrorCount = 0;
+        int needsReviewCount = 0;
+
+        for (BatchTarget target : targets) {
+            if (target == null || target.entity() == null) {
+                throw new IllegalArgumentException("batch target entity must not be null");
+            }
+            List<Map<String, Object>> evaluated = new ArrayList<>();
+            if (target.explicitFolText() != null && !target.explicitFolText().isBlank()) {
+                evaluated.add(evaluateEntity(active, closure, index, target.entity(),
+                        target.explicitFolText(), null));
+            } else {
+                List<AnnotationMatch> matches = findAllFolAnnotations(
+                        target.entity(), closure, target.annotationProperty());
+                if (matches.isEmpty()) {
+                    evaluated.add(evaluateEntity(active, closure, index, target.entity(),
+                            null, null));
+                } else {
+                    for (AnnotationMatch match : matches) {
+                        evaluated.add(evaluateEntity(active, closure, index, target.entity(),
+                                match.text(), match.propertyIri()));
+                    }
+                }
+            }
+            for (Map<String, Object> item : evaluated) {
+                items.add(item);
+                String status = String.valueOf(item.get("status"));
+                switch (status) {
+                    case "aligned" -> alignedCount++;
+                    case "syntax_error" -> syntaxErrorCount++;
+                    case "mismatch" -> mismatchCount++;
+                    default -> needsReviewCount++;
+                }
+            }
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("mode", "batch");
+        out.put("checked_count", items.size());
+        out.put("aligned_count", alignedCount);
+        out.put("mismatch_count", mismatchCount);
+        out.put("syntax_error_count", syntaxErrorCount);
+        out.put("needs_review_count", needsReviewCount);
+        out.put("truncated", false);
+        out.put("items", items);
+        return out;
+    }
+
     public static Map<String, Object> validateSingle(OWLOntology active, OWLEntity entity,
             String explicitFolText, String annotationPropertyArg) {
         if (active == null || entity == null) {
@@ -190,39 +258,31 @@ public final class FolAlignmentService {
         if (annotationPropIri != null) {
             out.put("annotation_property", annotationPropIri);
         }
-        out.put("owl_is_primitive", isPrimitive);
-        out.put("owl_fol_reference", owlFolReference);
-        out.put("owl_referenced_entities", new ArrayList<>(owlReferencedByIri.values()));
 
         if (folText == null || folText.isBlank()) {
-            out.put("fol_text", "");
-            out.put("dialect", "none");
+            out.put("status", "needs_review");
+            out.put("review_required", true);
             out.put("syntax_valid", false);
-            out.put("syntax_errors", List.of("No FOL text or matching FOL annotation found for entity."));
+            out.put("connective_alignment", "indeterminate");
+            out.put("owl_is_primitive", isPrimitive);
+            out.put("dialect", "none");
             out.put("top_level_connective", "none");
+            out.put("syntax_errors", List.of("No FOL text or matching FOL annotation found for entity."));
             out.put("quantifiers", List.of());
             out.put("free_variables", List.of());
             out.put("uses_equality", false);
+            out.put("fol_text", "");
+            out.put("owl_fol_reference", owlFolReference);
+            out.put("owl_referenced_entities", new ArrayList<>(owlReferencedByIri.values()));
             out.put("predicates", List.of());
             out.put("matched_entities", List.of());
             out.put("unresolved_predicates", List.of());
             out.put("owl_entities_missing_from_fol", new ArrayList<>(owlReferencedByIri.values()));
             out.put("higher_arity_predicates", List.of());
-            out.put("connective_alignment", "indeterminate");
-            out.put("status", "needs_review");
-            out.put("review_required", true);
             return out;
         }
 
         ParsedFol parsed = parseFol(folText);
-        out.put("fol_text", folText);
-        out.put("dialect", parsed.dialect());
-        out.put("syntax_valid", parsed.syntaxErrors().isEmpty());
-        out.put("syntax_errors", parsed.syntaxErrors());
-        out.put("top_level_connective", parsed.topLevelConnective());
-        out.put("quantifiers", parsed.quantifiers());
-        out.put("free_variables", parsed.freeVariables());
-        out.put("uses_equality", parsed.usesEquality());
 
         List<Map<String, Object>> predicateRows = new ArrayList<>();
         List<Map<String, Object>> matchedEntities = new ArrayList<>();
@@ -292,14 +352,25 @@ public final class FolAlignmentService {
             status = "aligned";
         }
 
+        out.put("status", status);
+        out.put("review_required", !"aligned".equals(status));
+        out.put("syntax_valid", syntaxValid);
+        out.put("connective_alignment", connectiveAlignment);
+        out.put("owl_is_primitive", isPrimitive);
+        out.put("dialect", parsed.dialect());
+        out.put("top_level_connective", parsed.topLevelConnective());
+        out.put("syntax_errors", parsed.syntaxErrors());
+        out.put("quantifiers", parsed.quantifiers());
+        out.put("free_variables", parsed.freeVariables());
+        out.put("uses_equality", parsed.usesEquality());
+        out.put("fol_text", folText);
+        out.put("owl_fol_reference", owlFolReference);
+        out.put("owl_referenced_entities", new ArrayList<>(owlReferencedByIri.values()));
         out.put("predicates", predicateRows);
         out.put("matched_entities", matchedEntities);
         out.put("unresolved_predicates", unresolvedPredicates);
         out.put("owl_entities_missing_from_fol", missingFromFol);
         out.put("higher_arity_predicates", higherArity);
-        out.put("connective_alignment", connectiveAlignment);
-        out.put("status", status);
-        out.put("review_required", !"aligned".equals(status));
         return out;
     }
 

@@ -45982,8 +45982,8 @@
       "readOnlyHint" : true,
       "title" : "Validate FOL Alignment"
     },
-    "description" : "Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against the entity's OWL axioms, checking syntax, top-level connective alignment (primitive vs. defined), bound/free variables, predicate arities, and vocabulary coverage. Pass entity for single-entity validation or omit entity for batch validation across FOL-annotated entities.",
-    "documented_result_fields" : [ "mode" ],
+    "description" : "Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against the entity's OWL axioms, checking syntax, top-level connective alignment (primitive vs. defined), bound/free variables, predicate arities, and vocabulary coverage. Pass entity for single-entity validation, pass items to validate multiple explicit entities/draft formulas in one call, or omit both to scan FOL-annotated entities across the ontology.",
+    "documented_result_fields" : [ "mode", "items" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -45995,7 +45995,7 @@
           "type" : "string"
         },
         "entity" : {
-          "description" : "Target entity IRI, CURIE, or label. Omit to run batch validation over FOL-annotated entities.",
+          "description" : "Target entity IRI, CURIE, or label. Omit (along with 'items') to scan FOL-annotated entities.",
           "maxLength" : 2048,
           "minLength" : 1,
           "type" : "string"
@@ -46007,11 +46007,42 @@
           "type" : "string"
         },
         "include_imports" : {
-          "description" : "Batch mode: include imported ontologies when scanning FOL-annotated entities (default false).",
+          "description" : "Scan-batch mode: include imported ontologies when scanning FOL-annotated entities (default false).",
           "type" : "boolean"
         },
+        "items" : {
+          "description" : "Explicit batch of 1-64 {entity, fol_text?, annotation_property?} entries to validate in one call (mutually exclusive with 'entity' and 'fol_text').",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotation_property" : {
+                "description" : "Optional annotation property IRI/name override for this entity.",
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "entity" : {
+                "description" : "Target entity IRI, CURIE, or label.",
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "fol_text" : {
+                "description" : "Optional explicit FOL or CLIF draft formula to validate against this entity instead of reading an annotation.",
+                "maxLength" : 32768,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "entity" ],
+            "type" : "object"
+          },
+          "maxItems" : 64,
+          "minItems" : 1,
+          "type" : "array"
+        },
         "limit" : {
-          "description" : "Batch mode: maximum number of entities to validate (default 50, max 500).",
+          "description" : "Scan-batch mode: maximum number of entities to validate (default 50, max 500).",
           "maximum" : 500,
           "minimum" : 1,
           "type" : "integer"

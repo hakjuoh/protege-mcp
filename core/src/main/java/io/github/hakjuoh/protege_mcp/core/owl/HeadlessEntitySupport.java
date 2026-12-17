@@ -1088,8 +1088,8 @@ public final class HeadlessEntitySupport {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("count", cards.size());
         out.put("include_imports", includeImports);
-        out.put("entities", cards);
         out.put("not_found", notFound);
+        out.put("entities", cards);
         return out;
     }
 
@@ -1259,6 +1259,7 @@ public final class HeadlessEntitySupport {
             Set<OWLOntology> scope, Set<OWLOntology> closure, int limit) {
         Map<String, Object> card = entityJson(entity, closure);
         card.put("deprecated", SyntacticImpactService.isDeprecated(entity, scope));
+        card.put("referencing_axioms", active.getReferencingAxioms(entity).size());
         List<Map<String, Object>> annotations = new ArrayList<>();
         for (OWLOntology ont : scope) {
             for (OWLAnnotation ann : EntitySearcher.getAnnotations(entity, ont)) {
@@ -1266,7 +1267,6 @@ public final class HeadlessEntitySupport {
             }
         }
         card.put("annotations", annotations);
-        card.put("referencing_axioms", active.getReferencingAxioms(entity).size());
 
         if (entity.isOWLClass()) {
             OWLClass c = entity.asOWLClass();

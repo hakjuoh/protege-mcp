@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -87,5 +88,23 @@ class EntityContextParityTest {
         List<Map<String, Object>> headlessEntities = (List<Map<String, Object>>) headlessJson.get("entities");
         assertEquals(liveEntities.get(0).get("siblings"), headlessEntities.get(0).get("siblings"));
         assertEquals(liveEntities.get(0).get("neighborhood"), headlessEntities.get(0).get("neighborhood"));
+
+        // Verify summary-first key ordering in both live and headless responses
+        List<String> liveCardKeys = List.copyOf(liveEntities.get(0).keySet());
+        List<String> headlessCardKeys = List.copyOf(headlessEntities.get(0).keySet());
+        assertTrue(liveCardKeys.indexOf("referencing_axioms") < liveCardKeys.indexOf("annotations"),
+                "Expected referencing_axioms before annotations: " + liveCardKeys);
+        assertTrue(headlessCardKeys.indexOf("referencing_axioms") < headlessCardKeys.indexOf("annotations"),
+                "Expected referencing_axioms before annotations (headless): " + headlessCardKeys);
+        assertTrue(liveCardKeys.indexOf("siblings_truncated") < liveCardKeys.indexOf("siblings"),
+                "Expected siblings_truncated before siblings: " + liveCardKeys);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> neighborhood = (Map<String, Object>) liveEntities.get(0).get("neighborhood");
+        List<String> nbKeys = List.copyOf(neighborhood.keySet());
+        assertTrue(nbKeys.indexOf("node_count") < nbKeys.indexOf("nodes"),
+                "Expected neighborhood summary counts before nodes: " + nbKeys);
+        assertTrue(nbKeys.indexOf("truncated") < nbKeys.indexOf("nodes"),
+                "Expected neighborhood truncated flag before nodes: " + nbKeys);
     }
 }
