@@ -242,6 +242,21 @@ public final class ReadTools {
                                 byOntology.put(ontologyLabel(o), refs.size());
                             }
                         }
+                        // logical_rendering rides on each logical axiom of THIS page (in page order), so it
+                        // follows offset/limit and the page's sort instead of a separate capped list.
+                        List<Map<String, Object>> pageRenderings = new ArrayList<>();
+                        Set<OWLOntology> renderClosure = active.getImportsClosure();
+                        java.util.function.Function<OWLAxiom, Map<String, Object>> toItem = ax -> {
+                            Map<String, Object> item = new LinkedHashMap<>(Tools.axiomJson(mm, ax));
+                            if (includeLogicalRenderings && ax.isLogicalAxiom()) {
+                                Map<String, Object> rendering =
+                                        io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
+                                                .renderAxiom(ax, renderClosure, folStyle);
+                                item.put("logical_rendering", rendering);
+                                pageRenderings.add(rendering);
+                            }
+                            return item;
+                        };
                         Map<String, Object> axiomsPage;
                         if (includeOntologySource) {
                             record SourcedAxiom(String ontology, String rendering, OWLAxiom axiom) {}
@@ -262,7 +277,7 @@ public final class ReadTools {
                             List<Map<String, Object>> items = new ArrayList<>();
                             for (int i = off; i < end; i++) {
                                 SourcedAxiom row = rows.get(i);
-                                Map<String, Object> item = new LinkedHashMap<>(Tools.axiomJson(mm, row.axiom()));
+                                Map<String, Object> item = toItem.apply(row.axiom());
                                 item.put("ontology", row.ontology());
                                 items.add(item);
                             }
@@ -280,7 +295,7 @@ public final class ReadTools {
                             for (OWLOntology o : orderedScope) {
                                 axioms.addAll(refsByOntology.getOrDefault(o, List.of()));
                             }
-                            axiomsPage = Tools.axiomPage(mm, axioms, offset, limit);
+                            axiomsPage = Tools.axiomPage(mm, axioms, offset, limit, toItem);
                         }
                         Tools.Json out = Tools.json()
                                 .put("entity", Tools.entityJson(mm, e))
@@ -303,25 +318,7 @@ public final class ReadTools {
                                         io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
                                                 .isPrimitive(e, scopeSet));
                             }
-                            out.put("logical_renderings",
-                                    io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
-                                            .renderForEntity(e, scopeSet, active.getImportsClosure(),
-                                                    limit, folStyle));
-                            if (puns.size() > 1) {
-                                List<Map<String, Object>> other = new ArrayList<>();
-                                for (OWLEntity pun : puns) {
-                                    if (!pun.equals(e)) {
-                                        Map<String, Object> row = new LinkedHashMap<>();
-                                        row.put("entity", Tools.entityJson(mm, pun));
-                                        row.put("logical_renderings",
-                                                io.github.hakjuoh.protege_mcp.core.owl.LogicalRenderingService
-                                                        .renderForEntity(pun, scopeSet,
-                                                                active.getImportsClosure(), limit, folStyle));
-                                        other.add(row);
-                                    }
-                                }
-                                out.put("pun_logical_renderings", other);
-                            }
+                            out.put("logical_renderings", pageRenderings);
                         }
                         return out.result();
                     });

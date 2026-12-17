@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.core.owl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -116,5 +117,37 @@ class HeadlessEntitySupportBatchTest {
         assertEquals(2, ((List<?>) out.get("puns")).size(), "both pun types are reported");
         assertEquals("Class", ((Map<String, Object>) out.get("entity")).get("type"),
                 "the primary pun is deterministic (class first)");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void logicalRenderingsFollowTheAxiomPageInsteadOfRepeatingTheFirstLimit() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology ont = m.createOntology(IRI.create("http://example.org/paging"));
+        OWLClass hub = df.getOWLClass(IRI.create("http://example.org/paging#Hub"));
+        for (int i = 0; i < 5; i++) {
+            m.addAxiom(ont, df.getOWLSubClassOfAxiom(
+                    df.getOWLClass(IRI.create("http://example.org/paging#Sub" + i)), hub));
+        }
+        Set<OWLOntology> closure = ont.getImportsClosure();
+        Map<String, Object> first = HeadlessEntitySupport.axiomsForEntity(
+                ont, closure, "http://example.org/paging#Hub", false, 0, 2, true, "quantified");
+        Map<String, Object> second = HeadlessEntitySupport.axiomsForEntity(
+                ont, closure, "http://example.org/paging#Hub", false, 2, 2, true, "quantified");
+        List<Map<String, Object>> firstItems = (List<Map<String, Object>>)
+                ((Map<String, Object>) first.get("axioms")).get("items");
+        List<Map<String, Object>> secondItems = (List<Map<String, Object>>)
+                ((Map<String, Object>) second.get("axioms")).get("items");
+        for (Map<String, Object> item : firstItems) {
+            assertNotNull(item.get("logical_rendering"), "every logical item carries its rendering");
+        }
+        assertEquals(2, ((List<?>) first.get("logical_renderings")).size());
+        assertEquals(2, ((List<?>) second.get("logical_renderings")).size());
+        assertEquals(secondItems.get(0).get("logical_rendering"),
+                ((List<?>) second.get("logical_renderings")).get(0),
+                "page two's renderings are page two's axioms, not page one's again");
+        assertNotEquals(firstItems.get(0).get("logical_rendering"),
+                secondItems.get(0).get("logical_rendering"));
     }
 }

@@ -341,4 +341,10 @@ public final class Tools {
             Collection<? extends OWLAxiom> axioms, int offset, int limit) {
         return EntityJson.axiomPage(mm, axioms, offset, limit);
     }
+
+    public static Map<String, Object> axiomPage(OWLModelManager mm,
+            Collection<? extends OWLAxiom> axioms, int offset, int limit,
+            java.util.function.Function<OWLAxiom, Map<String, Object>> toItem) {
+        return EntityJson.axiomPage(mm, axioms, offset, limit, toItem);
+    }
 }

@@ -1146,6 +1146,18 @@ public final class HeadlessEntitySupport {
                 byOntology.put(ontologyLabel(ont), refs.size());
             }
         }
+        // logical_rendering rides on each logical axiom of THIS page (in page order), so it follows
+        // offset/limit and the page's sort instead of a separate capped list.
+        List<Map<String, Object>> pageRenderings = new ArrayList<>();
+        Function<OWLAxiom, Map<String, Object>> toItem = ax -> {
+            Map<String, Object> item = new LinkedHashMap<>(axiomJson(ax, closure));
+            if (includeLogicalRenderings && ax.isLogicalAxiom()) {
+                Map<String, Object> rendering = LogicalRenderingService.renderAxiom(ax, closure, folStyle);
+                item.put("logical_rendering", rendering);
+                pageRenderings.add(rendering);
+            }
+            return item;
+        };
         Map<String, Object> axiomsPage;
         if (includeOntologySource) {
             record SourcedAxiom(String ontology, String rendering, OWLAxiom axiom) {}
@@ -1164,7 +1176,7 @@ public final class HeadlessEntitySupport {
                     .comparing(SourcedAxiom::rendering)
                     .thenComparing(SourcedAxiom::ontology));
             axiomsPage = page(rows, offset, limit, row -> {
-                Map<String, Object> item = new LinkedHashMap<>(axiomJson(row.axiom(), closure));
+                Map<String, Object> item = toItem.apply(row.axiom());
                 item.put("ontology", row.ontology());
                 return item;
             });
@@ -1175,7 +1187,7 @@ public final class HeadlessEntitySupport {
                     axioms.addAll(ont.getReferencingAxioms(pun));
                 }
             }
-            axiomsPage = axiomPage(axioms, closure, offset, limit);
+            axiomsPage = page(sortedAxioms(axioms, closure), offset, limit, toItem);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("entity", entityJson(entity, closure));
@@ -1196,21 +1208,7 @@ public final class HeadlessEntitySupport {
             if (entity.isOWLClass()) {
                 out.put("is_primitive", LogicalRenderingService.isPrimitive(entity, scope));
             }
-            out.put("logical_renderings", LogicalRenderingService.renderForEntity(
-                    entity, scope, closure, limit, folStyle));
-            if (puns.size() > 1) {
-                List<Map<String, Object>> other = new ArrayList<>();
-                for (OWLEntity pun : puns) {
-                    if (!pun.equals(entity)) {
-                        Map<String, Object> row = new LinkedHashMap<>();
-                        row.put("entity", entityJson(pun, closure));
-                        row.put("logical_renderings", LogicalRenderingService.renderForEntity(
-                                pun, scope, closure, limit, folStyle));
-                        other.add(row);
-                    }
-                }
-                out.put("pun_logical_renderings", other);
-            }
+            out.put("logical_renderings", pageRenderings);
         }
         return out;
     }

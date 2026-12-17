@@ -532,7 +532,8 @@ public final class HeadlessParityToolSchemas {
                             "items", arr(object(Map.of(
                                     "axiom_type", strType(),
                                     "rendering", strType(),
-                                    "ontology", strType()),
+                                    "ontology", strType(),
+                                    "logical_rendering", openJsonObject()),
                                     List.of("axiom_type", "rendering"))),
                             "next_offset", intType()),
                             List.of("count", "offset", "returned", "items")),

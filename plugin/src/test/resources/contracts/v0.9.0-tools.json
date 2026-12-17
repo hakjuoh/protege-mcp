@@ -654,7 +654,7 @@
       "title" : "Get Axioms For Entity"
     },
     "description" : "Axioms that reference the given entity. By default only the active ontology; set include_imports=true or scope='imports_closure' to include imports, or scope='loaded' to inspect all loaded workspace ontologies. Set include_ontology_source=true to tag each axiom with its source ontology and return per-ontology counts. The 'axioms' block is paginated ('limit' + 'offset'): when it carries 'next_offset', pass it back as 'offset' to page through an entity with more referencing axioms than 'limit'.",
-    "documented_result_fields" : [ "entity", "include_imports", "scope", "by_ontology", "axioms" ],
+    "documented_result_fields" : [ "entity", "include_imports", "scope", "by_ontology", "axioms", "logical_renderings", "is_primitive" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,

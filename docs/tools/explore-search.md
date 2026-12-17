@@ -275,6 +275,8 @@ so paging never drops or repeats an axiom across a page boundary.
 - `scope`: string (optional) — effective scope (`active`, `imports_closure`, or `loaded`) when `scope='loaded'` or `include_ontology_source=true`.
 - `by_ontology`: object (optional) — ordered map of `{ontology_label: referencing_axiom_count}` when `scope='loaded'` or `include_ontology_source=true`.
 - `axioms`: object — a totally-ordered (by rendering, then the axiom's natural order) page `{count, offset, returned, items, next_offset?}`, where each `items` entry is `{axiom_type, rendering}` (plus `ontology` when `include_ontology_source=true` and `logical_rendering`: `{manchester, semi_formal, fol, referenced_entities, ...}` when `include_logical_renderings=true`), `returned` is the page size, and `next_offset` (present only when more remain) is passed back as `offset` to fetch the next page.
+- `logical_renderings`: array (only when `include_logical_renderings=true`) — the `logical_rendering` objects of this page's logical axioms, in page order, so it follows `offset`/`limit` (it is not a separate capped list).
+- `is_primitive`: boolean (classes only, when `include_logical_renderings=true`).
 
 If the entity cannot be resolved, the tool returns an error object of the form `{ "error": "No entity found for '<ref>'." }`.
 

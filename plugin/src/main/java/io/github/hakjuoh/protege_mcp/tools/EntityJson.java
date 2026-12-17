@@ -128,7 +128,14 @@ public final class EntityJson {
      */
     public static Map<String, Object> axiomPage(OWLModelManager mm,
             Collection<? extends OWLAxiom> axioms, int offset, int limit) {
-        return page(sortedAxioms(mm, axioms), offset, limit, ax -> axiomJson(mm, ax));
+        return axiomPage(mm, axioms, offset, limit, ax -> axiomJson(mm, ax));
+    }
+
+    /** {@link #axiomPage(OWLModelManager, Collection, int, int)} with a caller-built item per shown axiom. */
+    public static Map<String, Object> axiomPage(OWLModelManager mm,
+            Collection<? extends OWLAxiom> axioms, int offset, int limit,
+            Function<OWLAxiom, Map<String, Object>> toItem) {
+        return page(sortedAxioms(mm, axioms), offset, limit, toItem);
     }
 
     /** The display-then-IRI sort shared by {@link #entityList} and {@link #entityPage} (fully stable). */
