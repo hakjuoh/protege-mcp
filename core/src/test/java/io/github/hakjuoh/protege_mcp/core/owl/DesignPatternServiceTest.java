@@ -119,6 +119,30 @@ class DesignPatternServiceTest {
         assertFalse(recompiled.operations().isEmpty());
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void extractReplacesWholeNamesOnlyNotSubstringsOfOtherNames() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/odp-substr"));
+        OWLClass car = df.getOWLClass(IRI.create(NS + "Car"));
+        OWLClass part = df.getOWLClass(IRI.create(NS + "Part"));
+        OWLObjectProperty hasPart = df.getOWLObjectProperty(IRI.create(NS + "hasPart"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(car));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(part));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasPart));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(car, df.getOWLObjectSomeValuesFrom(hasPart, part)));
+
+        Map<String, Object> extracted = DesignPatternService.extractPattern(ont, List.of(car, part), 1);
+
+        List<Map<String, Object>> axioms = (List<Map<String, Object>>) extracted.get("axioms");
+        String superExpr = axioms.stream().map(a -> String.valueOf(a.get("super")))
+                .filter(x -> x.contains("hasPart")).findFirst().orElseThrow();
+        assertTrue(superExpr.contains("hasPart"), "the property name must stay intact: " + superExpr);
+        assertFalse(superExpr.contains("has{{@"), superExpr);
+        assertTrue(superExpr.contains("{{@"), "the class Part is still a slot: " + superExpr);
+    }
+
     private static OWLOntology emptyOntology() throws Exception {
         return OWLManager.createOWLOntologyManager().createOntology(IRI.create("https://example.org/x"));
     }

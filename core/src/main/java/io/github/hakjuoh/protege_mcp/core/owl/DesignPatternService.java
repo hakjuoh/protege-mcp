@@ -419,17 +419,40 @@ public final class DesignPatternService {
 
     private static String replaceIrisWithSlots(String text, Set<OWLEntity> motifEntities,
             Map<String, String> roleByIri, Set<OWLOntology> closure) {
-        String out = text;
+        // name -> slot token for every motif entity (full IRI and rendered name).
+        Map<String, String> tokenByName = new LinkedHashMap<>();
         for (OWLEntity e : motifEntities) {
             String roleToken = "{{@" + roleByIri.get(e.getIRI().toString()) + "}}";
-            String iri = e.getIRI().toString();
-            out = out.replace(iri, roleToken);
+            tokenByName.put(e.getIRI().toString(), roleToken);
             String rendered = HeadlessEntitySupport.renderObject(e, closure);
             if (!rendered.isBlank()) {
-                out = out.replace(rendered, roleToken);
+                tokenByName.putIfAbsent(rendered, roleToken);
             }
         }
-        return out;
+        if (tokenByName.isEmpty()) {
+            return text;
+        }
+        // One pass, longest name first, whole tokens only: a raw per-entity String.replace turned
+        // 'hasPart' into 'has{{@slot}}' when Part was a motif entity, depended on set iteration order,
+        // and could rewrite text inside an already-inserted slot token.
+        List<String> names = new ArrayList<>(tokenByName.keySet());
+        names.sort((x, y) -> y.length() != x.length() ? y.length() - x.length() : x.compareTo(y));
+        StringBuilder alternation = new StringBuilder();
+        for (String name : names) {
+            if (alternation.length() > 0) {
+                alternation.append('|');
+            }
+            alternation.append(java.util.regex.Pattern.quote(name));
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?<![\\p{L}\\p{N}_])(?:" + alternation + ")(?![\\p{L}\\p{N}_])")
+                .matcher(text);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(tokenByName.get(m.group())));
+        }
+        m.appendTail(out);
+        return out.toString();
     }
 
     private static String extractManchesterRhs(String manchesterSubClass) {
