@@ -334,6 +334,25 @@ class HeadlessParityToolsTest {
     }
 
     @Test
+    void runCompetencyQuestionsWorksWhenThePolicyDeclaresNoCqBlock(@TempDir Path temp) throws Exception {
+        withHome(temp.resolve("home"), () -> {
+            Path project = createSampleProject(temp.resolve("project"));
+            HeadlessToolService service = new HeadlessToolService(
+                    project.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+            // add_competency_question writes to the default sparql/ folder without touching the policy;
+            // running afterwards used to fail with an opaque internal_error (AssetException).
+            exec(service, "add_competency_question", Map.of("text", "Dogs",
+                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }"));
+            for (Map<String, Object> args : List.<Map<String, Object>>of(
+                    Map.of(), Map.of("convention", "robot-sparql-dir"))) {
+                Map<String, Object> result = exec(service, "run_competency_questions", args);
+                assertEquals(1, ((Number) result.get("total")).intValue(), String.valueOf(result));
+            }
+            return null;
+        });
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void toolProfilesFilterParityExecutionAndCapabilitiesSurface(@TempDir Path temp)
             throws Exception {

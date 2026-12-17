@@ -1144,7 +1144,7 @@ final class HeadlessSessionWorkspace {
             if ("ontology-annotations".equals(convention)) {
                 questions = ValidationAssetLoader.loadQuestions(
                         "ontology-annotations", List.of(), activeOntology);
-            } else if (policy != null && policy.valid()) {
+            } else if (policyConfiguresCqs(policy)) {
                 questions = ValidationAssetLoader.loadQuestions(policy, policy.assets(), activeOntology);
             } else if ("robot-sparql-dir".equals(convention)) {
                 questions = ValidationAssetLoader.loadQuestions(
@@ -1156,6 +1156,12 @@ final class HeadlessSessionWorkspace {
                 throw failure("invalid_project_policy",
                         "Convention '" + convention + "' requires a valid project policy.", false);
             }
+        } else if (policy != null && policy.valid() && !policyConfiguresCqs(policy)) {
+            // A valid policy with no competency_questions block (the state headless add_competency_question
+            // leaves behind): run what add/list see in the default locations instead of failing with
+            // an opaque internal_error from the policy-driven loader.
+            questions = loadAllHeadlessCqs().entries.stream()
+                    .map(HeadlessCqEntry::question).toList();
         } else if (policy != null && policy.valid()) {
             questions = ValidationAssetLoader.loadQuestions(policy, policy.assets(), activeOntology);
             Object rawValidation = policy.effective().get("validation");
@@ -1203,6 +1209,19 @@ final class HeadlessSessionWorkspace {
         return obfuscate
                 ? QcReportObfuscator.obfuscateCompetencyQuestionsResult(result)
                 : result;
+    }
+
+    /** True when the valid policy names a CQ convention or suites, so the policy loader can resolve it. */
+    private static boolean policyConfiguresCqs(ProjectPolicy policy) {
+        if (policy == null || !policy.valid()) {
+            return false;
+        }
+        if (policy.effective().get("validation") instanceof Map<?, ?> validation
+                && validation.get("competency_questions") instanceof Map<?, ?> cqs) {
+            return (cqs.get("convention") instanceof String c && !c.isBlank())
+                    || (cqs.get("suites") instanceof List<?> suites && !suites.isEmpty());
+        }
+        return false;
     }
 
     private record HeadlessCqEntry(
