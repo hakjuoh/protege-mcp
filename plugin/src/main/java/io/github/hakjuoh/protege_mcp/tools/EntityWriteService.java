@@ -212,7 +212,12 @@ final class EntityWriteService {
         OWLOntology ont = mm.getActiveOntology();
         String t = type.toLowerCase();
         String iri = Tools.optString(a, "iri");
-        String namespace = Tools.optString(a, "namespace");
+        if (iri != null) {
+            // A registered-prefix CURIE is expanded and a relative/unregistered-prefix value refused, so the
+            // created entity is the one later "ex:Dog" references resolve to (not a literal <ex:Dog>).
+            iri = EntityResolver.requireAbsoluteIri(mm, iri, "iri").toString();
+        }
+        String namespace = EntityResolver.expandNamespace(mm, Tools.optString(a, "namespace"));
         String name = Tools.optString(a, "name");
         if (name == null) {
             // 'name' is optional when a full 'iri' pins the entity: derive its local part as the

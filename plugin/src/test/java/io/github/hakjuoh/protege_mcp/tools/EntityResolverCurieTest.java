@@ -206,4 +206,25 @@ class EntityResolverCurieTest {
         org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
                 () -> EntityResolver.resolveClass(mm, "Person", true));
     }
+
+    @Test
+    void requireAbsoluteIriExpandsCuriesAndRefusesJunk() throws Exception {
+        OWLModelManager mm = fixture();
+        assertEquals(IRI.create(GDC), EntityResolver.requireAbsoluteIri(mm, "bfo:BFO_0000031", "iri"),
+                "a registered-prefix CURIE expands instead of becoming the literal <bfo:...>");
+        assertEquals(IRI.create("http://foo/Bar"), EntityResolver.requireAbsoluteIri(mm, "http://foo/Bar", "iri"));
+        org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> EntityResolver.requireAbsoluteIri(mm, "Dog", "iri"), "a relative value is refused");
+        org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> EntityResolver.requireAbsoluteIri(mm, "nope:Dog", "new_iri"),
+                "an unregistered prefix is refused rather than minted as <nope:Dog>");
+    }
+
+    @Test
+    void expandNamespaceTurnsARegisteredPrefixIntoItsBase() throws Exception {
+        OWLModelManager mm = fixture();
+        assertEquals(OBO, EntityResolver.expandNamespace(mm, "bfo:"));
+        assertEquals("http://x.example/ns#", EntityResolver.expandNamespace(mm, "http://x.example/ns#"));
+        assertEquals("zzz:", EntityResolver.expandNamespace(mm, "zzz:"), "unregistered stays as given");
+    }
 }

@@ -151,6 +151,38 @@ public final class EntityResolver {
                 && rest.indexOf(' ') < 0 && !KNOWN_URI_SCHEMES.contains(scheme.toLowerCase(Locale.ROOT));
     }
 
+    /**
+     * The absolute IRI a caller-supplied {@code iri}/{@code new_iri} denotes: a registered-prefix CURIE is
+     * expanded, a full absolute IRI is taken as-is. A relative value, or a {@code prefix:local} whose prefix
+     * is not registered (which would mint a junk scheme-"prefix" IRI), is refused.
+     */
+    static IRI requireAbsoluteIri(OWLModelManager mm, String ref, String what) {
+        IRI curie = expandCurie(mm, ref);
+        if (curie != null) {
+            return curie;
+        }
+        IRI absolute = asIri(ref);
+        if (absolute == null) {
+            throw new ToolArgException(what + " must be a full absolute IRI or a CURIE with a registered "
+                    + "prefix: '" + ref + "'.");
+        }
+        if (looksLikeUnregisteredCurie(ref)) {
+            throw new ToolArgException("The prefix of " + what + " '" + ref + "' is not registered in the "
+                    + "active ontology, so it cannot be expanded (it would otherwise become the literal "
+                    + "IRI '" + ref + "'). Register it with set_prefix or pass a full IRI.");
+        }
+        return absolute;
+    }
+
+    /** A namespace given as a registered prefix ({@code "ex:"}) expanded to its IRI base, else unchanged. */
+    static String expandNamespace(OWLModelManager mm, String namespace) {
+        if (namespace == null || !namespace.matches("[A-Za-z][A-Za-z0-9_.-]*:")) {
+            return namespace;
+        }
+        IRI probe = expandCurie(mm, namespace + "x");
+        return probe == null ? namespace : probe.toString().substring(0, probe.toString().length() - 1);
+    }
+
     /** A registered-prefix CURIE expanded to its IRI, else {@code ref} parsed as an absolute IRI (or null). */
     static IRI iriFor(OWLModelManager mm, String ref) {
         IRI curie = expandCurie(mm, ref);

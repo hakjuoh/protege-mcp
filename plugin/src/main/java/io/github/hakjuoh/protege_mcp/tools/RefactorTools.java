@@ -834,10 +834,7 @@ public final class RefactorTools {
         if (entity == null) {
             throw new ToolArgException("Entity not found: '" + entityRef + "'.");
         }
-        IRI newIri = Tools.asIri(newIriRef);
-        if (newIri == null) {
-            throw new ToolArgException("new_iri must be a full absolute IRI: '" + newIriRef + "'.");
-        }
+        IRI newIri = EntityResolver.requireAbsoluteIri(mm, newIriRef, "new_iri");
         IRI oldIri = entity.getIRI();
         if (oldIri.equals(newIri)) {
             throw new ToolArgException("The entity already has IRI <" + newIri + ">.");
@@ -932,10 +929,7 @@ public final class RefactorTools {
             if (entity == null) {
                 throw new ToolArgException("Entity not found: '" + entityRef + "'.");
             }
-            IRI newIri = Tools.asIri(newIriRef);
-            if (newIri == null) {
-                throw new ToolArgException("new_iri must be a full absolute IRI: '" + newIriRef + "'.");
-            }
+            IRI newIri = EntityResolver.requireAbsoluteIri(mm, newIriRef, "new_iri");
             IRI oldIri = entity.getIRI();
             if (oldIri.equals(newIri)) {
                 throw new ToolArgException("The entity already has IRI <" + newIri + ">.");
@@ -1054,9 +1048,11 @@ public final class RefactorTools {
         if (entity == null) {
             return Tools.error("Entity not found: '" + entityRef + "'.");
         }
-        IRI newIri = Tools.asIri(newIriRef);
-        if (newIri == null) {
-            return Tools.error("new_iri must be a full absolute IRI: '" + newIriRef + "'.");
+        IRI newIri;
+        try {
+            newIri = EntityResolver.requireAbsoluteIri(mm, newIriRef, "new_iri");
+        } catch (ToolArgException invalid) {
+            return Tools.error(invalid.getMessage());
         }
         IRI oldIri = entity.getIRI();
         if (oldIri.equals(newIri)) {
