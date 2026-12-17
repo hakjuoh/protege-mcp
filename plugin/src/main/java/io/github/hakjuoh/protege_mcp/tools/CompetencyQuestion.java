@@ -98,6 +98,19 @@ final class CompetencyQuestion {
 
     /** Rebuild a CQ from a manifest/annotation JSON object. Throws {@link ToolArgException} if unusable. */
     @SuppressWarnings("unchecked")
+    /**
+     * Whether running this question needs the inferred graph: include_inferred, or a per-question
+     * graph_mode of entailed/both (judge() honours that mode, so the snapshot must carry inferences or
+     * it silently evaluates asserted triples and reports a misleading caveat).
+     */
+    boolean needsInferences() {
+        if (includeInferred) {
+            return true;
+        }
+        String mode = graphMode == null ? "auto" : graphMode.trim().toLowerCase(java.util.Locale.ROOT);
+        return "entailed".equals(mode) || "both".equals(mode);
+    }
+
     static CompetencyQuestion fromStorageJson(Map<String, Object> m) {
         CompetencyQuestion cq = new CompetencyQuestion();
         cq.id = str(m.get("id"));

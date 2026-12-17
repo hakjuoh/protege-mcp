@@ -455,7 +455,7 @@ public final class QcSuiteTools {
         p1.activeOntologyIri = mm.getActiveOntology().getOntologyID().getOntologyIRI().orNull() == null
                 ? null : mm.getActiveOntology().getOntologyID().getOntologyIRI().orNull().toString();
         p1.needInferred = (config.policyCqs != null
-                && config.policyCqs.stream().anyMatch(cq -> cq.includeInferred))
+                && config.policyCqs.stream().anyMatch(CompetencyQuestion::needsInferences))
                 || config.invariants.stream().anyMatch(InvariantQcService.Invariant::includeInferred);
         // The effective graph mode alone can require inferences (SHACL over the entailed graph, CQs in
         // entailed/both mode): schedule materialization exactly like the headless engine, instead of letting
@@ -473,7 +473,7 @@ public final class QcSuiteTools {
             // no policy keeps discovering across every convention.
             p1.cqs = config.policyCqs != null ? config.policyCqs
                     : config.projectMode ? loadAnnotationCqs(mm) : loadCqs(mm, p1.cqLoadSkipped);
-            if (p1.cqs.stream().anyMatch(cq -> cq.includeInferred)) {
+            if (p1.cqs.stream().anyMatch(CompetencyQuestion::needsInferences)) {
                 p1.needInferred = true;
             }
             if (p1.cqs.stream().anyMatch(cq -> "dl".equalsIgnoreCase(cq.queryLang))) {

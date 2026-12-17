@@ -503,4 +503,22 @@ class CompetencyQuestionToolsCoverageTest {
         // and checking must not have minted anything
         assertFalse(o.containsClassInSignature(IRI.create(NS + "DoesNotExist")));
     }
+
+    @Test
+    void entailedOrBothGraphModeNeedsTheInferredGraphEvenWithoutIncludeInferred() {
+        CompetencyQuestion q = cq("CQ-1", "ASK { ?s ?p ?o }", null);
+        q.includeInferred = false;
+        q.graphMode = "auto";
+        assertFalse(q.needsInferences());
+        q.graphMode = null;
+        assertFalse(q.needsInferences());
+        q.graphMode = "entailed";
+        assertTrue(q.needsInferences());
+        q.graphMode = "BOTH";
+        assertTrue(q.needsInferences());
+        q.graphMode = "asserted";
+        assertFalse(q.needsInferences());
+        q.includeInferred = true;
+        assertTrue(q.needsInferences());
+    }
 }

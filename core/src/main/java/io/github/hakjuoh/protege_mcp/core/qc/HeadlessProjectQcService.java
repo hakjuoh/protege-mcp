@@ -134,7 +134,7 @@ public final class HeadlessProjectQcService {
 
         GraphMode effectiveGraphMode = resolveGraphMode(options.graphMode(), policy);
         boolean needInferences = invariants.stream().anyMatch(Invariant::includeInferred)
-                || questions.stream().anyMatch(Question::includeInferred)
+                || questions.stream().anyMatch(Question::needsInferences)
                 || effectiveGraphMode == GraphMode.ENTAILED
                 || effectiveGraphMode == GraphMode.BOTH;
         boolean needDl = questions.stream().anyMatch(Question::isDl);

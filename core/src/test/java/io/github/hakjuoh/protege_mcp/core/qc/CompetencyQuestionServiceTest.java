@@ -195,4 +195,20 @@ class CompetencyQuestionServiceTest {
     private static Map<String, Object> cell(String type, String value) {
         return new LinkedHashMap<>(Map.of("type", type, "value", value));
     }
+
+    @Test
+    void perQuestionEntailedOrBothGraphModeNeedsInferencesEvenWithoutIncludeInferred() {
+        for (String mode : new String[] {"entailed", "both", "BOTH"}) {
+            CompetencyQuestionService.Question q = new CompetencyQuestionService.Question(
+                    "CQ-1", null, expectation(CompetencyQuestionService.ExpectationKind.NON_EMPTY), "test", "ASK { ?s ?p ?o }", false, "sparql", null, null,
+                    List.of(), "release", "active", null, null, null, List.of(), mode);
+            assertTrue(q.needsInferences(), mode);
+        }
+        for (String mode : new String[] {"auto", "asserted", null}) {
+            CompetencyQuestionService.Question q = new CompetencyQuestionService.Question(
+                    "CQ-1", null, expectation(CompetencyQuestionService.ExpectationKind.NON_EMPTY), "test", "ASK { ?s ?p ?o }", false, "sparql", null, null,
+                    List.of(), "release", "active", null, null, null, List.of(), mode);
+            assertFalse(q.needsInferences(), String.valueOf(mode));
+        }
+    }
 }

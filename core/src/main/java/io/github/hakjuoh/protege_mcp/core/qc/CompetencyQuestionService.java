@@ -85,6 +85,11 @@ public final class CompetencyQuestionService {
                     null, null, List.of(), "release");
         }
 
+        /** include_inferred, or a per-question graph_mode of entailed/both, which judge() honours. */
+        public boolean needsInferences() {
+            return includeInferred || "entailed".equals(graphMode) || "both".equals(graphMode);
+        }
+
         public boolean isDl() {
             return "dl".equals(queryLang);
         }

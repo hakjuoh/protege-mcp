@@ -456,7 +456,7 @@ public final class CompetencyQuestionTools {
             }
         }
         boolean needInferred = graphMode == GraphMode.ENTAILED || graphMode == GraphMode.BOTH
-                || cqs.stream().anyMatch(cq -> !"draft".equalsIgnoreCase(cq.status) && cq.includeInferred);
+                || cqs.stream().anyMatch(cq -> !"draft".equalsIgnoreCase(cq.status) && cq.needsInferences());
         List<CompetencyQuestion> dlCqs = cqs.stream()
                 .filter(cq -> !"draft".equalsIgnoreCase(cq.status) && "dl".equalsIgnoreCase(cq.queryLang)).toList();
         SuiteSnapshot snapshot = SuiteSnapshot.capture(mm, needInferred, dlCqs, rowLimit);

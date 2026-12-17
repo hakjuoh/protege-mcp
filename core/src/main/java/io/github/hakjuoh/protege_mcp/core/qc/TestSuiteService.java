@@ -247,7 +247,7 @@ public final class TestSuiteService {
         boolean needEntailment = effectiveGraphMode == GraphMode.ENTAILED
                 || effectiveGraphMode == GraphMode.BOTH
                 || (effectiveGraphMode == GraphMode.AUTO
-                        && questions.stream().anyMatch(Question::includeInferred));
+                        && questions.stream().anyMatch(Question::needsInferences));
 
         try {
             QuerySnapshot queries = QuerySnapshot.capture(merged, Set.of(merged), Map.of());
