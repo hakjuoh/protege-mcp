@@ -392,11 +392,6 @@ public final class CrossFrameworkBridgeService {
 
         Set<OWLAnnotation> anns = buildMappingAnnotations(df, m);
 
-        if ("owl:disjointWith".equals(pred)) {
-            OWLAxiom ax = df.getOWLDisjointClassesAxiom(df.getOWLClass(IRI.create(subj)), df.getOWLClass(IRI.create(obj)));
-            recordAxiom(ax, anns, "mapping", combinedClosure, generatedAxioms, compiledAxioms);
-            return;
-        }
         if ("skos:closeMatch".equals(pred) || "skos:relatedMatch".equals(pred)) {
             OWLAnnotationProperty prop = df.getOWLAnnotationProperty(IRI.create(expandMappingPredicateIri(pred)));
             OWLAxiom ax = df.getOWLAnnotationAssertionAxiom(prop, IRI.create(subj), IRI.create(obj));
@@ -409,13 +404,45 @@ public final class CrossFrameworkBridgeService {
             return;
         }
 
-        String kind = inferSharedEntityKind(knownTypes.get(subj), knownTypes.get(obj), pred);
+        String kind = inferSharedEntityKind(knownTypes.get(subj), knownTypes.get(obj));
         if ("incompatible".equals(kind)) {
             skippedMappings.add(Map.of(
                     "subject_id", subj,
                     "predicate_id", pred,
                     "object_id", obj,
                     "reason", "Incompatible entity types between subject and object"));
+            return;
+        }
+        if ("unknown".equals(kind)) {
+            // Never guess "class" for an IRI nobody declares: a typo'd full IRI would silently mint fresh
+            // classes, and an undeclared individual/property would be punned as a class.
+            skippedMappings.add(Map.of(
+                    "subject_id", subj,
+                    "predicate_id", pred,
+                    "object_id", obj,
+                    "reason", "Subject or object is not declared in the loaded ontologies, so its entity "
+                            + "type cannot be determined (misspelled IRI?)"));
+            return;
+        }
+        if ("owl:disjointWith".equals(pred)) {
+            if (!"class".equals(kind)) {
+                skippedMappings.add(Map.of(
+                        "subject_id", subj,
+                        "predicate_id", pred,
+                        "object_id", obj,
+                        "reason", "owl:disjointWith applies to classes; both sides are " + kind));
+                return;
+            }
+            OWLAxiom ax = df.getOWLDisjointClassesAxiom(df.getOWLClass(IRI.create(subj)), df.getOWLClass(IRI.create(obj)));
+            recordAxiom(ax, anns, "mapping", combinedClosure, generatedAxioms, compiledAxioms);
+            return;
+        }
+        if ("annotation_property".equals(kind) || "datatype".equals(kind)) {
+            skippedMappings.add(Map.of(
+                    "subject_id", subj,
+                    "predicate_id", pred,
+                    "object_id", obj,
+                    "reason", "Mappings between " + kind + " entities are not compiled to OWL axioms"));
             return;
         }
 
@@ -445,7 +472,18 @@ public final class CrossFrameworkBridgeService {
         }
 
         OWLAxiom ax;
+        if ("individual".equals(kind) && !wantEquiv) {
+            skippedMappings.add(Map.of(
+                    "subject_id", subj,
+                    "predicate_id", pred,
+                    "object_id", obj,
+                    "reason", "Individuals can only be equated (SameIndividual); '" + pred
+                            + "' is a subsumption"));
+            return;
+        }
         switch (kind) {
+            case "individual" -> ax = df.getOWLSameIndividualAxiom(
+                    df.getOWLNamedIndividual(IRI.create(subj)), df.getOWLNamedIndividual(IRI.create(obj)));
             case "object_property" -> {
                 OWLObjectProperty sp = df.getOWLObjectProperty(IRI.create(subj));
                 OWLObjectProperty op = df.getOWLObjectProperty(IRI.create(obj));
@@ -628,21 +666,22 @@ public final class CrossFrameworkBridgeService {
         return found != null ? found.getIRI().toString() : raw;
     }
 
-    private static String inferSharedEntityKind(Set<String> subjTypes, Set<String> objTypes, String pred) {
-        if (subjTypes != null && objTypes != null && !subjTypes.isEmpty() && !objTypes.isEmpty()) {
-            Set<String> common = new LinkedHashSet<>(subjTypes);
-            common.retainAll(objTypes);
-            if (common.isEmpty()) {
-                return "incompatible";
+    private static String inferSharedEntityKind(Set<String> subjTypes, Set<String> objTypes) {
+        if (subjTypes == null || objTypes == null || subjTypes.isEmpty() || objTypes.isEmpty()) {
+            return "unknown";
+        }
+        Set<String> common = new LinkedHashSet<>(subjTypes);
+        common.retainAll(objTypes);
+        if (common.isEmpty()) {
+            return "incompatible";
+        }
+        for (String kind : List.of("class", "object_property", "data_property", "individual",
+                "annotation_property", "datatype")) {
+            if (common.contains(kind)) {
+                return kind;
             }
-            if (common.contains("class")) return "class";
-            if (common.contains("object_property")) return "object_property";
-            if (common.contains("data_property")) return "data_property";
         }
-        if ("owl:equivalentProperty".equals(pred)) {
-            return "object_property";
-        }
-        return "class";
+        return "unknown";
     }
 
     // ---- Shared Helpers ----

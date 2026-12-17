@@ -62,6 +62,37 @@ class CrossFrameworkBridgeServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void individualAndUndeclaredMappingsAreNotCompiledAsClasses() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ontA = mgr.createOntology(IRI.create("https://example.org/ind-a"));
+        OWLOntology ontB = mgr.createOntology(IRI.create("https://example.org/ind-b"));
+        var paris = df.getOWLNamedIndividual(IRI.create("https://example.org/ind-a#paris"));
+        var parisB = df.getOWLNamedIndividual(IRI.create("https://example.org/ind-b#Paris"));
+        mgr.addAxiom(ontA, df.getOWLDeclarationAxiom(paris));
+        mgr.addAxiom(ontB, df.getOWLDeclarationAxiom(parisB));
+
+        var res = CrossFrameworkBridgeService.compileBridge(
+                "https://example.org/ind-bridge", null,
+                List.of("https://example.org/ind-a", "https://example.org/ind-b"),
+                ontA, List.of(ontB),
+                List.of(
+                        new CrossFrameworkBridgeService.MappingInput(paris.getIRI().toString(),
+                                "skos:exactMatch", parisB.getIRI().toString(), null, null, null),
+                        new CrossFrameworkBridgeService.MappingInput("https://example.org/ind-a#Typo",
+                                "skos:exactMatch", "https://example.org/ind-b#Missing", null, null, null)),
+                "equivalent", List.of(), new ReasonerFactory());
+
+        var axioms = res.bridgeOntology().getLogicalAxioms();
+        assertEquals(1, axioms.size(), "only the declared individuals compile: " + axioms);
+        assertTrue(axioms.iterator().next() instanceof org.semanticweb.owlapi.model.OWLSameIndividualAxiom,
+                "individuals are equated with SameIndividual, not punned as classes");
+        assertEquals(1, ((List<?>) res.response().get("skipped_mappings")).size(),
+                "the undeclared (typo'd) IRIs are skipped with a reason");
+    }
+
+    @Test
     void compileBridgeBuildsStandaloneModuleWithMappingsAndComplexAlignments() throws Exception {
         OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
         OWLDataFactory df = mgr.getOWLDataFactory();
