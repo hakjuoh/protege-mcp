@@ -106,6 +106,19 @@ class WriteProjectPolicyTemplateTest {
     }
 
     @Test
+    void relativePathWithNoPolicyResolvesAgainstTheDocumentFolderNotTheJvmCwd(@TempDir Path temp)
+            throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+
+        Map<String, Object> result = structured(call(ctx, Map.of("path", POLICY_RELATIVE)));
+
+        assertEquals(true, result.get("written"), result::toString);
+        assertEquals(temp.resolve(POLICY_RELATIVE).toRealPath(),
+                Path.of((String) result.get("path")).toRealPath());
+        assertTrue(Files.isRegularFile(temp.resolve(POLICY_RELATIVE)));
+    }
+
+    @Test
     void defaultTemplateBootstrapsWhenCallerSelectedNoPolicyPathsAreDisabled(@TempDir Path temp)
             throws Exception {
         prefs.putBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, false);

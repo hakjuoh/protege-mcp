@@ -92,7 +92,13 @@ public final class ProjectPolicyTools {
         PolicyContext live = ctx.access().compute(ProjectPolicyTools::capture);
         final Path target;
         if (configuredPath != null) {
-            target = authorizeTarget(rules, ex, configuredPath, null);
+            String anchored = anchorRelativePath(rules, live, configuredPath);
+            if (anchored == null) {
+                return Tools.error("'path' is relative but there is no loaded policy and the active "
+                        + "ontology has no local document folder to resolve it against; pass an "
+                        + "absolute 'path'.");
+            }
+            target = authorizeTarget(rules, ex, anchored, null);
         } else {
             // Discovery walks UP from the document folder, so the governing policy may live in a parent
             // directory. Without a path, target THAT file: scaffolding a second policy beside the document
@@ -266,7 +272,13 @@ public final class ProjectPolicyTools {
         PolicyContext live = ctx.access().compute(ProjectPolicyTools::capture);
         final Path target;
         if (configuredPath != null) {
-            target = authorizeTarget(rules, ex, configuredPath, null);
+            String anchored = anchorRelativePath(rules, live, configuredPath);
+            if (anchored == null) {
+                return Tools.error("'path' is relative but there is no loaded policy and the active "
+                        + "ontology has no local document folder to resolve it against; pass an "
+                        + "absolute 'path'.");
+            }
+            target = authorizeTarget(rules, ex, anchored, null);
         } else {
             // Discovery walks UP from the document folder, so the governing policy may live in a parent
             // directory. Without a path, target THAT file: scaffolding a second policy beside the document
@@ -533,6 +545,32 @@ public final class ProjectPolicyTools {
         } finally {
             Files.deleteIfExists(candidate);
         }
+    }
+
+    /**
+     * With no loaded policy a relative {@code path} used to resolve against the JVM working directory
+     * (often {@code /} when Protégé is launched from Finder, or $HOME from a shell). Anchor it at the
+     * active document's folder, the same anchor the default target uses. Returns null when it cannot
+     * be anchored.
+     */
+    static String anchorRelativePath(DirectAccessPolicy.Rules rules, PolicyContext live,
+            String configuredPath) {
+        ProjectPolicy discovered = rules.policy();
+        boolean policyKnown = discovered != null && discovered.loaded();
+        Path raw;
+        try {
+            raw = Path.of(configuredPath);
+        } catch (RuntimeException invalid) {
+            return configuredPath;
+        }
+        if (policyKnown || raw.isAbsolute()) {
+            return configuredPath;
+        }
+        if (live.documentPath() == null) {
+            return null;
+        }
+        Path documentDir = live.documentPath().toAbsolutePath().normalize().getParent();
+        return documentDir == null ? null : documentDir.resolve(raw).normalize().toString();
     }
 
     /** The default beside-document location: {@code <document dir>/.protege-mcp/project.yaml}. */
