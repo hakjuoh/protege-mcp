@@ -56,6 +56,18 @@ class GovernanceSummaryTest {
         assertEquals(2, classes.get("total"));
         assertEquals(1, classes.get("defined"));
         assertEquals(1, classes.get("primitive"));
+        assertEquals("asserted_owl_equivalent_class", classes.get("partition_basis"));
+        Map<String, Object> basis = (Map<String, Object>) summary.get("basis");
+        assertEquals("owl_declarations_in_active_ontology", basis.get("ownership"));
+        assertEquals("asserted_in_scope", basis.get("axioms"));
+        assertEquals(false, basis.get("filtered_by_entity_types"));
+        assertEquals(true, basis.get("exact"));
+
+        Map<String, Object> closureSummary = GovernanceSummary.summarizeAuditedEntities(
+                all, Set.of(ontology), true, true);
+        Map<String, Object> closureBasis = (Map<String, Object>) closureSummary.get("basis");
+        assertEquals("owl_declarations_in_imports_closure", closureBasis.get("ownership"));
+        assertEquals(true, closureBasis.get("filtered_by_entity_types"));
 
         Set<OWLEntity> classesOnly = GovernanceSummary.filterByEntityTypes(all, Set.of("Class"));
         assertEquals(Set.of(defined, primitive), classesOnly);

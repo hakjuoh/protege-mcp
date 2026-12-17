@@ -147,7 +147,8 @@ class GovernanceQcServiceTest {
         Map<String, Object> audited = (Map<String, Object>) result.execution().details().get("audited_entities");
         assertEquals(3, audited.get("total"));
         assertEquals(Map.of("Class", 2, "ObjectProperty", 1), audited.get("by_entity_type"));
-        assertEquals(Map.of("total", 2, "defined", 1, "primitive", 1), audited.get("classes"));
+        assertEquals(Map.of("total", 2, "defined", 1, "primitive", 1,
+                "partition_basis", "asserted_owl_equivalent_class"), audited.get("classes"));
 
         Map<String, Object> annCheck = checks(result).stream()
                 .filter(row -> "required_annotations".equals(row.get("id")))

@@ -231,4 +231,35 @@ class SparqlToolsTest {
         assertTrue(out.endsWith("SELECT * WHERE { ?s a ex:Animal }"),
                 "the original query body should be preserved after the prologue");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void queryResultSupportsBatchQueriesOnSharedSnapshotAndValidatesExclusivity()
+            throws OWLOntologyCreationException {
+        OWLOntology o = ontology();
+        var mm = FakeModelManager.over(o);
+        ToolContext ctx = new ToolContext(
+                io.github.hakjuoh.protege_mcp.server.HeadlessAccess.over(mm), null);
+
+        Map<String, Object> batch = SparqlTools.queryResult(ctx, Map.of(
+                "queries", List.of(
+                        "SELECT ?s WHERE { ?s rdfs:subClassOf <" + EX + "Animal> }",
+                        "ASK { <" + EX + "Dog> rdfs:subClassOf <" + EX + "Animal> }")));
+        assertEquals(2, batch.get("query_count"));
+        List<Map<String, Object>> results = (List<Map<String, Object>>) batch.get("results");
+        assertEquals(2, results.size());
+        assertEquals(0, results.get(0).get("index"));
+        assertEquals("SELECT", results.get(0).get("query_type"));
+        assertEquals(1, results.get(0).get("count"));
+        assertEquals(1, results.get(1).get("index"));
+        assertEquals("ASK", results.get(1).get("query_type"));
+        assertEquals(true, results.get(1).get("boolean"));
+
+        assertThrows(ToolArgException.class, () -> SparqlTools.queryResult(ctx, Map.of()));
+        assertThrows(ToolArgException.class, () -> SparqlTools.queryResult(ctx, Map.of(
+                "query", "ASK { ?s ?p ?o }",
+                "queries", List.of("ASK { ?s ?p ?o }"))));
+        assertThrows(ToolArgException.class, () -> SparqlTools.queryResult(ctx, Map.of(
+                "queries", List.of())));
+    }
 }

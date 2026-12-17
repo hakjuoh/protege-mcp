@@ -35,14 +35,17 @@ are no new arguments and the results are unchanged; this only makes repeated que
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `query` | string | yes | — | A SPARQL 1.1 query (SELECT, ASK, CONSTRUCT, or DESCRIBE). |
+| `query` | string | no* | — | A single SPARQL 1.1 query (SELECT, ASK, CONSTRUCT, or DESCRIBE). Mutually exclusive with `queries`. |
+| `queries` | string array | no* | — | Batch of 1–64 SPARQL 1.1 queries evaluated against one shared parsed RDF snapshot. Mutually exclusive with `query`. (*Pass either `query` or `queries`.) |
 | `include_inferred` | boolean | no | `false` | Materialise the active reasoner's inferred axioms before querying (requires a classified reasoner; runs on the UI thread). |
-| `limit` | integer | no | `1000` | Max rows (SELECT) or triples (CONSTRUCT/DESCRIBE) to return. Values ≤ 0 fall back to 1000. |
-| `timeout_ms` | integer | no | `120000` | Overall time budget in ms, covering both the snapshot/inference step and the query evaluation. Values ≤ 0 fall back to 120000. |
+| `limit` | integer | no | `1000` | Max rows (SELECT) or triples (CONSTRUCT/DESCRIBE) to return per query. Values ≤ 0 fall back to 1000. |
+| `timeout_ms` | integer | no | `120000` | Overall time budget in ms, covering both the snapshot/inference step and all query evaluations. Values ≤ 0 fall back to 120000. |
 
 **Returns**
 
-The shape depends on the query form. Common:
+When `queries` (batch mode) is passed, returns `{query_count, results, note?}` where `results` is an array of per-query objects each carrying `{index, query, ...}` with the same per-query fields below.
+
+For a single `query`, the shape depends on the query form. Common:
 
 - `query_type`: string — one of `SELECT`, `ASK`, `CONSTRUCT`, `DESCRIBE`.
 - `note`: string (only when inference work is omitted with `include_inferred=true`) — names every omitted

@@ -53,8 +53,23 @@ public final class SparqlTools {
      * is driven end-to-end in a headless test. Reads only {@link ToolContext#access()} /
      * {@link ToolContext#sparqlCache()} — never the controller — so it runs without a live server.
      */
+    private static final int MAX_BATCH_QUERIES = 64;
+
     static Map<String, Object> queryResult(ToolContext ctx, Map<String, Object> a) {
-        String queryText = Tools.reqString(a, "query");
+        boolean hasQuery = a.containsKey("query") && a.get("query") != null;
+        boolean hasQueries = a.containsKey("queries") && a.get("queries") != null;
+        if (hasQuery && hasQueries) {
+            throw new ToolArgException("Pass either 'query' or 'queries', not both.");
+        }
+        if (!hasQuery && !hasQueries) {
+            throw new ToolArgException("Missing required argument: pass 'query' or 'queries'.");
+        }
+        String singleQuery = hasQuery ? Tools.reqString(a, "query") : null;
+        List<String> batchQueries = hasQueries ? Tools.stringList(a, "queries") : List.of();
+        if (hasQueries && (batchQueries.isEmpty() || batchQueries.size() > MAX_BATCH_QUERIES)) {
+            throw new ToolArgException("'queries' must contain between 1 and "
+                    + MAX_BATCH_QUERIES + " non-blank SPARQL queries.");
+        }
         boolean inferred = Tools.optBool(a, "include_inferred", false);
         int limit = Tools.optInt(a, "limit", 1000);
         int timeout = Tools.optInt(a, "timeout_ms", 120_000);
@@ -93,8 +108,19 @@ public final class SparqlTools {
                 return cache.store(inferred, v, turtle, snap.prefixes(), snap.note());
             }, snapshotTimeout);
         }
+        if (hasQueries) {
+            List<Map<String, Object>> results = executeTurtleBatch(
+                    entry.turtle, entry.prefixes, batchQueries, limit, timeout);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("query_count", results.size());
+            out.put("results", results);
+            if (entry.note != null) {
+                out.put("note", entry.note);
+            }
+            return out;
+        }
         Map<String, Object> result =
-                executeTurtle(entry.turtle, entry.prefixes, queryText, limit, timeout);
+                executeTurtle(entry.turtle, entry.prefixes, singleQuery, limit, timeout);
         if (entry.note != null) {
             result.put("note", entry.note);
         }
@@ -255,6 +281,15 @@ public final class SparqlTools {
             String query, int limit, long timeoutMs) {
         try {
             return RdfQueryService.executeTurtle(turtle, prefixes, query, limit, timeoutMs);
+        } catch (RdfQueryService.QueryException error) {
+            throw new ToolArgException(error.getMessage());
+        }
+    }
+
+    static List<Map<String, Object>> executeTurtleBatch(byte[] turtle, Map<String, String> prefixes,
+            List<String> queries, int limit, long timeoutMs) {
+        try {
+            return RdfQueryService.executeTurtleBatch(turtle, prefixes, queries, limit, timeoutMs);
         } catch (RdfQueryService.QueryException error) {
             throw new ToolArgException(error.getMessage());
         }

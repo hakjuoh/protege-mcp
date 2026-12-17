@@ -209,37 +209,84 @@ public final class RdfQueryService {
             JenaSystem.init();
             Model model = ModelFactory.createDefaultModel();
             RDFDataMgr.read(model, new ByteArrayInputStream(turtle), SNAPSHOT_IRI, Lang.TURTLE);
-            Query parsed = parse(withPrefixes(query, prefixes));
-            rejectService(parsed);
-            try (QueryExecution execution = QueryExecutionFactory.create(parsed, model)) {
-                execution.getContext().set(ARQ.httpServiceAllowed, false);
-                if (timeoutMs > 0) {
-                    execution.setTimeout(timeoutMs, TimeUnit.MILLISECONDS,
-                            timeoutMs, TimeUnit.MILLISECONDS);
-                }
-                try {
-                    if (parsed.isSelectType()) return selectJson(execution, limit);
-                    if (parsed.isAskType()) {
-                        Map<String, Object> out = new LinkedHashMap<>();
-                        out.put("query_type", "ASK");
-                        out.put("boolean", execution.execAsk());
-                        return out;
-                    }
-                    if (parsed.isConstructType()) {
-                        return graphJson("CONSTRUCT", execution.execConstruct(), model, limit);
-                    }
-                    if (parsed.isDescribeType()) {
-                        return graphJson("DESCRIBE", execution.execDescribe(), model, limit);
-                    }
-                    throw new QueryException("Unsupported query form. Use SELECT, ASK, CONSTRUCT, or "
-                            + "DESCRIBE (SPARQL UPDATE is not allowed — use the write tools to edit).");
-                } catch (QueryCancelledException timeout) {
-                    throw new QueryException("SPARQL query exceeded the " + timeoutMs + " ms time "
-                            + "budget — add a LIMIT, constrain the pattern, or raise timeout_ms.");
-                }
-            }
+            return executeOnModel(model, prefixes, query, limit, timeoutMs);
         } finally {
             Thread.currentThread().setContextClassLoader(previous);
+        }
+    }
+
+    /**
+     * Evaluates a batch of SPARQL read queries against a single freshly parsed Jena model so the
+     * Turtle snapshot is parsed once and all queries see an identical graph.
+     */
+    public static List<Map<String, Object>> executeTurtleBatch(byte[] turtle,
+            Map<String, String> prefixes, List<String> queries, int limit, long timeoutMs) {
+        if (turtle == null || queries == null) {
+            throw new IllegalArgumentException("turtle and queries must not be null");
+        }
+        ClassLoader previous = Thread.currentThread().getContextClassLoader();
+        Thread.currentThread().setContextClassLoader(RdfQueryService.class.getClassLoader());
+        try {
+            JenaSystem.init();
+            Model model = ModelFactory.createDefaultModel();
+            RDFDataMgr.read(model, new ByteArrayInputStream(turtle), SNAPSHOT_IRI, Lang.TURTLE);
+            long deadline = timeoutMs > 0
+                    ? System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+                    : 0L;
+            List<Map<String, Object>> results = new ArrayList<>(queries.size());
+            for (int i = 0; i < queries.size(); i++) {
+                String q = queries.get(i);
+                long remaining = timeoutMs;
+                if (timeoutMs > 0) {
+                    remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+                    if (remaining <= 0) {
+                        throw new QueryException("SPARQL query batch exceeded the " + timeoutMs
+                                + " ms time budget at query index " + i
+                                + " — add a LIMIT, constrain the pattern, or raise timeout_ms.");
+                    }
+                }
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("index", i);
+                row.put("query", q);
+                row.putAll(executeOnModel(model, prefixes, q, limit, remaining));
+                results.add(row);
+            }
+            return results;
+        } finally {
+            Thread.currentThread().setContextClassLoader(previous);
+        }
+    }
+
+    private static Map<String, Object> executeOnModel(Model model, Map<String, String> prefixes,
+            String query, int limit, long timeoutMs) {
+        Query parsed = parse(withPrefixes(query, prefixes));
+        rejectService(parsed);
+        try (QueryExecution execution = QueryExecutionFactory.create(parsed, model)) {
+            execution.getContext().set(ARQ.httpServiceAllowed, false);
+            if (timeoutMs > 0) {
+                execution.setTimeout(timeoutMs, TimeUnit.MILLISECONDS,
+                        timeoutMs, TimeUnit.MILLISECONDS);
+            }
+            try {
+                if (parsed.isSelectType()) return selectJson(execution, limit);
+                if (parsed.isAskType()) {
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    out.put("query_type", "ASK");
+                    out.put("boolean", execution.execAsk());
+                    return out;
+                }
+                if (parsed.isConstructType()) {
+                    return graphJson("CONSTRUCT", execution.execConstruct(), model, limit);
+                }
+                if (parsed.isDescribeType()) {
+                    return graphJson("DESCRIBE", execution.execDescribe(), model, limit);
+                }
+                throw new QueryException("Unsupported query form. Use SELECT, ASK, CONSTRUCT, or "
+                        + "DESCRIBE (SPARQL UPDATE is not allowed — use the write tools to edit).");
+            } catch (QueryCancelledException timeout) {
+                throw new QueryException("SPARQL query exceeded the " + timeoutMs + " ms time "
+                        + "budget — add a LIMIT, constrain the pattern, or raise timeout_ms.");
+            }
         }
     }
 

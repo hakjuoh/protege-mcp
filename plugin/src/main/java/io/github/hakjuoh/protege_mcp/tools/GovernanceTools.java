@@ -141,13 +141,13 @@ public final class GovernanceTools {
                     Tools.Json json = Tools.json()
                             .put("scope", includeImports ? "imports_closure" : "active")
                             .put("profile", profile == null ? (profileName == null ? "none" : profileName)
-                                    : profileName)
-                            .put("audited_entities", p1.auditedEntities)
-                            .put("total_violations", totalViolations)
-                            .put("checks", checks);
+                                    : profileName);
                     if (!entityTypes.isEmpty()) {
                         json.put("entity_types_filter", new ArrayList<>(entityTypes));
                     }
+                    json.put("audited_entities", p1.auditedEntities)
+                            .put("total_violations", totalViolations)
+                            .put("checks", checks);
                     if (!p1.notes.isEmpty()) {
                         json.put("notes", p1.notes);
                     }
@@ -226,7 +226,8 @@ public final class GovernanceTools {
                 : Collections.singleton(active);
         ValidationTools.Signature sig = ValidationTools.Signature.of(scope);
         Set<OWLEntity> auditedPool = GovernanceSummary.filterByEntityTypes(iriPolicyTargets(sig), entityTypes);
-        Map<String, Object> auditedEntities = GovernanceSummary.summarizeAuditedEntities(auditedPool, scope);
+        Map<String, Object> auditedEntities = GovernanceSummary.summarizeAuditedEntities(
+                auditedPool, scope, includeImports, !entityTypes.isEmpty());
         List<GovFinding> findings = new ArrayList<>();
         List<String> notes = new ArrayList<>();
 
@@ -699,12 +700,17 @@ public final class GovernanceTools {
                     .put("count", count())
                     .put("identity_digest", QcFindingIdentity.digest(identities))
                     .put("suggestion", suggestion);
+            if (evidencedReusedTerms > 0) {
+                json.put("evidenced_reused_terms", evidencedReusedTerms);
+            }
             if (!entities.isEmpty()) {
                 json.put("by_entity_type", GovernanceSummary.countByEntityType(entities));
-                json.put("examples", Tools.entityList(mm, entities, limit));
             }
             if (!byAnnotation.isEmpty()) {
                 json.put("by_annotation", byAnnotation);
+            }
+            if (!entities.isEmpty()) {
+                json.put("examples", Tools.entityList(mm, entities, limit));
             }
             if (!axioms.isEmpty()) {
                 json.put("axioms", Tools.axiomList(mm, axioms, limit));
@@ -712,9 +718,6 @@ public final class GovernanceTools {
             if (!details.isEmpty()) {
                 json.put("details", details.size() > limit
                         ? new ArrayList<>(details.subList(0, limit)) : details);
-            }
-            if (evidencedReusedTerms > 0) {
-                json.put("evidenced_reused_terms", evidencedReusedTerms);
             }
             return json.map();
         }

@@ -358,20 +358,22 @@ public final class GovernanceQcService {
             out.put("count", count());
             out.put("identity_digest", QcFindingIdentity.digest(identities));
             out.put("suggestion", suggestion);
+            if (evidencedReusedTerms > 0) {
+                out.put("evidenced_reused_terms", evidencedReusedTerms);
+            }
             if (!entities.isEmpty()) {
                 out.put("by_entity_type", GovernanceSummary.countByEntityType(entities));
-                out.put("examples", presentation.entityList(entities, limit));
             }
             if (!byAnnotation.isEmpty()) {
                 out.put("by_annotation", byAnnotation);
+            }
+            if (!entities.isEmpty()) {
+                out.put("examples", presentation.entityList(entities, limit));
             }
             if (!axioms.isEmpty()) out.put("axioms", presentation.axiomList(axioms, limit));
             if (!details.isEmpty()) {
                 out.put("details", details.size() > limit
                         ? new ArrayList<>(details.subList(0, limit)) : details);
-            }
-            if (evidencedReusedTerms > 0) {
-                out.put("evidenced_reused_terms", evidencedReusedTerms);
             }
             return out;
         }

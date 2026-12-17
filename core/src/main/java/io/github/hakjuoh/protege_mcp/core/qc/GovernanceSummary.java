@@ -111,6 +111,22 @@ public final class GovernanceSummary {
      */
     public static Map<String, Object> summarizeAuditedEntities(Collection<? extends OWLEntity> entities,
             Set<OWLOntology> scope) {
+        return summarizeAuditedEntities(entities, scope, false, false);
+    }
+
+    public static Map<String, Object> summarizeAuditedEntities(Collection<? extends OWLEntity> entities,
+            Set<OWLOntology> scope, boolean includeImports) {
+        return summarizeAuditedEntities(entities, scope, includeImports, false);
+    }
+
+    /**
+     * Builds a structured summary of the audited owned entities: total count, counts by OWL entity
+     * type, (when classes are present) defined vs. primitive class counts based on asserted
+     * {@code owl:equivalentClass} axioms in {@code scope}, and a machine-readable {@code basis}
+     * block describing the ownership, axiom, filter, and exactness semantics.
+     */
+    public static Map<String, Object> summarizeAuditedEntities(Collection<? extends OWLEntity> entities,
+            Set<OWLOntology> scope, boolean includeImports, boolean filteredByEntityTypes) {
         Map<String, Object> summary = new LinkedHashMap<>();
         int total = entities == null ? 0 : entities.size();
         summary.put("total", total);
@@ -133,8 +149,17 @@ public final class GovernanceSummary {
             classSummary.put("total", totalClasses);
             classSummary.put("defined", definedClasses);
             classSummary.put("primitive", totalClasses - definedClasses);
+            classSummary.put("partition_basis", "asserted_owl_equivalent_class");
             summary.put("classes", classSummary);
         }
+        Map<String, Object> basis = new LinkedHashMap<>();
+        basis.put("ownership", includeImports
+                ? "owl_declarations_in_imports_closure"
+                : "owl_declarations_in_active_ontology");
+        basis.put("axioms", "asserted_in_scope");
+        basis.put("filtered_by_entity_types", filteredByEntityTypes);
+        basis.put("exact", true);
+        summary.put("basis", basis);
         return summary;
     }
 

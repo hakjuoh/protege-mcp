@@ -667,10 +667,23 @@ class GovernanceToolsCoverageTest {
         assertEquals(4, audited.get("total"));
         assertEquals(Map.of("Class", 2, "ObjectProperty", 1, "AnnotationProperty", 1),
                 audited.get("by_entity_type"));
-        assertEquals(Map.of("total", 2, "defined", 1, "primitive", 1), audited.get("classes"));
+        assertEquals(Map.of("total", 2, "defined", 1, "primitive", 1,
+                "partition_basis", "asserted_owl_equivalent_class"), audited.get("classes"));
 
         List<Map<String, Object>> checks = (List<Map<String, Object>>) body.get("checks");
         Map<String, Object> annCheck = checks.get(0);
+        List<String> keyOrder = new ArrayList<>(annCheck.keySet());
+        assertTrue(keyOrder.indexOf("by_entity_type") < keyOrder.indexOf("examples"),
+                "by_entity_type summary must precede examples");
+        assertTrue(keyOrder.indexOf("by_annotation") < keyOrder.indexOf("examples"),
+                "by_annotation summary must precede examples");
+        assertTrue(keyOrder.indexOf("by_annotation") < keyOrder.indexOf("details"),
+                "by_annotation summary must precede details");
+        Map<String, Object> basis = (Map<String, Object>) audited.get("basis");
+        assertEquals("owl_declarations_in_active_ontology", basis.get("ownership"));
+        assertEquals("asserted_in_scope", basis.get("axioms"));
+        assertEquals(false, basis.get("filtered_by_entity_types"));
+        assertEquals(true, basis.get("exact"));
         assertEquals(3, annCheck.get("count"));
         assertEquals(Map.of("Class", 1, "ObjectProperty", 1, "AnnotationProperty", 1),
                 annCheck.get("by_entity_type"));
@@ -697,6 +710,8 @@ class GovernanceToolsCoverageTest {
         Map<String, Object> filteredAudited = (Map<String, Object>) filteredBody.get("audited_entities");
         assertEquals(2, filteredAudited.get("total"));
         assertEquals(Map.of("Class", 2), filteredAudited.get("by_entity_type"));
+        Map<String, Object> filteredBasis = (Map<String, Object>) filteredAudited.get("basis");
+        assertEquals(true, filteredBasis.get("filtered_by_entity_types"));
         List<Map<String, Object>> filteredChecks = (List<Map<String, Object>>) filteredBody.get("checks");
         assertEquals(1, filteredChecks.get(0).get("count"));
         assertEquals(Map.of("Class", 1), filteredChecks.get(0).get("by_entity_type"));

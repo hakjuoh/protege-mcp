@@ -4881,7 +4881,7 @@
     },
     {
       "name": "sparql_query",
-      "description": "Run a SPARQL 1.1 query over the active ontology and its imports closure, using an embedded Jena ARQ engine. Supports the read query forms SELECT, ASK, CONSTRUCT and DESCRIBE; SPARQL UPDATE and SERVICE are rejected (edits go through the write tools; no network access). Prefixes declared in the ontology (plus rdf/rdfs/owl/xsd) are auto-prepended, so queries can use them without their own PREFIX lines. By default the query sees the ASSERTED triples (like Protégé's SPARQL Query tab); set include_inferred=true to first materialise the active reasoner's inferences (run_reasoner first — this runs on the UI thread and can be slow on a large ABox). 'limit' caps the rows (SELECT) or triples (CONSTRUCT/DESCRIBE) returned (default 1000).",
+      "description": "Run one or more SPARQL 1.1 queries over the active ontology and its imports closure, using an embedded Jena ARQ engine. Pass either 'query' (single query string) or 'queries' (array of up to 64 queries evaluated against one shared parsed RDF snapshot, returning {query_count, results}). Supports the read query forms SELECT, ASK, CONSTRUCT and DESCRIBE; SPARQL UPDATE and SERVICE are rejected (edits go through the write tools; no network access). Prefixes declared in the ontology (plus rdf/rdfs/owl/xsd) are auto-prepended, so queries can use them without their own PREFIX lines. By default queries see the ASSERTED triples (like Protégé's SPARQL Query tab); set include_inferred=true to first materialise the active reasoner's inferences (run_reasoner first — this runs on the UI thread and can be slow on a large ABox). 'limit' caps the rows (SELECT) or triples (CONSTRUCT/DESCRIBE) returned per query (default 1000).",
       "annotations": {
         "title": "Sparql Query",
         "readOnlyHint": true,
@@ -4894,7 +4894,14 @@
         "properties": {
           "query": {
             "type": "string",
-            "description": "A SPARQL 1.1 query (SELECT, ASK, CONSTRUCT, or DESCRIBE)."
+            "description": "A single SPARQL 1.1 query (SELECT, ASK, CONSTRUCT, or DESCRIBE). Mutually exclusive with 'queries'."
+          },
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch of 1-64 SPARQL 1.1 queries evaluated against a single shared RDF snapshot in one round trip. Mutually exclusive with 'query'."
           },
           "include_inferred": {
             "type": "boolean",
@@ -4902,16 +4909,13 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Max rows (SELECT) or triples (CONSTRUCT/DESCRIBE) to return (default 1000)."
+            "description": "Max rows (SELECT) or triples (CONSTRUCT/DESCRIBE) to return per query (default 1000)."
           },
           "timeout_ms": {
             "type": "integer",
-            "description": "Overall time budget in ms, covering both the snapshot/inference step and the query evaluation (default 120000)."
+            "description": "Overall time budget in ms, covering both the snapshot/inference step and all query evaluations (default 120000)."
           }
         },
-        "required": [
-          "query"
-        ],
         "additionalProperties": false
       }
     },
@@ -5046,7 +5050,7 @@
     },
     {
       "name": "validate_governance",
-      "description": "Audit the active ontology against PROJECT GOVERNANCE rules (complements validate_ontology's generic quality checks and run_reasoner's logic checks). Checks: (1) owl_profile — OWL 2 profile conformance (default DL; or EL/QL/RL; 'none'/'Full' skips), reporting the axioms that leave the profile; (4) check_ownership (default true) — the active module must not assert logical axioms about IMPORTED terms (import-layering / module ownership) — both run BY DEFAULT; (2) required_namespaces / iri_pattern — every owned entity's IRI must start with one of the namespaces and/or match the regex; and (3) required_annotations — every owned class/property must carry each listed annotation property (use 'label' and 'definition' for rdfs:label / any definition property) — are opt-in. Returns structured summaries: audited_entities (counts by OWL entity type plus defined vs. primitive class counts), per-finding by_entity_type breakdowns, and per-annotation coverage (by_annotation) for required_annotations. Owned = declared in the audited scope, not purely imported. Set include_imports=true to audit the whole imports closure as owned.",
+      "description": "Audit the active ontology against PROJECT GOVERNANCE rules (complements validate_ontology's generic quality checks and run_reasoner's logic checks). Checks: (1) owl_profile — OWL 2 profile conformance (default DL; or EL/QL/RL; 'none'/'Full' skips), reporting the axioms that leave the profile; (4) check_ownership (default true) — the active module must not assert logical axioms about IMPORTED terms (import-layering / module ownership) — both run BY DEFAULT; (2) required_namespaces / iri_pattern — every owned entity's IRI must start with one of the namespaces and/or match the regex; and (3) required_annotations — every owned class/property must carry each listed annotation property (use 'label' and 'definition' for rdfs:label / any definition property) — are opt-in. Returns summary fields before sample lists: audited_entities ({total, by_entity_type, classes?: {total, defined, primitive, partition_basis}, basis: {ownership, axioms, filtered_by_entity_types, exact}} — exact OWL API counts over asserted axioms in scope, unaffected by 'limit'), per-finding by_entity_type, and per-annotation coverage (by_annotation) for required_annotations. Owned = declared in the audited scope, not purely imported. Set include_imports=true to audit the whole imports closure as owned.",
       "annotations": {
         "title": "Validate Governance",
         "readOnlyHint": true,
