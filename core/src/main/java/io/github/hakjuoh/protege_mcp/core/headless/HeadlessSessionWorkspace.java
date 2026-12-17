@@ -1168,12 +1168,12 @@ final class HeadlessSessionWorkspace {
                     "ontology-annotations", List.of(), activeOntology);
         }
 
+        Set<String> wantedIds = new LinkedHashSet<>();
         if (args.get("ids") instanceof List<?> rawIds && !rawIds.isEmpty()) {
-            Set<String> wanted = new LinkedHashSet<>();
             for (Object item : rawIds) {
-                if (item instanceof String s && !s.isBlank()) wanted.add(s.trim());
+                if (item instanceof String s && !s.isBlank()) wantedIds.add(s.trim());
             }
-            questions = questions.stream().filter(q -> wanted.contains(q.id())).toList();
+            questions = questions.stream().filter(q -> wantedIds.contains(q.id())).toList();
         }
         questions = questions.stream()
                 .filter(q -> matchesCqFilter(q, filterTags, filterTier, filterType,
@@ -1197,6 +1197,8 @@ final class HeadlessSessionWorkspace {
         }
         Map<String, Object> result = CompetencyQuestionService.run(
                 snapshot, questions, limit, 120_000L, failOn, graphMode, defaultTier);
+        CompetencyQuestionService.flagMissingIds(result, wantedIds,
+                questions.stream().map(CompetencyQuestionService.Question::id).toList(), failOn);
         return obfuscate
                 ? QcReportObfuscator.obfuscateCompetencyQuestionsResult(result)
                 : result;

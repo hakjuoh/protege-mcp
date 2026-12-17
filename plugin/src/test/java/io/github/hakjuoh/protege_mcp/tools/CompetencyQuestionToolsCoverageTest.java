@@ -257,6 +257,29 @@ class CompetencyQuestionToolsCoverageTest {
     }
 
     @Test
+    void runPinnedToAnUnresolvedIdFailsTheGateInsteadOfPassingEmpty(@TempDir File dir) throws Exception {
+        OWLModelManager mm = saved(dir);
+        CqContext c = CqContext.of(mm);
+        new RobotSparqlDirStore().upsert(c, cq("CQ-1", "SELECT ?s WHERE { ?s a ?t }", Expectation.nonEmpty()));
+        ToolContext ctx = new ToolContext(HeadlessAccess.over(mm), null);
+
+        Map<String, Object> strict = runCq(ctx, args("ids", List.of("CQ-2"), "fail_on", "any"));
+        assertEquals(0, strict.get("total"));
+        assertEquals("fail", strict.get("gate"));
+        assertEquals(List.of("CQ-2"), strict.get("missing_ids"));
+
+        // Without fail_on=any the gate stays informational, but the missing ids are still reported.
+        Map<String, Object> lenient = runCq(ctx, args("ids", List.of("CQ-2")));
+        assertEquals("pass", lenient.get("gate"));
+        assertEquals(List.of("CQ-2"), lenient.get("missing_ids"));
+
+        // A partly resolved list reports only the unresolved id.
+        Map<String, Object> partial = runCq(ctx, args("ids", List.of("CQ-1", "CQ-9"), "fail_on", "any"));
+        assertEquals(List.of("CQ-9"), partial.get("missing_ids"));
+        assertEquals("fail", partial.get("gate"));
+    }
+
+    @Test
     void runReportsAPassingRequirement(@TempDir File dir) throws Exception {
         OWLModelManager mm = saved(dir);
         addSubclass();   // Dog ⊑ Animal

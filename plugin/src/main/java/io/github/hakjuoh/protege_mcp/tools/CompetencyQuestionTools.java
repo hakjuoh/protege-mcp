@@ -419,6 +419,7 @@ public final class CompetencyQuestionTools {
             empty.put("failed", 0);
             empty.put("gate", "pass");
             empty.put("questions", new ArrayList<>());
+            CompetencyQuestionService.flagMissingIds(empty, ids, List.of(), failOn);
             if (!obfuscate) {
                 empty.put("skipped", load.skipped);
                 empty.put("note", "No competency questions matched — add some with add_competency_question.");
@@ -431,6 +432,8 @@ public final class CompetencyQuestionTools {
                 load.cqs.stream().map(CqRunner::shared).toList(),
                 rowLimit, timeout, failOn, graphMode, "release");
         result.put("skipped", load.skipped);
+        CompetencyQuestionService.flagMissingIds(result, ids,
+                load.cqs.stream().map(cq -> cq.id).toList(), failOn);
         return Tools.ok(obfuscate
                 ? QcReportObfuscator.obfuscateCompetencyQuestionsResult(result)
                 : result);

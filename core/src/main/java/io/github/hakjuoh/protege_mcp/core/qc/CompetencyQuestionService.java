@@ -521,6 +521,31 @@ public final class CompetencyQuestionService {
         throw new IllegalArgumentException("fail_on must be 'none' or 'any' (not '" + raw + "').");
     }
 
+    /**
+     * Records requested CQ ids that matched no loaded CQ. A run pinned to named CQs must not pass because
+     * those CQs vanished (removed, renamed, skipped as invalid, mistyped): the ids are listed as
+     * {@code missing_ids} and, under {@code fail_on=any}, the gate fails.
+     */
+    public static void flagMissingIds(Map<String, Object> result, java.util.Collection<String> requested,
+            java.util.Collection<String> found, String failOn) {
+        if (result == null || requested == null || requested.isEmpty()) {
+            return;
+        }
+        List<String> missing = new java.util.ArrayList<>();
+        for (String id : requested) {
+            if (!found.contains(id) && !missing.contains(id)) {
+                missing.add(id);
+            }
+        }
+        if (missing.isEmpty()) {
+            return;
+        }
+        result.put("missing_ids", missing);
+        if (FAIL_ON_ANY.equals(failOn)) {
+            result.put("gate", "fail");
+        }
+    }
+
     public static String gate(String failOn, int failed) {
         return FAIL_ON_ANY.equals(failOn) && failed > 0 ? "fail" : "pass";
     }

@@ -110,6 +110,9 @@ public final class QcReportObfuscator {
         out.put("obfuscated", true);
         copyIfPresent(raw, out, "total", "passed", "failed", "release_failed",
                 "provisional_failed", "graph_mode", "gate");
+        if (raw.get("missing_ids") instanceof List<?> missing && !missing.isEmpty()) {
+            out.put("missing_id_count", missing.size());
+        }
         if (raw.get("questions") instanceof List<?> questions) {
             List<Map<String, Object>> safeQuestions = new ArrayList<>(questions.size());
             for (Object item : questions) {
