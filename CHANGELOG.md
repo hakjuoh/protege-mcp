@@ -5,6 +5,11 @@ All notable changes to **Protégé MCP** are documented here. The format is base
 [Semantic Versioning](https://semver.org/). Each release's section is published verbatim as the body of
 its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the release workflow.
 
+## [0.9.0] - Unreleased
+
+### Fixed
+- Headless/CLI Manchester class expressions that start and end with angle-bracketed IRIs (for example `<http://example.org/p> some <http://example.org/A>`) were read as one malformed IRI, silently producing a wrong class; they now parse as expressions.
+
 ## [0.8.6] - 2026-12-15
 
 ### Added

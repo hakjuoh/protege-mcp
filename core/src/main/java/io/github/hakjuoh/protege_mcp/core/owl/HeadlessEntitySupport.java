@@ -1737,7 +1737,11 @@ public final class HeadlessEntitySupport {
 
     private static String stripAngleBrackets(String s) {
         if (s.length() >= 2 && s.startsWith("<") && s.endsWith(">")) {
-            return s.substring(1, s.length() - 1);
+            String inner = s.substring(1, s.length() - 1);
+            // "<a> some <b>" starts and ends with angle brackets but is a Manchester expression, not one IRI.
+            if (inner.indexOf('<') < 0 && inner.indexOf('>') < 0 && inner.chars().noneMatch(Character::isWhitespace)) {
+                return inner;
+            }
         }
         return s;
     }

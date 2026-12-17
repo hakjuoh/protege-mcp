@@ -98,4 +98,22 @@ class StructuredTypeAndPrefixTest {
         assertEquals(customOwlThing, ce);
         assertNotNull((OWLSubClassOfAxiom) df.getOWLSubClassOfAxiom(ce, df.getOWLThing()));
     }
+
+    @Test
+    void angleBracketedManchesterExpressionIsNotMistakenForOneIri() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/bracket-test"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(IRI.create("http://example.org/p"))));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create("http://example.org/A"))));
+
+        OWLClassExpression ce = HeadlessEntitySupport.parseClassExpression(
+                ont, Set.of(ont), "<http://example.org/p> some <http://example.org/A>", false);
+        assertEquals(df.getOWLObjectSomeValuesFrom(
+                df.getOWLObjectProperty(IRI.create("http://example.org/p")),
+                df.getOWLClass(IRI.create("http://example.org/A"))), ce);
+
+        assertEquals(df.getOWLClass(IRI.create("http://example.org/A")),
+                HeadlessEntitySupport.parseClassExpression(ont, Set.of(ont), "<http://example.org/A>", false));
+    }
 }
