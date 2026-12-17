@@ -741,4 +741,18 @@ class SssomAlignmentTriageServiceTest {
         assertTrue(String.valueOf(truncated.get("message")).contains("2 of 5"), String.valueOf(truncated));
         assertEquals("warning", truncated.get("severity"));
     }
+
+    @Test
+    void onlyOverlapPredicatesAreCheckedAgainstDisjointness() {
+        Map<String, String> prefixes = Map.of("skos", "http://www.w3.org/2004/02/skos/core#");
+        for (String overlap : List.of("skos:exactMatch", "skos:closeMatch", "skos:broadMatch",
+                "skos:narrowMatch", "owl:equivalentClass", "rdfs:subClassOf")) {
+            assertTrue(SssomAlignmentTriageService.impliesOverlap(overlap, prefixes), overlap);
+        }
+        for (String related : List.of("skos:relatedMatch", "oboInOwl:hasDbXref", "rdfs:seeAlso")) {
+            assertFalse(SssomAlignmentTriageService.impliesOverlap(related, prefixes), related);
+        }
+        assertTrue(SssomAlignmentTriageService.impliesOverlap(
+                "http://www.w3.org/2004/02/skos/core#exactMatch", prefixes));
+    }
 }

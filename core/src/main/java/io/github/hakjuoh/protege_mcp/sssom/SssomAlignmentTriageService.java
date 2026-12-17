@@ -762,6 +762,23 @@ public final class SssomAlignmentTriageService {
         return true;
     }
 
+    /** Predicates that assert the two ends overlap, so asserted disjointness between them contradicts. */
+    private static final Set<String> OVERLAP_PREDICATES = Set.of(
+            "skos:exactMatch", "skos:closeMatch", "skos:broadMatch", "skos:narrowMatch",
+            "owl:equivalentClass", "owl:equivalentProperty", "owl:sameAs", "rdfs:subClassOf",
+            "rdfs:subPropertyOf", "sssom:superClassOf", "semapv:crossSpeciesExactMatch",
+            "semapv:crossSpeciesCloseMatch", "semapv:crossSpeciesBroadMatch",
+            "semapv:crossSpeciesNarrowMatch");
+
+    static boolean impliesOverlap(String rawPredicate, Map<String, String> prefixes) {
+        if (rawPredicate == null || rawPredicate.isBlank()) {
+            return true;                                   // unknown predicate: keep the conservative check
+        }
+        String compact = SssomValidator.compactPredicate(rawPredicate,
+                SssomValidator.predicate(rawPredicate, prefixes));
+        return compact == null || OVERLAP_PREDICATES.contains(compact);
+    }
+
     private static List<Map<String, Object>> checkStructuralOntologyConflicts(
             org.semanticweb.owlapi.model.OWLOntology activeOntology,
             List<AnalyzedCandidate> eligible, Map<String, String> prefixes,
@@ -826,6 +843,10 @@ public final class SssomAlignmentTriageService {
                             "object_id", cand.record.objectId()));
                     continue;
                 }
+            }
+            if (!impliesOverlap(cand.record.predicateId(), prefixes)) {
+                // relatedMatch / hasDbXref / seeAlso between disjoint branches are legitimate.
+                continue;
             }
             Set<String> subjAnc = ancestorsInclusive(subjIri, directParents);
             Set<String> objAnc = ancestorsInclusive(objIri, directParents);
