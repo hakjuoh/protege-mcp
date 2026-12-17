@@ -255,11 +255,18 @@ final class RobotSparqlDirStore implements CqStore {
         cq.id = stripRq(f.getName());
         cq.text = null;
         StringBuilder body = new StringBuilder();
+        // Metadata is the LEADING comment block only. A '# expected: empty' (or '# status: draft') comment
+        // inside the query body must stay part of the query, not overwrite the declared metadata or, when
+        // its value is prose, make the whole file fail to load.
+        boolean inHeader = true;
         for (String line : content.split("\n", -1)) {
             String trimmed = line.trim();
-            if (trimmed.startsWith("#")) {
+            if (inHeader && trimmed.startsWith("#")) {
                 applyHeader(cq, trimmed.substring(1).trim());
+            } else if (inHeader && trimmed.isEmpty()) {
+                continue;
             } else {
+                inHeader = false;
                 body.append(line).append('\n');
             }
         }

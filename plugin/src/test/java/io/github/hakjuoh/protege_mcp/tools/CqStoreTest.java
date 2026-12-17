@@ -125,6 +125,24 @@ class CqStoreTest {
     }
 
     @Test
+    void robotDirOnlyReadsLeadingHeaderCommentsNotCommentsInTheQueryBody(@TempDir File dir) throws Exception {
+        CqContext c = ctx(dir);
+        File cqs = new File(dir, "cqs");
+        assertTrue(cqs.mkdirs());
+        Files.write(new File(cqs, "inline.rq").toPath(), ("# id: CQ-1\n# expected: nonEmpty\n\n"
+                + "SELECT ?p WHERE {\n  # expected: empty when every process is typed\n"
+                + "  # status: draft\n  ?p a ?t }").getBytes(StandardCharsets.UTF_8));
+
+        CqStore.LoadResult lr = new RobotSparqlDirStore().load(c);
+
+        assertEquals(1, lr.ok.size(), "a prose comment in the body must not make the file unloadable");
+        assertEquals(Expectation.Kind.NON_EMPTY, lr.ok.get(0).expected.kind,
+                "a body comment must not overwrite the declared expectation");
+        assertTrue(lr.ok.get(0).query.contains("# expected: empty when every process is typed"),
+                "the body comment stays part of the query");
+    }
+
+    @Test
     void robotDirDistinctIdsThatSanitizeAlikeDoNotClobber(@TempDir File dir) throws Exception {
         CqContext c = ctx(dir);
         RobotSparqlDirStore store = new RobotSparqlDirStore();
