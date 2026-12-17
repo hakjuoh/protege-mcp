@@ -45,7 +45,7 @@ Use these tools to run OWL reasoners, explain entailments or inconsistencies, au
 - **Related Tools:** `run_reasoner`, `get_explanations`, `explain_entailment`, `undo_change`.
 
 #### `validate_ontology`
-- **When to Use:** Use during general ontology audits or before staging releases to detect deprecated entity references, missing declarations, and cycle anomalies.
+- **When to Use:** Use during general ontology audits, modeling-quality smell detection (`include_quality_smells=true` — e.g., `unformalized_definition_mention` for definition-vs-OWL gaps, `circular_definition`, `near_duplicate_concepts`, `redundant_subclass_axiom`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`), or before staging releases to detect deprecated entity references, missing declarations, and cycle anomalies.
 - **Related Tools:** `validate_governance`, `verify_ontology`, `run_qc_suite`, `run_project_qc`.
 
 #### `validate_governance`
