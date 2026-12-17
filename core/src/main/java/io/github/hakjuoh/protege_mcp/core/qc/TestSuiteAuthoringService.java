@@ -568,10 +568,16 @@ public final class TestSuiteAuthoringService {
         }
     }
 
+    private static final String AMBIGUOUS_SUFFIX = " (ambiguous: several entities share this name; pass an IRI or CURIE)";
+
     private static OWLClass resolveClass(String ref, EntityLookup lookup, OWLDataFactory df,
             String defaultNs, boolean allowUndeclared, Set<String> unresolved) {
         OWLClass found = lookup.resolveClass(ref);
         if (found != null) return found;
+        if (lookup.isAmbiguous("Class", ref)) {
+            unresolved.add(ref + AMBIGUOUS_SUFFIX);
+            return null;
+        }
         if (!allowUndeclared) {
             unresolved.add(ref);
             return null;
@@ -583,6 +589,10 @@ public final class TestSuiteAuthoringService {
             String defaultNs, boolean allowUndeclared, Set<String> unresolved) {
         OWLObjectProperty found = lookup.resolveObjectProperty(ref);
         if (found != null) return found;
+        if (lookup.isAmbiguous("ObjectProperty", ref)) {
+            unresolved.add(ref + AMBIGUOUS_SUFFIX);
+            return null;
+        }
         if (!allowUndeclared) {
             unresolved.add(ref);
             return null;
@@ -594,6 +604,10 @@ public final class TestSuiteAuthoringService {
             String defaultNs, boolean allowUndeclared, Set<String> unresolved) {
         OWLDataProperty found = lookup.resolveDataProperty(ref);
         if (found != null) return found;
+        if (lookup.isAmbiguous("DataProperty", ref)) {
+            unresolved.add(ref + AMBIGUOUS_SUFFIX);
+            return null;
+        }
         if (!allowUndeclared) {
             unresolved.add(ref);
             return null;
@@ -611,6 +625,10 @@ public final class TestSuiteAuthoringService {
         }
         OWLAnnotationProperty found = lookup.resolveAnnotationProperty(ref);
         if (found != null) return found;
+        if (lookup.isAmbiguous("AnnotationProperty", ref)) {
+            unresolved.add(ref + AMBIGUOUS_SUFFIX);
+            return null;
+        }
         if (!allowUndeclared) {
             unresolved.add(ref);
             return null;
@@ -698,6 +716,8 @@ public final class TestSuiteAuthoringService {
     private static final class EntityLookup {
         private final Map<String, OWLEntity> byIri = new LinkedHashMap<>();
         private final Map<String, OWLEntity> byKey = new LinkedHashMap<>();
+        /** Name/label keys shared by more than one entity: never bound silently to whichever came first. */
+        private final Set<String> ambiguousKeys = new java.util.HashSet<>();
         private final Map<String, String> prefixes = new LinkedHashMap<>();
 
         static EntityLookup build(Set<OWLOntology> closure, Map<String, String> prefixMap) {
@@ -722,14 +742,27 @@ public final class TestSuiteAuthoringService {
                     String iri = e.getIRI().toString();
                     String typedKey = e.getEntityType().getName() + "|" + iri;
                     idx.byIri.putIfAbsent(typedKey, e);
-                    idx.byKey.putIfAbsent(e.getEntityType().getName() + "|" + IriNames.localName(iri).toLowerCase(Locale.ROOT), e);
+                    idx.indexKey(e.getEntityType().getName() + "|" + IriNames.localName(iri).toLowerCase(Locale.ROOT), e);
                     String label = HeadlessEntitySupport.preferredLabel(e, closure);
                     if (label != null && !label.isBlank()) {
-                        idx.byKey.putIfAbsent(e.getEntityType().getName() + "|" + label.trim().toLowerCase(Locale.ROOT), e);
+                        idx.indexKey(e.getEntityType().getName() + "|" + label.trim().toLowerCase(Locale.ROOT), e);
                     }
                 }
             }
             return idx;
+        }
+
+        private void indexKey(String key, OWLEntity e) {
+            OWLEntity existing = byKey.putIfAbsent(key, e);
+            if (existing != null && !existing.equals(e)) {
+                ambiguousKeys.add(key);
+            }
+        }
+
+        /** True when {@code ref} can only be matched by a name/label that several entities share. */
+        boolean isAmbiguous(String entityTypeName, String ref) {
+            return ref != null && ambiguousKeys.contains(
+                    entityTypeName + "|" + ref.trim().toLowerCase(Locale.ROOT));
         }
 
         OWLClass resolveClass(String ref) {
@@ -778,7 +811,8 @@ public final class TestSuiteAuthoringService {
                     }
                 }
             }
-            return byKey.get(entityTypeName + "|" + trimmed.toLowerCase(Locale.ROOT));
+            String key = entityTypeName + "|" + trimmed.toLowerCase(Locale.ROOT);
+            return ambiguousKeys.contains(key) ? null : byKey.get(key);
         }
     }
 }

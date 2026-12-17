@@ -145,4 +145,32 @@ class TestSuiteAuthoringServiceTest {
         assertFalse(cSuites.isEmpty());
         assertTrue(suites.get(0).containsKey("data_paths"));
     }
+
+    @Test
+    void anAmbiguousLocalNameIsReportedNotBoundToAnArbitraryEntity() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/abox"));
+        OWLClass local = df.getOWLClass(IRI.create(NS + "Person"));
+        OWLClass foaf = df.getOWLClass(IRI.create("http://xmlns.com/foaf/0.1/Person"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(local));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(foaf));
+        List<IndividualSpec> bare = List.of(new IndividualSpec("p1", List.of("Person"), null,
+                List.of(), List.of(), List.of()));
+
+        // A bare name matching two classes must not be silently bound to whichever came first.
+        UnresolvedTBoxException ambiguous = assertThrows(UnresolvedTBoxException.class,
+                () -> TestSuiteAuthoringService.buildAboxFixture(ont, null, false, bare, true,
+                        List.of(), false, OntologySerializationFormat.TURTLE, Map.of(), null,
+                        List.of(), 30_000L));
+        assertTrue(ambiguous.getMessage().contains("Person"), ambiguous.getMessage());
+
+        // A full IRI is unambiguous.
+        ScaffoldResult byIri = TestSuiteAuthoringService.buildAboxFixture(ont, null, false,
+                List.of(new IndividualSpec("p1", List.of(NS + "Person"), null,
+                        List.of(), List.of(), List.of())),
+                true, List.of(), false, OntologySerializationFormat.TURTLE, Map.of(), null,
+                List.of(), 30_000L);
+        assertEquals(List.of(), byIri.response().get("unresolved_references"));
+    }
 }
