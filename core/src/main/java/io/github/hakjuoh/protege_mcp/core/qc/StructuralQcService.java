@@ -58,6 +58,7 @@ public final class StructuralQcService {
     public static InspectionResult inspect(OWLOntology active, Set<OWLOntology> closure,
             boolean includeImports, List<String> requestedChecks, int limit,
             boolean includeQualitySmells, EntityVocabulary.PolicyHints policyHints) {
+        requireKnownChecks(requestedChecks);
         EntityVocabulary.PolicyHints hints = policyHints == null
                 ? EntityVocabulary.PolicyHints.NONE : policyHints;
         Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
@@ -102,6 +103,31 @@ public final class StructuralQcService {
             }
         }
         return new InspectionResult(checksJson, mechanical, totalIssues);
+    }
+
+    /**
+     * Rejects check ids that are neither a structural check nor a quality-smell id, so a typo such as
+     * {@code missing_labels} cannot silently produce an empty, clean-looking result.
+     *
+     * @throws IllegalArgumentException listing the unknown ids and every valid id
+     */
+    public static void requireKnownChecks(List<String> requestedChecks) {
+        if (requestedChecks == null || requestedChecks.isEmpty()) {
+            return;
+        }
+        List<String> unknown = new ArrayList<>();
+        for (String rc : requestedChecks) {
+            if (!CHECK_IDS.contains(rc) && !ModelingQualitySmells.SMELL_IDS.contains(rc)
+                    && !unknown.contains(rc)) {
+                unknown.add(rc);
+            }
+        }
+        if (!unknown.isEmpty()) {
+            throw new IllegalArgumentException("Unknown check id(s): " + unknown
+                    + ". Valid structural checks: " + CHECK_IDS
+                    + ". Valid quality-smell checks: "
+                    + new java.util.TreeSet<>(ModelingQualitySmells.SMELL_IDS) + ".");
+        }
     }
 
     public static Set<String> resolveEnabledSmells(List<String> requestedChecks,

@@ -38,6 +38,23 @@ class StructuralQcServiceTest {
     }
 
     @Test
+    void rejectsUnknownCheckIdsInsteadOfReportingACleanAudit() throws Exception {
+        Fixture fixture = fixture();
+        var unlabeled = fixture.data.getOWLClass(IRI.create("https://example.org/test#Unlabeled"));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(unlabeled));
+
+        IllegalArgumentException typo = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> StructuralQcService.inspect(fixture.root, Set.of(fixture.root), false,
+                        List.of("missing_labels"), 25));
+        assertTrue(typo.getMessage().contains("missing_labels"));
+        assertTrue(typo.getMessage().contains("missing_label"));
+
+        assertEquals(1, StructuralQcService.inspect(fixture.root, Set.of(fixture.root), false,
+                List.of("missing_label"), 25).totalIssues());
+    }
+
+    @Test
     void findsCyclesAndProducesDeterministicIdentityEvidence() throws Exception {
         Fixture fixture = fixture();
         var a = fixture.data.getOWLClass(IRI.create("https://example.org/test#A"));
