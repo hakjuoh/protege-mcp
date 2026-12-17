@@ -53,4 +53,26 @@ class ProjectPolicyPatcherTest {
         assertTrue(after.contains("external_terms:"), after);
         assertEquals(1, after.split("external_terms:", -1).length - 1);
     }
+
+    @Test
+    void patchingAnUnindentedTopLevelSequenceReplacesTheWholeSection() throws Exception {
+        String before = "version: 3\nproject_id: demo\nmodules:\n- ontology_iri: http://ex.org/a\n"
+                + "  path: a.owl\n- ontology_iri: http://ex.org/b\n  path: b.owl\naudit:\n  retention_days: 90\n";
+
+        String after = ProjectPolicyPatcher.apply(before,
+                Map.of("modules", List.of(Map.of("ontology_iri", "http://ex.org/c", "path", "c.owl"))));
+
+        assertTrue(after.contains("http://ex.org/c"), after);
+        assertFalse(after.contains("http://ex.org/a"), after);
+        assertFalse(after.contains("http://ex.org/b"), after);
+        assertTrue(after.endsWith("audit:\n  retention_days: 90\n"), after);
+        // the result must still be parseable YAML
+        new com.fasterxml.jackson.databind.ObjectMapper(
+                new com.fasterxml.jackson.dataformat.yaml.YAMLFactory()).readTree(after);
+
+        String removed = ProjectPolicyPatcher.apply(before, java.util.Collections.singletonMap("modules", null));
+        assertFalse(removed.contains("ontology_iri"), removed);
+        new com.fasterxml.jackson.databind.ObjectMapper(
+                new com.fasterxml.jackson.dataformat.yaml.YAMLFactory()).readTree(removed);
+    }
 }

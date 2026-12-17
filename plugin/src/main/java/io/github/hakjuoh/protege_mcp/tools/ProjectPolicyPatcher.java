@@ -166,8 +166,12 @@ final class ProjectPolicyPatcher {
     private static int nextTopLevelKey(String yaml, List<Line> lines, int from) {
         for (int index = from; index < lines.size(); index++) {
             String line = lines.get(index).content(yaml);
+            // A column-0 "- " is an unindented block-sequence item ("modules:\n- ontology_iri: ..."),
+            // which continues the current section rather than starting the next top-level key.
+            boolean sequenceItem = line.startsWith("-")
+                    && (line.length() == 1 || Character.isWhitespace(line.charAt(1)));
             if (!line.isBlank() && !Character.isWhitespace(line.charAt(0))
-                    && !line.startsWith("#")) {
+                    && !line.startsWith("#") && !sequenceItem) {
                 return index;
             }
         }
