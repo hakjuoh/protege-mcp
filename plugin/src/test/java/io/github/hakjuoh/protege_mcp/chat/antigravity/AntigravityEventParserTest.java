@@ -154,4 +154,43 @@ class AntigravityEventParserTest {
         assertTrue(failed.compactSummary().contains("✗"));
         assertTrue(failed.compactSummary().contains("Policy invalid"));
     }
+
+    @Test
+    void runCommandHeaderUsesSummaryOrEllipsisWhileKeepingCommandInDetails() {
+        java.util.List<io.github.hakjuoh.protege_mcp.chat.ToolActivity> activities = new java.util.ArrayList<>();
+        io.github.hakjuoh.protege_mcp.chat.ChatListener listener = new io.github.hakjuoh.protege_mcp.chat.ChatListener() {
+            @Override
+            public void onToolActivity(io.github.hakjuoh.protege_mcp.chat.ToolActivity activity) {
+                activities.add(activity);
+            }
+        };
+        AntigravityEventParser parser = new AntigravityEventParser(listener);
+
+        // With toolSummary: header shows concise summary; expanded input retains full CommandLine.
+        parser.accept("{\"event\":\"step_update\",\"step_update\":{"
+                + "\"step_index\":10,\"state\":\"DONE\",\"step_type\":\"tool\","
+                + "\"tool_name\":\"run_command\",\"duration_seconds\":0.2,"
+                + "\"tool_info\":{\"name\":\"run_command\","
+                + "\"parameters\":{\"CommandLine\":\"python3 -c 'import json\\nprint(1)'\","
+                + "\"toolSummary\":\"Parse JSON output\"},"
+                + "\"output\":\"1\"}}}");
+
+        // Without any summary/description/title: header falls back to '...'; details still show CommandLine.
+        parser.accept("{\"event\":\"step_update\",\"step_update\":{"
+                + "\"step_index\":11,\"state\":\"DONE\",\"step_type\":\"tool\","
+                + "\"tool_name\":\"run_command\",\"duration_seconds\":0.1,"
+                + "\"tool_info\":{\"name\":\"run_command\","
+                + "\"parameters\":{\"CommandLine\":\"python3 -c 'import json\\nprint(2)'\"},"
+                + "\"output\":\"2\"}}}");
+
+        assertEquals(2, activities.size());
+
+        var withSummary = activities.get(0);
+        assertEquals("run_command(Parse JSON output) ✓", withSummary.headerSummary());
+        assertTrue(withSummary.formattedDetails().contains("python3 -c"));
+
+        var withoutSummary = activities.get(1);
+        assertEquals("run_command(...) ✓", withoutSummary.headerSummary());
+        assertTrue(withoutSummary.formattedDetails().contains("python3 -c"));
+    }
 }

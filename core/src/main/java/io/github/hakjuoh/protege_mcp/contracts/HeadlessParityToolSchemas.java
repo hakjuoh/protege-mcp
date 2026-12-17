@@ -95,8 +95,11 @@ public final class HeadlessParityToolSchemas {
                     "Explain why a structured axiom is entailed with minimal justifications (or "
                             + "structural context for unsupported axiom types).";
             case "validate_ontology" ->
-                    "Audit the active ontology for modelling-quality issues, optional OWL 2 profile "
-                            + "conformance (check_profile/owl_profile), recommended_next_step, and "
+                    "Audit the active ontology for modelling-quality issues, optional 28 modeling "
+                            + "quality smells (include_quality_smells, e.g. unformalized_definition_mention, "
+                            + "circular_definition, near_duplicate_concepts, redundant_subclass_axiom, "
+                            + "sibling_pattern_asymmetry, missing_sibling_disjointness), optional OWL 2 "
+                            + "profile conformance (check_profile/owl_profile), recommended_next_step, and "
                             + "batch_remediation_hint.";
             case "semantic_diff" ->
                     "Classify an asserted, inferred, or combined semantic diff between two ontologies "
@@ -240,8 +243,14 @@ public final class HeadlessParityToolSchemas {
             case "validate_ontology" -> object(Map.of(
                     "include_imports", bool("Audit imports closure too (default false)."),
                     "checks", Map.of("type", "array", "items", Map.of("type", "string"),
-                            "description", "Subset of check ids."),
-                    "include_quality_smells", bool("Also run the 28 opt-in modeling quality smell checks (default false)."),
+                            "description", "Subset of structural or modeling-quality smell check ids."),
+                    "include_quality_smells", bool("Also run the 28 opt-in modeling quality smell checks (default false), "
+                            + "including unformalized_definition_mention (definition terms missing from OWL axioms), "
+                            + "circular_definition, near_duplicate_concepts, redundant_subclass_axiom, "
+                            + "redundant_restriction_or_equivalence, sibling_pattern_asymmetry, "
+                            + "missing_sibling_disjointness, asymmetric_inverse_property, "
+                            + "universal_without_existential, vacuous_axiom, unused_property, "
+                            + "top_property_attachment, and annotation/metadata consistency checks."),
                     "with_reasoner", bool("Include classified reasoner verdict (default false)."),
                     "check_profile", bool("Also check OWL 2 profile conformance (default false)."),
                     "owl_profile", str("Target OWL 2 profile (DL, EL, QL, RL)."),

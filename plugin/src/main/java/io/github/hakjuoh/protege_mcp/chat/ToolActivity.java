@@ -73,7 +73,7 @@ public record ToolActivity(
         StringBuilder sb = new StringBuilder();
         sb.append(toolName);
         if (target != null) {
-            sb.append('(').append(target).append(')');
+            sb.append('(').append(boundInline(target)).append(')');
         }
         String badge = statusBadge();
         if (!badge.isEmpty()) {

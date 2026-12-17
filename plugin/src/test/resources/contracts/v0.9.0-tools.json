@@ -45887,7 +45887,7 @@
       "readOnlyHint" : true,
       "title" : "Validate Ontology"
     },
-    "description" : "Audit the active ontology for modelling-quality issues (not logical consistency — use run_reasoner for that). Runs structural checks and reports, per check, a count, sample offenders, and a fix suggestion. Checks: missing_label, missing_definition, duplicate_label, multiple_labels, deprecated_in_use, undeclared_entity, property_missing_domain, property_missing_range, self_subclass, subclass_cycle, isolated_class. Imported terms (declared upstream) are not flagged for missing label/definition/domain/range when auditing the active ontology alone; set include_imports=true to audit the whole imports closure. Pass 'checks' to run a subset. These are modelling-quality checks only; set with_reasoner=true to also include the reasoner's consistency / unsatisfiable-class verdict (a clean audit is NOT proof of logical consistency).",
+    "description" : "Audit the active ontology for modelling-quality issues (not logical consistency — use run_reasoner for that). Runs structural checks and reports, per check, a count, sample offenders, and a fix suggestion. Checks: missing_label, missing_definition, duplicate_label, multiple_labels, deprecated_in_use, undeclared_entity, property_missing_domain, property_missing_range, self_subclass, subclass_cycle, isolated_class. Set include_quality_smells=true to also run 28 opt-in modeling quality smell checks (including unformalized_definition_mention for definition-vs-OWL gaps, circular_definition, near_duplicate_concepts, redundant_subclass_axiom, redundant_restriction_or_equivalence, sibling_pattern_asymmetry, missing_sibling_disjointness, asymmetric_inverse_property, vacuous_axiom, and unused_property). Imported terms (declared upstream) are not flagged for missing label/definition/domain/range when auditing the active ontology alone; set include_imports=true to audit the whole imports closure. Pass 'checks' to run a subset (including individual smell check ids). These are modelling-quality checks only; set with_reasoner=true to also include the reasoner's consistency / unsatisfiable-class verdict (a clean audit is NOT proof of logical consistency).",
     "documented_result_fields" : [ "scope", "total_issues", "checks", "reasoner", "profile", "recommended_next_step", "batch_remediation_hint", "reasoner_note" ],
     "icons" : null,
     "input_schema" : {
@@ -45898,7 +45898,7 @@
           "type" : "boolean"
         },
         "checks" : {
-          "description" : "Subset of check ids to run (default all).",
+          "description" : "Subset of structural or modeling-quality smell check ids to run (default all).",
           "items" : {
             "type" : "string"
           },
@@ -45909,7 +45909,7 @@
           "type" : "boolean"
         },
         "include_quality_smells" : {
-          "description" : "Also run the 28 opt-in modeling quality smell checks (default false).",
+          "description" : "Also run the 28 opt-in modeling quality smell checks (default false), including unformalized_definition_mention (definition terms missing from OWL axioms), circular_definition, near_duplicate_concepts, redundant_subclass_axiom, redundant_restriction_or_equivalence, sibling_pattern_asymmetry, missing_sibling_disjointness, asymmetric_inverse_property, universal_without_existential, vacuous_axiom, unused_property, top_property_attachment, and annotation/metadata consistency checks.",
           "type" : "boolean"
         },
         "limit" : {

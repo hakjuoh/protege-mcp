@@ -1457,19 +1457,23 @@
       "additionalProperties" : false,
       "properties" : {
         "include_imports" : {
+          "description" : "Include SWRL rules from imported ontologies (default false).",
           "type" : "boolean"
         },
         "limit" : {
+          "description" : "Maximum rules to validate per page (1-10).",
           "maximum" : 10,
           "minimum" : 1,
           "type" : "integer"
         },
         "offset" : {
+          "description" : "Zero-based pagination offset into the rule list (default 0).",
           "maximum" : 2000,
           "minimum" : 0,
           "type" : "integer"
         },
         "snapshot_fingerprint" : {
+          "description" : "Optional snapshot fingerprint from a prior page to ensure pagination consistency.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         }
@@ -2093,6 +2097,7 @@
       "additionalProperties" : false,
       "properties" : {
         "categories" : {
+          "description" : "Inferred axiom categories to materialize (e.g., subclass_axioms, equivalent_class_axioms, class_assertions).",
           "items" : {
             "enum" : [ "subclass_axioms", "equivalent_class_axioms", "class_assertions", "property_hierarchy_axioms", "object_property_assertions", "data_property_assertions" ],
             "type" : "string"
@@ -2104,6 +2109,7 @@
         },
         "destination" : {
           "additionalProperties" : false,
+          "description" : "Target destination kind (new_ontology, project_file, or active_source) and identifier.",
           "properties" : {
             "identifier" : {
               "maxLength" : 4096,
@@ -2120,6 +2126,7 @@
         },
         "limits" : {
           "additionalProperties" : false,
+          "description" : "Upper bounds on materialized axioms per category, total axioms, canonical bytes, and timeout_ms.",
           "properties" : {
             "max_axioms_per_category" : {
               "maximum" : 50000,
@@ -2146,12 +2153,14 @@
           "type" : "object"
         },
         "policy_path" : {
+          "description" : "Optional explicit project policy path governing materialization guardrails.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "provenance" : {
           "additionalProperties" : false,
+          "description" : "Provenance metadata (generator and purpose) recorded on materialized artifacts.",
           "properties" : {
             "generator" : {
               "maxLength" : 512,
@@ -2661,32 +2670,40 @@
       "additionalProperties" : false,
       "properties" : {
         "allow_source" : {
+          "description" : "Explicit opt-in required when committing into active_source (also requires policy allow_source_write=true).",
           "type" : "boolean"
         },
         "artifact_fingerprint" : {
+          "description" : "SHA-256 fingerprint of the staged materialization artifact to verify integrity before commit.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "artifact_id" : {
+          "description" : "Staged materialization artifact identifier returned by materialize_inferences.",
           "pattern" : "^[A-Za-z0-9._-]{1,128}$",
           "type" : "string"
         },
         "collision_mode" : {
+          "description" : "How to handle existing axioms at the destination: reject, merge, or replace.",
           "enum" : [ "reject", "merge", "replace" ],
           "type" : "string"
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to commit the materialized axioms.",
           "type" : "boolean"
         },
         "expected_target_digest" : {
+          "description" : "Optional expected SHA-256 digest of an existing target file for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "overwrite" : {
+          "description" : "Allow overwriting an existing destination file (default false).",
           "type" : "boolean"
         },
         "policy_path" : {
+          "description" : "Optional explicit project policy path governing commit authorization.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -2860,11 +2877,13 @@
       "additionalProperties" : false,
       "properties" : {
         "cursor" : {
+          "description" : "Opaque pagination cursor returned by a previous page.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "limit" : {
+          "description" : "Maximum entries to return per page (1-200).",
           "maximum" : 200,
           "minimum" : 1,
           "type" : "integer"
@@ -3048,13 +3067,16 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to write the mapping.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "license" : {
+          "description" : "Optional license IRI when creating a new mapping store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -3065,10 +3087,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "SSSOM mapping row fields (e.g., subject_id, predicate_id, object_id, mapping_justification).",
           "maxProperties" : 128,
           "type" : "object"
         },
         "mapping_set_id" : {
+          "description" : "Optional mapping_set_id IRI when creating a new mapping store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -3085,6 +3109,7 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Optional prefix-to-IRI map merged into the mapping set curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         }
@@ -3221,6 +3246,7 @@
       "additionalProperties" : false,
       "properties" : {
         "clear_columns" : {
+          "description" : "List of SSSOM column names to clear on the target mapping row.",
           "items" : {
             "maxLength" : 128,
             "minLength" : 1,
@@ -3231,13 +3257,16 @@
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to update the mapping.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "mapping_id" : {
+          "description" : "Identifier of the mapping row to update.",
           "maxLength" : 65536,
           "minLength" : 1,
           "type" : "string"
@@ -3248,6 +3277,7 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Map of SSSOM column names to replacement values.",
           "maxProperties" : 128,
           "type" : "object"
         },
@@ -3396,13 +3426,16 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to remove the mapping.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "mapping_id" : {
+          "description" : "Identifier of the mapping row to remove.",
           "maxLength" : 65536,
           "minLength" : 1,
           "type" : "string"
@@ -3547,13 +3580,16 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to update mapping set metadata.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "metadata" : {
+          "description" : "Mapping-set header metadata keys and values to set or update.",
           "maxProperties" : 128,
           "type" : "object"
         },
@@ -3569,10 +3605,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Prefix-to-IRI entries to add or update in curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         },
         "remove_metadata_keys" : {
+          "description" : "Header metadata keys to remove from the mapping set.",
           "items" : {
             "maxLength" : 128,
             "minLength" : 1,
@@ -3582,6 +3620,7 @@
           "type" : "array"
         },
         "remove_prefixes" : {
+          "description" : "Prefix names to remove from curie_map.",
           "items" : {
             "maxLength" : 64,
             "minLength" : 1,
@@ -3783,36 +3822,44 @@
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to write extracted candidates.",
           "type" : "boolean"
         },
         "expected_candidate_revision" : {
+          "description" : "Expected SHA-256 revision of the candidate store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "include_imports" : {
+          "description" : "Include mapping annotations from imported ontologies (default false).",
           "type" : "boolean"
         },
         "justification" : {
+          "description" : "Default SEMAPV mapping_justification CURIE/IRI assigned to extracted rows.",
           "maxLength" : 256,
           "minLength" : 1,
           "type" : "string"
         },
         "license" : {
+          "description" : "Optional license IRI when creating a new candidate store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "mapping_set_id" : {
+          "description" : "Optional mapping_set_id IRI when creating a new candidate store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "max_mappings" : {
+          "description" : "Maximum number of mapping rows to extract.",
           "maximum" : 5000,
           "minimum" : 1,
           "type" : "integer"
         },
         "mode" : {
+          "description" : "Candidate write mode: replace existing candidates or merge with them.",
           "enum" : [ "replace", "merge" ],
           "type" : "string"
         },
@@ -3828,6 +3875,7 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Optional prefix-to-IRI map merged into the candidate store curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         }
@@ -3991,13 +4039,16 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to import the SSSOM file.",
           "type" : "boolean"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "mode" : {
+          "description" : "Import mode: replace the canonical mapping set or merge incoming rows.",
           "enum" : [ "replace", "merge" ],
           "type" : "string"
         },
@@ -4156,6 +4207,7 @@
       "properties" : {
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to export the SSSOM file.",
           "type" : "boolean"
         },
         "destination" : {
@@ -4165,14 +4217,17 @@
           "type" : "string"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "expected_target_digest" : {
+          "description" : "Optional expected SHA-256 digest of an existing destination file for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "overwrite" : {
+          "description" : "Allow overwriting an existing destination file (default false).",
           "type" : "boolean"
         },
         "path" : {
@@ -4182,6 +4237,7 @@
           "type" : "string"
         },
         "spreadsheet_safe" : {
+          "description" : "Escape formula-like leading characters for safer spreadsheet import (default false).",
           "type" : "boolean"
         }
       },
@@ -4302,11 +4358,13 @@
       "additionalProperties" : false,
       "properties" : {
         "cursor" : {
+          "description" : "Opaque pagination cursor returned by a previous page.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "limit" : {
+          "description" : "Maximum entries to return per page (1-200).",
           "maximum" : 200,
           "minimum" : 1,
           "type" : "integer"
@@ -4490,23 +4548,28 @@
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to stage candidates.",
           "type" : "boolean"
         },
         "expected_candidate_revision" : {
+          "description" : "Expected SHA-256 revision of the candidate store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "license" : {
+          "description" : "Optional license IRI when creating a new candidate store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "mapping_set_id" : {
+          "description" : "Optional mapping_set_id IRI when creating a new candidate store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "mint_candidates" : {
+          "description" : "Optional candidate new-term minting proposals to stage alongside mappings.",
           "items" : {
             "additionalProperties" : true,
             "type" : "object"
@@ -4516,6 +4579,7 @@
           "type" : "array"
         },
         "mode" : {
+          "description" : "Staging mode: replace existing staged candidates or merge with them.",
           "enum" : [ "replace", "merge" ],
           "type" : "string"
         },
@@ -4531,10 +4595,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Optional prefix-to-IRI map merged into the candidate store curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         },
         "records" : {
+          "description" : "Inline SSSOM candidate mapping rows to stage (alternative to source).",
           "items" : {
             "additionalProperties" : {
               "maxLength" : 65536,
@@ -4707,39 +4773,47 @@
           "type" : "string"
         },
         "cursor" : {
+          "description" : "Opaque pagination cursor returned by a previous preview_mapping_triage call.",
           "maxLength" : 128,
           "minLength" : 1,
           "type" : "string"
         },
         "include_entity_context" : {
+          "description" : "Include local entity labels and definitions alongside candidates (default false).",
           "type" : "boolean"
         },
         "limit" : {
+          "description" : "Maximum candidate rows to return per page.",
           "maximum" : 200,
           "minimum" : 1,
           "type" : "integer"
         },
         "max_confidence" : {
+          "description" : "Filter to candidates with confidence <= max_confidence (0.0-1.0).",
           "maximum" : 1.0,
           "minimum" : 0.0,
           "type" : "number"
         },
         "max_conflicts" : {
+          "description" : "Maximum conflict groups to include in the preview.",
           "maximum" : 50,
           "minimum" : 1,
           "type" : "integer"
         },
         "min_confidence" : {
+          "description" : "Filter to candidates with confidence >= min_confidence (0.0-1.0).",
           "maximum" : 1.0,
           "minimum" : 0.0,
           "type" : "number"
         },
         "object_prefix" : {
+          "description" : "Filter candidates whose object_id starts with this prefix.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "only_conflicts" : {
+          "description" : "When true, return only candidates participating in conflict groups (default false).",
           "type" : "boolean"
         },
         "path" : {
@@ -4749,15 +4823,18 @@
           "type" : "string"
         },
         "predicate_id" : {
+          "description" : "Filter candidates matching this exact predicate_id.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
         },
         "semantic_check" : {
+          "description" : "Semantic validation mode for candidate mappings: structural, reasoner, or none.",
           "enum" : [ "structural", "reasoner", "none" ],
           "type" : "string"
         },
         "subject_prefix" : {
+          "description" : "Filter candidates whose subject_id starts with this prefix.",
           "maxLength" : 512,
           "minLength" : 1,
           "type" : "string"
@@ -5501,6 +5578,7 @@
       "additionalProperties" : false,
       "properties" : {
         "accept_mapping_ids" : {
+          "description" : "Candidate mapping IDs to promote into the canonical mapping store.",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,
@@ -5510,6 +5588,7 @@
           "type" : "array"
         },
         "accept_mint_ids" : {
+          "description" : "Staged mint candidate IDs to accept.",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,
@@ -5526,22 +5605,27 @@
         },
         "confirm" : {
           "const" : true,
+          "description" : "Required confirmation flag (must be true) to commit triage decisions.",
           "type" : "boolean"
         },
         "expected_candidate_revision" : {
+          "description" : "Expected SHA-256 revision of the candidate store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "expected_mapping_revision" : {
+          "description" : "Expected SHA-256 revision of the canonical mapping store for compare-and-swap protection.",
           "pattern" : "^sha256:[0-9a-f]{64}$",
           "type" : "string"
         },
         "license" : {
+          "description" : "Optional license IRI when initializing a new canonical mapping store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
         },
         "mapping_set_id" : {
+          "description" : "Optional mapping_set_id IRI when initializing a new canonical mapping store.",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -5558,10 +5642,12 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "description" : "Optional prefix-to-IRI map merged into the canonical store curie_map.",
           "maxProperties" : 128,
           "type" : "object"
         },
         "reject_mapping_ids" : {
+          "description" : "Candidate mapping IDs to reject and remove from the candidate store.",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,
@@ -5571,6 +5657,7 @@
           "type" : "array"
         },
         "reject_mint_ids" : {
+          "description" : "Staged mint candidate IDs to reject.",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,
@@ -5580,6 +5667,7 @@
           "type" : "array"
         },
         "reject_reasons" : {
+          "description" : "Optional map of rejected candidate IDs to human-readable rejection rationales.",
           "maxProperties" : 5000,
           "type" : "object"
         }
@@ -6048,6 +6136,7 @@
           "type" : "string"
         },
         "limit" : {
+          "description" : "Maximum number of compiled operations to return inline (default 10000).",
           "maximum" : 10000,
           "minimum" : 1,
           "type" : "integer"
@@ -19448,7 +19537,7 @@
     },
     "required_capabilities" : [ "ontology:read" ]
   }, {
-    "description" : "Audit the active ontology for modelling-quality issues, optional OWL 2 profile conformance (check_profile/owl_profile), recommended_next_step, and batch_remediation_hint.",
+    "description" : "Audit the active ontology for modelling-quality issues, optional 28 modeling quality smells (include_quality_smells, e.g. unformalized_definition_mention, circular_definition, near_duplicate_concepts, redundant_subclass_axiom, sibling_pattern_asymmetry, missing_sibling_disjointness), optional OWL 2 profile conformance (check_profile/owl_profile), recommended_next_step, and batch_remediation_hint.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -19488,7 +19577,7 @@
           "type" : "boolean"
         },
         "checks" : {
-          "description" : "Subset of check ids.",
+          "description" : "Subset of structural or modeling-quality smell check ids.",
           "items" : {
             "type" : "string"
           },
@@ -19499,7 +19588,7 @@
           "type" : "boolean"
         },
         "include_quality_smells" : {
-          "description" : "Also run the 28 opt-in modeling quality smell checks (default false).",
+          "description" : "Also run the 28 opt-in modeling quality smell checks (default false), including unformalized_definition_mention (definition terms missing from OWL axioms), circular_definition, near_duplicate_concepts, redundant_subclass_axiom, redundant_restriction_or_equivalence, sibling_pattern_asymmetry, missing_sibling_disjointness, asymmetric_inverse_property, universal_without_existential, vacuous_axiom, unused_property, top_property_attachment, and annotation/metadata consistency checks.",
           "type" : "boolean"
         },
         "limit" : {

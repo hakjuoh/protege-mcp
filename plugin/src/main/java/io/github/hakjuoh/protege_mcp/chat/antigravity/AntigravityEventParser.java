@@ -146,7 +146,22 @@ final class AntigravityEventParser implements Consumer<String> {
                 String cmd = firstNonBlank(params.path("CommandLine").asText(""),
                         params.path("command").asText(""));
                 if (!cmd.isEmpty()) {
-                    target = cmd;
+                    String summary = firstNonBlank(
+                            params.path("toolSummary").asText(""),
+                            params.path("tool_summary").asText(""),
+                            params.path("Summary").asText(""),
+                            params.path("summary").asText(""),
+                            params.path("Description").asText(""),
+                            params.path("description").asText(""));
+                    if (summary.isEmpty()) {
+                        String title = firstNonBlank(
+                                toolInfo.path("title").asText(""),
+                                step.path("title").asText(""));
+                        if (!title.isEmpty() && !title.equals(rawName)) {
+                            summary = title;
+                        }
+                    }
+                    target = summary.isEmpty() ? "..." : summary;
                 }
             }
         }
