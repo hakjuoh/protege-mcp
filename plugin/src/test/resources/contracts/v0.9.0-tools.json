@@ -1145,7 +1145,7 @@
       "title" : "Create Class"
     },
     "description" : "Create a named class. Give a full 'iri', or a 'namespace' to mint the IRI in (IRI = namespace + name — useful when terms live in a shared namespace distinct from the ontology IRI), else the IRI is minted from 'name' using Protégé's entity-creation settings. An rdfs:label ('label' or 'name', tagged with 'label_lang') is added unless 'no_label'. Optionally set a 'parent' superclass.",
-    "documented_result_fields" : [ "created", "parent", "present" ],
+    "documented_result_fields" : [ "created", "already_existed", "parent", "present" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -1270,7 +1270,7 @@
       "title" : "Create Entity"
     },
     "description" : "Create a named entity of a given type: class, object_property, data_property, annotation_property, individual or datatype. Give a full 'iri', or a 'namespace' to mint it in (IRI = namespace + name), else the IRI is minted from 'name'. An rdfs:label ('label' or 'name', tagged with 'label_lang') is added unless 'no_label'.",
-    "documented_result_fields" : [ "created" ],
+    "documented_result_fields" : [ "created", "already_existed" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,

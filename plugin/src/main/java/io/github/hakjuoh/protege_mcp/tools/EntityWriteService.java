@@ -238,21 +238,46 @@ final class EntityWriteService {
         String labelText = Tools.optString(a, "label");
         String labelLang = Tools.optString(a, "label_lang");
         if (iri != null) {
-            OWLEntity e = entityAtIri(df, t, IRI.create(iri));
+            IRI explicit = IRI.create(iri);
+            OWLEntity e = entityAtIri(df, t, explicit);
+            // The explicit-IRI path bypasses Protégé's entity factory, which refuses an IRI already in use.
+            // Re-creating the same entity stays an idempotent no-op (same declaration/label), but must not
+            // stack a second label or a fresh creator/date stamp on an existing or imported term, and a
+            // different entity type would create illegal object/data property punning.
+            boolean exists = false;
+            boolean hasLabel = false;
+            for (OWLOntology o : ont.getImportsClosure()) {
+                for (OWLEntity known : o.getEntitiesInSignature(explicit)) {
+                    if (known.equals(e)) {
+                        exists = true;
+                    } else if (!isLegalPun(known, e)) {
+                        throw new ToolArgException("Could not create " + t + ": <" + iri
+                                + "> already exists as a " + known.getEntityType().getName()
+                                + ", and a " + t + " at the same IRI would be illegal punning.");
+                    }
+                }
+                if (!o.getAnnotationAssertionAxioms(explicit).stream()
+                        .noneMatch(ax -> ax.getProperty().isLabel())) {
+                    hasLabel = true;
+                }
+            }
             changes.add(new AddAxiom(ont, df.getOWLDeclarationAxiom(e)));
             if (!noLabel) {
-                changes.add(
-                        new AddAxiom(
-                                ont,
-                                df.getOWLAnnotationAssertionAxiom(
-                                        df.getRDFSLabel(),
-                                        e.getIRI(),
-                                        label(
-                                                df,
-                                                labelText != null ? labelText : name,
-                                                labelLang))));
+                OWLAnnotationAssertionAxiom labelAxiom = df.getOWLAnnotationAssertionAxiom(
+                        df.getRDFSLabel(),
+                        e.getIRI(),
+                        label(df, labelText != null ? labelText : name, labelLang));
+                boolean alreadyThere = false;
+                for (OWLOntology o : ont.getImportsClosure()) {
+                    alreadyThere |= o.containsAxiom(labelAxiom);
+                }
+                if (!(exists && hasLabel) || alreadyThere) {
+                    changes.add(new AddAxiom(ont, labelAxiom));
+                }
             }
-            appendCreationMetadata(mm, ont, df, e, metadataProviderOverride, changes);
+            if (!exists) {
+                appendCreationMetadata(mm, ont, df, e, metadataProviderOverride, changes);
+            }
             return e;
         }
         try {
@@ -281,6 +306,14 @@ final class EntityWriteService {
         } catch (OWLEntityCreationException e) {
             throw new ToolArgException("Could not create " + t + ": " + e.getMessage());
         }
+    }
+
+    /** Whether {@code existing} and {@code requested} may share one IRI under OWL 2 DL (class/individual only). */
+    private static boolean isLegalPun(OWLEntity existing, OWLEntity requested) {
+        boolean classIndividual =
+                (existing.isOWLClass() && requested.isOWLNamedIndividual())
+                        || (existing.isOWLNamedIndividual() && requested.isOWLClass());
+        return classIndividual;
     }
 
     /**

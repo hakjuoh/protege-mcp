@@ -41,6 +41,16 @@ public final class WriteTools {
 
     private WriteTools() {}
 
+    /** Whether {@code e} is already in the signature of the ontology or anything it imports. */
+    private static boolean alreadyInClosure(OWLOntology ont, OWLEntity e) {
+        for (OWLOntology o : ont.getImportsClosure()) {
+            if (o.containsEntityInSignature(e)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void register(ToolRegistry tools, ToolContext ctx) {
         tools.tool(
                 "create_class",
@@ -55,6 +65,7 @@ public final class WriteTools {
                                 OWLOntology ont = mm.getActiveOntology();
                                 List<OWLOntologyChange> changes = new ArrayList<>();
                                 OWLClass cls = (OWLClass) createEntity(mm, "class", a, changes);
+                                boolean existed = alreadyInClosure(ont, cls);
                                 String parent = Tools.optString(a, "parent");
                                 if (parent != null) {
                                     OWLClassExpression sup =
@@ -66,6 +77,7 @@ public final class WriteTools {
                                 boolean present = ont.containsEntityInSignature(cls);
                                 return Tools.json()
                                         .put("created", Tools.entityJson(mm, cls))
+                                        .putIfNotNull("already_existed", existed ? Boolean.TRUE : null)
                                         .putIfNotNull("parent", parent)
                                         .put("present", present)
                                         .result();
@@ -83,9 +95,11 @@ public final class WriteTools {
                             mm -> {
                                 List<OWLOntologyChange> changes = new ArrayList<>();
                                 OWLEntity e = createEntity(mm, type, a, changes);
+                                boolean existed = alreadyInClosure(mm.getActiveOntology(), e);
                                 mm.applyChanges(changes);
                                 return Tools.json()
                                         .put("created", Tools.entityJson(mm, e))
+                                        .putIfNotNull("already_existed", existed ? Boolean.TRUE : null)
                                         .result();
                             });
                 });

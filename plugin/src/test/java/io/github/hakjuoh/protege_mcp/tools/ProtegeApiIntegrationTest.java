@@ -195,6 +195,45 @@ class ProtegeApiIntegrationTest {
     }
 
     @Test
+    void createEntityAtAnExistingIriIsRefusedWithoutQueuingChanges() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/ont"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(IRI.create(NS + "owns"))));
+        OWLModelManager mm = FakeModelManager.over(ont);
+
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        ToolArgException refused = org.junit.jupiter.api.Assertions.assertThrows(ToolArgException.class,
+                () -> EntityWriteService.createEntity(
+                        mm, "data_property", Map.of("iri", NS + "owns"), changes, false));
+        assertTrue(refused.getMessage().contains("illegal punning"));
+        assertTrue(changes.isEmpty(), "nothing is queued: no second declaration, label or metadata");
+    }
+
+    @Test
+    void recreatingAnExistingLabelledTermAddsNoSecondLabelOrMetadata() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/ont"));
+        OWLClass entity = df.getOWLClass(IRI.create(NS + "BFO_0000001"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(entity));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), entity.getIRI(), df.getOWLLiteral("entity")));
+        OWLModelManager mm = FakeModelManager.over(ont);
+        OWLAnnotationProperty creatorProp = df.getOWLAnnotationProperty(
+                IRI.create("http://purl.org/dc/elements/1.1/creator"));
+        EntityCreationMetadataProvider provider = (e, target, f) -> List.of(new AddAxiom(target,
+                f.getOWLAnnotationAssertionAxiom(creatorProp, e.getIRI(), f.getOWLLiteral("tester"))));
+
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        EntityWriteService.createEntity(mm, "class",
+                Map.of("iri", NS + "BFO_0000001", "name", "BFO_0000001"), changes, false, provider);
+
+        assertTrue(changes.stream().noneMatch(c -> c.getAxiom() instanceof OWLAnnotationAssertionAxiom),
+                "no second label and no creator stamp on an existing labelled term: " + changes);
+    }
+
+    @Test
     void prefixMapSupplementsImportsClosureWhilePreservingActivePrecedence() throws Exception {
         OWLOntologyManager om = OWLManager.createOWLOntologyManager();
         OWLDataFactory df = om.getOWLDataFactory();

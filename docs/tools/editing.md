@@ -339,6 +339,7 @@ Creates a named class. Give a full `iri`, or a `namespace` to mint the IRI in (I
 **Returns**
 
 - `created`: the created entity as a JSON object (IRI, rendering, type, …).
+- `already_existed`: `true` (only when set) — an explicit `iri` named a term already present in the imports closure; the call is then an idempotent re-declaration that adds no second label and no creation-metadata stamp. A different `entity_type` at an existing IRI that would be illegal punning is refused.
 - `parent`: the parent operand, present only if one was given.
 - `present`: whether the class ended up in the active ontology's signature.
 
@@ -371,6 +372,7 @@ Creates a named entity of a given type: `class`, `object_property`, `data_proper
 **Returns**
 
 - `created`: the created entity as a JSON object.
+- `already_existed`: `true` (only when set) — see `create_class`.
 
 **Example**
 
