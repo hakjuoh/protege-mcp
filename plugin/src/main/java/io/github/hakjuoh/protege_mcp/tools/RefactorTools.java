@@ -841,7 +841,7 @@ public final class RefactorTools {
         }
         Set<OWLOntology> targets = resolveScope(mm, scope);
         OntologyRefactorService.RenameEntityResult plan = OntologyRefactorService.planRenameEntity(
-                mm.getOWLOntologyManager(), targets, mm.getActiveOntology().getImportsClosure(),
+                mm.getOWLOntologyManager(), targets, renameCollisionScope(mm, targets),
                 oldIri, newIri);
         if (plan.changes().isEmpty()) {
             throw new ToolArgException("Nothing to rename: <" + oldIri + "> is not referenced "
@@ -936,7 +936,7 @@ public final class RefactorTools {
             }
             Set<OWLOntology> targets = resolveScope(mm, scope);
             OntologyRefactorService.RenameEntityResult res = OntologyRefactorService.planRenameEntity(
-                    mm.getOWLOntologyManager(), targets, mm.getActiveOntology().getImportsClosure(),
+                    mm.getOWLOntologyManager(), targets, renameCollisionScope(mm, targets),
                     oldIri, newIri);
             List<OWLOntologyChange> changes = res.changes();
             if (changes.isEmpty()) {
@@ -981,6 +981,13 @@ public final class RefactorTools {
         replay.put("scope", scope);
         return ChangeSetTools.previewPrepared(ctx, a, mm -> planRename(mm, entityRef, newIriRef, scope),
                 RENAME_ENTITY_RECIPE, replay, null, meta, null);
+    }
+
+    /** Where a rename's new IRI may already exist: the active imports closure plus every ontology being rewritten. */
+    private static Set<OWLOntology> renameCollisionScope(OWLModelManager mm, Set<OWLOntology> targets) {
+        Set<OWLOntology> scope = new LinkedHashSet<>(mm.getActiveOntology().getImportsClosure());
+        scope.addAll(targets);
+        return scope;
     }
 
     private static boolean hasOntologyAnnotationChanges(List<OWLOntologyChange> changes) {
@@ -1082,7 +1089,7 @@ public final class RefactorTools {
         }
         Set<OWLOntology> targets = resolveScope(mm, scope);
         OntologyRefactorService.RenameEntityResult res = OntologyRefactorService.planRenameEntity(
-                mm.getOWLOntologyManager(), targets, mm.getActiveOntology().getImportsClosure(),
+                mm.getOWLOntologyManager(), targets, renameCollisionScope(mm, targets),
                 oldIri, newIri);
         List<OWLOntologyChange> changes = res.changes();
         if (changes.isEmpty()) {
@@ -1123,6 +1130,12 @@ public final class RefactorTools {
                 .put("old_iri", oldIri.toString())
                 .put("new_iri", newIri.toString())
                 .put("changes", changes.size());
+        if (res.collision()) {
+            // The new IRI already existed, so the two entities are now one (labels and axioms merged).
+            json.put("new_iri_already_in_signature", true);
+            json.put("warning", "The new IRI already occurred in the signature, so this rename merged the "
+                    + "two entities. Use undo_change if that was not intended.");
+        }
         if (!"active".equals(scope)) {
             json.put("scope", scope);
             json.put("affected_ontologies", res.affectedOntologies());

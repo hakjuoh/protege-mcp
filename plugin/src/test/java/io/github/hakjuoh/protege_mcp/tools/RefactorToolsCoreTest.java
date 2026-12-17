@@ -644,6 +644,17 @@ class RefactorToolsCoreTest {
     }
 
     @Test
+    void renameApplyReportsAMergeWithAnExistingEntity() throws OWLOntologyCreationException {
+        OWLModelManager mm = FakeModelManager.over(renameFixture());
+
+        Map<String, Object> res = structured(RefactorTools.renameEntity(mm, NS + "Widget", NS + "Device", false));
+
+        assertEquals(Boolean.TRUE, res.get("renamed"));
+        assertEquals(Boolean.TRUE, res.get("new_iri_already_in_signature"), "the merge is flagged on apply: " + res);
+        assertTrue(String.valueOf(res.get("warning")).contains("merged"), String.valueOf(res.get("warning")));
+    }
+
+    @Test
     void renameRelativeNewIriIsErrorInBothModes() throws OWLOntologyCreationException {
         OWLOntology o = renameFixture();
         OWLModelManager mm = FakeModelManager.over(o);
