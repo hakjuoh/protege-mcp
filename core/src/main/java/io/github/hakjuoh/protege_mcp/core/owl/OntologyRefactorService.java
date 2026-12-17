@@ -492,8 +492,15 @@ public final class OntologyRefactorService {
             }
             IRI newIri;
             if (generator == IdGenerator.UUID) {
+                // Deterministic per old IRI (a name-based UUID, salted only on a collision) so the previewed
+                // mapping, the cached change set a commit applies, the post-commit signals and every rebase
+                // agree; random UUIDs made each planning run mint different IRIs.
+                int attempt = 0;
                 do {
-                    newIri = IRI.create(prefix + token + UUID.randomUUID());
+                    String seed = oldIri + (attempt == 0 ? "" : "#" + attempt);
+                    newIri = IRI.create(prefix + token
+                            + UUID.nameUUIDFromBytes(seed.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    attempt++;
                 } while (!usedIris.add(newIri));
             } else {
                 do {

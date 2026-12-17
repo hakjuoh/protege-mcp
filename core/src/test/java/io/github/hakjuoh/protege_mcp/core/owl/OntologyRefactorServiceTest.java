@@ -154,6 +154,24 @@ class OntologyRefactorServiceTest {
     }
 
     @Test
+    void uuidGeneratorIsDeterministicPerOldIriSoPlansAgree() throws Exception {
+        OWLOntologyManager om = OwlManagers.create();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/uuid"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create(NS + "AlphaClass"))));
+        var cfg = new ConvertIrisConfig("http://example.org/id/", "", IdGenerator.UUID, 1, 7,
+                df.getRDFSLabel(), "en", WordSeparator.SPACE, false, false, Set.of(), NS);
+
+        var first = OntologyRefactorService.planConvertIrisToLabels(om, df, Set.of(ont), Set.of(ont), cfg);
+        var second = OntologyRefactorService.planConvertIrisToLabels(om, df, Set.of(ont), Set.of(ont), cfg);
+
+        assertEquals(1, first.mappings().size());
+        assertEquals(first.mappings().get(0).newIri(), second.mappings().get(0).newIri(),
+                "the previewed mapping and a later planning run mint the same opaque IRI");
+        assertTrue(first.mappings().get(0).newIri().startsWith("http://example.org/id/"));
+    }
+
+    @Test
     void changeOntologyIdCascadesEntityIrisAndImports() throws Exception {
         OWLOntologyManager om = OwlManagers.create();
         OWLDataFactory df = om.getOWLDataFactory();
