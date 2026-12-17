@@ -32,16 +32,21 @@ class SyntacticImpactServiceTest {
         OWLClass value = data.getOWLClass(IRI.create(NS + "Value"));
         OWLClass neighbor = data.getOWLClass(IRI.create(NS + "Neighbor"));
         manager.addAxiom(ontology, data.getOWLSubClassOfAxiom(value, neighbor));
+        // Unrelated axioms that use the same reserved annotation property / datatype must not be pulled in.
+        OWLAnnotationAssertionAxiom unrelatedSeeAlso = data.getOWLAnnotationAssertionAxiom(
+                data.getRDFSSeeAlso(), neighbor.getIRI(), data.getOWLLiteral("x"));
+        manager.addAxiom(ontology, unrelatedSeeAlso);
         OWLAnnotationAssertionAxiom delta = data.getOWLAnnotationAssertionAxiom(
                 data.getRDFSSeeAlso(), subject.getIRI(), value.getIRI());
 
         SyntacticImpactService.Result result = SyntacticImpactService.analyze(ontology, ontology,
                 List.of(delta), List.of(), false);
 
-        assertEquals(List.of(data.getRDFSSeeAlso().getIRI().toString(), subject.getIRI().toString(),
-                        value.getIRI().toString()),
-                result.affectedIris());
-        assertEquals(3, result.directlyAffectedMap(10).get("count"));
+        assertEquals(List.of(subject.getIRI().toString(), value.getIRI().toString()),
+                result.affectedIris(), "reserved rdfs:seeAlso is not an affected term");
+        assertEquals(2, result.directlyAffectedMap(10).get("count"));
+        assertTrue(!result.referencingAxioms().contains(unrelatedSeeAlso),
+                "an unrelated axiom using the same built-in annotation property is not 'referencing'");
         assertTrue(result.referencingAxioms().contains(
                 data.getOWLSubClassOfAxiom(value, neighbor)),
                 "an annotation IRI value must expose axioms referencing the corresponding entity");

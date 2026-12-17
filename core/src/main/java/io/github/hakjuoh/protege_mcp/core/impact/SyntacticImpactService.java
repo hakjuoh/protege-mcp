@@ -176,6 +176,12 @@ public final class SyntacticImpactService {
     private static Set<String> affectedIris(OWLAxiom axiom) {
         Set<String> result = new LinkedHashSet<>();
         for (OWLEntity entity : axiom.getSignature()) {
+            // Built-in and reserved vocabulary (rdfs:label, xsd:string, owl:Thing, ...) is a hub every
+            // ontology touches: seeding the referencing scan and the downstream sweep with it reports every
+            // label / string assertion as impacted and truncates the sweep with unrelated terms.
+            if (io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.isReserved(entity)) {
+                continue;
+            }
             result.add(entity.getIRI().toString());
         }
         if (axiom instanceof OWLAnnotationAssertionAxiom annotation) {
