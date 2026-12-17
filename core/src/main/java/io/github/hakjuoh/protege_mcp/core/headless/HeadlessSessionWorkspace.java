@@ -768,6 +768,7 @@ final class HeadlessSessionWorkspace {
             }
             Path doc = documentPaths.get(candidate);
             if (doc != null && (trimmed.equals(doc.toString())
+                    || trimmed.equals(doc.toUri().toString())
                     || (projectRoot != null && doc.startsWith(projectRoot)
                             && trimmed.equals(projectRoot.relativize(doc).toString()
                                     .replace('\\', '/')))

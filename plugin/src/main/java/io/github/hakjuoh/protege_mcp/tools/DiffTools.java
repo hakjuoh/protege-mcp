@@ -278,7 +278,7 @@ public final class DiffTools {
         return result;
     }
 
-    private static CallToolResult diff(OWLModelManager mm, String leftRef, String rightRef,
+    static CallToolResult diff(OWLModelManager mm, String leftRef, String rightRef,
             Set<OWLAxiom> preloadedRight, String rightLabel, boolean includeImports, boolean logicalOnly,
             int limit, List<String> unresolvedRightImports) {
         OWLOntology left = leftRef == null ? mm.getActiveOntology()
@@ -289,6 +289,7 @@ public final class DiffTools {
         Set<OWLAxiom> leftAxioms = collect(left, includeImports, logicalOnly);
 
         Set<OWLAxiom> rightAxioms;
+        String resolvedRight = rightLabel;
         if (preloadedRight != null) {
             rightAxioms = preloadedRight;
         } else {
@@ -298,13 +299,14 @@ public final class DiffTools {
                         + "' (see list_ontologies).");
             }
             rightAxioms = collect(right, includeImports, logicalOnly);
+            resolvedRight = labelOf(right.getOntologyID());
         }
 
         Diff d = diff(leftAxioms, rightAxioms);
         boolean identical = d.onlyLeft.isEmpty() && d.onlyRight.isEmpty();
         Tools.Json out = Tools.json()
                 .put("left", labelOf(left.getOntologyID()))
-                .put("right", rightLabel)
+                .put("right", resolvedRight)
                 .put("include_imports", includeImports)
                 .put("logical_only", logicalOnly)
                 .put("identical", identical)

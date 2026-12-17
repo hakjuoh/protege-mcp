@@ -32,4 +32,35 @@ class LoadedOntologyAmbiguityTest {
                 () -> OntologyDocumentTools.findLoadedOntology(mm, "http://example.org/ont"));
         assertEquals("ambiguous_ontology", ambiguous.code());
     }
+
+    @Test
+    void anonymousOntologyIsAddressableByDocumentIri() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology anon1 = manager.createOntology();
+        OWLOntology anon2 = manager.createOntology();
+        OWLModelManager mm = FakeModelManager.over(anon1);
+
+        String doc1 = manager.getOntologyDocumentIRI(anon1).toString();
+        String doc2 = manager.getOntologyDocumentIRI(anon2).toString();
+        assertSame(anon1, OntologyDocumentTools.findLoadedOntology(mm, doc1));
+        assertSame(anon2, OntologyDocumentTools.findLoadedOntology(mm, doc2));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void diffReportsResolvedRightOntologyIdInsteadOfRawReference() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        IRI ontologyIri = IRI.create("http://example.org/ont");
+        OWLOntology v1 = manager.createOntology(new OWLOntologyID(
+                Optional.of(ontologyIri), Optional.of(IRI.create("http://example.org/ont/1.0"))));
+        OWLOntology v2 = manager.createOntology(new OWLOntologyID(
+                Optional.of(ontologyIri), Optional.of(IRI.create("http://example.org/ont/2.0"))));
+        OWLModelManager mm = FakeModelManager.over(v2);
+
+        var result = DiffTools.diff(mm, null, "http://example.org/ont/1.0",
+                null, "http://example.org/ont/1.0", false, false, 50, null);
+        java.util.Map<String, Object> body = (java.util.Map<String, Object>) result.structuredContent();
+        assertEquals("http://example.org/ont version http://example.org/ont/2.0", body.get("left"));
+        assertEquals("http://example.org/ont version http://example.org/ont/1.0", body.get("right"));
+    }
 }

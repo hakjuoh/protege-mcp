@@ -321,10 +321,11 @@ public final class OntologyDocumentTools {
     }
 
     /**
-     * Find a loaded ontology by ontology IRI or version IRI string (exact match); null matches nothing.
-     * An exact version-IRI match wins; when several loaded ontologies share the referenced ontology IRI (two
-     * versions of one ontology) the reference is ambiguous and is refused with the candidates instead of
-     * silently picking whichever iterates first.
+     * Find a loaded ontology by version IRI, ontology IRI, or document IRI (exact match); null
+     * matches nothing. An exact version-IRI match wins, followed by ontology IRI, then document IRI
+     * (which gives anonymous ontologies a stable addressable handle matching {@code list_ontologies}).
+     * When several loaded ontologies match at the winning level, the reference is ambiguous and is
+     * refused with the candidates instead of silently picking whichever iterates first.
      */
     static OWLOntology findLoadedOntology(OWLModelManager mm, String ref) {
         if (ref == null) {
@@ -332,6 +333,7 @@ public final class OntologyDocumentTools {
         }
         List<OWLOntology> byVersion = new ArrayList<>();
         List<OWLOntology> byOntologyIri = new ArrayList<>();
+        List<OWLOntology> byDocument = new ArrayList<>();
         for (OWLOntology o : mm.getOntologies()) {
             OWLOntologyID id = o.getOntologyID();
             if (id.getVersionIRI().isPresent() && id.getVersionIRI().get().toString().equals(ref)) {
@@ -339,9 +341,15 @@ public final class OntologyDocumentTools {
             } else if (id.getOntologyIRI().isPresent()
                     && id.getOntologyIRI().get().toString().equals(ref)) {
                 byOntologyIri.add(o);
+            } else {
+                IRI doc = mm.getOWLOntologyManager().getOntologyDocumentIRI(o);
+                if (doc != null && doc.toString().equals(ref)) {
+                    byDocument.add(o);
+                }
             }
         }
-        List<OWLOntology> matches = byVersion.isEmpty() ? byOntologyIri : byVersion;
+        List<OWLOntology> matches = !byVersion.isEmpty() ? byVersion
+                : (!byOntologyIri.isEmpty() ? byOntologyIri : byDocument);
         if (matches.size() <= 1) {
             return matches.isEmpty() ? null : matches.get(0);
         }
@@ -360,8 +368,8 @@ public final class OntologyDocumentTools {
         details.put("reference", ref);
         details.put("candidates", candidates);
         throw new ToolArgException("ambiguous_ontology",
-                "'" + ref + "' matches " + matches.size() + " loaded ontologies (versions of one ontology). "
-                        + "Pass a version IRI to choose one; see the candidates.",
+                "'" + ref + "' matches " + matches.size() + " loaded ontologies. "
+                        + "Pass a version IRI or document IRI to choose one; see the candidates.",
                 details, false);
     }
 
