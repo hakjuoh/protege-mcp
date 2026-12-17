@@ -1120,10 +1120,17 @@ public final class HeadlessEntitySupport {
             String ref, boolean includeImports, WorkspaceScope requestedScope,
             boolean includeOntologySource, int offset, int limit,
             boolean includeLogicalRenderings, String folStyle) {
-        OWLEntity resolved = resolveEntity(active, closure, ref, null, false, false);
+        // scope=loaded must also find terms declared only in a loaded ontology the active one does not
+        // import, so resolve (and gather puns) over the union of the closure and every loaded ontology.
+        Set<OWLOntology> resolveScope = closure;
+        if (requestedScope == WorkspaceScope.LOADED && loadedOntologies != null) {
+            resolveScope = new LinkedHashSet<>(closure);
+            resolveScope.addAll(loadedOntologies);
+        }
+        OWLEntity resolved = resolveEntity(active, resolveScope, ref, null, false, false);
         // A punned IRI names several entities (class + individual ...) and getReferencingAxioms is
         // type-specific, so gather references for every pun instead of an arbitrary one.
-        List<OWLEntity> puns = orderPuns(punSiblings(closure, resolved));
+        List<OWLEntity> puns = orderPuns(punSiblings(resolveScope, resolved));
         OWLEntity entity = expandIriOrCurie(stripOuterQuotes(ref.trim()), prefixes(active)) != null
                 ? puns.get(0) : resolved;
         WorkspaceScope effectiveScope = requestedScope != null

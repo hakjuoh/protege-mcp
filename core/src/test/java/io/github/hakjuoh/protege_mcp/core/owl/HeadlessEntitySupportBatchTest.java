@@ -150,4 +150,21 @@ class HeadlessEntitySupportBatchTest {
         assertNotEquals(firstItems.get(0).get("logical_rendering"),
                 secondItems.get(0).get("logical_rendering"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void loadedScopeResolvesATermDeclaredOnlyInAnUnimportedLoadedOntology() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology a = m.createOntology(IRI.create("http://example.org/a"));
+        OWLOntology b = m.createOntology(IRI.create("http://example.org/b"));
+        OWLClass x = df.getOWLClass(IRI.create("http://example.org/b#X"));
+        OWLClass y = df.getOWLClass(IRI.create("http://example.org/b#Y"));
+        m.addAxiom(b, df.getOWLSubClassOfAxiom(x, y));
+
+        Map<String, Object> out = HeadlessEntitySupport.axiomsForEntity(
+                a, a.getImportsClosure(), m.getOntologies(), "http://example.org/b#X", false,
+                WorkspaceScope.LOADED, false, 0, 50, false, LogicalRenderingService.FOL_STYLE_QUANTIFIED);
+        assertEquals(1, ((Map<String, Object>) out.get("axioms")).get("count"));
+    }
 }

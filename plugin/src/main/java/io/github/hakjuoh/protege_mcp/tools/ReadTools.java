@@ -213,6 +213,11 @@ public final class ReadTools {
                     }
                     return ctx.access().compute(mm -> {
                         Set<OWLEntity> found = Tools.findEntities(mm, ref);
+                        if (parsedScope == WorkspaceScope.LOADED) {
+                            // The finder only covers the active imports closure; a term declared solely in
+                            // another loaded ontology is found by IRI/CURIE in every loaded signature.
+                            found = withLoadedOntologyEntities(mm, ref, found);
+                        }
                         if (found.isEmpty()) {
                             return Tools.error("No entity found for '" + ref
                                     + "'. Use search_entities to discover IRIs.");
@@ -323,6 +328,20 @@ public final class ReadTools {
                         return out.result();
                     });
                 });
+    }
+
+    /** {@code found} plus every entity with the reference's IRI in any loaded ontology's signature. */
+    private static Set<OWLEntity> withLoadedOntologyEntities(OWLModelManager mm, String ref,
+            Set<OWLEntity> found) {
+        org.semanticweb.owlapi.model.IRI iri = EntityResolver.iriFor(mm, ref);
+        if (iri == null) {
+            return found;
+        }
+        Set<OWLEntity> all = new LinkedHashSet<>(found);
+        for (OWLOntology o : mm.getOntologies()) {
+            all.addAll(o.getEntitiesInSignature(iri));
+        }
+        return all;
     }
 
     private static List<OWLOntology> sortOntologiesActiveFirst(
