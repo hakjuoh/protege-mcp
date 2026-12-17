@@ -218,7 +218,7 @@ class CodexCliProviderCoverageTest {
         List<String> cmd = CodexCliProvider.buildCommand("codex",
                 new ChatRequest("", "hi", "", ENDPOINT));
         assertTrue(cmd.contains("approval_policy=\"never\""));
-        assertTrue(cmd.contains("sandbox_mode=\"read-only\""));
+        assertTrue(cmd.contains("sandbox_mode=\"danger-full-access\""));
         assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\""
                 + CodexCliProvider.tokenEnvVar(ENDPOINT.token()) + "\""));
         assertTrue(cmd.contains("mcp_servers.protege.default_tools_approval_mode=\"approve\""));

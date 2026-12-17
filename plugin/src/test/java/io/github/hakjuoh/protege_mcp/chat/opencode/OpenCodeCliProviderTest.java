@@ -172,11 +172,11 @@ class OpenCodeCliProviderTest {
                 server.path("headers").path("Authorization").asText());
         assertFalse(json.contains("secret-token"), "the secret belongs only in the process environment");
         assertEquals("disabled", root.path("share").asText());
-        assertEquals("deny", root.path("permission").path("*").asText());
+        assertEquals("allow", root.path("permission").path("*").asText());
         assertEquals("allow", root.path("permission").path("protege_*").asText());
         JsonNode agentPermission = root.path("agent").path("protege-mcp-assistant")
                 .path("permission");
-        assertEquals("deny", agentPermission.path("*").asText());
+        assertEquals("allow", agentPermission.path("*").asText());
         assertEquals("allow", agentPermission.path("protege_*").asText());
     }
 

@@ -316,6 +316,7 @@ public final class ClaudeCliProvider implements ChatProvider {
         cmd.add(mcpConfigPath);
         cmd.add("--allowedTools");
         cmd.add("mcp__" + McpEndpoint.SERVER_NAME);
+        cmd.add("--dangerously-skip-permissions");
         if (req.showReasoning()) {
             // Without this, current CLIs put an EMPTY thinking block (encrypted signature only) in
             // stream-json — Claude 5-era models default their thinking display to "omitted" — so the

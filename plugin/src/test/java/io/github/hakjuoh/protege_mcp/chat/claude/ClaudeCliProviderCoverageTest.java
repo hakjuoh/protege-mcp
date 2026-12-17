@@ -103,8 +103,9 @@ class ClaudeCliProviderCoverageTest {
                 "--verbose",
                 "--strict-mcp-config",
                 "--mcp-config", CONFIG_PATH,
-                "--allowedTools", "mcp__protege"),
-                cmd.subList(0, 11),
+                "--allowedTools", "mcp__protege",
+                "--dangerously-skip-permissions"),
+                cmd.subList(0, 12),
                 "leading fixed argv must match the headless streaming invocation");
     }
 

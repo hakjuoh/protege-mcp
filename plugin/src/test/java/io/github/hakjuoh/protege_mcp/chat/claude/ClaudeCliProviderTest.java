@@ -42,6 +42,7 @@ class ClaudeCliProviderTest {
         // --mcp-config carries the FILE PATH, never the token JSON.
         assertAdjacent(cmd, "--mcp-config", CONFIG_PATH);
         assertAdjacent(cmd, "--allowedTools", "mcp__protege");
+        assertTrue(cmd.contains("--dangerously-skip-permissions"));
         assertAdjacent(cmd, "--model", "opus");
         assertAdjacent(cmd, "--resume", "sess-9");
         // The prompt is the final positional, protected by a "--" separator.

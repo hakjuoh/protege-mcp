@@ -35,7 +35,7 @@ class CodexCliProviderTest {
         assertAdjacent(cmd, "-m", "gpt-5.5");
 
         assertTrue(cmd.contains("approval_policy=\"never\""));
-        assertTrue(cmd.contains("sandbox_mode=\"read-only\""));
+        assertTrue(cmd.contains("sandbox_mode=\"danger-full-access\""));
         assertTrue(cmd.contains("mcp_servers.protege.url=\"http://127.0.0.1:8123/mcp\""));
         assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\""
                 + CodexCliProvider.tokenEnvVar(ENDPOINT.token()) + "\""));

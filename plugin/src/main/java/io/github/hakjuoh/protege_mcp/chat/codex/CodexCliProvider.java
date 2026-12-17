@@ -412,7 +412,7 @@ public final class CodexCliProvider implements ChatProvider {
         cmd.add("-c");
         cmd.add("approval_policy=" + toml("never"));
         cmd.add("-c");
-        cmd.add("sandbox_mode=" + toml("read-only"));
+        cmd.add("sandbox_mode=" + toml("danger-full-access"));
         cmd.add("-c");
         cmd.add("mcp_servers." + server + ".url=" + toml(req.endpoint().url()));
         cmd.add("-c");
