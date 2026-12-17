@@ -25,7 +25,7 @@ class TemplateCompilerTest {
 
         assertNotNull(result);
         assertTrue(result.success());
-        assertEquals("0.8.5", result.compilerVersion());
+        assertEquals("0.9.0", result.compilerVersion());
         assertEquals(2, result.rowCount());
         assertEquals(2, result.generatedEntityCount());
         assertTrue(result.generatedEntities().contains("http://example.org/anatomy#Heart"));
@@ -74,10 +74,12 @@ class TemplateCompilerTest {
     @Test
     void compileOttrStOttr() {
         String stottr = """
+                @prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
                 @prefix ex: <http://example.org/ottr#> .
                 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
-                ottr:SubClassOf(ex:SportsCar, ex:Car) .
+                ax:SubClassOf(ex:SportsCar, ex:Car) .
                 ottr:Triple(ex:SportsCar, rdfs:label, "Sports Car"@en) .
                 """;
 
@@ -85,7 +87,9 @@ class TemplateCompilerTest {
         TemplateCompiler.Result result = TemplateCompiler.compile(doc, Map.of());
 
         assertTrue(result.success());
-        assertEquals(1, result.generatedEntityCount());
+        // ax:SubClassOf and ottr:Triple(rdfs:label) assert exactly what the OTTR templates expand to; they do not
+        // declare the entities implicitly.
+        assertEquals(0, result.generatedEntityCount());
         assertTrue(result.operations().stream().anyMatch(op -> "subclass_of".equals(op.get("axiom_type"))));
         assertTrue(result.operations().stream().anyMatch(op -> "annotation_assertion".equals(op.get("axiom_type"))));
     }
@@ -153,22 +157,25 @@ class TemplateCompilerTest {
         assertFalse(robot.success());
 
         TemplateCompiler.Result ottr = TemplateCompiler.compile(OttrTemplateParser.parse("""
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
                 @prefix ex: <http://example.org/> .
-                ottr:Triple(ex:s, ex:p, ex:o) .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                ottr:Triple(ex:s, owl:futureVocabulary, ex:o) .
                 """, "templates/future.stottr"), Map.of());
         assertFalse(ottr.success());
         assertTrue(ottr.diagnostics().stream()
-                .anyMatch(d -> "unsupported_ottr_triple".equals(d.code())));
+                .anyMatch(d -> "ottr_unmapped_triples".equals(d.code())), () -> ottr.diagnostics().toString());
     }
 
     @Test
     void operationLimitAppliesToOttr() {
         TemplateDocument doc = OttrTemplateParser.parse("""
+                @prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
                 @prefix ex: <http://example.org/> .
-                ottr:SubClassOf(ex:A, ex:B) .
-                ottr:SubClassOf(ex:C, ex:D) .
+                ax:SubClassOf(ex:A, ex:B) .
+                ax:SubClassOf(ex:C, ex:D) .
                 """, "templates/limited.stottr");
-        TemplateCompiler.Result result = TemplateCompiler.compile(doc, Map.of(), 2);
+        TemplateCompiler.Result result = TemplateCompiler.compile(doc, Map.of(), 1);
         assertFalse(result.success());
         assertTrue(result.diagnostics().stream()
                 .anyMatch(d -> "operation_limit_exceeded".equals(d.code())));
@@ -177,6 +184,7 @@ class TemplateCompilerTest {
     @Test
     void ottrRdfTypeDeclaresTheCorrectEntityKind() {
         TemplateCompiler.Result result = TemplateCompiler.compile(OttrTemplateParser.parse("""
+                @prefix ottr: <http://ns.ottr.xyz/0.4/> .
                 @prefix ex: <http://example.org/> .
                 ottr:Triple(ex:p, rdf:type, owl:ObjectProperty) .
                 """, "templates/property.stottr"), Map.of());
@@ -503,7 +511,7 @@ class TemplateCompilerTest {
                 @prefix ottr: <http://ns.ottr.xyz/0.4/> .
                 @prefix owl: <http://www.w3.org/2002/07/owl#> .
                 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
-                ottr:Triple(ex:X, rdf:type, owl:Class) .
+                ottr:Triple(ex:X, rdf:type, owl:DatatypeProperty) .
                 ottr:Triple(ex:X, rdf:type, owl:ObjectProperty) .
                 """;
         TemplateCompiler.Result conflictRes = TemplateCompiler.compile(
@@ -591,13 +599,13 @@ class TemplateCompilerTest {
     }
 
     @Test
-    void ottrReservedVocabularyTypesFailClosedInsteadOfBecomingClassAssertions() {
+    void ottrPropertyCharacteristicTypesBecomeAxiomsNotClassAssertions() {
         TemplateCompiler.Result result = compileOttr(
                 "ottr:Triple(ex:p, rdf:type, owl:TransitiveProperty) .\n");
 
-        assertFalse(result.success());
-        assertTrue(result.diagnostics().stream().anyMatch(d -> "reserved_vocabulary_type".equals(d.code())),
-                result.diagnostics()::toString);
+        assertTrue(result.success(), result.diagnostics()::toString);
+        assertTrue(result.operations().stream().anyMatch(op -> "transitive_object_property".equals(op.get("axiom_type"))
+                && "http://example.org/p".equals(op.get("property"))), result.operations()::toString);
         assertTrue(result.operations().stream().noneMatch(op -> "class_assertion".equals(op.get("axiom_type"))));
     }
 
@@ -624,5 +632,192 @@ class TemplateCompilerTest {
 
         assertTrue(result.diagnostics().stream().anyMatch(d -> "reserved_vocabulary_type".equals(d.code())),
                 result.diagnostics()::toString);
+    }
+
+    private static final String STD_OTTR_PREFIXES = """
+            @prefix ex: <http://example.org/ottr#> .
+            @prefix ottr: <http://ns.ottr.xyz/0.4/> .
+            @prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
+            @prefix o-rdf: <http://tpl.ottr.xyz/rdf/0.1/> .
+            """;
+
+    private static TemplateCompiler.Result compileOttrText(String text) {
+        return TemplateCompiler.compile(OttrTemplateParser.parse(text, "templates/t.stottr"), Map.of());
+    }
+
+    private static boolean hasCode(TemplateCompiler.Result result, String code) {
+        return result.diagnostics().stream().anyMatch(d -> code.equals(d.code()));
+    }
+
+    @Test
+    void ottrTemplateNamesResolveByIriNotByPrefixSpelling() {
+        // An aliased prefix bound to the standard OTTR namespace is the same template.
+        TemplateCompiler.Result aliased = compileOttrText("""
+                @prefix o: <http://ns.ottr.xyz/0.4/> .
+                @prefix ex: <http://example.org/ottr#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                o:Triple(ex:A, rdfs:label, "A") .
+                """);
+        assertTrue(aliased.success(), () -> aliased.diagnostics().toString());
+
+        // The spelling "ottr:" bound to a foreign namespace is NOT the OTTR Triple template.
+        TemplateCompiler.Result foreign = compileOttrText("""
+                @prefix ottr: <http://example.org/not-ottr#> .
+                @prefix ex: <http://example.org/ottr#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                ottr:Triple(ex:A, rdfs:label, "A") .
+                """);
+        assertFalse(foreign.success());
+        assertTrue(hasCode(foreign, "unknown_ottr_template"));
+    }
+
+    @Test
+    void undeclaredOttrPrefixAndBareTemplateNamesAreRejected() {
+        TemplateCompiler.Result undeclared = compileOttrText("""
+                @prefix ex: <http://example.org/ottr#> .
+                ottr:Triple(ex:A, ex:p, ex:B) .
+                """);
+        assertFalse(undeclared.success());
+        assertTrue(hasCode(undeclared, "unresolved_prefix"));
+
+        TemplateCompiler.Result bare = compileOttrText(STD_OTTR_PREFIXES + "Triple(ex:A, ex:p, ex:B) .\n");
+        assertFalse(bare.success());
+        assertTrue(hasCode(bare, "unresolved_ottr_template"));
+    }
+
+    @Test
+    void templateNamesAreCaseSensitive() {
+        TemplateCompiler.Result result = compileOttrText(STD_OTTR_PREFIXES + "ottr:triple(ex:A, ex:p, ex:B) .\n");
+        assertFalse(result.success());
+        assertTrue(hasCode(result, "unknown_ottr_template"));
+    }
+
+    @Test
+    void nonStandardOttrSubClassOfAndTypeAreRejectedWithMigrationHint() {
+        for (String name : new String[] {"ottr:SubClassOf", "ottr:Type"}) {
+            TemplateCompiler.Result result = compileOttrText(STD_OTTR_PREFIXES + name + "(ex:A, ex:B) .\n");
+            assertFalse(result.success(), name);
+            assertTrue(hasCode(result, "unknown_ottr_template"), name);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("ax:SubClassOf")), name);
+        }
+    }
+
+    @Test
+    void standardAxSubClassOfAndRdfTypeTemplatesCompile() {
+        TemplateCompiler.Result sub = compileOttrText(STD_OTTR_PREFIXES + "ax:SubClassOf(ex:A, ex:B) .\n");
+        assertTrue(sub.success(), () -> sub.diagnostics().toString());
+        assertTrue(sub.operations().stream().anyMatch(op -> "subclass_of".equals(op.get("axiom_type"))));
+
+        TemplateCompiler.Result type = compileOttrText(STD_OTTR_PREFIXES + "o-rdf:Type(ex:rex, ex:Dog) .\n");
+        assertTrue(type.success(), () -> type.diagnostics().toString());
+        assertTrue(type.operations().stream().anyMatch(op -> "class_assertion".equals(op.get("axiom_type"))));
+    }
+
+    @Test
+    void shorthandLiteralsKeepTheirOwnDatatypeAndIrisBecomeIriValuedAnnotations() {
+        TemplateCompiler.Result r = compileOttrText(STD_OTTR_PREFIXES + """
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                ottr:Triple(ex:A, rdfs:label, 5) .
+                ottr:Triple(ex:A, rdfs:label, 1.5) .
+                ottr:Triple(ex:A, rdfs:label, true) .
+                ottr:Triple(ex:A, rdfs:label, ex:B) .
+                ottr:Triple(ex:A, rdfs:label, "plain") .
+                """);
+        assertTrue(r.success(), () -> r.diagnostics().toString());
+        String xsd = "http://www.w3.org/2001/XMLSchema#";
+        assertTrue(r.operations().stream().anyMatch(op -> "5".equals(op.get("value"))
+                && (xsd + "integer").equals(op.get("datatype"))));
+        assertTrue(r.operations().stream().anyMatch(op -> "1.5".equals(op.get("value"))
+                && (xsd + "decimal").equals(op.get("datatype"))));
+        assertTrue(r.operations().stream().anyMatch(op -> "true".equals(op.get("value"))
+                && (xsd + "boolean").equals(op.get("datatype"))));
+        assertTrue(r.operations().stream().anyMatch(op ->
+                "http://example.org/ottr#B".equals(op.get("value_iri")) && op.get("value") == null));
+        assertTrue(r.operations().stream().anyMatch(op -> "plain".equals(op.get("value"))
+                && op.get("datatype") == null));
+
+        TemplateCompiler.Result bad = compileOttrText(STD_OTTR_PREFIXES
+                + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\nottr:Triple(ex:A, rdfs:label, TRUE) .\n");
+        assertFalse(bad.success());
+        assertTrue(bad.diagnostics().stream().anyMatch(d -> d.message().contains("TRUE")), bad.diagnostics()::toString);
+    }
+
+    @Test
+    void typedTemplateParametersRejectArgumentsOfTheWrongKind() {
+        String defs = STD_OTTR_PREFIXES + """
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+                ex:N[ xsd:integer ?x ] :: { ottr:Triple(ex:A, rdfs:label, ?x) } .
+                ex:C[ owl:Class ?c ] :: { ax:SubClassOf(?c, ex:Root) } .
+                """;
+        TemplateCompiler.Result iriForInteger = compileOttrText(defs + "ex:N(ex:A) .\n");
+        assertFalse(iriForInteger.success());
+        assertTrue(hasCode(iriForInteger, "ottr_type_mismatch"));
+
+        TemplateCompiler.Result stringForInteger = compileOttrText(defs + "ex:N(\"5\") .\n");
+        assertTrue(hasCode(stringForInteger, "ottr_type_mismatch"));
+
+        TemplateCompiler.Result literalForClass = compileOttrText(defs + "ex:C(\"lit\") .\n");
+        assertTrue(hasCode(literalForClass, "ottr_type_mismatch"));
+
+        TemplateCompiler.Result ok = compileOttrText(defs + "ex:N(5) .\nex:C(ex:A) .\n");
+        assertTrue(ok.success(), () -> ok.diagnostics().toString());
+    }
+
+    @Test
+    void ottrTemplatesDeclareOnlyWhatTheyExpandToAndDeclarationsAreExplicit() {
+        TemplateCompiler.Result implicit = compileOttrText(STD_OTTR_PREFIXES + """
+                @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                ax:SubClassOf(ex:A, ex:B) .
+                o-rdf:Type(ex:rex, ex:Dog) .
+                ottr:Triple(ex:C, rdfs:subClassOf, ex:D) .
+                ottr:Triple(ex:i, rdf:type, ex:Dog) .
+                """);
+        assertTrue(implicit.success(), () -> implicit.diagnostics().toString());
+        assertTrue(implicit.operations().stream().noneMatch(op -> "declaration".equals(op.get("axiom_type"))),
+                implicit.operations().toString());
+
+        TemplateCompiler.Result explicit = compileOttrText(STD_OTTR_PREFIXES + """
+                @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                ottr:Triple(ex:A, rdf:type, owl:Class) .
+                ottr:Triple(ex:p, rdf:type, owl:AnnotationProperty) .
+                ottr:Triple(ex:d, rdf:type, rdfs:Datatype) .
+                """);
+        assertTrue(explicit.success(), () -> explicit.diagnostics().toString());
+        for (String kind : new String[] {"class", "annotation_property", "datatype"}) {
+            assertTrue(explicit.operations().stream().anyMatch(op -> "declaration".equals(op.get("axiom_type"))
+                    && kind.equals(op.get("entity_type"))), kind);
+        }
+    }
+
+    @Test
+    void ottrLanguageTagsAreNormalizedByTheOwlMapping() {
+        TemplateCompiler.Result r = compileOttrText(STD_OTTR_PREFIXES + """
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                ottr:Triple(ex:A, rdfs:label, "a"@EN-us) .
+                ottr:Triple(ex:A, rdfs:label, "b"@zh-hans-cn) .
+                """);
+        assertTrue(r.success(), () -> r.diagnostics().toString());
+        // The expansion keeps RDF-canonical casing (en-US); OWL language tags are case-insensitive and the OWL API
+        // normalizes them to lower case.
+        assertTrue(r.operations().stream().anyMatch(op -> "en-us".equals(op.get("lang"))));
+        assertTrue(r.operations().stream().anyMatch(op -> "zh-hans-cn".equals(op.get("lang"))));
+    }
+
+    @Test
+    void predicateParameterMustBeDeclaredNonBlank() {
+        String head = STD_OTTR_PREFIXES + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n";
+        TemplateCompiler.Result bad = compileOttrText(head
+                + "ex:T[ ?x, ?p ] :: { ottr:Triple(?x, ?p, \"v\") } .\nex:T(ex:A, rdfs:label) .\n");
+        assertFalse(bad.success());
+        assertTrue(hasCode(bad, "ottr_nonblank_mismatch"));
+
+        TemplateCompiler.Result good = compileOttrText(head
+                + "ex:T[ ?x, ! ?p ] :: { ottr:Triple(?x, ?p, \"v\") } .\nex:T(ex:A, rdfs:label) .\n");
+        assertTrue(good.success(), () -> good.diagnostics().toString());
     }
 }

@@ -77,7 +77,7 @@ public final class TemplateToolService {
         result.put("format", doc.profile().id());
         result.put("template_digest", doc.templateDigest());
         result.put("valid", valid);
-        result.put("row_count", doc.rows().size());
+        result.put("row_count", compiled.rowCount());
         result.put("column_count", doc.columns().size());
         result.put("columns", columns);
         result.put("entity_count", compiled.generatedEntityCount());

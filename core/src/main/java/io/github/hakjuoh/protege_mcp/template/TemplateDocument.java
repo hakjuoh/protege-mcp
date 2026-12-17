@@ -16,7 +16,8 @@ public record TemplateDocument(
         List<TemplateRow> rows,
         Map<String, String> inlinePrefixes,
         List<TemplateDiagnostic> diagnostics,
-        String ottrTemplateName
+        String ottrTemplateName,
+        String ottrSource
 ) {
     public TemplateDocument {
         Objects.requireNonNull(profile, "profile must not be null");
@@ -27,6 +28,13 @@ public record TemplateDocument(
         diagnostics = diagnostics == null ? List.of() : List.copyOf(diagnostics);
         ottrTemplateName = ottrTemplateName == null || ottrTemplateName.isBlank()
                 ? null : ottrTemplateName;
+    }
+
+    public TemplateDocument(String sourcePath, String rawContent, String templateDigest, TemplateProfile profile,
+            List<TemplateColumn> columns, List<TemplateRow> rows, Map<String, String> inlinePrefixes,
+            List<TemplateDiagnostic> diagnostics, String ottrTemplateName) {
+        this(sourcePath, rawContent, templateDigest, profile, columns, rows, inlinePrefixes, diagnostics,
+                ottrTemplateName, null);
     }
 
     public boolean hasErrors() {

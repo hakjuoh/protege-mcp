@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 public final class TemplateCompiler {
 
     public static final int DEFAULT_MAX_OPERATIONS = 10_000;
-    public static final String COMPILER_VERSION = "0.8.5";
+    public static final String COMPILER_VERSION = "0.9.0";
     private static final int ABOX_WARN_MIN_INDIVIDUALS = 50;
     private static final int ABOX_WARN_MIN_AXIOMS = 200;
     private static final int MAX_VALUE_CHARS = 65_536;
@@ -39,6 +39,11 @@ public final class TemplateCompiler {
             Map.entry("skos", "http://www.w3.org/2004/02/skos/core#"),
             Map.entry("oboInOwl", "http://www.geneontology.org/formats/oboInOwl#")
     );
+
+    /** Built-in standard prefixes (package-private for the OTTR argument type check). */
+    static Map<String, String> standardPrefixes() {
+        return STANDARD_PREFIXES;
+    }
 
     public record Result(
             boolean success,
@@ -758,208 +763,102 @@ public final class TemplateCompiler {
 
     private static Result compileOttr(TemplateDocument document, Map<String, String> prefixes,
             int maxOperations, List<TemplateDiagnostic> diagnostics) {
+        io.github.hakjuoh.protege_mcp.template.ottr.OttrModel.Program program;
+        if (document.ottrSource() != null) {
+            program = io.github.hakjuoh.protege_mcp.template.ottr.StOttrParser.parse(
+                    document.ottrSource(), prefixes, diagnostics);
+        } else {
+            program = tabularOttrProgram(document, prefixes, diagnostics);
+        }
+        Map<String, String> effective = new LinkedHashMap<>(prefixes);
+        effective.putAll(program.prefixes());
+        int instanceCount = program.instances().size();
+
         List<Map<String, Object>> rawOperations = new ArrayList<>();
-        Set<String> mintedEntities = new LinkedHashSet<>();
+        Set<String> minted = new LinkedHashSet<>();
         Map<String, String> declaredTypes = new LinkedHashMap<>();
-        Map<String, Integer> typeCounts = new LinkedHashMap<>();
-
-        for (TemplateRow row : document.rows()) {
-            if (row.cells().isEmpty()) continue;
-
-            String templateName;
-            List<String> args;
-            if (document.ottrTemplateName() != null) {
-                templateName = document.ottrTemplateName();
-                args = new ArrayList<>();
-                for (TemplateCell cell : row.cells()) {
-                    args.add(cell.rawValue().trim());
+        if (!hasErrorDiagnostic(diagnostics)) {
+            var expanded = io.github.hakjuoh.protege_mcp.template.ottr.OttrExpander.expand(
+                    program, List.of(), diagnostics);
+            if (expanded.success() && !hasErrorDiagnostic(diagnostics)) {
+                var converted = io.github.hakjuoh.protege_mcp.template.ottr.OttrRdfToOwl.convert(
+                        expanded.triples(), diagnostics);
+                if (converted.success()) {
+                    rawOperations.addAll(converted.operations());
+                    declaredTypes.putAll(converted.declaredEntityTypes());
+                    minted.addAll(converted.declaredEntityTypes().keySet());
+                    if (rawOperations.size() > maxOperations) {
+                        diagnostics.add(TemplateDiagnostic.error("operation_limit_exceeded",
+                                "Compiled operations exceeded maximum limit of " + maxOperations,
+                                1, 1, null, null, null));
+                    }
                 }
-            } else {
-                TemplateCell firstCell = row.cells().get(0);
-                templateName = firstCell.rawValue().trim();
-                args = row.cells().size() > 1 ? row.cells().get(1).splitValues() : List.of();
-            }
-
-            if (args.isEmpty()) {
-                diagnostics.add(TemplateDiagnostic.error("invalid_ottr_instance",
-                        "OTTR instance has no arguments or could not be parsed.",
-                        row.rowNumber(), 1, null, templateName, null));
-                continue;
-            }
-
-                if ("ottr:SubClassOf".equalsIgnoreCase(templateName) || "SubClassOf".equalsIgnoreCase(templateName)) {
-                    if (args.size() == 2) {
-                        String subIri = resolveIri(args.get(0), "%", prefixes);
-                        String superIri = resolveIri(args.get(1), "%", prefixes);
-                        if (isAbsoluteIri(subIri) && isAbsoluteIri(superIri)) {
-                            recordOttrDeclaration("class", subIri, declaredTypes, rawOperations,
-                                    mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-
-                            Map<String, Object> op = new LinkedHashMap<>();
-                            op.put("op", "add");
-                            op.put("axiom_type", "subclass_of");
-                            op.put("sub", subIri);
-                            op.put("super", superIri);
-                            rawOperations.add(op);
-                            incrementCount(typeCounts, "subclass_of");
-                        } else {
-                            diagnostics.add(TemplateDiagnostic.error("unresolved_ottr_reference",
-                                    "ottr:SubClassOf arguments must resolve to absolute IRIs.",
-                                    row.rowNumber(), 1, null, templateName, String.join(",", args)));
-                        }
-                    } else {
-                        diagnostics.add(TemplateDiagnostic.error("invalid_ottr_arity",
-                                "ottr:SubClassOf requires exactly two arguments.",
-                                row.rowNumber(), 1, null, templateName, String.join(",", args)));
-                    }
-                } else if ("ottr:Type".equalsIgnoreCase(templateName) || "Type".equalsIgnoreCase(templateName)) {
-                    if (args.size() == 2) {
-                        String indIri = resolveIri(args.get(0), "%", prefixes);
-                        String typeIri = resolveIri(args.get(1), "%", prefixes);
-                        if (isAbsoluteIri(indIri) && isAbsoluteIri(typeIri)) {
-                            recordOttrDeclaration("individual", indIri, declaredTypes, rawOperations,
-                                    mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-
-                            Map<String, Object> op = new LinkedHashMap<>();
-                            op.put("op", "add");
-                            op.put("axiom_type", "class_assertion");
-                            op.put("individual", indIri);
-                            op.put("class", typeIri);
-                            rawOperations.add(op);
-                            incrementCount(typeCounts, "class_assertion");
-                        } else {
-                            diagnostics.add(TemplateDiagnostic.error("unresolved_ottr_reference",
-                                    "ottr:Type arguments must resolve to absolute IRIs.",
-                                    row.rowNumber(), 1, null, templateName, String.join(",", args)));
-                        }
-                    } else {
-                        diagnostics.add(TemplateDiagnostic.error("invalid_ottr_arity",
-                                "ottr:Type requires exactly two arguments.",
-                                row.rowNumber(), 1, null, templateName, String.join(",", args)));
-                    }
-                } else if ("ottr:Triple".equalsIgnoreCase(templateName) || "Triple".equalsIgnoreCase(templateName)) {
-                    if (args.size() == 3) {
-                        String s = resolveIri(args.get(0), "%", prefixes);
-                        String p = resolveIri(args.get(1), "%", prefixes);
-                        String o = args.get(2);
-                        if (isAbsoluteIri(s) && isAbsoluteIri(p)) {
-                            if ("http://www.w3.org/1999/02/22-rdf-syntax-ns#type".equals(p)) {
-                                String oIri = resolveIri(o, "%", prefixes);
-                                if (!isAbsoluteIri(oIri)) {
-                                    diagnostics.add(TemplateDiagnostic.error("unresolved_ottr_reference",
-                                            "rdf:type object must resolve to an absolute IRI.",
-                                            row.rowNumber(), 1, null, templateName, o));
-                                } else if ("http://www.w3.org/2002/07/owl#Class".equals(oIri)) {
-                                    recordOttrDeclaration("class", s, declaredTypes, rawOperations,
-                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                } else if ("http://www.w3.org/2002/07/owl#ObjectProperty".equals(oIri)) {
-                                    recordOttrDeclaration("object_property", s, declaredTypes, rawOperations,
-                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                } else if ("http://www.w3.org/2002/07/owl#DataProperty".equals(oIri)
-                                        || "http://www.w3.org/2002/07/owl#DatatypeProperty".equals(oIri)) {
-                                    // owl:DatatypeProperty is the real OWL term (o-owl-dec pattern); owl:DataProperty
-                                    // is accepted as an alias.
-                                    recordOttrDeclaration("data_property", s, declaredTypes, rawOperations,
-                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                } else if ("http://www.w3.org/2002/07/owl#NamedIndividual".equals(oIri)) {
-                                    recordOttrDeclaration("individual", s, declaredTypes, rawOperations,
-                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                } else if (isUnsupportedReservedType(oIri)) {
-                                    diagnostics.add(TemplateDiagnostic.error("reserved_vocabulary_type",
-                                            "rdf:type " + o + " is an OWL/RDF/RDFS vocabulary term that this "
-                                                    + "compiler cannot map to an axiom; it is not silently turned "
-                                                    + "into an individual typed by a reserved-vocabulary class.",
-                                            row.rowNumber(), 1, null, templateName, o));
-                                } else if ("http://www.w3.org/2002/07/owl#AnnotationProperty".equals(oIri)) {
-                                    recordOttrDeclaration("annotation_property", s, declaredTypes, rawOperations,
-                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                } else if ("http://www.w3.org/2000/01/rdf-schema#Datatype".equals(oIri)
-                                        || "http://www.w3.org/2002/07/owl#Datatype".equals(oIri)) {
-                                    recordOttrDeclaration("datatype", s, declaredTypes, rawOperations,
-                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                } else {
-                                    recordOttrDeclaration("individual", s, declaredTypes, rawOperations,
-                                            mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                    Map<String, Object> op = new LinkedHashMap<>();
-                                    op.put("op", "add");
-                                    op.put("axiom_type", "class_assertion");
-                                    op.put("individual", s);
-                                    op.put("class", oIri != null ? oIri : o);
-                                    rawOperations.add(op);
-                                    incrementCount(typeCounts, "class_assertion");
-                                }
-                            } else if ("http://www.w3.org/2000/01/rdf-schema#subClassOf".equals(p)) {
-                                String oIri = resolveIri(o, "%", prefixes);
-                                if (!isAbsoluteIri(oIri)) {
-                                    diagnostics.add(TemplateDiagnostic.error("unresolved_ottr_reference",
-                                            "rdfs:subClassOf object must resolve to an absolute IRI.",
-                                            row.rowNumber(), 1, null, templateName, o));
-                                    continue;
-                                }
-                                recordOttrDeclaration("class", s, declaredTypes, rawOperations,
-                                        mintedEntities, typeCounts, diagnostics, row.rowNumber(), templateName);
-                                Map<String, Object> op = new LinkedHashMap<>();
-                                op.put("op", "add");
-                                op.put("axiom_type", "subclass_of");
-                                op.put("sub", s);
-                                op.put("super", oIri != null ? oIri : o);
-                                rawOperations.add(op);
-                                incrementCount(typeCounts, "subclass_of");
-                            } else if ("http://www.w3.org/2000/01/rdf-schema#label".equals(p)) {
-                                ParsedLiteral lit = parseLiteralStrict(o);
-                                String trimmedO = o == null ? "" : o.trim();
-                                if ((trimmedO.startsWith("\"") || trimmedO.startsWith("'")) && lit == null) {
-                                    diagnostics.add(TemplateDiagnostic.error("invalid_literal_syntax",
-                                            "Malformed quoted literal '" + o + "'.",
-                                            row.rowNumber(), 1, null, templateName, o));
-                                    continue;
-                                }
-                                Map<String, Object> op = new LinkedHashMap<>();
-                                op.put("op", "add");
-                                op.put("axiom_type", "annotation_assertion");
-                                op.put("subject", s);
-                                op.put("property", p);
-                                op.put("value", lit != null ? lit.lexicalForm() : trimmedO);
-                                if (lit != null && !applyLiteralMetadata(op, lit, o, prefixes, diagnostics,
-                                        row.rowNumber(), 1, null, templateName)) {
-                                    continue;
-                                }
-                                rawOperations.add(op);
-                                incrementCount(typeCounts, "annotation_assertion");
-                            } else {
-                                diagnostics.add(TemplateDiagnostic.error("unsupported_ottr_triple",
-                                        "The supported OTTR primitive profile does not map predicate '" + p + "'.",
-                                        row.rowNumber(), 1, null, templateName, String.join(",", args)));
-                            }
-                        } else {
-                            diagnostics.add(TemplateDiagnostic.error("unsupported_ottr_triple",
-                                    "The OTTR triple subject or predicate could not be resolved.",
-                                    row.rowNumber(), 1, null, templateName, String.join(",", args)));
-                        }
-                    } else {
-                        diagnostics.add(TemplateDiagnostic.error("invalid_ottr_arity",
-                                "ottr:Triple requires exactly three arguments.",
-                                row.rowNumber(), 1, null, templateName, String.join(",", args)));
-                    }
-                } else {
-                    diagnostics.add(TemplateDiagnostic.error("unsupported_ottr_template",
-                            "OTTR template '" + templateName + "' is not part of the supported primitive profile.",
-                            row.rowNumber(), 1, null, templateName, String.join(",", args)));
-                }
-            if (rawOperations.size() > maxOperations) {
-                diagnostics.add(TemplateDiagnostic.error("operation_limit_exceeded",
-                        "Compiled operations exceeded maximum limit of " + maxOperations,
-                        row.rowNumber(), 1, null, templateName, null));
-                break;
             }
         }
+        return finalizePlan(document, effective, rawOperations, minted, declaredTypes, diagnostics, instanceCount);
+    }
 
-        return finalizePlan(document, prefixes, rawOperations, mintedEntities, declaredTypes, diagnostics);
+    private static boolean hasErrorDiagnostic(List<TemplateDiagnostic> diagnostics) {
+        return diagnostics.stream()
+                .anyMatch(d -> d.severity() == io.github.hakjuoh.protege_mcp.contracts.FindingSeverity.ERROR);
+    }
+
+    /** Converts tabular OTTR rows (template header, parameter header, data rows) to instances. */
+    private static io.github.hakjuoh.protege_mcp.template.ottr.OttrModel.Program tabularOttrProgram(
+            TemplateDocument document, Map<String, String> prefixes, List<TemplateDiagnostic> diagnostics) {
+        List<io.github.hakjuoh.protege_mcp.template.ottr.OttrModel.Instance> instances = new ArrayList<>();
+        for (TemplateRow row : document.rows()) {
+            if (row.cells().isEmpty()) {
+                continue;
+            }
+            String templateText;
+            List<String> cellTexts = new ArrayList<>();
+            if (document.ottrTemplateName() != null) {
+                templateText = document.ottrTemplateName();
+                for (TemplateCell cell : row.cells()) {
+                    cellTexts.add(cell.rawValue().trim());
+                }
+            } else {
+                templateText = row.cells().get(0).rawValue().trim();
+                cellTexts.addAll(row.cells().size() > 1 ? row.cells().get(1).splitValues() : List.of());
+            }
+            String iri = io.github.hakjuoh.protege_mcp.template.ottr.StOttrParser.resolveTemplateText(
+                    templateText, prefixes, diagnostics, row.rowNumber(), 1);
+            if (iri == null) {
+                continue;
+            }
+            List<io.github.hakjuoh.protege_mcp.template.ottr.OttrModel.Arg> args = new ArrayList<>();
+            boolean ok = true;
+            var pos = new io.github.hakjuoh.protege_mcp.template.ottr.OttrModel.Pos(row.rowNumber(), 1);
+            for (String cell : cellTexts) {
+                String text = cell == null || cell.isBlank() ? "none" : cell.trim();
+                var term = io.github.hakjuoh.protege_mcp.template.ottr.StOttrParser.parseTermText(
+                        text, prefixes, diagnostics, row.rowNumber(), 1);
+                if (term == null) {
+                    ok = false;
+                    break;
+                }
+                args.add(new io.github.hakjuoh.protege_mcp.template.ottr.OttrModel.Arg(term, false, pos));
+            }
+            if (ok) {
+                instances.add(new io.github.hakjuoh.protege_mcp.template.ottr.OttrModel.Instance(
+                        null, iri, args, pos));
+            }
+        }
+        return new io.github.hakjuoh.protege_mcp.template.ottr.OttrModel.Program(
+                document.inlinePrefixes(), Map.of(), instances);
     }
 
     private static Result finalizePlan(TemplateDocument document, Map<String, String> prefixes,
             List<Map<String, Object>> rawOperations, Set<String> mintedEntities,
             Map<String, String> declaredTypes, List<TemplateDiagnostic> diagnostics) {
+        return finalizePlan(document, prefixes, rawOperations, mintedEntities, declaredTypes, diagnostics,
+                document.rows().size());
+    }
+
+    private static Result finalizePlan(TemplateDocument document, Map<String, String> prefixes,
+            List<Map<String, Object>> rawOperations, Set<String> mintedEntities,
+            Map<String, String> declaredTypes, List<TemplateDiagnostic> diagnostics, int rowCount) {
         List<Map<String, Object>> sortedOps = deduplicateAndSort(rawOperations);
         Map<String, Integer> normalizedCounts = operationCounts(sortedOps);
         int axiomCount = normalizedCounts.entrySet().stream()
@@ -974,11 +873,11 @@ public final class TemplateCompiler {
             mintedEntities.clear();
             axiomCount = 0;
         } else {
-            warnBulkAboxBoundary(normalizedCounts, declaredTypes, document.rows().size(), diagnostics);
+            warnBulkAboxBoundary(normalizedCounts, declaredTypes, rowCount, diagnostics);
         }
 
         return new Result(!hasErrors, document.templateDigest(), document.profile(), COMPILER_VERSION,
-                document.rows().size(), mintedEntities.size(), axiomCount,
+                rowCount, mintedEntities.size(), axiomCount,
                 sortedOps, normalizedCounts, mintedEntities, diagnostics, prefixes);
     }
 
@@ -1457,6 +1356,16 @@ public final class TemplateCompiler {
             return null;
         }
         return "<" + propIri + "> " + quantifier + " <" + objRef + ">";
+    }
+
+    /** Datatype of an unquoted Turtle/stOTTR shorthand literal (integer, decimal, double, boolean), else null. */
+    private static String ottrBareLiteralDatatype(String token) {
+        String xsd = "http://www.w3.org/2001/XMLSchema#";
+        if (token.matches("[-+]?\\d+")) return xsd + "integer";
+        if (token.matches("[-+]?\\d*\\.\\d+")) return xsd + "decimal";
+        if (token.matches("[-+]?(\\d+\\.?\\d*|\\.\\d+)[eE][-+]?\\d+")) return xsd + "double";
+        if (token.equals("true") || token.equals("false")) return xsd + "boolean";
+        return null;
     }
 
     private record ParsedLiteral(String lexicalForm, String datatype, String languageTag) {}

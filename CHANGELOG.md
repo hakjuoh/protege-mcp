@@ -7,9 +7,17 @@ its [GitHub release](https://github.com/hakjuoh/protege-mcp/releases) by the rel
 
 ## [0.9.0] - Unreleased
 
+### Changed
+- **Breaking:** the OTTR compiler is now an expander instead of a matcher for three hard-coded templates. stOTTR (and the tabular instance form) is expanded to RDF with the semantics of the Lutra reference implementation (nested template calls, optional/non-blank/default parameters, `none`, blank nodes, list terms, `cross`/`zipMin`/`zipMax`, typed literals with lexical validation, static type checking), read through the OWL API's RDF-to-OWL mapping, and converted to structured operations. Templates are identified by full IRI and are case-sensitive; the built-ins are `ottr:Triple`, `ottr:NullableTriple`, `ax:SubClassOf` and `o-rdf:Type`. Behavior now matches Lutra on a differential corpus (`conformance/ottr-lutra`).
+- **Breaking:** `ottr:SubClassOf` and `ottr:Type` were never OTTR templates and are rejected with a hint naming `ax:SubClassOf` and `o-rdf:Type`; bare names (`Triple(...)`) are rejected.
+- **Breaking:** OTTR templates no longer declare entities implicitly (`ax:SubClassOf`, `o-rdf:Type`, `ottr:Triple(rdfs:subClassOf)` and `ottr:Triple(rdf:type, <class>)` produce only their axiom). Declare entities with `ottr:Triple(?x, rdf:type, owl:Class)` and the other OWL entity types.
+- OTTR output is interpreted like the same triples in a Turtle file: arbitrary predicates become annotation assertions unless declared as object/data properties, `rdf:type owl:TransitiveProperty` and the other property characteristics become axioms, and restrictions and lists built from blank nodes become class expressions. Unmapped triples (`ottr_unmapped_triples`), blank-node individuals, and axiom kinds without a structured operation (`unsupported_owl_axiom`) fail compilation instead of being dropped.
+- `COMPILER_VERSION` is now `0.9.0` because OTTR plans change.
+
 ### Fixed
 - Headless/CLI Manchester class expressions that start and end with angle-bracketed IRIs (for example `<http://example.org/p> some <http://example.org/A>`) were read as one malformed IRI, silently producing a wrong class; they now parse as expressions.
 - The checked-in `mcp-catalog.json` input schemas of the reasoner tools (`validate_rules` and two others) lacked the parameter descriptions added to the generated contracts, and the reasoner contract digest in `ReasonerContractSnapshotTest` still pinned the 0.8.0 descriptions; both now match the generated contract.
+- `rdf:type owl:AnnotationProperty` and `rdfs:Datatype` in OTTR were rejected as reserved vocabulary because of an unreachable branch; unquoted `5`, `1.5` and `true` no longer lose their datatypes and IRI objects of `rdfs:label` no longer become strings.
 
 ## [0.8.6] - 2026-12-15
 

@@ -80,11 +80,12 @@ class TemplateCommandTest {
         Path policy = writeProject(project, "dot-ottr-auto");
         Path ottr = project.resolve("terms.ottr");
         Files.writeString(ottr, """
+                @prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
                 @prefix ex: <http://example.org/> .
                 @prefix owl: <http://www.w3.org/2002/07/owl#> .
                 @prefix ottr: <http://ns.ottr.xyz/0.4/> .
 
-                ottr:SubClassOf(ex:Car, owl:Thing) .
+                ax:SubClassOf(ex:Car, owl:Thing) .
                 """);
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
