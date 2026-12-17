@@ -51,6 +51,7 @@ public final class CatalogTools {
                     boolean directOnly = Tools.optBool(a, "direct_imports_only", false);
                     DirectAccessPolicy.Rules accessRules = DirectAccessPolicy.resolve(ctx, ex);
                     final String path;
+                    Path authorizedImplicit = null;
                     if (configuredPath != null) {
                         path = accessRules.writePath(configuredPath).toString();
                     } else {
@@ -60,22 +61,42 @@ public final class CatalogTools {
                                     null, CATALOG_NAME).toPath();
                         });
                         accessRules.implicitPath(target, true);
+                        authorizedImplicit = target;
                         path = null;
                     }
                     CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex,
-                            "write catalog-v001.xml for the active ontology's imports");
+                            "write catalog-v001.xml for the active ontology's imports"
+                                    + (authorizedImplicit == null ? "" : " (" + authorizedImplicit + ")"));
                     if (denied != null) {
                         return denied;
                     }
-                    return ctx.access().compute(mm -> writeCatalog(mm, path, directOnly));
+                    final Path authorized = authorizedImplicit;
+                    return ctx.access().compute(mm -> writeCatalog(mm, path, directOnly, authorized));
                 });
     }
 
     private static CallToolResult writeCatalog(OWLModelManager mm, String path, boolean directOnly) {
+        return writeCatalog(mm, path, directOnly, null);
+    }
+
+    /**
+     * {@code authorizedImplicit} is the default target the handler authorized before the confirmation
+     * dialog. The active ontology may have changed while the dialog was open, which would silently move the
+     * implicit target into a folder that was never checked, so a differing target is refused.
+     */
+    static CallToolResult writeCatalog(
+            OWLModelManager mm, String path, boolean directOnly, Path authorizedImplicit) {
         OWLOntology active = mm.getActiveOntology();
         OWLOntologyManager om = mm.getOWLOntologyManager();
 
         File catalogFile = SidecarPaths.resolveSidecarFile(om, active, path, CATALOG_NAME);
+        if (path == null && authorizedImplicit != null
+                && !catalogFile.toPath().toAbsolutePath().normalize()
+                        .equals(authorizedImplicit.toAbsolutePath().normalize())) {
+            return Tools.error("The catalog target changed after it was authorized (now " + catalogFile
+                    + ", authorized " + authorizedImplicit + "): the active ontology was switched. Nothing was "
+                    + "written; retry write_catalog.");
+        }
         File folder = catalogFile.getParentFile();
         if (folder == null) {
             return Tools.error("Cannot determine a catalog folder from path '" + path + "'.");

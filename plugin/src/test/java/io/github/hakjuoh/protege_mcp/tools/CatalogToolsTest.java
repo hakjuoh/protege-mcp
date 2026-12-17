@@ -155,6 +155,22 @@ class CatalogToolsTest {
     }
 
     @Test
+    void writeCatalogRefusesATargetThatChangedAfterAuthorization(@TempDir File dir) throws Throwable {
+        File imported = writeStub(dir, "imported.owl");
+        OWLModelManager mm = managerWithImport(new File(dir, "active.owl"), "http://ex.org/imp", imported, null);
+        File elsewhere = new File(dir, "other-project");
+
+        CallToolResult refused = CatalogTools.writeCatalog(
+                mm, null, false, new File(elsewhere, "catalog-v001.xml").toPath());
+
+        assertTrue(refused.isError(), "the implicit target no longer matches the authorized one");
+        assertFalse(new File(dir, "catalog-v001.xml").exists(), "nothing was written");
+        CallToolResult allowed = CatalogTools.writeCatalog(
+                mm, null, false, new File(dir, "catalog-v001.xml").toPath());
+        assertFalse(allowed.isError(), "the authorized target is written");
+    }
+
+    @Test
     void writeCatalogEntryNameIsDeclarationIri(@TempDir File dir) throws Throwable {
         File imported = writeStub(dir, "imported.owl");
         OWLModelManager mm = managerWithImport(new File(dir, "active.owl"),
