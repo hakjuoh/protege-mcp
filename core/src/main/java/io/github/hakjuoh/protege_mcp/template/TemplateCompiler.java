@@ -726,12 +726,17 @@ public final class TemplateCompiler {
                 incrementCount(counts, "equivalent_classes");
             }
             case "disjoint" -> {
-                op.put("axiom_type", "disjoint_classes");
-                List<String> classes = new ArrayList<>(expressions.size() + 1);
-                classes.add(entityIri);
-                classes.addAll(expressions);
-                op.put("classes", classes);
-                incrementCount(counts, "disjoint_classes");
+                // One pairwise DisjointClasses(entity, expr) per expression, as ROBOT does: a single
+                // n-ary axiom would also make the expressions disjoint from each other.
+                for (String expression : expressions) {
+                    Map<String, Object> pair = new LinkedHashMap<>();
+                    pair.put("op", "add");
+                    pair.put("axiom_type", "disjoint_classes");
+                    pair.put("classes", List.of(entityIri, expression));
+                    ops.add(pair);
+                    incrementCount(counts, "disjoint_classes");
+                }
+                return;
             }
             default -> {
                 for (String expression : expressions) {

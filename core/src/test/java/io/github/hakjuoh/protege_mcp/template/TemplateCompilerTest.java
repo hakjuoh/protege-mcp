@@ -217,6 +217,26 @@ class TemplateCompilerTest {
     }
 
     @Test
+    void disjointClassTypeIsPairwiseWithTheRowNotAmongTheExpressions() {
+        String tsv = """
+                ID\tClass type\tDefinition one\tDefinition two
+                ID\tCLASS_TYPE\tC %\tC %
+                ex:A\tdisjoint\tex:B\tex:C
+                """;
+        TemplateCompiler.Result result = TemplateCompiler.compile(
+                RobotTemplateParser.parse(tsv, "templates/disjoint.tsv"),
+                Map.of("ex", "http://example.org/"));
+
+        assertTrue(result.success());
+        java.util.List<Object> axioms = result.operations().stream()
+                .filter(op -> "disjoint_classes".equals(op.get("axiom_type")))
+                .map(op -> op.get("classes")).toList();
+        assertEquals(java.util.List.of(
+                java.util.List.of("http://example.org/A", "<http://example.org/B>"),
+                java.util.List.of("http://example.org/A", "<http://example.org/C>")), axioms);
+    }
+
+    @Test
     void propertyDirectiveGeneratesObjectPropertyRestriction() {
         String tsv = """
                 ID\tLabel\tPart Of
