@@ -316,11 +316,15 @@ public final class GroundingSignalStore {
                         throw new IOException("Destination already exists (pass overwrite=true): "
                                 + confinedOut);
                     }
-                    if (expectedTargetDigest != null && !expectedTargetDigest.isBlank()) {
-                        String actual = ArtifactStore.sha256(confinedOut);
-                        if (!expectedTargetDigest.equals(actual)) {
-                            throw new IOException("expected_target_digest mismatch for " + confinedOut);
-                        }
+                    // Fail closed: the schema documents expected_target_digest as REQUIRED when
+                    // overwriting, so an existing file (e.g. the ontology source) is never replaced blind.
+                    if (expectedTargetDigest == null || expectedTargetDigest.isBlank()) {
+                        throw new IOException("expected_target_digest is required to overwrite the "
+                                + "existing file " + confinedOut);
+                    }
+                    String actual = ArtifactStore.sha256(confinedOut);
+                    if (!expectedTargetDigest.equals(actual)) {
+                        throw new IOException("expected_target_digest mismatch for " + confinedOut);
                     }
                 }
                 atomicWrite(confinedOut, bytes);

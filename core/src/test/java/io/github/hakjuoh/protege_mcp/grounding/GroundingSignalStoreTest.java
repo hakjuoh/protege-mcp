@@ -203,4 +203,34 @@ class GroundingSignalStoreTest {
         assertEquals(2, GroundingSignalStore.export(root, store, null, true, false, null, List.of())
                 .recordCount());
     }
+
+    @Test
+    void overwritingAnExistingFileRequiresItsCurrentDigest(@TempDir Path dir) throws Exception {
+        Path root = dir.toRealPath().resolve("project");
+        Files.createDirectories(root.resolve(".protege-mcp"));
+        Path store = root.resolve(".protege-mcp/grounding-signals.jsonl");
+        GroundingSignalRecord accepted = new GroundingSignalRecord(
+                1, "mapping_triage_accepted", "accept",
+                "http://ex.org/A", "skos:exactMatch", "http://ex.org/B",
+                null, null, List.of(), null, null, null, null, null, null, null, 0.9,
+                Map.of("mapping_id", "m1"));
+        GroundingSignalStore.append(root, store, List.of(accepted));
+        Path victim = root.resolve("ontology.ttl");
+        Files.writeString(victim, "# precious ontology source\n");
+
+        // No digest: the existing file must be left alone (it used to be replaced with JSONL).
+        IOException missing = assertThrows(IOException.class, () -> GroundingSignalStore.export(
+                root, store, victim, false, true, null, List.of()));
+        assertTrue(missing.getMessage().contains("expected_target_digest is required"), missing.getMessage());
+        assertThrows(IOException.class, () -> GroundingSignalStore.export(
+                root, store, victim, false, true, " ", List.of()));
+        assertEquals("# precious ontology source\n", Files.readString(victim));
+
+        // A wrong digest still fails; the right one succeeds.
+        assertThrows(IOException.class, () -> GroundingSignalStore.export(
+                root, store, victim, false, true, "0".repeat(64), List.of()));
+        String digest = io.github.hakjuoh.protege_mcp.core.release.ArtifactStore.sha256(victim);
+        GroundingSignalStore.export(root, store, victim, false, true, digest, List.of());
+        assertTrue(Files.readString(victim).contains("http://ex.org/A"));
+    }
 }
