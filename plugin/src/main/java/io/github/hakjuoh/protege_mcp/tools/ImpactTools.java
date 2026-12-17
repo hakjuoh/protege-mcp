@@ -190,7 +190,7 @@ public final class ImpactTools {
             result.put("external_mappings", externalMappingsImpact(policyState, ws.affectedIris(), limit));
             result.put("dependent_modules", dependentModulesImpact(
                     policyState, rules, requestedModules, ws.loadedDependentModules(),
-                    ws.affectedIris(), limit));
+                    ws.affectedIris(), ws.analyzedIds(), limit));
             if (includeInferred && entry != null) {
                 if (ws.inferredCaptureError() != null) {
                     Map<String, Object> err = new LinkedHashMap<>();
@@ -230,6 +230,7 @@ public final class ImpactTools {
             Map<String, Object> foreignReaxiomatization, Map<String, Object> deprecatedInUse,
             List<WorkspaceCq> workspaceCqs, String workspaceCqError,
             List<Map<String, Object>> loadedDependentModules,
+            Set<org.semanticweb.owlapi.model.OWLOntologyID> analyzedIds,
             InferredDiffOrchestrator.Captured inferredCaptured,
             String inferredCaptureError) { }
 
@@ -242,6 +243,10 @@ public final class ImpactTools {
         String leftLabel = null;
         String rightLabel = null;
         SyntacticImpactService.Result impact;
+        // The ontologies under analysis and everything they import are the change's own context or upstream,
+        // never its dependents: listing them (the right-hand ontology of a pair, a BFO import, the module
+        // file of the edited ontology) just reports the delta back as "referencing".
+        Set<OWLOntology> analyzed = new LinkedHashSet<>();
         if (entry != null) {
             Set<OWLAxiom> added = new LinkedHashSet<>();
             Set<OWLAxiom> removed = new LinkedHashSet<>();
@@ -251,6 +256,7 @@ public final class ImpactTools {
             }
             impact = SyntacticImpactService.analyze(active, active, added, removed,
                     includeImports);
+            analyzed.addAll(active.getImportsClosure());
         } else {
             OWLOntology left = leftRef == null ? active
                     : OntologyDocumentTools.findLoadedOntology(mm, leftRef);
@@ -272,6 +278,8 @@ public final class ImpactTools {
             }
             leftLabel = OntologyDocumentTools.ontologyLabel(left.getOntologyID());
             impact = SyntacticImpactService.compare(left, right, includeImports);
+            analyzed.addAll(left.getImportsClosure());
+            analyzed.addAll(right.getImportsClosure());
         }
         Map<String, Object> directly = impact.directlyAffectedMap(limit);
         Map<String, Object> referencingJson = Tools.axiomList(mm, impact.referencingAxioms(), limit);
@@ -327,7 +335,7 @@ public final class ImpactTools {
         List<Map<String, Object>> loadedDependentModules = new ArrayList<>();
         Set<String> affectedSet = new LinkedHashSet<>(impact.affectedIris());
         for (OWLOntology loadedOnt : mm.getOntologies()) {
-            if (loadedOnt.equals(active)) {
+            if (loadedOnt.equals(active) || analyzed.contains(loadedOnt)) {
                 continue;
             }
             List<Map<String, Object>> refs = new ArrayList<>();
@@ -372,7 +380,16 @@ public final class ImpactTools {
         return new Workspace(leftLabel, rightLabel, impact.addedCount(), impact.removedCount(),
                 directly, impact.affectedIris(), referencingJson, downstreamJson, foreignJson,
                 deprecatedJson, cqs, cqError, loadedDependentModules,
+                analyzedIds(analyzed),
                 inferredCaptured, inferredCaptureError);
+    }
+
+    private static Set<org.semanticweb.owlapi.model.OWLOntologyID> analyzedIds(Set<OWLOntology> analyzed) {
+        Set<org.semanticweb.owlapi.model.OWLOntologyID> ids = new LinkedHashSet<>();
+        for (OWLOntology ontology : analyzed) {
+            ids.add(ontology.getOntologyID());
+        }
+        return ids;
     }
 
     private static OWLOntology buildPreviewRightCopy(OWLOntology active, ChangeSetStore.Entry entry)
@@ -449,7 +466,8 @@ public final class ImpactTools {
 
     private static Map<String, Object> dependentModulesImpact(RevisionTools.PolicyState policyState,
             DirectAccessPolicy.Rules rules, List<String> requestedModules,
-            List<Map<String, Object>> loadedModules, List<String> affectedIris, int limit) {
+            List<Map<String, Object>> loadedModules, List<String> affectedIris,
+            Set<org.semanticweb.owlapi.model.OWLOntologyID> analyzedIds, int limit) {
         List<Map<String, Object>> items = new ArrayList<>(loadedModules);
         List<Map<String, Object>> skipped = new ArrayList<>();
         Set<String> candidatePaths = new LinkedHashSet<>();
@@ -490,6 +508,12 @@ public final class ImpactTools {
                     OWLOntology modOnt = DiffTools.loadDocument(
                             resolved.toString(), List.of(), new ArrayList<>(),
                             rules.withRequestNetwork("deny").importNetworkRule());
+                    if (analyzedIds != null && analyzedIds.contains(modOnt.getOntologyID())
+                            && !modOnt.getOntologyID().isAnonymous()) {
+                        // The module file of an ontology under analysis (its own saved copy) or of one of its
+                        // imports is not a dependent of the change.
+                        continue;
+                    }
                     List<Map<String, Object>> refs = new ArrayList<>();
                     int refCount = 0;
                     for (OWLAxiom ax : modOnt.getAxioms()) {

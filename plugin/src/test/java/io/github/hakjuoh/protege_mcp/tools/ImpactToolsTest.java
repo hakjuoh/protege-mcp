@@ -191,6 +191,11 @@ class ImpactToolsTest {
                         && row.contains("#Changed")),
                 "shared references on the compared pair must not be read from the unrelated active "
                         + "ontology: " + referencing);
+        // The compared ontologies are the change's own context, never its dependents.
+        Map<String, Object> dependents = section(result, "dependent_modules");
+        assertTrue(rows(dependents).stream().noneMatch(row -> String.valueOf(row.get("module"))
+                        .contains("/left") || String.valueOf(row.get("module")).contains("/right")),
+                "the compared left/right ontologies are not their own dependent modules: " + dependents);
     }
 
     @Test
