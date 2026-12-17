@@ -1037,7 +1037,7 @@
       "pattern": "\\S"
     },
     "severity": {
-      "enum": ["error", "warning", "info"]
+      "enum": ["error", "warning", "warn", "info"]
     },
     "termReferences": {
       "type": "array",

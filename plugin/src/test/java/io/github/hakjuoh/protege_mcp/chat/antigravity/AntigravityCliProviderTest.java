@@ -81,7 +81,7 @@ class AntigravityCliProviderTest {
         assertEquals("/opt/agy", command.get(0));
         assertAdjacent(command, "-p", "hello");
         assertAdjacent(command, "--output-format", "stream-json");
-        assertTrue(command.contains("--sandbox"));
+        assertFalse(command.contains("--sandbox"));
         assertAdjacent(command, "--model", "gemini-3");
         assertAdjacent(command, "--effort", "high");
         assertTrue(command.stream().noneMatch(value -> value.contains("secret-token")));
@@ -131,12 +131,11 @@ class AntigravityCliProviderTest {
         JsonNode permissions = MAPPER.readTree(AntigravityCliProvider.settingsJson(request))
                 .path("permissions");
 
-        assertFalse(contains(permissions.path("deny"), "command(*)"));
-        assertFalse(contains(permissions.path("deny"), "write_file(*)"));
-        assertTrue(contains(permissions.path("deny"), "unsandboxed(*)"));
+        assertEquals(0, permissions.path("deny").size());
         assertTrue(contains(permissions.path("allow"), "mcp(protege/*)"));
         assertTrue(contains(permissions.path("allow"), "command(*)"));
         assertTrue(contains(permissions.path("allow"), "write_file(*)"));
+        assertTrue(contains(permissions.path("allow"), "unsandboxed(*)"));
         assertTrue(contains(permissions.path("allow"),
                 "read_file(" + attachment.toFile().getAbsolutePath() + ")"));
         assertFalse(contains(permissions.path("allow"),

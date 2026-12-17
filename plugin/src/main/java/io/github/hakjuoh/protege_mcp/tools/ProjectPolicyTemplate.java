@@ -363,9 +363,19 @@ final class ProjectPolicyTemplate {
     private static String validationBlock(boolean includeReasoner, PolicyPreset preset) {
         String failOn = "warning";
         if (preset != null && preset.validationDefaults().get("fail_on") instanceof String f
-                && ("error".equals(f) || "warning".equals(f))) {
+                && ("error".equals(f) || "warning".equals(f) || "warn".equals(f))) {
             failOn = f;
         }
+        boolean hasRecommendedInvariants = preset != null && !preset.recommendedInvariants().isEmpty();
+        String stages = includeReasoner
+                ? "interoperability, reasoner, profile, governance, structural"
+                : "interoperability, profile, governance, structural";
+        if (hasRecommendedInvariants) {
+            stages += ", invariants";
+        }
+        String invariantsBlock = hasRecommendedInvariants
+                ? "  invariants:\n    paths: [quality/invariants/*.rq]"
+                : "  # invariants:\n  #   paths: [quality/invariants/*.rq]";
         return ("""
                 # QC stages that must run and the severity that fails the gate. Add invariants, cqs, or
                 # shacl to required_stages only after you configure (and create files for) the matching
@@ -376,8 +386,7 @@ final class ProjectPolicyTemplate {
                   structural:
                     disabled: []
                     severity_overrides: {}
-                  # invariants:
-                  #   paths: [quality/invariants/*.rq]
+                %INVARIANTS_BLOCK%
                   # shacl:
                   #   paths: [quality/shapes.ttl]
                   # competency_questions:
@@ -388,10 +397,9 @@ final class ProjectPolicyTemplate {
                   # conflict_suites:
                   #   suites: []
 
-                """).replace("%REQUIRED_STAGES%", includeReasoner
-                        ? "interoperability, reasoner, profile, governance, structural"
-                        : "interoperability, profile, governance, structural")
-                .replace("%FAIL_ON%", failOn);
+                """).replace("%REQUIRED_STAGES%", stages)
+                .replace("%FAIL_ON%", failOn)
+                .replace("%INVARIANTS_BLOCK%", invariantsBlock);
     }
 
     private static String optionalBlocks(String profile, PolicyPreset preset, String rootOntology) {

@@ -429,6 +429,10 @@ class WriteProjectPolicyTemplateTest {
         assertTrue(yaml.contains("iof-av:firstOrderLogicDefinition"), yaml);
         assertTrue(yaml.contains("https://spec.industrialontologies.org/ontology/individual/Provisional"), yaml);
         assertTrue(yaml.contains("https://spec.industrialontologies.org/ontology/individual/Released"), yaml);
+        assertTrue(yaml.contains("required_stages: [interoperability, profile, governance, structural, invariants]")
+                || yaml.contains("required_stages: [interoperability, reasoner, profile, governance, structural, invariants]"),
+                yaml);
+        assertTrue(yaml.contains("  invariants:\n    paths: [quality/invariants/*.rq]"), yaml);
 
         @SuppressWarnings("unchecked")
         List<String> invariantsCreated = (List<String>) result.get("invariants_created");

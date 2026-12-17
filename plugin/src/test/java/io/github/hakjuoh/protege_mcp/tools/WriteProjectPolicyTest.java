@@ -324,6 +324,24 @@ class WriteProjectPolicyTest {
         assertFalse(Files.exists(nestedDir.resolve("ro-crate-metadata.json")));
     }
 
+    @Test
+    void patchAcceptsWarnSeverityAliasInFailOnAndStructuralOverrides(@TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        structured(call(ctx, "write_project_policy_template", Map.of()));
+
+        Map<String, Object> result = structured(call(ctx, Map.of("patch", Map.of(
+                "validation", Map.of(
+                        "fail_on", "warn",
+                        "structural", Map.of(
+                                "severity_overrides", Map.of("near_duplicate_concepts", "warn")))))));
+
+        assertEquals(true, result.get("written"), result::toString);
+        assertEquals(true, result.get("valid"), result::toString);
+        String yaml = Files.readString(temp.resolve(POLICY_RELATIVE));
+        assertTrue(yaml.contains("near_duplicate_concepts: warn")
+                || yaml.contains("near_duplicate_concepts: \"warn\""), yaml);
+    }
+
     private static ToolContext ctx(Path temp, String ontologyIri) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ontologyIri));
