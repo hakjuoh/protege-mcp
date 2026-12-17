@@ -132,10 +132,11 @@ class AntigravityCliProviderTest {
                 .path("permissions");
 
         assertFalse(contains(permissions.path("deny"), "command(*)"));
-        assertTrue(contains(permissions.path("deny"), "write_file(*)"));
+        assertFalse(contains(permissions.path("deny"), "write_file(*)"));
         assertTrue(contains(permissions.path("deny"), "unsandboxed(*)"));
         assertTrue(contains(permissions.path("allow"), "mcp(protege/*)"));
         assertTrue(contains(permissions.path("allow"), "command(*)"));
+        assertTrue(contains(permissions.path("allow"), "write_file(*)"));
         assertTrue(contains(permissions.path("allow"),
                 "read_file(" + attachment.toFile().getAbsolutePath() + ")"));
         assertFalse(contains(permissions.path("allow"),
