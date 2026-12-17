@@ -410,6 +410,10 @@ public final class WriteTools {
                     }
                     final String path;
                     Map<String, Object> bootstrapNote = null;
+                    // Argument-less / all=true targets authorized below; the write hop re-derives them and
+                    // refuses any that were not (a switch of the active ontology or a newly dirty one while
+                    // the confirmation dialog was open would otherwise write an unchecked path).
+                    List<String> authorizedImplicit = null;
                     if (configuredPath != null) {
                         ProjectPolicy discovered =
                                 accessRules != null ? accessRules.policy() : invalidDiscovered;
@@ -465,6 +469,7 @@ public final class WriteTools {
                         for (String target : targets) {
                             accessRules.implicitPath(java.nio.file.Path.of(target), true);
                         }
+                        authorizedImplicit = List.copyOf(targets);
                         path = null;
                     }
                     if (all) {
@@ -473,11 +478,15 @@ public final class WriteTools {
                                     "Verified/atomic/backup save currently targets one active "
                                             + "ontology; it cannot be combined with all=true.");
                         }
+                        final List<String> authorizedAll = authorizedImplicit;
                         return write(
                                 ctx,
                                 ex,
                                 "save all modified ontologies to disk",
-                                WriteTools::saveAllDirty,
+                                mm -> {
+                                    OntologySaveService.requireAuthorizedTargets(mm, true, authorizedAll);
+                                    return saveAllDirty(mm);
+                                },
                                 SAVE_TIMEOUT_MS);
                     }
                     String summary =
@@ -485,18 +494,25 @@ public final class WriteTools {
                                     ? "save the active ontology to " + path
                                     : "save the active ontology to disk";
                     if (verifyRoundTrip || atomic || backup) {
-                        return verifiedSave(
+                        return OntologySaveService.verifiedSave(
                                 ctx, ex, summary, path, atomic, backup, onLossy,
-                                bootstrapNote, requestedFormat);
+                                bootstrapNote, requestedFormat, authorizedImplicit);
                     }
                     final String lossyMode = onLossy;
                     final Map<String, Object> bootstrapInfo = bootstrapNote;
                     final OntologySerializationFormat finalFormat = requestedFormat;
+                    final List<String> authorizedPlain = authorizedImplicit;
                     return write(
                             ctx,
                             ex,
                             summary,
-                            mm -> saveOntology(mm, path, lossyMode, bootstrapInfo, finalFormat),
+                            mm -> {
+                                if (path == null) {
+                                    OntologySaveService.requireAuthorizedTargets(
+                                            mm, false, authorizedPlain);
+                                }
+                                return saveOntology(mm, path, lossyMode, bootstrapInfo, finalFormat);
+                            },
                             SAVE_TIMEOUT_MS);
                 });
 

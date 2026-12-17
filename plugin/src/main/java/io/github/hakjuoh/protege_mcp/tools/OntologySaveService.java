@@ -103,6 +103,29 @@ final class OntologySaveService {
         return targets;
     }
 
+    /**
+     * Refuse an implicit save whose live targets are not the ones that were authorized. The handler
+     * authorizes {@link #saveTargets} before the confirmation dialog; the write itself runs in a later
+     * model-thread hop, so the active ontology may have switched or another ontology become dirty in
+     * between. Any live target outside {@code authorized} was never checked against the policy.
+     */
+    static void requireAuthorizedTargets(
+            OWLModelManager mm, boolean all, java.util.Collection<String> authorized) {
+        if (authorized == null) {
+            return;
+        }
+        for (String live : saveTargets(mm, all)) {
+            if (!authorized.contains(live)) {
+                throw new ToolArgException(
+                        "The save target changed after it was authorized ("
+                                + live
+                                + " was not part of the authorized set): the active ontology was switched or"
+                                + " another ontology was modified meanwhile. Nothing was written; retry the"
+                                + " save.");
+            }
+        }
+    }
+
     /** Backwards-compatible entry point: a plain save with the default {@code on_lossy=warn}. */
     static CallToolResult saveOntology(OWLModelManager mm, String path) {
         return saveOntology(mm, path, ON_LOSSY_WARN, null);
@@ -274,6 +297,22 @@ final class OntologySaveService {
             String onLossy,
             Map<String, Object> policyBootstrap,
             OntologySerializationFormat requestedFormat) {
+        return verifiedSave(
+                ctx, exchange, summary, path, atomic, backup, onLossy, policyBootstrap,
+                requestedFormat, null);
+    }
+
+    static CallToolResult verifiedSave(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String summary,
+            String path,
+            boolean atomic,
+            boolean backup,
+            String onLossy,
+            Map<String, Object> policyBootstrap,
+            OntologySerializationFormat requestedFormat,
+            java.util.List<String> authorizedImplicit) {
         CallToolResult denied = WriteAccessPolicy.check(ctx, exchange, summary);
         if (denied != null) {
             return denied;
@@ -293,7 +332,8 @@ final class OntologySaveService {
                                                 path,
                                                 lockDigest,
                                                 policy.policy().digest(),
-                                                requestedFormat),
+                                                requestedFormat,
+                                                authorizedImplicit),
                                 SAVE_TIMEOUT_MS);
         // Format safeguards: predict serialization loss on the Protégé-free
         // snapshot BEFORE prepare touches the target. Verified save is already fail-closed (a lossy
@@ -422,7 +462,11 @@ final class OntologySaveService {
             String configuredPath,
             String lockDigest,
             String policyDigest,
-            OntologySerializationFormat requestedFormat) {
+            OntologySerializationFormat requestedFormat,
+            java.util.List<String> authorizedImplicit) {
+        if (configuredPath == null) {
+            requireAuthorizedTargets(mm, false, authorizedImplicit);
+        }
         OWLOntology active = mm.getActiveOntology();
         OWLOntologyManager manager = mm.getOWLOntologyManager();
         File target;
