@@ -345,7 +345,7 @@ If no installed reasoner matches `reasoner`, the tool returns an error object `{
 
 ## `run_reasoner`
 
-Starts/synchronizes or stops the reasoner selected in Protégé. With default `action='start'` (or `'sync'`), runs classification (optionally selecting specific `inference_types` and persisting them with `save_preferences=true`) and blocks off-EDT until completion or timeout. Reports the resulting reasoner status and, when available, the unsatisfiable-class count — and **warns** when the ontology has SWRL rules the selected reasoner silently ignores (ELK). With `action='stop'`, disposes the active reasoner (and interrupts any in-progress classification) and clears inferred state without changing the selected reasoner factory.
+Starts/synchronizes or stops the reasoner selected in Protégé. With default `action='start'` (or `'sync'`), runs classification (optionally selecting specific `inference_types` and persisting them with `save_preferences=true`) and blocks off-EDT until completion or timeout. Reports the resulting reasoner status and, when `class_hierarchy` was precomputed, the unsatisfiable-class count (omitted for a subset run that skips it, so no classification runs on the UI thread) — and **warns** when the ontology has SWRL rules the selected reasoner silently ignores (ELK). With `action='stop'`, disposes the active reasoner (and interrupts any in-progress classification) and clears inferred state without changing the selected reasoner factory.
 
 *Read-only.* If no reasoner is selected (for `start`/`sync`), it returns an error object rather than classifying.
 
@@ -355,7 +355,7 @@ Starts/synchronizes or stops the reasoner selected in Protégé. With default `a
 | --- | --- | --- | --- | --- |
 | `action` | string (`start` \| `sync` \| `stop`) | no | `start` | Reasoner lifecycle action (`stop` disposes the active reasoner and clears inferred state). |
 | `inference_types` | string array | no | all | Subset of OWLAPI precomputed inference types (`class_hierarchy`, `object_property_hierarchy`, `data_property_hierarchy`, `class_assertions`, `object_property_assertions`, `data_property_assertions`, `same_individual`, `different_individuals`, `disjoint_classes`). |
-| `save_preferences` | boolean | no | `false` | When `true` with `inference_types`, persist the selected precomputed inference types to `ReasonerPreferences`. |
+| `save_preferences` | boolean | no | `false` | When `true` with `inference_types`, persist the selected precomputed inference types to `ReasonerPreferences`. This rewrites the user's persisted Protégé preferences, so it requires the `ontology:admin` capability and the read-only / confirm-each-write gates (like `set_reasoner`); nothing is saved when no reasoner is selected. |
 | `timeout_ms` | integer | no | `60000` | Max wait in ms. |
 
 **Returns**

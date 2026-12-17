@@ -143,6 +143,19 @@ public final class ReasonerTools {
                     if (savePreferences && selectedTypes == null) {
                         throw new ToolArgException("'save_preferences=true' requires 'inference_types'.");
                     }
+                    if (savePreferences) {
+                        // save_preferences rewrites the user's persisted Protégé reasoner preferences (and can
+                        // disallow class_hierarchy for every later GUI classification): a configuration
+                        // mutation like set_reasoner, so it needs the same capability and write gates rather
+                        // than the read-only run_reasoner capability.
+                        DirectAccessPolicy.requireCapability(ex,
+                                io.github.hakjuoh.protege_mcp.core.auth.Capability.ONTOLOGY_ADMIN.value());
+                        CallToolResult denied = WriteTools.checkWriteAllowed(
+                                ctx, ex, "save the reasoner inference-type preferences");
+                        if (denied != null) {
+                            return denied;
+                        }
+                    }
                     int timeout = Tools.optInt(a, "timeout_ms", 60_000);
                     final EnumSet<InferenceType> requestedTypes = selectedTypes;
                     Map<String, Object> pre = ctx.access().compute(mm -> {
@@ -151,7 +164,10 @@ public final class ReasonerTools {
                         m.put("no_reasoner",
                                 rm.getReasonerStatus() == ReasonerStatus.NO_REASONER_FACTORY_CHOSEN);
                         m.put("swrl_warning", swrlIgnoredWarning(mm));
-                        if (savePreferences && requestedTypes != null) {
+                        // Persist only for a run that can actually start: a "no reasoner selected" refusal must
+                        // not leave the preferences rewritten behind it.
+                        if (savePreferences && requestedTypes != null
+                                && !Boolean.TRUE.equals(m.get("no_reasoner"))) {
                             ReasonerPreferences prefs = null;
                             try {
                                 prefs = rm.getReasonerPreferences();
