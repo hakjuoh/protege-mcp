@@ -529,6 +529,22 @@ class ChatViewTest {
     }
 
     @Test
+    void sameDocumentSeesThroughSymlinkedPaths(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        java.nio.file.Path real = java.nio.file.Files.createDirectories(temp.resolve("real"));
+        java.nio.file.Path file = java.nio.file.Files.writeString(real.resolve("core.owl"), "");
+        java.nio.file.Path link = temp.resolve("link");
+        try {
+            java.nio.file.Files.createSymbolicLink(link, real);
+        } catch (UnsupportedOperationException | java.io.IOException noSymlinks) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "symlinks unavailable");
+        }
+        assertTrue(ChatView.sameDocument(file, file));
+        assertTrue(ChatView.sameDocument(link.resolve("core.owl"), file.toRealPath()));
+        assertFalse(ChatView.sameDocument(link.resolve("core.owl"), real.resolve("other.owl")));
+        assertFalse(ChatView.sameDocument(null, file));
+    }
+
+    @Test
     void formatOpenOntologyErrorDeduplicatesPathPrefixAndHandlesBlankMessages() {
         java.nio.file.Path path = java.nio.file.Path.of(
                 "/Users/example/ontologies/era.ttl");

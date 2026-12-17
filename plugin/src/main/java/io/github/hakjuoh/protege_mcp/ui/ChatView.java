@@ -1549,6 +1549,21 @@ public class ChatView extends AbstractOWLViewComponent {
         }
     }
 
+    /** Same file, even when one path keeps a symlink component (e.g. /tmp) that the other has resolved. */
+    static boolean sameDocument(Path first, Path second) {
+        if (first == null || second == null) {
+            return false;
+        }
+        if (first.equals(second)) {
+            return true;
+        }
+        try {
+            return Files.isSameFile(first, second);
+        } catch (IOException | SecurityException unresolved) {
+            return false;
+        }
+    }
+
     private void handleAlreadyLoadedOntology(OWLModelManager mm, Path requestedPath,
             OWLOntology existing) {
         IRI existingIri = mm.getOWLOntologyManager() == null
@@ -1556,7 +1571,7 @@ public class ChatView extends AbstractOWLViewComponent {
         File existingFile = SidecarPaths.toFile(existingIri);
         Path existingPath = existingFile == null
                 ? null : existingFile.toPath().toAbsolutePath().normalize();
-        if (existingPath != null && existingPath.equals(requestedPath)) {
+        if (existingPath != null && sameDocument(existingPath, requestedPath)) {
             ActiveOntologyEvents.activate(mm, existing);
             return;
         }

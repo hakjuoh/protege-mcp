@@ -72,9 +72,13 @@ final class ProjectWorkspaceService {
                 OWLOntology ontology = item.ontology() != null ? item.ontology()
                         : loadedByIri.get(item.ontologyIri());
                 if (ontology != null) {
-                    Path document = item.localPath().toAbsolutePath().normalize();
-                    if (item.ontology() != null) loadedByPath.put(document, ontology);
-                    else loadedByPath.putIfAbsent(document, ontology);
+                    // Index the document under both its lexical path and its canonical (real) path. A
+                    // policy root is a real path, so scanned files are canonical, while a loaded ontology
+                    // keeps any symlink component of its document path (e.g. /tmp -> /private/tmp).
+                    for (Path document : documentKeys(item.localPath())) {
+                        if (item.ontology() != null) loadedByPath.put(document, ontology);
+                        else loadedByPath.putIfAbsent(document, ontology);
+                    }
                 }
             }
         }
@@ -92,6 +96,18 @@ final class ProjectWorkspaceService {
                 .toList();
         return new ProjectWorkspaceSnapshot(root, projectName, files, budget.truncated(), false,
                 activeOntology, projectOntologies, externalOntologies);
+    }
+
+    private static Set<Path> documentKeys(Path path) {
+        Set<Path> keys = new java.util.LinkedHashSet<>();
+        Path lexical = path.toAbsolutePath().normalize();
+        keys.add(lexical);
+        try {
+            keys.add(lexical.toRealPath());
+        } catch (IOException | SecurityException unresolved) {
+            // Keep only the lexical key when the document cannot be resolved.
+        }
+        return keys;
     }
 
     private static List<ProjectWorkspaceSnapshot.ProjectFile> scanChildren(Path root, Path directory,

@@ -56,6 +56,37 @@ class ProjectWorkspaceServiceTest {
     }
 
     @Test
+    void marksALoadedOntologyUnderASymlinkedProjectRootAsLoaded(@TempDir Path temp) throws Exception {
+        Path real = Files.createDirectories(temp.resolve("real"));
+        Path link = temp.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real);
+        } catch (UnsupportedOperationException | java.io.IOException noSymlinks) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "symlinks unavailable");
+        }
+        Files.writeString(real.resolve("ontology.ttl"), "");
+        Path policyPath = link.resolve(".protege-mcp/project.yaml");
+        ProjectPolicyFixtures.writePolicy(policyPath,
+                ProjectPolicyFixtures.minimalPolicy("workspace", "https://example.org/root")
+                        + "workspace:\n  files: [ontology.ttl]\n"
+                        + "reasoning:\n  reasoner: HermiT\n");
+        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, link.resolve("ontology.ttl"));
+        assertTrue(policy.valid(), policy.issues().toString());
+        OWLOntology ontology = OWLManager.createOWLOntologyManager()
+                .createOntology(IRI.create("https://example.org/root"));
+        // Protege records the document under the symlinked path, the policy root is the real path.
+        Path viaLink = link.resolve("ontology.ttl");
+
+        ProjectWorkspaceSnapshot snapshot = new ProjectWorkspaceService().build(policy, viaLink,
+                List.of(new ProjectWorkspaceService.LoadedOntology(ontology, "https://example.org/root",
+                        viaLink.toUri().toString(), viaLink, true, 0)), ontology);
+        ProjectWorkspaceSnapshot.ProjectFile file = snapshot.files().stream()
+                .filter(entry -> "ontology.ttl".equals(entry.name())).findFirst().orElseThrow();
+        assertEquals(ontology, file.loadedOntology(),
+                "the open ontology must be recognised as loaded despite the symlinked path");
+    }
+
+    @Test
     void skipsVcsBuildAndDependencyDirectoriesSoTheyDoNotSpendTheEntryBudget(@TempDir Path root)
             throws Exception {
         for (String ignored : List.of(".git", "node_modules", ".venv", "target")) {
