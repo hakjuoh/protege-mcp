@@ -156,6 +156,65 @@ class CoverageAndSuiteAuthoringToolsTest {
         assertTrue(updatedYaml.contains("negative-disjoint"));
     }
 
+    @Test
+    void concurrentSuiteRegistrationsKeepEverySuite() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/suite-tools"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create(NS + "Widget"))));
+        Path projectRoot = tempDir.toRealPath();
+        Path ontFile = projectRoot.resolve("ontology.owl");
+        mgr.saveOntology(ont, IRI.create(ontFile.toUri()));
+        Path fixturesDir = projectRoot.resolve("fixtures");
+        Files.createDirectories(fixturesDir);
+        Files.writeString(fixturesDir.resolve("pos.ttl"),
+                "@prefix ex: <" + NS + "> .\nex:w1 a ex:Widget .\n");
+        Path policyDir = projectRoot.resolve(".protege-mcp");
+        Files.createDirectories(policyDir);
+        Path policyFile = policyDir.resolve("project.yaml");
+        ProjectPolicyFixtures.writePolicy(policyFile, "plugin_version: '>=0.9.0'\n"
+                + "project_id: suite-concurrency-test\n"
+                + "root_ontology: https://example.org/suite-tools\n"
+                + "reasoning:\n"
+                + "  reasoner: HermiT\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("ontology.owl", "ro-crate-1.1"));
+        OWLModelManager mm = FolAbductionAndBridgeToolsTest.withHermit(ont);
+        mm.getOWLOntologyManager().setOntologyDocumentIRI(ont, IRI.create(ontFile.toUri()));
+        OntologyAccess access = HeadlessAccess.over(mm);
+        ToolContext ctx = new ToolContext(access, new McpServerController(access), summary -> true);
+        SyncToolSpecification add = tool(ToolCatalog.buildAll(ctx), "add_test_suite");
+
+        int n = 4;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
+        List<java.util.concurrent.Future<CallToolResult>> results = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            String id = "suite-" + i;
+            results.add(pool.submit(() -> {
+                start.await();
+                return add.callHandler().apply(ToolTestExchange.localAdmin(),
+                        new CallToolRequest("add_test_suite", Map.of(
+                                "id", id,
+                                "data_paths", List.of("fixtures/pos.ttl"),
+                                "policy_path", policyFile.toString(),
+                                "verify", false,
+                                "dry_run", false,
+                                "confirm", true)));
+            }));
+        }
+        start.countDown();
+        for (var f : results) {
+            CallToolResult r = f.get(120, java.util.concurrent.TimeUnit.SECONDS);
+            assertFalse(Boolean.TRUE.equals(r.isError()), () -> String.valueOf(r.structuredContent()));
+        }
+        pool.shutdownNow();
+
+        String yaml = Files.readString(policyFile);
+        for (int i = 0; i < n; i++) {
+            assertTrue(yaml.contains("suite-" + i), "suite-" + i + " was dropped:\n" + yaml);
+        }
+    }
+
     private static SyncToolSpecification tool(List<SyncToolSpecification> specs, String name) {
         return specs.stream()
                 .filter(s -> s.tool().name().equals(name))

@@ -240,18 +240,17 @@ final class TestSuiteAuthoringTools {
         for (String sp : shaclPaths) {
             resolveExistingConfinedFile(projectRoot, sp, "shacl_paths");
         }
-        final Map<String, Object> patch;
+        final java.util.function.Function<ProjectPolicy, Map<String, Object>> patchBuilder;
         if (conflictSuite) {
             String path = Tools.reqString(args, "path");
             resolveExistingConfinedFile(projectRoot, path, "path");
             String expectedFailure = Tools.reqString(args, "expected_failure");
-            patch = TestSuiteAuthoringService.buildConflictSuitePatch(
-                    existingPolicy, id, path, expectedFailure,
-                    Tools.optString(args, "description"),
-                    shaclPaths,
-                    Tools.optString(args, "tier"),
-                    Tools.optBool(args, "private_data", true),
-                    overwrite);
+            String description = Tools.optString(args, "description");
+            String tier = Tools.optString(args, "tier");
+            boolean privateData = Tools.optBool(args, "private_data", true);
+            patchBuilder = policy -> TestSuiteAuthoringService.buildConflictSuitePatch(
+                    policy, id, path, expectedFailure, description, shaclPaths, tier,
+                    privateData, overwrite);
         } else {
             List<String> dataPaths = Tools.stringList(args, "data_paths");
             for (String dp : dataPaths) {
@@ -263,16 +262,19 @@ final class TestSuiteAuthoringTools {
                 resolveExistingConfinedPath(projectRoot, cqPath, "cq_path",
                         "robot-sparql-dir".equals(cqConv));
             }
-            patch = TestSuiteAuthoringService.buildTestSuitePatch(
-                    existingPolicy, id, dataPaths,
-                    Tools.optString(args, "domain"),
-                    Tools.optString(args, "description"),
-                    shaclPaths, cqConv, cqPath,
-                    Tools.optString(args, "tier"),
-                    Tools.optString(args, "graph_mode"),
-                    Tools.optBool(args, "private_data", true),
-                    overwrite);
+            String domain = Tools.optString(args, "domain");
+            String description = Tools.optString(args, "description");
+            String tier = Tools.optString(args, "tier");
+            String graphMode = Tools.optString(args, "graph_mode");
+            boolean privateData = Tools.optBool(args, "private_data", true);
+            patchBuilder = policy -> TestSuiteAuthoringService.buildTestSuitePatch(
+                    policy, id, dataPaths, domain, description, shaclPaths, cqConv, cqPath, tier,
+                    graphMode, privateData, overwrite);
         }
+        // Early validation against the policy resolved now (duplicate ids, bad arguments), before the slow
+        // snapshot; the patch that is actually written is rebuilt below from the policy bytes captured
+        // under the write lock.
+        patchBuilder.apply(existingPolicy);
 
         record LiveSnap(OWLOntology activeCopy, ProjectPolicyTools.PolicyContext policyContext,
                 OWLReasonerFactory reasonerFactory) {
@@ -295,6 +297,11 @@ final class TestSuiteAuthoringTools {
                         policyFile.toAbsolutePath().normalize(), projectRoot);
                 CapturedPolicy capturedPolicy = ProjectPolicyLoader.captureStablePolicy(pin);
                 String originalYaml = new String(capturedPolicy.bytes(), StandardCharsets.UTF_8);
+                // The patch carries the FULL suites list; a list built before a concurrent call wrote its
+                // suite would silently drop that suite, so rebuild it from the bytes under the lock.
+                ProjectPolicy lockedPolicy = ProjectPolicyTools.validateCandidate(
+                        policyFile, capturedPolicy.bytes(), snap.policyContext());
+                Map<String, Object> patch = patchBuilder.apply(lockedPolicy);
                 String patchedYaml = ProjectPolicyPatcher.apply(originalYaml, patch);
                 patchedBytes = patchedYaml.getBytes(StandardCharsets.UTF_8);
                 candidatePolicy = ProjectPolicyTools.validateCandidate(
