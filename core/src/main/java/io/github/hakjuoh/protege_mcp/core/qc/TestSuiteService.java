@@ -127,7 +127,19 @@ public final class TestSuiteService {
     public static QcStageExecution evaluate(ProjectPolicy policy, Set<OWLOntology> baseClosure,
             OWLReasonerFactory reasonerFactory, Map<String, List<Path>> capturedAssets,
             GraphMode requestedGraphMode, long timeoutMs, int limit, int parallel) {
+        return evaluate(policy, baseClosure, reasonerFactory, capturedAssets, requestedGraphMode,
+                timeoutMs, limit, parallel, null);
+    }
+
+    /** As above, restricted to the suite with {@code onlySuiteId} (null runs every suite). */
+    public static QcStageExecution evaluate(ProjectPolicy policy, Set<OWLOntology> baseClosure,
+            OWLReasonerFactory reasonerFactory, Map<String, List<Path>> capturedAssets,
+            GraphMode requestedGraphMode, long timeoutMs, int limit, int parallel,
+            String onlySuiteId) {
         List<SuiteSpec> suites = resolveSuites(policy, capturedAssets);
+        if (onlySuiteId != null) {
+            suites = suites.stream().filter(suite -> onlySuiteId.equals(suite.id())).toList();
+        }
         if (suites.isEmpty()) {
             return QcStageExecution.skipped("test_suites",
                     "no validation.test_suites configured.");

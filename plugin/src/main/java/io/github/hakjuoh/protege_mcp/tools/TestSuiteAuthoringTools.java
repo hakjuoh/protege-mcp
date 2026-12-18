@@ -335,11 +335,11 @@ final class TestSuiteAuthoringTools {
                             if (conflictSuite) {
                                 return ConflictSuiteService.evaluate(
                                         candidatePolicy, closure, snap.reasonerFactory(),
-                                        null, timeoutMs, 100, 1);
+                                        null, timeoutMs, 100, 1, id.trim());
                             }
                             return TestSuiteService.evaluate(
                                     candidatePolicy, closure, snap.reasonerFactory(),
-                                    null, GraphMode.AUTO, timeoutMs, 100, 1);
+                                    null, GraphMode.AUTO, timeoutMs, 100, 1, id.trim());
                         });
                 verified = true;
                 verdict = stage.verdict().legacyVerdict() == null ? "skipped" : stage.verdict().legacyVerdict();

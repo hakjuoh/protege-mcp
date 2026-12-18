@@ -154,6 +154,15 @@ class TestSuiteServiceTest {
         assertNotNull(seq.details().get("domain_summary"));
         assertEquals(seq.details(), par.details());
 
+        // Verifying one suite must not be judged on (or fail because of) the other suites.
+        QcStageExecution only = TestSuiteService.evaluate(
+                policy, Set.of(base), rf, null, GraphMode.AUTO, 30_000L, 100, 1, "lot-pass");
+        assertEquals(1, only.details().get("total"));
+        assertEquals(1, only.details().get("passed"));
+        assertEquals(0, only.details().get("failed"));
+        assertEquals(QcStageVerdict.SKIPPED, TestSuiteService.evaluate(
+                policy, Set.of(base), rf, null, GraphMode.AUTO, 30_000L, 100, 1, "nope").verdict());
+
         Map<String, Object> obfuscated = QcReportObfuscator.obfuscateProjectQcResult(Map.of(
                 "gate", "pass",
                 "stages", List.of(Map.of(
