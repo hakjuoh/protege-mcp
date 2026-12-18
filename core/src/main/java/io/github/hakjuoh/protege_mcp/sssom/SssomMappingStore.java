@@ -216,6 +216,12 @@ public final class SssomMappingStore {
             }
         }
         for (Map.Entry<String, String> entry : prefixUpdates.entrySet()) {
+            try {
+                SssomParser.requirePrefix(entry.getKey(), entry.getValue());
+            } catch (IOException invalid) {
+                throw new SssomStoreException("invalid_prefix_declaration",
+                        invalid.getMessage(), true);
+            }
             String builtin = SssomParser.BUILTIN_PREFIXES.get(entry.getKey());
             if (builtin != null && !builtin.equals(entry.getValue())) {
                 throw new SssomStoreException("builtin_prefix_redefinition_forbidden",

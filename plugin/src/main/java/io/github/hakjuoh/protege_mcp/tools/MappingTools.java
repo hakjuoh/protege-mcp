@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.semanticweb.owlapi.model.IRI;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
@@ -34,6 +36,8 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Live Protege adapter for all shared SSSOM mapping and triage operations. */
 public final class MappingTools {
+
+    private static final Logger LOG = LoggerFactory.getLogger(MappingTools.class);
 
     private static final Set<String> MUTATIONS = Set.of(
             "add_mapping", "update_mapping", "remove_mapping", "update_mapping_set_metadata",
@@ -208,6 +212,7 @@ public final class MappingTools {
         } catch (ToolArgException failure) {
             throw MUTATIONS.contains(tool) ? effectsPrevented(failure) : failure;
         } catch (IOException failure) {
+            LOG.warn("SSSOM mapping tool '{}' failed with IOException: {}", tool, failure.getMessage(), failure);
             throw new ToolArgException("mapping_io_failed",
                     "Mapping filesystem operation failed before a successful result was established.",
                     Map.of("effects_prevented", !MUTATIONS.contains(tool),
@@ -268,6 +273,7 @@ public final class MappingTools {
         } catch (SssomStoreException failure) {
             throw toolFailure(failure);
         } catch (IOException failure) {
+            LOG.warn("SSSOM proposalState failed with IOException: {}", failure.getMessage(), failure);
             throw new ToolArgException("mapping_io_failed",
                     "Mapping state could not be captured for the reuse proposal.",
                     Map.of("effects_prevented", true), true);
@@ -331,6 +337,7 @@ public final class MappingTools {
         } catch (ToolArgException failure) {
             throw effectsPrevented(failure);
         } catch (IOException failure) {
+            LOG.warn("SSSOM acceptReuseProposal failed with IOException: {}", failure.getMessage(), failure);
             throw new ToolArgException("mapping_io_failed",
                     "Mapping acceptance failed after filesystem execution began; check the "
                             + "mapping revision before retrying.",

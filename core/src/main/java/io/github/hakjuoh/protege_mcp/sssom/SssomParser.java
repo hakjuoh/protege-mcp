@@ -478,8 +478,8 @@ public final class SssomParser {
         return result;
     }
 
-    private static void requirePrefix(String prefix, String iri) throws IOException {
-        if (!prefix.matches("^[A-Za-z][A-Za-z0-9._-]{0,63}$") || iri == null || iri.isBlank()
+    static void requirePrefix(String prefix, String iri) throws IOException {
+        if (prefix == null || !prefix.matches("^[A-Za-z][A-Za-z0-9._-]{0,63}$") || iri == null || iri.isBlank()
                 || iri.length() > 4096) {
             throw new IOException("Invalid SSSOM prefix declaration: " + prefix);
         }

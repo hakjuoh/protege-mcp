@@ -112,12 +112,21 @@ class SssomAuthoringToolsTest {
         Map<String, Object> metaUpdated = structured(call(ctx, "update_mapping_set_metadata", Map.of(
                 "expected_mapping_revision", rev2,
                 "metadata", Map.of("mapping_set_title", "Live Test Set"),
-                "prefix_map", Map.of("ex", ONTOLOGY + "#"),
+                "prefix_map", Map.of("ex", ONTOLOGY + "#", "iof-constr", "https://spec.industrialontologies.org/ontology/construct/"),
                 "confirm", true)));
         assertEquals(true, metaUpdated.get("committed"));
         @SuppressWarnings("unchecked")
         Map<String, Object> meta = (Map<String, Object>) metaUpdated.get("metadata");
         assertEquals("Live Test Set", meta.get("mapping_set_title"));
+
+        CallToolResult badPrefix = call(ctx, "update_mapping_set_metadata", Map.of(
+                "expected_mapping_revision", String.valueOf(metaUpdated.get("mapping_revision")),
+                "prefix_map", Map.of("\"iof-constr\"", "https://spec.industrialontologies.org/ontology/construct/"),
+                "confirm", true));
+        assertTrue(Boolean.TRUE.equals(badPrefix.isError()));
+        Map<String, Object> badPrefixBody = structured(badPrefix);
+        assertEquals("invalid_prefix_declaration", badPrefixBody.get("code"));
+        assertEquals(true, ((Map<?, ?>) badPrefixBody.get("details")).get("effects_prevented"));
 
         Map<String, Object> triage0 = structured(call(ctx, "preview_mapping_triage", Map.of()));
         String candRev0 = String.valueOf(triage0.get("candidate_revision"));
