@@ -61,8 +61,13 @@ public final class EmbeddedClassificationWaiter {
             }
         };
 
+        // Protégé classifies whichever ontology is active when this starts, but reports status and
+        // unsatisfiable classes for whatever is active when asked: remember which one we classified.
+        java.util.concurrent.atomic.AtomicReference<Object> classified =
+                new java.util.concurrent.atomic.AtomicReference<>();
         Boolean started = access.compute(mm -> {
             OWLReasonerManager rm = mm.getOWLReasonerManager();
+            classified.set(mm.getActiveOntology());
             mm.addListener(listener);
             boolean ok = rm.classifyAsynchronously(effectiveTypes);
             if (!ok) {
@@ -91,6 +96,23 @@ public final class EmbeddedClassificationWaiter {
         return access.compute(mm -> {
             mm.removeListener(listener);
             OWLReasonerManager rm = mm.getOWLReasonerManager();
+            if (classified.get() != mm.getActiveOntology()) {
+                // Fail closed rather than report the OTHER ontology's status / unsatisfiable classes.
+                Map<String, Object> changed = new LinkedHashMap<>();
+                changed.put("started", true);
+                changed.put("completed", false);
+                changed.put("classification_failed", false);
+                changed.put("reasoner", rm.getCurrentReasonerName());
+                changed.put("status", "UNKNOWN");
+                if (includeInferenceTypes) {
+                    changed.put("inference_types", PrecomputedInferenceType.toWireNames(effectiveTypes));
+                }
+                changed.put("inconsistent", false);
+                changed.put("message", "The active ontology changed while classification was running, so "
+                        + "the result cannot be attributed to the ontology that was classified. Re-run "
+                        + "run_reasoner on the ontology you want.");
+                return changed;
+            }
             ReasonerStatus status = rm.getReasonerStatus();
             // A classification we started (started==true ⇒ a factory was selected) that signalled
             // completion but left the reasoner UNINITIALIZED means Protégé's ClassificationRunner caught

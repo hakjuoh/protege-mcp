@@ -58,6 +58,9 @@ class EmbeddedClassificationWaiterTest {
         String reasonerName = "FaCT++";
         int unsatisfiableCount = 0;
         boolean reasonerThrows = false;
+        org.semanticweb.owlapi.model.OWLOntology active = newOntology();
+        /** When set, becomes the active ontology as soon as classification starts. */
+        org.semanticweb.owlapi.model.OWLOntology switchTo;
 
         final List<OWLModelManagerListener> listeners = new ArrayList<>();
         int computeCalls = 0;
@@ -70,6 +73,14 @@ class EmbeddedClassificationWaiterTest {
             for (OWLModelManagerListener l : new ArrayList<>(listeners)) {
                 l.handleChange(event);
             }
+        }
+    }
+
+    private static org.semanticweb.owlapi.model.OWLOntology newOntology() {
+        try {
+            return org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager().createOntology();
+        } catch (org.semanticweb.owlapi.model.OWLOntologyCreationException e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -155,6 +166,9 @@ class EmbeddedClassificationWaiterTest {
                         case "classifyAsynchronously":
                             state.classifyCalls++;
                             state.lastPrecompute = (Set<?>) args[0];
+                            if (state.switchTo != null) {
+                                state.active = state.switchTo;
+                            }
                             if (state.startSucceeds && state.signalCompletion) {
                                 // Listener is already registered at this point; fire synchronously so
                                 // the latch is counted down deterministically before await().
@@ -185,6 +199,8 @@ class EmbeddedClassificationWaiterTest {
             switch (method.getName()) {
                 case "getOWLReasonerManager":
                     return rm;
+                case "getActiveOntology":
+                    return state.active;
                 case "getReasoner":
                     return reasonerProxy(state);
                 case "addListener":
@@ -557,5 +573,21 @@ class EmbeddedClassificationWaiterTest {
 
         assertEquals(Boolean.TRUE, result.get("completed"),
                 "event fired, so the huge bound is never actually waited out");
+    }
+
+    @Test
+    void switchingTheActiveOntologyMidClassificationFailsClosed() throws Exception {
+        FakeState state = new FakeState();
+        state.status = ReasonerStatus.INITIALIZED;
+        state.unsatisfiableCount = 3;
+        state.switchTo = newOntology();   // another ontology becomes active while classification runs
+        OntologyAccess access = accessOver(managerProxy(state));
+
+        Map<String, Object> result = EmbeddedClassificationWaiter.runAndWait(access, 5_000L);
+
+        assertEquals(false, result.get("completed"), String.valueOf(result));
+        assertFalse(result.containsKey("unsatisfiable_count"), String.valueOf(result));
+        assertTrue(String.valueOf(result.get("message")).contains("active ontology changed"),
+                String.valueOf(result));
     }
 }
