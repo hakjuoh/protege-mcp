@@ -771,4 +771,51 @@ class SssomAlignmentTriageServiceTest {
         assertEquals("rev:tok:1", SssomAlignmentTriageService.encodeNextCursor("tok",
                 1, true, 0, false, 0, false, 0, false));
     }
+
+    private static MappingRecord classMapping(String id, String subject, String object) {
+        return classMapping(id, subject, "owl:equivalentClass", object);
+    }
+
+    private static MappingRecord classMapping(String id, String subject, String predicate, String object) {
+        Map<String, String> cells = new java.util.LinkedHashMap<>();
+        cells.put("mapping_id", id);
+        cells.put("subject_id", subject);
+        cells.put("predicate_id", predicate);
+        cells.put("object_id", object);
+        return new MappingRecord(cells);
+    }
+
+    @Test
+    void reasonerCheckDoesNotBlameCandidatesForProblemsThatAlreadyExisted() throws Exception {
+        var manager = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var df = manager.getOWLDataFactory();
+        var iri = (java.util.function.Function<String, org.semanticweb.owlapi.model.IRI>)
+                n -> org.semanticweb.owlapi.model.IRI.create(NS + n);
+
+        // Baseline already inconsistent: one baseline warning, never an error against the candidates.
+        var inconsistent = manager.createOntology(iri.apply("inconsistent"));
+        var x = df.getOWLClass(iri.apply("X"));
+        var ind = df.getOWLNamedIndividual(iri.apply("i"));
+        manager.addAxiom(inconsistent, df.getOWLClassAssertionAxiom(df.getOWLNothing(), ind));
+        manager.addAxiom(inconsistent, df.getOWLDeclarationAxiom(x));
+        List<Map<String, Object>> findings = SssomReasonerConflictChecker.check(inconsistent,
+                List.of(classMapping("ex:m1", NS + "X", NS + "Y")), Map.of(), 200);
+        assertEquals(List.of("baseline_inconsistent_ontology"),
+                findings.stream().map(f -> f.get("kind")).toList(), String.valueOf(findings));
+        assertEquals("warning", findings.get(0).get("severity"));
+
+        // A class that is already unsatisfiable (U) is not blamed on a candidate that merely subclasses it under A (A stays satisfiable).
+        var unsat = manager.createOntology(iri.apply("unsat"));
+        var u = df.getOWLClass(iri.apply("U"));
+        var a = df.getOWLClass(iri.apply("A"));
+        var b = df.getOWLClass(iri.apply("B"));
+        for (var c : List.of(u, a, b)) {
+            manager.addAxiom(unsat, df.getOWLDeclarationAxiom(c));
+        }
+        manager.addAxiom(unsat, df.getOWLSubClassOfAxiom(u, df.getOWLNothing()));
+        List<Map<String, Object>> clean = SssomReasonerConflictChecker.check(unsat,
+                List.of(classMapping("ex:m2", NS + "U", "rdfs:subClassOf", NS + "A")), Map.of(), 200);
+        assertTrue(clean.stream().noneMatch(f -> "unsatisfiable_class_on_merge".equals(f.get("kind"))),
+                String.valueOf(clean));
+    }
 }

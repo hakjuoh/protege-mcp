@@ -60,6 +60,7 @@ public final class SssomReasonerConflictChecker {
             }
             Map<String, String> prefixMap = prefixes == null ? Map.of() : prefixes;
             List<MappingRecord> tested = new ArrayList<>();
+            List<OWLAxiom> bridges = new ArrayList<>();
             for (MappingRecord rec : candidates) {
                 String pred = rec.predicateId();
                 if (pred == null || (!pred.equals("owl:equivalentClass")
@@ -82,7 +83,7 @@ public final class SssomReasonerConflictChecker {
                 OWLAxiom bridge = pred.endsWith("equivalentClass")
                         ? df.getOWLEquivalentClassesAxiom(sCls, oCls)
                         : df.getOWLSubClassOfAxiom(sCls, oCls);
-                mgr.applyChange(new AddAxiom(copy, bridge));
+                bridges.add(bridge);
                 tested.add(rec);
             }
             if (tested.isEmpty()) {
@@ -100,10 +101,34 @@ public final class SssomReasonerConflictChecker {
                         + "and re-run before treating the rest as reasoner-clean.");
                 findings.add(truncated);
             }
+            // Classify the UNMODIFIED ontology first so a candidate is only blamed for what its bridge
+            // axioms newly cause, not for inconsistency / unsatisfiable classes that already existed.
+            Set<IRI> baselineUnsat = new LinkedHashSet<>();
+            OWLReasoner baseline = createHermitReasoner(copy);
+            try {
+                if (!precomputeConsistent(baseline)) {
+                    Map<String, Object> f = new LinkedHashMap<>();
+                    f.put("severity", "warning");
+                    f.put("kind", "baseline_inconsistent_ontology");
+                    f.put("tested_count", tested.size());
+                    f.put("message", "The active ontology is already inconsistent before any candidate "
+                            + "mapping is applied, so the reasoner check cannot attribute conflicts to "
+                            + "the candidates. Repair the ontology first.");
+                    findings.add(f);
+                    return findings;
+                }
+                for (OWLClass cls : baseline.getUnsatisfiableClasses().getEntitiesMinusBottom()) {
+                    baselineUnsat.add(cls.getIRI());
+                }
+            } finally {
+                baseline.dispose();
+            }
+            for (OWLAxiom bridge : bridges) {
+                mgr.applyChange(new AddAxiom(copy, bridge));
+            }
             OWLReasoner reasoner = createHermitReasoner(copy);
             try {
-                reasoner.precomputeInferences();
-                if (!reasoner.isConsistent()) {
+                if (!precomputeConsistent(reasoner)) {
                     Map<String, Object> f = new LinkedHashMap<>();
                     f.put("severity", "error");
                     f.put("kind", "inconsistent_ontology_on_merge");
@@ -114,7 +139,7 @@ public final class SssomReasonerConflictChecker {
                 }
                 Set<IRI> unsat = new LinkedHashSet<>();
                 for (OWLClass cls : reasoner.getUnsatisfiableClasses().getEntitiesMinusBottom()) {
-                    if (!cls.isOWLNothing()) {
+                    if (!cls.isOWLNothing() && !baselineUnsat.contains(cls.getIRI())) {
                         unsat.add(cls.getIRI());
                     }
                 }
@@ -162,6 +187,16 @@ public final class SssomReasonerConflictChecker {
             throw new IllegalStateException(
                     "HermiT DL reasoner is required for semantic_check='reasoner' but is unavailable: "
                             + ex.getMessage(), ex);
+        }
+    }
+
+    /** HermiT throws from precomputeInferences() on an inconsistent ontology instead of answering false. */
+    private static boolean precomputeConsistent(OWLReasoner reasoner) {
+        try {
+            reasoner.precomputeInferences();
+            return reasoner.isConsistent();
+        } catch (org.semanticweb.owlapi.reasoner.InconsistentOntologyException inconsistent) {
+            return false;
         }
     }
 
