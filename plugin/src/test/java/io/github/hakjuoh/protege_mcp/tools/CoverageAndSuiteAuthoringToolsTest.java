@@ -192,14 +192,24 @@ class CoverageAndSuiteAuthoringToolsTest {
             String id = "suite-" + i;
             results.add(pool.submit(() -> {
                 start.await();
-                return add.callHandler().apply(ToolTestExchange.localAdmin(),
-                        new CallToolRequest("add_test_suite", Map.of(
-                                "id", id,
-                                "data_paths", List.of("fixtures/pos.ttl"),
-                                "policy_path", policyFile.toString(),
-                                "verify", false,
-                                "dry_run", false,
-                                "confirm", true)));
+                CallToolResult last = null;
+                for (int attempt = 0; attempt < 50; attempt++) {
+                    last = add.callHandler().apply(ToolTestExchange.localAdmin(),
+                            new CallToolRequest("add_test_suite", Map.of(
+                                    "id", id,
+                                    "data_paths", List.of("fixtures/pos.ttl"),
+                                    "policy_path", policyFile.toString(),
+                                    "verify", false,
+                                    "dry_run", false,
+                                    "confirm", true)));
+                    // Reading the policy while a sibling call is mid-write is refused explicitly with
+                    // nothing changed (effects_prevented); retry that, never a silent drop.
+                    if (!String.valueOf(last.structuredContent()).contains("policy_changed_during_validation")) {
+                        break;
+                    }
+                    Thread.sleep(20);
+                }
+                return last;
             }));
         }
         start.countDown();
