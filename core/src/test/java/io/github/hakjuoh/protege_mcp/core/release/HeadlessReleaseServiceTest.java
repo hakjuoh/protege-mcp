@@ -117,6 +117,20 @@ class HeadlessReleaseServiceTest {
     }
 
     @Test
+    void includeMappingsWithoutACanonicalStoreFailsClosedInsteadOfShippingWithoutMappings()
+            throws Exception {
+        Path policy = fixture(true);
+        Files.writeString(policy, Files.readString(policy) + "  include_mappings: true\n");
+
+        Exception failure = org.junit.jupiter.api.Assertions.assertThrows(Exception.class,
+                () -> execute(policy, new HeadlessReleaseService.Request(null, null, true, null, 50)));
+
+        String text = String.valueOf(failure.getMessage()) + " " + String.valueOf(failure.getCause());
+        assertTrue(text.contains("include_mappings"), text);
+        assertFalse(Files.exists(temp.resolve("dist")));
+    }
+
+    @Test
     void aFailedReleaseGateNeverCreatesTheOutput() throws Exception {
         Path policy = fixture(false);
 

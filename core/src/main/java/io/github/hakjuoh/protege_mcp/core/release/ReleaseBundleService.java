@@ -177,18 +177,35 @@ public final class ReleaseBundleService {
             if (policy.effective().get("mappings") instanceof Map<?, ?> mm
                     && mm.get("path") instanceof String mp && !mp.isBlank()) {
                 Path p = root.resolve(mp).normalize();
-                if (p.startsWith(root)) mapPath = p;
+                if (p.startsWith(root)) {
+                    mapPath = p;
+                } else if (includeMappings) {
+                    throw new java.io.IOException("release.include_mappings=true but mappings.path '" + mp
+                            + "' resolves outside the project root.");
+                }
             }
-            if (java.nio.file.Files.isRegularFile(mapPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            boolean present = java.nio.file.Files.isRegularFile(
+                    mapPath, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            if (includeMappings && !present) {
+                // Fail closed (ADR 0.8.5 s6): a missing, symlinked or mistyped store used to be skipped
+                // and the bundle shipped without mappings while the gate passed.
+                throw new java.io.IOException("release.include_mappings=true but the canonical SSSOM store "
+                        + "is missing or not a regular file: " + root.relativize(mapPath));
+            }
+            if (present) {
                 byte[] bytes = java.nio.file.Files.readAllBytes(mapPath);
+                var store = new io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore(root, mapPath);
+                var snap = store.read(
+                        io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy.structural(),
+                        io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex.unavailable());
                 if (includeMappings) {
+                    if (!snap.validation().valid()) {
+                        throw new java.io.IOException("release.include_mappings=true but the canonical SSSOM "
+                                + "store does not pass validate_mappings; fix it before releasing.");
+                    }
                     extras.add(artifact("mappings/mappings.sssom.tsv", "text/tab-separated-values", bytes));
                 }
                 if (emitDelta) {
-                    var store = new io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore(root, mapPath);
-                    var snap = store.read(
-                            io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy.structural(),
-                            io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex.unavailable());
                     for (var rec : snap.validation().document().records()) {
                         mappingIds.add(rec.mappingId());
                     }
