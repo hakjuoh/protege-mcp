@@ -55,6 +55,18 @@ final class DesignPatternTools {
         return preview(ctx, exchange, args);
     }
 
+    /** The ontology a pattern is compiled against: the named target when given, else the active one. */
+    static OWLOntology compileOntology(org.protege.editor.owl.model.OWLModelManager mm, String targetRef) {
+        if (targetRef == null || targetRef.isBlank()) {
+            return mm.getActiveOntology();
+        }
+        OWLOntology target = OntologyDocumentTools.findLoadedOntology(mm, targetRef.trim());
+        if (target == null) {
+            throw new ToolArgException("Target ontology not loaded: '" + targetRef + "'.");
+        }
+        return target;
+    }
+
     private static CallToolResult extract(ToolContext ctx, Map<String, Object> args) {
         List<String> seedRefs = Tools.stringList(args, "seed_entities");
         if (seedRefs.isEmpty()) {
@@ -122,9 +134,11 @@ final class DesignPatternTools {
         boolean strict = Tools.optBool(args, "strict", false);
 
         CompiledPattern compiled = ctx.access().compute(mm -> {
-            OWLOntology active = mm.getActiveOntology();
+            // Reuse, similarity and the default namespace must come from the ontology the axioms are
+            // written into, not the active one (a slot already present in the target was minted twice).
+            OWLOntology compileAgainst = compileOntology(mm, targetOntology);
             Map<String, String> prefixMap = collectPrefixes(mm, rules.policy());
-            return DesignPatternService.compile(active, pattern, bindings, prefixMap, targetOntology);
+            return DesignPatternService.compile(compileAgainst, pattern, bindings, prefixMap, targetOntology);
         });
 
         Map<String, Object> replayArguments = new LinkedHashMap<>();

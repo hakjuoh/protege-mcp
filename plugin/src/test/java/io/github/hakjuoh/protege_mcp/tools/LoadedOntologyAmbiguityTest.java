@@ -63,4 +63,18 @@ class LoadedOntologyAmbiguityTest {
         assertEquals("http://example.org/ont version http://example.org/ont/2.0", body.get("left"));
         assertEquals("http://example.org/ont version http://example.org/ont/1.0", body.get("right"));
     }
+
+    @Test
+    void designPatternCompilesAgainstTheNamedTargetNotTheActiveOntology() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology active = manager.createOntology(IRI.create("http://example.org/active"));
+        OWLOntology target = manager.createOntology(IRI.create("http://example.org/target"));
+        OWLModelManager mm = FakeModelManager.over(active);
+
+        assertSame(active, DesignPatternTools.compileOntology(mm, null));
+        assertSame(active, DesignPatternTools.compileOntology(mm, " "));
+        assertSame(target, DesignPatternTools.compileOntology(mm, "http://example.org/target"));
+        assertThrows(ToolArgException.class,
+                () -> DesignPatternTools.compileOntology(mm, "http://example.org/missing"));
+    }
 }
