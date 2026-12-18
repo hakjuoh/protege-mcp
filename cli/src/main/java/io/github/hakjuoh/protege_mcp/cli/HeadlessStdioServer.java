@@ -137,7 +137,6 @@ final class HeadlessStdioServer {
             IOException violation = boundedOutput.violation();
             if (violation == null) violation = boundedInput.violation();
             if (violation != null) throw violation;
-            return 0;
         } finally {
             boundedInput.abort();
             try {
@@ -146,6 +145,11 @@ final class HeadlessStdioServer {
                 server.close();
             }
         }
+        // stdin can reach EOF before the outbound thread records a violation; re-check once the server has
+        // drained so a dropped response never yields exit 0.
+        IOException late = boundedOutput.violation();
+        if (late != null) throw late;
+        return 0;
     }
 
     private static List<ToolNameSuggester.Candidate> candidatesFor(

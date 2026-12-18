@@ -159,7 +159,7 @@ final class HeadlessToolRegistry {
                                             || capability.equals(Capability.ONTOLOGY_ADMIN.value())
                                             || capability.equals(
                                                     Capability.FILESYSTEM_PROJECT_WRITE.value())));
-                            return ok(result);
+                            return okWithinLimit(definition.name(), result, maxOutboundBytes);
                         } catch (Exception failure) {
                             return failure(failure);
                         }
@@ -190,6 +190,38 @@ final class HeadlessToolRegistry {
                     Map.of("violations", violations,
                             "outcome_unknown", mutationExpected), false, null);
         }
+    }
+
+    /** Fixed allowance for the JSON-RPC envelope around a tool result. */
+    private static final int ENVELOPE_ALLOWANCE_BYTES = 4_096;
+
+    /**
+     * ok() sends the result twice (structuredContent plus an escaped JSON text block), so the wire line is
+     * more than twice the result. A line over the outbound bound used to abort the transport and kill the
+     * session; refuse with a typed error the caller can act on instead.
+     */
+    static CallToolResult okWithinLimit(String tool, Map<String, Object> data, int maxOutboundBytes) {
+        CallToolResult result = ok(data);
+        if (maxOutboundBytes > 0) {
+            String text = json(ImmutableJson.resultMap(data == null ? Map.of() : data));
+            long bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            long escapes = 0;
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c == '"' || c == '\\') {
+                    escapes++;
+                }
+            }
+            long wire = 2 * bytes + escapes + ENVELOPE_ALLOWANCE_BYTES;
+            if (wire > maxOutboundBytes) {
+                return error("result_too_large",
+                        "Tool '" + tool + "' produced a result of about " + bytes + " bytes, which exceeds the "
+                                + "outbound message limit of " + maxOutboundBytes + " bytes. Lower 'limit' or "
+                                + "paginate, then retry.",
+                        false, Map.of("result_bytes", bytes, "max_outbound_bytes", maxOutboundBytes));
+            }
+        }
+        return result;
     }
 
     static CallToolResult ok(Map<String, Object> data) {

@@ -35,7 +35,7 @@ class HeadlessToolRegistryTest {
                 new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
         Set<String> read = Set.of(Capability.ONTOLOGY_READ.value(),
                 Capability.FILESYSTEM_PROJECT_READ.value());
-        var specifications = HeadlessToolRegistry.build(service, read, 123, 456);
+        var specifications = HeadlessToolRegistry.build(service, read, 123, 1_048_576);
         assertEquals(HeadlessToolCatalog.definitions().size(), specifications.size());
         specifications.forEach(specification -> {
             var definition = HeadlessToolCatalog.definition(specification.tool().name());
@@ -70,7 +70,7 @@ class HeadlessToolRegistryTest {
 
 
         var ontologyOnly = HeadlessToolRegistry.build(service,
-                Set.of(Capability.ONTOLOGY_READ.value()), 123, 456);
+                Set.of(Capability.ONTOLOGY_READ.value()), 123, 1_048_576);
         for (String denied : new String[] {"get_reasoner_capabilities", "validate_rules"}) {
             var result = ontologyOnly.stream().filter(specification ->
                     specification.tool().name().equals(denied)).findFirst().orElseThrow()
@@ -95,7 +95,7 @@ class HeadlessToolRegistryTest {
                 new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
         Set<String> release = Set.of(Capability.ONTOLOGY_RELEASE.value(),
                 Capability.FILESYSTEM_PROJECT_READ.value());
-        var result = HeadlessToolRegistry.build(service, release, 123, 456).stream()
+        var result = HeadlessToolRegistry.build(service, release, 123, 1_048_576).stream()
                 .filter(specification -> specification.tool().name()
                         .equals(HeadlessToolCatalog.SURFACE_TOOL))
                 .findFirst().orElseThrow().callHandler().apply(null,
@@ -128,7 +128,7 @@ class HeadlessToolRegistryTest {
                     new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
             Set<String> read = Set.of(Capability.ONTOLOGY_READ.value(),
                     Capability.FILESYSTEM_PROJECT_READ.value());
-            var handler = HeadlessToolRegistry.build(service, read, 123, 456).stream()
+            var handler = HeadlessToolRegistry.build(service, read, 123, 1_048_576).stream()
                     .filter(specification -> specification.tool().name().equals("prepare_release"))
                     .findFirst().orElseThrow().callHandler();
 
@@ -183,7 +183,7 @@ class HeadlessToolRegistryTest {
             HeadlessToolService service = new HeadlessToolService(temp.resolve("missing.yaml"),
                     new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
             var handler = HeadlessToolRegistry.build(service,
-                    HeadlessToolService.DEFAULT_CAPABILITIES, 123, 456).stream()
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 123, 1_048_576).stream()
                     .filter(specification -> specification.tool().name().equals("write_import_lock"))
                     .findFirst().orElseThrow().callHandler();
 
@@ -212,5 +212,18 @@ class HeadlessToolRegistryTest {
         String text = ((TextContent) result.content().get(0)).text();
         assertEquals(body, new com.fasterxml.jackson.databind.ObjectMapper().readValue(
                 text, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() { }));
+    }
+
+    @Test
+    void anOversizedResultBecomesATypedErrorInsteadOfKillingTheTransport() {
+        java.util.Map<String, Object> big = java.util.Map.of("rows", "x".repeat(600_000));
+
+        var tooLarge = HeadlessToolRegistry.okWithinLimit("sparql_query", big, 1_000_000);
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE, tooLarge.isError());
+        org.junit.jupiter.api.Assertions.assertEquals("result_too_large",
+                ((java.util.Map<?, ?>) tooLarge.structuredContent()).get("code"));
+
+        var fits = HeadlessToolRegistry.okWithinLimit("sparql_query", big, 8 * 1024 * 1024);
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.FALSE, fits.isError());
     }
 }
