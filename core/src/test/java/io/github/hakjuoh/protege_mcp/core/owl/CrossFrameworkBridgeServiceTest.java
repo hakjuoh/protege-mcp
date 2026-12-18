@@ -220,4 +220,29 @@ class CrossFrameworkBridgeServiceTest {
         assertTrue(String.valueOf(frameworks.get("cross_framework_hazards"))
                 .contains("same_ontology_iri_different_content"), frameworks::toString);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void compileBridgeExpandsCuriesUsingPrefixMap() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology active = mgr.createOntology(IRI.create("http://ex.org/active"));
+        OWLOntology ext = mgr.createOntology(IRI.create("http://ex.org/ext"));
+        mgr.addAxiom(active, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create("https://spec.example.org/construct/Model"))));
+        mgr.addAxiom(ext, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create("http://www.w3.org/ns/mls#Model"))));
+
+        var mappings = List.of(new CrossFrameworkBridgeService.MappingInput(
+                "ex-constr:Model", "skos:exactMatch", "mls:Model",
+                "semapv:ManualMappingCuration", 0.95, null));
+        Map<String, String> prefixMap = Map.of(
+                "ex-constr", "https://spec.example.org/construct/",
+                "mls", "http://www.w3.org/ns/mls#");
+
+        var result = CrossFrameworkBridgeService.compileBridge(
+                "http://ex.org/bridge", null, List.of("http://ex.org/active"),
+                active, List.of(ext), mappings, "equivalent", List.of(), null, prefixMap);
+
+        assertEquals(1, result.response().get("axiom_count"));
+        assertTrue(((List<?>) result.response().get("skipped_mappings")).isEmpty());
+    }
 }

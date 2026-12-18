@@ -239,6 +239,22 @@ public final class CrossFrameworkBridgeService {
             String exactMatchAxiom,
             List<ComplexAlignmentInput> alignments,
             OWLReasonerFactory reasonerFactory) {
+        return compileBridge(bridgeOntologyIri, bridgeVersionIri, importIris, active,
+                extraContextOntologies, mappings, exactMatchAxiom, alignments,
+                reasonerFactory, Map.of());
+    }
+
+    public static BridgeBuildResult compileBridge(
+            String bridgeOntologyIri,
+            String bridgeVersionIri,
+            List<String> importIris,
+            OWLOntology active,
+            List<OWLOntology> extraContextOntologies,
+            List<MappingInput> mappings,
+            String exactMatchAxiom,
+            List<ComplexAlignmentInput> alignments,
+            OWLReasonerFactory reasonerFactory,
+            Map<String, String> prefixMap) {
         if (bridgeOntologyIri == null || bridgeOntologyIri.isBlank()) {
             throw new IllegalArgumentException("bridge_ontology_iri is required");
         }
@@ -300,7 +316,7 @@ public final class CrossFrameworkBridgeService {
 
             if (mappings != null) {
                 for (MappingInput m : mappings) {
-                    compileOneMapping(m, exactMode, knownTypes, df, combinedClosure,
+                    compileOneMapping(m, exactMode, knownTypes, prefixMap, df, combinedClosure,
                             generatedAxioms, compiledAxioms, skippedMappings, reviewFlaggedMappings);
                 }
             }
@@ -372,6 +388,7 @@ public final class CrossFrameworkBridgeService {
             MappingInput m,
             String exactMode,
             Map<String, Set<String>> knownTypes,
+            Map<String, String> prefixMap,
             OWLDataFactory df,
             Set<OWLOntology> combinedClosure,
             Set<OWLAxiom> generatedAxioms,
@@ -386,8 +403,8 @@ public final class CrossFrameworkBridgeService {
                     "reason", "Missing subject_id, predicate_id, or object_id"));
             return;
         }
-        String subj = expandCurieOrIri(m.subjectId().trim(), combinedClosure);
-        String obj = expandCurieOrIri(m.objectId().trim(), combinedClosure);
+        String subj = expandCurieOrIri(m.subjectId().trim(), combinedClosure, prefixMap);
+        String obj = expandCurieOrIri(m.objectId().trim(), combinedClosure, prefixMap);
         String pred = normalizeMappingPredicate(m.predicateId().trim());
 
         Set<OWLAnnotation> anns = buildMappingAnnotations(df, m);
@@ -657,9 +674,19 @@ public final class CrossFrameworkBridgeService {
         };
     }
 
-    private static String expandCurieOrIri(String raw, Set<OWLOntology> closure) {
+    private static String expandCurieOrIri(String raw, Set<OWLOntology> closure, Map<String, String> prefixMap) {
         if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("urn:")) {
             return raw;
+        }
+        if (prefixMap != null && !prefixMap.isEmpty()) {
+            int colon = raw.indexOf(':');
+            if (colon > 0 && colon < raw.length() - 1) {
+                String prefix = raw.substring(0, colon);
+                String base = prefixMap.get(prefix);
+                if (base != null && !base.isBlank()) {
+                    return base + raw.substring(colon + 1);
+                }
+            }
         }
         OWLEntity found = closure.isEmpty() ? null
                 : HeadlessEntitySupport.resolveEntity(closure.iterator().next(), closure, raw, null, false, false);

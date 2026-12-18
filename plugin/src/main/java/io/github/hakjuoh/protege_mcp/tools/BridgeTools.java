@@ -314,14 +314,19 @@ public final class BridgeTools {
             }
         }
 
+        Map<String, String> prefixMap = new LinkedHashMap<>();
+        if (captured.policy() != null) {
+            prefixMap.putAll(SssomPolicies.from(captured.policy()).approvedPrefixes());
+        }
         if (useSssomStore) {
             if (captured.projectRoot() == null || captured.policy() == null) {
                 throw new ToolArgException("use_sssom_store=true requires a valid loaded project policy.");
             }
-            mappings.addAll(loadMappingsFromSssomStore(captured.projectRoot(), captured.policy()));
+            mappings.addAll(loadMappingsFromSssomStore(captured.projectRoot(), captured.policy(), prefixMap));
         }
 
         final String finalBridgeIri = bridgeIri;
+        final Map<String, String> finalPrefixMap = Map.copyOf(prefixMap);
         TrackingReasonerFactory tracked = trackedFactory(captured.reasonerFactory());
         return runWithTimeout(timeoutMs, "bridge_module_compilation", () ->
                 CrossFrameworkBridgeService.compileBridge(
@@ -333,12 +338,18 @@ public final class BridgeTools {
                         mappings,
                         exactMatchAxiom,
                         alignments,
-                        tracked),
+                        tracked,
+                        finalPrefixMap),
                 tracked == null ? null : tracked::cancel);
     }
 
-    @SuppressWarnings("unchecked")
     static List<MappingInput> loadMappingsFromSssomStore(Path root, ProjectPolicy policy) {
+        return loadMappingsFromSssomStore(root, policy, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<MappingInput> loadMappingsFromSssomStore(
+            Path root, ProjectPolicy policy, Map<String, String> prefixOut) {
         try {
             Object rawMappings = policy.effective().get("mappings");
             if (!(rawMappings instanceof Map<?, ?> m) || !(m.get("path") instanceof String relPath)
@@ -348,6 +359,13 @@ public final class BridgeTools {
             Path target = root.resolve(relPath).normalize();
             SssomMappingStore store = new SssomMappingStore(root, target);
             var validation = SssomPolicies.from(policy);
+            if (prefixOut != null) {
+                SssomMappingStore.Snapshot snapshot = store.read(
+                        validation, new SssomEntityIndex(Set.of(), Set.of(), false));
+                if (snapshot.exists() && snapshot.validation() != null && snapshot.validation().document() != null) {
+                    prefixOut.putAll(snapshot.validation().document().prefixMap());
+                }
+            }
             List<MappingInput> out = new ArrayList<>();
             String cursor = null;
             int expected = -1;
