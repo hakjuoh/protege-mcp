@@ -257,6 +257,13 @@ public final class HeadlessToolService {
                     new TypeReference<Map<String, Object>>() { });
             snapshot = ImmutableJson.resultMap(normalized);
         } catch (RuntimeException nonJson) {
+            String reason = String.valueOf(nonJson.getMessage());
+            if (reason.contains("too large") || reason.contains("too deep")) {
+                throw new HeadlessExecutionException("result_too_large",
+                        "Tool '" + tool + "' produced a result that is too large to return (" + reason
+                                + "). Lower 'limit' or paginate, then retry.",
+                        Map.of("outcome_unknown", mutation), false, nonJson);
+            }
             throw new HeadlessExecutionException("result_contract_violation",
                     "Tool '" + tool + "' returned a result that is not canonical JSON.",
                     Map.of("outcome_unknown", mutation), false, nonJson);

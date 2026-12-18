@@ -78,7 +78,19 @@ public final class ToolResults {
     private static Map<String, Object> immutableBody(Map<?, ?> data) {
         Map<String, Object> normalized = JSON.convertValue(data,
                 new TypeReference<Map<String, Object>>() { });
-        return ImmutableJson.resultMap(normalized);
+        try {
+            return ImmutableJson.resultMap(normalized);
+        } catch (IllegalArgumentException oversized) {
+            String reason = String.valueOf(oversized.getMessage());
+            if (reason.contains("too large") || reason.contains("too deep")) {
+                // Large limit-style arguments can build a payload the boundary rejects; say so instead of
+                // surfacing a generic internal_error.
+                throw new ToolArgException("result_too_large",
+                        "The result is too large to return (" + reason + "). Lower 'limit' or paginate, "
+                                + "then retry.", false);
+            }
+            throw oversized;
+        }
     }
 
     /** Serialize a result object to pretty JSON; never throws (falls back to {@code toString}). */
