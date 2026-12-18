@@ -255,6 +255,28 @@ class ToolRegistryTest {
     }
 
     @Test
+    void dryRunCallFailureIsNotClassifiedAsMutationOutcomeUnknown() {
+        ToolRegistry registry = new ToolRegistry();
+        registry.tool("prepare_release", (exchange, request) -> {
+            throw new IllegalStateException("dry run failed cleanly");
+        });
+        var handler = registry.build().get(0);
+
+        Map<?, ?> byDefault = (Map<?, ?>) handler.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest("prepare_release",
+                        Map.of("dry_run", true)))
+                .structuredContent();
+        assertEquals("internal_error", byDefault.get("code"));
+        Map<?, ?> defaultDetails = byDefault.get("details") instanceof Map<?, ?> m ? m : Map.of();
+        assertFalse(Boolean.TRUE.equals(defaultDetails.get("retry_requires_state_check")));
+
+        Map<?, ?> real = (Map<?, ?>) handler.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest("prepare_release",
+                        Map.of("dry_run", false))).structuredContent();
+        assertEquals("mutation_outcome_unknown", real.get("code"));
+    }
+
+    @Test
     void nonFiniteTypedResultFailsAtTheCanonicalJsonBoundary() {
         ToolRegistry registry = new ToolRegistry();
         registry.tool("typed_number", "typed number",

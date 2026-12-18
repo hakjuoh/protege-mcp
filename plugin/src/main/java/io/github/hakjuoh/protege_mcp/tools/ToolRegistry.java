@@ -476,6 +476,20 @@ public final class ToolRegistry {
                 && Boolean.TRUE.equals(arguments.get("preview"))) {
             return false;
         }
+        if (arguments != null) {
+            // A dry run (explicit, or the schema default when the caller omits it) changes nothing, so a
+            // refusal must not be reported as mutation_outcome_unknown / retry_requires_state_check.
+            Object requested = arguments.get("dry_run");
+            if (Boolean.TRUE.equals(requested)) {
+                return false;
+            }
+            if (requested == null && inputSchema != null
+                    && inputSchema.get("properties") instanceof Map<?, ?> props
+                    && props.get("dry_run") instanceof Map<?, ?> dryRun
+                    && Boolean.TRUE.equals(dryRun.get("default"))) {
+                return false;
+            }
+        }
         return mutationExpected(required);
     }
 

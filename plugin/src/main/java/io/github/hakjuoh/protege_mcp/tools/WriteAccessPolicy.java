@@ -17,7 +17,7 @@ final class WriteAccessPolicy {
             return readOnlyDenied();
         }
         if (!confirmWrite(ctx, exchange, summary)) {
-            return Tools.error("Write declined by the user.");
+            return refusal("write_declined", "Write declined by the user.");
         }
         return null;
     }
@@ -66,8 +66,14 @@ final class WriteAccessPolicy {
     }
 
     static CallToolResult readOnlyDenied() {
-        return Tools.error(
+        return refusal("read_only",
                 "Server is in read-only mode; writes are disabled "
                         + "(toggle in Protégé ▸ Preferences ▸ MCP).");
+    }
+
+    /** A refusal made BEFORE anything was written: the audit records effects_prevented, not outcome unknown. */
+    private static CallToolResult refusal(String code, String message) {
+        return ToolResults.error(io.github.hakjuoh.protege_mcp.contracts.ToolError.of(
+                code, message, java.util.Map.of("effects_prevented", true), false));
     }
 }
