@@ -36,6 +36,9 @@ public final class SssomValidator {
             "semapv:crossSpeciesExactMatch");
     private static final Set<String> OPAQUE_IRI_SCHEMES = Set.of(
             "doi", "mailto", "sha256", "tag", "urn");
+    private static final String SEMAPV_NAMESPACE = "https://w3id.org/semapv/vocab/";
+    private static final java.util.regex.Pattern SEMAPV_LOCAL_NAME =
+            java.util.regex.Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,127}$");
     private static final Set<String> JUSTIFICATIONS = Set.of(
             "semapv:MappingReview", "semapv:ManualMappingCuration", "semapv:LogicalReasoning",
             "semapv:LexicalMatching", "semapv:CompositeMatching", "semapv:UnspecifiedMatching",
@@ -216,13 +219,23 @@ public final class SssomValidator {
             Findings findings) {
         String value = record.value("mapping_justification").trim();
         String expanded = expand(value, prefixes, false);
-        boolean accepted = JUSTIFICATIONS.contains(value) || JUSTIFICATIONS.stream()
-                .map(justification -> expand(justification, prefixes, false))
-                .anyMatch(candidate -> candidate != null && candidate.equals(expanded));
+        boolean accepted = JUSTIFICATIONS.contains(value)
+                || JUSTIFICATIONS.stream()
+                        .map(justification -> expand(justification, prefixes, false))
+                        .anyMatch(candidate -> candidate != null && candidate.equals(expanded))
+                || isSemapvTerm(expanded);
         if (!accepted) {
             findings.error("mapping_justification_invalid", record.mappingId(),
-                    "mapping_justification", "mapping_justification must be a SSSOM 1.0 SEMAPV value.");
+                    "mapping_justification", "mapping_justification must be a valid SEMAPV term.");
         }
+    }
+
+    private static boolean isSemapvTerm(String expanded) {
+        if (expanded == null || !expanded.startsWith(SEMAPV_NAMESPACE)) {
+            return false;
+        }
+        String localName = expanded.substring(SEMAPV_NAMESPACE.length());
+        return SEMAPV_LOCAL_NAME.matcher(localName).matches();
     }
 
     private static void validateStandardFields(SssomDocument document,

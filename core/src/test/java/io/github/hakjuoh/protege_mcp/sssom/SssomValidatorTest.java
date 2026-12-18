@@ -656,6 +656,27 @@ class SssomValidatorTest {
     }
 
     @Test
+    void acceptsAllValidSemapvJustificationsIncludingLlmAndAgentMatching() {
+        SssomDocument validDoc = document(
+                record("", "ex:A", "skos:exactMatch", "ex:B",
+                        Map.of("mapping_justification", "semapv:LLMBasedMatching")),
+                record("", "ex:C", "skos:closeMatch", "ex:D",
+                        Map.of("mapping_justification", "semapv:AgentBasedMatching")),
+                record("", "ex:E", "skos:broadMatch", "ex:F",
+                        Map.of("mapping_justification", "https://w3id.org/semapv/vocab/MachineLearningBasedMatching")));
+        SssomValidator.Report validReport = SssomValidator.validate(validDoc,
+                SssomValidationPolicy.structural(), SssomEntityIndex.unavailable());
+        assertTrue(validReport.valid(), () -> "unexpected findings: " + validReport.findings());
+
+        MappingRecord nonSemapv = record("", "ex:A", "skos:exactMatch", "ex:B",
+                Map.of("mapping_justification", "ex:CustomJustification"));
+        SssomValidator.Report invalidReport = SssomValidator.validate(document(nonSemapv),
+                SssomValidationPolicy.structural(), SssomEntityIndex.unavailable());
+        assertFalse(invalidReport.valid());
+        assertCode(invalidReport, "mapping_justification_invalid", "error");
+    }
+
+    @Test
     void malformedOptionalMetadataTypesFailClosed() {
         MappingRecord mapping = record("urn:m:1", "ex:A", "skos:exactMatch", "ex:B", Map.of());
         Map<String, Object> badMetadata = new LinkedHashMap<>();
