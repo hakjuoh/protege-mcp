@@ -87,6 +87,7 @@ class WorkspaceBundleTransactionTest {
 
     @Test
     void recoveryRefusesHardlinkedProjectReplacementAfterCommit() throws Exception {
+        assumeHardLinksSupported();
         writeFixture();
         Path project = Files.createDirectory(temp.resolve("project"));
         for (String file : List.of("project.yaml", "root.ttl", "ro-crate-metadata.json")) {
@@ -111,15 +112,13 @@ class WorkspaceBundleTransactionTest {
                     refusal::getMessage);
             assertEquals(WorkspaceBundleTransaction.State.COMMITTED, transaction.state());
             assertTrue(Files.isRegularFile(output.resolve("manifest.json")));
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
         }
     }
 
     @Test
     void commitFailureRollbackDoesNotFollowAnAnchorReplacedInsideTheMove()
             throws Exception {
+        assumeHardLinksSupported();
         Path project = nestedFixture("project-commit-race");
         Path output = Files.createDirectory(project.resolve("dist"));
         Files.writeString(output.resolve("previous.txt"), "previous release");
@@ -150,15 +149,13 @@ class WorkspaceBundleTransactionTest {
                 assertTrue(entries.anyMatch(path -> path.getFileName().toString()
                         .startsWith(".protege-mcp-backup-")));
             }
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
         }
     }
 
     @Test
     void recoveryFailureRollbackDoesNotFollowAnAnchorReplacedBeforeRestore()
             throws Exception {
+        assumeHardLinksSupported();
         Path project = nestedFixture("project-recovery-rollback-race");
         Path output = Files.createDirectory(project.resolve("dist"));
         Files.writeString(output.resolve("previous.txt"), "previous release");
@@ -189,15 +186,13 @@ class WorkspaceBundleTransactionTest {
             assertFalse(Files.exists(output));
             assertTrue(hasRecoveryDirectory(project));
             assertEquals(WorkspaceBundleTransaction.State.COMMITTED, transaction.state());
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
         }
     }
 
     @Test
     void recoveryCleanupDoesNotFollowAnAnchorReplacedAfterRestore()
             throws Exception {
+        assumeHardLinksSupported();
         Path project = nestedFixture("project-recovery-cleanup-race");
         Path output = Files.createDirectory(project.resolve("dist"));
         Files.writeString(output.resolve("previous.txt"), "previous release");
@@ -227,9 +222,6 @@ class WorkspaceBundleTransactionTest {
             assertTrue(hasRecoveryDirectory(project),
                     "identity loss must leave installed trash for manual cleanup");
             assertEquals(WorkspaceBundleTransaction.State.COMMITTED, transaction.state());
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
         }
     }
 
@@ -509,6 +501,20 @@ class WorkspaceBundleTransactionTest {
 
     private static Map<String, String> ref(String id) {
         return Map.of("@id", id);
+    }
+
+    private void assumeHardLinksSupported() throws IOException {
+        Path source = Files.writeString(temp.resolve(".hardlink-probe-source"), "");
+        Path link = temp.resolve(".hardlink-probe-link");
+        try {
+            Files.createLink(link, source);
+        } catch (UnsupportedOperationException unsupported) {
+            org.junit.jupiter.api.Assumptions.abort(
+                    "hard links are unavailable: " + unsupported);
+        } finally {
+            Files.deleteIfExists(link);
+            Files.deleteIfExists(source);
+        }
     }
 
     private static void mirrorWithHardLinks(Path source, Path target) throws IOException {

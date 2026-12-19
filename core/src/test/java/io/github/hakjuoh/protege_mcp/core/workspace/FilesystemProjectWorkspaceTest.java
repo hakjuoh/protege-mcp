@@ -297,6 +297,7 @@ class FilesystemProjectWorkspaceTest {
 
     @Test
     void workspaceRejectsPolicyDirectorySwapAfterSecureDiscovery() throws Exception {
+        assumeSymbolicLinksSupported();
         writeRoot(IMPORT_IRI);
         writeImport("Imported");
         Path originalPolicy = writePolicy("modules:\n"
@@ -322,9 +323,6 @@ class FilesystemProjectWorkspaceTest {
             IOException refusal = assertThrows(IOException.class, workspace::capture);
             assertTrue(refusal.getMessage().contains("changed after secure discovery"),
                     refusal::getMessage);
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "symbolic links are unavailable: " + unsupported);
         } finally {
             if (Files.isSymbolicLink(policyDirectory)) Files.deleteIfExists(policyDirectory);
             if (Files.exists(savedDirectory)) Files.move(savedDirectory, policyDirectory);
@@ -335,6 +333,7 @@ class FilesystemProjectWorkspaceTest {
 
     @Test
     void workspaceRejectsSamePathOrdinaryProjectDirectoryReplacement() throws Exception {
+        assumeHardLinksSupported();
         writeRoot(IMPORT_IRI);
         writeImport("Imported");
         Path originalPolicy = writePolicy("modules:\n"
@@ -349,20 +348,15 @@ class FilesystemProjectWorkspaceTest {
         Path policy = project.resolve(originalPolicy.getFileName());
         Path saved = temp.resolve("project-before-replacement");
 
-        try {
-            FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(policy, () -> {
-                Files.move(project, saved);
-                Files.createDirectory(project);
-                Files.createLink(policy, saved.resolve("project.yaml"));
-            }, () -> { });
+        FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(policy, () -> {
+            Files.move(project, saved);
+            Files.createDirectory(project);
+            Files.createLink(policy, saved.resolve("project.yaml"));
+        }, () -> { });
 
-            IOException refusal = assertThrows(IOException.class, workspace::capture);
-            assertTrue(refusal.getMessage().contains("identity changed after secure discovery"),
-                    refusal::getMessage);
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
-        }
+        IOException refusal = assertThrows(IOException.class, workspace::capture);
+        assertTrue(refusal.getMessage().contains("identity changed after secure discovery"),
+                refusal::getMessage);
     }
 
     @Test
@@ -386,6 +380,7 @@ class FilesystemProjectWorkspaceTest {
     @Test
     void workspaceFinalPinRejectsHardlinkedReplacementTreeAfterAllAssetReads()
             throws Exception {
+        assumeHardLinksSupported();
         writeRoot(IMPORT_IRI);
         writeImport("Imported");
         Path originalPolicy = writePolicy("modules:\n"
@@ -400,24 +395,20 @@ class FilesystemProjectWorkspaceTest {
         Path policy = project.resolve(originalPolicy.getFileName());
         Path saved = temp.resolve("project-before-final-replacement");
 
-        try {
-            FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(
-                    policy, () -> { }, () -> {
-                        Files.move(project, saved);
-                        mirrorWithHardLinks(saved, project);
-                    });
+        FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(
+                policy, () -> { }, () -> {
+                    Files.move(project, saved);
+                    mirrorWithHardLinks(saved, project);
+                });
 
-            IOException refusal = assertThrows(IOException.class, workspace::capture);
-            assertTrue(refusal.getMessage().contains("before snapshot publication"),
-                    refusal::getMessage);
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
-        }
+        IOException refusal = assertThrows(IOException.class, workspace::capture);
+        assertTrue(refusal.getMessage().contains("before snapshot publication"),
+                refusal::getMessage);
     }
 
     @Test
     void publishedSnapshotRetainsProjectAnchorIdentity() throws Exception {
+        assumeHardLinksSupported();
         writeRoot(IMPORT_IRI);
         writeImport("Imported");
         Path originalPolicy = writePolicy("modules:\n"
@@ -442,14 +433,12 @@ class FilesystemProjectWorkspaceTest {
                     () -> workspace.beginTransaction(snapshot, project.resolve("root.ttl"), false));
             assertTrue(transactionRefusal.getMessage().contains(
                     "sources changed before transaction creation"), transactionRefusal::getMessage);
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
         }
     }
 
     @Test
     void recoveryRefusesHardlinkedProjectReplacementAfterCommit() throws Exception {
+        assumeHardLinksSupported();
         writeRoot(IMPORT_IRI);
         writeImport("Imported");
         Path originalPolicy = writePolicy("modules:\n"
@@ -483,14 +472,12 @@ class FilesystemProjectWorkspaceTest {
                     refusal::getMessage);
             assertEquals(WorkspaceTransaction.State.COMMITTED, transaction.state());
             assertEquals(ArtifactStore.sha256(replacement), ArtifactStore.sha256(root));
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
         }
     }
 
     @Test
     void transactionCreationRefusesProjectRootReplacementBeforeAnchorOpen() throws Exception {
+        assumeHardLinksSupported();
         writeRoot(IMPORT_IRI);
         writeImport("Imported");
         Path originalPolicy = writePolicy("modules:\n"
@@ -518,15 +505,13 @@ class FilesystemProjectWorkspaceTest {
 
             assertTrue(refusal.getMessage().contains(
                     "sources changed while transaction was pinned"), refusal::getMessage);
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
         }
     }
 
     @Test
     void recoveryCleanupDoesNotFollowAnAnchorReplacedInsideTheFinalMove()
             throws Exception {
+        assumeHardLinksSupported();
         writeRoot(IMPORT_IRI);
         writeImport("Imported");
         Path originalPolicy = writePolicy("modules:\n"
@@ -574,9 +559,6 @@ class FilesystemProjectWorkspaceTest {
                         .startsWith(".root.ttl.protege-mcp-recovery-")),
                         "identity loss must leave the recovery temp for manual handling");
             }
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "hard links are unavailable: " + unsupported);
         }
     }
 
@@ -788,6 +770,7 @@ class FilesystemProjectWorkspaceTest {
 
     @Test
     void anchoredIdentityRejectsASymlinkSwapImmediatelyBeforeOpen() throws Exception {
+        assumeSymbolicLinksSupported();
         Path target = temp.resolve("mappings.tsv");
         Path outside = temp.resolve("outside.tsv");
         Files.writeString(target, "safe\n");
@@ -804,9 +787,6 @@ class FilesystemProjectWorkspaceTest {
             assertTrue(refusal.getMessage().contains("symbolic link")
                     || refusal.getMessage().contains("changed"), refusal::getMessage);
             assertEquals(outsideDigest, ArtifactStore.sha256(outside));
-        } catch (UnsupportedOperationException unsupported) {
-            org.junit.jupiter.api.Assumptions.abort(
-                    "symbolic links are unavailable: " + unsupported);
         }
     }
 
@@ -2307,6 +2287,34 @@ class FilesystemProjectWorkspaceTest {
 
     private static final class SimulatedProcessCrash extends RuntimeException {
         private static final long serialVersionUID = 1L;
+    }
+
+    private void assumeHardLinksSupported() throws IOException {
+        Path source = Files.writeString(temp.resolve(".hardlink-probe-source"), "");
+        Path link = temp.resolve(".hardlink-probe-link");
+        try {
+            Files.createLink(link, source);
+        } catch (UnsupportedOperationException unsupported) {
+            org.junit.jupiter.api.Assumptions.abort(
+                    "hard links are unavailable: " + unsupported);
+        } finally {
+            Files.deleteIfExists(link);
+            Files.deleteIfExists(source);
+        }
+    }
+
+    private void assumeSymbolicLinksSupported() throws IOException {
+        Path target = Files.writeString(temp.resolve(".symlink-probe-target"), "");
+        Path link = temp.resolve(".symlink-probe-link");
+        try {
+            Files.createSymbolicLink(link, target.getFileName());
+        } catch (UnsupportedOperationException unsupported) {
+            org.junit.jupiter.api.Assumptions.abort(
+                    "symbolic links are unavailable: " + unsupported);
+        } finally {
+            Files.deleteIfExists(link);
+            Files.deleteIfExists(target);
+        }
     }
 
     private static void mirrorWithHardLinks(Path source, Path target) throws IOException {
