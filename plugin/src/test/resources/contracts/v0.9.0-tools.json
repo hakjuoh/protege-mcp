@@ -4655,7 +4655,7 @@
       "title" : "Create Properties"
     },
     "description" : "Create many object/data properties atomically. The normal reviewed workflow is preview=true, inspect the returned change-set gate, then commit_change_set with the complete returned base_revision. With preview=false this is one direct live undoable transaction and should be used only when the user explicitly requests that bypass. Each item takes create_property fields; top-level namespace, definition_property, and property_type are defaults. strict=true rejects the whole batch if an operand would mint an empty entity. To reference another property in this batch, give it an explicit IRI/namespace and use its full IRI. verify=report|rollback is available only for direct mode; rollback undoes a reasoner regression.",
-    "documented_result_fields" : [ "created", "count", "new_entities", "applied", "disjoint_groups_added", "no_ops", "verify", "change_set_id" ],
+    "documented_result_fields" : [ "created", "count", "new_entities", "applied", "no_ops", "verify", "change_set_id" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -4675,10 +4675,6 @@
         "include_impact" : {
           "description" : "none or asserted (default asserted).",
           "type" : "string"
-        },
-        "make_siblings_disjoint" : {
-          "description" : "When true, assert pairwise DisjointClasses axioms among newly created classes in this batch that share a named superclass (or root) (default false).",
-          "type" : "boolean"
         },
         "namespace" : {
           "description" : "Default namespace for any item that gives neither its own 'iri' nor 'namespace' (IRI = namespace + name).",

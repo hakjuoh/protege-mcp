@@ -2407,10 +2407,6 @@
           "include_impact": {
             "type": "string",
             "description": "none or asserted (default asserted)."
-          },
-          "make_siblings_disjoint": {
-            "type": "boolean",
-            "description": "When true, assert pairwise DisjointClasses axioms among newly created classes in this batch that share a named superclass (or root) (default false)."
           }
         },
         "required": [
