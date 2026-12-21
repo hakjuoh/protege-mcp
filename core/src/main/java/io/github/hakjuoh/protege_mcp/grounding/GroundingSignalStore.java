@@ -46,14 +46,112 @@ public final class GroundingSignalStore {
     private GroundingSignalStore() {
     }
 
+    public record ReconciliationContext(
+            java.util.Set<String> activeEntityIris,
+            java.util.Set<String> deprecatedEntityIris,
+            java.util.Set<String> activeMappingIds,
+            java.util.Set<String> activeMappingPairs) {
+
+        /** Capture declared/signature and owl:deprecated entity IRIs from an ontology closure. */
+        public static ReconciliationContext fromOntology(
+                org.semanticweb.owlapi.model.OWLOntology activeOntology) {
+            if (activeOntology == null) {
+                return new ReconciliationContext(null, null, null, null);
+            }
+            java.util.Set<String> active = new java.util.LinkedHashSet<>();
+            java.util.Set<String> deprecated = new java.util.LinkedHashSet<>();
+            for (org.semanticweb.owlapi.model.OWLOntology ont : activeOntology.getImportsClosure()) {
+                for (org.semanticweb.owlapi.model.OWLEntity entity : ont.getSignature()) {
+                    active.add(entity.getIRI().toString());
+                }
+                for (org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom ax : ont.getAxioms(
+                        org.semanticweb.owlapi.model.AxiomType.ANNOTATION_ASSERTION)) {
+                    if (ax.getProperty().isDeprecated()
+                            && ax.getSubject() instanceof org.semanticweb.owlapi.model.IRI subjIri
+                            && ax.getValue() instanceof org.semanticweb.owlapi.model.OWLLiteral lit
+                            && "true".equalsIgnoreCase(lit.getLiteral().trim())) {
+                        deprecated.add(subjIri.toString());
+                    }
+                }
+            }
+            return new ReconciliationContext(
+                    java.util.Set.copyOf(active), java.util.Set.copyOf(deprecated), null, null);
+        }
+
+        /** Enrich with active canonical SSSOM mappings from the policy's mapping store when present. */
+        public ReconciliationContext withSssomStore(ProjectPolicy policy, Path projectRoot) {
+            if (policy == null || projectRoot == null) {
+                return this;
+            }
+            String rel = ".protege-mcp/mappings.sssom.tsv";
+            if (policy.effective() != null
+                    && policy.effective().get("mappings") instanceof Map<?, ?> m
+                    && m.get("path") instanceof String p && !p.isBlank()) {
+                rel = p.trim();
+            }
+            Path storePath = projectRoot.resolve(rel).normalize();
+            if (!storePath.startsWith(projectRoot.normalize())
+                    || !Files.isRegularFile(storePath, LinkOption.NOFOLLOW_LINKS)) {
+                return new ReconciliationContext(activeEntityIris, deprecatedEntityIris,
+                        java.util.Set.of(), java.util.Set.of());
+            }
+            try {
+                io.github.hakjuoh.protege_mcp.sssom.SssomDocument doc =
+                        io.github.hakjuoh.protege_mcp.sssom.SssomParser.readStable(storePath).document();
+                Map<String, String> prefixes = doc.prefixMap();
+                java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+                java.util.Set<String> pairs = new java.util.LinkedHashSet<>();
+                for (io.github.hakjuoh.protege_mcp.sssom.MappingRecord rec : doc.records()) {
+                    String mid = rec.mappingId();
+                    if (mid != null && !mid.isBlank()) {
+                        ids.add(mid);
+                    }
+                    String s = rec.subjectId();
+                    String o = rec.objectId();
+                    if (s != null && !s.isBlank() && o != null && !o.isBlank()) {
+                        pairs.add(s + "|" + o);
+                        String expS = expandCurie(s, prefixes);
+                        String expO = expandCurie(o, prefixes);
+                        pairs.add(expS + "|" + expO);
+                    }
+                }
+                return new ReconciliationContext(activeEntityIris, deprecatedEntityIris,
+                        java.util.Set.copyOf(ids), java.util.Set.copyOf(pairs));
+            } catch (IOException | RuntimeException unreadable) {
+                return this;
+            }
+        }
+
+        private static String expandCurie(String ref, Map<String, String> prefixes) {
+            if (ref == null || prefixes == null || ref.contains("://")) {
+                return ref;
+            }
+            int colon = ref.indexOf(':');
+            if (colon <= 0) {
+                return ref;
+            }
+            String ns = prefixes.get(ref.substring(0, colon));
+            return ns != null ? ns + ref.substring(colon + 1) : ref;
+        }
+    }
+
     public record ExportOptions(
             List<String> signalTypes,
             Long sinceSequence,
             String sinceExportDigest,
-            boolean reconcileActive) {
+            boolean reconcileActive,
+            ReconciliationContext reconciliationContext) {
+
+        public ExportOptions(
+                List<String> signalTypes,
+                Long sinceSequence,
+                String sinceExportDigest,
+                boolean reconcileActive) {
+            this(signalTypes, sinceSequence, sinceExportDigest, reconcileActive, null);
+        }
 
         public static ExportOptions defaults() {
-            return new ExportOptions(List.of(), null, null, false);
+            return new ExportOptions(List.of(), null, null, false, null);
         }
     }
 
@@ -236,31 +334,34 @@ public final class GroundingSignalStore {
                     0, 0L, fullDigest, "", Map.of(), latestSequence, opts.reconcileActive());
         }
 
-        java.util.Set<String> supersededIris = new java.util.LinkedHashSet<>();
-        java.util.Set<String> supersededMappingIds = new java.util.LinkedHashSet<>();
+        Map<String, String> supersededIriReason = new LinkedHashMap<>();
+        Map<String, String> supersededMappingReason = new LinkedHashMap<>();
         if (opts.reconcileActive()) {
             for (Map<String, Object> rec : parsedRecords) {
                 String type = String.valueOf(rec.getOrDefault("signal_type", ""));
                 if (java.util.Set.of("term_deprecated", "term_renamed", "term_deleted").contains(type)) {
+                    String reason = "superseded_by_" + type;
                     if (rec.get("subject_id") instanceof String s && !s.isBlank()) {
-                        supersededIris.add(s);
+                        supersededIriReason.put(s, reason);
                     }
                     if (rec.get("minted_entity_iri") instanceof String m && !m.isBlank()) {
-                        supersededIris.add(m);
+                        supersededIriReason.put(m, reason);
                     }
                 } else if ("mapping_removed".equals(type)) {
+                    String reason = "superseded_by_mapping_removed";
                     if (rec.get("metadata") instanceof Map<?, ?> meta
                             && meta.get("mapping_id") instanceof String mid && !mid.isBlank()) {
-                        supersededMappingIds.add(mid);
+                        supersededMappingReason.put(mid, reason);
                     }
                     if (rec.get("subject_id") instanceof String s && !s.isBlank()
                             && rec.get("object_id") instanceof String o && !o.isBlank()) {
-                        supersededMappingIds.add(s + "|" + o);
+                        supersededMappingReason.put(s + "|" + o, reason);
                     }
                 }
             }
         }
 
+        ReconciliationContext liveCtx = opts.reconciliationContext();
         java.util.Set<String> typeFilter = opts.signalTypes() == null || opts.signalTypes().isEmpty()
                 ? java.util.Set.of()
                 : new java.util.LinkedHashSet<>(opts.signalTypes());
@@ -278,24 +379,13 @@ public final class GroundingSignalStore {
                 }
             }
             if (opts.reconcileActive()) {
-                boolean active = true;
-                if (java.util.Set.of(
-                        "mapping_triage_accepted", "reuse_proposal_accepted", "term_minted", "entity_created")
-                        .contains(type)) {
-                    String subj = rec.get("subject_id") instanceof String s ? s : null;
-                    String minted = rec.get("minted_entity_iri") instanceof String m ? m : null;
-                    String obj = rec.get("object_id") instanceof String o ? o : null;
-                    String mid = rec.get("metadata") instanceof Map<?, ?> meta
-                            && meta.get("mapping_id") instanceof String m ? m : null;
-                    if ((subj != null && supersededIris.contains(subj))
-                            || (minted != null && supersededIris.contains(minted))
-                            || (mid != null && supersededMappingIds.contains(mid))
-                            || (subj != null && obj != null && supersededMappingIds.contains(subj + "|" + obj))) {
-                        active = false;
-                    }
-                }
+                String inactiveReason = evaluateInactiveReason(
+                        type, rec, liveCtx, supersededIriReason, supersededMappingReason);
                 rec = new LinkedHashMap<>(rec);
-                rec.put("still_active", active);
+                rec.put("still_active", inactiveReason == null);
+                if (inactiveReason != null) {
+                    rec.put("inactive_reason", inactiveReason);
+                }
             }
             filteredLines.add(COMPACT_JSON.writeValueAsString(rec));
             counts.merge(type, 1, Integer::sum);
@@ -377,6 +467,74 @@ public final class GroundingSignalStore {
             throw new IOException("Grounding signals export exceeds " + MAX_BYTES + " bytes");
         }
         return bytes;
+    }
+
+    private static String evaluateInactiveReason(
+            String type,
+            Map<String, Object> rec,
+            ReconciliationContext liveCtx,
+            Map<String, String> supersededIriReason,
+            Map<String, String> supersededMappingReason) {
+        if (!java.util.Set.of(
+                "mapping_triage_accepted", "reuse_proposal_accepted", "term_minted", "entity_created")
+                .contains(type)) {
+            return null;
+        }
+        String subj = rec.get("subject_id") instanceof String s && !s.isBlank() ? s : null;
+        String minted = rec.get("minted_entity_iri") instanceof String m && !m.isBlank() ? m : null;
+        String obj = rec.get("object_id") instanceof String o && !o.isBlank() ? o : null;
+        String mid = rec.get("metadata") instanceof Map<?, ?> meta
+                && meta.get("mapping_id") instanceof String m && !m.isBlank() ? m : null;
+
+        if ("mapping_triage_accepted".equals(type)) {
+            if (liveCtx != null && liveCtx.activeMappingIds() != null && liveCtx.activeMappingPairs() != null) {
+                boolean present = (mid != null && liveCtx.activeMappingIds().contains(mid))
+                        || (subj != null && obj != null
+                                && liveCtx.activeMappingPairs().contains(subj + "|" + obj));
+                if (!present) {
+                    return "mapping_absent_from_store";
+                }
+            }
+            if (liveCtx != null && liveCtx.activeEntityIris() != null && subj != null) {
+                if (liveCtx.deprecatedEntityIris() != null && liveCtx.deprecatedEntityIris().contains(subj)) {
+                    return "entity_deprecated_in_ontology";
+                }
+                if (!liveCtx.activeEntityIris().contains(subj)) {
+                    return "entity_absent_from_ontology";
+                }
+                return null;
+            }
+            if (mid != null && supersededMappingReason.containsKey(mid)) {
+                return supersededMappingReason.get(mid);
+            }
+            if (subj != null && obj != null && supersededMappingReason.containsKey(subj + "|" + obj)) {
+                return supersededMappingReason.get(subj + "|" + obj);
+            }
+            if (subj != null && supersededIriReason.containsKey(subj)) {
+                return supersededIriReason.get(subj);
+            }
+            return null;
+        }
+
+        // term_minted, entity_created, reuse_proposal_accepted
+        String targetIri = minted != null ? minted : subj;
+        if (liveCtx != null && liveCtx.activeEntityIris() != null && targetIri != null) {
+            if (liveCtx.deprecatedEntityIris() != null && liveCtx.deprecatedEntityIris().contains(targetIri)) {
+                return "entity_deprecated_in_ontology";
+            }
+            if (!liveCtx.activeEntityIris().contains(targetIri)) {
+                return "entity_absent_from_ontology";
+            }
+            // Live ontology confirms entity is present and not deprecated (e.g. a prior deletion was undone).
+            return null;
+        }
+        if (minted != null && supersededIriReason.containsKey(minted)) {
+            return supersededIriReason.get(minted);
+        }
+        if (subj != null && supersededIriReason.containsKey(subj)) {
+            return supersededIriReason.get(subj);
+        }
+        return null;
     }
 
     private static Path confinePath(Path realRoot, Path candidate) throws IOException {

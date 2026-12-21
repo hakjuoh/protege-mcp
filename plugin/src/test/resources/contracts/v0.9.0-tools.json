@@ -160800,7 +160800,7 @@
           "type" : "string"
         },
         "reconcile_active" : {
-          "description" : "Suppress positive signals superseded by deprecation/rename/removal events (default false).",
+          "description" : "Reconcile positive signals against the active ontology, canonical SSSOM store, and compensating events, annotating still_active and inactive_reason (default false).",
           "type" : "boolean"
         },
         "signal_types" : {

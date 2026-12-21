@@ -46,7 +46,7 @@ public final class GroundingSignalToolSchemas {
                 "pattern", "^sha256:[0-9a-f]{64}$",
                 "description", "Skip emitting records if full store digest equals since_export_digest."));
         properties.put("reconcile_active", Map.of("type", "boolean",
-                "description", "Suppress positive signals superseded by deprecation/rename/removal events (default false)."));
+                "description", "Reconcile positive signals against the active ontology, canonical SSSOM store, and compensating events, annotating still_active and inactive_reason (default false)."));
 
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");

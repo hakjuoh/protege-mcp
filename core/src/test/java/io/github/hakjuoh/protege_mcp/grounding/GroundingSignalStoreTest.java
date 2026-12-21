@@ -162,8 +162,40 @@ class GroundingSignalStoreTest {
                         List.of("mapping_triage_accepted"), null, null, true));
         assertEquals(2, reconciled.recordCount());
         assertTrue(reconciled.jsonl().contains("\"still_active\":false"));
+        assertTrue(reconciled.jsonl().contains("\"inactive_reason\":\"superseded_by_term_deprecated\""));
         assertTrue(reconciled.jsonl().contains("\"still_active\":true"));
         assertTrue(reconciled.jsonl().contains("http://ex.org/C"));
+
+        // Live ontology + SSSOM reconciliation catches entities removed via Undo/UI and restored entities.
+        var om = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var df = om.getOWLDataFactory();
+        var ont = om.createOntology(org.semanticweb.owlapi.model.IRI.create("http://ex.org/ont"));
+        var presentCls = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create("http://ex.org/Restored"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(presentCls));
+        GroundingSignalRecord mintedRemoved = new GroundingSignalRecord(
+                1, "term_minted", "mint", null, null, null,
+                "http://ex.org/Undone", "Undone", List.of(), null, null, null, null, null, null, null, null, Map.of());
+        GroundingSignalRecord mintedRestored = new GroundingSignalRecord(
+                1, "term_minted", "mint", null, null, null,
+                "http://ex.org/Restored", "Restored", List.of(), null, null, null, null, null, null, null, null, Map.of());
+        GroundingSignalRecord deletedThenUndone = new GroundingSignalRecord(
+                1, "term_deleted", "retract", "http://ex.org/Restored", null, null,
+                "http://ex.org/Restored", null, List.of(), null, null, null, null, null, null, null, null, Map.of());
+        GroundingSignalStore.append(root, store, List.of(mintedRemoved, mintedRestored, deletedThenUndone));
+
+        var liveCtx = GroundingSignalStore.ReconciliationContext.fromOntology(ont);
+        var liveReconciled = GroundingSignalStore.export(root, store, null, true, false, null, List.of(),
+                new GroundingSignalStore.ExportOptions(
+                        List.of("term_minted"), null, null, true, liveCtx));
+        assertEquals(2, liveReconciled.recordCount());
+        String undoneLine = java.util.Arrays.stream(liveReconciled.jsonl().trim().split("\n"))
+                .filter(l -> l.contains("http://ex.org/Undone")).findFirst().orElseThrow();
+        String restoredLine = java.util.Arrays.stream(liveReconciled.jsonl().trim().split("\n"))
+                .filter(l -> l.contains("http://ex.org/Restored")).findFirst().orElseThrow();
+        assertTrue(undoneLine.contains("\"still_active\":false")
+                && undoneLine.contains("\"inactive_reason\":\"entity_absent_from_ontology\""), undoneLine);
+        assertTrue(restoredLine.contains("\"still_active\":true")
+                && !restoredLine.contains("inactive_reason"), restoredLine);
     }
 
     @Test

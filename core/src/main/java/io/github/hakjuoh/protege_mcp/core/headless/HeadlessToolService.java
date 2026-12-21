@@ -844,10 +844,16 @@ public final class HeadlessToolService {
         Long sinceSequence = args.get("since_sequence") instanceof Number n ? n.longValue() : null;
         String sinceExportDigest = string(args, "since_export_digest");
         boolean reconcileActive = bool(args, "reconcile_active", false);
+        GroundingSignalStore.ReconciliationContext reconciliationContext = reconcileActive
+                ? GroundingSignalStore.ReconciliationContext
+                        .fromOntology(sessionWorkspace.activeOntologyOrNull())
+                        .withSssomStore(policy, root)
+                : null;
         GroundingSignalStore.ExportResult exported = GroundingSignalStore.export(
                 root, source, dest, dryRun, overwrite, expectedTargetDigest, reuseEntries,
                 new GroundingSignalStore.ExportOptions(
-                        signalTypes, sinceSequence, sinceExportDigest, reconcileActive));
+                        signalTypes, sinceSequence, sinceExportDigest, reconcileActive,
+                        reconciliationContext));
         return exported.toMap(root);
     }
 

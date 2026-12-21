@@ -50,8 +50,16 @@ public final class GroundingSignalTools {
             Long sinceSequence = args.get("since_sequence") instanceof Number n ? n.longValue() : null;
             String sinceExportDigest = Tools.optString(args, "since_export_digest");
             boolean reconcileActive = Tools.optBool(args, "reconcile_active", false);
+            GroundingSignalStore.ReconciliationContext reconciliationContext = null;
+            if (reconcileActive) {
+                reconciliationContext = ctx.access()
+                        .compute(mm -> GroundingSignalStore.ReconciliationContext
+                                .fromOntology(mm.getActiveOntology()))
+                        .withSssomStore(policy, root);
+            }
             var exportOptions = new GroundingSignalStore.ExportOptions(
-                    signalTypes, sinceSequence, sinceExportDigest, reconcileActive);
+                    signalTypes, sinceSequence, sinceExportDigest, reconcileActive,
+                    reconciliationContext);
             if (!dryRun) {
                 if (!confirm) {
                     return Tools.error("export_grounding_signals with dry_run=false requires confirm=true.");
