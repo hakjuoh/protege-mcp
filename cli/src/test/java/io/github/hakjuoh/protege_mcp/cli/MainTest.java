@@ -1400,6 +1400,7 @@ class MainTest {
             throws Exception {
         Files.createDirectories(dir.resolve(".protege-mcp"));
         Files.createDirectories(dir.resolve("cqs"));
+        Files.createDirectories(dir.resolve("private-secret-dir"));
         Files.writeString(dir.resolve("ontology.ttl"), """
                 @prefix : <https://example.org/root#> .
                 @prefix owl: <http://www.w3.org/2002/07/owl#> .
@@ -1418,7 +1419,7 @@ class MainTest {
                 """);
         materializeRoCrate(dir.resolve("ro-crate-metadata.json"), "cli-obf");
         Path policy = dir.resolve(".protege-mcp/project.yaml");
-        Files.writeString(policy, """
+        String passingPolicy = """
                 plugin_version: '>=0.9.0'
                 project_id: cli-obf
                 root_ontology: https://example.org/root
@@ -1439,7 +1440,8 @@ class MainTest {
                   competency_questions:
                     convention: robot-sparql-dir
                     path: cqs
-                """);
+                """;
+        Files.writeString(policy, passingPolicy);
 
         for (String fmt : List.of("json", "junit", "sarif")) {
             java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
@@ -1450,11 +1452,44 @@ class MainTest {
                     new java.io.PrintStream(new java.io.ByteArrayOutputStream()));
             assertEquals(0, code);
             String out = buf.toString(StandardCharsets.UTF_8);
-            assertFalse(out.contains("LOT-SECRET-9991"), () -> fmt + " leaked canary");
+            assertFalse(out.contains("LOT-SECRET-9991"), () -> fmt + " leaked LOT-SECRET-9991");
             if ("json".equals(fmt)) {
                 assertTrue(out.contains("\"obfuscated\" : true"));
                 assertTrue(out.contains("\"inferred_delta\" : 1"));
             }
+        }
+
+        // Positive control for --obfuscate across JSON, JUnit, and SARIF: a malformed SHACL file
+        // under a private path puts the canary path into unobfuscated JSON/JUnit/SARIF error
+        // reports, and --obfuscate must strip it from every format.
+        Files.writeString(dir.resolve("private-secret-dir/lot9991.ttl"), "<<< not valid turtle >>>");
+        Files.writeString(policy, passingPolicy.replace(
+                "required_stages: [interoperability, cqs]",
+                "required_stages: [interoperability, cqs, shacl]")
+                + "  shacl:\n    paths: [private-secret-dir/lot9991.ttl]\n");
+
+        for (String fmt : List.of("json", "junit", "sarif")) {
+            java.io.ByteArrayOutputStream plainBuf = new java.io.ByteArrayOutputStream();
+            int plainCode = Main.run(new String[] {
+                    "validate", "--project", policy.toString(),
+                    "--format", fmt, "--graph-mode", "both"
+            }, new java.io.PrintStream(plainBuf, true, StandardCharsets.UTF_8),
+                    new java.io.PrintStream(new java.io.ByteArrayOutputStream()));
+            assertEquals(3, plainCode);
+            String plainOut = plainBuf.toString(StandardCharsets.UTF_8);
+            assertTrue(plainOut.contains("private-secret-dir") && plainOut.contains("lot9991.ttl"),
+                    () -> "positive control failed — unobfuscated " + fmt + " must contain canary path: " + plainOut);
+
+            java.io.ByteArrayOutputStream obfBuf = new java.io.ByteArrayOutputStream();
+            int obfCode = Main.run(new String[] {
+                    "validate", "--project", policy.toString(),
+                    "--format", fmt, "--graph-mode", "both", "--obfuscate"
+            }, new java.io.PrintStream(obfBuf, true, StandardCharsets.UTF_8),
+                    new java.io.PrintStream(new java.io.ByteArrayOutputStream()));
+            assertEquals(3, obfCode);
+            String obfOut = obfBuf.toString(StandardCharsets.UTF_8);
+            assertFalse(obfOut.contains("private-secret-dir"), () -> fmt + " leaked private-secret-dir: " + obfOut);
+            assertFalse(obfOut.contains("lot9991.ttl"), () -> fmt + " leaked lot9991.ttl: " + obfOut);
         }
     }
 

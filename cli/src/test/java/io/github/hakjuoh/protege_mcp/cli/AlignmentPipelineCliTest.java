@@ -166,6 +166,33 @@ class AlignmentPipelineCliTest {
             }
         }
 
+        // Positive control for --obfuscate across JSON, JUnit, and SARIF: point SHACL at a malformed
+        // private canary path so unobfuscated reports demonstrably contain the canary in all three
+        // formats, and verify --obfuscate strips it from all three.
+        Path secretDir = project.resolve("private-secret-dir");
+        Files.createDirectories(secretDir);
+        Files.writeString(secretDir.resolve("lot9991.ttl"), "<<< broken shacl >>>");
+        Files.writeString(policyPath, basePolicyYaml.replace(
+                "shacl/entry-shapes.ttl", "private-secret-dir/lot9991.ttl"));
+        for (String fmt : List.of("json", "junit", "sarif")) {
+            String unobfuscated = runCli(3, "validate",
+                    "--project", policyPath.toString(),
+                    "--graph-mode", "both",
+                    "--format", fmt);
+            assertTrue(unobfuscated.contains("private-secret-dir") && unobfuscated.contains("lot9991.ttl"),
+                    "Positive control failed: unobfuscated " + fmt + " did not contain canary path");
+            String obfuscated = runCli(3, "validate",
+                    "--project", policyPath.toString(),
+                    "--graph-mode", "both",
+                    "--obfuscate",
+                    "--format", fmt);
+            assertFalse(obfuscated.contains("private-secret-dir"),
+                    "Obfuscated " + fmt + " leaked private-secret-dir");
+            assertFalse(obfuscated.contains("lot9991.ttl"),
+                    "Obfuscated " + fmt + " leaked lot9991.ttl");
+        }
+        Files.writeString(policyPath, basePolicyYaml);
+
         // Verify negative conflict suite rejects clean data (anti-silent-pass)
         Files.writeString(policyPath, basePolicyYaml.replace(
                 "data/conflict-disjoint.ttl", "data/records-valid.ttl"));
