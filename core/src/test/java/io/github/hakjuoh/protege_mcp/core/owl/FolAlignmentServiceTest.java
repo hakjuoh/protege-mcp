@@ -276,4 +276,25 @@ class FolAlignmentServiceTest {
         assertEquals(2, res.get("incoming_referencing_axiom_count"));
         assertEquals(List.of(), res.get("owl_entities_missing_from_fol"));
     }
+
+    @Test
+    void deeplyNestedInfixAndClifReturnSyntaxErrorInsteadOfStackOverflow() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol-depth"));
+        OWLClass a = df.getOWLClass(IRI.create(NS + "A"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(a));
+
+        String deepInfix = "(".repeat(16_000) + "A(x)" + ")".repeat(16_000);
+        Map<String, Object> infixRes = FolAlignmentService.validateSingle(ont, a, deepInfix, null);
+        assertEquals("syntax_error", infixRes.get("status"));
+        assertEquals(false, infixRes.get("syntax_valid"));
+        assertTrue(String.valueOf(infixRes.get("syntax_errors")).contains("nesting depth"));
+
+        String deepClif = "(not ".repeat(1_000) + "(A x)" + ")".repeat(1_000);
+        Map<String, Object> clifRes = FolAlignmentService.validateSingle(ont, a, deepClif, null);
+        assertEquals("syntax_error", clifRes.get("status"));
+        assertEquals(false, clifRes.get("syntax_valid"));
+        assertTrue(String.valueOf(clifRes.get("syntax_errors")).contains("nesting depth"));
+    }
 }

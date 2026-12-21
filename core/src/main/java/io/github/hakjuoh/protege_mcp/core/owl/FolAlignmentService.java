@@ -669,12 +669,21 @@ public final class FolAlignmentService {
             List<PredicateOccurrence> predicates) {
     }
 
+    private static final int MAX_NESTING_DEPTH = 256;
+
     private static ParsedFol parseFol(String text) {
         String trimmed = text.trim();
-        if (trimmed.startsWith("(") && looksLikeClif(trimmed)) {
-            return parseClif(trimmed);
+        try {
+            if (trimmed.startsWith("(") && looksLikeClif(trimmed)) {
+                return parseClif(trimmed);
+            }
+            return parseInfix(trimmed);
+        } catch (StackOverflowError overflow) {
+            String dialect = trimmed.startsWith("(") && looksLikeClif(trimmed) ? "clif" : "infix";
+            return new ParsedFol(dialect,
+                    List.of("Formula nesting depth exceeds maximum (" + MAX_NESTING_DEPTH + ")."),
+                    "unknown", List.of(), List.of(), false, List.of());
         }
-        return parseInfix(trimmed);
     }
 
     private static boolean looksLikeClif(String s) {
@@ -695,7 +704,8 @@ public final class FolAlignmentService {
 
         List<String> tokens = tokenizeClif(input, errors);
         int[] pos = {0};
-        String top = parseClifExpr(tokens, pos, new LinkedHashSet<>(), quantifiers, freeVars, predArity, usesEq, errors);
+        String top = parseClifExpr(tokens, pos, new LinkedHashSet<>(), quantifiers, freeVars,
+                predArity, usesEq, errors, 0);
         if (pos[0] < tokens.size() && errors.isEmpty()) {
             errors.add("Unexpected trailing token in CLIF expression: '" + tokens.get(pos[0]) + "'");
         }
@@ -740,7 +750,12 @@ public final class FolAlignmentService {
 
     private static String parseClifExpr(List<String> tokens, int[] pos, Set<String> boundVars,
             Set<String> quantifiers, Set<String> freeVars, Map<String, Integer> predArity,
-            boolean[] usesEq, List<String> errors) {
+            boolean[] usesEq, List<String> errors, int depth) {
+        if (depth > MAX_NESTING_DEPTH) {
+            errors.add("Formula nesting depth exceeds maximum (" + MAX_NESTING_DEPTH + ").");
+            pos[0] = tokens.size();
+            return "unknown";
+        }
         if (pos[0] >= tokens.size()) {
             errors.add("Unexpected end of CLIF expression.");
             return "unknown";
@@ -777,7 +792,8 @@ public final class FolAlignmentService {
                 errors.add("Expected ')' closing quantifier variable list.");
                 return "unknown";
             }
-            String inner = parseClifExpr(tokens, pos, nextBound, quantifiers, freeVars, predArity, usesEq, errors);
+            String inner = parseClifExpr(tokens, pos, nextBound, quantifiers, freeVars, predArity,
+                    usesEq, errors, depth + 1);
             consumeCloseParen(tokens, pos, errors);
             if ("forall".equals(headLower)) {
                 if ("biconditional".equals(inner) || "universal_biconditional".equals(inner)) {
@@ -794,7 +810,8 @@ public final class FolAlignmentService {
                 || "and".equals(headLower) || "or".equals(headLower) || "not".equals(headLower)) {
             int argCount = 0;
             while (pos[0] < tokens.size() && !")".equals(tokens.get(pos[0]))) {
-                parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity, usesEq, errors);
+                parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity,
+                        usesEq, errors, depth + 1);
                 argCount++;
             }
             consumeCloseParen(tokens, pos, errors);
@@ -819,7 +836,8 @@ public final class FolAlignmentService {
                 String arg = tokens.get(pos[0]++);
                 if ("(".equals(arg)) {
                     pos[0]--;
-                    parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity, usesEq, errors);
+                    parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity,
+                            usesEq, errors, depth + 1);
                 } else if (!boundVars.contains(arg)) {
                     freeVars.add(arg);
                 }
@@ -838,7 +856,8 @@ public final class FolAlignmentService {
                 String arg = tokens.get(pos[0]++);
                 if ("(".equals(arg)) {
                     pos[0]--;
-                    parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity, usesEq, errors);
+                    parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity,
+                            usesEq, errors, depth + 1);
                 } else if (!boundVars.contains(arg)) {
                     freeVars.add(arg);
                 }
@@ -857,7 +876,8 @@ public final class FolAlignmentService {
             String arg = tokens.get(pos[0]++);
             if ("(".equals(arg)) {
                 pos[0]--;
-                parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity, usesEq, errors);
+                parseClifExpr(tokens, pos, boundVars, quantifiers, freeVars, predArity,
+                        usesEq, errors, depth + 1);
             } else if (!boundVars.contains(arg)) {
                 freeVars.add(arg);
             }
@@ -1013,6 +1033,7 @@ public final class FolAlignmentService {
         private final List<Tok> tokens;
         private final List<String> errors;
         private int pos = 0;
+        private int depth = 0;
         final Set<String> quantifiers = new LinkedHashSet<>();
         final Set<String> freeVars = new LinkedHashSet<>();
         final Map<String, Integer> predArity = new LinkedHashMap<>();
@@ -1024,7 +1045,17 @@ public final class FolAlignmentService {
         }
 
         String parseFormula(Set<String> bound) {
-            return parseIff(bound);
+            if (++depth > MAX_NESTING_DEPTH) {
+                errors.add("Formula nesting depth exceeds maximum (" + MAX_NESTING_DEPTH + ").");
+                pos = tokens.size();
+                depth--;
+                return "unknown";
+            }
+            try {
+                return parseIff(bound);
+            } finally {
+                depth--;
+            }
         }
 
         private String parseIff(Set<String> bound) {
@@ -1070,6 +1101,20 @@ public final class FolAlignmentService {
         }
 
         private String parseUnary(Set<String> bound) {
+            if (++depth > MAX_NESTING_DEPTH) {
+                errors.add("Formula nesting depth exceeds maximum (" + MAX_NESTING_DEPTH + ").");
+                pos = tokens.size();
+                depth--;
+                return "unknown";
+            }
+            try {
+                return parseUnaryInner(bound);
+            } finally {
+                depth--;
+            }
+        }
+
+        private String parseUnaryInner(Set<String> bound) {
             if (match(TokKind.NOT)) {
                 parseUnary(bound);
                 return "negation";
