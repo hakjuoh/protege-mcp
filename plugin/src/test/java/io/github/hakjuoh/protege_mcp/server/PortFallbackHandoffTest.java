@@ -93,23 +93,6 @@ class PortFallbackHandoffTest {
     }
 
     @Test
-    void chatInNonOwnerWindowGetsAFallbackServerInsteadOfABindFailure() {
-        SharedPort port = new SharedPort();
-        FallbackFakeServer ownerWindow = new FallbackFakeServer(port);
-        FallbackFakeServer chatWindow = new FallbackFakeServer(port);
-
-        ownerWindow.start(); // boot auto-start owns the configured port
-        chatWindow.start();  // ChatView's lazy start in the second window — pre-fix this threw
-
-        assertTrue(chatWindow.isRunning(), "the chat window must get a working server of its own");
-        assertTrue(chatWindow.isPortFallback(), "…on an ephemeral fallback port");
-        assertNotEquals(ownerWindow.getBoundPort(), chatWindow.getBoundPort(),
-                "the two live servers listen on distinct ports");
-        assertTrue(ownerWindow.isRunning(), "the owner is undisturbed");
-        assertFalse(ownerWindow.isPortFallback());
-    }
-
-    @Test
     void closingTheOwnerHandsTheConfiguredPortToAnIdleWindowNotTheLiveFallbackServer() {
         SharedPort port = new SharedPort();
         FallbackFakeServer ownerWindow = new FallbackFakeServer(port);

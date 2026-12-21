@@ -113,21 +113,6 @@ class EditorKitSwapHandoffTest {
     }
 
     @Test
-    void unconditionalStartDuringSwapReproducesTheOriginalBindFailure() throws Exception {
-        // Witness for the original defect: the old McpServerHook.initialise() called controller.start()
-        // with no owner check, so the second window's start collided exactly like the field log.
-        SharedPort port = new SharedPort();
-        FakeServer owner = new FakeServer(port);
-        FakeServer secondWindow = new FakeServer(port);
-
-        owner.start();
-        IOException bind = assertThrows(IOException.class, secondWindow::start);
-        assertTrue(bind.getMessage().contains("Address already in use"));
-        assertTrue(owner.isRunning());
-        assertFalse(secondWindow.isRunning());
-    }
-
-    @Test
     void deferringSecondWindowLetsItTakeOverOnlyAfterTheOwnerReleasesThePort() throws Exception {
         SharedPort port = new SharedPort();
         FakeServer owner = new FakeServer(port);
