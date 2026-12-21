@@ -206,6 +206,68 @@ class McpCatalogTest {
                 """));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void everyAdvertisedInputPropertyIsReferencedInHandlerCode() throws Exception {
+        java.nio.file.Path pluginRoot = java.nio.file.Path.of("src/main/java").toAbsolutePath().normalize();
+        if (!java.nio.file.Files.isDirectory(pluginRoot)) {
+            pluginRoot = java.nio.file.Path.of("plugin/src/main/java").toAbsolutePath().normalize();
+        }
+        java.nio.file.Path coreRoot = pluginRoot.resolve("../../../../core/src/main/java").normalize();
+        if (!java.nio.file.Files.isDirectory(coreRoot)) {
+            coreRoot = java.nio.file.Path.of("core/src/main/java").toAbsolutePath().normalize();
+        }
+        StringBuilder handlerCorpus = new StringBuilder();
+        for (java.nio.file.Path root : java.util.List.of(pluginRoot, coreRoot)) {
+            if (!java.nio.file.Files.isDirectory(root)) continue;
+            try (var stream = java.nio.file.Files.walk(root)) {
+                for (java.nio.file.Path p : stream.filter(f -> f.toString().endsWith(".java")).toList()) {
+                    String name = p.getFileName().toString();
+                    // Exclude pure schema/catalog definitions so unreferenced dead schema keys fail.
+                    if (name.endsWith("ToolSchemas.java") || name.equals("HeadlessToolCatalog.java")
+                            || name.equals("McpCatalog.java")) {
+                        continue;
+                    }
+                    handlerCorpus.append(java.nio.file.Files.readString(p)).append('\n');
+                }
+            }
+        }
+        String corpus = handlerCorpus.toString();
+        McpCatalog catalog = McpCatalog.get();
+        java.util.List<String> unreferenced = new java.util.ArrayList<>();
+        for (String toolName : catalog.toolNames()) {
+            java.util.Map<String, Object> schema = catalog.tool(toolName).inputSchema();
+            Object rawProps = schema.get("properties");
+            if (!(rawProps instanceof java.util.Map<?, ?> props)) continue;
+            for (var entry : props.entrySet()) {
+                String prop = String.valueOf(entry.getKey());
+                if (!corpus.contains("\"" + prop + "\"")) {
+                    unreferenced.add(toolName + "." + prop);
+                }
+                if (entry.getValue() instanceof java.util.Map<?, ?> propSchema
+                        && propSchema.containsKey("default")) {
+                    Object def = propSchema.get("default");
+                    if (propSchema.get("enum") instanceof java.util.List<?> allowed) {
+                        assertTrue(allowed.contains(def),
+                                toolName + "." + prop + " default " + def + " must be in enum " + allowed);
+                    }
+                    if (def instanceof Number n) {
+                        if (propSchema.get("minimum") instanceof Number min) {
+                            assertTrue(n.doubleValue() >= min.doubleValue(),
+                                    toolName + "." + prop + " default below minimum");
+                        }
+                        if (propSchema.get("maximum") instanceof Number max) {
+                            assertTrue(n.doubleValue() <= max.doubleValue(),
+                                    toolName + "." + prop + " default above maximum");
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(java.util.List.of(), unreferenced,
+                "every advertised catalog input property must be read by production handler code");
+    }
+
     private static McpCatalog parse(String json) {
         return McpCatalog.parse(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
     }
