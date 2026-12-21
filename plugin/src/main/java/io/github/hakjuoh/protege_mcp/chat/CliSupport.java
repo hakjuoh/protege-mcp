@@ -373,12 +373,14 @@ public final class CliSupport {
     }
 
     /**
-     * Run {@code command} through the user's interactive login shell so it inherits the same
-     * environment their terminal has. This is load-bearing on macOS: a Finder/Dock-launched Protégé
-     * never sources the user's shell profile, so an agent CLI authenticated via a profile-exported
-     * variable (e.g. {@code export ANTHROPIC_API_KEY=…} in {@code ~/.profile}) — or whose login flow
-     * the profile sets up — reports "Not logged in" when spawned directly. {@code $SHELL -lc 'exec …'}
-     * sources the login profile and then {@code exec}s the CLI in-place (same PID, so cancel/kill still
+     * Run {@code command} through the user's non-interactive login shell ({@code $SHELL -lc 'exec …'})
+     * so it inherits login-profile environment variables without running interactive prompts or banners
+     * that could corrupt the CLI's structured output stream. This is load-bearing on macOS: a
+     * Finder/Dock-launched Protégé never sources login profiles, so an agent CLI authenticated via a
+     * profile-exported variable (e.g. {@code export ANTHROPIC_API_KEY=…} in {@code ~/.zprofile} or
+     * {@code ~/.zshenv} for zsh, or {@code ~/.bash_profile}/{@code ~/.profile} for bash; note that
+     * interactive rc files such as {@code ~/.zshrc} are not sourced by {@code -lc}) would otherwise
+     * report "Not logged in". {@code exec} replaces the shell in-place (same PID, so cancel/kill still
      * targets the CLI). Each argv element is single-quote-escaped so the JSON config and free-text
      * prompt cannot break the command line. On Windows (no POSIX login shell) the command runs directly.
      */

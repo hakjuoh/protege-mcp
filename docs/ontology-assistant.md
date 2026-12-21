@@ -348,8 +348,12 @@ server and may then be included in the model conversation.
   again; if it keeps happening, run that CLI in a terminal with the same message and see what it reports.
   The failed turn is not added to the conversation, so switching providers still asks your question.
 - **"Not logged in" / auth errors** — log in or configure providers in the CLI first (`claude`,
-  `codex login`, `agy`, or OpenCode's provider setup). The
-  plugin spawns the CLI through a login shell so it can pick up your environment.
+  `codex login`, `agy`, or OpenCode's provider setup). The plugin spawns the CLI through a
+  non-interactive login shell (`$SHELL -lc`), which sources `~/.zprofile` and `~/.zshenv` for `zsh`
+  (macOS default) or `~/.bash_profile` / `~/.profile` for `bash`. Interactive rc files such as
+  `~/.zshrc` are not sourced so shell banners cannot corrupt the CLI stream — put API keys and
+  version-manager `PATH` exports (such as `nvm`) in `~/.zprofile`/`~/.zshenv` (or `~/.bash_profile`
+  for bash) when launching Protégé from the Dock/Finder.
 - **Edits don't apply** — check the Assistant access setting, MCP **read-only** mode, and any pending
   **confirm-each-write** dialog (Settings ▸ MCP), plus the **Confirm each edit** checkbox in the panel.
 - **The chat says the server is stopped** — you stopped it explicitly (**Stop** in the **MCP Server**
