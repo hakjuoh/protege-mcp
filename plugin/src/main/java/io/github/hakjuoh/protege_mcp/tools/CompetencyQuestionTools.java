@@ -59,10 +59,12 @@ public final class CompetencyQuestionTools {
         String query = Tools.optString(a, "query");
         String status = Tools.optString(a, "status");
         String type = Tools.optString(a, "type");
-        boolean isDraft = "draft".equalsIgnoreCase(status)
+        boolean queryOptional = "draft".equalsIgnoreCase(status)
+                || "retired".equalsIgnoreCase(status)
                 || ((query == null || query.isBlank()) && "Scoping".equalsIgnoreCase(type));
-        if (!isDraft && (query == null || query.isBlank())) {
-            throw new ToolArgException("Missing required argument: query (unless status='draft' or type='Scoping').");
+        if (!queryOptional && (query == null || query.isBlank())) {
+            throw new ToolArgException(
+                    "Missing required argument: query (unless status='draft', status='retired', or type='Scoping').");
         }
         String convention = Tools.optString(a, "convention");
         String suiteId = Tools.optString(a, "suite");
@@ -215,7 +217,7 @@ public final class CompetencyQuestionTools {
                     continue;
                 }
                 if ("draft".equalsIgnoreCase(cq.status)) draftCount++;
-                else activeCount++;
+                else if (!"retired".equalsIgnoreCase(cq.status)) activeCount++;
                 Map<String, Object> row = cq.toReportJson();
                 if (checkCoverage) {
                     List<String> resolvedEnts = new ArrayList<>();
@@ -445,6 +447,9 @@ public final class CompetencyQuestionTools {
             }
             CqStore.LoadResult lr = store.load(c);
             for (CompetencyQuestion cq : lr.ok) {
+                if ("retired".equalsIgnoreCase(cq.status)) {
+                    continue;
+                }
                 if ((ids.isEmpty() || ids.contains(cq.id))
                         && matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain,
                                 null)) {

@@ -211,4 +211,22 @@ class CompetencyQuestionServiceTest {
             assertFalse(q.needsInferences(), String.valueOf(mode));
         }
     }
+
+    @Test
+    void retiredQuestionIsExcludedFromRunAndGate() throws Exception {
+        QuerySnapshot snapshot = snapshotWithClass();
+        CompetencyQuestionService.Question retired = new CompetencyQuestionService.Question(
+                "CQ-RET", "Retired", expectation(CompetencyQuestionService.ExpectationKind.NON_EMPTY),
+                "test", "SELECT ?s WHERE { ?s a <http://example.org/Missing> }", false, "sparql",
+                null, null, List.of(), "release", "retired", null, null, null, List.of(), "auto");
+        assertTrue(retired.isRetired());
+        assertFalse(retired.isDraft());
+
+        Map<String, Object> result = CompetencyQuestionService.run(
+                snapshot, List.of(retired), 100, 10_000L, "any",
+                GraphMode.AUTO, "release");
+        assertEquals(0, result.get("total"));
+        assertEquals(0, result.get("failed"));
+        assertEquals("pass", result.get("gate"));
+    }
 }

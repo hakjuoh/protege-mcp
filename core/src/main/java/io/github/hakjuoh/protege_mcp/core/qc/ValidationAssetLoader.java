@@ -460,8 +460,10 @@ public final class ValidationAssetLoader {
                 ? ((query == null || query.trim().isEmpty()) && "Scoping".equalsIgnoreCase(type)
                         ? "draft" : "active")
                 : status.trim().toLowerCase(Locale.ROOT);
-        if (!"active".equals(normalizedStatus) && !"draft".equals(normalizedStatus)) {
-            throw new AssetException("status '" + status + "' is not supported (use 'active' or 'draft').");
+        if (!"active".equals(normalizedStatus) && !"draft".equals(normalizedStatus)
+                && !"retired".equals(normalizedStatus)) {
+            throw new AssetException("status '" + status
+                    + "' is not supported (use 'active', 'draft', or 'retired').");
         }
         if ("active".equals(normalizedStatus) && (query == null || query.trim().isEmpty())) {
             throw new AssetException("Competency question '" + id + "' has no 'query'.");

@@ -99,7 +99,11 @@ public final class CompetencyQuestionService {
         }
 
         public boolean isDraft() {
-            return "draft".equals(status) || query == null || query.isBlank();
+            return "draft".equals(status) || (!"retired".equals(status) && (query == null || query.isBlank()));
+        }
+
+        public boolean isRetired() {
+            return "retired".equals(status);
         }
     }
 
@@ -197,6 +201,9 @@ public final class CompetencyQuestionService {
         int provisionalFailed = 0;
         int draftCount = 0;
         for (Question question : questions) {
+            if (question.isRetired()) {
+                continue;
+            }
             Map<String, Object> result = judge(snapshot, question, limit, timeoutMs,
                     effectiveMode, resolvedDefaultTier);
             if ("draft".equals(result.get("status"))) {
@@ -216,7 +223,7 @@ public final class CompetencyQuestionService {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("questions", results);
-        out.put("total", questions.size());
+        out.put("total", results.size());
         out.put("passed", passed);
         out.put("failed", failed);
         if (draftCount > 0) {

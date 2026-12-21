@@ -998,9 +998,10 @@ final class HeadlessSessionWorkspace {
         }
         if ((query == null || query.isBlank())
                 && !"draft".equals(status)
+                && !"retired".equals(status)
                 && !"scoping".equalsIgnoreCase(type)) {
             throw failure("invalid_request",
-                    "'query' is required unless status='draft' or type='Scoping'.", false);
+                    "'query' is required unless status='draft', status='retired', or type='Scoping'.", false);
         }
         String tier = optText(args, "tier");
         if (tier != null && !"release".equalsIgnoreCase(tier) && !"provisional".equalsIgnoreCase(tier)) {
@@ -1183,6 +1184,7 @@ final class HeadlessSessionWorkspace {
             questions = questions.stream().filter(q -> wantedIds.contains(q.id())).toList();
         }
         questions = questions.stream()
+                .filter(q -> !q.isRetired())
                 .filter(q -> matchesCqFilter(q, filterTags, filterTier, filterType,
                         filterSuite, filterDomain, null))
                 .toList();

@@ -164,8 +164,9 @@ final class CompetencyQuestion {
             st = (cq.query == null || cq.query.trim().isEmpty()) && "Scoping".equalsIgnoreCase(cq.type)
                     ? "draft" : "active";
         }
-        if (!st.equals("active") && !st.equals("draft")) {
-            throw new ToolArgException("status '" + cq.status + "' is not supported (use 'active' or 'draft').");
+        if (!st.equals("active") && !st.equals("draft") && !st.equals("retired")) {
+            throw new ToolArgException("status '" + cq.status
+                    + "' is not supported (use 'active', 'draft', or 'retired').");
         }
         cq.status = st;
         if ("active".equals(st) && (cq.query == null || cq.query.trim().isEmpty())) {

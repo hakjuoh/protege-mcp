@@ -377,12 +377,36 @@ class CompetencyQuestionToolsCoverageTest {
         // A retained CQ-2 that load() skips (unsupported status) but whose id an upsert would still match.
         File cqs = new File(dir, "cqs");
         java.nio.file.Files.writeString(new File(cqs, "CQ-2.rq").toPath(),
-                "# id: CQ-2\n# status: retired\nSELECT ?s WHERE { ?s a ?t }\n");
+                "# id: CQ-2\n# status: unknown_status\nSELECT ?s WHERE { ?s a ?t }\n");
         assertTrue(store.load(c).ok.stream().noneMatch(q -> "CQ-2".equals(q.id)),
-                "precondition: the retired entry is skipped at load");
+                "precondition: the invalid-status entry is skipped at load");
 
         assertEquals("CQ-3", nextId(store, c),
                 "a skipped entry's id must still be reserved, or the next add overwrites its file");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void retiredCompetencyQuestionLoadsListsAndIsExcludedFromRuns(@TempDir File dir) throws Exception {
+        OWLModelManager mm = saved(dir);
+        CqContext c = CqContext.of(mm);
+        RobotSparqlDirStore store = new RobotSparqlDirStore();
+        CompetencyQuestion retired = build(Map.of(
+                "id", "CQ-9",
+                "text", "Old requirement",
+                "status", "retired"),
+                "SELECT ?s WHERE { ?s a <http://example.org/NeverExists> }", store, c);
+        CompetencyQuestion.validate(retired);
+        store.upsert(c, retired);
+
+        ToolContext ctx = new ToolContext(HeadlessAccess.over(mm), null);
+        Map<String, Object> listed = listCq(mm, args("status", "retired"));
+        assertEquals(1, listed.get("count"));
+        assertTrue(((List<?>) listed.get("skipped")).isEmpty());
+
+        Map<String, Object> run = runCq(ctx, args("fail_on", "any"));
+        assertEquals(0, run.get("total"));
+        assertEquals("pass", run.get("gate"));
     }
 
     @Test

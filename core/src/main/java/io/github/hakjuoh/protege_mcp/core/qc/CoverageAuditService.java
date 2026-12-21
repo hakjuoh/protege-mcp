@@ -142,6 +142,9 @@ public final class CoverageAuditService {
 
         if (cqs != null) {
             for (CqInput cq : cqs) {
+                if ("retired".equalsIgnoreCase(cq.status())) {
+                    continue;
+                }
                 String cqId = cq.id() == null ? "CQ" : cq.id();
                 boolean isDraft = "draft".equalsIgnoreCase(cq.status())
                         || cq.query() == null || cq.query().isBlank();
