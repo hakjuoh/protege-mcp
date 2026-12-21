@@ -114,4 +114,25 @@ class ChatHistoryTest {
         assertTrue(history.entries().isEmpty());
         assertTrue(history.handoffFor("codex").isEmpty());
     }
+
+    @Test
+    void handoffCarriesPastedTextAndMarksFileAttachmentsUnavailableAcrossProviderSwitch() {
+        ChatHistory history = new ChatHistory();
+        ChatAttachment paste = ChatAttachment.pastedText("Pasted content #1: 24 chars",
+                "ClassA\nClassB\nClassC");
+        ChatAttachment file = ChatAttachment.file("File #1: reqs.txt",
+                new java.io.File("/tmp/reqs.txt"), "text/plain");
+        String recorded = ChatRequest.historyText(
+                "Model [Pasted content #1: 24 chars] and [File #1: reqs.txt]",
+                java.util.List.of(paste, file));
+        history.addUser("claude", recorded);
+        history.addAssistant("claude", "Created ClassA.");
+        history.markSynced("claude");
+
+        String forCodex = history.handoffFor("codex");
+        assertTrue(forCodex.contains("ClassA\nClassB\nClassC"),
+                "handoff must include pasted content body: " + forCodex);
+        assertTrue(forCodex.contains("no longer available after switching provider"),
+                "handoff must warn that file/image attachments are unavailable: " + forCodex);
+    }
 }

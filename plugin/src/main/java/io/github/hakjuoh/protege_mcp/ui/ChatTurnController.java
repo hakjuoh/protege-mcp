@@ -157,7 +157,7 @@ final class ChatTurnController {
         String providerId = request.provider().id();
         String handoff = history.handoffFor(providerId);
         String resume = history.sessionId(providerId);
-        history.addUser(providerId, request.prompt());
+        history.addUser(providerId, ChatRequest.historyText(request.prompt(), request.attachments()));
 
         if (!host.isTranscriptAtLineStart()) {
             host.append(Kind.SYSTEM, "\n");

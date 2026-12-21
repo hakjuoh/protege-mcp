@@ -111,6 +111,37 @@ public record ChatRequest(String model, String prompt, String sessionId, McpEndp
         return sb.toString();
     }
 
+    /** Maximum characters of a single pasted attachment retained in cross-provider history. */
+    static final int MAX_HISTORY_PASTE_CHARS = 16_000;
+
+    /**
+     * Render a user turn for {@link ChatHistory} so a later provider switch sees the full pasted
+     * text (bounded) rather than opaque placeholders, and explicitly flags file/image attachments
+     * whose temporary files do not survive across turns.
+     */
+    public static String historyText(String prompt, List<ChatAttachment> attachments) {
+        String base = prompt == null ? "" : prompt;
+        if (attachments == null || attachments.isEmpty()) {
+            return base;
+        }
+        StringBuilder sb = new StringBuilder(base);
+        for (ChatAttachment a : attachments) {
+            sb.append("\n\n").append(a.placeholder()).append('\n');
+            if (a.kind() == ChatAttachment.Kind.PASTED_TEXT) {
+                String body = a.text();
+                if (body.length() > MAX_HISTORY_PASTE_CHARS) {
+                    body = body.substring(0, MAX_HISTORY_PASTE_CHARS)
+                            + "\n[... truncated for history handoff ...]";
+                }
+                sb.append("Full pasted text:\n").append(body).append("\nEnd pasted text.");
+            } else {
+                sb.append("[Attachment from an earlier turn is no longer available after switching "
+                        + "provider; ask the user to re-attach if needed.]");
+            }
+        }
+        return sb.toString();
+    }
+
     /** Image files that providers with native image flags can pass outside the text prompt. */
     public List<File> imageFiles() {
         return attachments.stream()
