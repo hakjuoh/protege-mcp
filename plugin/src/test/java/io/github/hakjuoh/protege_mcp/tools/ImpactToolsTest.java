@@ -183,6 +183,43 @@ class ImpactToolsTest {
         assertEquals(8, exhausted);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void dependentModulesRejectsSymlinkEscapingProjectRoot(@TempDir Path temp) throws Exception {
+        Path project = temp.resolve("project");
+        Path outside = temp.resolve("outside");
+        Files.createDirectories(project.resolve(".protege-mcp"));
+        Files.createDirectories(outside);
+        Path secretFile = outside.resolve("private.ttl");
+        Files.writeString(secretFile, """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <https://example.org/secret> a owl:Ontology .
+                <https://example.org/secret#Leak> a owl:Class ;
+                    <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://example.org/ont#Foo> .
+                """);
+        Files.createSymbolicLink(project.resolve("vendor"), outside);
+        Path policyPath = project.resolve(".protege-mcp/project.yaml");
+        io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.writePolicy(
+                policyPath,
+                io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.minimalPolicy(
+                        "sym-test", ONTOLOGY_IRI)
+                        + "validation:\n"
+                        + "  required_stages: [structural]\n"
+                        + "  fail_on: error\n");
+        var policy = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                policyPath, project.resolve("ontology.ttl"), ONTOLOGY_IRI, List.of());
+        var state = new RevisionTools.PolicyState(policy, null, null);
+
+        Map<String, Object> out = ImpactTools.dependentModulesImpact(
+                state, null, List.of("vendor/private.ttl"), List.of(),
+                List.of(ONTOLOGY_IRI + "#Foo"), java.util.Set.of(), 50);
+
+        assertEquals(0, out.get("count"), "symlinked file outside root must not be read: " + out);
+        List<Map<String, Object>> skipped = (List<Map<String, Object>>) out.get("skipped");
+        assertTrue(skipped.stream().anyMatch(row -> "vendor/private.ttl".equals(row.get("path"))
+                && "escapes_project_root".equals(row.get("reason"))), () -> out.toString());
+    }
+
     // ------------------------------------------------------------------ pair input form
 
     @Test

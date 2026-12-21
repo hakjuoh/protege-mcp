@@ -487,6 +487,14 @@ public final class ImpactTools {
         if (!candidatePaths.isEmpty()) {
             Path root = (policyState != null && policyState.policy().projectRoot() != null)
                     ? policyState.policy().projectRoot() : null;
+            Path realRoot = null;
+            if (root != null) {
+                try {
+                    realRoot = root.toRealPath();
+                } catch (IOException ex) {
+                    realRoot = root.toAbsolutePath().normalize();
+                }
+            }
             Set<String> affectedSet = new LinkedHashSet<>(affectedIris);
             int scanned = 0;
             for (String rawPath : candidatePaths) {
@@ -499,19 +507,28 @@ public final class ImpactTools {
                 }
                 scanned++;
                 try {
-                    Path resolved = root != null
-                            ? root.resolve(rawPath).normalize()
+                    Path resolved = realRoot != null
+                            ? realRoot.resolve(rawPath).normalize()
                             : Path.of(rules.authorizeSource(rawPath).value()).normalize();
-                    if (root != null && !resolved.startsWith(root.toRealPath())) {
+                    if (realRoot != null && !resolved.startsWith(realRoot)) {
                         skipped.add(Map.of("path", rawPath, "reason", "escapes_project_root"));
                         continue;
                     }
-                    if (!Files.isRegularFile(resolved) || Files.size(resolved) > 8L * 1024 * 1024) {
+                    if (!Files.exists(resolved)) {
+                        skipped.add(Map.of("path", rawPath, "reason", "missing_or_exceeds_8mib"));
+                        continue;
+                    }
+                    Path realResolved = resolved.toRealPath();
+                    if (realRoot != null && !realResolved.startsWith(realRoot)) {
+                        skipped.add(Map.of("path", rawPath, "reason", "escapes_project_root"));
+                        continue;
+                    }
+                    if (!Files.isRegularFile(realResolved) || Files.size(realResolved) > 8L * 1024 * 1024) {
                         skipped.add(Map.of("path", rawPath, "reason", "missing_or_exceeds_8mib"));
                         continue;
                     }
                     OWLOntology modOnt = DiffTools.loadDocument(
-                            resolved.toString(), List.of(), new ArrayList<>(),
+                            realResolved.toString(), List.of(), new ArrayList<>(),
                             rules.withRequestNetwork("deny").importNetworkRule());
                     if (analyzedIds != null && analyzedIds.contains(modOnt.getOntologyID())
                             && !modOnt.getOntologyID().isAnonymous()) {
