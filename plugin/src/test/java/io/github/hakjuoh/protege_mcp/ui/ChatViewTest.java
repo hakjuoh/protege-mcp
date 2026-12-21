@@ -951,6 +951,24 @@ class ChatViewTest {
         }
     }
 
+    @Test
+    void shouldRestoreComposerFocusOnlyWhenFocusIsAbsentOrInsideChatView() {
+        javax.swing.JPanel chatPanel = new javax.swing.JPanel();
+        javax.swing.JTextField inside = new javax.swing.JTextField();
+        chatPanel.add(inside);
+        javax.swing.JTextField outside = new javax.swing.JTextField();
+
+        org.junit.jupiter.api.Assertions.assertTrue(
+                ChatView.shouldRestoreComposerFocus(null, chatPanel));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                ChatView.shouldRestoreComposerFocus(inside, chatPanel));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                ChatView.shouldRestoreComposerFocus(chatPanel, chatPanel));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                ChatView.shouldRestoreComposerFocus(outside, chatPanel),
+                "must not steal focus when user is typing in another Protégé view");
+    }
+
     private static void setField(ChatView view, String name, Object value) throws Exception {
         Field field = ChatView.class.getDeclaredField(name);
         field.setAccessible(true);

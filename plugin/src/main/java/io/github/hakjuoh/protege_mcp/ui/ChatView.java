@@ -642,9 +642,22 @@ public class ChatView extends AbstractOWLViewComponent {
 
                     @Override
                     public void focusComposer() {
-                        input.requestFocusInWindow();
+                        Component focusOwner = java.awt.KeyboardFocusManager
+                                .getCurrentKeyboardFocusManager().getFocusOwner();
+                        if (shouldRestoreComposerFocus(focusOwner, ChatView.this)) {
+                            input.requestFocusInWindow();
+                        }
                     }
                 });
+    }
+
+    /**
+     * Restore focus to the composer after a turn finishes only if focus is absent or already inside
+     * the chat view, so finishing a long turn never steals keystrokes from another Protégé view.
+     */
+    static boolean shouldRestoreComposerFocus(Component focusOwner, Component chatView) {
+        return focusOwner == null
+                || (chatView != null && SwingUtilities.isDescendingFrom(focusOwner, chatView));
     }
 
     /** Show the stop button in the send slot while a turn runs; restore send when idle. */
