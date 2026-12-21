@@ -6,18 +6,25 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -465,26 +472,62 @@ public final class AuditLog {
     private void ensureOwnerOnlyDirectories() {
         try {
             Path parent = auditRoot.getParent();
-            if (parent != null && Files.isSymbolicLink(parent)) {
-                throw new IllegalStateException("audit home must not be a symbolic link");
+            if (parent != null) {
+                if (Files.isSymbolicLink(parent)) {
+                    throw new IllegalStateException("audit home must not be a symbolic link");
+                }
+                if (!Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
+                    // Create a missing parent (e.g. ~/.protege-mcp) owner-only so the shared broker
+                    // and external-provider stores sharing that home root never see a umask 0755 dir.
+                    createOwnerOnlyDirectory(parent);
+                }
             }
             if (Files.exists(auditRoot, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(auditRoot)) {
                 throw new IllegalStateException("audit root must not be a symbolic link");
             }
-            Files.createDirectories(auditRoot);
-            restrictDirectory(auditRoot);
+            if (!Files.exists(auditRoot, LinkOption.NOFOLLOW_LINKS)) {
+                createOwnerOnlyDirectory(auditRoot);
+            } else {
+                restrictDirectory(auditRoot);
+            }
             if (Files.exists(projectDirectory, LinkOption.NOFOLLOW_LINKS)
                     && Files.isSymbolicLink(projectDirectory)) {
                 throw new IllegalStateException("audit project directory must not be a symbolic link");
             }
-            Files.createDirectories(projectDirectory);
-            restrictDirectory(projectDirectory);
+            if (!Files.exists(projectDirectory, LinkOption.NOFOLLOW_LINKS)) {
+                createOwnerOnlyDirectory(projectDirectory);
+            } else {
+                restrictDirectory(projectDirectory);
+            }
             if (!projectDirectory.toRealPath().startsWith(auditRoot.toRealPath())) {
                 throw new IllegalStateException("audit project directory escaped its owner-only root");
             }
         } catch (IOException e) {
             throw new UncheckedIOException("could not prepare owner-only audit directory", e);
         }
+    }
+
+    private static void createOwnerOnlyDirectory(Path dir) throws IOException {
+        Path parent = dir.getParent();
+        if (parent != null && !Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
+            Files.createDirectories(parent);
+        }
+        try {
+            Files.createDirectory(dir, PosixFilePermissions.asFileAttribute(DIR_PERMS));
+        } catch (FileAlreadyExistsException raced) {
+            if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+                throw raced;
+            }
+        } catch (UnsupportedOperationException nonPosix) {
+            try {
+                Files.createDirectory(dir);
+            } catch (FileAlreadyExistsException raced) {
+                if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+                    throw raced;
+                }
+            }
+        }
+        restrictDirectory(dir);
     }
 
     private static void createOwnerOnlyFile(Path path) throws IOException {
@@ -499,17 +542,36 @@ public final class AuditLog {
     static void restrictDirectory(Path path) throws IOException {
         try {
             Files.setPosixFilePermissions(path, DIR_PERMS);
+            return;
         } catch (UnsupportedOperationException nonPosix) {
-            // Platform ACLs are the available owner boundary.
+            // Fall through to ACL enforcement on non-POSIX filesystems (e.g. Windows).
         }
+        applyOwnerOnlyAcl(path);
     }
 
     static void restrictFile(Path path) throws IOException {
         try {
             Files.setPosixFilePermissions(path, FILE_PERMS);
+            return;
         } catch (UnsupportedOperationException nonPosix) {
-            // Platform ACLs are the available owner boundary.
+            // Fall through to ACL enforcement on non-POSIX filesystems (e.g. Windows).
         }
+        applyOwnerOnlyAcl(path);
+    }
+
+    private static void applyOwnerOnlyAcl(Path path) throws IOException {
+        AclFileAttributeView view = Files.getFileAttributeView(
+                path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (view == null) {
+            return;
+        }
+        UserPrincipal owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+        AclEntry entry = AclEntry.newBuilder()
+                .setType(AclEntryType.ALLOW)
+                .setPrincipal(owner)
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                .build();
+        view.setAcl(List.of(entry));
     }
 
     private static String checkedId(String id, String label) {

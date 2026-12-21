@@ -97,7 +97,9 @@ final class OwnerOnlyFiles {
             }
             return resolved;
         } catch (IOException | UnsupportedOperationException invalid) {
-            throw failure("provider_store_invalid", "Provider store is not owner-only and regular");
+            throw failure("provider_store_invalid",
+                    "Provider store is not owner-only and regular (" + path
+                            + "; expected owner-only 0700 permissions)");
         }
     }
 

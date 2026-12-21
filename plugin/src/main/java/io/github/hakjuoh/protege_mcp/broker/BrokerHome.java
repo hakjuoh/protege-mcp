@@ -7,12 +7,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.LinkOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -78,16 +84,32 @@ public final class BrokerHome {
         return dir.resolve("jars");
     }
 
-    /** Create the home directory owner-only if missing (permissions are best-effort on non-POSIX). */
+    /** Create the home directory owner-only if missing (POSIX 0700 or owner-only ACL on Windows). */
     public void ensureDir() throws IOException {
-        if (!Files.isDirectory(dir)) {
+        if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
             try {
                 Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(DIR_PERMS));
             } catch (UnsupportedOperationException e) {
                 Files.createDirectories(dir);
+                applyOwnerOnlyAcl(dir);
             }
         }
         verifyOwnerOnly(dir, DIR_PERMS, "broker home directory");
+    }
+
+    private static void applyOwnerOnlyAcl(Path path) throws IOException {
+        AclFileAttributeView view = Files.getFileAttributeView(
+                path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (view == null) {
+            return;
+        }
+        UserPrincipal owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+        AclEntry entry = AclEntry.newBuilder()
+                .setType(AclEntryType.ALLOW)
+                .setPrincipal(owner)
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                .build();
+        view.setAcl(List.of(entry));
     }
 
     /**
@@ -187,7 +209,9 @@ public final class BrokerHome {
         PosixFileAttributes attributes = Files.readAttributes(file, PosixFileAttributes.class,
                 LinkOption.NOFOLLOW_LINKS);
         if (!attributes.permissions().equals(expected)) {
-            throw new IOException(description + " must be owner-only: " + file);
+            throw new IOException(description + " must be owner-only (chmod "
+                    + (expected.contains(PosixFilePermission.OWNER_EXECUTE) ? "700" : "600")
+                    + "): " + file);
         }
         Path userHome = Path.of(System.getProperty("user.home"));
         if (Files.exists(userHome, LinkOption.NOFOLLOW_LINKS)

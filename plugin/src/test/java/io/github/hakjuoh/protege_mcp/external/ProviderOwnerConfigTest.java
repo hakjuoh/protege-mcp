@@ -306,6 +306,39 @@ class ProviderOwnerConfigTest {
                 link, java.util.Set.of(java.nio.file.StandardOpenOption.READ)));
     }
 
+    @Test
+    void auditLogCreatingProtegeMcpHomeLeavesItOwnerOnlyForBrokerAndProviders() throws Exception {
+        Path fakeHome = Files.createDirectory(temporary.resolve("fresh-home"));
+        Path project = Files.createDirectory(temporary.resolve("project"));
+        String previousHome = System.getProperty("user.home");
+        System.setProperty("user.home", fakeHome.toString());
+        try {
+            io.github.hakjuoh.protege_mcp.core.audit.AuditLog.create(
+                    project, "ws-test",
+                    io.github.hakjuoh.protege_mcp.core.audit.AuditSettings.defaults());
+
+            Path appHome = fakeHome.resolve(".protege-mcp");
+            assertTrue(Files.isDirectory(appHome, LinkOption.NOFOLLOW_LINKS));
+            if (Files.getFileStore(appHome).supportsFileAttributeView("posix")) {
+                assertEquals(EnumSet.of(
+                                PosixFilePermission.OWNER_READ,
+                                PosixFilePermission.OWNER_WRITE,
+                                PosixFilePermission.OWNER_EXECUTE),
+                        Files.getPosixFilePermissions(appHome, LinkOption.NOFOLLOW_LINKS),
+                        "~/.protege-mcp created by AuditLog must be 0700");
+            }
+            // Shared broker must accept the ~/.protege-mcp directory created by AuditLog.
+            io.github.hakjuoh.protege_mcp.broker.BrokerHome brokerHome =
+                    new io.github.hakjuoh.protege_mcp.broker.BrokerHome(appHome);
+            assertTrue(!brokerHome.ensureDirSecret().isEmpty());
+
+            // External provider configuration load must also accept it.
+            assertTrue(ProviderOwnerConfig.loadDefault().origins().isEmpty());
+        } finally {
+            System.setProperty("user.home", previousHome);
+        }
+    }
+
     private void assertInvalid(String json) throws Exception {
         Path root = temporary.resolve("invalid-" + Math.abs(json.hashCode()));
         write(root, json);
