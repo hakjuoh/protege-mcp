@@ -778,4 +778,20 @@ class RdfQueryServiceTest {
                 isolated, prefixes, "SELECT ?o ?i WHERE { ?o owl:imports ?i }", 100, 10_000L).get("bindings");
         assertEquals(1, imports.size(), imports::toString);
     }
+
+    @Test
+    void serviceInsideFilterExistsNotExistsAndBindIsRejected() throws Exception {
+        OWLOntology ont = ontology();
+        List<String> queries = List.of(
+                "SELECT ?s WHERE { ?s a ?t . FILTER EXISTS { SERVICE <http://127.0.0.1:9/sparql> { ?s ?p ?o } } }",
+                "SELECT ?s WHERE { ?s a ?t . FILTER NOT EXISTS { SERVICE <http://127.0.0.1:9/sparql> { ?s ?p ?o } } }",
+                "SELECT ?s WHERE { ?s a ?t . BIND(EXISTS { SERVICE <http://127.0.0.1:9/sparql> { ?s ?p ?o } } AS ?ok) }",
+                "SELECT ?s WHERE { ?s a ?t } GROUP BY ?s HAVING (EXISTS { SERVICE <http://127.0.0.1:9/sparql> { ?s ?p ?o } })");
+        for (String q : queries) {
+            RdfQueryService.QueryException ex = assertThrows(RdfQueryService.QueryException.class,
+                    () -> RdfQueryService.execute(ont, Map.of(), q, 10, 5_000L),
+                    () -> "Expected SERVICE rejection for: " + q);
+            assertTrue(ex.getMessage().contains("SERVICE"), ex::getMessage);
+        }
+    }
 }

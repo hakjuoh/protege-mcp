@@ -173,6 +173,19 @@ class SparqlAuthoringToolsTest {
     }
 
     @Test
+    void inspectFlagsServiceNestedInFilterExistsAndNotExistsAsNotExecutable() {
+        for (String query : List.of(
+                "SELECT ?s WHERE { ?s a ex:Dog . FILTER EXISTS { SERVICE <http://127.0.0.1:9/sparql> { ?s ?p ?o } } }",
+                "SELECT ?s WHERE { ?s a ex:Dog . FILTER NOT EXISTS { SERVICE <http://127.0.0.1:9/sparql> { ?s ?p ?o } } }",
+                "SELECT ?s WHERE { ?s a ex:Dog . BIND(EXISTS { SERVICE <http://127.0.0.1:9/sparql> { ?s ?p ?o } } AS ?b) }")) {
+            QueryInspection ins = SparqlAuthoringTools.inspect(query, prefixes());
+            assertTrue(ins.valid, () -> "syntactically valid SPARQL: " + query);
+            assertTrue(ins.usesService, () -> "must detect nested SERVICE in: " + query);
+            assertFalse(ins.executable, () -> "must mark nested SERVICE as non-executable: " + query);
+        }
+    }
+
+    @Test
     void inspectRecognisesUpdateAsValidButNotExecutable() {
         QueryInspection ins = SparqlAuthoringTools.inspect(
                 "INSERT DATA { ex:x a ex:Animal }", prefixes());

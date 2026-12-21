@@ -590,7 +590,7 @@ public final class SparqlAuthoringTools {
     /** Walk the query algebra to flag SERVICE and collect the non-built-in IRIs in its graph patterns. */
     private static void collectFromAlgebra(Query query, QueryInspection ins) {
         Set<String> raw = new LinkedHashSet<>();
-        boolean[] service = {false};
+        boolean[] service = {io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.usesService(query)};
         try {
             Op op = Algebra.compile(query);
             OpWalker.walk(op, new OpVisitorBase() {

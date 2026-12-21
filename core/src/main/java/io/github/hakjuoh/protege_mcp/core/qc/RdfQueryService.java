@@ -430,20 +430,111 @@ public final class RdfQueryService {
         }
     }
 
-    private static void rejectService(Query query) {
-        boolean[] service = {false};
-        try {
-            Op operation = Algebra.compile(query);
-            OpWalker.walk(operation, new OpVisitorBase() {
-                @Override
-                public void visit(OpService ignored) {
-                    service[0] = true;
-                }
-            });
-        } catch (RuntimeException ignored) {
-            // The ARQ httpServiceAllowed=false execution context remains the load-bearing guard.
+    /**
+     * True if {@code query} contains a {@code SERVICE} clause anywhere in its syntax tree or
+     * compiled algebra, including inside subqueries and {@code FILTER EXISTS} / {@code NOT EXISTS}
+     * / {@code BIND} / {@code HAVING} expressions.
+     */
+    public static boolean usesService(Query query) {
+        if (query == null) {
+            return false;
         }
-        if (service[0]) {
+        boolean[] service = {false};
+        scanElementForService(query.getQueryPattern(), service);
+        if (!service[0]) {
+            if (query.hasHaving()) {
+                for (org.apache.jena.sparql.expr.Expr expr : query.getHavingExprs()) {
+                    scanExprForService(expr, service);
+                }
+            }
+            if (query.hasGroupBy()) {
+                query.getGroupBy().getExprs().values().forEach(e -> scanExprForService(e, service));
+            }
+            if (query.getProject() != null) {
+                query.getProject().getExprs().values().forEach(e -> scanExprForService(e, service));
+            }
+            if (query.hasOrderBy()) {
+                for (org.apache.jena.query.SortCondition sc : query.getOrderBy()) {
+                    if (sc != null) {
+                        scanExprForService(sc.getExpression(), service);
+                    }
+                }
+            }
+        }
+        if (!service[0]) {
+            try {
+                Op operation = Algebra.compile(query);
+                OpWalker.walk(operation, new OpVisitorBase() {
+                    @Override
+                    public void visit(OpService ignored) {
+                        service[0] = true;
+                    }
+                });
+            } catch (RuntimeException ignored) {
+                // Syntax-tree scan already checked the query; ARQ httpServiceAllowed=false remains active.
+            }
+        }
+        return service[0];
+    }
+
+    private static void scanElementForService(org.apache.jena.sparql.syntax.Element element,
+            boolean[] service) {
+        if (element == null || service[0]) {
+            return;
+        }
+        org.apache.jena.sparql.syntax.ElementWalker.walk(element,
+                new org.apache.jena.sparql.syntax.ElementVisitorBase() {
+                    @Override
+                    public void visit(org.apache.jena.sparql.syntax.ElementService el) {
+                        service[0] = true;
+                    }
+
+                    @Override
+                    public void visit(org.apache.jena.sparql.syntax.ElementSubQuery el) {
+                        if (!service[0] && el.getQuery() != null && usesService(el.getQuery())) {
+                            service[0] = true;
+                        }
+                    }
+
+                    @Override
+                    public void visit(org.apache.jena.sparql.syntax.ElementFilter el) {
+                        scanExprForService(el.getExpr(), service);
+                    }
+
+                    @Override
+                    public void visit(org.apache.jena.sparql.syntax.ElementBind el) {
+                        scanExprForService(el.getExpr(), service);
+                    }
+                });
+    }
+
+    private static void scanExprForService(org.apache.jena.sparql.expr.Expr expr, boolean[] service) {
+        if (expr == null || service[0]) {
+            return;
+        }
+        if (expr instanceof org.apache.jena.sparql.expr.ExprFunctionOp funcOp) {
+            scanElementForService(funcOp.getElement(), service);
+            if (!service[0] && funcOp.getGraphPattern() != null) {
+                OpWalker.walk(funcOp.getGraphPattern(), new OpVisitorBase() {
+                    @Override
+                    public void visit(OpService ignored) {
+                        service[0] = true;
+                    }
+                });
+            }
+        }
+        if (expr.isFunction()) {
+            for (org.apache.jena.sparql.expr.Expr arg : expr.getFunction().getArgs()) {
+                scanExprForService(arg, service);
+                if (service[0]) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static void rejectService(Query query) {
+        if (usesService(query)) {
             throw new QueryException("SPARQL SERVICE is not allowed — sparql_query runs only over the "
                     + "local ontology and never reaches the network.");
         }
