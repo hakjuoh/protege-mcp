@@ -395,6 +395,32 @@ class ReasonerToolsSeamTest {
                 "ClassAssertion(C,i) is collected");
     }
 
+    @Test
+    void explainEntailmentChecksAssertedPresenceForNonLogicalAxioms() {
+        Fixture f = new Fixture();
+        OWLAxiom unassertedAnnotation = f.df.getOWLAnnotationAssertionAxiom(
+                f.df.getRDFSLabel(), f.A.getIRI(), f.df.getOWLLiteral("Never Asserted"));
+        OWLAxiom assertedAnnotation = f.df.getOWLAnnotationAssertionAxiom(
+                f.df.getRDFSLabel(), f.A.getIRI(), f.df.getOWLLiteral("Asserted Label"));
+        f.o.getOWLOntologyManager().addAxiom(f.o, assertedAnnotation);
+        OWLReasoner vacuous = new org.semanticweb.HermiT.ReasonerFactory().createReasoner(f.o);
+        try {
+            Map<String, Object> unasserted = ReasonerTools.explainEntailment(f.mm, vacuous, unassertedAnnotation);
+            assertEquals(Boolean.FALSE, unasserted.get("entailed"),
+                    "unasserted annotation axioms must not be reported as entailed");
+            assertEquals(Boolean.FALSE, unasserted.get("asserted"));
+            assertEquals(Boolean.TRUE, unasserted.get("non_logical"));
+
+            Map<String, Object> asserted = ReasonerTools.explainEntailment(f.mm, vacuous, assertedAnnotation);
+            assertEquals(Boolean.TRUE, asserted.get("entailed"),
+                    "asserted annotation axioms are reported as present/entailed");
+            assertEquals(Boolean.TRUE, asserted.get("asserted"));
+            assertEquals(Boolean.TRUE, asserted.get("non_logical"));
+        } finally {
+            vacuous.dispose();
+        }
+    }
+
     // ------------------------------------------------------------------ sanity: fixture wiring
 
     @Test

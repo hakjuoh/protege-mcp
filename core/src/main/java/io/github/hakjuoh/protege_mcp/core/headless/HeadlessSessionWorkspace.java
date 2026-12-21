@@ -1668,15 +1668,26 @@ final class HeadlessSessionWorkspace {
                             false);
                 }
                 if (!EXPLANATION_AXIOM_TYPES.contains(axiomType)) {
-                    boolean entailed = probe.isEntailed(targetAxiom);
-                    Set<OWLAxiom> related = relatedLogicalAxioms(targetAxiom, closure, 25);
+                    boolean nonLogical = !targetAxiom.isLogicalAxiom();
+                    boolean entailed = nonLogical
+                            ? closure.stream().anyMatch(o -> o.containsAxiomIgnoreAnnotations(targetAxiom))
+                            : probe.isEntailed(targetAxiom);
+                    Set<OWLAxiom> related = nonLogical ? Set.of()
+                            : relatedLogicalAxioms(targetAxiom, closure, 25);
                     Map<String, Object> res = new LinkedHashMap<>();
                     res.put("axiom", HeadlessEntitySupport.axiomJson(targetAxiom, closure));
                     res.put("entailed", entailed);
+                    if (nonLogical) {
+                        res.put("asserted", entailed);
+                        res.put("non_logical", true);
+                    }
                     res.put("justification_available", false);
                     res.put("related_axioms", HeadlessEntitySupport.axiomList(related, closure, 25));
-                    res.put("note", "No minimal justification is computed for axiom_type '"
-                            + axiomType + "'; entailed status and structural context returned.");
+                    res.put("note", nonLogical
+                            ? "OWL logical entailment is vacuous for non-logical axiom_type '"
+                                    + axiomType + "'; 'entailed'/'asserted' reports asserted presence."
+                            : "No minimal justification is computed for axiom_type '"
+                                    + axiomType + "'; entailed status and structural context returned.");
                     return res;
                 }
                 OWLOntologyManager isolatedMgr = flattened.getOWLOntologyManager();

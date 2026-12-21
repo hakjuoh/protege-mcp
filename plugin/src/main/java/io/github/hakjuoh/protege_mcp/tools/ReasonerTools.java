@@ -293,8 +293,12 @@ public final class ReasonerTools {
                                 () -> ctx.access().compute(mm -> {
                                     OWLReasoner r = requireReasoner(mm);
                                     OWLAxiom ax = Axioms.build(mm, a);
+                                    boolean nonLogical = !ax.isLogicalAxiom();
+                                    boolean present = nonLogical
+                                            ? isAssertedInClosure(mm.getActiveOntology(), ax)
+                                            : r.isEntailed(ax);
                                     return Tools.ok(structuralExplanation(mm, ax, axiomType,
-                                            r.isEntailed(ax)));
+                                            present, nonLogical));
                                 }, fallbackTimeout));
                     }
                     int max = Tools.optInt(a, "max", 3);
@@ -617,23 +621,45 @@ public final class ReasonerTools {
      */
     static Map<String, Object> structuralExplanation(OWLModelManager mm, OWLAxiom ax,
             String axiomType, boolean entailed) {
+        return structuralExplanation(mm, ax, axiomType, entailed, !ax.isLogicalAxiom());
+    }
+
+    static Map<String, Object> structuralExplanation(OWLModelManager mm, OWLAxiom ax,
+            String axiomType, boolean entailed, boolean nonLogical) {
         Tools.Json json = Tools.json()
                 .put("axiom", Tools.axiomJson(mm, ax))
                 .put("entailed", entailed)
-                .put("justification_available", false)
-                .put("note", "No minimal justification is available for axiom_type '" + axiomType
-                        + "' (the explanation generator supports only: "
-                        + String.join(", ", EXPLAINABLE_AXIOM_TYPES) + "). "
-                        + (entailed
-                                ? "The axiom is entailed; 'related_axioms' lists the asserted axioms "
-                                        + "that mention the same entities — a structural neighbourhood to "
-                                        + "inspect, not a minimal justification."
-                                : "The axiom is NOT entailed, so there is nothing to justify."));
-        if (entailed) {
+                .put("justification_available", false);
+        if (nonLogical) {
+            json.put("non_logical", true);
+            json.put("asserted", entailed);
+            json.put("note", "OWL logical entailment is vacuous for non-logical axiom_type '"
+                    + axiomType + "'; 'entailed'/'asserted' reports asserted presence in the "
+                    + "imports closure instead of delegating to the reasoner.");
+        } else {
+            json.put("note", "No minimal justification is available for axiom_type '" + axiomType
+                    + "' (the explanation generator supports only: "
+                    + String.join(", ", EXPLAINABLE_AXIOM_TYPES) + "). "
+                    + (entailed
+                            ? "The axiom is entailed; 'related_axioms' lists the asserted axioms "
+                                    + "that mention the same entities — a structural neighbourhood to "
+                                    + "inspect, not a minimal justification."
+                            : "The axiom is NOT entailed, so there is nothing to justify."));
+        }
+        if (entailed && !nonLogical) {
             Set<OWLAxiom> related = relatedAssertedAxioms(mm.getActiveOntology(), ax);
             json.put("related_axioms", Tools.axiomList(mm, related, RELATED_AXIOM_SAMPLE));
         }
         return json.map();
+    }
+
+    private static boolean isAssertedInClosure(OWLOntology active, OWLAxiom ax) {
+        for (OWLOntology ont : active.getImportsClosure()) {
+            if (ont.containsAxiomIgnoreAnnotations(ax)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Structural-context sample sizes: how many referencing axioms to collect / to render. */
@@ -744,6 +770,18 @@ public final class ReasonerTools {
 
     static Map<String, Object> explainEntailment(OWLModelManager mm, OWLReasoner r, OWLAxiom ax,
             boolean diagnoseMissing) {
+        if (!ax.isLogicalAxiom()) {
+            boolean asserted = isAssertedInClosure(mm.getActiveOntology(), ax);
+            return Tools.json()
+                    .put("entailed", asserted)
+                    .put("asserted", asserted)
+                    .put("non_logical", true)
+                    .put("axiom", Tools.axiomJson(mm, ax))
+                    .put("note", "OWL logical entailment is vacuous for non-logical axioms "
+                            + "(annotations and declarations); 'entailed'/'asserted' reflects "
+                            + "asserted presence in the imports closure.")
+                    .map();
+        }
         boolean entailed = r.isEntailed(ax);
         Tools.Json out = Tools.json()
                 .put("entailed", entailed)
