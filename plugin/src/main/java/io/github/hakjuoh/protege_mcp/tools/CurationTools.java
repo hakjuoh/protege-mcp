@@ -1117,6 +1117,63 @@ public final class CurationTools {
         }
     }
 
+    private static void recordBatchMintSignals(OWLModelManager mm, List<? extends OWLEntity> created,
+            Set<OWLEntity> preexisting, List<OWLOntologyChange> changes, String changeSetDigest) {
+        if (created == null || created.isEmpty()) {
+            return;
+        }
+        List<OWLClass> mintedClasses = new ArrayList<>();
+        for (OWLEntity entity : created) {
+            if (entity != null && entity.isOWLClass()
+                    && (preexisting == null || !preexisting.contains(entity))) {
+                mintedClasses.add(entity.asOWLClass());
+            }
+        }
+        if (mintedClasses.isEmpty()) {
+            return;
+        }
+        try {
+            ProjectPolicy policy = ChangeSetTools.effectivePolicy(mm, null);
+            if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+                return;
+            }
+            List<GroundingSignalRecord> records = new ArrayList<>(mintedClasses.size());
+            for (OWLClass cls : mintedClasses) {
+                String iri = cls.getIRI().toString();
+                String label = null;
+                Set<String> parents = new java.util.TreeSet<>();
+                for (OWLOntologyChange ch : changes) {
+                    if (!(ch instanceof AddAxiom add)) {
+                        continue;
+                    }
+                    OWLAxiom ax = add.getAxiom();
+                    if (ax instanceof org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom ann
+                            && ann.getSubject().equals(cls.getIRI())
+                            && ann.getProperty().isLabel()
+                            && ann.getValue() instanceof OWLLiteral lit
+                            && label == null) {
+                        label = lit.getLiteral();
+                    } else if (ax instanceof OWLSubClassOfAxiom sub
+                            && sub.getSubClass().equals(cls)
+                            && !sub.getSuperClass().isAnonymous()) {
+                        parents.add(sub.getSuperClass().asOWLClass().getIRI().toString());
+                    }
+                }
+                records.add(new GroundingSignalRecord(
+                        1, "term_minted", "mint",
+                        null, null, null,
+                        iri, label, List.copyOf(parents),
+                        null, null, changeSetDigest, null,
+                        null, null, null, null, Map.of("tool", "create_terms")));
+            }
+            java.nio.file.Path root = policy.projectRoot().toRealPath();
+            java.nio.file.Path store = GroundingSignalStore.resolveStorePath(policy, root);
+            GroundingSignalStore.append(root, store, records);
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // Post-commit grounding signal recording is best-effort.
+        }
+    }
+
     // ================================================================== create_terms (batch)
 
     /**
@@ -1567,6 +1624,9 @@ public final class CurationTools {
         if (!effective.isEmpty()) {
             mm.applyChanges(effective);   // one broadcast → one Protégé undo entry for the whole batch
         }
+        String changeSetDigest = GroundingSignalStore.computeChangeSetDigest(
+                effective.stream().map(Object::toString).toList());
+        recordBatchMintSignals(mm, created, preexisting, effective, changeSetDigest);
         List<Map<String, Object>> createdJson = new ArrayList<>();
         for (OWLEntity c : created) {
             Map<String, Object> row = Tools.entityJson(mm, c);

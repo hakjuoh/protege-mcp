@@ -526,6 +526,40 @@ class CurationToolsTest {
                 && ch.getAxiom().toString().contains("obsolete Old Term")));
     }
 
+    @Test
+    void createTermsBatchRecordsGroundingSignalsForNewlyMintedClasses(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path realDir = dir.toRealPath();
+        java.nio.file.Path policyDir = realDir.resolve(".protege-mcp");
+        io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.writePolicy(
+                policyDir.resolve("project.yaml"),
+                io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.minimalPolicy(
+                        "batch-mint", "https://example.org/batch-mint")
+                        + "validation:\n"
+                        + "  required_stages: [structural]\n"
+                        + "  fail_on: error\n");
+        java.nio.file.Path ontPath = realDir.resolve("ontology.ttl");
+        var mgr = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var reloaded = mgr.loadOntologyFromOntologyDocument(ontPath.toFile());
+        var mm = FakeModelManager.withNoReasonerSelected(reloaded);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> out = (Map<String, Object>) CurationTools.createTermsBatch(
+                mm,
+                List.of(Map.of("name", "Alpha", "label", "Alpha"),
+                        Map.of("name", "Beta", "label", "Beta")),
+                false, "https://example.org/batch-mint#", null, false);
+        assertEquals(2, out.get("count"));
+
+        java.nio.file.Path signalFile = policyDir.resolve("grounding-signals.jsonl");
+        assertTrue(java.nio.file.Files.exists(signalFile),
+                "direct create_terms writes grounding-signals.jsonl");
+        List<String> lines = java.nio.file.Files.readAllLines(signalFile);
+        assertEquals(2, lines.size(), "one term_minted record per created class");
+        assertTrue(lines.stream().allMatch(l -> l.contains("\"term_minted\"")
+                && l.contains("\"create_terms\"") && l.contains("\"change_set_digest\":\"sha256:")));
+    }
+
     private boolean contains(List<OWLOntologyChange> changes, OWLAxiom ax) {
         for (OWLOntologyChange ch : changes) {
             if (ch instanceof AddAxiom && ((AddAxiom) ch).getAxiom().equals(ax)) {
