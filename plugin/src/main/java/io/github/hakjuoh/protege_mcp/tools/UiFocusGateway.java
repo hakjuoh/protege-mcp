@@ -121,13 +121,23 @@ interface UiFocusGateway {
             return out;
         }
 
+        static String wireEntityType(OWLEntity entity) {
+            if (entity.isOWLClass()) return "class";
+            if (entity.isOWLObjectProperty()) return "object_property";
+            if (entity.isOWLDataProperty()) return "data_property";
+            if (entity.isOWLAnnotationProperty()) return "annotation_property";
+            if (entity.isOWLNamedIndividual()) return "individual";
+            if (entity.isOWLDatatype()) return "datatype";
+            return entity.getEntityType().getShortForm().toLowerCase(java.util.Locale.ROOT);
+        }
+
         private static Map<String, Object> renderEntity(OWLModelManager mm, OWLEntity entity) {
             if (entity == null) {
                 return null;
             }
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("iri", entity.getIRI().toString());
-            map.put("entity_type", entity.getEntityType().getShortForm().toLowerCase());
+            map.put("entity_type", wireEntityType(entity));
             map.put("label", HeadlessEntitySupport.preferredLabel(
                     entity, mm.getActiveOntology().getImportsClosure()));
             return map;

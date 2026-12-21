@@ -107,5 +107,38 @@ class UiFocusToolsTest {
         CallToolResult got = focusSpec.callHandler().apply(ToolTestExchange.localAdmin(),
                 new CallToolRequest("focus_entity_in_ui", Map.of("action", "get")));
         assertTrue(Boolean.TRUE.equals(((Map<String, Object>) got.structuredContent()).get("focused")));
+
+        // 3. Unknown entity with entity_type set returns focused=false without calling gateway
+        selectedEntity.set(null);
+        selectedAxiom.set(null);
+        CallToolResult missingEntity = focusSpec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new CallToolRequest("focus_entity_in_ui", Map.of(
+                        "action", "focus",
+                        "entity", NS + "Typo",
+                        "entity_type", "class")));
+        assertFalse(Boolean.TRUE.equals(missingEntity.isError()));
+        Map<String, Object> missingEntityBody = (Map<String, Object>) missingEntity.structuredContent();
+        assertEquals(false, missingEntityBody.get("focused"));
+        assertEquals(null, missingEntityBody.get("selected_entity"));
+        assertEquals(null, selectedEntity.get());
+
+        // 4. Unasserted axiom returns focused=false without calling gateway
+        CallToolResult missingAxiom = focusSpec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new CallToolRequest("focus_entity_in_ui", Map.of(
+                        "action", "focus",
+                        "axiom_type", "subclass_of",
+                        "sub", animal.getIRI().toString(),
+                        "super", dog.getIRI().toString())));
+        assertFalse(Boolean.TRUE.equals(missingAxiom.isError()));
+        Map<String, Object> missingAxiomBody = (Map<String, Object>) missingAxiom.structuredContent();
+        assertEquals(false, missingAxiomBody.get("focused"));
+        assertEquals(null, missingAxiomBody.get("selected_axiom"));
+        assertEquals(null, selectedAxiom.get());
+
+        // 5. Wire entity_type matches input enum vocabulary
+        assertEquals("object_property", UiFocusGateway.ProtegeDefault.wireEntityType(
+                df.getOWLObjectProperty(IRI.create(NS + "p"))));
+        assertEquals("individual", UiFocusGateway.ProtegeDefault.wireEntityType(
+                df.getOWLNamedIndividual(IRI.create(NS + "i"))));
     }
 }
