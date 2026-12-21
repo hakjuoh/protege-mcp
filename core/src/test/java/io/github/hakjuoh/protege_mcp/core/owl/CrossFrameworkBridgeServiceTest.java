@@ -245,4 +245,49 @@ class CrossFrameworkBridgeServiceTest {
         assertEquals(1, result.response().get("axiom_count"));
         assertTrue(((List<?>) result.response().get("skipped_mappings")).isEmpty());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void compileBridgeDetectsMissingImportsAndImportCyclesInLayeringCheck() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ontA = mgr.createOntology(IRI.create("https://example.org/layer-a"));
+        OWLOntology ontB = mgr.createOntology(IRI.create("https://example.org/layer-b"));
+        OWLClass clsA = df.getOWLClass(IRI.create("https://example.org/layer-a#TermA"));
+        OWLClass clsB = df.getOWLClass(IRI.create("https://example.org/layer-b#TermB"));
+        mgr.addAxiom(ontA, df.getOWLDeclarationAxiom(clsA));
+        mgr.addAxiom(ontB, df.getOWLDeclarationAxiom(clsB));
+
+        // No import_iris -> both referenced entities are unimported
+        var missing = CrossFrameworkBridgeService.compileBridge(
+                "https://example.org/layer-bridge", null, List.of(),
+                ontA, List.of(ontB),
+                List.of(new CrossFrameworkBridgeService.MappingInput(
+                        clsA.getIRI().toString(), "skos:exactMatch", clsB.getIRI().toString(),
+                        null, null, null)),
+                "equivalent", List.of(), null);
+        assertEquals(false, missing.response().get("import_layering_ok"));
+        assertEquals(true, missing.response().get("review_required"));
+        List<String> missingIssues = (List<String>) missing.response().get("import_layering_issues");
+        assertTrue(missingIssues.stream().anyMatch(s -> s.contains(clsA.getIRI().toString())),
+                () -> String.valueOf(missingIssues));
+        assertTrue(missingIssues.stream().anyMatch(s -> s.contains(clsB.getIRI().toString())),
+                () -> String.valueOf(missingIssues));
+
+        // Import cycle: ontA imports the bridge IRI back
+        mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(ontA,
+                df.getOWLImportsDeclaration(IRI.create("https://example.org/layer-bridge"))));
+        var cyclic = CrossFrameworkBridgeService.compileBridge(
+                "https://example.org/layer-bridge", null,
+                List.of("https://example.org/layer-a", "https://example.org/layer-b"),
+                ontA, List.of(ontB),
+                List.of(new CrossFrameworkBridgeService.MappingInput(
+                        clsA.getIRI().toString(), "skos:exactMatch", clsB.getIRI().toString(),
+                        null, null, null)),
+                "equivalent", List.of(), null);
+        assertEquals(false, cyclic.response().get("import_layering_ok"));
+        List<String> cycleIssues = (List<String>) cyclic.response().get("import_layering_issues");
+        assertTrue(cycleIssues.stream().anyMatch(s -> s.startsWith("import_cycle:")),
+                () -> String.valueOf(cycleIssues));
+    }
 }

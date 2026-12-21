@@ -37032,6 +37032,15 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "import_layering_issues" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          },
           "import_layering_ok" : {
             "type" : "boolean"
           },
@@ -37180,6 +37189,15 @@
               "type" : "object"
             },
             "maxItems" : 5000,
+            "type" : "array"
+          },
+          "import_layering_issues" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 200,
             "type" : "array"
           },
           "import_layering_ok" : {
@@ -37586,6 +37604,15 @@
             "minLength" : 1,
             "type" : "string"
           },
+          "import_layering_issues" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          },
           "import_layering_ok" : {
             "type" : "boolean"
           },
@@ -37762,6 +37789,15 @@
             "maxLength" : 64,
             "minLength" : 1,
             "type" : "string"
+          },
+          "import_layering_issues" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 200,
+            "type" : "array"
           },
           "import_layering_ok" : {
             "type" : "boolean"

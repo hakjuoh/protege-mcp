@@ -144,6 +144,7 @@ public final class CrossFrameworkBridgeToolSchemas {
         p.put("bridge_version_iri", nullableString(0, 4096));
         p.put("imports", array(string(1, 4096), 64));
         p.put("import_layering_ok", boolType());
+        p.put("import_layering_issues", array(string(1, 2048), 200));
         p.put("axiom_count", integer(0, 1000000));
         p.put("compiled_axioms", array(compiledAxiomSchema(), 5000));
         p.put("skipped_mappings", array(mappingIssueSchema(), 5000));

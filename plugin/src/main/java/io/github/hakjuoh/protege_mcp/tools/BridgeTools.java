@@ -315,7 +315,7 @@ public final class BridgeTools {
         }
 
         Map<String, String> prefixMap = new LinkedHashMap<>();
-        if (captured.policy() != null) {
+        if (captured.policy() != null && captured.policy().loaded() && captured.policy().valid()) {
             prefixMap.putAll(SssomPolicies.from(captured.policy()).approvedPrefixes());
         }
         if (useSssomStore) {

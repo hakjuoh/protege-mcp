@@ -361,20 +361,29 @@ public final class CrossFrameworkBridgeService {
                 validation.put("checked", false);
             }
 
+            List<String> layeringIssues = checkImportLayering(
+                    bridgeOntologyIri.trim(), bridgeVersionIri, effectiveImports,
+                    copied.keySet(), generatedAxioms);
+            boolean importLayeringOk = layeringIssues.isEmpty();
+
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("bridge_ontology_iri", bridgeOntologyIri.trim());
             if (bridgeVersionIri != null && !bridgeVersionIri.isBlank()) {
                 response.put("bridge_version_iri", bridgeVersionIri.trim());
             }
             response.put("imports", List.copyOf(effectiveImports));
-            response.put("import_layering_ok", true);
+            response.put("import_layering_ok", importLayeringOk);
+            if (!layeringIssues.isEmpty()) {
+                response.put("import_layering_issues", layeringIssues);
+            }
             response.put("axiom_count", generatedAxioms.size());
             response.put("compiled_axioms", compiledAxioms);
             response.put("skipped_mappings", skippedMappings);
             response.put("review_flagged_mappings", reviewFlaggedMappings);
             response.put("validation", validation);
             response.put("review_required",
-                    !skippedMappings.isEmpty() || !reviewFlaggedMappings.isEmpty() || reasonerIssue
+                    !importLayeringOk || !skippedMappings.isEmpty()
+                            || !reviewFlaggedMappings.isEmpty() || reasonerIssue
                             // Context ontologies sharing an IRI but differing in content/version are both
                             // kept (never merged by ID); the ambiguity itself needs a human look.
                             || !contextCollisions.isEmpty());
@@ -382,6 +391,81 @@ public final class CrossFrameworkBridgeService {
         } catch (OWLOntologyCreationException e) {
             throw new IllegalStateException("Failed to compile bridge module: " + e.getMessage(), e);
         }
+    }
+
+    private static List<String> checkImportLayering(
+            String bridgeOntologyIri,
+            String bridgeVersionIri,
+            Set<String> effectiveImports,
+            Set<OWLOntology> combinedClosure,
+            Set<OWLAxiom> generatedAxioms) {
+        Set<String> bridgeIris = new LinkedHashSet<>();
+        bridgeIris.add(bridgeOntologyIri);
+        if (bridgeVersionIri != null && !bridgeVersionIri.isBlank()) {
+            bridgeIris.add(bridgeVersionIri.trim());
+        }
+
+        List<String> issues = new ArrayList<>();
+        for (String imp : effectiveImports) {
+            if (bridgeIris.contains(imp)) {
+                issues.add("self_import: " + imp);
+            }
+        }
+
+        Set<OWLOntology> importedClosure = new LinkedHashSet<>();
+        for (OWLOntology ont : combinedClosure) {
+            OWLOntologyID id = ont.getOntologyID();
+            String ontIri = id.getOntologyIRI().isPresent() ? id.getOntologyIRI().get().toString() : null;
+            String verIri = id.getVersionIRI().isPresent() ? id.getVersionIRI().get().toString() : null;
+            if ((ontIri != null && effectiveImports.contains(ontIri))
+                    || (verIri != null && effectiveImports.contains(verIri))) {
+                importedClosure.addAll(ont.getImportsClosure());
+            }
+        }
+
+        for (OWLOntology impOnt : importedClosure) {
+            String sourceLabel = impOnt.getOntologyID().getOntologyIRI().isPresent()
+                    ? impOnt.getOntologyID().getOntologyIRI().get().toString()
+                    : "(anonymous)";
+            for (org.semanticweb.owlapi.model.OWLImportsDeclaration decl : impOnt.getImportsDeclarations()) {
+                String target = decl.getIRI().toString();
+                if (bridgeIris.contains(target)) {
+                    issues.add("import_cycle: " + sourceLabel + " imports " + target);
+                }
+            }
+        }
+
+        Set<IRI> importedSignature = new LinkedHashSet<>();
+        for (OWLOntology impOnt : importedClosure) {
+            for (OWLEntity e : impOnt.getSignature()) {
+                importedSignature.add(e.getIRI());
+            }
+        }
+
+        Set<String> unimportedIris = new java.util.TreeSet<>();
+        for (OWLAxiom ax : generatedAxioms) {
+            if (ax.isLogicalAxiom()) {
+                for (OWLEntity e : ax.getAxiomWithoutAnnotations().getSignature()) {
+                    if (!e.isBuiltIn() && !importedSignature.contains(e.getIRI())) {
+                        unimportedIris.add(e.getIRI().toString());
+                    }
+                }
+            } else if (ax instanceof org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom ann) {
+                if (ann.getSubject() instanceof IRI subj && !importedSignature.contains(subj)) {
+                    unimportedIris.add(subj.toString());
+                }
+                if (ann.getValue() instanceof IRI val && !importedSignature.contains(val)) {
+                    unimportedIris.add(val.toString());
+                }
+            }
+        }
+        for (String iri : unimportedIris) {
+            if (issues.size() >= 200) {
+                break;
+            }
+            issues.add("unimported_entity: " + iri);
+        }
+        return issues.size() > 200 ? List.copyOf(issues.subList(0, 200)) : List.copyOf(issues);
     }
 
     private static void compileOneMapping(
