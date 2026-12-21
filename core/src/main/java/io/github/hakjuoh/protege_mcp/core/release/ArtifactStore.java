@@ -34,6 +34,119 @@ public final class ArtifactStore {
     /** One artifact's committed identity, for the manifest and result envelope. */
     public record Written(String path, String sha256, long bytes) { }
 
+    /** One artifact to stage and publish atomically as part of a complete release bundle. */
+    public record BundleEntry(String path, byte[] content) { }
+
+    /** Committed bundle publication result, including the backup directory when replacing a non-empty target. */
+    public record PublishedBundle(List<Written> written, Path backupPath) { }
+
+    /**
+     * Stage a complete release bundle into a sibling temp directory and swap it into {@code outputDir}.
+     * Guarantees no stale artifacts from a previous release remain and no partial/mixed bundle is ever
+     * published on mid-write failure. When replacing a non-empty existing directory, the previous bundle
+     * is moved to a sibling backup directory and restored automatically if the swap fails.
+     */
+    public static PublishedBundle publishBundle(Path outputDir, List<BundleEntry> entries) {
+        Path normalized = outputDir.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(normalized)) {
+            throw new IllegalArgumentException(
+                    "release output directory must not be a symbolic link: " + normalized);
+        }
+        if (Files.exists(normalized) && !Files.isDirectory(normalized)) {
+            throw new IllegalArgumentException(
+                    "release output path exists and is not a directory: " + normalized);
+        }
+        Path parent = normalized.getParent();
+        if (parent == null) {
+            throw new IllegalArgumentException(
+                    "release output directory must have a parent directory: " + normalized);
+        }
+        Path stageDir = null;
+        try {
+            Files.createDirectories(parent);
+            stageDir = Files.createTempDirectory(parent, ".release-stage-");
+            ArtifactStore stageStore = new ArtifactStore(stageDir);
+            List<Written> writtenList = new ArrayList<>(entries.size());
+            for (BundleEntry entry : entries) {
+                writtenList.add(stageStore.writeBytes(entry.path(), entry.content()));
+            }
+
+            Path backupPath = null;
+            boolean targetExisted = Files.exists(normalized);
+            boolean targetNonEmpty = false;
+            if (targetExisted) {
+                try (var stream = Files.list(normalized)) {
+                    targetNonEmpty = stream.findAny().isPresent();
+                }
+            }
+            if (targetExisted && targetNonEmpty) {
+                backupPath = uniqueSiblingBackup(parent, normalized.getFileName().toString());
+                moveDir(normalized, backupPath);
+            } else if (targetExisted) {
+                Files.delete(normalized);
+            }
+
+            try {
+                moveDir(stageDir, normalized);
+                stageDir = null;
+            } catch (IOException | RuntimeException swapFailure) {
+                if (backupPath != null && Files.exists(backupPath) && !Files.exists(normalized)) {
+                    try {
+                        moveDir(backupPath, normalized);
+                    } catch (IOException | RuntimeException recoveryFailure) {
+                        swapFailure.addSuppressed(recoveryFailure);
+                    }
+                }
+                if (swapFailure instanceof IOException io) {
+                    throw new UncheckedIOException("could not publish release bundle to " + normalized, io);
+                }
+                throw (RuntimeException) swapFailure;
+            }
+            return new PublishedBundle(List.copyOf(writtenList), backupPath);
+        } catch (IOException e) {
+            throw new UncheckedIOException("could not publish release bundle to " + normalized, e);
+        } finally {
+            if (stageDir != null) {
+                deleteRecursivelyQuietly(stageDir);
+            }
+        }
+    }
+
+    private static Path uniqueSiblingBackup(Path parent, String baseName) {
+        String stamp = java.time.Instant.now().toString().replace(':', '-').replace('.', '-');
+        Path candidate = parent.resolve(baseName + ".backup-" + stamp);
+        int counter = 1;
+        while (Files.exists(candidate)) {
+            candidate = parent.resolve(baseName + ".backup-" + stamp + "-" + counter++);
+        }
+        return candidate;
+    }
+
+    private static void moveDir(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(source, target);
+        }
+    }
+
+    private static void deleteRecursivelyQuietly(Path dir) {
+        if (dir == null || !Files.exists(dir)) {
+            return;
+        }
+        try (var walk = Files.walk(dir)) {
+            walk.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of temp staging dir.
+                }
+            });
+        } catch (IOException ignored) {
+            // Best-effort cleanup of temp staging dir.
+        }
+    }
+
     /** SHA-256 over raw bytes, {@code sha256:}-prefixed lowercase hex — never truncated. */
     public static String sha256(byte[] bytes) {
         try {

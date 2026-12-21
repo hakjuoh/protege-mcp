@@ -61,7 +61,10 @@ public final class ReleaseTools {
 
             // Committing write: honor read-only and confirm-writes exactly like save_ontology.
             Path outputDir = outputDir(outcome, outputDirArg);
-            String summary = "write release artifacts to " + outputDir;
+            boolean replacingExisting = java.nio.file.Files.isDirectory(outputDir);
+            String summary = replacingExisting
+                    ? "replace existing release artifacts at " + outputDir + " (previous bundle backed up)"
+                    : "write release artifacts to " + outputDir;
             CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, summary);
             if (denied != null) {
                 return denied;
@@ -72,13 +75,15 @@ public final class ReleaseTools {
             }
             String createdAt = createdAtArg != null ? createdAtArg : Instant.now().toString();
             List<ReleaseGate.Artifact> artifacts = ReleaseGate.artifacts(outcome, createdAt);
-            ArtifactStore store = new ArtifactStore(outputDir);
-            List<Map<String, Object>> written = new ArrayList<>();
-            for (ReleaseGate.Artifact artifact : artifacts) {
-                ArtifactStore.Written record = store.writeBytes(artifact.path(), artifact.content());
+            List<ArtifactStore.BundleEntry> bundleEntries = artifacts.stream()
+                    .map(art -> new ArtifactStore.BundleEntry(art.path(), art.content()))
+                    .toList();
+            ArtifactStore.PublishedBundle published = ArtifactStore.publishBundle(outputDir, bundleEntries);
+            List<Map<String, Object>> written = new ArrayList<>(published.written().size());
+            for (ArtifactStore.Written record : published.written()) {
                 written.add(writtenJson(record));
             }
-            return Tools.json()
+            Tools.Json response = Tools.json()
                     .put("prepared", true)
                     .put("dry_run", false)
                     .put("gate", outcome.status.json())
@@ -87,8 +92,11 @@ public final class ReleaseTools {
                     .put("output_dir", outputDir.toString())
                     .put("created_at", createdAt)
                     .put("version_iri", outcome.versionIri)
-                    .put("artifacts", written)
-                    .result();
+                    .put("artifacts", written);
+            if (published.backupPath() != null) {
+                response.put("backup_path", published.backupPath().toString());
+            }
+            return response.result();
         });
     }
 

@@ -870,4 +870,45 @@ class ReleaseToolsTest {
     private static Map<String, Object> structured(CallToolResult result) {
         return (Map<String, Object>) result.structuredContent();
     }
+
+    @Test
+    void prepareReleaseReplacesBundleAtomicallyWithoutStaleArtifactsAndBacksUpPrevious(@TempDir Path temp)
+            throws Exception {
+        Path policyTurtle = writeReleasePolicy(temp, "turtle", "[structural]", "");
+        var access = HeadlessAccess.over(FakeModelManager.over(activeOntology(temp, VERSION_IRI, null)));
+        ToolContext ctx = new ToolContext(access, new McpServerController(access));
+        Map<String, Object> first = structured(callPrepare(ctx, Map.of(
+                "policy_path", policyTurtle.toString(),
+                "dry_run", false)));
+        assertEquals(true, first.get("prepared"), first::toString);
+        Path outDir = temp.resolve("out");
+        assertTrue(Files.isRegularFile(outDir.resolve("ontology.ttl")));
+
+        // Switch format to rdfxml and publish again: stale ontology.ttl must be gone and backed up.
+        Path policyRdfXml = writeReleasePolicy(temp, "rdfxml", "[structural]", "");
+        Map<String, Object> second = structured(callPrepare(ctx, Map.of(
+                "policy_path", policyRdfXml.toString(),
+                "dry_run", false)));
+        assertEquals(true, second.get("prepared"), second::toString);
+        assertTrue(Files.isRegularFile(outDir.resolve("ontology.owl")));
+        assertFalse(Files.exists(outDir.resolve("ontology.ttl")),
+                "stale ontology.ttl from previous release must not remain in output_dir");
+        String backup = (String) second.get("backup_path");
+        assertTrue(backup != null && Files.isRegularFile(Path.of(backup).resolve("ontology.ttl")),
+                "previous release bundle should be preserved in backup_path: " + backup);
+
+        // Mid-write failure during staged publish must leave the existing bundle completely intact.
+        byte[] manifestBefore = Files.readAllBytes(outDir.resolve("manifest.json"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                io.github.hakjuoh.protege_mcp.core.release.ArtifactStore.publishBundle(outDir, List.of(
+                        new io.github.hakjuoh.protege_mcp.core.release.ArtifactStore.BundleEntry(
+                                "ontology.owl", "NEW".getBytes()),
+                        new io.github.hakjuoh.protege_mcp.core.release.ArtifactStore.BundleEntry(
+                                "../escape.txt", "BAD".getBytes()))));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(manifestBefore,
+                Files.readAllBytes(outDir.resolve("manifest.json")),
+                "failed bundle publish must not corrupt the existing release");
+        org.junit.jupiter.api.Assertions.assertNotEquals("NEW",
+                Files.readString(outDir.resolve("ontology.owl")));
+    }
 }
