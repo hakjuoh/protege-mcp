@@ -602,6 +602,33 @@ class CurationToolsTest {
         assertTrue(ont2.containsAxiom(df.getOWLDeclarationAxiom(dcCreator)));
     }
 
+    @Test
+    void resolveReplacedByPropertyIsDeterministicAndFallsBackToDcterms() throws Exception {
+        var mgr = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var df = mgr.getOWLDataFactory();
+        var empty = mgr.createOntology(IRI.create("https://example.org/empty-rep"));
+        assertEquals(io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.DCTERMS_IS_REPLACED_BY,
+                io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.resolveReplacedByProperty(
+                        Set.of(empty),
+                        io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE));
+
+        var ont = mgr.createOntology(IRI.create("https://example.org/multi-rep"));
+        var localProp = df.getOWLAnnotationProperty(IRI.create("https://example.org/ont#replacedBy"));
+        var labeledProp = df.getOWLAnnotationProperty(IRI.create("https://example.org/vocab#P001"));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(localProp));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(labeledProp));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), labeledProp.getIRI(), df.getOWLLiteral("term replaced by")));
+
+        // Self-labeled candidate wins deterministically over local-name-only candidate
+        for (int i = 0; i < 10; i++) {
+            assertEquals(labeledProp.getIRI().toString(),
+                    io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.resolveReplacedByProperty(
+                            Set.of(ont),
+                            io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE));
+        }
+    }
+
     private boolean contains(List<OWLOntologyChange> changes, OWLAxiom ax) {
         for (OWLOntologyChange ch : changes) {
             if (ch instanceof AddAxiom && ((AddAxiom) ch).getAxiom().equals(ax)) {

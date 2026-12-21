@@ -260,22 +260,30 @@ public final class EntityVocabulary {
      * starting from {@code dcterms:isReplacedBy}, self-labels, local names, and sub-properties.
      */
     public static Set<String> resolveReplacedByProperties(Set<OWLOntology> closure) {
-        Set<String> base = new LinkedHashSet<>();
-        base.add(DCTERMS_IS_REPLACED_BY);
+        Set<String> ordered = new LinkedHashSet<>();
+        ordered.add(DCTERMS_IS_REPLACED_BY);
         if (closure != null) {
-            addAnnotatedPropertyBySelfLabel(closure, base, Set.of(
+            Set<String> selfLabeled = new java.util.TreeSet<>();
+            addAnnotatedPropertyBySelfLabel(closure, selfLabeled, Set.of(
                     "term replaced by", "replaced by", "is replaced by"), false);
+            ordered.addAll(selfLabeled);
+
+            Set<String> localMatches = new java.util.TreeSet<>();
             Set<String> localTargets = Set.of("replacedby", "isreplacedby", "term_replaced_by", "replaced_by");
             for (OWLOntology ont : closure) {
                 for (OWLAnnotationProperty ap : ont.getAnnotationPropertiesInSignature()) {
                     if (localTargets.contains(localNameLower(ap.getIRI().toString()))) {
-                        base.add(ap.getIRI().toString());
+                        localMatches.add(ap.getIRI().toString());
                     }
                 }
             }
-            expandSubAnnotationProperties(closure, base, false);
+            ordered.addAll(localMatches);
+
+            Set<String> expanded = new java.util.TreeSet<>(ordered);
+            expandSubAnnotationProperties(closure, expanded, false);
+            ordered.addAll(expanded);
         }
-        return Set.copyOf(base);
+        return java.util.Collections.unmodifiableSet(ordered);
     }
 
     /**

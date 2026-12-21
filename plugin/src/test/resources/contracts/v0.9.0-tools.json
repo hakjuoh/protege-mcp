@@ -4971,7 +4971,7 @@
           "type" : "string"
         },
         "replaced_by_property" : {
-          "description" : "Annotation property for the replacement pointer. Default IAO_0100001 'term replaced by' — the de-facto OBO Foundry obsolescence convention, not a W3C standard; pass e.g. dcterms:isReplacedBy for a vocabulary-neutral alternative.",
+          "description" : "Annotation property for the replacement pointer. Defaults to a replacement-pointer annotation property declared in the imports closure (matched deterministically by self-label or local name), falling back to dcterms:isReplacedBy.",
           "type" : "string"
         },
         "scope" : {
