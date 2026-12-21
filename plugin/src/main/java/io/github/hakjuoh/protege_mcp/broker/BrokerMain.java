@@ -77,35 +77,23 @@ public final class BrokerMain {
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE);
             boolean locked = tryLockSingleton(lockChannel);
             if (!locked) {
-                // A sibling holds the lock (it may still be booting): defer to it once it becomes
-                // discoverable — but keep retrying the lock too. A RETIRING or idle-exiting broker
-                // stops answering probes and deletes broker.json BEFORE its process dies, so the
-                // lock can free up mid-poll with nothing left to discover; without the retry that
-                // shape ends in a give-up and the spawning instance falls back to standalone.
-                for (int attempt = 0; attempt < 25 && !locked; attempt++) {
-                    Thread.sleep(200);
-                    if (findLiveBroker(home, dirSecret).isPresent()) {
-                        System.out.println("protege-mcp-broker: lost the singleton lock to a sibling — exiting");
-                        closeQuietly(lockChannel);
-                        return;
-                    }
-                    try {
-                        locked = tryLockSingleton(lockChannel);
-                    } catch (IOException retryFailed) {
-                        // The lock has been OBSERVED held: an I/O hiccup on a retry must not flip
-                        // us to lockless serving next to a live holder. Keep polling — the give-up
-                        // below stays the safe exit.
-                    }
+                LockWaitOutcome outcome = waitForSingletonLock(
+                        home, dirSecret, lockChannel, lingerMs, 200L);
+                if (outcome == LockWaitOutcome.DEFERRED_TO_SIBLING) {
+                    System.out.println("protege-mcp-broker: lost the singleton lock to a sibling — exiting");
+                    closeQuietly(lockChannel);
+                    return;
                 }
-                if (!locked) {
+                if (outcome == LockWaitOutcome.TIMED_OUT) {
                     // The holder stayed locked yet undiscoverable for the whole poll: genuinely
-                    // wedged. Exiting is the safe side — serving anyway could produce two brokers;
-                    // recovery is a fresh spawn (the window's Start button, or the next instance).
+                    // wedged or a pre-0.8.2 broker still held open by an older Protege window.
+                    // Exiting is the safe side — serving anyway could produce two brokers.
                     System.out.println("protege-mcp-broker: singleton lock is held but no broker became "
                             + "discoverable — exiting");
                     closeQuietly(lockChannel);
                     return;
                 }
+                locked = true;
             }
             singletonLockChannel = lockChannel;
         } catch (IOException lockingUnavailable) {
@@ -214,6 +202,52 @@ public final class BrokerMain {
         }
     }
 
+    enum LockWaitOutcome {
+        ACQUIRED,
+        DEFERRED_TO_SIBLING,
+        TIMED_OUT
+    }
+
+    static long legacyWaitBudgetMs(long lingerMs) {
+        long effectiveLinger = Math.max(lingerMs, BrokerServer.IDLE_LINGER_MS);
+        return Math.min(Math.max(5_000L, effectiveLinger + 5_000L), 65_000L);
+    }
+
+    /**
+     * Wait for either a discoverable sibling broker to appear or the singleton lock to become free.
+     * When a live pre-0.8.2 legacy broker holds the lock (identified by a live {@code broker.json}
+     * pid returning HTTP 403 without a mutual-auth proof header), extend the wait past its idle
+     * linger so an upgrade restart seamlessly takes over once the old broker exits.
+     */
+    static LockWaitOutcome waitForSingletonLock(BrokerHome home, String dirSecret,
+            FileChannel lockChannel, long lingerMs, long pollIntervalMs)
+            throws InterruptedException {
+        long interval = Math.max(10L, pollIntervalMs);
+        Optional<BrokerState> legacy = findLegacyBroker(home, dirSecret);
+        long budgetMs = legacy.isPresent() ? legacyWaitBudgetMs(lingerMs) : 5_000L;
+        if (legacy.isPresent()) {
+            System.out.println("protege-mcp-broker: legacy pre-0.8.2 broker (pid "
+                    + legacy.get().pid + ", v" + legacy.get().version
+                    + ") holds the singleton lock — waiting up to " + (budgetMs / 1000L)
+                    + "s for it to exit");
+        }
+        int maxAttempts = Math.max(1, (int) ((budgetMs + interval - 1) / interval));
+        for (int attempt = 0; attempt < maxAttempts; attempt++) {
+            Thread.sleep(interval);
+            if (findLiveBroker(home, dirSecret).isPresent()) {
+                return LockWaitOutcome.DEFERRED_TO_SIBLING;
+            }
+            try {
+                if (tryLockSingleton(lockChannel)) {
+                    return LockWaitOutcome.ACQUIRED;
+                }
+            } catch (IOException retryFailed) {
+                // Keep polling — an I/O hiccup on a retry must never flip to lockless serving.
+            }
+        }
+        return LockWaitOutcome.TIMED_OUT;
+    }
+
     /** True when {@code broker.json} names a live process that answers the authenticated info probe. */
     static Optional<BrokerState> findLiveBroker(BrokerHome home, String dirSecret) {
         Optional<BrokerState> state = home.readState();
@@ -225,5 +259,21 @@ public final class BrokerMain {
             return Optional.empty();
         }
         return BrokerClient.probe(state.get(), dirSecret) ? state : Optional.empty();
+    }
+
+    /**
+     * Detect a live pre-0.8.2 broker whose {@code broker.json} pid is still alive and whose
+     * {@code /internal/info} rejects HMAC-signed requests with HTTP 403 and no proof header.
+     */
+    static Optional<BrokerState> findLegacyBroker(BrokerHome home, String dirSecret) {
+        Optional<BrokerState> state = home.readState();
+        if (state.isEmpty()) {
+            return Optional.empty();
+        }
+        long pid = state.get().pid;
+        if (pid > 0 && !ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)) {
+            return Optional.empty();
+        }
+        return BrokerClient.looksLikeLegacyBroker(state.get(), dirSecret) ? state : Optional.empty();
     }
 }

@@ -86,6 +86,35 @@ class BrokerClientTest {
         }
     }
 
+    @Test
+    void legacyBrokerDetectionIdentifiesUnsigned403WithoutSendingRawSecret() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> capturedHeaders =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        HttpServer legacy = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        legacy.createContext("/internal/info", exchange -> {
+            capturedHeaders.set(exchange.getRequestHeaders().entrySet().toString());
+            exchange.getRequestBody().readAllBytes();
+            byte[] bytes = "{\"error\":\"forbidden\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(403, bytes.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        legacy.start();
+        try {
+            String dirSecret = "super-secret-dir-key";
+            BrokerState state = new BrokerState(ProcessHandle.current().pid(), "127.0.0.1",
+                    legacy.getAddress().getPort(), "0.8.1", System.currentTimeMillis());
+            assertFalse(BrokerClient.probe(state, dirSecret), "legacy broker fails authenticated probe");
+            assertTrue(BrokerClient.looksLikeLegacyBroker(state, dirSecret),
+                    "403 without proof header identifies a legacy pre-0.8.2 broker");
+            assertFalse(capturedHeaders.get().contains(dirSecret),
+                    "legacy detection must never transmit the raw directory secret");
+        } finally {
+            legacy.stop(0);
+        }
+    }
+
     @FunctionalInterface
     private interface RevocationCase {
         void run(BrokerClient client) throws Exception;

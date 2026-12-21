@@ -295,18 +295,28 @@ public final class BrokerSpawner {
         if (live.isPresent()) {
             return Optional.of(new BrokerClient(live.get().baseUrl(), dirSecret));
         }
+        Optional<BrokerState> legacy = BrokerMain.findLegacyBroker(home, dirSecret);
+        if (legacy.isPresent()) {
+            log.warn("protege-mcp: detected legacy pre-0.8.2 shared broker (pid {}, v{}) — waiting for "
+                    + "it to exit before attaching (close any remaining pre-0.8.2 Protege windows if "
+                    + "this times out)", legacy.get().pid, legacy.get().version);
+        }
         if (!spawn(home, port, bindAddress, version, lingerMs)) {
             return Optional.empty();
         }
-        // The broker writes broker.json once bound; poll briefly for it to come up.
-        for (int attempt = 0; attempt < 25; attempt++) {
+        long waitBudgetMs = legacy.isPresent() ? BrokerMain.legacyWaitBudgetMs(lingerMs) : 5_000L;
+        int attempts = Math.max(25, (int) ((waitBudgetMs + 199L) / 200L));
+        // The broker writes broker.json once bound; poll until it comes up (longer when waiting on a
+        // lingering pre-0.8.2 broker to release the singleton lock).
+        for (int attempt = 0; attempt < attempts; attempt++) {
             Thread.sleep(200);
             live = BrokerMain.findLiveBroker(home, dirSecret);
             if (live.isPresent()) {
                 return Optional.of(new BrokerClient(live.get().baseUrl(), dirSecret));
             }
         }
-        log.warn("protege-mcp: spawned broker did not come up within 5s (see {})", home.logFile());
+        log.warn("protege-mcp: spawned broker did not come up within {}s (see {})",
+                waitBudgetMs / 1000L, home.logFile());
         return Optional.empty();
     }
 }

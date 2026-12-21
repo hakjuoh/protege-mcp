@@ -46,6 +46,28 @@ public final class BrokerClient {
         return new BrokerClient(state.baseUrl(), dirSecret).probe();
     }
 
+    /**
+     * Detect a legacy pre-0.8.2 broker without ever transmitting the raw directory secret: a
+     * pre-0.8.2 broker rejects our HMAC-signed {@code /internal/info} probe with HTTP 403 and no
+     * {@code X-Protege-Mcp-Broker-Proof} response header.
+     */
+    static boolean looksLikeLegacyBroker(BrokerState state, String dirSecret) {
+        return new BrokerClient(state.baseUrl(), dirSecret).probeLooksLikeLegacy();
+    }
+
+    boolean probeLooksLikeLegacy() {
+        try {
+            HttpResponse<String> resp = sendRaw("GET", "/internal/info", null, TIMEOUT);
+            return resp.statusCode() == 403
+                    && resp.headers().firstValue(BrokerInternalAuth.BROKER_PROOF_HEADER).isEmpty();
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return false;
+        }
+    }
+
     public boolean probe() {
         try {
             HttpResponse<String> resp = send("GET", "/internal/info", null);
@@ -153,6 +175,30 @@ public final class BrokerClient {
             throws IOException, InterruptedException {
         String timestamp = String.valueOf(System.currentTimeMillis());
         String nonce = BrokerInternalAuth.newNonce();
+        HttpResponse<String> resp = sendSigned(method, path, body, timeout, timestamp, nonce);
+        byte[] respBytes = resp.body() == null
+                ? new byte[0]
+                : resp.body().getBytes(StandardCharsets.UTF_8);
+        String expectedProof = BrokerInternalAuth.signResponse(
+                dirSecret, resp.statusCode(), method, path, timestamp, nonce, respBytes);
+        String presentedProof = resp.headers()
+                .firstValue(BrokerInternalAuth.BROKER_PROOF_HEADER)
+                .orElse(null);
+        if (!BrokerInternalAuth.verify(expectedProof, presentedProof)) {
+            throw new IOException("broker response failed mutual authentication proof");
+        }
+        return resp;
+    }
+
+    private HttpResponse<String> sendRaw(String method, String path, String body, Duration timeout)
+            throws IOException, InterruptedException {
+        return sendSigned(method, path, body, timeout,
+                String.valueOf(System.currentTimeMillis()), BrokerInternalAuth.newNonce());
+    }
+
+    private HttpResponse<String> sendSigned(String method, String path, String body,
+            Duration timeout, String timestamp, String nonce)
+            throws IOException, InterruptedException {
         boolean encrypt = body != null
                 && ("/internal/register".equals(path) || "/internal/heartbeat".equals(path));
         byte[] wireBody = body == null
@@ -177,18 +223,6 @@ public final class BrokerClient {
             builder.header("Content-Type", "application/json")
                     .method(method, HttpRequest.BodyPublishers.ofByteArray(wireBody));
         }
-        HttpResponse<String> resp = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        byte[] respBytes = resp.body() == null
-                ? new byte[0]
-                : resp.body().getBytes(StandardCharsets.UTF_8);
-        String expectedProof = BrokerInternalAuth.signResponse(
-                dirSecret, resp.statusCode(), method, path, timestamp, nonce, respBytes);
-        String presentedProof = resp.headers()
-                .firstValue(BrokerInternalAuth.BROKER_PROOF_HEADER)
-                .orElse(null);
-        if (!BrokerInternalAuth.verify(expectedProof, presentedProof)) {
-            throw new IOException("broker response failed mutual authentication proof");
-        }
-        return resp;
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 }

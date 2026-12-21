@@ -190,4 +190,60 @@ class BrokerLinkTest {
             server.stop();
         }
     }
+
+    @Test
+    void waitForSingletonLockExtendsBudgetAndTakesOverWhenLegacyBrokerReleasesLock() throws Exception {
+        BrokerHome home = new BrokerHome(temporary.resolve("legacy-lock-home"));
+        String secret = home.ensureDirSecret();
+        EmbeddedHttpServer legacy = new EmbeddedHttpServer();
+        legacy.addServlet(new HttpServlet() {
+            @Override
+            protected void service(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+                req.getInputStream().readAllBytes();
+                resp.setStatus(403);
+                resp.setContentType("application/json");
+                resp.getOutputStream().write("{\"error\":\"forbidden\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }, "/internal/*", false);
+        int port = legacy.start(0);
+        try {
+            home.writeState(new BrokerState(ProcessHandle.current().pid(), "127.0.0.1", port,
+                    "0.8.1", System.currentTimeMillis()));
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    BrokerMain.findLegacyBroker(home, secret).isPresent(),
+                    "live pre-0.8.2 broker must be detected via unsigned 403");
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    BrokerMain.legacyWaitBudgetMs(15_000L) >= 20_000L,
+                    "legacy wait budget must exceed the 15s idle linger");
+
+            // Hold broker.lock on a separate channel and release it asynchronously while waiting.
+            java.nio.channels.FileChannel holder = java.nio.channels.FileChannel.open(home.lockFile(),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+            java.nio.channels.FileLock held = holder.tryLock();
+            org.junit.jupiter.api.Assertions.assertNotNull(held);
+            Thread releaser = new Thread(() -> {
+                try {
+                    Thread.sleep(80);
+                    held.release();
+                    holder.close();
+                } catch (Exception ignored) {
+                }
+            });
+            releaser.start();
+            try (java.nio.channels.FileChannel waiter = java.nio.channels.FileChannel.open(
+                    home.lockFile(),
+                    java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.WRITE)) {
+                BrokerMain.LockWaitOutcome outcome = BrokerMain.waitForSingletonLock(
+                        home, secret, waiter, 15_000L, 20L);
+                assertEquals(BrokerMain.LockWaitOutcome.ACQUIRED, outcome,
+                        "waiting broker should acquire the lock once the legacy broker exits");
+            } finally {
+                releaser.join(1_000);
+            }
+        } finally {
+            legacy.stop();
+        }
+    }
 }
