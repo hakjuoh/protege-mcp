@@ -207,8 +207,8 @@ public final class EntityContextService {
                     }
                 }
             }
-            if (!hasNamedParent && d > 0) {
-                return d;
+            if (!hasNamedParent) {
+                return d + 1;
             }
         }
         return 1;

@@ -166,6 +166,44 @@ class EntityContextServiceTest {
         assertEquals("Role", visualCategory(multiRoot, partyRole));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void hierarchyDepthTreatsImplicitAndExplicitOwlThingConsistently() throws Exception {
+        OWLOntologyManager man = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = man.getOWLDataFactory();
+        OWLOntology ont = man.createOntology(IRI.create("https://example.org/depth"));
+        OWLClass a = df.getOWLClass(IRI.create(NS + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(NS + "B"));
+        OWLClass c = df.getOWLClass(IRI.create(NS + "C"));
+        OWLClass d = df.getOWLClass(IRI.create(NS + "D"));
+        man.addAxiom(ont, df.getOWLDeclarationAxiom(a));
+        man.addAxiom(ont, df.getOWLSubClassOfAxiom(b, a));
+        man.addAxiom(ont, df.getOWLSubClassOfAxiom(c, a));
+        man.addAxiom(ont, df.getOWLSubClassOfAxiom(d, c));
+
+        assertEquals(1, hierarchyDepth(ont, a));
+        assertEquals(2, hierarchyDepth(ont, b));
+        assertEquals(2, hierarchyDepth(ont, c));
+        assertEquals(3, hierarchyDepth(ont, d));
+
+        man.addAxiom(ont, df.getOWLSubClassOfAxiom(a, df.getOWLThing()));
+        assertEquals(1, hierarchyDepth(ont, a));
+        assertEquals(2, hierarchyDepth(ont, b));
+        assertEquals(2, hierarchyDepth(ont, c));
+        assertEquals(3, hierarchyDepth(ont, d));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static int hierarchyDepth(OWLOntology ont, OWLClass target) {
+        Map<String, Object> ctx = HeadlessEntitySupport.entityContext(
+                ont, Set.of(ont), target.getIRI().toString(), true, 20,
+                new EntityContextService.Options(false, 1, 32, 64, false, true, false),
+                null, null);
+        List<Map<String, Object>> entities = (List<Map<String, Object>>) ctx.get("entities");
+        Map<String, Object> meta = (Map<String, Object>) entities.get(0).get("visual_metadata");
+        return ((Number) meta.get("hierarchy_depth")).intValue();
+    }
+
     @SuppressWarnings("unchecked")
     private static String visualCategory(OWLOntology ont, OWLClass target) {
         Map<String, Object> ctx = HeadlessEntitySupport.entityContext(
