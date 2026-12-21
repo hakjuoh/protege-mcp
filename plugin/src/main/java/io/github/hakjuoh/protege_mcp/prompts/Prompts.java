@@ -184,8 +184,10 @@ public final class Prompts {
                             + "2. Call sparql_schema (keyword= a key term from the question) to get the "
                             + "exact classes/properties and CURIEs. Use ONLY those — do not invent term "
                             + "names.\n"
-                            + "3. Draft a SELECT or ASK query that answers the question, and choose the "
-                            + "pass condition: "
+                            + "3. Draft a SELECT or ASK query that answers the question (include explicit PREFIX "
+                            + "declarations for standalone portability — add_competency_question also embeds any "
+                            + "missing active-ontology PREFIX declarations the query uses when saving), and choose "
+                            + "the pass condition: "
                             + (expected.isEmpty()
                                     ? "nonEmpty | empty | 'count OP N' — pick the one under which a "
                                             + "silent regression would FAIL the suite"

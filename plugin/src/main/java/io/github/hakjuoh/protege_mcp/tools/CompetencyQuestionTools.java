@@ -94,7 +94,14 @@ public final class CompetencyQuestionTools {
             CqContext writeCtx = c.withTargetPath(conv,
                     resolved.targetPath() == null ? null : resolved.targetPath().toFile());
             CqStore store = CqStores.byId(conv);
-            CompetencyQuestion cq = build(a, query, store, writeCtx);
+            String lang = Tools.optString(a, "query_lang");
+            String storedQuery = query;
+            if (storedQuery != null && !storedQuery.isBlank()
+                    && (lang == null || "sparql".equalsIgnoreCase(lang))) {
+                storedQuery = io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.embedMissingPrefixes(
+                        storedQuery, SparqlTools.prefixMap(mm, mm.getActiveOntology()));
+            }
+            CompetencyQuestion cq = build(a, storedQuery, store, writeCtx);
             CompetencyQuestion.validate(cq);
             store.upsert(writeCtx, cq);
             return Tools.json()

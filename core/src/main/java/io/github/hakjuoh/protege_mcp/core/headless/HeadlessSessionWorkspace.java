@@ -1049,14 +1049,20 @@ final class HeadlessSessionWorkspace {
             created = !found;
         }
 
+        String storedQuery = query;
+        if (storedQuery != null && !storedQuery.isBlank() && "sparql".equalsIgnoreCase(queryLang)) {
+            storedQuery = io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.embedMissingPrefixes(
+                    storedQuery, HeadlessEntitySupport.prefixes(activeOntology));
+        }
+
         Path writtenPath;
         if ("sidecar-manifest".equalsIgnoreCase(targetConv)) {
-            writtenPath = upsertSidecarManifestCq(id, query, text, type, status, tier, graphModeStr,
+            writtenPath = upsertSidecarManifestCq(id, storedQuery, text, type, status, tier, graphModeStr,
                     suite, domain, queryLang, includeInferred, rawExpected != null ? rawExpected : expectedStr,
                     tags, sourceDoc, stakeholder, relatedEntities);
             targetConv = "sidecar-manifest";
         } else {
-            writtenPath = upsertRobotSparqlCq(id, query, text, type, status, tier, graphModeStr,
+            writtenPath = upsertRobotSparqlCq(id, storedQuery, text, type, status, tier, graphModeStr,
                     suite, domain, queryLang, includeInferred, expectedStr,
                     tags, sourceDoc, stakeholder, relatedEntities);
             targetConv = "robot-sparql-dir";

@@ -503,6 +503,7 @@ class PromptsTest {
                 () -> assertTrue(text.contains("sparql_schema"), "discovers vocabulary"),
                 () -> assertTrue(text.contains("sparql_validate"), "validates the draft"),
                 () -> assertTrue(text.contains("add_competency_question"), "stores the CQ"),
+                () -> assertTrue(text.contains("PREFIX"), "mentions standalone PREFIX declarations"),
                 () -> assertTrue(text.contains("include_inferred=false"),
                         "warns that include_inferred defaults to true"),
                 () -> assertTrue(text.contains("run_competency_questions"), "runs the new CQ"));

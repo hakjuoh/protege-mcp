@@ -318,6 +318,71 @@ public final class RdfQueryService {
     }
 
     /**
+     * Make a SPARQL query self-contained by prepending only the {@code PREFIX} declarations from
+     * {@code prefixes} that the query actually relies on without declaring itself. If {@code query}
+     * already parses standalone, or does not parse even with {@code prefixes}, returns {@code query}
+     * unchanged.
+     */
+    public static String embedMissingPrefixes(String query, Map<String, String> prefixes) {
+        if (query == null || query.isBlank() || prefixes == null || prefixes.isEmpty()) {
+            return query;
+        }
+        ClassLoader previous = Thread.currentThread().getContextClassLoader();
+        Thread.currentThread().setContextClassLoader(RdfQueryService.class.getClassLoader());
+        try {
+            JenaSystem.init();
+            try {
+                QueryFactory.parse(new Query(), query, null, org.apache.jena.query.Syntax.syntaxSPARQL_11);
+                return query;
+            } catch (QueryParseException needsPrefixes) {
+                // Continue to check whether supplying prefixes resolves it.
+            }
+            try {
+                parseWithPrefixes(query, prefixes, org.apache.jena.query.Syntax.syntaxSPARQL_11);
+            } catch (QueryParseException invalidEvenWithPrefixes) {
+                return query;
+            }
+            Map<String, String> candidates = new LinkedHashMap<>();
+            for (Map.Entry<String, String> entry : prefixes.entrySet()) {
+                String name = entry.getKey();
+                String namespace = entry.getValue();
+                if (name == null || namespace == null || namespace.isEmpty()) {
+                    continue;
+                }
+                String label = name.endsWith(":") ? name : name + ":";
+                if (query.contains(label)) {
+                    candidates.putIfAbsent(label, namespace);
+                }
+            }
+            if (candidates.isEmpty()) {
+                return query;
+            }
+            Map<String, String> required = new LinkedHashMap<>();
+            for (Map.Entry<String, String> entry : candidates.entrySet()) {
+                Map<String, String> withoutOne = new LinkedHashMap<>(candidates);
+                withoutOne.remove(entry.getKey());
+                try {
+                    parseWithPrefixes(query, withoutOne, org.apache.jena.query.Syntax.syntaxSPARQL_11);
+                } catch (QueryParseException missingPrefix) {
+                    required.put(entry.getKey(), entry.getValue());
+                }
+            }
+            if (required.isEmpty()) {
+                return query;
+            }
+            String embedded = withPrefixes(query, required);
+            try {
+                QueryFactory.parse(new Query(), embedded, null, org.apache.jena.query.Syntax.syntaxSPARQL_11);
+                return embedded;
+            } catch (QueryParseException unexpected) {
+                return query;
+            }
+        } finally {
+            Thread.currentThread().setContextClassLoader(previous);
+        }
+    }
+
+    /**
      * Parse {@code query} with {@code prefixes} pre-registered on the Query's prefix mapping instead of
      * pasted in front of the text, so a syntax error's "line N, column M" refers to the caller's own query
      * (a concatenated prologue of 6-30+ PREFIX lines shifted every reported line). A PREFIX declared in the

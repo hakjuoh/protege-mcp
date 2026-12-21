@@ -471,6 +471,57 @@ class CompetencyQuestionToolsCoverageTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void addCompetencyQuestionEmbedsUsedMissingPrefixesForStandalonePortability(@TempDir File dir)
+            throws Exception {
+        OWLModelManager mm = saved(dir);
+        // Register custom prefixes on the active ontology's document format.
+        org.semanticweb.owlapi.formats.PrefixDocumentFormat fmt =
+                new org.semanticweb.owlapi.formats.TurtleDocumentFormat();
+        fmt.setPrefix("ex:", NS);
+        fmt.setPrefix("unused:", "http://example.org/unused#");
+        m.setOntologyFormat(o, fmt);
+        addSubclass();
+
+        io.github.hakjuoh.protege_mcp.server.OntologyAccess access = HeadlessAccess.over(mm);
+        ToolContext ctx = new ToolContext(access,
+                new io.github.hakjuoh.protege_mcp.server.McpServerController(access));
+        var addSpec = ToolCatalog.buildAll(ctx).stream()
+                .filter(s -> "add_competency_question".equals(s.tool().name()))
+                .findFirst().orElseThrow();
+
+        var res = addSpec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest("add_competency_question", Map.of(
+                        "id", "CQ-1",
+                        "text", "Does Dog subclass Animal?",
+                        "query", "# unused:Ignored\nSELECT ?s WHERE { ?s rdfs:subClassOf ex:Animal }",
+                        "expected", "nonEmpty",
+                        "include_inferred", false)));
+        assertFalse(Boolean.TRUE.equals(res.isError()), () -> String.valueOf(res.structuredContent()));
+
+        String rqText = java.nio.file.Files.readString(new File(dir, "cqs/CQ-1.rq").toPath());
+        assertTrue(rqText.contains("PREFIX ex: <" + NS + ">"),
+                "embeds used custom prefix ex:\n" + rqText);
+        assertTrue(rqText.contains("PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>"),
+                "embeds used standard prefix rdfs:\n" + rqText);
+        assertFalse(rqText.contains("PREFIX unused:"),
+                "does not emit prefixes that only appear in comments:\n" + rqText);
+        assertFalse(rqText.contains("PREFIX owl:"),
+                "does not emit unused standard prefixes:\n" + rqText);
+
+        // Standalone Jena parse (no injected prefixes, matching ROBOT verify/query) must succeed.
+        CompetencyQuestion reloaded = RobotSparqlDirStore.readCq(new File(dir, "cqs/CQ-1.rq"));
+        org.apache.jena.query.Query parsedStandalone = org.apache.jena.query.QueryFactory.create(reloaded.query);
+        assertEquals(NS, parsedStandalone.getPrefixMapping().getNsPrefixURI("ex"));
+
+        // Rebinding ex: on the live ontology later must not alter what the stored CQ queries.
+        fmt.setPrefix("ex:", "http://example.org/other#");
+        Map<String, Object> run = runCq(ctx, args("ids", List.of("CQ-1")));
+        assertEquals(1, run.get("passed"),
+                "stored CQ remains bound to the authoring-time namespace after set_prefix rebinding: " + run);
+    }
+
+    @Test
     void describeTargetNamesEachConvention(@TempDir File dir) throws Exception {
         CqContext c = CqContext.of(saved(dir));
         assertTrue(describeTarget(new RobotSparqlDirStore(), c).contains("cqs"),
