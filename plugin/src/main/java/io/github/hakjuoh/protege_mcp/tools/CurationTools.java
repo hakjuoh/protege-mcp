@@ -139,7 +139,7 @@ public final class CurationTools {
                     return WriteTools.write(ctx, ex, "create_term " + WriteTools.summaryName(a), mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
-                        List<OWLOntologyChange> changes = new ArrayList<>();
+                        CurationChanges changes = new CurationChanges();
                         OWLClass cls = (OWLClass) WriteTools.createEntity(mm, "class", a, changes);
                         List<OWLClassExpression> parents = classExprs(mm, a, "parents", "parent", strict);
                         List<OWLClassExpression> equivalents =
@@ -214,7 +214,7 @@ public final class CurationTools {
                     return WriteTools.write(ctx, ex, "create_property " + type + " " + WriteTools.summaryName(a), mm -> {
                         OWLDataFactory df = mm.getOWLDataFactory();
                         OWLOntology ont = mm.getActiveOntology();
-                        List<OWLOntologyChange> changes = new ArrayList<>();
+                        CurationChanges changes = new CurationChanges();
                         OWLEntity prop = WriteTools.createEntity(mm, type + "_property", a, changes);
                         changes.addAll("data".equals(type)
                                 ? dataPropertyAxioms(mm, df, ont, (OWLDataProperty) prop, a, strict)
@@ -966,6 +966,7 @@ public final class CurationTools {
     static final class CurationChanges extends ArrayList<OWLOntologyChange> {
         private static final long serialVersionUID = 1L;
         private final List<String> resolution = new ArrayList<>();
+        private final Set<OWLOntologyChange> creationMetadata = new LinkedHashSet<>();
 
         /** Record the intended axiom, then append the add only when the ontology lacks it. */
         void addIntended(OWLOntology ont, OWLAxiom ax) {
@@ -981,7 +982,16 @@ public final class CurationTools {
          * rebase time stamps a new value, which must not read as a different resolution.
          */
         void addUnrecorded(java.util.Collection<? extends OWLOntologyChange> extra) {
+            creationMetadata.addAll(extra);
             super.addAll(extra);
+        }
+
+        boolean isCreationMetadata(OWLOntologyChange change) {
+            return creationMetadata.contains(change);
+        }
+
+        Set<OWLOntologyChange> creationMetadata() {
+            return Set.copyOf(creationMetadata);
         }
 
         @Override
@@ -996,6 +1006,7 @@ public final class CurationTools {
                 // The nested builder already recorded its intended sequence, including entries the
                 // filter dropped from its change list — merge the record, copy the changes as-is.
                 resolution.addAll(nested.resolution);
+                creationMetadata.addAll(nested.creationMetadata);
                 boolean changed = false;
                 for (OWLOntologyChange change : other) {
                     changed |= super.add(change);
@@ -1041,12 +1052,13 @@ public final class CurationTools {
      * non-empty set, nothing is applied. Otherwise the batch is committed and the result reports the
      * created entity and any {@code new_entities}.
      */
-    private static CallToolResult applyCuration(OWLModelManager mm, OWLOntology ont,
+    static CallToolResult applyCuration(OWLModelManager mm, OWLOntology ont,
             List<OWLOntologyChange> changes, boolean strict, OWLEntity created, Tools.Json result) {
         Set<OWLOntology> closure = ont.getImportsClosure();
         Set<OWLEntity> minted = new LinkedHashSet<>();
         for (OWLOntologyChange ch : changes) {
-            if (ch instanceof AddAxiom) {
+            if (ch instanceof AddAxiom
+                    && !(changes instanceof CurationChanges cc && cc.isCreationMetadata(ch))) {
                 minted.addAll(PreviewTools.newEntities(closure, ((AddAxiom) ch).getAxiom()));
             }
         }
@@ -1240,7 +1252,7 @@ public final class CurationTools {
                 makeSiblingsDisjoint);
         Object result = applyBatchCurationData(
                 mm, mm.getActiveOntology(), new ArrayList<>(batch.changes), strict,
-                batch.createdSet, batch.created);
+                batch.createdSet, batch.created, batch.creationMetadata);
         if (makeSiblingsDisjoint && result instanceof Map<?, ?>) {
             @SuppressWarnings("unchecked")
             Map<String, Object> map = (Map<String, Object>) result;
@@ -1369,7 +1381,8 @@ public final class CurationTools {
                 }
             }
         }
-        return new BuiltBatch(changes, createdSet, created, changes.resolution(), disjointGroupsAdded);
+        return new BuiltBatch(changes, createdSet, created, changes.resolution(),
+                disjointGroupsAdded, changes.creationMetadata());
     }
 
     /** The named classes {@code expr} is subsumed by outright: itself, or the named conjuncts of an intersection. */
@@ -1442,7 +1455,7 @@ public final class CurationTools {
             boolean strict, String defNs, String defDef, String defType) {
         BuiltBatch batch = buildPropertiesBatch(mm, specs, strict, defNs, defDef, defType);
         return applyBatchCurationData(mm, mm.getActiveOntology(), new ArrayList<>(batch.changes), strict,
-                batch.createdSet, batch.created);
+                batch.createdSet, batch.created, batch.creationMetadata);
     }
 
     static ChangePlanner.Plan planProperties(OWLModelManager mm, List<Map<String, Object>> specs,
@@ -1508,7 +1521,8 @@ public final class CurationTools {
                         + e.getMessage() + " Nothing was applied.");
             }
         }
-        return new BuiltBatch(changes, createdSet, created, changes.resolution());
+        return new BuiltBatch(changes, createdSet, created, changes.resolution(),
+                0, changes.creationMetadata());
     }
 
     private static ChangePlanner.Plan planBatchCuration(OWLModelManager mm, BuiltBatch batch,
@@ -1517,7 +1531,7 @@ public final class CurationTools {
         List<OWLOntologyChange> changes = new ArrayList<>(batch.changes);
         Set<OWLEntity> minted = new LinkedHashSet<>();
         for (OWLOntologyChange change : changes) {
-            if (change instanceof AddAxiom) {
+            if (change instanceof AddAxiom && !batch.creationMetadata.contains(change)) {
                 minted.addAll(PreviewTools.newEntities(ontology.getImportsClosure(),
                         ((AddAxiom) change).getAxiom()));
             }
@@ -1538,10 +1552,11 @@ public final class CurationTools {
 
 
     private record BuiltBatch(List<OWLOntologyChange> changes, Set<OWLEntity> createdSet,
-            List<? extends OWLEntity> created, List<String> resolution, int disjointGroupsAdded) {
+            List<? extends OWLEntity> created, List<String> resolution, int disjointGroupsAdded,
+            Set<OWLOntologyChange> creationMetadata) {
         BuiltBatch(List<OWLOntologyChange> changes, Set<OWLEntity> createdSet,
                 List<? extends OWLEntity> created, List<String> resolution) {
-            this(changes, createdSet, created, resolution, 0);
+            this(changes, createdSet, created, resolution, 0, Set.of());
         }
     }
 
@@ -1564,10 +1579,18 @@ public final class CurationTools {
     static Object applyBatchCurationData(OWLModelManager mm, OWLOntology ont,
             List<OWLOntologyChange> changes, boolean strict, Set<OWLEntity> createdSet,
             List<? extends OWLEntity> created) {
+        return applyBatchCurationData(mm, ont, changes, strict, createdSet, created, Set.of());
+    }
+
+    static Object applyBatchCurationData(OWLModelManager mm, OWLOntology ont,
+            List<OWLOntologyChange> changes, boolean strict, Set<OWLEntity> createdSet,
+            List<? extends OWLEntity> created, Set<OWLOntologyChange> creationMetadata) {
         Set<OWLOntology> closure = ont.getImportsClosure();
         Set<OWLEntity> minted = new LinkedHashSet<>();
         for (OWLOntologyChange ch : changes) {
-            if (ch instanceof AddAxiom) {
+            if (ch instanceof AddAxiom
+                    && (creationMetadata == null || !creationMetadata.contains(ch))
+                    && !(changes instanceof CurationChanges cc && cc.isCreationMetadata(ch))) {
                 minted.addAll(PreviewTools.newEntities(closure, ((AddAxiom) ch).getAxiom()));
             }
         }

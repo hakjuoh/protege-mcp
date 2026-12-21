@@ -560,6 +560,48 @@ class CurationToolsTest {
                 && l.contains("\"create_terms\"") && l.contains("\"change_set_digest\":\"sha256:")));
     }
 
+    @Test
+    void strictCurationIgnoresProtegeCreationMetadataPropertiesButStillDeclaresThem() throws Exception {
+        var mgr = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var df = mgr.getOWLDataFactory();
+        var ont = mgr.createOntology(IRI.create("https://example.org/strict-meta"));
+        var mm = FakeModelManager.over(ont);
+        var dcCreator = df.getOWLAnnotationProperty(IRI.create("http://purl.org/dc/elements/1.1/creator"));
+
+        CurationTools.CurationChanges changes = new CurationTools.CurationChanges();
+        var cls = (org.semanticweb.owlapi.model.OWLClass) EntityWriteService.createEntity(
+                mm, "class",
+                Map.of("name", "Cell", "namespace", "https://example.org/strict-meta#"),
+                changes, false,
+                (entity, o, factory) -> List.of(new AddAxiom(o,
+                        factory.getOWLAnnotationAssertionAxiom(
+                                dcCreator, entity.getIRI(), factory.getOWLLiteral("alice")))));
+
+        var singleResult = CurationTools.applyCuration(mm, ont, changes, true, cls, Tools.json());
+        assertFalse(Boolean.TRUE.equals(singleResult.isError()),
+                () -> "strict create_term must not fail on creation metadata: " + singleResult);
+        assertTrue(ont.containsAxiom(df.getOWLDeclarationAxiom(dcCreator)),
+                "creation metadata annotation property is still declared");
+
+        // Batch path also ignores creation metadata under strict=true while declaring it
+        var ont2 = mgr.createOntology(IRI.create("https://example.org/strict-meta-batch"));
+        var mm2 = FakeModelManager.over(ont2);
+        CurationTools.CurationChanges batchChanges = new CurationTools.CurationChanges();
+        var cls2 = (org.semanticweb.owlapi.model.OWLClass) EntityWriteService.createEntity(
+                mm2, "class",
+                Map.of("name", "Organ", "namespace", "https://example.org/strict-meta-batch#"),
+                batchChanges, false,
+                (entity, o, factory) -> List.of(new AddAxiom(o,
+                        factory.getOWLAnnotationAssertionAxiom(
+                                dcCreator, entity.getIRI(), factory.getOWLLiteral("alice")))));
+        Object batchOutcome = CurationTools.applyBatchCurationData(
+                mm2, ont2, new java.util.ArrayList<>(batchChanges), true,
+                Set.of(cls2), List.of(cls2), batchChanges.creationMetadata());
+        assertTrue(batchOutcome instanceof Map<?, ?>,
+                () -> "strict batch curation must not fail on creation metadata: " + batchOutcome);
+        assertTrue(ont2.containsAxiom(df.getOWLDeclarationAxiom(dcCreator)));
+    }
+
     private boolean contains(List<OWLOntologyChange> changes, OWLAxiom ax) {
         for (OWLOntologyChange ch : changes) {
             if (ch instanceof AddAxiom && ((AddAxiom) ch).getAxiom().equals(ax)) {
