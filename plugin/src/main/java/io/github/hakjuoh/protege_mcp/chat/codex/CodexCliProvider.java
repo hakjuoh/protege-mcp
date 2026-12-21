@@ -400,6 +400,13 @@ public final class CodexCliProvider implements ChatProvider {
     }
 
     /**
+     * Per-tool MCP timeout passed to Codex via {@code -c mcp_servers.<name>.tool_timeout_sec=...}.
+     * Codex defaults to 60s, which is shorter than the inline prompt bar's 120s confirmation window;
+     * setting 180s keeps Codex waiting for the entire prompt window plus tool execution.
+     */
+    static final int MCP_TOOL_TIMEOUT_SEC = 180;
+
+    /**
      * Build the headless JSONL invocation. Sandbox/approval and the MCP server are set via global
      * {@code -c} overrides (so they apply to both a fresh {@code exec} and {@code exec resume}, which
      * has no {@code -s} flag). The token is passed by env var, not on the command line. A non-blank
@@ -423,6 +430,8 @@ public final class CodexCliProvider implements ChatProvider {
         // AppToolApproval value). Server-side read-only / confirm-write gates still apply to actual edits.
         cmd.add("-c");
         cmd.add("mcp_servers." + server + ".default_tools_approval_mode=" + toml("approve"));
+        cmd.add("-c");
+        cmd.add("mcp_servers." + server + ".tool_timeout_sec=" + MCP_TOOL_TIMEOUT_SEC);
         if (req.showReasoning()) {
             // Codex spends reasoning tokens but emits no "reasoning" items in exec --json unless a
             // summary mode is set; "detailed" makes it stream reasoning summaries the parser already

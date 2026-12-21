@@ -40,6 +40,10 @@ class CodexCliProviderTest {
         assertTrue(cmd.contains("mcp_servers.protege.bearer_token_env_var=\""
                 + CodexCliProvider.tokenEnvVar(ENDPOINT.token()) + "\""));
         assertTrue(cmd.contains("mcp_servers.protege.default_tools_approval_mode=\"approve\""));
+        assertTrue(cmd.contains("mcp_servers.protege.tool_timeout_sec="
+                + CodexCliProvider.MCP_TOOL_TIMEOUT_SEC));
+        assertTrue(CodexCliProvider.MCP_TOOL_TIMEOUT_SEC > 120,
+                "Codex MCP tool timeout must exceed the 120s confirmation prompt window");
 
         assertEquals("--", cmd.get(cmd.size() - 2));
         assertEquals("hi there", cmd.get(cmd.size() - 1));
