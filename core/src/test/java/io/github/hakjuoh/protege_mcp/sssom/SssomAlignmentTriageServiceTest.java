@@ -73,7 +73,7 @@ class SssomAlignmentTriageServiceTest {
         Map<String, Object> metadata = Map.of("mapping_set_id", NS + "set",
                 "license", "https://creativecommons.org/licenses/by/4.0/");
         Map<String, Object> staged = SssomAlignmentTriageService.stage(candidateStore, emptyCandRev,
-                null, rows, metadata, Map.of("ex", NS),
+                null, rows, List.of(), metadata, Map.of("ex", NS),
                 SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
         assertSchema("stage_mapping_candidates", staged);
@@ -89,7 +89,7 @@ class SssomAlignmentTriageServiceTest {
         Collections.reverse(shuffled);
         String revAfterFirst = (String) staged.get("candidate_revision");
         Map<String, Object> restaged = SssomAlignmentTriageService.stage(candidateStore,
-                revAfterFirst, null, shuffled, metadata, Map.of("ex", NS),
+                revAfterFirst, null, shuffled, List.of(), metadata, Map.of("ex", NS),
                 SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
         assertSchema("stage_mapping_candidates", restaged);
@@ -154,7 +154,7 @@ class SssomAlignmentTriageServiceTest {
                         row("ex:c1", NS + "A", "skos:exactMatch", NS + "B", "0.95"),
                         row("ex:c2", NS + "A", "skos:exactMatch", NS + "C", "0.80"),
                         row("ex:c3", NS + "D", "skos:closeMatch", NS + "E", "0.90")),
-                metadata, Map.of("ex", NS),
+                List.of(), metadata, Map.of("ex", NS),
                 SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
         String stagedRev = (String) staged.get("candidate_revision");
@@ -248,6 +248,7 @@ class SssomAlignmentTriageServiceTest {
                 List.of(
                         row("ex:edge1", NS + "A", "skos:broadMatch", NS + "B", "0.90"),
                         row("ex:edge2", NS + "B", "skos:broadMatch", NS + "A", "0.70")),
+                List.of(),
                 Map.of("mapping_set_id", NS + "set",
                         "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS),
@@ -457,6 +458,7 @@ class SssomAlignmentTriageServiceTest {
                 List.of(
                         row("ex:m1", NS + "A", "skos:exactMatch", NS + "B", "0.90"),
                         row("ex:m2", NS + "C", "skos:exactMatch", NS + "D", "0.80")),
+                List.of(),
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#",
                         "owl", "http://www.w3.org/2002/07/owl#"),
@@ -634,7 +636,7 @@ class SssomAlignmentTriageServiceTest {
         }
         SssomEntityIndex entities = new SssomEntityIndex(iriPool, Set.of());
         String emptyCandRev = candidateStore.read(policy, entities).mappingRevision();
-        SssomAlignmentTriageService.stage(candidateStore, emptyCandRev, null, rows,
+        SssomAlignmentTriageService.stage(candidateStore, emptyCandRev, null, rows, List.of(),
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS), SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
@@ -681,7 +683,7 @@ class SssomAlignmentTriageServiceTest {
         SssomEntityIndex entities = new SssomEntityIndex(
                 Set.of(NS + "A", NS + "B", NS + "Z"), Set.of());
         String emptyRev = candidateStore.read(policy, entities).mappingRevision();
-        SssomAlignmentTriageService.stage(candidateStore, emptyRev, null, rows,
+        SssomAlignmentTriageService.stage(candidateStore, emptyRev, null, rows, List.of(),
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS), SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());

@@ -12,11 +12,8 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import io.github.hakjuoh.protege_mcp.contracts.Digests;
 import io.github.hakjuoh.protege_mcp.core.workspace.ProjectFileLock;
 
 /**
@@ -283,10 +281,11 @@ public final class SssomMappingStore {
                             "SSSOM import source could not be read as bounded version 1.0 TSV",
                             true, false, List.of(), invalid);
                 }
-                Mutation mutation = mutateLocked(expectedRevision, "mapping_revision_conflict",
-                        policy, entities, checkedGuard, mode == ImportMode.REPLACE, null, true,
+                Mutation mutation = mutateLocked(SssomStoreTransaction.canonical(
+                        expectedRevision, policy, entities, checkedGuard,
+                        mode == ImportMode.REPLACE, null,
                         (current, exists) -> mode == ImportMode.REPLACE
-                                ? incoming : merge(current, incoming));
+                                ? incoming : merge(current, incoming)));
                 return new FileImport(mutation, incoming.records().size());
             });
         } catch (ProjectFileLock.UnavailableException held) {
@@ -364,10 +363,10 @@ public final class SssomMappingStore {
                             "SSSOM staging source could not be read as bounded version 1.0 TSV",
                             true, false, List.of(), invalid);
                 }
-                Mutation mutation = mutateLocked(expectedRevision, "candidate_revision_conflict",
-                        policy, entities, checkedGuard, true, null, false, true, mintAction,
+                Mutation mutation = mutateLocked(SssomStoreTransaction.staging(
+                        expectedRevision, policy, entities, checkedGuard, mintAction,
                         (current, exists) -> mode == ImportMode.REPLACE
-                                ? incoming : merge(current, incoming));
+                                ? incoming : merge(current, incoming)));
                 return new FileImport(mutation, incoming.records().size());
             });
         } catch (ProjectFileLock.UnavailableException held) {
@@ -395,10 +394,10 @@ public final class SssomMappingStore {
         try {
             return ProjectFileLock.withLock(stateRoot, projectRoot, () -> {
                 checkGuard(checkedGuard);
-                Mutation mutation = mutateLocked(expectedRevision, "candidate_revision_conflict",
-                        policy, entities, checkedGuard, true, null, false, true, mintAction,
+                Mutation mutation = mutateLocked(SssomStoreTransaction.staging(
+                        expectedRevision, policy, entities, checkedGuard, mintAction,
                         (current, exists) -> mode == ImportMode.REPLACE
-                                ? incoming : merge(current, incoming));
+                                ? incoming : merge(current, incoming)));
                 return new FileImport(mutation, incoming.records().size());
             });
         } catch (ProjectFileLock.UnavailableException held) {
@@ -439,15 +438,6 @@ public final class SssomMappingStore {
     }
 
     /** Atomically commit promoted canonical mappings and remove triaged candidates under one project lock. */
-    static DualCommitResult commitDual(SssomMappingStore canonicalStore,
-            SssomMappingStore candidateStore, String expectedMappingRevision,
-            String expectedCandidateRevision, SssomValidationPolicy policy,
-            SssomEntityIndex entities, MutationGuard guard, DualPlanner planner)
-            throws IOException {
-        return commitDual(canonicalStore, candidateStore, expectedMappingRevision,
-                expectedCandidateRevision, policy, entities, guard, planner, null);
-    }
-
     static DualCommitResult commitDual(SssomMappingStore canonicalStore,
             SssomMappingStore candidateStore, String expectedMappingRevision,
             String expectedCandidateRevision, SssomValidationPolicy policy,
@@ -679,9 +669,9 @@ public final class SssomMappingStore {
         MutationGuard checkedGuard = guard == null ? MutationGuard.none() : guard;
         try {
             return ProjectFileLock.withLock(stateRoot, projectRoot,
-                    () -> mutateLocked(expectedRevision, "mapping_revision_conflict",
+                    () -> mutateLocked(SssomStoreTransaction.canonical(expectedRevision,
                             policy, entities, checkedGuard,
-                            allowInvalidCurrent, expectedExists, true, candidate));
+                            allowInvalidCurrent, expectedExists, candidate)));
         } catch (ProjectFileLock.UnavailableException held) {
             throw new SssomStoreException("mapping_revision_conflict",
                     "another mapping transaction is in progress; re-read mapping_revision", true,
@@ -689,64 +679,52 @@ public final class SssomMappingStore {
         }
     }
 
-    private Mutation mutateLocked(String expectedRevision, String revisionConflictCode,
-            SssomValidationPolicy policy, SssomEntityIndex entities, MutationGuard guard,
-            boolean allowInvalidCurrent, Boolean expectedExists,
-            boolean requireValidCandidate, Candidate candidate) throws IOException {
-        return mutateLocked(expectedRevision, revisionConflictCode, policy, entities, guard,
-                allowInvalidCurrent, expectedExists, requireValidCandidate, false, null, candidate);
-    }
-
-    private Mutation mutateLocked(String expectedRevision, String revisionConflictCode,
-            SssomValidationPolicy policy, SssomEntityIndex entities, MutationGuard guard,
-            boolean allowInvalidCurrent, Boolean expectedExists,
-            boolean requireValidCandidate, boolean includeMintDigest, MintStageAction mintAction,
-            Candidate candidate) throws IOException {
-        checkGuard(guard);
-        Loaded current = load(target, policy, entities);
-        String currentRev = includeMintDigest
+    private Mutation mutateLocked(SssomStoreTransaction tx) throws IOException {
+        checkGuard(tx.guard());
+        Loaded current = load(target, tx.policy(), tx.entities());
+        String currentRev = tx.includeMintDigest()
                 ? candidateRevision(current.snapshot.mappingRevision, projectRoot)
                 : current.snapshot.mappingRevision;
-        if (!currentRev.equals(expectedRevision)) {
-            throw new SssomStoreException(revisionConflictCode,
+        if (!currentRev.equals(tx.expectedRevision())) {
+            throw new SssomStoreException(tx.revisionConflictCode(),
                     "Expected mapping revision does not match the current store", true);
         }
-        if (expectedExists != null && expectedExists.booleanValue() != current.baseline.exists) {
+        if (tx.expectedExists() != null && tx.expectedExists().booleanValue() != current.baseline.exists) {
             throw new SssomStoreException("mapping_existence_conflict",
                     "Mapping store existence changed after the expected state was captured", true);
         }
-        if (!allowInvalidCurrent && !current.report.valid()) {
+        if (!tx.allowInvalidCurrent() && !current.report.valid()) {
             throw validationFailure(current.report);
         }
-        SssomDocument proposed = candidate.build(current.report.document(),
+        SssomDocument proposed = tx.candidate().build(current.report.document(),
                 current.baseline.exists);
         ensureDocumentBounds(proposed);
-        SssomValidator.Report report = SssomValidator.validate(proposed, policy, entities);
-        if (requireValidCandidate && !report.valid()) throw validationFailure(report);
+        SssomValidator.Report report = SssomValidator.validate(proposed, tx.policy(), tx.entities());
+        if (tx.requireValidCandidate() && !report.valid()) throw validationFailure(report);
         byte[] bytes = SssomParser.render(report.document());
         if (current.baseline.exists && Arrays.equals(bytes, current.rawBytes)) {
-            if (mintAction != null) {
-                mintAction.run();
-                String nextRev = includeMintDigest
+            if (tx.mintAction() != null) {
+                tx.mintAction().run();
+                String nextRev = tx.includeMintDigest()
                         ? candidateRevision(current.snapshot.mappingRevision, projectRoot)
-                        : expectedRevision;
-                return new Mutation(true, target, expectedRevision, nextRev,
+                        : tx.expectedRevision();
+                return new Mutation(true, target, tx.expectedRevision(), nextRev,
                         report.document().records().size(), bytes.length, null, report);
             }
-            return new Mutation(false, target, expectedRevision, expectedRevision,
+            return new Mutation(false, target, tx.expectedRevision(), tx.expectedRevision(),
                     report.document().records().size(), bytes.length, null, report);
         }
         ensureParent(target);
-        checkGuard(guard);
+        checkGuard(tx.guard());
         WriteResult written = install(target, current.baseline, bytes,
-                policy, entities, guard, requireValidCandidate);
-        if (mintAction != null) {
-            mintAction.run();
+                tx.policy(), tx.entities(), tx.guard(), tx.requireValidCandidate());
+        if (tx.mintAction() != null) {
+            tx.mintAction().run();
         }
         String nextTsvRev = sha256(bytes);
-        String nextRev = includeMintDigest
+        String nextRev = tx.includeMintDigest()
                 ? candidateRevision(nextTsvRev, projectRoot) : nextTsvRev;
-        return new Mutation(written.committed, target, expectedRevision,
+        return new Mutation(written.committed, target, tx.expectedRevision(),
                 nextRev, report.document().records().size(), bytes.length,
                 written.backupPath, report);
     }
@@ -987,121 +965,15 @@ public final class SssomMappingStore {
 
     private static SssomDocument merge(SssomDocument current, SssomDocument incoming)
             throws SssomStoreException {
-        long rows = (long) current.records().size() + incoming.records().size();
-        if (rows > SssomParser.MAX_ROWS) {
-            throw new SssomStoreException("mapping_input_limit_exceeded",
-                    "merged mapping row count exceeds the format limit", true);
-        }
-        Map<String, Object> metadata = new LinkedHashMap<>(current.metadata());
-        for (Map.Entry<String, Object> entry : incoming.metadata().entrySet()) {
-            Object previous = metadata.putIfAbsent(entry.getKey(), entry.getValue());
-            if (previous != null && !previous.equals(entry.getValue())) {
-                throw new SssomStoreException("mapping_metadata_conflict",
-                        "merge input conflicts on metadata key " + entry.getKey(), true);
-            }
-        }
-        Map<String, String> prefixes = new LinkedHashMap<>(current.prefixMap());
-        for (Map.Entry<String, String> entry : incoming.prefixMap().entrySet()) {
-            String previous = prefixes.putIfAbsent(entry.getKey(), entry.getValue());
-            if (previous != null && !previous.equals(entry.getValue())) {
-                throw new SssomStoreException("mapping_prefix_conflict",
-                        "merge input conflicts on prefix " + entry.getKey(), true);
-            }
-        }
-        Set<String> columns = new LinkedHashSet<>(current.columns());
-        columns.addAll(incoming.columns());
-        List<MappingRecord> records = new ArrayList<>(current.records());
-        records.addAll(incoming.records());
-        return new SssomDocument(metadata, prefixes, List.copyOf(columns), records);
+        return SssomStoreDocuments.merge(current, incoming);
     }
 
     private static void ensureDocumentBounds(SssomDocument document) throws SssomStoreException {
-        int rows = document.records().size();
-        int columns = document.columns().size();
-        if (rows > SssomParser.MAX_ROWS || columns > SssomParser.MAX_COLUMNS
-                || (long) rows * columns > SssomParser.MAX_CELLS) {
-            throw new SssomStoreException("mapping_input_limit_exceeded",
-                    "mapping candidate exceeds row, column, or cell limits", true);
-        }
-        long bytes = 0;
-        for (String column : document.columns()) bytes += utf8Length(column) + 1;
-        for (MappingRecord record : document.records()) {
-            for (String column : document.columns()) {
-                String value = record.value(column);
-                long cell = utf8Length(value);
-                if (cell > SssomParser.MAX_CELL_BYTES) {
-                    throw new SssomStoreException("mapping_input_limit_exceeded",
-                            "mapping candidate contains a cell above the byte limit", true);
-                }
-                bytes += cell + 3;
-                if (bytes > SssomParser.MAX_BYTES) {
-                    throw new SssomStoreException("mapping_input_limit_exceeded",
-                            "mapping candidate exceeds the byte limit", true);
-                }
-            }
-        }
-        ArrayDeque<Object> pending = new ArrayDeque<>();
-        pending.add(document.metadata());
-        long nodes = 0;
-        while (!pending.isEmpty()) {
-            Object value = pending.removeLast();
-            if (value instanceof Map<?, ?> map) {
-                nodes += map.size();
-                for (Map.Entry<?, ?> entry : map.entrySet()) {
-                    bytes += utf8Length(String.valueOf(entry.getKey()));
-                    if (entry.getValue() != null) pending.add(entry.getValue());
-                }
-            } else if (value instanceof Collection<?> collection) {
-                nodes += collection.size();
-                for (Object item : collection) if (item != null) pending.add(item);
-            } else {
-                nodes++;
-                bytes += utf8Length(String.valueOf(value));
-            }
-            if (nodes > SssomParser.MAX_METADATA_ENTRIES || bytes > SssomParser.MAX_BYTES) {
-                throw new SssomStoreException("mapping_input_limit_exceeded",
-                        "mapping candidate metadata exceeds its structural or byte limit", true);
-            }
-        }
-        for (Map.Entry<String, String> prefix : document.prefixMap().entrySet()) {
-            bytes += utf8Length(prefix.getKey()) + utf8Length(prefix.getValue());
-        }
-        if (bytes > SssomParser.MAX_BYTES) {
-            throw new SssomStoreException("mapping_input_limit_exceeded",
-                    "mapping candidate exceeds the byte limit", true);
-        }
-    }
-
-    private static long utf8Length(CharSequence value) {
-        long bytes = 0;
-        for (int index = 0; index < value.length(); index++) {
-            char current = value.charAt(index);
-            if (current <= 0x7f) bytes++;
-            else if (current <= 0x7ff) bytes += 2;
-            else if (Character.isHighSurrogate(current) && index + 1 < value.length()
-                    && Character.isLowSurrogate(value.charAt(index + 1))) {
-                bytes += 4;
-                index++;
-            } else bytes += 3;
-        }
-        return bytes;
+        SssomStoreDocuments.ensureBounds(document);
     }
 
     private static SssomDocument spreadsheetSafe(SssomDocument source) {
-        List<MappingRecord> records = source.records().stream().map(record -> {
-            Map<String, String> cells = new LinkedHashMap<>(record.cells());
-            cells.replaceAll((column, value) -> formula(value) ? "'" + value : value);
-            return new MappingRecord(cells);
-        }).toList();
-        return new SssomDocument(source.metadata(), source.prefixMap(), source.columns(), records);
-    }
-
-    private static boolean formula(String value) {
-        if (value == null || value.isEmpty()) return false;
-        String candidate = value.stripLeading();
-        if (candidate.isEmpty()) return false;
-        return candidate.charAt(0) == '=' || candidate.charAt(0) == '+'
-                || candidate.charAt(0) == '-' || candidate.charAt(0) == '@';
+        return SssomStoreDocuments.spreadsheetSafe(source);
     }
 
     private static void verifyCandidate(Path path, byte[] expected,
@@ -1239,20 +1111,13 @@ public final class SssomMappingStore {
         if (requested == null) throw new IllegalArgumentException("mapping path is required");
         Path candidate = requested.isAbsolute() ? requested.toAbsolutePath().normalize()
                 : root.resolve(requested).normalize();
-        List<Path> suffix = new ArrayList<>();
-        Path existing = candidate;
-        while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
-            suffix.add(0, existing.getFileName());
-            existing = existing.getParent();
-        }
-        if (existing == null || Files.isSymbolicLink(existing)) {
+        Path canonical = io.github.hakjuoh.protege_mcp.core.workspace.ConfinedPaths
+                .canonicalizePendingNoSymlinkAncestor(candidate);
+        if (canonical == null) {
             throw new SssomStoreException("symlink_forbidden",
                     "mapping transaction path has no safe existing ancestor", true);
         }
-        Path canonical = existing.toRealPath();
-        for (Path element : suffix) canonical = canonical.resolve(element);
-        canonical = canonical.normalize();
-        if (!canonical.startsWith(root) || canonical.equals(root)) {
+        if (!io.github.hakjuoh.protege_mcp.core.workspace.ConfinedPaths.isStrictlyWithinRoot(canonical, root)) {
             throw new SssomStoreException("path_outside_project",
                     "mapping transaction path escapes the project", true);
         }
@@ -1397,25 +1262,15 @@ public final class SssomMappingStore {
     }
 
     private static String sha256(byte[] bytes) {
-        MessageDigest digest = digest();
-        return hex(digest.digest(bytes));
+        return "sha256:" + Digests.sha256Hex(bytes);
     }
 
     private static MessageDigest digest() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
+        return Digests.newSha256();
     }
 
     private static String hex(byte[] value) {
-        StringBuilder result = new StringBuilder("sha256:");
-        for (byte item : value) {
-            result.append(Character.forDigit((item >>> 4) & 0xf, 16));
-            result.append(Character.forDigit(item & 0xf, 16));
-        }
-        return result.toString();
+        return "sha256:" + Digests.hex(value);
     }
 
     public enum ImportMode {
@@ -1490,7 +1345,7 @@ public final class SssomMappingStore {
     }
 
     @FunctionalInterface
-    private interface Candidate {
+    interface Candidate {
         SssomDocument build(SssomDocument current, boolean exists) throws IOException;
     }
 
