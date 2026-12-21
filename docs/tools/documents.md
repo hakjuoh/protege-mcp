@@ -156,7 +156,7 @@ Loads an OWL ontology document from a local path or document IRI/URL and copies 
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `source` | string | no (required unless `reload=true`) | active document | Local file path, `file:` IRI, http(s) document IRI, or GitHub blob URL. May be omitted when `reload=true` to reload the active ontology from its current document. |
+| `source` | string | yes | — | Local file path, `file:` IRI, http(s) document IRI, or GitHub blob URL. |
 | `replace_active` | boolean | no | `false` | Remove active ontology axioms/imports/ontology annotations first. |
 | `copy_ontology_id` | boolean | no | value of `replace_active` | Copy source ontology IRI/version to the active ontology. |
 | `preview` | boolean | no | `false` | Dry-run: report what the merge would copy/remove without applying anything (works in read-only mode). |
