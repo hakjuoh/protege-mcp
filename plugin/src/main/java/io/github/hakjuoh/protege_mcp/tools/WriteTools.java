@@ -202,6 +202,16 @@ public final class WriteTools {
                                 OWLOntology ont = mm.getActiveOntology();
                                 OWLAxiom ax = Axioms.build(mm, a);
                                 if (!ont.containsAxiom(ax)) {
+                                    List<Map<String, Object>> variants =
+                                            BatchWriteService.annotatedVariants(mm, ont, ax, null);
+                                    if (!variants.isEmpty()) {
+                                        return Tools.error(
+                                                "Axiom not present with exact annotations in the active ontology: "
+                                                        + Tools.renderAxiom(mm, ax)
+                                                        + ". Found " + variants.size()
+                                                        + " variant(s) with axiom annotations; pass matching "
+                                                        + "'annotations' to remove a specific variant.");
+                                    }
                                     return Tools.error(
                                             "Axiom not present in the active ontology: "
                                                     + Tools.renderAxiom(mm, ax));

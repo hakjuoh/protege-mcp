@@ -150,4 +150,33 @@ class PreviewToolsTest {
                 .get("count")).intValue() == 0, applied.toString());
         assertTrue(sibling.containsAxiom(df.getOWLSubClassOfAxiom(x, y)));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void removeReportsAnnotatedVariantsWhenUnannotatedAxiomIsAbsent() throws OWLOntologyCreationException {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/annotated"));
+        OWLClass a = df.getOWLClass(IRI.create(NS + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(NS + "B"));
+        var ann = df.getOWLAnnotation(df.getRDFSComment(), df.getOWLLiteral("from source X"));
+        m.addAxiom(o, df.getOWLSubClassOfAxiom(a, b, Set.of(ann)));
+        var mm = FakeModelManager.over(o);
+
+        java.util.List<java.util.Map<String, Object>> ops = java.util.List.of(subOp("remove", "A", "B"));
+        java.util.Map<String, Object> applied = BatchWriteService.applyBatchData(mm, ops, false, null);
+        java.util.List<java.util.Map<String, Object>> rows =
+                (java.util.List<java.util.Map<String, Object>>) applied.get("operations");
+        assertTrue(String.valueOf(rows.get(0).get("note")).contains("axiom annotations"), rows.toString());
+        assertTrue(((java.util.List<?>) rows.get(0).get("annotated_variants")).size() == 1, rows.toString());
+
+        java.util.Map<String, Object> prev = (java.util.Map<String, Object>)
+                PreviewTools.preview(mm, ops, false, null).structuredContent();
+        java.util.List<java.util.Map<String, Object>> prevRows =
+                (java.util.List<java.util.Map<String, Object>>) prev.get("operations");
+        assertTrue(String.valueOf(prevRows.get(0).get("effect")).contains("annotated variant"),
+                prevRows.toString());
+        assertTrue(((java.util.List<?>) prevRows.get(0).get("annotated_variants")).size() == 1,
+                prevRows.toString());
+    }
 }

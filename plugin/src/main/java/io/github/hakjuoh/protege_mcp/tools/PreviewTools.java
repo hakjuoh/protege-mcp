@@ -89,14 +89,23 @@ public final class PreviewTools {
                         && !simRemoved.contains(ax);
                 if ("remove".equals(op)) {
                     row.put("present", present);
-                    row.put("effect", present ? "would remove" : "no-op (not present)");
                     if (present) {
+                        row.put("effect", "would remove");
                         if (targetOnt.containsAxiom(ax)) {
                             simRemoved.add(ax);
                         }
                         simAdded.remove(ax);
                         removes++;
                     } else {
+                        List<Map<String, Object>> variants = BatchWriteService.annotatedVariants(
+                                mm, targetOnt, ax, simRemoved);
+                        if (!variants.isEmpty()) {
+                            row.put("effect", "no-op (not present; annotated variant(s) exist — pass "
+                                    + "matching annotations=[...] to remove)");
+                            row.put("annotated_variants", variants);
+                        } else {
+                            row.put("effect", "no-op (not present)");
+                        }
                         noOps++;
                     }
                 } else {

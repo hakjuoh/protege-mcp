@@ -146,7 +146,14 @@ final class BatchWriteService {
                         removed++;
                     } else {
                         row.put("removed", false);
-                        row.put("note", "not present");
+                        List<Map<String, Object>> variants = annotatedVariants(mm, targetOnt, ax, simRemoved);
+                        if (!variants.isEmpty()) {
+                            row.put("note", "not present (present with axiom annotations; pass matching "
+                                    + "annotations=[...] to remove)");
+                            row.put("annotated_variants", variants);
+                        } else {
+                            row.put("note", "not present");
+                        }
                         noOps++;
                     }
                 } else {
@@ -246,6 +253,19 @@ final class BatchWriteService {
             return out;
         }
         out.removeAll(newEntitiesIntroducedByAxioms(closure, simAdded));
+        return out;
+    }
+
+    /** Axioms in {@code ont} structurally equal to {@code ax} but carrying different annotations. */
+    static List<Map<String, Object>> annotatedVariants(
+            OWLModelManager mm, OWLOntology ont, OWLAxiom ax, Set<OWLAxiom> excluded) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (OWLAxiom match : ont.getAxiomsIgnoreAnnotations(ax)) {
+            if (match.equals(ax) || (excluded != null && excluded.contains(match))) {
+                continue;
+            }
+            out.add(Tools.axiomJson(mm, match));
+        }
         return out;
     }
 
