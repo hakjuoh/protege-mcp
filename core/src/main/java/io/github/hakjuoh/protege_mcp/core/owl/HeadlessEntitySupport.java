@@ -1339,12 +1339,12 @@ public final class HeadlessEntitySupport {
                     EntitySearcher.getSuperProperties(p, scope), closure, limit);
             putBoundedMembers(body, truncatedFields, "sub_properties",
                     EntitySearcher.getSubProperties(p, scope), closure, limit);
-            List<String> domains = new ArrayList<>();
+            Set<String> domains = new LinkedHashSet<>();
             EntitySearcher.getDomains(p, scope).forEach(iri -> domains.add(iri.toString()));
-            List<String> ranges = new ArrayList<>();
+            Set<String> ranges = new LinkedHashSet<>();
             EntitySearcher.getRanges(p, scope).forEach(iri -> ranges.add(iri.toString()));
-            body.put("domains", domains);
-            body.put("ranges", ranges);
+            putBoundedStrings(body, truncatedFields, "domains", domains, limit);
+            putBoundedStrings(body, truncatedFields, "ranges", ranges, limit);
         } else if (entity.isOWLNamedIndividual()) {
             OWLNamedIndividual ind = entity.asOWLNamedIndividual();
             putBoundedMembers(body, truncatedFields, "types",
@@ -1360,7 +1360,7 @@ public final class HeadlessEntitySupport {
         }
         if (!truncatedFields.isEmpty()) {
             card.put("truncated", true);
-            card.put("limit", limit);
+            card.put("limit", Math.max(0, limit));
             card.put("truncated_fields", truncatedFields);
         }
         card.putAll(body);
@@ -1370,12 +1370,29 @@ public final class HeadlessEntitySupport {
     private static void putBoundedMembers(Map<String, Object> target,
             Map<String, Object> truncatedFields, String field,
             Collection<? extends OWLObject> objects, Set<OWLOntology> closure, int limit) {
-        List<Map<String, Object>> bounded = members(objects, closure, limit);
+        Set<OWLObject> unique = new LinkedHashSet<>(objects);
+        List<Map<String, Object>> bounded = members(unique, closure, limit);
         target.put(field, bounded);
-        if (objects.size() > bounded.size()) {
+        if (unique.size() > bounded.size()) {
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("shown", bounded.size());
-            meta.put("total", objects.size());
+            meta.put("total", unique.size());
+            truncatedFields.put(field, meta);
+        }
+    }
+
+    private static void putBoundedStrings(Map<String, Object> target,
+            Map<String, Object> truncatedFields, String field,
+            Collection<String> values, int limit) {
+        List<String> sorted = new ArrayList<>(new LinkedHashSet<>(values));
+        sorted.sort(String::compareToIgnoreCase);
+        int cap = Math.max(0, limit);
+        List<String> bounded = sorted.size() > cap ? new ArrayList<>(sorted.subList(0, cap)) : sorted;
+        target.put(field, bounded);
+        if (sorted.size() > bounded.size()) {
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("shown", bounded.size());
+            meta.put("total", sorted.size());
             truncatedFields.put(field, meta);
         }
     }
@@ -1405,20 +1422,20 @@ public final class HeadlessEntitySupport {
 
     private static List<Map<String, Object>> dataPropertyValues(OWLNamedIndividual ind,
             Set<OWLOntology> scope, Set<OWLOntology> closure, int limit) {
-        Map<OWLDataPropertyExpression, List<String>> merged = new LinkedHashMap<>();
+        Map<OWLDataPropertyExpression, Set<String>> merged = new LinkedHashMap<>();
         for (OWLOntology ont : scope) {
             for (var en : EntitySearcher.getDataPropertyValues(ind, ont).entries()) {
                 OWLLiteral lit = en.getValue();
-                merged.computeIfAbsent(en.getKey(), ignored -> new ArrayList<>())
+                merged.computeIfAbsent(en.getKey(), ignored -> new LinkedHashSet<>())
                         .add(lit.hasLang() ? lit.getLiteral() + "@" + lit.getLang() : lit.getLiteral());
             }
         }
+        int max = Math.max(0, limit);
         List<Map<String, Object>> out = new ArrayList<>();
         for (var en : merged.entrySet()) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("property", renderObject(en.getKey(), closure));
-            List<String> vals = en.getValue();
-            int max = Math.max(0, limit);
+            List<String> vals = new ArrayList<>(en.getValue());
             row.put("values", vals.size() > max ? new ArrayList<>(vals.subList(0, max)) : vals);
             out.add(row);
         }
@@ -1439,7 +1456,7 @@ public final class HeadlessEntitySupport {
 
     private static List<Map<String, Object>> members(Collection<? extends OWLObject> objects,
             Set<OWLOntology> closure, int limit) {
-        List<OWLObject> sorted = new ArrayList<>(objects);
+        List<OWLObject> sorted = new ArrayList<>(new LinkedHashSet<>(objects));
         sorted.sort((a, b) -> {
             String ar = renderObject(a, closure);
             String br = renderObject(b, closure);

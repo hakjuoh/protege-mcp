@@ -11286,6 +11286,7 @@
         },
         "limit" : {
           "description" : "Max items per neighbourhood list (default 50).",
+          "minimum" : 0,
           "type" : "integer"
         },
         "max_edges" : {

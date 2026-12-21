@@ -849,6 +849,64 @@ class ContextToolsCoverageTest {
         assertEquals(2, values.size(), "values from both ontologies merged");
     }
 
+    @Test
+    void dataPropertyValuesClampsNegativeLimitAndDeduplicates() throws OWLOntologyCreationException {
+        OWLOntologyManager m = mgr();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o1 = newOntology(m, "dup1");
+        OWLOntology o2 = newOntology(m, "dup2");
+        OWLModelManager mm = FakeModelManager.over(o1);
+        OWLNamedIndividual ind = df.getOWLNamedIndividual(iri("Ind"));
+        OWLDataProperty nick = df.getOWLDataProperty(iri("nick"));
+        m.addAxiom(o1, df.getOWLDataPropertyAssertionAxiom(nick, ind, df.getOWLLiteral("same")));
+        m.addAxiom(o2, df.getOWLDataPropertyAssertionAxiom(nick, ind, df.getOWLLiteral("same")));
+        Set<OWLOntology> scope = new LinkedHashSet<>();
+        scope.add(o1);
+        scope.add(o2);
+        List<Map<String, Object>> neg = dataPropertyValues(mm, ind, scope, -1);
+        assertEquals(Collections.emptyList(), neg.get(0).get("values"),
+                "negative limit clamps to 0 without throwing");
+        List<Map<String, Object>> dedup = dataPropertyValues(mm, ind, scope, 50);
+        assertEquals(Collections.singletonList("same"), dedup.get(0).get("values"),
+                "duplicate values across scope are deduplicated");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void entityCardDeduplicatesNeighboursAcrossScopeAndReportsTruncatedTotal()
+            throws OWLOntologyCreationException {
+        OWLOntologyManager m = mgr();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o1 = newOntology(m, "s1");
+        OWLOntology o2 = newOntology(m, "s2");
+        OWLModelManager mm = FakeModelManager.over(o1);
+        OWLClass a = df.getOWLClass(iri("A"));
+        OWLClass b = df.getOWLClass(iri("B"));
+        OWLClass c = df.getOWLClass(iri("C"));
+        m.addAxiom(o1, df.getOWLSubClassOfAxiom(a, b));
+        m.addAxiom(o2, df.getOWLSubClassOfAxiom(a, b));
+        m.addAxiom(o1, df.getOWLSubClassOfAxiom(a, c));
+        Set<OWLOntology> scope = new LinkedHashSet<>();
+        scope.add(o1);
+        scope.add(o2);
+
+        Map<String, Object> full = invoke("entityCard",
+                new Class<?>[] { OWLModelManager.class, OWLEntity.class, OWLOntology.class, Set.class, int.class },
+                mm, a, o1, scope, 50);
+        List<Map<String, Object>> supers = (List<Map<String, Object>>) full.get("super_classes");
+        assertEquals(2, supers.size(), "duplicate superclass across imports is deduplicated");
+        assertFalse(full.containsKey("truncated"));
+
+        Map<String, Object> capped = invoke("entityCard",
+                new Class<?>[] { OWLModelManager.class, OWLEntity.class, OWLOntology.class, Set.class, int.class },
+                mm, a, o1, scope, 1);
+        assertEquals(Boolean.TRUE, capped.get("truncated"));
+        Map<String, Map<String, Object>> tf = (Map<String, Map<String, Object>>) capped.get("truncated_fields");
+        assertEquals(1, tf.get("super_classes").get("shown"));
+        assertEquals(2, tf.get("super_classes").get("total"),
+                "truncated total reflects deduplicated neighbour count");
+    }
+
     // ------------------------------------------------------------------ objectCharacteristics
 
     @SuppressWarnings("unchecked")

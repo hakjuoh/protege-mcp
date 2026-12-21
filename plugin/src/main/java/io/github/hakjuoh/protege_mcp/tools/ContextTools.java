@@ -335,12 +335,12 @@ public final class ContextTools {
                     EntitySearcher.getSuperProperties(p, scope), limit);
             putBoundedMembers(body, truncatedFields, "sub_properties", mm,
                     EntitySearcher.getSubProperties(p, scope), limit);
-            List<String> domains = new ArrayList<>();
+            Set<String> domains = new LinkedHashSet<>();
             EntitySearcher.getDomains(p, scope).forEach(iri -> domains.add(iri.toString()));
-            List<String> ranges = new ArrayList<>();
+            Set<String> ranges = new LinkedHashSet<>();
             EntitySearcher.getRanges(p, scope).forEach(iri -> ranges.add(iri.toString()));
-            body.put("domains", domains);
-            body.put("ranges", ranges);
+            putBoundedStrings(body, truncatedFields, "domains", domains, limit);
+            putBoundedStrings(body, truncatedFields, "ranges", ranges, limit);
         } else if (e.isOWLNamedIndividual()) {
             OWLNamedIndividual ind = e.asOWLNamedIndividual();
             putBoundedMembers(body, truncatedFields, "types", mm,
@@ -354,7 +354,7 @@ public final class ContextTools {
         }
         if (!truncatedFields.isEmpty()) {
             card.put("truncated", true);
-            card.put("limit", limit);
+            card.put("limit", Math.max(0, limit));
             card.put("truncated_fields", truncatedFields);
         }
         card.putAll(body);
@@ -364,12 +364,29 @@ public final class ContextTools {
     private static void putBoundedMembers(Map<String, Object> target,
             Map<String, Object> truncatedFields, String field, OWLModelManager mm,
             Collection<? extends OWLObject> objects, int limit) {
-        List<Map<String, Object>> bounded = members(mm, objects, limit);
+        Set<OWLObject> unique = new LinkedHashSet<>(objects);
+        List<Map<String, Object>> bounded = members(mm, unique, limit);
         target.put(field, bounded);
-        if (objects.size() > bounded.size()) {
+        if (unique.size() > bounded.size()) {
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("shown", bounded.size());
-            meta.put("total", objects.size());
+            meta.put("total", unique.size());
+            truncatedFields.put(field, meta);
+        }
+    }
+
+    private static void putBoundedStrings(Map<String, Object> target,
+            Map<String, Object> truncatedFields, String field,
+            Collection<String> values, int limit) {
+        List<String> sorted = new ArrayList<>(new LinkedHashSet<>(values));
+        sorted.sort(String::compareToIgnoreCase);
+        int cap = Math.max(0, limit);
+        List<String> bounded = sorted.size() > cap ? new ArrayList<>(sorted.subList(0, cap)) : sorted;
+        target.put(field, bounded);
+        if (sorted.size() > bounded.size()) {
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("shown", bounded.size());
+            meta.put("total", sorted.size());
             truncatedFields.put(field, meta);
         }
     }
@@ -419,20 +436,21 @@ public final class ContextTools {
 
     private static List<Map<String, Object>> dataPropertyValues(OWLModelManager mm,
             OWLNamedIndividual ind, Set<OWLOntology> scope, int limit) {
-        Map<OWLDataPropertyExpression, List<String>> merged = new LinkedHashMap<>();
+        Map<OWLDataPropertyExpression, Set<String>> merged = new LinkedHashMap<>();
         for (OWLOntology o : scope) {
             Multimap<OWLDataPropertyExpression, OWLLiteral> values =
                     EntitySearcher.getDataPropertyValues(ind, o);
             for (Map.Entry<OWLDataPropertyExpression, OWLLiteral> en : values.entries()) {
-                merged.computeIfAbsent(en.getKey(), k -> new ArrayList<>()).add(literalString(en.getValue()));
+                merged.computeIfAbsent(en.getKey(), k -> new LinkedHashSet<>()).add(literalString(en.getValue()));
             }
         }
+        int cap = Math.max(0, limit);
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map.Entry<OWLDataPropertyExpression, List<String>> en : merged.entrySet()) {
+        for (Map.Entry<OWLDataPropertyExpression, Set<String>> en : merged.entrySet()) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("property", Tools.renderObject(mm, en.getKey()));
-            List<String> vals = en.getValue();
-            row.put("values", vals.size() > limit ? new ArrayList<>(vals.subList(0, limit)) : vals);
+            List<String> vals = new ArrayList<>(en.getValue());
+            row.put("values", vals.size() > cap ? new ArrayList<>(vals.subList(0, cap)) : vals);
             out.add(row);
         }
         return out;
@@ -506,7 +524,7 @@ public final class ContextTools {
      */
     private static List<Map<String, Object>> members(OWLModelManager mm,
             Collection<? extends OWLObject> objects, int limit) {
-        List<OWLObject> sorted = new ArrayList<>(objects);
+        List<OWLObject> sorted = new ArrayList<>(new LinkedHashSet<>(objects));
         sorted.sort((a, b) -> {
             String ar = Tools.renderObject(mm, a);
             String br = Tools.renderObject(mm, b);
