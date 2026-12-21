@@ -134,6 +134,14 @@ class WriteAccessPolicyInteractiveTest {
             assertTrue(Boolean.TRUE.equals(turn2Denied.isError()));
             assertEquals(4, promptCalls.get());
 
+            nextDecision.set(InteractivePromptGateway.WriteDecision.TIMED_OUT);
+            CallToolResult turn2Timeout = createClass.callHandler().apply(
+                    exTurn2, new CallToolRequest("create_class", Map.of("name", "Turn2Timeout")));
+            assertTrue(Boolean.TRUE.equals(turn2Timeout.isError()));
+            assertTrue(turn2Timeout.content().toString().contains("timed out"),
+                    "timeout must be distinguished from user denial: " + turn2Timeout.content());
+            assertEquals(5, promptCalls.get());
+
             // Revoking client session grants clears turn1's turn-write allowance as well.
             ctx.assistantGrants().recordGrant("assistant-w1-conv1", "grant-turn-1",
                     Capability.NETWORK_ACCESS.value(), "example.org", AssistantGrantStore.Scope.SESSION);

@@ -699,9 +699,14 @@ final class DirectAccessPolicy {
                         gateway.notifyGrantStateChanged();
                         return;
                     }
+                    boolean timedOut = decision == InteractivePromptGateway.CapabilityDecision.TIMED_OUT;
                     toolContext.audit().recordAssistantGrant(
                             "assistant.grant.denied", principal, capability, normalizedTarget,
-                            "denied", null, false);
+                            timedOut ? "timeout" : "denied", null, false);
+                    if (timedOut) {
+                        throw ToolArgException.prevented(
+                                "Capability confirmation timed out waiting for user approval. " + message);
+                    }
                 }
             }
             throw new ToolArgException(message);

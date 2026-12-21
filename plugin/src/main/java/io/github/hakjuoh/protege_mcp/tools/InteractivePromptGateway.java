@@ -13,13 +13,15 @@ public interface InteractivePromptGateway {
     enum WriteDecision {
         ALLOW_ONCE,
         ALLOW_TURN,
-        DENY
+        DENY,
+        TIMED_OUT
     }
 
     enum CapabilityDecision {
         ALLOW_ONCE,
         ALLOW_SESSION,
-        DENY
+        DENY,
+        TIMED_OUT
     }
 
     record ChoiceOption(String id, String label, String description) {

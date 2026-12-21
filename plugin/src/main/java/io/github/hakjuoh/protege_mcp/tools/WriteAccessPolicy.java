@@ -16,15 +16,27 @@ final class WriteAccessPolicy {
         if (ctx.controller().isReadOnly()) {
             return readOnlyDenied();
         }
-        if (!confirmWrite(ctx, exchange, summary)) {
+        InteractivePromptGateway.WriteDecision outcome = confirmWriteOutcome(ctx, exchange, summary);
+        if (outcome == InteractivePromptGateway.WriteDecision.TIMED_OUT) {
+            return refusal("write_timeout", "Write confirmation timed out waiting for user approval.");
+        }
+        if (outcome != InteractivePromptGateway.WriteDecision.ALLOW_ONCE
+                && outcome != InteractivePromptGateway.WriteDecision.ALLOW_TURN) {
             return refusal("write_declined", "Write declined by the user.");
         }
         return null;
     }
 
     static boolean confirmWrite(ToolContext ctx, McpSyncServerExchange exchange, String summary) {
+        InteractivePromptGateway.WriteDecision outcome = confirmWriteOutcome(ctx, exchange, summary);
+        return outcome == InteractivePromptGateway.WriteDecision.ALLOW_ONCE
+                || outcome == InteractivePromptGateway.WriteDecision.ALLOW_TURN;
+    }
+
+    private static InteractivePromptGateway.WriteDecision confirmWriteOutcome(
+            ToolContext ctx, McpSyncServerExchange exchange, String summary) {
         if (!ctx.controller().isConfirmWrites()) {
-            return true;
+            return InteractivePromptGateway.WriteDecision.ALLOW_ONCE;
         }
         if (exchange != null) {
             AuthenticatedPrincipal principal = DirectAccessPolicy.principal(exchange);
@@ -32,7 +44,7 @@ final class WriteAccessPolicy {
             if (principal != null && principal.grantId() != null
                     && gateway != null && gateway.handles(principal)) {
                 if (ctx.isTurnWriteAllowed(principal.grantId())) {
-                    return true;
+                    return InteractivePromptGateway.WriteDecision.ALLOW_TURN;
                 }
                 InteractivePromptGateway.WriteDecision decision =
                         gateway.confirmWrite(principal, summary);
@@ -43,7 +55,7 @@ final class WriteAccessPolicy {
                                 summary, "turn", principal.grantId(), true);
                     }
                     ctx.allowTurnWrites(principal.clientId(), principal.grantId());
-                    return true;
+                    return InteractivePromptGateway.WriteDecision.ALLOW_TURN;
                 }
                 if (decision == InteractivePromptGateway.WriteDecision.ALLOW_ONCE) {
                     if (ctx.access() != null) {
@@ -51,18 +63,24 @@ final class WriteAccessPolicy {
                                 "assistant.write.approved", principal, "ontology:write",
                                 summary, "once", principal.grantId(), true);
                     }
-                    return true;
+                    return InteractivePromptGateway.WriteDecision.ALLOW_ONCE;
                 }
                 if (ctx.access() != null) {
+                    String reason = decision == InteractivePromptGateway.WriteDecision.TIMED_OUT
+                            ? "timeout" : "denied";
                     ctx.audit().recordAssistantGrant(
                             "assistant.write.denied", principal, "ontology:write",
-                            summary, "denied", principal.grantId(), false);
+                            summary, reason, principal.grantId(), false);
                 }
-                return false;
+                return decision == InteractivePromptGateway.WriteDecision.TIMED_OUT
+                        ? InteractivePromptGateway.WriteDecision.TIMED_OUT
+                        : InteractivePromptGateway.WriteDecision.DENY;
             }
         }
         WriteConfirmer confirmer = ctx.confirmer();
-        return confirmer != null && confirmer.confirm(summary);
+        return (confirmer != null && confirmer.confirm(summary))
+                ? InteractivePromptGateway.WriteDecision.ALLOW_ONCE
+                : InteractivePromptGateway.WriteDecision.DENY;
     }
 
     static CallToolResult readOnlyDenied() {

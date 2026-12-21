@@ -46,13 +46,16 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
     private sealed interface PendingPrompt permits WritePrompt, CapabilityPrompt, ChoicePrompt {
         String grantId();
 
+        CompletableFuture<Void> headActivated();
+
         void cancel();
     }
 
     private record WritePrompt(
             String grantId,
             String summary,
-            CompletableFuture<WriteDecision> future) implements PendingPrompt {
+            CompletableFuture<WriteDecision> future,
+            CompletableFuture<Void> headActivated) implements PendingPrompt {
         @Override
         public void cancel() {
             future.complete(WriteDecision.DENY);
@@ -60,11 +63,13 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
     }
 
     private record CapabilityPrompt(
+            String clientId,
             String grantId,
             String capability,
             String target,
             String reason,
-            CompletableFuture<CapabilityDecision> future) implements PendingPrompt {
+            CompletableFuture<CapabilityDecision> future,
+            CompletableFuture<Void> headActivated) implements PendingPrompt {
         @Override
         public void cancel() {
             future.complete(CapabilityDecision.DENY);
@@ -74,7 +79,8 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
     private record ChoicePrompt(
             String grantId,
             ChoiceRequest request,
-            CompletableFuture<ChoiceResponse> future) implements PendingPrompt {
+            CompletableFuture<ChoiceResponse> future,
+            CompletableFuture<Void> headActivated) implements PendingPrompt {
         @Override
         public void cancel() {
             future.complete(new ChoiceResponse(false, null, null, null, "cancelled"));
@@ -192,24 +198,13 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
             return WriteDecision.DENY;
         }
         CompletableFuture<WriteDecision> future = new CompletableFuture<>();
-        WritePrompt prompt = new WritePrompt(principal.grantId(), summary, future);
+        WritePrompt prompt = new WritePrompt(
+                principal.grantId(), summary, future, new CompletableFuture<>());
         if (!enqueue(prompt)) {
             return WriteDecision.DENY;
         }
-        try {
-            return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException ex) {
-            future.complete(WriteDecision.DENY);
-            return WriteDecision.DENY;
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            future.complete(WriteDecision.DENY);
-            return WriteDecision.DENY;
-        } catch (ExecutionException ex) {
-            return WriteDecision.DENY;
-        } finally {
-            removeAndRefresh(prompt);
-        }
+        return awaitDecision(prompt, future, WriteDecision.TIMED_OUT, WriteDecision.DENY,
+                WriteDecision.DENY);
     }
 
     @Override
@@ -223,24 +218,13 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
         }
         CompletableFuture<CapabilityDecision> future = new CompletableFuture<>();
         CapabilityPrompt prompt = new CapabilityPrompt(
-                principal.grantId(), capability, target, reason, future);
+                principal.clientId(), principal.grantId(), capability, target, reason, future,
+                new CompletableFuture<>());
         if (!enqueue(prompt)) {
             return CapabilityDecision.DENY;
         }
-        try {
-            return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException ex) {
-            future.complete(CapabilityDecision.DENY);
-            return CapabilityDecision.DENY;
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            future.complete(CapabilityDecision.DENY);
-            return CapabilityDecision.DENY;
-        } catch (ExecutionException ex) {
-            return CapabilityDecision.DENY;
-        } finally {
-            removeAndRefresh(prompt);
-        }
+        return awaitDecision(prompt, future, CapabilityDecision.TIMED_OUT, CapabilityDecision.DENY,
+                CapabilityDecision.DENY);
     }
 
     @Override
@@ -252,23 +236,40 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
             return new ChoiceResponse(false, null, null, null, "unavailable");
         }
         CompletableFuture<ChoiceResponse> future = new CompletableFuture<>();
-        ChoicePrompt prompt = new ChoicePrompt(principal.grantId(), request, future);
+        ChoicePrompt prompt = new ChoicePrompt(
+                principal.grantId(), request, future, new CompletableFuture<>());
         if (!enqueue(prompt)) {
             return new ChoiceResponse(false, null, null, null, "cancelled");
         }
+        return awaitDecision(prompt, future,
+                new ChoiceResponse(false, null, null, null, "timeout"),
+                new ChoiceResponse(false, null, null, null, "interrupted"),
+                new ChoiceResponse(false, null, null, null, "error"));
+    }
+
+    private <T> T awaitDecision(
+            PendingPrompt prompt,
+            CompletableFuture<T> future,
+            T onTimeout,
+            T onInterrupt,
+            T onError) {
         try {
+            // Do not start the user's timeout clock while this prompt is unseen behind earlier
+            // queued cards; wake immediately if a covering grant/cancellation resolves it first.
+            CompletableFuture.anyOf(future, prompt.headActivated()).get();
+            if (future.isDone()) {
+                return future.get();
+            }
             return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException ex) {
-            ChoiceResponse timeout = new ChoiceResponse(false, null, null, null, "timeout");
-            future.complete(timeout);
-            return timeout;
+            future.complete(onTimeout);
+            return future.getNow(onTimeout);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            ChoiceResponse interrupted = new ChoiceResponse(false, null, null, null, "interrupted");
-            future.complete(interrupted);
-            return interrupted;
+            future.complete(onInterrupt);
+            return future.getNow(onInterrupt);
         } catch (ExecutionException ex) {
-            return new ChoiceResponse(false, null, null, null, "error");
+            return onError;
         } finally {
             removeAndRefresh(prompt);
         }
@@ -287,6 +288,7 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
                 }
                 return false;
             });
+            activateHeadLocked();
         }
         scheduleRefresh();
     }
@@ -351,6 +353,7 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
                 return false;
             }
             queue.addLast(prompt);
+            activateHeadLocked();
         }
         scheduleRefresh();
         return true;
@@ -359,8 +362,16 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
     private void removeAndRefresh(PendingPrompt prompt) {
         synchronized (queue) {
             queue.remove(prompt);
+            activateHeadLocked();
         }
         scheduleRefresh();
+    }
+
+    private void activateHeadLocked() {
+        PendingPrompt head = queue.peekFirst();
+        if (head != null) {
+            head.headActivated().complete(null);
+        }
     }
 
     private void scheduleRefresh() {
@@ -414,7 +425,7 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
         if (head instanceof WritePrompt wp) {
             bodyArea.setText(wp.summary() == null ? "Allow ontology modification?" : wp.summary());
             addButton("Allow once", () -> completeAndAdvance(wp, () -> wp.future().complete(WriteDecision.ALLOW_ONCE)));
-            addButton("Allow for this turn", () -> completeAndAdvance(wp, () -> wp.future().complete(WriteDecision.ALLOW_TURN)));
+            addButton("Allow for this turn", () -> completeWriteTurnAndAdvance(wp));
             addButton("Deny", () -> completeAndAdvance(wp, () -> wp.future().complete(WriteDecision.DENY)));
         } else if (head instanceof CapabilityPrompt cp) {
             String targetLine = "Target: " + cp.target();
@@ -423,7 +434,7 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
                     : targetLine;
             bodyArea.setText(body);
             addButton("Allow once", () -> completeAndAdvance(cp, () -> cp.future().complete(CapabilityDecision.ALLOW_ONCE)));
-            addButton("Allow for this session", () -> completeAndAdvance(cp, () -> cp.future().complete(CapabilityDecision.ALLOW_SESSION)));
+            addButton("Allow for this session", () -> completeCapabilitySessionAndAdvance(cp));
             addButton("Deny", () -> completeAndAdvance(cp, () -> cp.future().complete(CapabilityDecision.DENY)));
         } else if (head instanceof ChoicePrompt ch) {
             ChoiceRequest req = ch.request();
@@ -562,8 +573,52 @@ final class AssistantPromptBar extends JPanel implements InteractivePromptGatewa
     private void completeAndAdvance(PendingPrompt prompt, Runnable completion) {
         synchronized (queue) {
             queue.remove(prompt);
+            activateHeadLocked();
         }
         completion.run();
+        refreshCard();
+    }
+
+    private void completeWriteTurnAndAdvance(WritePrompt head) {
+        List<WritePrompt> covered = new ArrayList<>();
+        synchronized (queue) {
+            queue.remove(head);
+            queue.removeIf(p -> {
+                if (p instanceof WritePrompt wp && Objects.equals(head.grantId(), wp.grantId())) {
+                    covered.add(wp);
+                    return true;
+                }
+                return false;
+            });
+            activateHeadLocked();
+        }
+        head.future().complete(WriteDecision.ALLOW_TURN);
+        for (WritePrompt wp : covered) {
+            wp.future().complete(WriteDecision.ALLOW_TURN);
+        }
+        refreshCard();
+    }
+
+    private void completeCapabilitySessionAndAdvance(CapabilityPrompt head) {
+        List<CapabilityPrompt> covered = new ArrayList<>();
+        synchronized (queue) {
+            queue.remove(head);
+            queue.removeIf(p -> {
+                if (p instanceof CapabilityPrompt cp
+                        && Objects.equals(head.clientId(), cp.clientId())
+                        && Objects.equals(head.capability(), cp.capability())
+                        && Objects.equals(head.target(), cp.target())) {
+                    covered.add(cp);
+                    return true;
+                }
+                return false;
+            });
+            activateHeadLocked();
+        }
+        head.future().complete(CapabilityDecision.ALLOW_SESSION);
+        for (CapabilityPrompt cp : covered) {
+            cp.future().complete(CapabilityDecision.ALLOW_SESSION);
+        }
         refreshCard();
     }
 }

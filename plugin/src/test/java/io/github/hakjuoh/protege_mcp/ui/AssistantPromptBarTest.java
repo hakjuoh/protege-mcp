@@ -71,13 +71,82 @@ class AssistantPromptBarTest {
     }
 
     @Test
+    void allowTurnAndAllowSessionResolveMatchingQueuedCardsAndTimeoutStartsAtHead() throws Exception {
+        AssistantPromptBar bar = new AssistantPromptBar(p -> true, () -> false, null, 5_000L);
+
+        CompletableFuture<WriteDecision> w1 = CompletableFuture.supplyAsync(
+                () -> bar.confirmWrite(PRINCIPAL, "Create class A"));
+        waitForQueueSize(bar, 1);
+        CompletableFuture<WriteDecision> w2 = CompletableFuture.supplyAsync(
+                () -> bar.confirmWrite(PRINCIPAL, "Create class B"));
+        waitForQueueSize(bar, 2);
+
+        SwingUtilities.invokeAndWait(() -> {
+            JButton allowTurn = bar.buttons().stream()
+                    .filter(b -> b.getText().equals("Allow for this turn"))
+                    .findFirst().orElseThrow();
+            allowTurn.doClick();
+        });
+        assertEquals(WriteDecision.ALLOW_TURN, w1.get(2, TimeUnit.SECONDS));
+        assertEquals(WriteDecision.ALLOW_TURN, w2.get(2, TimeUnit.SECONDS),
+                "queued write card for the same grantId must resolve immediately on Allow for this turn");
+        SwingUtilities.invokeAndWait(() -> assertFalse(bar.isVisible()));
+
+        // Same for Allow for this session across queued matching capability prompts.
+        CompletableFuture<CapabilityDecision> c1 = CompletableFuture.supplyAsync(
+                () -> bar.confirmCapability(PRINCIPAL, "network:access", "example.org", "fetch 1"));
+        waitForQueueSize(bar, 1);
+        CompletableFuture<CapabilityDecision> c2 = CompletableFuture.supplyAsync(
+                () -> bar.confirmCapability(PRINCIPAL, "network:access", "example.org", "fetch 2"));
+        waitForQueueSize(bar, 2);
+        SwingUtilities.invokeAndWait(() -> {
+            JButton allowSession = bar.buttons().stream()
+                    .filter(b -> b.getText().equals("Allow for this session"))
+                    .findFirst().orElseThrow();
+            allowSession.doClick();
+        });
+        assertEquals(CapabilityDecision.ALLOW_SESSION, c1.get(2, TimeUnit.SECONDS));
+        assertEquals(CapabilityDecision.ALLOW_SESSION, c2.get(2, TimeUnit.SECONDS),
+                "queued capability card for the same target must resolve immediately on Allow for this session");
+
+        // Unseen queued card behind a slow head gets its own full timeout once it becomes head.
+        AssistantPromptBar headTimeoutBar = new AssistantPromptBar(p -> true, () -> false, null, 500L);
+        CompletableFuture<WriteDecision> first = CompletableFuture.supplyAsync(
+                () -> headTimeoutBar.confirmWrite(PRINCIPAL, "First"));
+        waitForQueueSize(headTimeoutBar, 1);
+        CompletableFuture<WriteDecision> second = CompletableFuture.supplyAsync(
+                () -> headTimeoutBar.confirmWrite(PRINCIPAL, "Second"));
+        waitForQueueSize(headTimeoutBar, 2);
+        // Wait 300 ms while first is head, then click Allow once on first.
+        Thread.sleep(300L);
+        SwingUtilities.invokeAndWait(() -> {
+            JButton allowOnce = headTimeoutBar.buttons().stream()
+                    .filter(b -> b.getText().equals("Allow once"))
+                    .findFirst().orElseThrow();
+            allowOnce.doClick();
+        });
+        assertEquals(WriteDecision.ALLOW_ONCE, first.get(2, TimeUnit.SECONDS));
+        // 250 ms later (550 ms after second was queued, > 500 ms timeout), second must STILL be alive!
+        Thread.sleep(250L);
+        assertFalse(second.isDone(),
+                "second card's timeout must start when it becomes head, not when queued");
+        SwingUtilities.invokeAndWait(() -> {
+            JButton allowOnce = headTimeoutBar.buttons().stream()
+                    .filter(b -> b.getText().equals("Allow once"))
+                    .findFirst().orElseThrow();
+            allowOnce.doClick();
+        });
+        assertEquals(WriteDecision.ALLOW_ONCE, second.get(2, TimeUnit.SECONDS));
+    }
+
+    @Test
     void timeoutFailsClosedAndCancelAllUnwindsImmediately() throws Exception {
         AssistantPromptBar shortTimeoutBar = new AssistantPromptBar(p -> true, () -> false, null, 60L);
         CapabilityDecision timedOut = CompletableFuture.supplyAsync(() ->
                 shortTimeoutBar.confirmCapability(
                         PRINCIPAL, "network:access", "example.org", "fetch"))
                 .get(2, TimeUnit.SECONDS);
-        assertEquals(CapabilityDecision.DENY, timedOut);
+        assertEquals(CapabilityDecision.TIMED_OUT, timedOut);
 
         AssistantPromptBar cancelBar = new AssistantPromptBar(p -> true, () -> false, null, 5_000L);
         CompletableFuture<ChoiceResponse> pending = CompletableFuture.supplyAsync(() ->
