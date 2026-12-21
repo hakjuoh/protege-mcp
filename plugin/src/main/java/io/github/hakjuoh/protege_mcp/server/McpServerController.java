@@ -55,6 +55,8 @@ public final class McpServerController implements ManagedServer {
     private volatile String advertisedHost = McpConfig.DEFAULT_BIND_ADDRESS;
     /** Latched by the view's Stop button; every start refuses until the view's Start clears it. */
     private volatile boolean userStopped;
+    /** Monotonic latch set when the owning EditorKit is disposed; every subsequent start refuses. */
+    private volatile boolean disposed;
     /** Per-start secret the broker presents in place of a bearer token; null in standalone mode. */
     private volatile String brokerSecret;
 
@@ -98,6 +100,9 @@ public final class McpServerController implements ManagedServer {
     private void startInternal(boolean asBrokerBackend) throws Exception {
         if (running) {
             return;
+        }
+        if (disposed) {
+            throw new IllegalStateException("the MCP server in this window has been disposed");
         }
         // The last line of defense for the user's explicit Stop: the auto-start paths check the
         // latch up front, but a Stop can land while one of them is already past its check (e.g.
@@ -167,6 +172,9 @@ public final class McpServerController implements ManagedServer {
             httpServer.addFilter(new SessionToolProfileFilter(sessionProfiles), "/mcp/*");
             httpServer.addFilter(new SseHeaderFlushFilter(), "/mcp/*");
             httpServer.addServlet(serverManager.getTransportServlet(), "/mcp/*", true);
+            if (disposed) {
+                throw new IllegalStateException("the MCP server in this window has been disposed");
+            }
             // The configured port is process-exclusive: another Protege window or a second Protege
             // instance may already hold it. Chat and the tools need a server bound to THIS window's
             // ontologies, so fall back to an ephemeral port instead of failing the whole start.
@@ -181,10 +189,12 @@ public final class McpServerController implements ManagedServer {
             }
             log.info("protege-mcp: MCP server listening on {}", getEndpointUrl());
         } catch (Exception e) {
-            lastError = io.github.hakjuoh.protege_mcp.config.StartupEnvironmentDiagnostics
-                    .formatStartupFailure(e);
             boundPort = 0;
-            log.error("protege-mcp: failed to start MCP server", e);
+            if (!disposed) {
+                lastError = io.github.hakjuoh.protege_mcp.config.StartupEnvironmentDiagnostics
+                        .formatStartupFailure(e);
+                log.error("protege-mcp: failed to start MCP server", e);
+            }
             safeStopInternals();
             throw e;
         } finally {
@@ -200,6 +210,33 @@ public final class McpServerController implements ManagedServer {
         brokerManaged = false;
         brokerSecret = null;
         log.info("protege-mcp: MCP server stopped");
+    }
+
+    /**
+     * Permanently mark this controller disposed so no racing auto-start, broker attach, or
+     * successor promotion can start a server for a closed window. Lock-free so callers can set it
+     * before acquiring broker or controller monitors.
+     */
+    public void markDisposed() {
+        disposed = true;
+    }
+
+    @Override
+    public boolean isDisposed() {
+        return disposed;
+    }
+
+    /**
+     * Dispose-time stop: latches {@code disposed}, waits for any in-flight start under the
+     * controller monitor, captures whether this controller was running a standalone (non-broker)
+     * server, and stops it. Returning the synchronized standalone status lets the close hook decide
+     * whether to promote a surviving window without racing a pre-stop {@code isRunning()} read.
+     */
+    public synchronized boolean stopForDispose() {
+        disposed = true;
+        boolean wasStandalone = running && !brokerManaged;
+        stop();
+        return wasStandalone;
     }
 
     public synchronized void restart() throws Exception {

@@ -18,7 +18,13 @@ public final class McpBoot {
 
     /** Auto-start path ({@code McpServerHook}): broker-first, then the standalone election. */
     public static void autoStart(McpServerController controller) throws Exception {
+        if (controller.isDisposed() || controller.isUserStopped()) {
+            return;
+        }
         if (McpConfig.load().isSharedBroker() && BrokerLink.get().attach(controller)) {
+            return;
+        }
+        if (controller.isDisposed() || controller.isUserStopped()) {
             return;
         }
         McpServerRegistry.startIfNoOwner(controller);
@@ -35,6 +41,9 @@ public final class McpBoot {
      * back (Start). Broker failures never take this branch; they degrade to the standalone start.
      */
     public static void ensureStarted(McpServerController controller) throws Exception {
+        if (controller.isDisposed()) {
+            throw new IllegalStateException("the MCP server in this window has been disposed");
+        }
         if (controller.isRunning()) {
             return;
         }

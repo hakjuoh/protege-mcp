@@ -34,4 +34,12 @@ interface ManagedServer {
     default boolean isUserStopped() {
         return false;
     }
+
+    /**
+     * True once this window's EditorKit has been disposed. A disposed server must never be started
+     * or promoted, even if a start/promotion thread raced with window close.
+     */
+    default boolean isDisposed() {
+        return false;
+    }
 }

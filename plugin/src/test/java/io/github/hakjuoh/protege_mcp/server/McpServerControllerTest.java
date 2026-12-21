@@ -694,4 +694,32 @@ class McpServerControllerTest {
         c.stop();
         assertEquals(live, c.getConfiguredToolProfile(), "after stop: back to the live preference");
     }
+
+    @Test
+    void disposedControllerRefusesStartAndReportsStandaloneStateSynchronouslyOnStop() throws Exception {
+        McpServerController disposed = newController();
+        assertFalse(disposed.isDisposed());
+        disposed.markDisposed();
+        assertTrue(disposed.isDisposed());
+        assertThrows(IllegalStateException.class, disposed::start);
+        assertThrows(IllegalStateException.class, disposed::startBrokerManaged);
+        assertFalse(disposed.isRunning());
+        assertNull(disposed.getLastError(), "disposal refusal must not populate lastError");
+
+        // stopForDispose captures the standalone running flag under the controller monitor.
+        int previousPort = prefs.getInt(McpConfig.KEY_PORT, McpConfig.DEFAULT_PORT);
+        prefs.putInt(McpConfig.KEY_PORT, 0);
+        McpServerController live = newController();
+        try {
+            live.start();
+            assertTrue(live.isRunning());
+            assertTrue(live.stopForDispose(), "must report true when stopping a standalone server");
+            assertFalse(live.isRunning());
+            assertTrue(live.isDisposed());
+            assertFalse(live.stopForDispose(), "second dispose stop sees stopped state and returns false");
+        } finally {
+            live.stop();
+            prefs.putInt(McpConfig.KEY_PORT, previousPort);
+        }
+    }
 }

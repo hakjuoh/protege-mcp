@@ -106,6 +106,20 @@ class McpBootTest {
         }
     }
 
+    @Test
+    void disposedControllerIsIgnoredByAutoStartAndRefusedByEnsureStarted() throws Exception {
+        McpServerController c = newController();
+        c.markDisposed();
+
+        assertDoesNotThrow(() -> McpBoot.autoStart(c),
+                "autoStart must quietly ignore an already-disposed controller");
+        assertFalse(c.isRunning());
+
+        assertThrows(IllegalStateException.class, () -> McpBoot.ensureStarted(c),
+                "ensureStarted must refuse a disposed controller");
+        assertFalse(c.isRunning());
+    }
+
     private static void setRunning(McpServerController c, boolean value) throws Exception {
         Field f = McpServerController.class.getDeclaredField("running");
         f.setAccessible(true);

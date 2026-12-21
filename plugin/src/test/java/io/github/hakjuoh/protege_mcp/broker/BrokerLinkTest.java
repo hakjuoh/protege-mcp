@@ -72,4 +72,18 @@ class BrokerLinkTest {
             server.stop();
         }
     }
+
+    @Test
+    void attachRefusesDisposedControllerBeforeStartingServer() {
+        BrokerLink link = new BrokerLink(new BrokerHome(temporary.resolve("home")));
+        io.github.hakjuoh.protege_mcp.server.McpServerController controller =
+                new io.github.hakjuoh.protege_mcp.server.McpServerController(
+                        new io.github.hakjuoh.protege_mcp.server.OntologyAccess(null));
+        controller.markDisposed();
+
+        org.junit.jupiter.api.Assertions.assertFalse(link.attach(controller),
+                "attach must refuse a disposed controller");
+        org.junit.jupiter.api.Assertions.assertFalse(controller.isRunning(),
+                "disposed controller must not be started during attach");
+    }
 }

@@ -57,10 +57,12 @@ public class McpServerHook extends EditorKitHook {
                     // us if it later frees).
                     McpBoot.autoStart(toStart);
                 } catch (Exception e) {
-                    // non-fatal: a bind failure must not abort EditorKit creation; surface in the view
-                    toStart.recordStartupFailure(e);
-                    log.error("protege-mcp: MCP server failed to auto-start: {}",
-                            StartupEnvironmentDiagnostics.formatStartupFailure(e), e);
+                    if (!toStart.isDisposed()) {
+                        // non-fatal: a bind failure must not abort EditorKit creation; surface in the view
+                        toStart.recordStartupFailure(e);
+                        log.error("protege-mcp: MCP server failed to auto-start: {}",
+                                StartupEnvironmentDiagnostics.formatStartupFailure(e), e);
+                    }
                 }
             }, "protege-mcp-start");
             starter.setDaemon(true);
@@ -77,16 +79,15 @@ public class McpServerHook extends EditorKitHook {
         final McpServerController toStop = controller;
         controller = null;
         if (toStop != null) {
+            toStop.markDisposed();
             Thread stopper = new Thread(() -> {
-                boolean wasRunning = toStop.isRunning();
-                boolean wasBrokerManaged = toStop.isBrokerManaged();
                 BrokerLink.get().detach(toStop);
-                toStop.stop();
-                if (wasRunning && !wasBrokerManaged) {
-                    // This window ran a server (on the configured port, or on an ephemeral fallback).
-                    // Hand the configured port to another open window so swapping EditorKits (e.g.
-                    // opening a different ontology) doesn't take the server down; promoteSuccessor is
-                    // a no-op if a survivor already holds it. Promote on its own daemon thread so
+                boolean wasStandalone = toStop.stopForDispose();
+                if (wasStandalone) {
+                    // This window ran a standalone server (on the configured port, or on an ephemeral
+                    // fallback). Hand the configured port to another open window so swapping EditorKits
+                    // (e.g. opening a different ontology) doesn't take the server down; promoteSuccessor
+                    // is a no-op if a survivor already holds it. Promote on its own daemon thread so
                     // window-close latency stays bounded by stop() and isn't coupled to the
                     // successor's Jetty boot.
                     Thread promoter = new Thread(McpServerRegistry::promoteSuccessor, "protege-mcp-promote");

@@ -65,6 +65,9 @@ public final class McpServerRegistry {
     /** Pure election logic behind {@link #startIfNoOwner(McpServerController)}; unit-tested directly. */
     static void electAndStartIfNoOwner(Collection<? extends ManagedServer> registered, ManagedServer candidate)
             throws Exception {
+        if (candidate.isDisposed()) {
+            return;
+        }
         for (ManagedServer other : registered) {
             if (other != candidate && other.isRunning() && !other.isBrokerManaged()
                     && (other.getConfiguredPort() == 0 || other.getBoundPort() == other.getConfiguredPort())) {
@@ -97,8 +100,8 @@ public final class McpServerRegistry {
             if (s.isRunning()) {
                 continue; // never restart a live fallback server out from under an active chat
             }
-            if (s.isUserStopped()) {
-                continue; // the user pressed Stop on this window — promotion must not undo that
+            if (s.isUserStopped() || s.isDisposed()) {
+                continue; // never promote a user-stopped or disposed window
             }
             try {
                 s.start();

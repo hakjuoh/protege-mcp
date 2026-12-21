@@ -45,6 +45,7 @@ class McpServerRegistryCoverageTest {
         private int boundPort;
         boolean brokerManaged;
         boolean userStopped;
+        boolean disposed;
         int startAttempts;
 
         CountingServer(boolean initiallyRunning) {
@@ -97,6 +98,11 @@ class McpServerRegistryCoverageTest {
         @Override
         public boolean isUserStopped() {
             return userStopped;
+        }
+
+        @Override
+        public boolean isDisposed() {
+            return disposed;
         }
     }
 
@@ -487,5 +493,21 @@ class McpServerRegistryCoverageTest {
         McpServerRegistry.promoteSuccessor(registered);
         assertEquals(0, waiting.startAttempts, "promotion must defer to the just-elected owner");
         assertFalse(waiting.isRunning());
+    }
+
+    @Test
+    void electAndPromoteSkipDisposedServers() throws Exception {
+        CountingServer disposed = new CountingServer(false);
+        disposed.disposed = true;
+        CountingServer survivor = new CountingServer(false);
+
+        McpServerRegistry.electAndStartIfNoOwner(List.of(disposed), disposed);
+        assertEquals(0, disposed.startAttempts, "disposed candidate must not start");
+        assertFalse(disposed.isRunning());
+
+        McpServerRegistry.promoteSuccessor(List.of(disposed, survivor));
+        assertEquals(0, disposed.startAttempts, "disposed peer must not be promoted");
+        assertEquals(1, survivor.startAttempts, "promotion skips disposed peer and promotes survivor");
+        assertTrue(survivor.isRunning());
     }
 }

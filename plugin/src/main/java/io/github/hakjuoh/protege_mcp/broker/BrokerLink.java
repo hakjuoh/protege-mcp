@@ -74,6 +74,9 @@ public final class BrokerLink {
      * broker can be reached or spawned; the caller then uses standalone mode.
      */
     public synchronized boolean attach(McpServerController controller) {
+        if (controller.isDisposed() || controller.isUserStopped()) {
+            return false;
+        }
         if (windows.containsKey(controller) && controller.isRunning()) {
             return true; // already attached and serving - don't mint a new window identity
         }
@@ -83,9 +86,18 @@ public final class BrokerLink {
             if (!ensureClient(true)) {
                 return false;
             }
+            if (controller.isDisposed() || controller.isUserStopped()) {
+                return false;
+            }
             if (!controller.isRunning()) {
                 controller.startBrokerManaged();
                 startedHere = true;
+            }
+            if (controller.isDisposed()) {
+                if (startedHere) {
+                    controller.stop();
+                }
+                return false;
             }
             String secret = controller.getBrokerSecret();
             if (!controller.isBrokerManaged() || secret == null) {
@@ -107,7 +119,11 @@ public final class BrokerLink {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            log.warn("protege-mcp: could not attach to the shared broker - falling back to standalone", e);
+            if (controller.isDisposed()) {
+                log.debug("protege-mcp: broker attach aborted because the window was disposed");
+            } else {
+                log.warn("protege-mcp: could not attach to the shared broker - falling back to standalone", e);
+            }
             // Leave no zombie behind: an unregistered broker-managed server would be unreachable via
             // the broker AND would block the standalone fallback from starting.
             if (windowAdded) {
