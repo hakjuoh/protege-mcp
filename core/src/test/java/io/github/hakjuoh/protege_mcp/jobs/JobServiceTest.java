@@ -1838,6 +1838,33 @@ class JobServiceTest {
         assertEquals("unknown_job", error.error().code());
     }
 
+    @Test
+    void backwardsWallClockStepClampsTimestampsAndKeepsGetListAndCancelHealthy() {
+        MutableClock clock = new MutableClock(NOW);
+        ManualScheduler scheduler = new ManualScheduler();
+        JobService jobs = service(clock, scheduler, JobRuntimeConfig.defaults());
+        JobOwner owner = owner("clock-step");
+
+        JobDescriptor queued = jobs.start(submission(owner, "clock-1", identity(owner), success())).job();
+        clock.advance(Duration.ofMinutes(-2));
+        scheduler.runNext();
+
+        JobDescriptor done = jobs.get(owner, queued.jobId());
+        assertEquals(JobState.SUCCEEDED, done.state());
+        assertEquals(queued.createdAt(), done.startedAt());
+        assertEquals(queued.createdAt(), done.completedAt());
+
+        JobDescriptor queued2 = jobs.start(submission(owner, "clock-2",
+                identity(owner, "clock-2"), success())).job();
+        clock.advance(Duration.ofMinutes(-5));
+        JobCancelResult cancelled = jobs.cancel(owner, queued2.jobId());
+        assertEquals(JobCancelOutcome.CANCELLED, cancelled.outcome());
+        assertEquals(queued2.createdAt(), cancelled.job().completedAt());
+
+        JobPage page = jobs.list(owner, 10, null);
+        assertEquals(2, page.jobs().size());
+    }
+
     private static void awaitState(JobService jobs, JobOwner owner, String id, JobState expected)
             throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);

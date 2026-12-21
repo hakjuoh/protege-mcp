@@ -62,13 +62,19 @@ final class JobRecord {
         this.events = events;
     }
 
+    void markStarted(Instant now) {
+        Instant candidate = java.util.Objects.requireNonNull(now, "start time");
+        startedAt = candidate.isBefore(createdAt) ? createdAt : candidate;
+    }
+
     void transition(JobState next, Instant terminalAt) {
         if (!state.canTransitionTo(next)) {
             throw new IllegalStateException("illegal job transition " + state + " -> " + next);
         }
         if (next.terminal()) {
             if (terminalAt == null) throw new IllegalArgumentException("terminal time is required");
-            completedAt = terminalAt;
+            Instant floor = startedAt != null ? startedAt : createdAt;
+            completedAt = terminalAt.isBefore(floor) ? floor : terminalAt;
         }
         state = next;
     }

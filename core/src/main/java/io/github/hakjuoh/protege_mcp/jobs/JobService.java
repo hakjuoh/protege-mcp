@@ -291,42 +291,45 @@ public final class JobService implements AutoCloseable {
         JobTask discarded = null;
         JobCancelOutcome outcome;
         JobDescriptor descriptor;
-        synchronized (record) {
-            JobCommitFence observed = record.fence.get();
-            if (record.state.terminal()) {
-                outcome = JobCancelOutcome.ALREADY_TERMINAL;
-            } else if (observed == JobCommitFence.COMMIT_STARTED
-                    || observed == JobCommitFence.PUBLICATION_STARTED) {
-                outcome = JobCancelOutcome.COMMIT_IN_PROGRESS;
-            } else {
-                boolean newRequest = observed == JobCommitFence.OPEN
-                        && record.fence.compareAndSet(
-                                JobCommitFence.OPEN, JobCommitFence.CANCELLED);
-                if (newRequest) enqueueEventLocked(record, JobEventKind.CANCEL_REQUESTED);
-                if (record.state == JobState.QUEUED) {
-                    record.cancelled(clock.instant(),
-                            "Cancellation completed before worker claim.");
-                    handle = record.handle;
-                    discarded = record.takeTask();
-                    outcome = JobCancelOutcome.CANCELLED;
+        try {
+            synchronized (record) {
+                JobCommitFence observed = record.fence.get();
+                if (record.state.terminal()) {
+                    outcome = JobCancelOutcome.ALREADY_TERMINAL;
+                } else if (observed == JobCommitFence.COMMIT_STARTED
+                        || observed == JobCommitFence.PUBLICATION_STARTED) {
+                    outcome = JobCancelOutcome.COMMIT_IN_PROGRESS;
                 } else {
-                    if (record.state == JobState.RUNNING) {
-                        record.transition(JobState.CANCEL_PENDING, null);
-                        record.phase = "cancel_pending";
-                        record.progress = "Cancellation requested; waiting for the worker to stop.";
-                        record.progressSequence++;
+                    boolean newRequest = observed == JobCommitFence.OPEN
+                            && record.fence.compareAndSet(
+                                    JobCommitFence.OPEN, JobCommitFence.CANCELLED);
+                    if (newRequest) enqueueEventLocked(record, JobEventKind.CANCEL_REQUESTED);
+                    if (record.state == JobState.QUEUED) {
+                        record.cancelled(clock.instant(),
+                                "Cancellation completed before worker claim.");
+                        handle = record.handle;
+                        discarded = record.takeTask();
+                        outcome = JobCancelOutcome.CANCELLED;
+                    } else {
+                        if (record.state == JobState.RUNNING) {
+                            record.transition(JobState.CANCEL_PENDING, null);
+                            record.phase = "cancel_pending";
+                            record.progress = "Cancellation requested; waiting for the worker to stop.";
+                            record.progressSequence++;
+                        }
+                        handle = record.handle;
+                        cancellationTarget = record.task;
+                        outcome = JobCancelOutcome.CANCEL_REQUESTED;
                     }
-                    handle = record.handle;
-                    cancellationTarget = record.task;
-                    outcome = JobCancelOutcome.CANCEL_REQUESTED;
                 }
+                descriptor = record.snapshot();
             }
-            descriptor = record.snapshot();
+        } finally {
+            requestCancellation(cancellationTarget);
+            requestInterrupt(handle);
+            discard(discarded);
         }
         drainEventsIfAvailable(record);
-        requestCancellation(cancellationTarget);
-        requestInterrupt(handle);
-        discard(discarded);
         return new JobCancelResult(descriptor, outcome);
     }
 
@@ -441,7 +444,7 @@ public final class JobService implements AutoCloseable {
                 execute = false;
             } else {
                 record.transition(JobState.RUNNING, null);
-                record.startedAt = clock.instant();
+                record.markStarted(clock.instant());
                 record.phase = "running";
                 record.progress = "Worker claimed the job.";
                 record.progressSequence++;
