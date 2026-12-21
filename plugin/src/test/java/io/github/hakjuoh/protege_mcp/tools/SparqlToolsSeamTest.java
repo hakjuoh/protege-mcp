@@ -308,4 +308,34 @@ class SparqlToolsSeamTest {
         assertTrue(iso.getAxioms().isEmpty(), "an empty closure yields an axiom-free snapshot");
         assertFalse(iso.getOntologyID().isAnonymous(), "the provided named id is still honoured");
     }
+
+    @Test
+    void queryResultEnforcesSingleDeadlineAcrossSnapshotAndEvaluation() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/sparql-deadline"));
+        OWLModelManager base = FakeModelManager.over(o);
+        OWLModelManager slow = (OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                SparqlToolsSeamTest.class.getClassLoader(),
+                new Class<?>[] {OWLModelManager.class},
+                (proxy, method, args) -> {
+                    if ("getActiveOntology".equals(method.getName())) {
+                        Thread.sleep(60L);
+                    }
+                    try {
+                        return method.invoke(base, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+        ToolContext ctx = new ToolContext(
+                io.github.hakjuoh.protege_mcp.server.HeadlessAccess.over(slow), null);
+
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("query", "SELECT ?s WHERE { ?s a owl:Class }");
+        args.put("timeout_ms", 25);
+
+        ToolArgException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                ToolArgException.class, () -> SparqlTools.queryResult(ctx, args));
+        assertTrue(ex.getMessage().contains("timed out"), ex::getMessage);
+    }
 }

@@ -79,7 +79,8 @@ public final class SparqlTools {
         if (timeout <= 0) {
             timeout = 120_000;
         }
-        final int snapshotTimeout = timeout;
+        final long deadlineNanos = System.nanoTime()
+                + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeout);
         SparqlSnapshotCache cache = ctx.sparqlCache();
         // Fast path: reuse the cached Turtle snapshot when the model is unchanged (its stamp still equals
         // the live version). A GUI-side prefix edit (Active ontology ▸ Prefixes) mutates the document
@@ -90,27 +91,35 @@ public final class SparqlTools {
         SparqlSnapshotCache.Entry entry = cache.get(inferred);
         if (entry != null) {
             final SparqlSnapshotCache.Entry hit = entry;
+            long remaining = remainingBudgetMs(deadlineNanos, timeout);
             boolean prefixesChanged = ctx.access().compute(
-                    mm -> !prefixMap(mm, mm.getActiveOntology()).equals(hit.prefixes), snapshotTimeout);
+                    mm -> !prefixMap(mm, mm.getActiveOntology()).equals(hit.prefixes), remaining);
             if (prefixesChanged) {
                 cache.invalidate();
                 entry = null;
             }
         }
         if (entry == null) {
+            long remaining = remainingBudgetMs(deadlineNanos, timeout);
             // Miss: build + stamp the snapshot inside ONE EDT task, so no change can interleave between
-            // reading the version and taking the snapshot (listeners fire on the EDT).
+            // reading the version and taking the snapshot (listeners fire on the EDT). Re-check the cache
+            // on entry so queued retries reuse a snapshot built by an earlier call.
             entry = ctx.access().compute(mm -> {
                 cache.installIfNeeded(mm);
+                SparqlSnapshotCache.Entry already = cache.get(inferred);
+                if (already != null && prefixMap(mm, mm.getActiveOntology()).equals(already.prefixes)) {
+                    return already;
+                }
                 long v = cache.version();
                 Snapshot snap = snapshot(mm, inferred);
                 byte[] turtle = toTurtleBytes(snap.ontology());
                 return cache.store(inferred, v, turtle, snap.prefixes(), snap.note());
-            }, snapshotTimeout);
+            }, remaining);
         }
+        long evalTimeout = remainingBudgetMs(deadlineNanos, timeout);
         if (hasQueries) {
             List<Map<String, Object>> results = executeTurtleBatch(
-                    entry.turtle, entry.prefixes, batchQueries, limit, timeout);
+                    entry.turtle, entry.prefixes, batchQueries, limit, evalTimeout);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("query_count", results.size());
             out.put("results", results);
@@ -120,11 +129,20 @@ public final class SparqlTools {
             return out;
         }
         Map<String, Object> result =
-                executeTurtle(entry.turtle, entry.prefixes, singleQuery, limit, timeout);
+                executeTurtle(entry.turtle, entry.prefixes, singleQuery, limit, evalTimeout);
         if (entry.note != null) {
             result.put("note", entry.note);
         }
         return result;
+    }
+
+    private static long remainingBudgetMs(long deadlineNanos, int totalTimeoutMs) {
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0L) {
+            throw new ToolArgException(
+                    "SPARQL query timed out after " + totalTimeoutMs + " ms.");
+        }
+        return Math.max(1L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remainingNanos));
     }
 
     private static io.modelcontextprotocol.spec.McpSchema.CallToolResult query(ToolContext ctx,
