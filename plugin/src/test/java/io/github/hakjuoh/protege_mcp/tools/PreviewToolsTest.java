@@ -99,4 +99,55 @@ class PreviewToolsTest {
                 (java.util.List<java.util.Map<String, Object>>) out.get("operations");
         assertTrue(String.valueOf(rows.get(0).get("error")).contains("strict: would mint"), rows.toString());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void targetOntologyClosureIsUsedForMintDetectionInPreviewApplyAndPlan() throws OWLOntologyCreationException {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology active = m.createOntology(IRI.create("http://example.org/a"));
+        OWLOntology sibling = m.createOntology(IRI.create("http://example.org/b"));
+        OWLClass onlyInA = df.getOWLClass(IRI.create("http://example.org/a#OnlyA"));
+        OWLClass x = df.getOWLClass(IRI.create("http://example.org/b#X"));
+        OWLClass y = df.getOWLClass(IRI.create("http://example.org/b#Y"));
+        m.addAxiom(active, df.getOWLDeclarationAxiom(onlyInA));
+        m.addAxiom(sibling, df.getOWLDeclarationAxiom(x));
+        m.addAxiom(sibling, df.getOWLDeclarationAxiom(y));
+        var mm = FakeModelManager.over(active);
+
+        java.util.List<java.util.Map<String, Object>> ownOps = java.util.List.of(java.util.Map.of(
+                "op", "add", "axiom_type", "subclass_of",
+                "sub", x.getIRI().toString(), "super", y.getIRI().toString()));
+        // Preview with strict=true against sibling B succeeds with zero new_entities
+        java.util.Map<String, Object> prev = (java.util.Map<String, Object>)
+                PreviewTools.preview(mm, ownOps, true, "http://example.org/b").structuredContent();
+        java.util.Map<String, Object> prevSummary = (java.util.Map<String, Object>) prev.get("summary");
+        assertTrue(((Number) prevSummary.get("errors")).intValue() == 0, prev.toString());
+        assertTrue(((Number) ((java.util.Map<String, Object>) prevSummary.get("new_entities"))
+                .get("count")).intValue() == 0, prev.toString());
+
+        // Plan with strict=true against sibling B succeeds cleanly
+        ChangePlanner.Plan plan = ChangePlanner.plan(mm, ownOps, true, "http://example.org/b");
+        assertTrue(plan.errors().isEmpty(), plan.errors().toString());
+        assertTrue(plan.changes().size() == 1, plan.changes().toString());
+
+        // Strict targeting sibling B with an entity only known in active A refuses as minted
+        java.util.List<java.util.Map<String, Object>> foreignOps = java.util.List.of(java.util.Map.of(
+                "op", "add", "axiom_type", "subclass_of",
+                "sub", x.getIRI().toString(), "super", onlyInA.getIRI().toString()));
+        java.util.Map<String, Object> foreignPrev = (java.util.Map<String, Object>)
+                PreviewTools.preview(mm, foreignOps, true, "http://example.org/b").structuredContent();
+        java.util.Map<String, Object> foreignSummary = (java.util.Map<String, Object>) foreignPrev.get("summary");
+        assertTrue(((Number) foreignSummary.get("errors")).intValue() == 1, foreignPrev.toString());
+
+        // Apply with strict=true against sibling B succeeds and reports zero new_entities
+        java.util.Map<String, Object> applied = BatchWriteService.applyBatchData(
+                mm, ownOps, true, "http://example.org/b");
+        java.util.Map<String, Object> applySummary = (java.util.Map<String, Object>) applied.get("summary");
+        assertTrue(((Number) applySummary.get("added")).intValue() == 1, applied.toString());
+        assertTrue(((Number) applySummary.get("errors")).intValue() == 0, applied.toString());
+        assertTrue(((Number) ((java.util.Map<String, Object>) applySummary.get("new_entities"))
+                .get("count")).intValue() == 0, applied.toString());
+        assertTrue(sibling.containsAxiom(df.getOWLSubClassOfAxiom(x, y)));
+    }
 }

@@ -57,15 +57,17 @@ final class ChangePlanner {
         }
         OWLOntology active = mm.getActiveOntology();
         RefactorTools.resolveTargetOntologyOrActive(mm, null, defaultOntologyRef);
-        Set<OWLOntology> closure = active.getImportsClosure();
         Map<String, OWLOntology> targetOntologies = new LinkedHashMap<>();
+        Map<String, Set<OWLOntology>> closureByTarget = new LinkedHashMap<>();
         Map<String, Set<OWLAxiom>> initialByTarget = new LinkedHashMap<>();
         Map<String, Set<OWLAxiom>> simulatedByTarget = new LinkedHashMap<>();
-        Set<OWLAxiom> allSimulatedAdds = new LinkedHashSet<>();
+        Map<String, Set<OWLAxiom>> simulatedAddsByTarget = new LinkedHashMap<>();
         targetOntologies.put(null, active);
+        closureByTarget.put(null, active.getImportsClosure());
         Set<OWLAxiom> activeInitial = new LinkedHashSet<>(active.getAxioms());
         initialByTarget.put(null, activeInitial);
         simulatedByTarget.put(null, new LinkedHashSet<>(activeInitial));
+        simulatedAddsByTarget.put(null, new LinkedHashSet<>());
 
         List<Map<String, Object>> rows = new ArrayList<>();
         List<String> errors = new ArrayList<>();
@@ -91,9 +93,11 @@ final class ChangePlanner {
                                 .ontologyKey(targetOnt);
                 if (!initialByTarget.containsKey(targetKey)) {
                     targetOntologies.put(targetKey, targetOnt);
+                    closureByTarget.put(targetKey, targetOnt.getImportsClosure());
                     Set<OWLAxiom> init = new LinkedHashSet<>(targetOnt.getAxioms());
                     initialByTarget.put(targetKey, init);
                     simulatedByTarget.put(targetKey, new LinkedHashSet<>(init));
+                    simulatedAddsByTarget.put(targetKey, new LinkedHashSet<>());
                 }
                 if ((opOntRef != null && !opOntRef.isBlank()) || targetKey != null) {
                     row.put("ontology",
@@ -111,8 +115,10 @@ final class ChangePlanner {
                 row.put("axiom", Tools.axiomJson(mm, axiom));
                 boolean present = simulated.contains(axiom);
                 if ("add".equals(op)) {
+                    Set<OWLOntology> targetClosure = closureByTarget.get(targetKey);
+                    Set<OWLAxiom> targetSimAdds = simulatedAddsByTarget.get(targetKey);
                     Set<OWLEntity> minted = newEntitiesAfterSimulation(
-                            closure, allSimulatedAdds, simulated, initial, axiom);
+                            targetClosure, targetSimAdds, simulated, initial, axiom);
                     if (strict && !minted.isEmpty()) {
                         throw new ToolArgException("strict: would mint "
                                 + EntityRendering.renderMinted(mm, minted));
@@ -121,7 +127,7 @@ final class ChangePlanner {
                         row.put("effect", "no-op (already present)");
                     } else {
                         simulated.add(axiom);
-                        allSimulatedAdds.add(axiom);
+                        targetSimAdds.add(axiom);
                         row.put("effect", "add");
                     }
                 } else if (!present) {
@@ -179,9 +185,10 @@ final class ChangePlanner {
                     continue;
                 }
                 OWLOntology targetOnt = targetOntologies.get(key);
+                Set<OWLOntology> targetClosure = closureByTarget.get(key);
                 Set<OWLEntity> minted = new LinkedHashSet<>();
                 for (OWLAxiom axiom : adds) {
-                    minted.addAll(PreviewTools.newEntities(closure, axiom));
+                    minted.addAll(PreviewTools.newEntities(targetClosure, axiom));
                 }
                 List<OWLOntologyChange> declarationPlan = new ArrayList<>();
                 for (OWLAxiom axiom : adds) {

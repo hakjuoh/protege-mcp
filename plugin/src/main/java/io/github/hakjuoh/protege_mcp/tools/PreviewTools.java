@@ -44,7 +44,7 @@ public final class PreviewTools {
             List<Map<String, Object>> operations, boolean strict, String defaultOnt) {
         OWLOntology active = mm.getActiveOntology();
         RefactorTools.resolveTargetOntologyOrActive(mm, null, defaultOnt);
-        Set<OWLOntology> closure = active.getImportsClosure();
+        Map<OWLOntology, Set<OWLOntology>> closureByOnt = new LinkedHashMap<>();
         List<Map<String, Object>> rows = new ArrayList<>();
         Set<OWLEntity> allNew = new LinkedHashSet<>();
         int adds = 0;
@@ -56,7 +56,6 @@ public final class PreviewTools {
         // [remove Y, add Y], [add X, remove X] and [add X, add X].
         Map<OWLOntology, Set<OWLAxiom>> simAddedByOnt = new java.util.LinkedHashMap<>();
         Map<OWLOntology, Set<OWLAxiom>> simRemovedByOnt = new java.util.LinkedHashMap<>();
-        Set<OWLAxiom> allSimAdded = new LinkedHashSet<>();
 
         for (int i = 0; i < operations.size(); i++) {
             Map<String, Object> item = operations.get(i);
@@ -101,8 +100,10 @@ public final class PreviewTools {
                         noOps++;
                     }
                 } else {
+                    Set<OWLOntology> targetClosure = closureByOnt.computeIfAbsent(
+                            targetOnt, OWLOntology::getImportsClosure);
                     Set<OWLEntity> ne = BatchWriteService.newEntitiesAfterSimulatedAdds(
-                            closure, allSimAdded, ax);
+                            targetClosure, simAdded, ax);
                     if (strict && !ne.isEmpty()) {
                         row.put("error", "strict: would mint " + EntityRendering.renderMinted(mm, ne));
                         errors++;
@@ -121,7 +122,6 @@ public final class PreviewTools {
                         noOps++;
                     } else {
                         simAdded.add(ax);
-                        allSimAdded.add(ax);
                         simRemoved.remove(ax);
                         adds++;
                     }

@@ -90,12 +90,11 @@ final class BatchWriteService {
             boolean apply) {
         OWLOntology active = mm.getActiveOntology();
         RefactorTools.resolveTargetOntologyOrActive(mm, null, defaultOntologyRef);
-        Set<OWLOntology> closure = active.getImportsClosure();
+        Map<OWLOntology, Set<OWLOntology>> closureByOnt = new LinkedHashMap<>();
         List<Map<String, Object>> rows = new ArrayList<>();
         List<OWLOntologyChange> toApply = new ArrayList<>();
         Map<OWLOntology, Set<OWLAxiom>> simAddedByOnt = new LinkedHashMap<>();
         Map<OWLOntology, Set<OWLAxiom>> simRemovedByOnt = new LinkedHashMap<>();
-        Set<OWLAxiom> allSimAdded = new LinkedHashSet<>(); // net-new axioms this batch plans to add
         boolean multiOntology = false;
         int added = 0;
         int removed = 0;
@@ -151,7 +150,9 @@ final class BatchWriteService {
                         noOps++;
                     }
                 } else {
-                    Set<OWLEntity> minted = newEntitiesAfterSimulatedAdds(closure, allSimAdded, ax);
+                    Set<OWLOntology> targetClosure = closureByOnt.computeIfAbsent(
+                            targetOnt, OWLOntology::getImportsClosure);
+                    Set<OWLEntity> minted = newEntitiesAfterSimulatedAdds(targetClosure, simAdded, ax);
                     if (strict && !minted.isEmpty()) {
                         row.put(
                                 "error",
@@ -164,7 +165,6 @@ final class BatchWriteService {
                     } else {
                         toApply.add(new AddAxiom(targetOnt, ax));
                         simAdded.add(ax);
-                        allSimAdded.add(ax);
                         simRemoved.remove(ax);
                         row.put("applied", true);
                         added++;
@@ -187,17 +187,20 @@ final class BatchWriteService {
             }
             rows.add(row);
         }
-        // Compute net-new entities before applying changes. Afterwards they already exist in the
-        // closure and would incorrectly disappear from summary.new_entities even though the
-        // per-operation rows identified them.
-        Set<OWLEntity> mintedAll = newEntitiesIntroducedByAxioms(closure, allSimAdded);
+        // Compute net-new entities per target ontology against its own imports closure before
+        // applying changes. Afterwards they already exist in the target closure and would
+        // incorrectly disappear from summary.new_entities.
+        Set<OWLEntity> mintedAll = new LinkedHashSet<>();
         for (Map.Entry<OWLOntology, Set<OWLAxiom>> entry : simAddedByOnt.entrySet()) {
             OWLOntology targetOnt = entry.getKey();
             Set<OWLAxiom> ontAdds = entry.getValue();
             if (ontAdds.isEmpty()) {
                 continue;
             }
-            Set<OWLEntity> ontMinted = newEntitiesIntroducedByAxioms(closure, ontAdds);
+            Set<OWLOntology> targetClosure = closureByOnt.computeIfAbsent(
+                    targetOnt, OWLOntology::getImportsClosure);
+            Set<OWLEntity> ontMinted = newEntitiesIntroducedByAxioms(targetClosure, ontAdds);
+            mintedAll.addAll(ontMinted);
             List<OWLOntologyChange> ontDeclPlan = new ArrayList<>();
             for (OWLAxiom ax : ontAdds) {
                 ontDeclPlan.add(new AddAxiom(targetOnt, ax));
