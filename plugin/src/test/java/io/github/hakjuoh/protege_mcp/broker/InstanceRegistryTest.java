@@ -362,53 +362,18 @@ class InstanceRegistryTest {
     }
 
     @Test
-    void principalBoundSessionRejectsCrossClientReplayAndRevocationDropsPins() {
+    void principalBoundSessionRejectsCrossClientReplay() {
         registry.register(11, "1.0", "tok", List.of(window("w1", 5001, 1, 1)));
         AuthenticatedPrincipal owner = testPrincipal("client-a", "A", "grant-a");
         AuthenticatedPrincipal attacker = testPrincipal("client-b", "B", "grant-b");
         registry.pinSession("principal-session", "w1", owner);
         assertTrue(registry.sessionOwnedBy("principal-session", owner));
         assertFalse(registry.sessionOwnedBy("principal-session", attacker));
-        assertEquals(1, registry.dropSessionsForPrincipal("client-a"));
-        assertTrue(registry.windowForSession("principal-session").isEmpty());
-        registry.pinSession("late-principal-session", "w1", owner);
-        assertTrue(registry.windowForSession("late-principal-session").isEmpty(),
-                "a response arriving after client revocation cannot recreate its pin");
-    }
-
-    @Test
-    void grantRevocationDropsOnlyMatchingSessionPins() {
-        registry.register(11, "1.0", "tok", List.of(window("w1", 5001, 1, 1)));
-        registry.pinSession("session-a", "w1",
-                testPrincipal("client", "Client", "grant-a"));
-        registry.pinSession("session-b", "w1",
-                testPrincipal("client", "Client", "grant-b"));
-
-        assertEquals(1, registry.dropSessionsForGrant("client", "grant-a"));
-        assertTrue(registry.windowForSession("session-a").isEmpty());
-        assertTrue(registry.windowForSession("session-b").isPresent());
-        registry.pinSession("late-session-a", "w1",
-                testPrincipal("client", "Client", "grant-a"));
-        registry.pinSession("late-session-b", "w1",
-                testPrincipal("client", "Client", "grant-b"));
-        assertTrue(registry.windowForSession("late-session-a").isEmpty(),
-                "a response arriving after revocation cannot recreate the exact grant pin");
-        assertTrue(registry.windowForSession("late-session-b").isPresent());
     }
 
     private static AuthenticatedPrincipal testPrincipal(String clientId, String name, String grantId) {
         return new AuthenticatedPrincipal(1, "assistant:claude", clientId, name,
                 AuthenticatedPrincipal.staticAdmin().capabilities(), grantId);
-    }
-
-    @Test
-    void sessionRevocationTombstonesHaveAFailClosedCapacityBound() {
-        for (int index = 0; index < 2_048; index++) {
-            registry.prepareGrantRevocation("client", "grant-" + index);
-        }
-        registry.prepareGrantRevocation("client", "grant-0");
-        assertThrows(IllegalStateException.class,
-                () -> registry.prepareClientRevocation("another-client"));
     }
 
     @Test

@@ -5,68 +5,55 @@ import static io.github.hakjuoh.protege_mcp.ui.ChatIcons.iconButton;
 
 import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
-import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 import io.github.hakjuoh.protege_mcp.chat.Providers;
+import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
-import io.github.hakjuoh.protege_mcp.external.ProviderConfigurationEvents;
-import io.github.hakjuoh.protege_mcp.external.ProviderConfigurationStore;
-import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
-import io.github.hakjuoh.protege_mcp.external.ProviderOwnerConfig;
-import io.github.hakjuoh.protege_mcp.external.ProviderPolicyBindings;
 import io.github.hakjuoh.protege_mcp.policy.PolicyIssue;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
-import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.McpServerRegistry;
-import io.github.hakjuoh.protege_mcp.tools.OntologyDocumentLoader;
-import io.github.hakjuoh.protege_mcp.tools.OntologyImportMapping;
-import io.github.hakjuoh.protege_mcp.tools.PinnedOntologyHttpFetcher;
-import io.github.hakjuoh.protege_mcp.tools.SidecarPaths;
 import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyRegistrySync;
-import io.github.hakjuoh.protege_mcp.tools.ProjectPolicyMembershipService;
+import io.github.hakjuoh.protege_mcp.tools.SidecarPaths;
 import io.github.hakjuoh.protege_mcp.tools.UiOntologyImportResolver;
 import io.github.hakjuoh.protege_mcp.tools.WriteTools;
 import io.github.hakjuoh.protege_mcp.ui.ChatIcons.Glyph;
 import io.github.hakjuoh.protege_mcp.ui.ChatTranscriptPane.Kind;
 
-import org.protege.editor.core.ui.workspace.WorkspaceTab;
 import org.protege.editor.owl.model.OWLModelManager;
+import org.protege.editor.owl.model.OWLWorkspace;
 import org.protege.editor.owl.model.event.EventType;
 import org.protege.editor.owl.model.event.OWLModelManagerListener;
-import org.protege.editor.owl.ui.view.AbstractOWLViewComponent;
 import org.protege.editor.owl.ui.OWLIcons;
+import org.protege.editor.owl.ui.view.AbstractOWLViewComponent;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Insets;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
-import javax.swing.JFileChooser;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -90,7 +77,6 @@ import javax.swing.Timer;
 public class ChatView extends AbstractOWLViewComponent {
 
     private static final long serialVersionUID = 1L;
-    private static final Logger log = LoggerFactory.getLogger(ChatView.class);
 
     private static final String INTRO =
             "Ask about the active ontology, or ask for edits. The assistant runs your local CLI and"
@@ -114,20 +100,12 @@ public class ChatView extends AbstractOWLViewComponent {
     private JSplitPane workspaceSplit;
     private AssistantPromptBar promptBar;
     private JButton revokeGrantsButton;
-    private volatile RecursiveProjectWatcher projectWatcher;
-    private volatile Path watchedProjectRoot;
-    private volatile Path governingPolicyPath;
     private OWLModelManagerListener modelManagerListener;
     private ActiveOntologyEvents activeOntologyEvents;
     private ExecutorService policyLoader;
-    private ExecutorService ontologyOpener;
-    private final AtomicLong policyRefreshGeneration = new AtomicLong();
-    private final AtomicLong policySelectionEpoch = new AtomicLong();
-    private final java.util.Set<Path> openingOntologyPaths =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static final int MAX_IMPORT_RESOLUTION_ROUNDS = 4;
-    private static final int MAX_REDIRECT_HOST_APPROVALS = 5;
-    private static final int REMOTE_IMPORT_TIMEOUT_MS = 15_000;
+    private final GenerationGuard policyRefreshGeneration = new GenerationGuard();
+    private final GenerationGuard policySelectionEpoch = new GenerationGuard();
+    private final Set<Path> openingOntologyPaths = ConcurrentHashMap.newKeySet();
 
     record RemoteImportPrompt(
             Path documentPath,
@@ -159,25 +137,25 @@ public class ChatView extends AbstractOWLViewComponent {
     }
 
     OWLModelManager testModelManager;
-    java.util.function.BiPredicate<Path, String> duplicateOntologySwitchPrompter;
-    java.util.function.BiPredicate<Path, List<UiOntologyImportResolver.LocalImportMatch>>
+    BiPredicate<Path, String> duplicateOntologySwitchPrompter;
+    BiPredicate<Path, List<UiOntologyImportResolver.LocalImportMatch>>
             localImportCatalogPrompter;
-    java.util.function.Function<RemoteImportPrompt, List<String>> remoteImportAccessPrompter;
-    java.util.function.BiPredicate<Path, List<UiOntologyImportResolver.FailedImport>>
+    Function<RemoteImportPrompt, List<String>> remoteImportAccessPrompter;
+    BiPredicate<Path, List<UiOntologyImportResolver.FailedImport>>
             openWithoutFailedImportsPrompter;
-    java.util.function.Function<Path, OpenProgressHandle>
-            openProgressFactory;
+    Function<Path, OpenProgressHandle> openProgressFactory;
     RemoteImportDownloader remoteImportDownloader;
-    java.util.function.BiConsumer<Path, String> openOntologyErrorReporter;
-    java.util.function.Consumer<Path> policyEditorOpener;
+    BiConsumer<Path, String> openOntologyErrorReporter;
+    Consumer<Path> policyEditorOpener;
 
     private OWLModelManager modelManager() {
         return testModelManager != null ? testModelManager : getOWLModelManager();
     }
+
     private volatile PolicyBadgeSnapshot policySnapshot;
-    private volatile boolean policySyncBusy;
     private volatile boolean disposed;
-    private final Runnable providerConfigurationListener = this::requestPolicyRefresh;
+    private OntologyOpenController ontologyOpenController;
+    private PolicyBadgeController policyBadgeController;
     private ChatProviderControls providerControls;
     private ChatAttachmentController attachmentController;
     private ChatTurnController turnController;
@@ -198,11 +176,8 @@ public class ChatView extends AbstractOWLViewComponent {
             thread.setDaemon(true);
             return thread;
         });
-        ontologyOpener = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "protege-project-ontology-opener");
-            thread.setDaemon(true);
-            return thread;
-        });
+        policyBadgeController();
+        ontologyOpenController().start();
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
@@ -258,7 +233,7 @@ public class ChatView extends AbstractOWLViewComponent {
             getOWLModelManager().addListener(modelManagerListener);
         }
         refreshOntologySelectorAndPolicy();
-        ProviderConfigurationEvents.addChangeListener(providerConfigurationListener);
+        policyBadgeController().start();
 
         showIntro();
         if (Providers.available().isEmpty()) {
@@ -365,14 +340,14 @@ public class ChatView extends AbstractOWLViewComponent {
         policyStatusBadge.setMargin(new Insets(0, 0, 0, 0));
         policyStatusBadge.setFocusPainted(true);
         policyStatusBadge.getAccessibleContext().setAccessibleName("Project policy status");
-        policyStatusBadge.addActionListener(e -> onPolicyBadgeClicked());
+        policyStatusBadge.addActionListener(e -> policyBadgeController().onPolicyBadgeClicked());
 
         policySyncButton = iconButton(
                 icon(Glyph.CREATE, 18, c -> ChatPalette.forComponent(c).accent, null),
                 "Create or synchronize project policy from saved Preferences");
         policySyncButton.setMargin(new Insets(0, 0, 0, 0));
         policySyncButton.getAccessibleContext().setAccessibleName("Create project policy");
-        policySyncButton.addActionListener(e -> onSyncPolicyClicked());
+        policySyncButton.addActionListener(e -> policyBadgeController().onSyncPolicyClicked());
 
         JLabel explorerTitle = new JLabel("Project Explorer");
         explorerTitle.setFont(smallBold.deriveFont(12f));
@@ -939,708 +914,208 @@ public class ChatView extends AbstractOWLViewComponent {
         projectHeaderBar.revalidate();
     }
 
+    private synchronized OntologyOpenController ontologyOpenController() {
+        if (ontologyOpenController == null) {
+            ontologyOpenController = buildOntologyOpenController();
+        }
+        return ontologyOpenController;
+    }
+
+    private OntologyOpenController buildOntologyOpenController() {
+        return new OntologyOpenController(new OntologyOpenController.Host() {
+            @Override
+            public Component dialogParent() {
+                return ChatView.this;
+            }
+
+            @Override
+            public boolean isDisposed() {
+                return disposed;
+            }
+
+            @Override
+            public OWLModelManager modelManager() {
+                return ChatView.this.modelManager();
+            }
+
+            @Override
+            public OWLWorkspace workspace() {
+                return getOWLWorkspace();
+            }
+
+            @Override
+            public ExecutorService fallbackOpenerExecutor() {
+                return policyLoader;
+            }
+
+            @Override
+            public Set<Path> openingOntologyPaths() {
+                return openingOntologyPaths;
+            }
+
+            @Override
+            public ProjectPolicy currentSnapshotPolicy() {
+                return policyBadgeController().currentValidPolicy();
+            }
+
+            @Override
+            public void requestPolicyRefresh() {
+                ChatView.this.requestPolicyRefresh();
+            }
+
+            @Override
+            public void openPolicyFile(Path policyPath) {
+                policyBadgeController().openPolicyFile(policyPath);
+            }
+
+            @Override
+            public BiPredicate<Path, String> duplicateOntologySwitchPrompter() {
+                return duplicateOntologySwitchPrompter;
+            }
+
+            @Override
+            public BiPredicate<Path, List<UiOntologyImportResolver.LocalImportMatch>>
+                    localImportCatalogPrompter() {
+                return localImportCatalogPrompter;
+            }
+
+            @Override
+            public Function<RemoteImportPrompt, List<String>> remoteImportAccessPrompter() {
+                return remoteImportAccessPrompter;
+            }
+
+            @Override
+            public BiPredicate<Path, List<UiOntologyImportResolver.FailedImport>>
+                    openWithoutFailedImportsPrompter() {
+                return openWithoutFailedImportsPrompter;
+            }
+
+            @Override
+            public Function<Path, OpenProgressHandle> openProgressFactory() {
+                return openProgressFactory;
+            }
+
+            @Override
+            public RemoteImportDownloader remoteImportDownloader() {
+                return remoteImportDownloader;
+            }
+
+            @Override
+            public BiConsumer<Path, String> openOntologyErrorReporter() {
+                return openOntologyErrorReporter;
+            }
+        });
+    }
+
+    private synchronized PolicyBadgeController policyBadgeController() {
+        if (policyBadgeController == null) {
+            policyBadgeController = buildPolicyBadgeController();
+        }
+        return policyBadgeController;
+    }
+
+    private PolicyBadgeController buildPolicyBadgeController() {
+        return new PolicyBadgeController(new PolicyBadgeController.Host() {
+            @Override
+            public Component dialogParent() {
+                return ChatView.this;
+            }
+
+            @Override
+            public boolean isDisposed() {
+                return disposed;
+            }
+
+            @Override
+            public OWLModelManager modelManager() {
+                return ChatView.this.modelManager();
+            }
+
+            @Override
+            public OWLWorkspace workspace() {
+                return getOWLWorkspace();
+            }
+
+            @Override
+            public JButton policyStatusBadge() {
+                return policyStatusBadge;
+            }
+
+            @Override
+            public JButton policySyncButton() {
+                return policySyncButton;
+            }
+
+            @Override
+            public ProjectExplorerPanel projectExplorer() {
+                return projectExplorer;
+            }
+
+            @Override
+            public ExecutorService policyLoader() {
+                return policyLoader;
+            }
+
+            @Override
+            public GenerationGuard policyRefreshGeneration() {
+                return policyRefreshGeneration;
+            }
+
+            @Override
+            public GenerationGuard policySelectionEpoch() {
+                return policySelectionEpoch;
+            }
+
+            @Override
+            public PolicyBadgeSnapshot policySnapshot() {
+                return policySnapshot;
+            }
+
+            @Override
+            public void setPolicySnapshot(PolicyBadgeSnapshot snapshot) {
+                policySnapshot = snapshot;
+            }
+
+            @Override
+            public Consumer<Path> policyEditorOpener() {
+                return policyEditorOpener;
+            }
+        });
+    }
+
     void openProjectFile(ProjectWorkspaceSnapshot.ProjectFile file) {
-        if (file.kind() == ProjectWorkspaceSnapshot.FileKind.ONTOLOGY) {
-            OWLModelManager mm = modelManager();
-            ExecutorService opener = ontologyOpener != null ? ontologyOpener : policyLoader;
-            if (mm == null || opener == null || opener.isShutdown()) {
-                return;
-            }
-            Path path = file.path().toAbsolutePath().normalize();
-            if (!openingOntologyPaths.add(path)) {
-                return;
-            }
-            log.info("protege-mcp: opening project ontology {}", path);
-            List<OntologyImportMapping> workspaceMappings =
-                    OntologyDocumentLoader.workspaceImportMappings(mm);
-            List<String> installedReasoners = getInstalledReasoners(mm);
-            String selectedReasoner = currentReasonerName(mm);
-            PolicyBadgeSnapshot snapshot = policySnapshot;
-            ProjectPolicy snapshotPolicy = snapshot != null && isCurrentPolicySnapshot(snapshot)
-                    ? snapshot.policy() : null;
-            OpenProgressHandle progress = createOpenProgress(path);
-            progress.update("Loading " + path.getFileName() + "…", -1, -1);
-            attemptOpenOntology(
-                    mm, opener, path, workspaceMappings, installedReasoners,
-                    selectedReasoner, snapshotPolicy, progress, 0);
-            return;
-        }
-        if (file.kind() == ProjectWorkspaceSnapshot.FileKind.POLICY) {
-            if (policyEditorOpener != null) {
-                policyEditorOpener.accept(file.path());
-            } else {
-                openPolicyEditor(file.path());
-            }
-            return;
-        }
-        try {
-            if (canOpenProjectFile(file)) {
-                Desktop.getDesktop().open(file.path().toFile());
-            } else {
-                BoundedDialogs.showMessageDialog(this,
-                        "Opening files is not supported by this desktop environment:\n" + file.path(),
-                        "Open Project File", JOptionPane.INFORMATION_MESSAGE);
-            }
-        } catch (IOException failure) {
-            BoundedDialogs.showMessageDialog(this,
-                    "Could not open file:\n" + file.path() + "\n\n" + failure.getMessage(),
-                    "Open Project File", JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
-    private OpenProgressHandle createOpenProgress(Path path) {
-        if (openProgressFactory != null) {
-            OpenProgressHandle custom = openProgressFactory.apply(path);
-            return custom != null ? custom : OntologyOpenProgressDialog.NO_OP;
-        }
-        if (java.awt.GraphicsEnvironment.isHeadless() || !isDisplayable()) {
-            return OntologyOpenProgressDialog.NO_OP;
-        }
-        return new OntologyOpenProgressDialog(this, path);
-    }
-
-    private void finishOpenWithErrorOnEdt(
-            Path path,
-            OpenProgressHandle progress,
-            Throwable failure) {
-        SwingUtilities.invokeLater(() -> {
-            try {
-                progress.close();
-                if (failure instanceof java.util.concurrent.CancellationException) {
-                    log.info("protege-mcp: cancelled opening ontology {}", path);
-                } else {
-                    log.error("protege-mcp: failed to open ontology {}: {}",
-                            path, failure.getMessage());
-                    if (!disposed) {
-                        reportOpenOntologyError(path, failure.getMessage());
-                    }
-                }
-            } finally {
-                openingOntologyPaths.remove(path);
-            }
-        });
-    }
-
-    private void attemptOpenOntology(
-            OWLModelManager mm,
-            ExecutorService opener,
-            Path path,
-            List<OntologyImportMapping> workspaceMappings,
-            List<String> installedReasoners,
-            String selectedReasoner,
-            ProjectPolicy currentPolicy,
-            OpenProgressHandle progress,
-            int round) {
-        if (disposed || opener.isShutdown() || modelManager() != mm || progress.isCancelled()) {
-            progress.close();
-            openingOntologyPaths.remove(path);
-            return;
-        }
-        opener.execute(() -> {
-            boolean handedOff = false;
-            try {
-                if (progress.isCancelled()) {
-                    return;
-                }
-                progress.update("Loading " + path.getFileName() + "…", -1, -1);
-                ProjectPolicy governing = currentPolicy != null
-                        ? currentPolicy
-                        : ProjectPolicyLoader.load(null, path, null, installedReasoners);
-                OntologyDocumentLoader.UiLoadAttempt attempt =
-                        OntologyDocumentLoader.tryFetchLocalForUi(
-                                path, workspaceMappings, governing);
-                if (progress.isCancelled()) {
-                    return;
-                }
-                if (attempt instanceof OntologyDocumentLoader.UiLoadAttempt.Loaded loadedResult) {
-                    OntologyDocumentLoader.LoadedDocument loaded = loadedResult.document();
-                    SwingUtilities.invokeLater(() -> {
-                        try {
-                            progress.close();
-                            if (disposed || modelManager() != mm || progress.isCancelled()) {
-                                return;
-                            }
-                            OWLOntology existing = OntologyDocumentLoader.findAlreadyLoaded(
-                                    mm, loaded.primaryOntologyId());
-                            if (existing != null) {
-                                handleAlreadyLoadedOntology(mm, path, existing);
-                                return;
-                            }
-                            attachOntologyPreservingSelectedTab(mm, loaded);
-                            log.info("protege-mcp: opened ontology {} (resolved imports: {}, unresolved imports: {})",
-                                    path, loaded.resolvedImportCount(), loaded.unresolvedImports().size());
-                            if (!loaded.unresolvedImports().isEmpty()) {
-                                log.warn("protege-mcp: opened {} with unresolved import(s): {}",
-                                        path, String.join(", ", loaded.unresolvedImports()));
-                            }
-                            requestPolicyRefresh();
-                        } catch (Exception failure) {
-                            reportOpenOntologyError(path, failure.getMessage());
-                        } finally {
-                            openingOntologyPaths.remove(path);
-                        }
-                    });
-                    handedOff = true;
-                    return;
-                }
-                OntologyDocumentLoader.UiLoadAttempt.BlockedRemoteImports blocked =
-                        (OntologyDocumentLoader.UiLoadAttempt.BlockedRemoteImports) attempt;
-                log.info("protege-mcp: {} has {} unmapped remote import(s): {}",
-                        path,
-                        blocked.blockedImportIris().size(),
-                        String.join(", ", blocked.blockedImportIris()));
-                if (round >= MAX_IMPORT_RESOLUTION_ROUNDS) {
-                    SwingUtilities.invokeLater(() -> {
-                        try {
-                            progress.close();
-                            if (!disposed) {
-                                reportOpenOntologyError(path, blocked.failureMessage());
-                            }
-                        } finally {
-                            openingOntologyPaths.remove(path);
-                        }
-                    });
-                    handedOff = true;
-                    return;
-                }
-
-                progress.update("Checking local project files for matching imports…", -1, -1);
-                List<UiOntologyImportResolver.LocalImportMatch> localMatches =
-                        UiOntologyImportResolver.findLocalMatches(
-                                path, blocked.governingPolicy(), blocked.blockedImportIris());
-                if (progress.isCancelled()) {
-                    return;
-                }
-                if (!localMatches.isEmpty()) {
-                    SwingUtilities.invokeLater(() -> handleLocalImportMatchesOnEdt(
-                            mm, opener, path, workspaceMappings, installedReasoners,
-                            selectedReasoner, blocked.governingPolicy(), localMatches,
-                            progress, round));
-                    handedOff = true;
-                    return;
-                }
-
-                List<String> exactHosts =
-                        UiOntologyImportResolver.extractNormalizedHosts(blocked.blockedImportIris());
-                List<String> wildcardHosts =
-                        UiOntologyImportResolver.wildcardHostPatterns(exactHosts);
-                RemoteImportPrompt prompt = new RemoteImportPrompt(
-                        path,
-                        blocked.blockedImportIris(),
-                        exactHosts,
-                        wildcardHosts,
-                        blocked.governingPolicy() != null && blocked.governingPolicy().loaded(),
-                        null,
-                        null);
-                SwingUtilities.invokeLater(() -> handleRemoteImportPromptOnEdt(
-                        mm, opener, path, workspaceMappings, installedReasoners,
-                        selectedReasoner, blocked.primaryOntologyIri(), blocked.governingPolicy(),
-                        blocked.blockedImportIris(), prompt, progress, round, 0));
-                handedOff = true;
-            } catch (Throwable failure) {
-                finishOpenWithErrorOnEdt(path, progress, failure);
-                handedOff = true;
-            } finally {
-                if (!handedOff) {
-                    progress.close();
-                    openingOntologyPaths.remove(path);
-                }
-            }
-        });
-    }
-
-    private void handleLocalImportMatchesOnEdt(
-            OWLModelManager mm,
-            ExecutorService opener,
-            Path path,
-            List<OntologyImportMapping> workspaceMappings,
-            List<String> installedReasoners,
-            String selectedReasoner,
-            ProjectPolicy governingPolicy,
-            List<UiOntologyImportResolver.LocalImportMatch> localMatches,
-            OpenProgressHandle progress,
-            int round) {
-        boolean handedOff = false;
-        try {
-            progress.hideForPrompt();
-            if (disposed || modelManager() != mm || opener.isShutdown() || progress.isCancelled()) {
-                return;
-            }
-            boolean approved = localImportCatalogPrompter != null
-                    ? localImportCatalogPrompter.test(path, localMatches)
-                    : BoundedDialogs.showConfirmDialog(
-                            this,
-                            formatLocalImportCatalogPrompt(path, localMatches),
-                            "Add Local Imports to Catalog",
-                            JOptionPane.YES_NO_OPTION,
-                            JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
-            if (!approved || progress.isCancelled()) {
-                log.info("protege-mcp: user {} local catalog addition for {}",
-                        progress.isCancelled() ? "cancelled" : "declined", path);
-                return;
-            }
-            log.info("protege-mcp: user approved adding {} local import(s) to catalog for {}",
-                    localMatches.size(), path);
-            progress.update("Adding local import(s) to catalog-v001.xml…", -1, -1);
-            opener.execute(() -> {
-                boolean nextHandedOff = false;
-                try {
-                    UiOntologyImportResolver.mergeLocalMatchesIntoCatalog(path, localMatches);
-                    SwingUtilities.invokeLater(this::requestPolicyRefresh);
-                    attemptOpenOntology(
-                            mm, opener, path, workspaceMappings, installedReasoners,
-                            selectedReasoner, governingPolicy, progress, round + 1);
-                    nextHandedOff = true;
-                } catch (Throwable failure) {
-                    finishOpenWithErrorOnEdt(path, progress, failure);
-                    nextHandedOff = true;
-                } finally {
-                    if (!nextHandedOff) {
-                        progress.close();
-                        openingOntologyPaths.remove(path);
-                    }
-                }
-            });
-            handedOff = true;
-        } finally {
-            if (!handedOff) {
-                progress.close();
-                openingOntologyPaths.remove(path);
-            }
-        }
-    }
-
-    private void handleRemoteImportPromptOnEdt(
-            OWLModelManager mm,
-            ExecutorService opener,
-            Path path,
-            List<OntologyImportMapping> workspaceMappings,
-            List<String> installedReasoners,
-            String selectedReasoner,
-            String primaryOntologyIri,
-            ProjectPolicy governingPolicy,
-            List<String> remoteImportIris,
-            RemoteImportPrompt prompt,
-            OpenProgressHandle progress,
-            int round,
-            int redirectApprovals) {
-        boolean handedOff = false;
-        try {
-            progress.hideForPrompt();
-            if (disposed || modelManager() != mm || opener.isShutdown() || progress.isCancelled()) {
-                return;
-            }
-            List<String> chosenPatterns = promptRemoteHostSelection(prompt);
-            if (chosenPatterns == null || chosenPatterns.isEmpty() || progress.isCancelled()) {
-                log.info("protege-mcp: user {} {} prompt for {}",
-                        progress.isCancelled() ? "cancelled" : "declined",
-                        prompt.redirectToUri() != null ? "redirect host" : "external import",
-                        path);
-                return;
-            }
-            log.info("protege-mcp: user approved host pattern(s) {} for {}",
-                    chosenPatterns, path);
-            progress.update("Updating .protege-mcp/project.yaml…", -1, -1);
-            opener.execute(() -> runApprovedRemoteDownload(
-                    mm, opener, path, workspaceMappings, installedReasoners,
-                    selectedReasoner, primaryOntologyIri, governingPolicy,
-                    remoteImportIris, chosenPatterns, progress, round, redirectApprovals));
-            handedOff = true;
-        } finally {
-            if (!handedOff) {
-                progress.close();
-                openingOntologyPaths.remove(path);
-            }
-        }
-    }
-
-    private void runApprovedRemoteDownload(
-            OWLModelManager mm,
-            ExecutorService opener,
-            Path path,
-            List<OntologyImportMapping> workspaceMappings,
-            List<String> installedReasoners,
-            String selectedReasoner,
-            String primaryOntologyIri,
-            ProjectPolicy governingPolicy,
-            List<String> remoteImportIris,
-            List<String> chosenPatterns,
-            OpenProgressHandle progress,
-            int round,
-            int redirectApprovals) {
-        boolean nextHandedOff = false;
-        try {
-            if (progress.isCancelled()) {
-                return;
-            }
-            progress.update("Updating .protege-mcp/project.yaml…", -1, -1);
-            UiOntologyImportResolver.PolicyUpdateResult policyUpdate =
-                    UiOntologyImportResolver.allowHostPatternsInPolicy(
-                            path,
-                            primaryOntologyIri,
-                            governingPolicy,
-                            chosenPatterns,
-                            installedReasoners,
-                            selectedReasoner);
-            SwingUtilities.invokeLater(this::requestPolicyRefresh);
-            if (progress.isCancelled()) {
-                return;
-            }
-            progress.update("Connecting to external import host(s)…", 0, remoteImportIris.size());
-            RemoteImportDownloader downloader = remoteImportDownloader != null
-                    ? remoteImportDownloader
-                    : UiOntologyImportResolver::downloadAndCatalogRemoteImportsBestEffort;
-            final UiOntologyImportResolver.BatchDownloadResult result;
-            try {
-                result = downloader.download(
-                        path,
-                        policyUpdate.policy(),
-                        remoteImportIris,
-                        REMOTE_IMPORT_TIMEOUT_MS,
-                        (completed, total, msg) -> progress.update(msg, completed, total),
-                        progress::isCancelled);
-            } catch (PinnedOntologyHttpFetcher.UnapprovedRedirectHostException redirectEx) {
-                SwingUtilities.invokeLater(this::requestPolicyRefresh);
-                if (progress.isCancelled()) {
-                    return;
-                }
-                log.warn("protege-mcp: import redirect {} -> {} requires host approval for '{}'",
-                        redirectEx.sourceUri(), redirectEx.targetUri(), redirectEx.targetHost());
-                if (redirectApprovals >= MAX_REDIRECT_HOST_APPROVALS) {
-                    throw redirectEx;
-                }
-                List<String> redirectExact = List.of(redirectEx.targetHost());
-                List<String> redirectWildcard =
-                        UiOntologyImportResolver.wildcardHostPatterns(redirectExact);
-                RemoteImportPrompt redirectPrompt = new RemoteImportPrompt(
-                        path,
-                        remoteImportIris,
-                        redirectExact,
-                        redirectWildcard,
-                        true,
-                        redirectEx.sourceUri().toString(),
-                        redirectEx.targetUri().toString());
-                SwingUtilities.invokeLater(() -> handleRemoteImportPromptOnEdt(
-                        mm, opener, path, workspaceMappings, installedReasoners,
-                        selectedReasoner, primaryOntologyIri, policyUpdate.policy(),
-                        remoteImportIris, redirectPrompt, progress, round, redirectApprovals + 1));
-                nextHandedOff = true;
-                return;
-            }
-            if (result.catalogPath() != null) {
-                SwingUtilities.invokeLater(this::requestPolicyRefresh);
-            }
-            if (progress.isCancelled()) {
-                return;
-            }
-            if (result.hasFailures()) {
-                log.warn("protege-mcp: remote import download for {} finished: {} succeeded, {} failed",
-                        path, result.downloads().size(), result.failures().size());
-                SwingUtilities.invokeLater(() -> handleFailedRemoteDownloadsOnEdt(
-                        mm, opener, path, workspaceMappings, policyUpdate.policy(),
-                        result, progress));
-                nextHandedOff = true;
-                return;
-            }
-            attemptOpenOntology(
-                    mm, opener, path, workspaceMappings, installedReasoners,
-                    selectedReasoner, policyUpdate.policy(), progress, round + 1);
-            nextHandedOff = true;
-        } catch (Throwable failure) {
-            finishOpenWithErrorOnEdt(path, progress, failure);
-            nextHandedOff = true;
-        } finally {
-            if (!nextHandedOff) {
-                progress.close();
-                openingOntologyPaths.remove(path);
-            }
-        }
-    }
-
-    private void handleFailedRemoteDownloadsOnEdt(
-            OWLModelManager mm,
-            ExecutorService opener,
-            Path path,
-            List<OntologyImportMapping> workspaceMappings,
-            ProjectPolicy policy,
-            UiOntologyImportResolver.BatchDownloadResult result,
-            OpenProgressHandle progress) {
-        boolean handedOff = false;
-        try {
-            progress.hideForPrompt();
-            if (disposed || modelManager() != mm || opener.isShutdown() || progress.isCancelled()) {
-                return;
-            }
-            boolean openAnyway = openWithoutFailedImportsPrompter != null
-                    ? openWithoutFailedImportsPrompter.test(path, result.failures())
-                    : promptOpenWithoutFailedImports(path, result);
-            if (!openAnyway || progress.isCancelled()) {
-                log.info("protege-mcp: user {} opening {} without failed imports",
-                        progress.isCancelled() ? "cancelled" : "declined", path);
-                return;
-            }
-            log.info("protege-mcp: user chose to open {} without {} failed import(s)",
-                    path, result.failures().size());
-            progress.update(
-                    "Opening " + path.getFileName() + " without failed import(s)…", -1, -1);
-            opener.execute(() -> {
-                boolean nextHandedOff = false;
-                try {
-                    OntologyDocumentLoader.LoadedDocument loaded =
-                            OntologyDocumentLoader.fetchLocalForUiToleratingFailedRemoteImports(
-                                    path, workspaceMappings, policy);
-                    SwingUtilities.invokeLater(() -> {
-                        try {
-                            progress.close();
-                            if (disposed || modelManager() != mm || progress.isCancelled()) {
-                                return;
-                            }
-                            OWLOntology existing = OntologyDocumentLoader.findAlreadyLoaded(
-                                    mm, loaded.primaryOntologyId());
-                            if (existing != null) {
-                                handleAlreadyLoadedOntology(mm, path, existing);
-                                return;
-                            }
-                            attachOntologyPreservingSelectedTab(mm, loaded);
-                            log.info("protege-mcp: opened ontology {} (resolved imports: {}, unresolved imports: {})",
-                                    path, loaded.resolvedImportCount(), loaded.unresolvedImports().size());
-                            if (!loaded.unresolvedImports().isEmpty()) {
-                                log.warn("protege-mcp: opened {} with unresolved import(s): {}",
-                                        path, String.join(", ", loaded.unresolvedImports()));
-                            }
-                            requestPolicyRefresh();
-                        } catch (Exception failure) {
-                            reportOpenOntologyError(path, failure.getMessage());
-                        } finally {
-                            openingOntologyPaths.remove(path);
-                        }
-                    });
-                    nextHandedOff = true;
-                } catch (Throwable failure) {
-                    finishOpenWithErrorOnEdt(path, progress, failure);
-                    nextHandedOff = true;
-                } finally {
-                    if (!nextHandedOff) {
-                        progress.close();
-                        openingOntologyPaths.remove(path);
-                    }
-                }
-            });
-            handedOff = true;
-        } finally {
-            if (!handedOff) {
-                progress.close();
-                openingOntologyPaths.remove(path);
-            }
-        }
-    }
-
-    private boolean promptOpenWithoutFailedImports(
-            Path path, UiOntologyImportResolver.BatchDownloadResult result) {
-        Object[] options = new Object[] {"Open Without Failed Import(s)", "Cancel"};
-        return BoundedDialogs.showOptionDialog(
-                this,
-                formatFailedRemoteDownloadsPrompt(path, result),
-                "External Imports Failed",
-                JOptionPane.WARNING_MESSAGE,
-                options,
-                options[0]) == 0;
+        ontologyOpenController().openProjectFile(file);
     }
 
     static String formatFailedRemoteDownloadsPrompt(
             Path documentPath, UiOntologyImportResolver.BatchDownloadResult result) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("Ontology:\n").append(documentPath);
-        if (!result.downloads().isEmpty()) {
-            sb.append("\n\nDownloaded and added to catalog-v001.xml (")
-                    .append(result.downloads().size())
-                    .append("):");
-            for (UiOntologyImportResolver.DownloadedImport ok : result.downloads()) {
-                sb.append("\n- ").append(ok.importIri());
-            }
-        }
-        sb.append("\n\nFailed to download or parse (")
-                .append(result.failures().size())
-                .append("):");
-        for (UiOntologyImportResolver.FailedImport failure : result.failures()) {
-            sb.append("\n- ").append(failure.importIri())
-                    .append("\n  Reason: ").append(failure.error());
-        }
-        sb.append("\n\nOpen the ontology without the failed import(s)?");
-        return sb.toString();
-    }
-
-    private List<String> promptRemoteHostSelection(RemoteImportPrompt prompt) {
-        if (remoteImportAccessPrompter != null) {
-            return remoteImportAccessPrompter.apply(prompt);
-        }
-        String message = formatRemoteImportAccessPrompt(prompt);
-        String title = prompt.redirectToUri() != null
-                ? "External Ontology Redirect"
-                : "External Ontology Imports";
-        if (prompt.hasDistinctWildcardOption()) {
-            String exactLabel = prompt.exactHosts().size() == 1
-                    ? "Allow " + prompt.exactHosts().get(0)
-                    : "Allow Exact Host(s)";
-            String wildcardLabel = prompt.wildcardHosts().size() == 1
-                    ? "Allow " + prompt.wildcardHosts().get(0)
-                    : "Allow Wildcard Domain(s)";
-            Object[] options = new Object[] {exactLabel, wildcardLabel, "Cancel"};
-            int choice = BoundedDialogs.showOptionDialog(
-                    this, message, title, JOptionPane.WARNING_MESSAGE, options, exactLabel);
-            if (choice == 0) {
-                return prompt.exactHosts();
-            }
-            if (choice == 1) {
-                return prompt.wildcardHosts();
-            }
-            return null;
-        }
-        String allowLabel = "Allow " + String.join(", ", prompt.exactHosts());
-        Object[] options = new Object[] {allowLabel, "Cancel"};
-        int choice = BoundedDialogs.showOptionDialog(
-                this, message, title, JOptionPane.WARNING_MESSAGE, options, allowLabel);
-        return choice == 0 ? prompt.exactHosts() : null;
+        return OntologyOpenController.formatFailedRemoteDownloadsPrompt(documentPath, result);
     }
 
     static String formatLocalImportCatalogPrompt(
             Path documentPath, List<UiOntologyImportResolver.LocalImportMatch> matches) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("Ontology:\n").append(documentPath)
-                .append("\n\nThe following required import(s) were not in catalog-v001.xml, "
-                        + "but matching local file(s) were found:\n");
-        Path baseDir = documentPath.getParent();
-        for (UiOntologyImportResolver.LocalImportMatch match : matches) {
-            String displayPath = baseDir != null && match.localFile().startsWith(baseDir)
-                    ? baseDir.relativize(match.localFile()).toString()
-                    : match.localFile().toString();
-            sb.append("\n- ").append(match.importIri())
-                    .append("\n  -> ").append(displayPath);
-        }
-        sb.append("\n\nAdd these mapping(s) to catalog-v001.xml and open the ontology?");
-        return sb.toString();
+        return OntologyOpenController.formatLocalImportCatalogPrompt(documentPath, matches);
     }
 
     static String formatRemoteImportAccessPrompt(RemoteImportPrompt prompt) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("Ontology:\n").append(prompt.documentPath());
-        if (prompt.redirectToUri() != null) {
-            sb.append("\n\nAn approved remote import redirected to an unapproved host:")
-                    .append("\nFrom: ").append(prompt.redirectFromUri())
-                    .append("\nTo: ").append(prompt.redirectToUri())
-                    .append("\n\nChoose how to extend .protege-mcp/project.yaml (network.allowed_hosts):")
-                    .append("\n- Exact host: ").append(String.join(", ", prompt.exactHosts()));
-            if (prompt.hasDistinctWildcardOption()) {
-                sb.append("\n- Wildcard domain: ").append(String.join(", ", prompt.wildcardHosts()));
-            }
-            return sb.toString();
-        }
-        sb.append("\n\nThis ontology requires external remote import(s) that were not "
-                + "found locally:\n");
-        for (String iri : prompt.importIris()) {
-            sb.append("\n- ").append(iri);
-        }
-        sb.append("\n\nChoose which host(s) to allow in .protege-mcp/project.yaml:")
-                .append("\n- Exact host(s): ").append(String.join(", ", prompt.exactHosts()));
-        if (prompt.hasDistinctWildcardOption()) {
-            sb.append("\n- Wildcard domain(s): ").append(String.join(", ", prompt.wildcardHosts()));
-        }
-        sb.append("\n\nThis will ")
-                .append(prompt.policyLoaded() ? "update" : "create")
-                .append(" .protege-mcp/project.yaml (imports.network: allow, network.allowed_hosts), "
-                        + "download the import(s) into imports/, and add them to catalog-v001.xml.");
-        return sb.toString();
-    }
-
-    private void attachOntologyPreservingSelectedTab(
-            OWLModelManager mm, OntologyDocumentLoader.LoadedDocument loaded) {
-        org.protege.editor.owl.model.OWLWorkspace workspace = getOWLWorkspace();
-        WorkspaceTab previousTab = workspace != null ? workspace.getSelectedTab() : null;
-        OntologyDocumentLoader.attachForUi(mm, loaded);
-        if (workspace != null && previousTab != null && workspace.getSelectedTab() != previousTab) {
-            workspace.setSelectedTab(previousTab);
-        }
+        return OntologyOpenController.formatRemoteImportAccessPrompt(prompt);
     }
 
     /** Same file, even when one path keeps a symlink component (e.g. /tmp) that the other has resolved. */
     static boolean sameDocument(Path first, Path second) {
-        if (first == null || second == null) {
-            return false;
-        }
-        if (first.equals(second)) {
-            return true;
-        }
-        try {
-            return Files.isSameFile(first, second);
-        } catch (IOException | SecurityException unresolved) {
-            return false;
-        }
-    }
-
-    private void handleAlreadyLoadedOntology(OWLModelManager mm, Path requestedPath,
-            OWLOntology existing) {
-        IRI existingIri = mm.getOWLOntologyManager() == null
-                ? null : mm.getOWLOntologyManager().getOntologyDocumentIRI(existing);
-        File existingFile = SidecarPaths.toFile(existingIri);
-        Path existingPath = existingFile == null
-                ? null : existingFile.toPath().toAbsolutePath().normalize();
-        if (existingPath != null && sameDocument(existingPath, requestedPath)) {
-            ActiveOntologyEvents.activate(mm, existing);
-            return;
-        }
-        String existingLocation = existingPath != null
-                ? existingPath.toString()
-                : (existingIri != null ? existingIri.toString() : "another location");
-        boolean shouldSwitch = duplicateOntologySwitchPrompter != null
-                ? duplicateOntologySwitchPrompter.test(requestedPath, existingLocation)
-                : BoundedDialogs.showConfirmDialog(this,
-                        "An ontology with the same IRI is already open from:\n"
-                                + existingLocation + "\n\nSwitch to the open ontology?",
-                        "Open Ontology", JOptionPane.YES_NO_OPTION,
-                        JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
-        if (shouldSwitch) {
-            ActiveOntologyEvents.activate(mm, existing);
-        }
+        return OntologyOpenController.sameDocument(first, second);
     }
 
     static String formatOpenOntologyError(Path path, String message) {
-        String detail = (message == null || message.isBlank()) ? "Unknown error" : message.trim();
-        if (path != null) {
-            String redundantPrefix = "Could not load ontology document '" + path + "': ";
-            if (detail.startsWith(redundantPrefix)) {
-                detail = detail.substring(redundantPrefix.length()).trim();
-            } else {
-                String rawPrefix = "Could not load ontology document '" + path.toString() + "':";
-                if (detail.startsWith(rawPrefix)) {
-                    detail = detail.substring(rawPrefix.length()).trim();
-                }
-            }
-            if (detail.isEmpty()) {
-                detail = "Unknown error";
-            }
-            return "Could not load ontology document:\n" + path + "\n\n" + detail;
-        }
-        return "Could not load ontology document:\n\n" + detail;
-    }
-
-    private void reportOpenOntologyError(Path path, String message) {
-        if (openOntologyErrorReporter != null) {
-            openOntologyErrorReporter.accept(path, message);
-            return;
-        }
-        BoundedDialogs.showMessageDialog(this,
-                formatOpenOntologyError(path, message),
-                "Open Ontology", JOptionPane.ERROR_MESSAGE);
+        return OntologyOpenController.formatOpenOntologyError(path, message);
     }
 
     static boolean canOpenProjectFile(ProjectWorkspaceSnapshot.ProjectFile file) {
-        if (file.kind() == ProjectWorkspaceSnapshot.FileKind.SYMLINK) return false;
-        if (file.kind() == ProjectWorkspaceSnapshot.FileKind.ONTOLOGY
-                || file.kind() == ProjectWorkspaceSnapshot.FileKind.POLICY) {
-            return true;
-        }
-        return Desktop.isDesktopSupported()
-                && Desktop.getDesktop().isSupported(Desktop.Action.OPEN);
+        return OntologyOpenController.canOpenProjectFile(file);
+    }
+
+    static Path secureProjectSavePath(Path projectRoot, Path selected) throws IOException {
+        return OntologyOpenController.secureProjectSavePath(projectRoot, selected);
     }
 
     ProjectExplorerPanel.Listener buildProjectExplorerListener() {
@@ -1650,373 +1125,36 @@ public class ChatView extends AbstractOWLViewComponent {
                 activateOntologyFromExplorer(ontology);
             }
             @Override public void saveOntologyIntoProject(OWLOntology ontology, Path projectRoot) {
-                saveExternalOntologyIntoProject(ontology, projectRoot);
+                ontologyOpenController().saveExternalOntologyIntoProject(ontology, projectRoot);
             }
             @Override public void openFile(ProjectWorkspaceSnapshot.ProjectFile file) {
                 openProjectFile(file);
             }
             @Override public void addToPolicy(ProjectWorkspaceSnapshot.ProjectFile file) {
-                changePolicyMembership(file, true);
+                policyBadgeController().changePolicyMembership(file, true);
             }
             @Override public void removeFromPolicy(ProjectWorkspaceSnapshot.ProjectFile file) {
-                changePolicyMembership(file, false);
+                policyBadgeController().changePolicyMembership(file, false);
             }
             @Override public boolean canOpenFile(ProjectWorkspaceSnapshot.ProjectFile file) {
                 return canOpenProjectFile(file);
             }
             @Override public boolean canEditMembership() {
-                PolicyBadgeSnapshot snapshot = policySnapshot;
-                return !policySyncBusy && isCurrentPolicySnapshot(snapshot)
-                        && snapshot.policy().valid();
+                return policyBadgeController().canEditMembership();
             }
         };
     }
 
-    private void saveExternalOntologyIntoProject(OWLOntology ontology, Path projectRoot) {
-        if (ontology == null || projectRoot == null
-                || getOWLWorkspace() == null || getOWLModelManager() == null) {
-            return;
-        }
-        JFileChooser chooser = new JFileChooser(projectRoot.toFile());
-        chooser.setDialogTitle("Save ontology into project");
-        chooser.setSelectedFile(projectRoot.resolve(suggestedOntologyFileName(ontology)).toFile());
-        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        Path selected;
-        try {
-            selected = secureProjectSavePath(projectRoot, chooser.getSelectedFile().toPath());
-        } catch (IOException | IllegalArgumentException unsafePath) {
-            BoundedDialogs.showMessageDialog(this,
-                    "This action saves external ontologies inside the current project:\n"
-                            + projectRoot.toAbsolutePath().normalize() + "\n\n"
-                            + unsafePath.getMessage(),
-                    "Save Ontology", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        if (Files.exists(selected)) {
-            int overwrite = BoundedDialogs.showConfirmDialog(this,
-                    "Replace existing file?\n" + selected, "Save Ontology",
-                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-            if (overwrite != JOptionPane.OK_OPTION) return;
-        }
-        try {
-            if (selected.getParent() != null) Files.createDirectories(selected.getParent());
-            selected = secureProjectSavePath(projectRoot, selected);
-            IRI documentIri = IRI.create(selected.toUri());
-            getOWLModelManager().getOWLOntologyManager().saveOntology(ontology, documentIri);
-            getOWLModelManager().getOWLOntologyManager().setOntologyDocumentIRI(
-                    ontology, documentIri);
-            getOWLModelManager().fireEvent(EventType.ONTOLOGY_SAVED);
-            requestPolicyRefresh();
-        } catch (Exception failure) {
-            BoundedDialogs.showMessageDialog(this,
-                    "Could not save ontology into the project:\n" + selected + "\n\n"
-                            + failure.getMessage(),
-                    "Save Ontology", JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
-    static Path secureProjectSavePath(Path projectRoot, Path selected) throws IOException {
-        Path realRoot = projectRoot.toRealPath();
-        Path candidate = selected.toAbsolutePath().normalize();
-        Path normalizedRoot = projectRoot.toAbsolutePath().normalize();
-        if (candidate.startsWith(normalizedRoot)) {
-            candidate = realRoot.resolve(normalizedRoot.relativize(candidate)).normalize();
-        } else if (candidate.startsWith(realRoot)) {
-            candidate = realRoot.resolve(realRoot.relativize(candidate)).normalize();
-        } else {
-            throw new IllegalArgumentException("The selected file is outside the project.");
-        }
-        if (Files.isSymbolicLink(candidate)) {
-            throw new IllegalArgumentException("A symbolic-link target cannot be replaced.");
-        }
-        Path existing = candidate;
-        while (existing != null && !Files.exists(existing, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            existing = existing.getParent();
-        }
-        if (existing == null || !existing.toRealPath().startsWith(realRoot)) {
-            throw new IllegalArgumentException("The selected path resolves outside the project.");
-        }
-        return candidate;
-    }
-
-    private static String suggestedOntologyFileName(OWLOntology ontology) {
-        String iri = ontology.getOntologyID().getOntologyIRI().isPresent()
-                ? ontology.getOntologyID().getOntologyIRI().get().toString() : "ontology";
-        String local = WriteTools.localName(iri);
-        if (local == null || local.isBlank()) local = "ontology";
-        return local.replaceAll("[^A-Za-z0-9._-]", "_") + ".owl";
-    }
-
-    private void changePolicyMembership(ProjectWorkspaceSnapshot.ProjectFile file,
-            boolean included) {
-        PolicyBadgeSnapshot snapshot = policySnapshot;
-        if (!isCurrentPolicySnapshot(snapshot)) {
-            requestPolicyRefresh();
-            return;
-        }
-        if (!snapshot.policy().loaded() || !snapshot.policy().valid()) {
-            JOptionPane.showMessageDialog(this,
-                    "File membership requires a valid project policy. Create or update the "
-                            + "project policy first.",
-                    "Project Policy", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        String ontologyIri = file.loadedOntology() != null
-                && file.loadedOntology().getOntologyID().getOntologyIRI().isPresent()
-                ? file.loadedOntology().getOntologyID().getOntologyIRI().get().toString() : null;
-        setPolicySyncBusy(true, included ? "Adding…" : "Removing…");
-        policyLoader.execute(() -> {
-            try {
-                ProjectPolicyMembershipService.setMembership(snapshot.policy(), file.path(),
-                        ontologyIri, included);
-                SwingUtilities.invokeLater(() -> {
-                    if (disposed) return;
-                    setPolicySyncBusy(false, null);
-                    requestPolicyRefresh();
-                });
-            } catch (IOException | IllegalArgumentException failure) {
-                SwingUtilities.invokeLater(() -> {
-                    if (!disposed) finishPolicySyncFailure(failure.getMessage());
-                });
-            }
-        });
-    }
-
-    private void onPolicyBadgeClicked() {
-        PolicyBadgeSnapshot snapshot = policySnapshot;
-        if (snapshot == null) {
-            requestPolicyRefresh();
-            JOptionPane.showMessageDialog(this,
-                    "Project policy status is still loading.",
-                    "Project Policy Details",
-                    JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        Path targetPath = snapshot.policy().loaded() && snapshot.policy().path() != null
-                ? snapshot.policy().path()
-                : io.github.hakjuoh.protege_mcp.tools.ProjectPolicyEditorService
-                        .defaultPolicyPath(snapshot.policyAnchorDocument());
-        if (policyEditorOpener != null && targetPath != null) {
-            policyEditorOpener.accept(targetPath);
-            return;
-        }
-        openPolicyEditor(targetPath);
-    }
-
-    private void openPolicyEditor(Path policyPath) {
-        PolicyBadgeSnapshot snapshot = policySnapshot;
-        Path anchorDoc = snapshot != null ? snapshot.policyAnchorDocument() : null;
-        String ontologyIri = snapshot != null ? snapshot.ontologyIri() : null;
-        OWLModelManager mm = modelManager();
-        List<String> reasoners = mm != null ? List.copyOf(getInstalledReasoners(mm)) : List.of();
-        String selectedReasoner = mm != null && mm.getOWLReasonerManager() != null
-                ? mm.getOWLReasonerManager().getCurrentReasonerName() : null;
-        PolicyDetailsDialog.showEditor(
-                this,
-                policyPath,
-                anchorDoc,
-                ontologyIri,
-                reasoners,
-                selectedReasoner,
-                this::requestPolicyRefresh,
-                this::onSyncPolicyClicked);
-    }
-
-    private void onSyncPolicyClicked() {
-        onSyncPolicyClicked(null);
-    }
-
-    private void onSyncPolicyClicked(Runnable afterSync) {
-        PolicyBadgeSnapshot snapshot = policySnapshot;
-        if (!isCurrentPolicySnapshot(snapshot)) {
-            requestPolicyRefresh();
-            return;
-        }
-        if (!snapshot.synchronizationRequired()) {
-            JOptionPane.showMessageDialog(this,
-                    "Project policy is already synchronized with your MCP Preferences.",
-                    "Project Policy", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        if (snapshot.policyAnchorDocument() == null) {
-            JOptionPane.showMessageDialog(this,
-                    "Save the active ontology to disk before creating a project policy.",
-                    "Project Policy", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        OWLModelManager mm = getOWLModelManager();
-        List<String> reasoners = List.copyOf(getInstalledReasoners(mm));
-        setPolicySyncBusy(true, "Checking…");
-        policyLoader.execute(() -> {
-            try {
-                ProviderOwnerConfig owner = new ProviderConfigurationStore().load();
-                ProjectPolicyRegistrySync.Preview preview =
-                        ProjectPolicyRegistrySync.preview(snapshot.policyAnchorDocument(),
-                                snapshot.ontologyIri(), reasoners, snapshot.policy(), owner,
-                                snapshot.workspaceDocuments());
-                SwingUtilities.invokeLater(() -> {
-                    if (!isCurrentPolicySnapshot(snapshot)) {
-                        if (!disposed) setPolicySyncBusy(false, null);
-                        return;
-                    }
-                    if (!preview.synchronizationRequired()) {
-                        setPolicySyncBusy(false, null);
-                        requestPolicyRefresh();
-                        return;
-                    }
-                    confirmPolicySync(snapshot, reasoners, owner, preview, afterSync);
-                });
-            } catch (IOException | IllegalArgumentException failure) {
-                SwingUtilities.invokeLater(() -> {
-                    if (isCurrentPolicySnapshot(snapshot)) {
-                        finishPolicySyncFailure(failure.getMessage());
-                    } else if (!disposed) {
-                        setPolicySyncBusy(false, null);
-                    }
-                });
-            }
-        });
-    }
-
-    private void confirmPolicySync(PolicyBadgeSnapshot snapshot, List<String> reasoners,
-            ProviderOwnerConfig owner, ProjectPolicyRegistrySync.Preview preview,
-            Runnable afterSync) {
-        if (!isCurrentPolicySnapshot(snapshot)) {
-            if (!disposed) setPolicySyncBusy(false, null);
-            return;
-        }
-        int choice = BoundedDialogs.showConfirmDialog(this,
-                formatPolicySyncPreview(preview, preview.target()),
-                preview.policyExists() ? "Synchronize Project Policy"
-                        : "Create Project Policy",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) {
-            setPolicySyncBusy(false, null);
-            return;
-        }
-        if (!isCurrentPolicySnapshot(snapshot)) {
-            setPolicySyncBusy(false, null);
-            requestPolicyRefresh();
-            return;
-        }
-        setPolicySyncBusy(true, preview.policyExists() ? "Syncing…" : "Creating…");
-        policyLoader.execute(() -> {
-            try {
-                ProjectPolicyRegistrySync.Result result = ProjectPolicyRegistrySync.apply(
-                        snapshot.policyAnchorDocument(), snapshot.ontologyIri(), reasoners,
-                        preview, owner);
-                SwingUtilities.invokeLater(() -> {
-                    if (disposed) return;
-                    requestPolicyRefresh();
-                    setPolicySyncBusy(false, null);
-                    if (afterSync != null) {
-                        afterSync.run();
-                    }
-                    String action = result.created() ? "Created" : "Updated";
-                    String note = result.omitted().isEmpty() ? ""
-                            : "\n\nSkipped:\n • " + String.join("\n • ", result.omitted());
-                    BoundedDialogs.showMessageDialog(this,
-                            action + " project policy:\n" + result.path() + note,
-                            "Project Policy", JOptionPane.INFORMATION_MESSAGE);
-                });
-            } catch (IOException | IllegalArgumentException failure) {
-                SwingUtilities.invokeLater(() -> {
-                    if (!disposed) finishPolicySyncFailure(failure.getMessage());
-                });
-            }
-        });
-    }
-
     static String formatPolicySyncPreview(ProjectPolicyRegistrySync.Preview preview, Path target) {
-        StringBuilder message = new StringBuilder();
-        if (preview.policyExists()) {
-            {
-                message.append("Replace the policy's external_terms.providers with the saved ")
-                        .append("Preference bindings?\n\n");
-            }
-            message.append("Current policy providers: ").append(preview.currentProviderCount())
-                    .append("\nConfigured providers to apply: ")
-                    .append(preview.providers().size());
-        } else {
-            message.append("Create a valid project policy, include the saved ontology files ")
-                    .append("currently loaded in Protégé, and apply the saved terminology ")
-                    .append("registry bindings?\n\nLoaded ontology documents considered: ")
-                    .append(preview.workspaceDocuments().size())
-                    .append("\nConfigured providers: ")
-                    .append(preview.providers().size());
-        }
-        if (!preview.omitted().isEmpty()) {
-            message.append("\n\nSkipped bindings:\n • ")
-                    .append(String.join("\n • ", preview.omitted()));
-        }
-        message.append("\n\nTarget policy:\n").append(target);
-        message.append("\n\nMatching provider restrictions are preserved. Other policy ")
-                .append("sections are not changed.");
-        return message.toString();
+        return PolicyBadgeController.formatPolicySyncPreview(preview, target);
     }
 
     private boolean isCurrentPolicySnapshot(PolicyBadgeSnapshot expected) {
-        if (disposed || expected == null || policySnapshot == null
-                || policyLoader == null || policyLoader.isShutdown()) {
-            return false;
-        }
-        long currentEpoch = policySelectionEpoch == null ? 0L : policySelectionEpoch.get();
-        return expected.selectionEpoch() == currentEpoch
-                && samePolicyCoordinates(expected, policySnapshot);
-    }
-
-    private static boolean samePolicyCoordinates(
-            PolicyBadgeSnapshot a, PolicyBadgeSnapshot b) {
-        return java.util.Objects.equals(a.activeDocument(), b.activeDocument())
-                && java.util.Objects.equals(a.policyAnchorDocument(), b.policyAnchorDocument())
-                && java.util.Objects.equals(a.ontologyIri(), b.ontologyIri())
-                && a.policy().loaded() == b.policy().loaded()
-                && java.util.Objects.equals(a.policy().path(), b.policy().path())
-                && java.util.Objects.equals(a.policy().digest(), b.policy().digest());
-    }
-
-    private void finishPolicySyncFailure(String message) {
-        setPolicySyncBusy(false, null);
-        BoundedDialogs.showMessageDialog(this,
-                message == null || message.isBlank() ? "The project policy could not be updated."
-                        : message,
-                "Project Policy", JOptionPane.ERROR_MESSAGE);
-    }
-
-    private void setPolicySyncBusy(boolean busy, String label) {
-        if (policySyncButton == null) return;
-        policySyncBusy = busy;
-        if (label != null) policySyncButton.setToolTipText(label);
-        updatePolicySyncButton();
+        return policyBadgeController().isCurrentPolicySnapshot(expected);
     }
 
     private void updatePolicySyncButton() {
-        if (policySyncButton == null) return;
-        PolicyBadgeSnapshot snapshot = policySnapshot;
-        boolean policyExists = snapshot != null && snapshot.policy().loaded();
-        if (policyStatusBadge != null) {
-            policyStatusBadge.setVisible(true);
-        }
-        policySyncButton.setEnabled(!disposed && !policySyncBusy && snapshot != null
-                && snapshot.synchronizationRequired());
-        policySyncButton.setIcon(icon(policyExists ? Glyph.SYNC : Glyph.CREATE, 18,
-                c -> policySyncButton.isEnabled()
-                        ? ChatPalette.forComponent(c).accent
-                        : ChatPalette.forComponent(c).iconMuted,
-                null));
-        policySyncButton.getAccessibleContext().setAccessibleName(policyExists
-                ? "Synchronize project policy" : "Create project policy");
-        if (!policySyncBusy) {
-            if (snapshot != null && !snapshot.synchronizationRequired()) {
-                policySyncButton.setToolTipText(snapshot.omittedBindings().isEmpty()
-                        ? "Project policy already matches saved Preferences"
-                        : "No applicable policy changes; " + snapshot.omittedBindings().size()
-                                + " saved Preference binding(s) were skipped");
-            } else {
-                policySyncButton.setToolTipText(
-                        "Create or synchronize project policy from saved Preferences");
-            }
-        }
+        policyBadgeController().updatePolicySyncButton();
     }
 
     private void activateOntologyFromExplorer(OWLOntology ontology) {
@@ -2039,339 +1177,33 @@ public class ChatView extends AbstractOWLViewComponent {
         requestPolicyRefresh();
     }
 
-    /**
-     * Capture the small amount of OWL UI state needed for policy resolution, then perform all
-     * filesystem discovery and validation on a single daemon worker. Results are generation-gated
-     * so a slower load for a previously active ontology can never overwrite the current badge.
-     */
     private void requestPolicyRefresh() {
-        if (getOWLWorkspace() == null) {
-            return;
-        }
-        OWLModelManager mm = getOWLModelManager();
-        if (mm == null || policyStatusBadge == null || policyLoader == null
-                || policyLoader.isShutdown()) {
-            return;
-        }
-        OWLOntology active = mm.getActiveOntology();
-        IRI docIri = active != null && mm.getOWLOntologyManager() != null
-                ? mm.getOWLOntologyManager().getOntologyDocumentIRI(active) : null;
-        File docFile = SidecarPaths.toFile(docIri);
-        Path docPath = docFile != null ? docFile.toPath() : null;
-        String ontologyIri = active != null && active.getOntologyID().getOntologyIRI().isPresent()
-                ? active.getOntologyID().getOntologyIRI().get().toString() : null;
-        List<ProjectWorkspaceService.LoadedOntology> loadedOntologies = captureLoadedOntologies(mm);
-        List<String> installedReasoners = List.copyOf(getInstalledReasoners(mm));
-        Path previousPolicyPath = governingPolicyPath;
-        long generation = policyRefreshGeneration.incrementAndGet();
-        long selectionEpoch = policySelectionEpoch.get();
-        if (policySnapshot == null) {
-            updatePolicySyncButton();
-            applyPolicyBadge("Policy: checking…", null);
-        }
-
-        policyLoader.execute(() -> {
-            List<ProjectWorkspaceService.LoadedOntology> resolvedOntologies =
-                    resolveLoadedOntologiesOnDisk(loadedOntologies);
-            ProjectPolicy policy = previousPolicyPath != null
-                    && (docPath == null || !Files.isRegularFile(docPath))
-                    ? ProjectPolicyLoader.load(previousPolicyPath, docPath, null, installedReasoners)
-                    : ProjectPolicyLoader.load(null, docPath, null, installedReasoners);
-            if (!policy.loaded() && previousPolicyPath != null && Files.isRegularFile(previousPolicyPath)) {
-                policy = ProjectPolicyLoader.load(previousPolicyPath, docPath, null, installedReasoners);
-            }
-            Path policyAnchorDocument = policyAnchorDocument(policy, docPath);
-            ProjectWorkspaceSnapshot builtWorkspace = new ProjectWorkspaceService().build(
-                    policy, policyAnchorDocument, resolvedOntologies, active);
-            RecursiveProjectWatcher watcher = projectWatcher;
-            ProjectWorkspaceSnapshot workspace = builtWorkspace.withWatcherTruncated(
-                    watchesRoot(watcher, builtWorkspace.projectRoot())
-                            && watcher.registrationTruncated());
-            javax.swing.tree.DefaultMutableTreeNode prebuiltTree =
-                    projectExplorer == null ? null : ProjectExplorerPanel.buildTreeRoot(workspace);
-            OwnerPolicyState ownerState = ownerPolicyState(policy);
-            List<PolicyIssue> ownerIssues = ownerState.issues();
-            PolicyBadgeSnapshot snapshot = new PolicyBadgeSnapshot(
-                    docPath, policyAnchorDocument, ontologyIri, policy, ownerIssues,
-                    ownerState.synchronizationRequired(), ownerState.omittedBindings(),
-                    workspaceDocuments(resolvedOntologies),
-                    formatPolicyBadgeWithIssues(policy, ownerIssues),
-                    buildPolicyTooltip(docPath, ontologyIri, policy, ownerIssues),
-                    selectionEpoch);
-            SwingUtilities.invokeLater(() -> {
-                if (generation != policyRefreshGeneration.get() || policyLoader == null
-                        || policyLoader.isShutdown()) {
-                    return;
-                }
-                governingPolicyPath = snapshot.policy().loaded() ? snapshot.policy().path() : null;
-                policySnapshot = snapshot;
-                applyPolicyBadge(snapshot.badge(), snapshot.tooltip());
-                updatePolicySyncButton();
-                if (projectExplorer != null) projectExplorer.showSnapshot(workspace, prebuiltTree);
-                followProjectRoot(workspace.projectRoot());
-            });
-        });
-    }
-
-    private static Path policyAnchorDocument(ProjectPolicy policy, Path activeDocument) {
-        if (policy == null || !policy.loaded() || policy.projectRoot() == null) return activeDocument;
-        if (activeDocument != null && activeDocument.toAbsolutePath().normalize()
-                .startsWith(policy.projectRoot())) return activeDocument;
-        List<Path> roots = policy.assets().get("root_artifact");
-        return roots == null || roots.isEmpty() ? activeDocument : roots.get(0);
-    }
-
-    private static boolean watchesRoot(RecursiveProjectWatcher watcher, Path root) {
-        if (watcher == null || root == null) return false;
-        try {
-            return watcher.root().equals(root.toRealPath());
-        } catch (IOException unavailable) {
-            return false;
-        }
-    }
-
-    private static List<ProjectWorkspaceService.LoadedOntology> captureLoadedOntologies(
-            OWLModelManager mm) {
-        if (mm == null || mm.getOWLOntologyManager() == null) return List.of();
-        List<ProjectWorkspaceService.LoadedOntology> result = new ArrayList<>();
-        for (OWLOntology ontology : mm.getOntologies()) {
-            IRI documentIri = mm.getOWLOntologyManager().getOntologyDocumentIRI(ontology);
-            File local = SidecarPaths.toFile(documentIri);
-            Path path = local == null ? null : local.toPath().toAbsolutePath().normalize();
-            String iri = ontology.getOntologyID().getOntologyIRI().isPresent()
-                    ? ontology.getOntologyID().getOntologyIRI().get().toString() : null;
-            result.add(new ProjectWorkspaceService.LoadedOntology(ontology, iri,
-                    documentIri == null ? null : documentIri.toString(), path,
-                    false, ontology.getAxiomCount()));
-        }
-        return List.copyOf(result);
-    }
-
-    private static List<ProjectWorkspaceService.LoadedOntology> resolveLoadedOntologiesOnDisk(
-            List<ProjectWorkspaceService.LoadedOntology> captured) {
-        List<ProjectWorkspaceService.LoadedOntology> resolved = new ArrayList<>(captured.size());
-        for (ProjectWorkspaceService.LoadedOntology item : captured) {
-            boolean exists = item.localPath() != null && Files.isRegularFile(item.localPath());
-            resolved.add(new ProjectWorkspaceService.LoadedOntology(
-                    item.ontology(), item.ontologyIri(), item.documentLocation(),
-                    item.localPath(), exists, item.axiomCount()));
-        }
-        return List.copyOf(resolved);
-    }
-
-    private static List<ProjectPolicyRegistrySync.WorkspaceDocument> workspaceDocuments(
-            List<ProjectWorkspaceService.LoadedOntology> loaded) {
-        return loaded.stream()
-                .filter(item -> item.localPath() != null && item.documentExists())
-                .map(item -> new ProjectPolicyRegistrySync.WorkspaceDocument(
-                        item.ontologyIri(), item.localPath()))
-                .toList();
-    }
-
-    private void followProjectRoot(Path root) {
-        Path normalized = root == null ? null : root.toAbsolutePath().normalize();
-        if (java.util.Objects.equals(normalized, watchedProjectRoot)) return;
-        if (projectWatcher != null) {
-            projectWatcher.close();
-            projectWatcher = null;
-        }
-        watchedProjectRoot = normalized;
-        if (normalized == null || policyLoader == null || policyLoader.isShutdown()) return;
-        policyLoader.execute(() -> {
-            if (disposed || !java.util.Objects.equals(normalized, watchedProjectRoot)) {
-                return;
-            }
-            if (!Files.isDirectory(normalized)) {
-                SwingUtilities.invokeLater(() -> {
-                    if (java.util.Objects.equals(normalized, watchedProjectRoot)) {
-                        watchedProjectRoot = null;
-                    }
-                });
-                return;
-            }
-            try {
-                RecursiveProjectWatcher watcher = new RecursiveProjectWatcher(normalized,
-                        () -> SwingUtilities.invokeLater(() -> {
-                            if (!disposed) requestPolicyRefresh();
-                        }));
-                SwingUtilities.invokeLater(() -> {
-                    if (disposed || !java.util.Objects.equals(normalized, watchedProjectRoot)) {
-                        watcher.close();
-                        return;
-                    }
-                    if (projectWatcher != null) {
-                        projectWatcher.close();
-                    }
-                    projectWatcher = watcher;
-                });
-            } catch (IOException ignored) {
-                SwingUtilities.invokeLater(() -> {
-                    if (java.util.Objects.equals(normalized, watchedProjectRoot)) {
-                        watchedProjectRoot = null;
-                    }
-                });
-            }
-        });
-    }
-
-    private void applyPolicyBadge(String badge, String tooltip) {
-        if (badge.contains("Valid")) {
-            policyStatusBadge.setIcon(
-                    icon(Glyph.CHECK, 17, c -> ChatPalette.forComponent(c).success, null));
-        } else if (badge.contains("Warning") || badge.contains("None")
-                || badge.contains("checking")) {
-            policyStatusBadge.setIcon(
-                    icon(Glyph.WARNING, 17, c -> ChatPalette.forComponent(c).warning, null));
-        } else {
-            policyStatusBadge.setIcon(
-                    icon(Glyph.WARNING, 17, c -> ChatPalette.forComponent(c).error, null));
-        }
-        policyStatusBadge.getAccessibleContext().setAccessibleName(badge);
-        policyStatusBadge.setToolTipText(tooltip != null
-                ? tooltip : "Project policy status is loading in the background");
+        policyBadgeController().requestPolicyRefresh();
     }
 
     private void invalidatePolicySelection() {
-        policySnapshot = null;
-        if (policySelectionEpoch != null) {
-            policySelectionEpoch.incrementAndGet();
-        }
-        policyRefreshGeneration.incrementAndGet();
-        if (SwingUtilities.isEventDispatchThread()) {
-            updatePolicySyncButton();
-        } else {
-            SwingUtilities.invokeLater(() -> {
-                if (!disposed && policySnapshot == null) updatePolicySyncButton();
-            });
-        }
+        policyBadgeController().invalidatePolicySelection();
     }
 
     static String buildPolicyTooltip(Path docPath, String ontologyIri, ProjectPolicy policy) {
-        return buildPolicyTooltip(docPath, ontologyIri, policy, List.of());
+        return PolicyBadgeController.buildPolicyTooltip(docPath, ontologyIri, policy);
     }
 
     static String buildPolicyTooltip(Path docPath, String ontologyIri, ProjectPolicy policy,
             List<PolicyIssue> ownerIssues) {
-        StringBuilder tip = new StringBuilder("<html>");
-        tip.append("<b>Active Project / Ontology:</b> ")
-                .append(escapeHtml(ontologyIri != null ? ontologyIri : "(anonymous)"))
-                .append("<br>");
-        tip.append("<b>Document Location:</b> ");
-        if (docPath != null) {
-            tip.append(escapeHtml(docPath));
-        } else {
-            tip.append("<i>Unsaved (In-memory)</i>");
-        }
-        tip.append("<br>");
-        if (docPath != null && docPath.getParent() != null) {
-            tip.append("<b>Project Directory:</b> ")
-                    .append(escapeHtml(docPath.getParent())).append("<br>");
-        }
-        String badge = formatPolicyBadgeWithIssues(policy, ownerIssues);
-        tip.append("<b>Policy Status:</b> ").append(escapeHtml(badge)).append("<br>");
-        if (policy.loaded()) {
-            tip.append("<b>Policy Path:</b> ").append(escapeHtml(policy.path())).append("<br>");
-            tip.append("<b>Project Root:</b> ").append(escapeHtml(policy.projectRoot()))
-                    .append("<br>");
-            List<PolicyIssue> issues = combinedIssues(policy, ownerIssues);
-            if (!issues.isEmpty()) {
-                int count = issues.size();
-                tip.append("<b>Issues:</b> ").append(count).append(count == 1 ? " issue" : " issues").append("<br>");
-                for (PolicyIssue issue : issues) {
-                    tip.append("&nbsp;&nbsp;• [").append(escapeHtml(issue.code())).append("] ");
-                    if (issue.path() != null && !issue.path().isEmpty()) {
-                        tip.append("<code>").append(escapeHtml(issue.path())).append("</code>: ");
-                    }
-                    tip.append(escapeHtml(issue.message())).append("<br>");
-                }
-            }
-        } else {
-            tip.append("<i>No .protege-mcp/project.yaml found for this project.</i><br>");
-            tip.append("Save ontology to disk and create a project policy.");
-        }
-        tip.append("<i>Click for full details.</i>");
-        tip.append("</html>");
-        return tip.toString();
-    }
-
-    private static OwnerPolicyState ownerPolicyState(ProjectPolicy policy) {
-        try {
-            ProviderOwnerConfig owner = new ProviderConfigurationStore().load();
-            ProjectPolicyRegistrySync.SynchronizationStatus status =
-                    ProjectPolicyRegistrySync.synchronizationStatus(policy, owner);
-            return new OwnerPolicyState(ProviderPolicyBindings.warnings(policy, owner),
-                    status.required(), status.omitted());
-        } catch (ProviderFailure failure) {
-            List<PolicyIssue> issues = hasProviderRows(policy)
-                    ? List.of(new PolicyIssue("warning", "provider_configuration_unavailable",
-                            "external_terms.providers",
-                            "Owner terminology registry settings could not be read ("
-                                    + failure.code()
-                                    + "). Review Preferences ▸ MCP ▸ Externals."))
-                    : List.of();
-            return new OwnerPolicyState(issues, true, List.of());
-        } catch (IllegalArgumentException invalid) {
-            return new OwnerPolicyState(List.of(new PolicyIssue("warning",
-                    "provider_configuration_ambiguous", "external_terms.providers",
-                    invalid.getMessage())), true, List.of());
-        }
-    }
-
-    private static boolean hasProviderRows(ProjectPolicy policy) {
-        if (policy == null || !policy.loaded() || !policy.valid()) return false;
-        Object external = policy.effective().get("external_terms");
-        if (!(external instanceof java.util.Map<?, ?> map)) return false;
-        Object providers = map.get("providers");
-        return providers instanceof List<?> list && !list.isEmpty();
-    }
-
-    private static List<PolicyIssue> combinedIssues(ProjectPolicy policy,
-            List<PolicyIssue> ownerIssues) {
-        List<PolicyIssue> result = new ArrayList<>(policy.issues());
-        result.addAll(ownerIssues);
-        return List.copyOf(result);
+        return PolicyBadgeController.buildPolicyTooltip(docPath, ontologyIri, policy, ownerIssues);
     }
 
     static String escapeHtml(Object value) {
-        if (value == null) {
-            return "";
-        }
-        return String.valueOf(value)
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;")
-                .replace("'", "&#39;");
+        return PolicyBadgeController.escapeHtml(value);
     }
 
     static List<String> getInstalledReasoners(OWLModelManager mm) {
-        if (mm == null) {
-            return Collections.emptyList();
-        }
-        List<String> reasoners = new ArrayList<>();
-        try {
-            if (mm.getOWLReasonerManager() != null) {
-                for (var info : mm.getOWLReasonerManager().getInstalledReasonerFactories()) {
-                    if (info != null && info.getReasonerName() != null) {
-                        reasoners.add(info.getReasonerName());
-                    }
-                }
-            }
-        } catch (RuntimeException ignored) {
-        }
-        return reasoners;
+        return PolicyBadgeController.getInstalledReasoners(mm);
     }
 
     static String currentReasonerName(OWLModelManager mm) {
-        if (mm == null) {
-            return null;
-        }
-        try {
-            return mm.getOWLReasonerManager() != null
-                    ? mm.getOWLReasonerManager().getCurrentReasonerName() : null;
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        return PolicyBadgeController.currentReasonerName(mm);
     }
 
     static String formatOntologyLabel(OWLModelManager mm, OWLOntology o) {
@@ -2409,44 +1241,15 @@ public class ChatView extends AbstractOWLViewComponent {
     }
 
     static String formatPolicyBadge(OWLModelManager mm, OWLOntology active) {
-        if (mm == null || active == null) {
-            return "Policy: None";
-        }
-        IRI docIri = mm.getOWLOntologyManager() != null
-                ? mm.getOWLOntologyManager().getOntologyDocumentIRI(active) : null;
-        File docFile = SidecarPaths.toFile(docIri);
-        Path docPath = docFile != null ? docFile.toPath() : null;
-        String ontologyIri = active.getOntologyID().getOntologyIRI().isPresent()
-                ? active.getOntologyID().getOntologyIRI().get().toString() : null;
-        List<String> installedReasoners = getInstalledReasoners(mm);
-        ProjectPolicy policy = ProjectPolicyLoader.load(null, docPath, ontologyIri, installedReasoners);
-        return formatPolicyBadge(policy);
-    }
-
-    private static String formatPolicyBadge(ProjectPolicy policy) {
-        return formatPolicyBadgeWithIssues(policy, List.of());
+        return PolicyBadgeController.formatPolicyBadge(mm, active);
     }
 
     static String formatPolicyBadgeWithIssues(ProjectPolicy policy,
             List<PolicyIssue> ownerIssues) {
-        if (!policy.loaded()) {
-            return "Policy: None";
-        }
-        List<PolicyIssue> issues = combinedIssues(policy, ownerIssues);
-        if (policy.valid()) {
-            int warnings = PolicyStatusTexts.warningCount(issues);
-            if (warnings > 0) {
-                return "Policy: " + policy.pluginVersion()
-                        + " (Warning: " + warnings + ")";
-            }
-            return "Policy: " + policy.pluginVersion() + " (Valid)";
-        }
-        int count = PolicyStatusTexts.statusCount(policy, issues);
-        String issueSuffix = count == 1 ? "1 issue" : count + " issues";
-        return "Policy: Invalid (" + issueSuffix + ")";
+        return PolicyBadgeController.formatPolicyBadgeWithIssues(policy, ownerIssues);
     }
 
-    private record PolicyBadgeSnapshot(
+    record PolicyBadgeSnapshot(
             Path activeDocument,
             Path policyAnchorDocument,
             String ontologyIri,
@@ -2459,29 +1262,22 @@ public class ChatView extends AbstractOWLViewComponent {
             String tooltip,
             long selectionEpoch) {}
 
-    private record OwnerPolicyState(
-            List<PolicyIssue> issues,
-            boolean synchronizationRequired,
-            List<String> omittedBindings) {}
-
     @Override
     protected void disposeOWLView() {
         disposed = true;
-        if (projectWatcher != null) {
-            projectWatcher.close();
-            projectWatcher = null;
+        if (policyBadgeController != null) {
+            policyBadgeController.dispose();
         }
-        watchedProjectRoot = null;
-        ProviderConfigurationEvents.removeChangeListener(providerConfigurationListener);
-        policyRefreshGeneration.incrementAndGet();
+        if (ontologyOpenController != null) {
+            ontologyOpenController.dispose();
+        }
+        if (policyRefreshGeneration != null) {
+            policyRefreshGeneration.invalidate();
+        }
         policySnapshot = null;
         if (policyLoader != null) {
             policyLoader.shutdownNow();
             policyLoader = null;
-        }
-        if (ontologyOpener != null) {
-            ontologyOpener.shutdownNow();
-            ontologyOpener = null;
         }
         if (modelManagerListener != null && getOWLModelManager() != null) {
             getOWLModelManager().removeListener(modelManagerListener);

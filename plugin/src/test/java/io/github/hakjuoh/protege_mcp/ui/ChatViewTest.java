@@ -314,8 +314,8 @@ class ChatViewTest {
                 java.util.concurrent.Executors.newSingleThreadExecutor();
         try {
             setField(view, "policyLoader", loader);
-            setField(view, "policyRefreshGeneration", new java.util.concurrent.atomic.AtomicLong());
-            setField(view, "policySelectionEpoch", new java.util.concurrent.atomic.AtomicLong());
+            setField(view, "policyRefreshGeneration", new GenerationGuard());
+            setField(view, "policySelectionEpoch", new GenerationGuard());
             Object snapshot = policySnapshot(
                     io.github.hakjuoh.protege_mcp.policy.ProjectPolicy.notFound(), true);
             Class<?> snapshotType = snapshot.getClass();
@@ -341,7 +341,7 @@ class ChatViewTest {
             setField(view, "policySnapshot", snapshot);
             assertFalse((Boolean) guard.invoke(view, snapshot),
                     "epoch bump from invalidatePolicySelection must reject prior-epoch snapshot");
-            setField(view, "policySelectionEpoch", new java.util.concurrent.atomic.AtomicLong(0L));
+            setField(view, "policySelectionEpoch", new GenerationGuard());
             setField(view, "disposed", true);
             assertFalse((Boolean) guard.invoke(view, snapshot));
         } finally {
@@ -419,8 +419,8 @@ class ChatViewTest {
         java.util.concurrent.atomic.AtomicReference<String> errorRef = new AtomicReference<>();
         try {
             setField(view, "policyLoader", loader);
-            setField(view, "policyRefreshGeneration", new java.util.concurrent.atomic.AtomicLong());
-            setField(view, "policySelectionEpoch", new java.util.concurrent.atomic.AtomicLong());
+            setField(view, "policyRefreshGeneration", new GenerationGuard());
+            setField(view, "policySelectionEpoch", new GenerationGuard());
             setField(view, "openingOntologyPaths",
                     java.util.concurrent.ConcurrentHashMap.newKeySet());
             setField(view, "testModelManager", mm);
@@ -934,8 +934,8 @@ class ChatViewTest {
                             });
             this.view = bareInstance();
             setField(view, "policyLoader", loader);
-            setField(view, "policyRefreshGeneration", new java.util.concurrent.atomic.AtomicLong());
-            setField(view, "policySelectionEpoch", new java.util.concurrent.atomic.AtomicLong());
+            setField(view, "policyRefreshGeneration", new GenerationGuard());
+            setField(view, "policySelectionEpoch", new GenerationGuard());
             setField(view, "openingOntologyPaths", openingPaths);
             setField(view, "testModelManager", mm);
             view.openOntologyErrorReporter = (reqPath, msg) -> errorRef.set(msg);
