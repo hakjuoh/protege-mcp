@@ -99,6 +99,8 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private final JTextArea yamlArea = new JTextArea(16, 68);
     private final UndoManager undoManager = new UndoManager();
     private final JTextArea issuesArea = new JTextArea(4, 68);
+    private final JLabel settingsUnavailableLabel = new JLabel(
+            "Settings are unavailable while the YAML draft has validation errors — fix them in YAML Source and click Validate.");
     private final JButton applySettingsButton = new JButton("Apply Settings to YAML");
     private final JTabbedPane tabs = new JTabbedPane();
     private JPanel northPanel;
@@ -325,6 +327,12 @@ final class ProjectPolicyEditorPanel extends JPanel {
         g.fill = GridBagConstraints.HORIZONTAL;
 
         int row = 0;
+        settingsUnavailableLabel.setVisible(false);
+        g.gridx = 0;
+        g.gridy = row++;
+        g.gridwidth = 2;
+        panel.add(settingsUnavailableLabel, g);
+        g.gridwidth = 1;
         addFieldRow(panel, g, row++, "Project ID:", projectIdField);
         g.gridx = 0;
         g.gridy = row++;
@@ -389,7 +397,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
     }
 
     private void onSettingsEdited() {
-        if (suppressEvents) {
+        if (suppressEvents || !settingsEditable(!busy && policyPath != null)) {
             return;
         }
         settingsDirty = true;
@@ -397,6 +405,17 @@ final class ProjectPolicyEditorPanel extends JPanel {
         userEditedDraft = true;
         draftValid = false;
         updateButtons();
+    }
+
+    private boolean hasEffectivePolicy() {
+        return currentPolicy != null
+                && currentPolicy.loaded()
+                && currentPolicy.effective() != null
+                && !currentPolicy.effective().isEmpty();
+    }
+
+    private boolean settingsEditable(boolean editable) {
+        return editable && (hasEffectivePolicy() || yamlArea.getText().isBlank());
     }
 
     void loadFromDisk() {
@@ -496,7 +515,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         }
         long gen = ++opGeneration;
         String draft = yamlArea.getText();
-        boolean applySettings = settingsDirty;
+        boolean applySettings = settingsDirty && (hasEffectivePolicy() || draft.isBlank());
         Map<String, Object> patch = applySettings ? buildPatchFromControls() : null;
         setBusy(true, "Validating…");
         workerExecutor.execute(() -> {
@@ -543,8 +562,13 @@ final class ProjectPolicyEditorPanel extends JPanel {
         if (policyPath == null || busy) {
             return;
         }
-        long gen = ++opGeneration;
         String currentYaml = yamlArea.getText();
+        if (!hasEffectivePolicy() && !currentYaml.isBlank()) {
+            statusLabel.setText("Fix validation errors in YAML Source before applying Settings.");
+            updateButtons();
+            return;
+        }
+        long gen = ++opGeneration;
         Map<String, Object> patch = buildPatchFromControls();
         setBusy(true, "Applying settings…");
         workerExecutor.execute(() -> {
@@ -586,9 +610,14 @@ final class ProjectPolicyEditorPanel extends JPanel {
         if (policyPath == null || busy) {
             return;
         }
-        long gen = ++opGeneration;
         String draft = yamlArea.getText();
-        boolean applySettings = settingsDirty;
+        boolean applySettings = settingsDirty && (hasEffectivePolicy() || draft.isBlank());
+        if (!draftValid && !applySettings) {
+            statusLabel.setText("Fix validation errors in YAML Source before saving.");
+            updateButtons();
+            return;
+        }
+        long gen = ++opGeneration;
         Map<String, Object> patch = applySettings ? buildPatchFromControls() : null;
         String expectedHash = sourceHash;
         setBusy(true, "Saving…");
@@ -846,20 +875,30 @@ final class ProjectPolicyEditorPanel extends JPanel {
         createStarterButton.setEnabled(!busy && hasPath && hasDoc);
         scaffoldInvariantsButton.setEnabled(editable
                 && selectedPreset != null && !selectedPreset.recommendedInvariants().isEmpty());
-        validateButton.setEnabled(editable && (!yamlArea.getText().isBlank() || settingsDirty));
+        boolean settingsReady = settingsEditable(editable);
+        settingsUnavailableLabel.setVisible(editable && !settingsReady);
+        validateButton.setEnabled(editable && (!yamlArea.getText().isBlank() || (settingsDirty && settingsReady)));
         syncButton.setEnabled(!busy);
         reloadButton.setEnabled(editable);
-        applySettingsButton.setEnabled(editable);
-        saveButton.setEnabled(editable && dirty && (draftValid || settingsDirty));
+        applySettingsButton.setEnabled(settingsReady);
+        saveButton.setEnabled(editable && dirty && (draftValid || (settingsDirty && settingsReady)));
         yamlArea.setEditable(editable);
-        projectIdField.setEnabled(editable);
-        allowExternalCheck.setEnabled(editable);
-        networkDefaultCombo.setEnabled(editable);
-        allowedHostsField.setEnabled(editable);
-        importsModeCombo.setEnabled(editable);
-        importsNetworkCombo.setEnabled(editable);
-        reasonerField.setEnabled(editable);
-        owlProfileCombo.setEnabled(editable);
+        projectIdField.setEnabled(settingsReady);
+        allowExternalCheck.setEnabled(settingsReady);
+        networkDefaultCombo.setEnabled(settingsReady);
+        allowedHostsField.setEnabled(settingsReady);
+        importsModeCombo.setEnabled(settingsReady);
+        importsNetworkCombo.setEnabled(settingsReady);
+        reasonerField.setEnabled(settingsReady);
+        owlProfileCombo.setEnabled(settingsReady);
+    }
+
+    JLabel settingsUnavailableLabel() {
+        return settingsUnavailableLabel;
+    }
+
+    JComboBox<String> owlProfileCombo() {
+        return owlProfileCombo;
     }
 
     JButton applySettingsButton() {

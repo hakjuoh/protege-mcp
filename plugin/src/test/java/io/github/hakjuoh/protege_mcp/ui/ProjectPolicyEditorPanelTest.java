@@ -170,4 +170,73 @@ class ProjectPolicyEditorPanelTest {
         assertTrue(Files.isRegularFile(
                 dir.resolve("quality/invariants/iof-primitive-requires-is-primitive-and-rationale.rq")));
     }
+
+    @Test
+    void schemaInvalidDraftDisablesSettingsAndNeverOverwritesRealValuesWithDefaults(@TempDir Path dir)
+            throws Exception {
+        Path ontology = Files.writeString(dir.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont> a owl:Ontology .\n");
+        Path policyPath = ProjectPolicyEditorService.defaultPolicyPath(ontology);
+        String iri = "https://example.org/ont";
+        List<String> reasoners = List.of("HermiT", "ELK");
+
+        StarterPreview starter = ProjectPolicyEditorService.previewStarter(
+                policyPath, ontology, iri, reasoners, "ELK", "general", "custom-proj");
+        String validYaml = ProjectPolicyEditorService.applyStructuredPatch(starter.yaml(),
+                java.util.Map.of(
+                        "filesystem", java.util.Map.of("allow_external_paths", true),
+                        "network", java.util.Map.of("default", "allow",
+                                "allowed_hosts", List.of("purl.obolibrary.org")),
+                        "imports", java.util.Map.of("mode", "unlocked", "network", "allow"),
+                        "reasoning", java.util.Map.of("reasoner", "ELK", "owl_profile", "EL")));
+        var saved = ProjectPolicyEditorService.save(
+                policyPath, validYaml, "", true, ontology, iri, reasoners);
+        assertTrue(saved.saved(), () -> "save result: " + saved);
+
+        AtomicInteger savedCallbacks = new AtomicInteger();
+        ProjectPolicyEditorPanel panel = new ProjectPolicyEditorPanel(
+                policyPath, ontology, iri, reasoners, "ELK",
+                savedCallbacks::incrementAndGet, after -> {}, () -> {},
+                Runnable::run, Runnable::run);
+
+        assertEquals("ELK", panel.reasonerField().getText());
+        assertTrue(panel.applySettingsButton().isEnabled());
+        assertFalse(panel.settingsUnavailableLabel().isVisible());
+
+        // Introduce a schema error in YAML Source (invalid owl_profile enum) and validate (as tab switch does).
+        String originalYaml = panel.yamlArea().getText();
+        String brokenYaml = originalYaml.replaceFirst("owl_profile:.*", "owl_profile: INVALID_PROFILE");
+        assertFalse(originalYaml.equals(brokenYaml), "test fixture must mutate owl_profile");
+        panel.yamlArea().setText(brokenYaml);
+        panel.validateCurrentDraft();
+
+        // Settings controls and Save must be disabled so placeholder defaults cannot overwrite real values.
+        assertTrue(panel.settingsUnavailableLabel().isVisible(),
+                () -> "status=" + panel.statusLabel().getText() + " yaml=\n" + brokenYaml);
+        assertFalse(panel.applySettingsButton().isEnabled());
+        assertFalse(panel.owlProfileCombo().isEnabled());
+        assertFalse(panel.reasonerField().isEnabled());
+        assertFalse(panel.saveButton().isEnabled());
+
+        // Programmatically attempting to apply or save while invalid must be refused and leave disk intact.
+        panel.owlProfileCombo().setSelectedItem("EL");
+        assertFalse(panel.saveButton().isEnabled());
+        panel.applyStructuredControlsToYaml();
+        panel.saveToDisk();
+        assertEquals(0, savedCallbacks.get());
+        String persisted = Files.readString(policyPath);
+        assertTrue(persisted.contains("purl.obolibrary.org"), persisted);
+        assertTrue(persisted.contains("allow_external_paths: true"), persisted);
+        assertTrue(persisted.contains("reasoner: \"ELK\"") || persisted.contains("reasoner: ELK"), persisted);
+
+        // Fixing the typo in YAML Source and validating restores Settings with the real values intact.
+        panel.yamlArea().setText(originalYaml);
+        panel.validateCurrentDraft();
+        assertFalse(panel.settingsUnavailableLabel().isVisible());
+        assertTrue(panel.applySettingsButton().isEnabled());
+        assertEquals("ELK", panel.reasonerField().getText());
+        assertEquals("EL", panel.owlProfileCombo().getSelectedItem());
+        assertTrue(panel.saveButton().isEnabled());
+    }
 }
