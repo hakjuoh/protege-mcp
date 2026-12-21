@@ -42,6 +42,16 @@ public final class ProviderCursorStore implements AutoCloseable {
         return entries.issue(scope, nextRequest);
     }
 
+    /**
+     * Store a next-page cursor for a first-page search, evicting this principal's oldest unclaimed
+     * cursor when its per-principal quota is reached so bulk first-page searches stay unblocked.
+     */
+    public String issueForSearch(ProviderSessionScope scope, ProviderSearchRequest nextRequest)
+            throws ProviderFailure {
+        requireContinuation(nextRequest);
+        return entries.issueOrEvictOldestUnclaimed(scope, nextRequest);
+    }
+
     /** Exclusively claim one cursor; close rolls back, while advance/complete consumes it. */
     public Claim claim(ProviderSessionScope scope, String token) throws ProviderFailure {
         return new Claim(entries.claim(scope, token));

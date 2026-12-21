@@ -34,6 +34,7 @@ final class ScopedEphemeralRegistry<T> implements AutoCloseable {
     private boolean tickerInvalid;
     private long tickerOrigin;
     private long lastElapsed;
+    private long issueSequence;
 
     ScopedEphemeralRegistry(String kind, LongSupplier ticker, Duration ttl, int maxPerPrincipal,
             int maxBackend, int maxValueBytes, ToIntFunction<T> size) {
@@ -49,17 +50,52 @@ final class ScopedEphemeralRegistry<T> implements AutoCloseable {
     }
 
     synchronized String issue(ProviderSessionScope scope, T value) throws ProviderFailure {
+        return issueInternal(scope, value, false);
+    }
+
+    /**
+     * Issue a token, evicting the principal's oldest unclaimed token if its per-principal quota is
+     * full. Never evicts another principal's entries or an actively claimed entry.
+     */
+    synchronized String issueOrEvictOldestUnclaimed(ProviderSessionScope scope, T value)
+            throws ProviderFailure {
+        return issueInternal(scope, value, true);
+    }
+
+    private String issueInternal(ProviderSessionScope scope, T value, boolean evictOldestForPrincipal)
+            throws ProviderFailure {
         requireOpen();
         requireScope(scope);
         checkedSize(value);
         long now = now();
         cleanup(now);
+        if (evictOldestForPrincipal && principalCount(scope) >= maxPerPrincipal) {
+            evictOldestUnclaimedForPrincipal(scope);
+        }
         if (entries.size() >= maxBackend || principalCount(scope) >= maxPerPrincipal) {
             throw failure("quota_exceeded", "Provider " + kind + " quota is exhausted");
         }
         String token = token();
-        entries.put(token, new Entry<>(scope, value, expiresAt(now)));
+        entries.put(token, new Entry<>(scope, value, expiresAt(now), ++issueSequence));
         return token;
+    }
+
+    private void evictOldestUnclaimedForPrincipal(ProviderSessionScope scope) {
+        String principal = scope.principalKey();
+        String oldestKey = null;
+        long oldestSeq = Long.MAX_VALUE;
+        for (Map.Entry<String, Entry<T>> candidate : entries.entrySet()) {
+            Entry<T> entry = candidate.getValue();
+            if (entry.claim == null
+                    && entry.scope.principalKey().equals(principal)
+                    && entry.issuedSeq < oldestSeq) {
+                oldestSeq = entry.issuedSeq;
+                oldestKey = candidate.getKey();
+            }
+        }
+        if (oldestKey != null) {
+            entries.remove(oldestKey);
+        }
     }
 
     synchronized Claim<T> claim(ProviderSessionScope scope, String token) throws ProviderFailure {
@@ -141,7 +177,7 @@ final class ScopedEphemeralRegistry<T> implements AutoCloseable {
         long successorExpiry = expiresAt(now);
         String nextToken = token();
         entries.remove(token, current);
-        entries.put(nextToken, new Entry<>(current.scope, successor, successorExpiry));
+        entries.put(nextToken, new Entry<>(current.scope, successor, successorExpiry, ++issueSequence));
         return nextToken;
     }
 
@@ -327,14 +363,16 @@ final class ScopedEphemeralRegistry<T> implements AutoCloseable {
     private static final class Entry<T> {
         private final ProviderSessionScope scope;
         private final T value;
+        private final long issuedSeq;
         private long expiresAt;
         private Object claim;
         private boolean expiryHeld;
 
-        private Entry(ProviderSessionScope scope, T value, long expiresAt) {
+        private Entry(ProviderSessionScope scope, T value, long expiresAt, long issuedSeq) {
             this.scope = Objects.requireNonNull(scope);
             this.value = Objects.requireNonNull(value);
             this.expiresAt = expiresAt;
+            this.issuedSeq = issuedSeq;
         }
     }
 

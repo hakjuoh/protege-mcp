@@ -465,6 +465,65 @@ class DefaultExternalProviderGatewayTest {
                 URI.create("https://example.org/api/term"), 0, false, null);
     }
 
+    @Test
+    void repeatedFirstPageSearchesEvictOldestUnclaimedPrincipalCursorInsteadOfFailing()
+            throws Exception {
+        MutableClock clock = new MutableClock(Instant.parse("2026-07-21T00:00:00Z"));
+        ProviderCursorStore cursors = new ProviderCursorStore(clock, Duration.ofMinutes(5),
+                2, 4, 4_096);
+        List<ProviderSearchRequest> requests = new ArrayList<>();
+        DefaultExternalProviderGateway gateway = new DefaultExternalProviderGateway(
+                cursors, calls(requests));
+
+        ExternalProviderGateway.SearchOutcome first = gateway.search(OWNER,
+                new ProviderSearchRequest("ols", "cell", List.of("efo"), "en", 10, null), null,
+                ignored -> invocation(List.of("efo"), List.of("en"), 10));
+        ExternalProviderGateway.SearchOutcome second = gateway.search(OWNER,
+                new ProviderSearchRequest("ols", "heart", List.of("efo"), "en", 10, null), null,
+                ignored -> invocation(List.of("efo"), List.of("en"), 10));
+        // Exceeding per-principal limit (2) evicts the oldest unclaimed cursor (first) and succeeds.
+        ExternalProviderGateway.SearchOutcome third = gateway.search(OWNER,
+                new ProviderSearchRequest("ols", "protein", List.of("efo"), "en", 10, null), null,
+                ignored -> invocation(List.of("efo"), List.of("en"), 10));
+
+        assertEquals(1, third.page().items().size());
+        assertEquals(43, third.nextCursor().length());
+        assertEquals("cursor_invalid", assertThrows(ProviderFailure.class,
+                () -> gateway.search(OWNER, null, first.nextCursor(),
+                        ignored -> invocation(List.of("efo"), List.of("en"), 10))).code(),
+                "oldest unclaimed cursor was evicted");
+        // Newer cursors remain usable.
+        ExternalProviderGateway.SearchOutcome page2 = gateway.search(OWNER, null,
+                second.nextCursor(),
+                ignored -> invocation(List.of("efo"), List.of("en"), 10));
+        assertEquals(1, page2.page().items().size());
+    }
+
+    @Test
+    void firstPageSearchReturnsPageWithoutCursorWhenBackendCursorCapacityIsFullByOtherPrincipal()
+            throws Exception {
+        MutableClock clock = new MutableClock(Instant.parse("2026-07-21T00:00:00Z"));
+        ProviderCursorStore cursors = new ProviderCursorStore(clock, Duration.ofMinutes(5),
+                2, 2, 4_096);
+        ProviderSessionScope other = new ProviderSessionScope("oauth", "other-client", "g", "ws");
+        cursors.issue(other, new ProviderSearchRequest("ols", "a", List.of("efo"), "en", 10, "c1"));
+        cursors.issue(other, new ProviderSearchRequest("ols", "b", List.of("efo"), "en", 10, "c2"));
+
+        List<ProviderSearchRequest> requests = new ArrayList<>();
+        DefaultExternalProviderGateway gateway = new DefaultExternalProviderGateway(
+                cursors, calls(requests));
+        ExternalProviderGateway.SearchOutcome outcome = gateway.search(OWNER,
+                new ProviderSearchRequest("ols", "cell", List.of("efo"), "en", 10, null), null,
+                ignored -> invocation(List.of("efo"), List.of("en"), 10));
+
+        assertEquals(1, outcome.page().items().size(),
+                "fetched page must still be returned when backend cursor table is saturated by others");
+        assertNull(outcome.nextCursor(),
+                "nextCursor is omitted rather than discarding the page with cursor_quota_exceeded");
+        assertEquals(2, cursors.activeCount(),
+                "other principal's cursors must never be evicted");
+    }
+
     private static final class MutableClock extends Clock {
         private Instant current;
 

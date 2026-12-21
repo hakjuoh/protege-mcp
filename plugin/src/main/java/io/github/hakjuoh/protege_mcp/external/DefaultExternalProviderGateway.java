@@ -155,7 +155,21 @@ public final class DefaultExternalProviderGateway implements ExternalProviderGat
                 throw new ProviderFailure("provider_response_invalid",
                         "Provider returned invalid continuation state", false);
             }
-            nextCursor = claim == null ? cursors.issue(scope, next) : claim.advance(next);
+            if (claim == null) {
+                try {
+                    nextCursor = cursors.issueForSearch(scope, next);
+                } catch (ProviderFailure quota) {
+                    if ("cursor_quota_exceeded".equals(quota.code())) {
+                        // Never discard an already-fetched search page if global backend capacity
+                        // or all in-flight claims prevent issuing a continuation cursor.
+                        nextCursor = null;
+                    } else {
+                        throw quota;
+                    }
+                }
+            } else {
+                nextCursor = claim.advance(next);
+            }
         }
         return new SearchOutcome(invocation.providerId(), invocation.profile(),
                 publicPage(page), nextCursor, call.cacheHit());
