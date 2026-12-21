@@ -202,6 +202,8 @@ public final class SparqlAuthoringTools {
                 id.getVersionIRI().isPresent() ? id.getVersionIRI().get().toString() : null);
         activeJson.put("scope", includeImports ? "imports_closure" : "active");
 
+        List<String> skippedPrefixes =
+                io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.invalidSparqlPrefixNames(prefixes);
         Tools.Json json = Tools.json()
                 .put("active_ontology", activeJson)
                 .put("counts", counts)
@@ -221,11 +223,16 @@ public final class SparqlAuthoringTools {
         }
         json.putIfNotNull("keyword", keyword);
         json.putIfNotNull("truncated", truncated.isEmpty() ? null : truncated);
-        json.put("note", "Vocabulary for composing a SPARQL query. Use a CURIE directly (sparql_query "
+        String note = "Vocabulary for composing a SPARQL query. Use a CURIE directly (sparql_query "
                 + "auto-prepends these prefixes) or a full <IRI> when no curie is shown. 'counts' is the "
                 + "full signature; 'matched' (present when a keyword is given) is how many matched the "
                 + "keyword. Asserted structure only — query with include_inferred=true for reasoner-derived "
-                + "triples. Validate a draft with sparql_validate before running it.");
+                + "triples. Validate a draft with sparql_validate before running it.";
+        if (!skippedPrefixes.isEmpty()) {
+            note += " Skipped non-SPARQL prefix bindings omitted from prefix_lines: "
+                    + String.join(", ", skippedPrefixes) + ".";
+        }
+        json.put("note", note);
         return json.result();
     }
 
@@ -710,7 +717,8 @@ public final class SparqlAuthoringTools {
         for (Map.Entry<String, String> e : prefixes.entrySet()) {
             String name = e.getKey();
             String ns = e.getValue();
-            if (name == null || ns == null || ns.isEmpty()) {
+            if (!io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.isValidSparqlPrefixName(name)
+                    || !io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.isValidSparqlIriRef(ns)) {
                 continue;
             }
             if (iri.startsWith(ns) && (bestNs == null || ns.length() > bestNs.length())) {

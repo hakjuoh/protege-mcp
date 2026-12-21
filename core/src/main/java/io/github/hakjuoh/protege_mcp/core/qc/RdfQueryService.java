@@ -303,13 +303,56 @@ public final class RdfQueryService {
         return out.toByteArray();
     }
 
+    private static final java.util.regex.Pattern SPARQL_PN_PREFIX = java.util.regex.Pattern.compile(
+            "\\p{L}(?:[\\p{L}\\p{N}_.\\-\\u00B7]*[\\p{L}\\p{N}_\\-\\u00B7])?");
+
+    /** True if {@code name} (with or without trailing {@code ':'}) is a legal SPARQL 1.1 PNAME_NS prefix. */
+    public static boolean isValidSparqlPrefixName(String name) {
+        if (name == null) {
+            return false;
+        }
+        String bare = name.endsWith(":") ? name.substring(0, name.length() - 1) : name;
+        return bare.isEmpty() || SPARQL_PN_PREFIX.matcher(bare).matches();
+    }
+
+    /** True if {@code namespace} is a non-empty SPARQL 1.1 IRIREF body without illegal characters. */
+    public static boolean isValidSparqlIriRef(String namespace) {
+        if (namespace == null || namespace.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < namespace.length(); i++) {
+            char c = namespace.charAt(i);
+            if (c <= 0x20 || c == '<' || c == '>' || c == '"' || c == '{' || c == '}'
+                    || c == '|' || c == '^' || c == '`' || c == '\\') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Returns the prefix names from {@code prefixes} that are not legal in SPARQL PREFIX declarations. */
+    public static List<String> invalidSparqlPrefixNames(Map<String, String> prefixes) {
+        if (prefixes == null || prefixes.isEmpty()) {
+            return List.of();
+        }
+        List<String> skipped = new ArrayList<>();
+        for (Map.Entry<String, String> entry : prefixes.entrySet()) {
+            String name = entry.getKey();
+            String namespace = entry.getValue();
+            if (!isValidSparqlPrefixName(name) || !isValidSparqlIriRef(namespace)) {
+                skipped.add(name == null ? "" : name);
+            }
+        }
+        return skipped;
+    }
+
     public static String withPrefixes(String query, Map<String, String> prefixes) {
         if (prefixes == null || prefixes.isEmpty()) return query;
         StringBuilder prologue = new StringBuilder();
         for (Map.Entry<String, String> entry : prefixes.entrySet()) {
             String name = entry.getKey();
             String namespace = entry.getValue();
-            if (name == null || namespace == null || namespace.isEmpty()) continue;
+            if (!isValidSparqlPrefixName(name) || !isValidSparqlIriRef(namespace)) continue;
             String label = name.endsWith(":") ? name : name + ":";
             prologue.append("PREFIX ").append(label).append(" <")
                     .append(namespace).append(">\n");
@@ -346,7 +389,7 @@ public final class RdfQueryService {
             for (Map.Entry<String, String> entry : prefixes.entrySet()) {
                 String name = entry.getKey();
                 String namespace = entry.getValue();
-                if (name == null || namespace == null || namespace.isEmpty()) {
+                if (!isValidSparqlPrefixName(name) || !isValidSparqlIriRef(namespace)) {
                     continue;
                 }
                 String label = name.endsWith(":") ? name : name + ":";

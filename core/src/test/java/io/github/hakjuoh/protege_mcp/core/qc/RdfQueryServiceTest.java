@@ -794,4 +794,27 @@ class RdfQueryServiceTest {
             assertTrue(ex.getMessage().contains("SERVICE"), ex::getMessage);
         }
     }
+
+    @Test
+    void illegalSparqlPrefixEntriesAreSkippedInsteadOfBreakingAllQueries() throws Exception {
+        OWLOntology ont = ontology();
+        Map<String, String> dirty = new java.util.LinkedHashMap<>();
+        dirty.put("_x:", "http://example.org/underscore#");
+        dirty.put("1x:", "http://example.org/digit#");
+        dirty.put("trail.:", "http://example.org/dot#");
+        dirty.put("badns:", "http://example.org/<illegal>");
+        dirty.put("ex:", "http://example.org/ok#");
+
+        String prefixed = RdfQueryService.withPrefixes("ASK { ?s ?p ?o }", dirty);
+        assertTrue(prefixed.contains("PREFIX ex: <http://example.org/ok#>"), prefixed);
+        assertFalse(prefixed.contains("_x:"), prefixed);
+        assertFalse(prefixed.contains("1x:"), prefixed);
+        assertFalse(prefixed.contains("trail.:"), prefixed);
+        assertFalse(prefixed.contains("badns:"), prefixed);
+        assertEquals(List.of("_x:", "1x:", "trail.:", "badns:"),
+                RdfQueryService.invalidSparqlPrefixNames(dirty));
+
+        Map<String, Object> res = RdfQueryService.execute(ont, dirty, "ASK { ?s ?p ?o }", 10, 5_000L);
+        assertEquals("ASK", res.get("query_type"));
+    }
 }

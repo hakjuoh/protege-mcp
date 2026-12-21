@@ -69,6 +69,18 @@ class SparqlAuthoringToolsTest {
         assertEquals("ex:foo-", SparqlAuthoringTools.curie(EX + "foo-", prefixes()));
     }
 
+    @Test
+    void curieAndInspectIgnoreIllegalSparqlPrefixNames() {
+        Map<String, String> dirty = new LinkedHashMap<>(prefixes());
+        dirty.put("_bad:", EX + "bad/");
+        dirty.put("1num:", EX + "num/");
+        assertNull(SparqlAuthoringTools.curie(EX + "bad/Thing", dirty));
+        assertNull(SparqlAuthoringTools.curie(EX + "num/Thing", dirty));
+        QueryInspection ins = SparqlAuthoringTools.inspect("ASK { ?s ?p ?o }", dirty);
+        assertTrue(ins.valid, () -> "illegal prefix map entries must not break inspect: " + ins.parseError);
+        assertTrue(ins.executable);
+    }
+
     // ----------------------------------------------------------------- example queries
 
     @Test
