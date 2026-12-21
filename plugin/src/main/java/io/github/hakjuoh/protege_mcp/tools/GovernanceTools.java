@@ -72,6 +72,9 @@ public final class GovernanceTools {
                     Set<String> entityTypes = parseEntityTypes(Tools.stringList(a, "entity_types"));
                     String iriPatternRaw = Tools.optString(a, "iri_pattern");
                     int limit = Tools.optInt(a, "limit", 25);
+                    if (limit < 0 || limit > 10_000) {
+                        throw new ToolArgException("limit must be between 0 and 10000.");
+                    }
                     int timeout = Tools.optInt(a, "timeout_ms", 60_000);
                     if (timeout <= 0) {
                         timeout = 60_000;
@@ -689,6 +692,7 @@ public final class GovernanceTools {
         }
 
         Map<String, Object> toJson(int limit) {
+            int safeLimit = Math.max(0, limit);
             List<String> identities = new ArrayList<>();
             entities.forEach(entity -> identities.add(QcFindingIdentity.entity(entity)));
             axioms.forEach(axiom -> identities.add(QcFindingIdentity.axiom(axiom)));
@@ -710,19 +714,19 @@ public final class GovernanceTools {
                 json.put("by_annotation", byAnnotation);
             }
             if (!entities.isEmpty()) {
-                json.put("examples", Tools.entityList(mm, entities, limit));
+                json.put("examples", Tools.entityList(mm, entities, safeLimit));
             }
             if (!axioms.isEmpty()) {
-                json.put("axioms", Tools.axiomList(mm, axioms, limit));
+                json.put("axioms", Tools.axiomList(mm, axioms, safeLimit));
             }
             if (!details.isEmpty()) {
-                boolean detailsTruncated = details.size() > limit;
+                boolean detailsTruncated = details.size() > safeLimit;
                 if (detailsTruncated) {
                     json.put("details_truncated", true);
                     json.put("details_total", details.size());
                 }
                 json.put("details", detailsTruncated
-                        ? new ArrayList<>(details.subList(0, limit)) : details);
+                        ? new ArrayList<>(details.subList(0, safeLimit)) : details);
             }
             return json.map();
         }

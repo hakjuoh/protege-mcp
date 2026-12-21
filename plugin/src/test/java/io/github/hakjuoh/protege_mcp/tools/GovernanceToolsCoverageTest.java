@@ -723,5 +723,23 @@ class GovernanceToolsCoverageTest {
                                 "owl_profile", "none",
                                 "entity_types", List.of("NotAType"))));
         assertTrue(Boolean.TRUE.equals(bad.isError()));
+
+        // Negative or oversized limit returns a clean validation error rather than IndexOutOfBounds.
+        var negLimit = spec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
+                        "validate_governance", Map.of(
+                                "owl_profile", "none",
+                                "required_annotations", List.of("definition"),
+                                "limit", -1)));
+        assertTrue(Boolean.TRUE.equals(negLimit.isError()));
+        String negMsg = ((io.modelcontextprotocol.spec.McpSchema.TextContent) negLimit.content().get(0)).text();
+        assertTrue(negMsg.contains("invalid_request") && negMsg.contains("$.limit"), () -> negMsg);
+
+        GovernanceTools.GovFinding finding = new GovernanceTools.GovFinding(
+                mm, "test", "warning", "Title", "Suggestion");
+        finding.details.add("detail-1");
+        Map<String, Object> clamped = finding.toJson(-5);
+        assertEquals(List.of(), clamped.get("details"));
+        assertEquals(true, clamped.get("details_truncated"));
     }
 }
