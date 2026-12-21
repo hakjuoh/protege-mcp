@@ -47,6 +47,7 @@ public final class CrossFrameworkBridgeService {
 
     private static final int MAX_REPORTED_CONFLICTS = 100;
     private static final int MAX_UNSAT_CLASSES = 50;
+    private static final int MAX_RETURNED_ITEMS = 5000;
 
     private CrossFrameworkBridgeService() {
     }
@@ -377,9 +378,10 @@ public final class CrossFrameworkBridgeService {
                 response.put("import_layering_issues", layeringIssues);
             }
             response.put("axiom_count", generatedAxioms.size());
-            response.put("compiled_axioms", compiledAxioms);
-            response.put("skipped_mappings", skippedMappings);
-            response.put("review_flagged_mappings", reviewFlaggedMappings);
+            putBoundedList(response, "compiled_axioms", "compiled_axioms_truncated", compiledAxioms);
+            putBoundedList(response, "skipped_mappings", "skipped_mappings_truncated", skippedMappings);
+            putBoundedList(response, "review_flagged_mappings",
+                    "review_flagged_mappings_truncated", reviewFlaggedMappings);
             response.put("validation", validation);
             response.put("review_required",
                     !importLayeringOk || !skippedMappings.isEmpty()
@@ -390,6 +392,16 @@ public final class CrossFrameworkBridgeService {
             return new BridgeBuildResult(bridge, response);
         } catch (OWLOntologyCreationException e) {
             throw new IllegalStateException("Failed to compile bridge module: " + e.getMessage(), e);
+        }
+    }
+
+    private static void putBoundedList(Map<String, Object> response, String field,
+            String truncatedField, List<Map<String, Object>> items) {
+        if (items.size() > MAX_RETURNED_ITEMS) {
+            response.put(field, List.copyOf(items.subList(0, MAX_RETURNED_ITEMS)));
+            response.put(truncatedField, items.size() - MAX_RETURNED_ITEMS);
+        } else {
+            response.put(field, items);
         }
     }
 

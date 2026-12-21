@@ -290,4 +290,34 @@ class CrossFrameworkBridgeServiceTest {
         assertTrue(cycleIssues.stream().anyMatch(s -> s.startsWith("import_cycle:")),
                 () -> String.valueOf(cycleIssues));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void compileBridgeBoundsResponseListsAbove5000WhileKeepingFullBridgeOntology() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ontA = mgr.createOntology(IRI.create("https://example.org/big-a"));
+        OWLOntology ontB = mgr.createOntology(IRI.create("https://example.org/big-b"));
+        int total = 5005;
+        List<CrossFrameworkBridgeService.MappingInput> mappings = new java.util.ArrayList<>(total);
+        for (int i = 0; i < total; i++) {
+            OWLClass a = df.getOWLClass(IRI.create("https://example.org/big-a#C" + i));
+            OWLClass b = df.getOWLClass(IRI.create("https://example.org/big-b#D" + i));
+            mgr.addAxiom(ontA, df.getOWLDeclarationAxiom(a));
+            mgr.addAxiom(ontB, df.getOWLDeclarationAxiom(b));
+            mappings.add(new CrossFrameworkBridgeService.MappingInput(
+                    a.getIRI().toString(), "skos:exactMatch", b.getIRI().toString(),
+                    null, null, null));
+        }
+
+        var res = CrossFrameworkBridgeService.compileBridge(
+                "https://example.org/big-bridge", null,
+                List.of("https://example.org/big-a", "https://example.org/big-b"),
+                ontA, List.of(ontB), mappings, "equivalent", List.of(), null);
+
+        assertEquals(total, res.bridgeOntology().getAxiomCount());
+        assertEquals(total, res.response().get("axiom_count"));
+        assertEquals(5000, ((List<?>) res.response().get("compiled_axioms")).size());
+        assertEquals(5, res.response().get("compiled_axioms_truncated"));
+    }
 }

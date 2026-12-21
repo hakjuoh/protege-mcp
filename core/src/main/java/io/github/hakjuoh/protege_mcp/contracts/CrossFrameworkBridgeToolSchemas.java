@@ -147,8 +147,11 @@ public final class CrossFrameworkBridgeToolSchemas {
         p.put("import_layering_issues", array(string(1, 2048), 200));
         p.put("axiom_count", integer(0, 1000000));
         p.put("compiled_axioms", array(compiledAxiomSchema(), 5000));
+        p.put("compiled_axioms_truncated", integer(0, 1000000));
         p.put("skipped_mappings", array(mappingIssueSchema(), 5000));
+        p.put("skipped_mappings_truncated", integer(0, 1000000));
         p.put("review_flagged_mappings", array(mappingIssueSchema(), 5000));
+        p.put("review_flagged_mappings_truncated", integer(0, 1000000));
         p.put("validation", bridgeValidationSchema());
         p.put("review_required", boolType());
         if (isCompile) {

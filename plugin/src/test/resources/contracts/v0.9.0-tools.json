@@ -37032,6 +37032,11 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "compiled_axioms_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "import_layering_issues" : {
             "items" : {
               "maxLength" : 2048,
@@ -37083,6 +37088,11 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "review_flagged_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "review_required" : {
             "type" : "boolean"
           },
@@ -37115,6 +37125,11 @@
             },
             "maxItems" : 5000,
             "type" : "array"
+          },
+          "skipped_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
           },
           "validation" : {
             "additionalProperties" : false,
@@ -37191,6 +37206,11 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "compiled_axioms_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "import_layering_issues" : {
             "items" : {
               "maxLength" : 2048,
@@ -37242,6 +37262,11 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "review_flagged_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "review_required" : {
             "type" : "boolean"
           },
@@ -37274,6 +37299,11 @@
             },
             "maxItems" : 5000,
             "type" : "array"
+          },
+          "skipped_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
           },
           "validation" : {
             "additionalProperties" : false,
@@ -37599,6 +37629,11 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "compiled_axioms_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "format" : {
             "maxLength" : 64,
             "minLength" : 1,
@@ -37663,6 +37698,11 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "review_flagged_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "review_required" : {
             "type" : "boolean"
           },
@@ -37705,6 +37745,11 @@
             },
             "maxItems" : 5000,
             "type" : "array"
+          },
+          "skipped_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
           },
           "validation" : {
             "additionalProperties" : false,
@@ -37785,6 +37830,11 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "compiled_axioms_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "format" : {
             "maxLength" : 64,
             "minLength" : 1,
@@ -37849,6 +37899,11 @@
             "maxItems" : 5000,
             "type" : "array"
           },
+          "review_flagged_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "review_required" : {
             "type" : "boolean"
           },
@@ -37891,6 +37946,11 @@
             },
             "maxItems" : 5000,
             "type" : "array"
+          },
+          "skipped_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
           },
           "validation" : {
             "additionalProperties" : false,
