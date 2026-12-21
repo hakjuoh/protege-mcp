@@ -220,6 +220,17 @@ class ImpactToolsTest {
                 && "escapes_project_root".equals(row.get("reason"))), () -> out.toString());
     }
 
+    @Test
+    void dependentModulesClampsNegativeLimitToZero() {
+        Map<String, Object> out = ImpactTools.dependentModulesImpact(
+                null, null, List.of(),
+                List.of(Map.of("module", "urn:test:dep", "referencing_axioms", Map.of("count", 1, "items", List.of()))),
+                List.of(ONTOLOGY_IRI + "#Foo"), java.util.Set.of(), -1);
+        assertEquals(1, out.get("count"));
+        assertEquals(List.of(), out.get("items"));
+        assertEquals(1, out.get("truncated"));
+    }
+
     // ------------------------------------------------------------------ pair input form
 
     @Test

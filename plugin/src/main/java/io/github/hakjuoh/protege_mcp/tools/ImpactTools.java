@@ -483,6 +483,7 @@ public final class ImpactTools {
                 }
             }
         }
+        int cap = Math.max(0, limit);
         int unscanned = 0;
         if (!candidatePaths.isEmpty()) {
             Path root = (policyState != null && policyState.policy().projectRoot() != null)
@@ -543,7 +544,7 @@ public final class ImpactTools {
                                 .anyMatch(e -> affectedSet.contains(e.getIRI().toString()));
                         if (touches) {
                             refCount++;
-                            if (refs.size() < limit) {
+                            if (refs.size() < cap) {
                                 Map<String, Object> axMap = new LinkedHashMap<>();
                                 axMap.put("axiom_type", ax.getAxiomType().getName());
                                 axMap.put("rendering", ax.toString());
@@ -573,9 +574,9 @@ public final class ImpactTools {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("available", true);
         out.put("count", items.size());
-        out.put("items", items.size() > limit ? List.copyOf(items.subList(0, limit)) : items);
-        if (items.size() > limit) {
-            out.put("truncated", items.size() - limit);
+        out.put("items", items.size() > cap ? List.copyOf(items.subList(0, cap)) : items);
+        if (items.size() > cap) {
+            out.put("truncated", items.size() - cap);
         }
         if (!skipped.isEmpty()) {
             out.put("skipped", skipped);

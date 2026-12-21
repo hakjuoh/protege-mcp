@@ -4114,6 +4114,7 @@
           },
           "limit": {
             "type": "integer",
+            "minimum": 0,
             "description": "Maximum samples per category (default 50); exact counts are always reported."
           },
           "network": {
