@@ -82,17 +82,11 @@ public final class SparqlAuthoringTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     String keyword = Tools.optString(a, "keyword");
-                    int limit = Tools.optInt(a, "limit", 100);
-                    if (limit <= 0) {
-                        limit = 100;
-                    }
+                    int limit = Tools.optPositiveInt(a, "limit", 100);
                     boolean includeImports = Tools.optBool(a, "include_imports", true);
                     boolean includeIndividuals = Tools.optBool(a, "include_individuals", true);
                     boolean includeExamples = Tools.optBool(a, "include_examples", true);
-                    int timeout = Tools.optInt(a, "timeout_ms", 120_000);
-                    if (timeout <= 0) {
-                        timeout = 120_000;
-                    }
+                    int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
                     final int cap = limit;
                     return ctx.access().compute(mm ->
                             schema(mm, keyword, cap, includeImports, includeIndividuals, includeExamples),
@@ -103,14 +97,8 @@ public final class SparqlAuthoringTools {
                     Map<String, Object> a = Tools.args(req);
                     String query = Tools.reqString(a, "query");
                     boolean dryRun = Tools.optBool(a, "dry_run", false);
-                    int sampleLimit = Tools.optInt(a, "sample_limit", 5);
-                    if (sampleLimit <= 0) {
-                        sampleLimit = 5;
-                    }
-                    int timeout = Tools.optInt(a, "timeout_ms", 120_000);
-                    if (timeout <= 0) {
-                        timeout = 120_000;
-                    }
+                    int sampleLimit = Tools.optPositiveInt(a, "sample_limit", 5);
+                    int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
                     return validate(ctx, query, dryRun, sampleLimit, timeout);
                 });
     }
@@ -544,164 +532,24 @@ public final class SparqlAuthoringTools {
         return withJena(() -> {
             // Positions in a parse error must refer to the caller's own text, so the prefixes are registered
             // on the Query rather than pasted in front of it; only the UPDATE probe needs the expanded text.
-            String text = SparqlTools.withPrefixes(rawQuery, prefixes);
+            io.github.hakjuoh.protege_mcp.core.qc.SparqlInspector.Inspection shared =
+                    io.github.hakjuoh.protege_mcp.core.qc.SparqlInspector.inspect(rawQuery, prefixes);
             QueryInspection ins = new QueryInspection();
-            Query query;
-            try {
-                query = io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.parseWithPrefixes(
-                        rawQuery, prefixes, org.apache.jena.query.Syntax.syntaxSPARQL_11);
-            } catch (QueryParseException parseError) {
-                boolean update = parsesAsUpdate(text);
-                ins.valid = update;
-                ins.isUpdate = update;
-                ins.queryType = update ? "UPDATE" : null;
-                ins.parseError = update ? null : parseError.getMessage();
-                return ins;
-            }
-            ins.valid = true;
-            ins.queryType = queryType(query);
-            if (query.isSelectType()) {
-                ins.vars = new ArrayList<>(query.getResultVars());
-            }
-            collectFromAlgebra(query, ins);
-            boolean readForm = query.isSelectType() || query.isAskType()
-                    || query.isConstructType() || query.isDescribeType();
-            ins.executable = readForm && !ins.usesService;
+            ins.valid = shared.valid();
+            ins.isUpdate = shared.isUpdate();
+            ins.queryType = shared.queryType();
+            ins.parseError = shared.error();
+            ins.vars = new ArrayList<>(shared.vars());
+            ins.usesService = shared.usesService();
+            ins.referencedIris = new ArrayList<>(shared.referencedIris());
+            ins.executable = shared.executable();
             return ins;
         });
     }
 
-    private static boolean parsesAsUpdate(String text) {
-        try {
-            // An empty / prefix-only / comment-only body parses as a valid UpdateRequest with zero
-            // operations; that is not really an UPDATE, so report it as a parse error instead.
-            return !UpdateFactory.create(text).getOperations().isEmpty();
-        } catch (RuntimeException notAnUpdate) {
-            return false;
-        }
-    }
-
-    private static String queryType(Query query) {
-        if (query.isSelectType()) {
-            return "SELECT";
-        }
-        if (query.isAskType()) {
-            return "ASK";
-        }
-        if (query.isConstructType()) {
-            return "CONSTRUCT";
-        }
-        if (query.isDescribeType()) {
-            return "DESCRIBE";
-        }
-        return "UNKNOWN";
-    }
-
-    /** Walk the query algebra to flag SERVICE and collect the non-built-in IRIs in its graph patterns. */
-    private static void collectFromAlgebra(Query query, QueryInspection ins) {
-        Set<String> raw = new LinkedHashSet<>();
-        boolean[] service = {io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.usesService(query)};
-        try {
-            Op op = Algebra.compile(query);
-            OpWalker.walk(op, new OpVisitorBase() {
-                @Override
-                public void visit(OpBGP opBGP) {
-                    for (Triple t : opBGP.getPattern()) {
-                        addUri(raw, t.getSubject());
-                        addUri(raw, t.getPredicate());
-                        addUri(raw, t.getObject());
-                    }
-                }
-
-                @Override
-                public void visit(OpPath opPath) {
-                    TriplePath tp = opPath.getTriplePath();
-                    addUri(raw, tp.getSubject());
-                    addUri(raw, tp.getObject());
-                    if (tp.getPath() != null) {
-                        collectPathLinks(tp.getPath(), raw);
-                    }
-                }
-
-                @Override
-                public void visit(OpTable opTable) {
-                    // A VALUES block is inline graph data — check the IRIs it binds too.
-                    Iterator<Binding> rows = opTable.getTable().rows();
-                    while (rows.hasNext()) {
-                        Binding row = rows.next();
-                        Iterator<Var> vars = row.vars();
-                        while (vars.hasNext()) {
-                            addUri(raw, row.get(vars.next()));
-                        }
-                    }
-                }
-
-                @Override
-                public void visit(OpService opService) {
-                    service[0] = true;
-                }
-            });
-        } catch (RuntimeException degraded) {
-            // An exotic query whose algebra cannot be compiled: leave the collected terms as-is and let
-            // sparql_query's own SERVICE/parse guards be the load-bearing checks at execution time.
-        }
-        // DESCRIBE targets and the CONSTRUCT template live outside the WHERE-clause algebra (a bare
-        // 'DESCRIBE ex:Thing' compiles to no graph pattern at all), so fold them in from the query.
-        try {
-            if (query.isDescribeType() && query.getResultURIs() != null) {
-                for (Node n : query.getResultURIs()) {
-                    addUri(raw, n);
-                }
-            }
-            if (query.isConstructType() && query.getConstructTemplate() != null) {
-                for (Triple t : query.getConstructTemplate().getTriples()) {
-                    addUri(raw, t.getSubject());
-                    addUri(raw, t.getPredicate());
-                    addUri(raw, t.getObject());
-                }
-            }
-        } catch (RuntimeException degraded) {
-            // best effort: a malformed template/DESCRIBE list just means those terms are unchecked
-        }
-        List<String> referenced = new ArrayList<>();
-        for (String iri : raw) {
-            if (!isBuiltin(iri)) {
-                referenced.add(iri);
-            }
-        }
-        ins.usesService = service[0];
-        ins.referencedIris = referenced;
-    }
-
-    private static void addUri(Set<String> out, Node node) {
-        if (node != null && node.isURI()) {
-            out.add(node.getURI());
-        }
-    }
-
-    /** Collect the predicate IRIs out of a property path (best effort; never throws). */
-    private static void collectPathLinks(Path path, Set<String> out) {
-        try {
-            if (path instanceof P_Path0) {
-                addUri(out, ((P_Path0) path).getNode());
-            } else if (path instanceof P_Path1) {
-                collectPathLinks(((P_Path1) path).getSubPath(), out);
-            } else if (path instanceof P_Path2) {
-                collectPathLinks(((P_Path2) path).getLeft(), out);
-                collectPathLinks(((P_Path2) path).getRight(), out);
-            } else if (path instanceof P_NegPropSet) {
-                for (P_Path0 n : ((P_NegPropSet) path).getNodes()) {
-                    collectPathLinks(n, out);
-                }
-            }
-        } catch (RuntimeException degraded) {
-            // unknown path shape: skip its predicates rather than fail validation
-        }
-    }
-
     static boolean isBuiltin(String iri) {
-        return iri.startsWith(RDF_NS) || iri.startsWith(RDFS_NS)
-                || iri.startsWith(OWL_NS) || iri.startsWith(XSD_NS);
+        return io.github.hakjuoh.protege_mcp.core.qc.SparqlInspector.isBuiltinNamespace(
+                java.util.Objects.requireNonNull(iri));
     }
 
     // ================================================================ shared helpers

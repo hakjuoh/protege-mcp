@@ -70,9 +70,9 @@ class CompetencyQuestionToolsCoverageTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> listCq(OWLModelManager mm) throws Exception {
-        Method m = CompetencyQuestionTools.class.getDeclaredMethod("listCq", OWLModelManager.class);
+        Method m = CompetencyQuestionTools.class.getDeclaredMethod("listCq", OWLModelManager.class, Map.class);
         m.setAccessible(true);
-        return (Map<String, Object>) ((CallToolResult) m.invoke(null, mm)).structuredContent();
+        return (Map<String, Object>) ((CallToolResult) m.invoke(null, mm, Map.of())).structuredContent();
     }
 
     @SuppressWarnings("unchecked")
@@ -84,9 +84,15 @@ class CompetencyQuestionToolsCoverageTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> removeCq(ToolContext ctx, Map<String, Object> args) throws Exception {
-        Method m = CompetencyQuestionTools.class.getDeclaredMethod("removeCq", ToolContext.class, Map.class);
+        Method lazyRules = CompetencyQuestionTools.class.getDeclaredMethod("lazyRules",
+                ToolContext.class, io.modelcontextprotocol.server.McpSyncServerExchange.class);
+        lazyRules.setAccessible(true);
+        Object rules = lazyRules.invoke(null, ctx, null);
+        Method m = CompetencyQuestionTools.class.getDeclaredMethod("removeCq",
+                ToolContext.class, io.modelcontextprotocol.server.McpSyncServerExchange.class,
+                Map.class, java.util.function.Supplier.class);
         m.setAccessible(true);
-        return (Map<String, Object>) ((CallToolResult) m.invoke(null, ctx, args)).structuredContent();
+        return (Map<String, Object>) ((CallToolResult) m.invoke(null, ctx, null, args, rules)).structuredContent();
     }
 
     private static CompetencyQuestion build(Map<String, Object> a, String query, CqStore store,

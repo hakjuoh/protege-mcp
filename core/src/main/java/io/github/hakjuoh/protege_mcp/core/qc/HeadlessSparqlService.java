@@ -186,7 +186,7 @@ public final class HeadlessSparqlService {
     public static Map<String, Object> sparqlValidate(OWLOntology active, Set<OWLOntology> closure,
             String query, boolean dryRun, int sampleLimit, int timeoutMs) {
         Map<String, String> prefixes = HeadlessEntitySupport.prefixes(active);
-        Inspection ins = inspect(query, prefixes);
+        SparqlInspector.Inspection ins = SparqlInspector.inspect(query, prefixes);
 
         OWLOntologyID oid = active.getOntologyID();
         Set<String> selfIris = new LinkedHashSet<>();
@@ -198,8 +198,8 @@ public final class HeadlessSparqlService {
         }
 
         List<Map<String, Object>> unknownTerms = new ArrayList<>();
-        for (String iriString : ins.referencedIris) {
-            if (selfIris.contains(iriString) || isStandardBuiltin(iriString)) {
+        for (String iriString : ins.referencedIris()) {
+            if (selfIris.contains(iriString) || SparqlInspector.isBuiltinNamespace(iriString)) {
                 continue;
             }
             IRI iri = IRI.create(iriString);
@@ -223,7 +223,7 @@ public final class HeadlessSparqlService {
 
         Map<String, Object> sample = null;
         String sampleError = null;
-        if (dryRun && ins.executable) {
+        if (dryRun && ins.executable()) {
             try {
                 OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
                         OwlManagers.create(),
@@ -235,12 +235,12 @@ public final class HeadlessSparqlService {
         }
 
         List<String> issues = new ArrayList<>();
-        if (!ins.valid) {
+        if (!ins.valid()) {
             issues.add("Does not parse as SPARQL — see parse_error.");
-        } else if (ins.isUpdate) {
+        } else if (ins.isUpdate()) {
             issues.add("This is a SPARQL UPDATE; sparql_query runs only read queries.");
         }
-        if (ins.usesService) {
+        if (ins.usesService()) {
             issues.add("Uses SERVICE, which sparql_query rejects in offline mode.");
         }
         if (!unknownTerms.isEmpty()) {
@@ -249,13 +249,13 @@ public final class HeadlessSparqlService {
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("valid", ins.valid);
-        out.put("query_type", ins.queryType);
-        out.put("executable", ins.executable);
-        out.put("vars", ins.vars);
-        out.put("uses_service", ins.usesService);
-        if (ins.parseError != null) {
-            out.put("parse_error", ins.parseError);
+        out.put("valid", ins.valid());
+        out.put("query_type", ins.queryType() == null ? "INVALID" : ins.queryType());
+        out.put("executable", ins.executable());
+        out.put("vars", ins.vars());
+        out.put("uses_service", ins.usesService());
+        if (ins.error() != null) {
+            out.put("parse_error", ins.error());
         }
         out.put("unknown_terms", unknownTerms);
         out.put("issues", issues);
@@ -438,138 +438,5 @@ public final class HeadlessSparqlService {
             }
         }
         return null;
-    }
-
-    private static boolean isStandardBuiltin(String iri) {
-        for (String prefix : STANDARD_BUILTINS) {
-            if (iri.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static final class Inspection {
-        boolean valid;
-        boolean isUpdate;
-        boolean usesService;
-        boolean executable;
-        String queryType = "INVALID";
-        String parseError;
-        List<String> vars = List.of();
-        Set<String> referencedIris = new LinkedHashSet<>();
-    }
-
-    private static Inspection inspect(String query, Map<String, String> prefixes) {
-        Inspection out = new Inspection();
-        try {
-            Query q = RdfQueryService.parseWithPrefixes(query == null ? "" : query, prefixes, Syntax.syntaxARQ);
-            out.valid = true;
-            out.queryType = switch (q.queryType()) {
-                case SELECT -> "SELECT";
-                case ASK -> "ASK";
-                case CONSTRUCT -> "CONSTRUCT";
-                case DESCRIBE -> "DESCRIBE";
-                default -> q.queryType().name();
-            };
-            if (q.isSelectType()) {
-                List<String> vs = new ArrayList<>();
-                for (Var v : q.getProjectVars()) {
-                    vs.add(v.getVarName());
-                }
-                out.vars = vs;
-            }
-            if (q.getQueryPattern() != null) {
-                ElementWalker.walk(q.getQueryPattern(), new ElementVisitorBase() {
-                    @Override
-                    public void visit(ElementService el) {
-                        out.usesService = true;
-                    }
-
-                    @Override
-                    public void visit(ElementTriplesBlock el) {
-                        el.patternElts().forEachRemaining(t -> collectTriple(t.getSubject(),
-                                t.getPredicate(), t.getObject(), out.referencedIris));
-                    }
-
-                    @Override
-                    public void visit(ElementPathBlock el) {
-                        Iterator<TriplePath> it = el.patternElts();
-                        while (it.hasNext()) {
-                            TriplePath tp = it.next();
-                            collectNode(tp.getSubject(), out.referencedIris);
-                            if (tp.isTriple()) {
-                                collectNode(tp.getPredicate(), out.referencedIris);
-                            } else if (tp.getPath() != null) {
-                                collectPath(tp.getPath(), out.referencedIris);
-                            }
-                            collectNode(tp.getObject(), out.referencedIris);
-                        }
-                    }
-
-                    @Override
-                    public void visit(ElementData el) {
-                        el.getRows().forEach(b -> b.vars().forEachRemaining(v ->
-                                collectNode(b.get(v), out.referencedIris)));
-                    }
-                });
-            }
-            out.executable = !out.usesService
-                    && (q.isSelectType() || q.isAskType() || q.isConstructType() || q.isDescribeType());
-            return out;
-        } catch (QueryParseException parseErr) {
-            try {
-                UpdateRequest ignored = UpdateFactory.create(
-                        RdfQueryService.withPrefixes(query == null ? "" : query, prefixes));
-                out.valid = true;
-                out.isUpdate = true;
-                out.queryType = "UPDATE";
-                out.executable = false;
-                return out;
-            } catch (RuntimeException notUpdate) {
-                out.valid = false;
-                out.parseError = parseErr.getMessage();
-                out.executable = false;
-                return out;
-            }
-        }
-    }
-
-    private static void collectTriple(Node s, Node p, Node o, Set<String> iris) {
-        collectNode(s, iris);
-        collectNode(p, iris);
-        collectNode(o, iris);
-    }
-
-    private static void collectNode(Node node, Set<String> iris) {
-        if (node != null && node.isURI()) {
-            iris.add(node.getURI());
-        }
-    }
-
-    private static void collectPath(Path path, Set<String> iris) {
-        path.visit(new PathVisitorBase() {
-            @Override public void visit(P_Link pathNode) { collectNode(pathNode.getNode(), iris); }
-            @Override public void visit(P_ReverseLink pathNode) { collectNode(pathNode.getNode(), iris); }
-            @Override public void visit(P_NegPropSet pathNotOneOf) {
-                pathNotOneOf.getNodes().forEach(n -> collectNode(n.getNode(), iris));
-            }
-            @Override public void visit(P_Inverse inversePath) { inversePath.getSubPath().visit(this); }
-            @Override public void visit(P_Mod pathMod) { pathMod.getSubPath().visit(this); }
-            @Override public void visit(P_ZeroOrOne path) { path.getSubPath().visit(this); }
-            @Override public void visit(P_ZeroOrMore1 path) { path.getSubPath().visit(this); }
-            @Override public void visit(P_ZeroOrMoreN path) { path.getSubPath().visit(this); }
-            @Override public void visit(P_OneOrMore1 path) { path.getSubPath().visit(this); }
-            @Override public void visit(P_OneOrMoreN path) { path.getSubPath().visit(this); }
-            @Override public void visit(P_Shortest path) { path.getSubPath().visit(this); }
-            @Override public void visit(P_Seq pathSeq) {
-                pathSeq.getLeft().visit(this);
-                pathSeq.getRight().visit(this);
-            }
-            @Override public void visit(P_Alt pathAlt) {
-                pathAlt.getLeft().visit(this);
-                pathAlt.getRight().visit(this);
-            }
-        });
     }
 }

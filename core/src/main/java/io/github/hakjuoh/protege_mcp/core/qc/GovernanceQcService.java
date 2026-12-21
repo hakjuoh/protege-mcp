@@ -114,21 +114,38 @@ public final class GovernanceQcService {
             List<String> requiredAnnotations, boolean checkOwnership,
             Set<String> evidencedExternalIris, int limit,
             Presentation presentation, Set<String> gatingIdentities) {
-        Set<OWLOntology> scope = Set.of(active);
+        return evaluateIntrinsicChecks(active, Set.of(active), closure, iriPattern,
+                requiredNamespaces, requiredAnnotations, checkOwnership, evidencedExternalIris,
+                Set.of(), limit, presentation, null, gatingIdentities);
+    }
+
+    /**
+     * Evaluate the intrinsic governance checks ({@code iri_policy}, {@code required_annotations},
+     * {@code import_layering}) over {@code scope} using {@code presentation}. Shared by both
+     * {@code validate_governance} and {@code run_project_qc} / {@code run_qc_suite}.
+     */
+    public static List<Map<String, Object>> evaluateIntrinsicChecks(OWLOntology active,
+            Set<OWLOntology> scope, Set<OWLOntology> closure, Pattern iriPattern,
+            List<String> requiredNamespaces, List<String> requiredAnnotations,
+            boolean checkOwnership, Set<String> evidencedExternalIris, Set<String> entityTypes,
+            int limit, Presentation presentation, List<String> notesOut,
+            Set<String> gatingIdentities) {
         OwnedSignature signature = OwnedSignature.of(scope, closure);
+        Set<String> types = entityTypes == null ? Set.of() : entityTypes;
         List<GovFinding> findings = new ArrayList<>();
         if (iriPattern != null || !requiredNamespaces.isEmpty()) {
             findings.add(iriPolicy(signature, iriPattern, requiredNamespaces,
-                    evidencedExternalIris, presentation));
+                    evidencedExternalIris, types, presentation));
         }
         if (!requiredAnnotations.isEmpty()) {
-            findings.add(requiredAnnotations(scope, signature, requiredAnnotations, presentation));
+            findings.add(requiredAnnotations(scope, signature, requiredAnnotations, types,
+                    notesOut, presentation));
         }
         if (checkOwnership) findings.add(ownership(active, closure, presentation));
         List<Map<String, Object>> rendered = new ArrayList<>();
         for (GovFinding finding : findings) {
             rendered.add(finding.toJson(limit));
-            if (finding.gates() && finding.count() > 0) {
+            if (gatingIdentities != null && finding.gates() && finding.count() > 0) {
                 for (String identity : finding.stableIdentities()) {
                     gatingIdentities.add(finding.id + "|" + identity);
                 }
@@ -139,7 +156,7 @@ public final class GovernanceQcService {
 
     private static GovFinding iriPolicy(OwnedSignature signature, Pattern iriPattern,
             List<String> requiredNamespaces, Set<String> evidencedExternalIris,
-            Presentation presentation) {
+            Set<String> entityTypes, Presentation presentation) {
         StringBuilder rule = new StringBuilder("Owned entity IRIs must ");
         if (!requiredNamespaces.isEmpty()) {
             rule.append("start with one of: ").append(String.join(", ", requiredNamespaces));
@@ -156,17 +173,17 @@ public final class GovernanceQcService {
         Set<OWLEntity> targets = new LinkedHashSet<>(signature.labelable);
         targets.addAll(signature.definable);
         int exemptedReused = 0;
-        for (OWLEntity entity : targets) {
+        for (OWLEntity entity : GovernanceSummary.filterByEntityTypes(targets, entityTypes)) {
             String iri = entity.getIRI().toString();
+            if (evidencedExternalIris != null && evidencedExternalIris.contains(iri)) {
+                exemptedReused++;
+                continue;
+            }
             boolean namespaceOk = requiredNamespaces.isEmpty()
                     || startsWithAny(iri, requiredNamespaces);
             boolean patternOk = iriPattern == null || iriPattern.matcher(iri).matches();
             if (!namespaceOk || !patternOk) {
-                if (evidencedExternalIris != null && evidencedExternalIris.contains(iri)) {
-                    exemptedReused++;
-                } else {
-                    finding.entities.add(entity);
-                }
+                finding.entities.add(entity);
             }
         }
         if (exemptedReused > 0) {
@@ -183,11 +200,12 @@ public final class GovernanceQcService {
     }
 
     private static GovFinding requiredAnnotations(Set<OWLOntology> scope, OwnedSignature signature,
-            List<String> references, Presentation presentation) {
+            List<String> references, Set<String> entityTypes, List<String> notesOut,
+            Presentation presentation) {
         List<Requirement> requirements = new ArrayList<>();
         List<String> labels = new ArrayList<>();
         for (String reference : references) {
-            Requirement requirement = requirement(presentation, reference);
+            Requirement requirement = requirement(presentation, reference, notesOut);
             if (requirement != null) {
                 requirements.add(requirement);
                 labels.add(requirement.label);
@@ -198,13 +216,14 @@ public final class GovernanceQcService {
                 "Add the missing annotation(s) with add_annotation / create_term (definition), "
                         + "or narrow the requirement.");
         if (requirements.isEmpty()) return finding;
-        int auditedCount = signature.definable.size();
+        Set<OWLEntity> targets = GovernanceSummary.filterByEntityTypes(signature.definable, entityTypes);
+        int auditedCount = targets.size();
         int[] presentCounts = new int[requirements.size()];
         List<List<OWLEntity>> missingByReq = new ArrayList<>(requirements.size());
         for (int i = 0; i < requirements.size(); i++) {
             missingByReq.add(new ArrayList<>());
         }
-        for (OWLEntity entity : signature.definable) {
+        for (OWLEntity entity : targets) {
             List<OWLAnnotationProperty> present = annotationPropertiesOf(entity, scope);
             List<String> missing = new ArrayList<>();
             for (int i = 0; i < requirements.size(); i++) {
@@ -242,7 +261,8 @@ public final class GovernanceQcService {
         return out;
     }
 
-    private static Requirement requirement(Presentation presentation, String reference) {
+    private static Requirement requirement(Presentation presentation, String reference,
+            List<String> notesOut) {
         String lower = reference.toLowerCase(Locale.ROOT);
         if (lower.equals("label")) {
             return new Requirement("label (rdfs:label)", null, true, false);
@@ -261,6 +281,11 @@ public final class GovernanceQcService {
         } catch (RuntimeException invalid) {
             if (lower.equals("rdfs:label")) {
                 return new Requirement("label (rdfs:label)", null, true, false);
+            }
+            if (notesOut != null) {
+                notesOut.add("required_annotations: could not resolve '" + reference
+                        + "' to an annotation property — skipped (pass a full IRI, a known CURIE, "
+                        + "or 'label'/'definition').");
             }
             return null;
         }
@@ -371,15 +396,7 @@ public final class GovernanceQcService {
                 out.put("examples", presentation.entityList(entities, limit));
             }
             if (!axioms.isEmpty()) out.put("axioms", presentation.axiomList(axioms, limit));
-            if (!details.isEmpty()) {
-                boolean detailsTruncated = details.size() > limit;
-                if (detailsTruncated) {
-                    out.put("details_truncated", true);
-                    out.put("details_total", details.size());
-                }
-                out.put("details", detailsTruncated
-                        ? new ArrayList<>(details.subList(0, limit)) : details);
-            }
+            FindingJson.putDetails(out, details, limit);
             return out;
         }
     }

@@ -7,10 +7,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Shared input/output contracts for the {@code core}-backed tools added to headless stdio in
- * 0.8.3 and extended in 0.8.4 (bringing {@code HeadlessToolCatalog} to 40 tools with exact
- * {@code mcp-catalog.json} input parity and strict typed output schemas, including
- * {@code semantic_diff}).
+ * Shared input/output contracts for the {@code core}-backed parity tools shared between the live
+ * catalog and {@code HeadlessToolCatalog}, providing unified input schemas and strict typed
+ * headless output schemas.
  */
 public final class HeadlessParityToolSchemas {
 

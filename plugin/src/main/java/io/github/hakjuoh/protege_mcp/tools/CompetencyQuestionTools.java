@@ -356,11 +356,8 @@ public final class CompetencyQuestionTools {
         if (cq.graphMode == null) cq.graphMode = "auto";
         cq.suite = Tools.optString(a, "suite");
         cq.domain = Tools.optString(a, "domain");
-        cq.status = Tools.optString(a, "status");
-        if (cq.status == null) {
-            cq.status = (query == null || query.isBlank()) && "Scoping".equalsIgnoreCase(cq.type)
-                    ? "draft" : "active";
-        }
+        cq.status = io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionFilter
+                .defaultStatus(Tools.optString(a, "status"), query, cq.type);
         cq.id = Tools.optString(a, "id");
         if (cq.id == null) {
             cq.id = nextId(store, c);
@@ -392,10 +389,6 @@ public final class CompetencyQuestionTools {
     }
 
     // ================================================================== list
-
-    private static CallToolResult listCq(OWLModelManager mm) {
-        return listCq(mm, Map.of());
-    }
 
     private static CallToolResult listCq(OWLModelManager mm, Map<String, Object> a) {
         List<String> filterTags = Tools.stringList(a, "tags");
@@ -481,41 +474,9 @@ public final class CompetencyQuestionTools {
     private static boolean matchesFilter(CompetencyQuestion cq, List<String> filterTags,
             String filterTier, String filterType, String filterSuite, String filterDomain,
             String filterStatus) {
-        if (filterTier != null && !filterTier.equalsIgnoreCase(cq.tier)) {
-            return false;
-        }
-        if (filterType != null && (cq.type == null || !filterType.equalsIgnoreCase(cq.type))) {
-            return false;
-        }
-        if (filterSuite != null && (cq.suite == null || !filterSuite.equalsIgnoreCase(cq.suite))) {
-            return false;
-        }
-        if (filterDomain != null && (cq.domain == null || !filterDomain.equalsIgnoreCase(cq.domain))) {
-            return false;
-        }
-        if (filterTags != null && !filterTags.isEmpty()) {
-            if (cq.tags == null || cq.tags.isEmpty()) {
-                return false;
-            }
-            // ALL-tags semantics, matching the published schema and the headless implementation.
-            for (String ft : filterTags) {
-                boolean present = false;
-                for (String qt : cq.tags) {
-                    if (ft.equalsIgnoreCase(qt)) {
-                        present = true;
-                        break;
-                    }
-                }
-                if (!present) {
-                    return false;
-                }
-            }
-        }
-        if (filterStatus != null && !filterStatus.equalsIgnoreCase(
-                cq.status == null ? "active" : cq.status)) {
-            return false;
-        }
-        return true;
+        return io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionFilter.matches(
+                cq.tags, cq.tier, cq.type, cq.suite, cq.domain, cq.status,
+                filterTags, filterTier, filterType, filterSuite, filterDomain, filterStatus);
     }
 
     // ================================================================== remove
@@ -602,25 +563,13 @@ public final class CompetencyQuestionTools {
         });
     }
 
-    /** Backward-compatible method-level test seam. */
-    @SuppressWarnings("unused")
-    private static CallToolResult removeCq(ToolContext ctx, Map<String, Object> a) {
-        return removeCq(ctx, null, a, lazyRules(ctx, null));
-    }
-
     // ================================================================== run
 
     private static CallToolResult runCq(ToolContext ctx, Map<String, Object> a) {
         List<String> ids = Tools.stringList(a, "ids");
         String convention = Tools.optString(a, "convention");
-        int limit = Tools.optInt(a, "limit", 1000);
-        if (limit <= 0) {
-            limit = 1000;
-        }
-        int timeout = Tools.optInt(a, "timeout_ms", 120_000);
-        if (timeout <= 0) {
-            timeout = 120_000;
-        }
+        int limit = Tools.optPositiveInt(a, "limit", 1000);
+        int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
         String failOn = CqRunner.normalizeFailOn(Tools.optString(a, "fail_on"));
         GraphMode graphMode = GraphMode.parse(Tools.optString(a, "graph_mode"), GraphMode.AUTO);
         boolean obfuscate = Tools.optBool(a, "obfuscate", false);
