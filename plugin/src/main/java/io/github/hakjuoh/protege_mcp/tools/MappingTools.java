@@ -77,7 +77,7 @@ public final class MappingTools {
                 || "extract_mappings_from_ontology".equals(tool))
                 ? preview.candidateTarget : preview.target;
         requireMappingWriteAllowed(context, exchange,
-                tool.replace('_', ' ') + " at " + confirmTarget);
+                confirmationSummary(tool, context, preview, confirmTarget, args));
         if (confirmationMode != context.controller().isConfirmWrites()) {
             throw effectsPrevented(new ToolArgException("confirmation_state_changed",
                     "The live write-confirmation preference changed during authorization.", false));
@@ -651,6 +651,46 @@ public final class MappingTools {
             SssomMappingStore.MutationGuard guard) throws IOException {
         return MappingMintSaga.commit(
                 context, resolved.validation, resolved.entities, store, candidateStore, args, guard);
+    }
+
+    static String confirmationSummary(String tool, ToolContext context, Resolved preview,
+            Path confirmTarget, Map<String, Object> args) {
+        String base = tool.replace('_', ' ') + " at " + confirmTarget;
+        if (!"commit_mapping_triage".equals(tool)) {
+            return base;
+        }
+        List<String> acceptMintIds = stringList(args.get("accept_mint_ids"), "accept_mint_ids");
+        if (acceptMintIds.isEmpty()) {
+            return base;
+        }
+        Map<String, io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord> byId =
+                new LinkedHashMap<>();
+        try {
+            for (var rec : io.github.hakjuoh.protege_mcp.sssom.MintCandidateStore.read(preview.root)) {
+                byId.put(rec.mintId(), rec);
+            }
+        } catch (IOException ignored) {
+            // Best-effort enrichment for the prompt; fall back to mint IDs below.
+        }
+        int shown = Math.min(acceptMintIds.size(), 5);
+        List<String> labels = new java.util.ArrayList<>(shown);
+        for (int i = 0; i < shown; i++) {
+            String mid = acceptMintIds.get(i);
+            var rec = byId.get(mid);
+            if (rec != null && rec.proposedIri() != null && !rec.proposedIri().isBlank()) {
+                labels.add(rec.proposedIri());
+            } else {
+                labels.add(mid);
+            }
+        }
+        String suffix = acceptMintIds.size() > shown
+                ? ", ... (+" + (acceptMintIds.size() - shown) + " more)" : "";
+        String activeOnt = context.access().compute(mm ->
+                OntologyDocumentTools.ontologyLabel(mm.getActiveOntology().getOntologyID()));
+        return base + " and mint " + acceptMintIds.size()
+                + (acceptMintIds.size() == 1 ? " class" : " classes")
+                + " into active ontology " + activeOnt
+                + " (" + String.join(", ", labels) + suffix + ")";
     }
 
     static Map<String, String> parseRejectReasons(Object raw) {

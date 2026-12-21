@@ -555,4 +555,58 @@ class MappingToolsTest {
         assertFalse(ontology.containsClassInSignature(IRI.create(ONTOLOGY + "#ShouldNotMint")),
                 "stale revision must never mutate the active ontology");
     }
+
+    @Test
+    void commitMappingTriageConfirmationDisclosesMintedClassesAndActiveOntology(@TempDir Path project)
+            throws Exception {
+        writePolicy(project);
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLDataFactory data = manager.getOWLDataFactory();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(data.getOWLClass(IRI.create(ONTOLOGY + "#A"))));
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.over(ontology));
+        java.util.List<String> prompts = new java.util.ArrayList<>();
+        WriteConfirmer confirmer = summary -> {
+            prompts.add(summary);
+            return false; // decline so we inspect the exact confirmation message
+        };
+        McpServerController controller = new McpServerController(access, confirmer);
+        ToolContext context = new ToolContext(access, controller, confirmer);
+        var prefs = io.github.hakjuoh.protege_mcp.config.McpConfig.prefs();
+        boolean prevConfirm = prefs.getBoolean(
+                io.github.hakjuoh.protege_mcp.config.McpConfig.KEY_CONFIRM_WRITES, false);
+        try {
+            prefs.putBoolean(io.github.hakjuoh.protege_mcp.config.McpConfig.KEY_CONFIRM_WRITES, false);
+            Map<String, Object> preview = structured(call(context, "preview_mapping_triage", Map.of()));
+            String mapRev = (String) preview.get("mapping_revision");
+            String candRev = (String) preview.get("candidate_revision");
+            CallToolResult staged = call(context, "stage_mapping_candidates", Map.of(
+                    "expected_candidate_revision", candRev,
+                    "mode", "replace",
+                    "confirm", true,
+                    "mint_candidates", List.of(Map.of(
+                            "mint_id", "m1",
+                            "label", "Foo",
+                            "proposed_iri", ONTOLOGY + "#Foo"))));
+            String nextCandRev = (String) structured(staged).get("candidate_revision");
+
+            prefs.putBoolean(io.github.hakjuoh.protege_mcp.config.McpConfig.KEY_CONFIRM_WRITES, true);
+            CallToolResult declined = call(context, "commit_mapping_triage", Map.of(
+                    "expected_mapping_revision", mapRev,
+                    "expected_candidate_revision", nextCandRev,
+                    "accept_mint_ids", List.of("m1"),
+                    "confirm", true));
+            assertTrue(Boolean.TRUE.equals(declined.isError()));
+            assertEquals(1, prompts.size());
+            String prompt = prompts.get(0);
+            assertTrue(prompt.contains("mappings.sssom.tsv"), prompt);
+            assertTrue(prompt.contains("mint 1 class"), prompt);
+            assertTrue(prompt.contains(ONTOLOGY + "#Foo"), prompt);
+            assertTrue(prompt.contains(ONTOLOGY), prompt);
+            assertFalse(ontology.containsClassInSignature(IRI.create(ONTOLOGY + "#Foo")));
+        } finally {
+            prefs.putBoolean(io.github.hakjuoh.protege_mcp.config.McpConfig.KEY_CONFIRM_WRITES, prevConfirm);
+        }
+    }
 }
