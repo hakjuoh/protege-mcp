@@ -189,4 +189,20 @@ class CliSupportSeamTest {
         assertTrue(CliSupport.isPosixLoginShell("/usr/local/bin/bash"));
         assertTrue(CliSupport.isPosixLoginShell("/bin/sh"));
     }
+
+    @Test
+    void oversizedCommandSwitchesToPositionalExecForwardingToAvoidSingleArgOverflow() {
+        Assumptions.assumeTrue(new File("/bin/sh").canExecute());
+        String largeArg = "a".repeat(60_000);
+        String largeArg2 = "b".repeat(60_000);
+        List<String> wrapped = CliSupport.loginShellWrap(
+                List.of("claude", "--flag", largeArg, largeArg2), "Linux", "/bin/sh");
+        assertEquals("/bin/sh", wrapped.get(0));
+        assertEquals("-lc", wrapped.get(1));
+        assertEquals("exec \"$@\"", wrapped.get(2));
+        assertEquals("_", wrapped.get(3));
+        assertEquals("claude", wrapped.get(4));
+        assertEquals(largeArg, wrapped.get(6));
+        assertEquals(largeArg2, wrapped.get(7));
+    }
 }

@@ -135,4 +135,26 @@ class ChatHistoryTest {
         assertTrue(forCodex.contains("no longer available after switching provider"),
                 "handoff must warn that file/image attachments are unavailable: " + forCodex);
     }
+
+    @Test
+    void handoffIsBoundedInUtf8BytesForMultiByteScriptsAndSupportsPreLaunchRollback() {
+        ChatHistory history = new ChatHistory();
+        // 32,000 Hangul syllables = 96,000 UTF-8 bytes (> MAX_HANDOFF_UTF8_BYTES).
+        String hangul = "온톨로지".repeat(8_000);
+        history.addUser("claude", hangul);
+        history.addAssistant("claude", "최신응답-끝");
+        history.markSynced("claude");
+
+        String handoff = history.handoffFor("codex");
+        int utf8Bytes = handoff.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        assertTrue(handoff.contains("Earlier handoff content was compacted"));
+        assertTrue(handoff.contains("최신응답-끝"));
+        assertTrue(utf8Bytes < ChatHistory.MAX_HANDOFF_UTF8_BYTES + 2_000,
+                "UTF-8 byte size must stay comfortably under Linux MAX_ARG_STRLEN, got " + utf8Bytes);
+
+        // Pre-launch rollback removes only the matching trailing user entry.
+        history.addUser("codex", "failed-launch");
+        assertTrue(history.removeLastUserEntry("codex", "failed-launch"));
+        assertFalse(history.handoffFor("codex").contains("failed-launch"));
+    }
 }

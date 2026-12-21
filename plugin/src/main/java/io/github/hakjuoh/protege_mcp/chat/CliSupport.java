@@ -387,6 +387,14 @@ public final class CliSupport {
     }
 
     /**
+     * Threshold above which {@link #loginShellWrap} switches from concatenating quoted arguments
+     * into one {@code -lc} script string to forwarding them as separate positional parameters via
+     * {@code exec "$@"}. Keeps every individual argv element well under Linux's 131,072-byte
+     * {@code MAX_ARG_STRLEN}.
+     */
+    static final int MAX_INLINE_SCRIPT_UTF8_BYTES = 100_000;
+
+    /**
      * OS/env-parametrized core of {@link #loginShellWrap(List)}, split out so the platform branch,
      * shell resolution and argv quoting can be exercised headless without touching the real
      * {@code os.name} / {@code $SHELL}. On Windows the command is returned unwrapped.
@@ -400,7 +408,18 @@ public final class CliSupport {
         for (String arg : command) {
             script.append(' ').append(shellQuote(arg));
         }
-        return List.of(shell, "-lc", script.toString());
+        String scriptText = script.toString();
+        if (!command.isEmpty()
+                && scriptText.getBytes(StandardCharsets.UTF_8).length > MAX_INLINE_SCRIPT_UTF8_BYTES) {
+            List<String> forwarded = new ArrayList<>(command.size() + 4);
+            forwarded.add(shell);
+            forwarded.add("-lc");
+            forwarded.add("exec \"$@\"");
+            forwarded.add("_");
+            forwarded.addAll(command);
+            return List.copyOf(forwarded);
+        }
+        return List.of(shell, "-lc", scriptText);
     }
 
     private static final java.util.Set<String> POSIX_LOGIN_SHELLS = java.util.Set.of(

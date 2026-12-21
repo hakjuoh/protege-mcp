@@ -157,7 +157,8 @@ final class ChatTurnController {
         String providerId = request.provider().id();
         String handoff = history.handoffFor(providerId);
         String resume = history.sessionId(providerId);
-        history.addUser(providerId, ChatRequest.historyText(request.prompt(), request.attachments()));
+        String recordedUserText = ChatRequest.historyText(request.prompt(), request.attachments());
+        history.addUser(providerId, recordedUserText);
 
         if (!host.isTranscriptAtLineStart()) {
             host.append(Kind.SYSTEM, "\n");
@@ -194,14 +195,15 @@ final class ChatTurnController {
         String identity = conversationId;
         Thread launcher =
                 new Thread(
-                        () -> launch(request, turn, resume, handoff, identity),
+                        () -> launch(request, turn, resume, handoff, identity, recordedUserText),
                         "protege-chat-launch");
         launcher.setDaemon(true);
         launcher.start();
     }
 
     private void launch(
-            StartRequest request, int turn, String resume, String handoff, String identity) {
+            StartRequest request, int turn, String resume, String handoff, String identity,
+            String recordedUserText) {
         McpServerController.AssistantCredential issued = null;
         try {
             McpBoot.ensureStarted(request.server());
@@ -243,6 +245,7 @@ final class ChatTurnController {
                     () -> publishProcess(turn, started, request.server(), published));
             issued = null;
         } catch (Exception ex) {
+            history.removeLastUserEntry(request.provider().id(), recordedUserText);
             if (issued != null) {
                 revokeCredentialAsync(request.server(), issued);
             }

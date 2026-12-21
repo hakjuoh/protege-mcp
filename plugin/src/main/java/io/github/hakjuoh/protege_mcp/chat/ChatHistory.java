@@ -15,7 +15,14 @@ import java.util.Map;
  */
 public final class ChatHistory {
 
-    static final int MAX_HANDOFF_CHARS = 64_000;
+    /**
+     * Maximum UTF-8 byte budget for the rendered handoff body. Linux enforces a 131,072-byte
+     * per-argument limit ({@code MAX_ARG_STRLEN}); capping the handoff in UTF-8 bytes rather than
+     * UTF-16 chars keeps Hangul/CJK transcripts plus system instructions and inline pastes safely
+     * below that ceiling.
+     */
+    static final int MAX_HANDOFF_UTF8_BYTES = 48_000;
+    static final int MAX_HANDOFF_CHARS = MAX_HANDOFF_UTF8_BYTES;
 
     public enum Role { USER, ASSISTANT }
 
@@ -45,6 +52,24 @@ public final class ChatHistory {
 
     public synchronized void addUser(String providerId, String text) {
         entries.add(new Entry(Role.USER, key(providerId), text));
+    }
+
+    /**
+     * Roll back the trailing user entry when a turn fails before its CLI process ever launches,
+     * so repeated launch failures do not accumulate duplicate prompts in the handoff.
+     */
+    public synchronized boolean removeLastUserEntry(String providerId, String text) {
+        if (entries.isEmpty()) {
+            return false;
+        }
+        Entry last = entries.get(entries.size() - 1);
+        if (last.role() == Role.USER
+                && last.providerId().equals(key(providerId))
+                && last.text().equals(text == null ? "" : text)) {
+            entries.remove(entries.size() - 1);
+            return true;
+        }
+        return false;
     }
 
     public synchronized void addAssistant(String providerId, String text) {
@@ -93,10 +118,9 @@ public final class ChatHistory {
             transcript.append(":\n").append(entry.text());
         }
 
-        boolean truncated = transcript.length() > MAX_HANDOFF_CHARS;
-        String body = truncated
-                ? transcript.substring(transcript.length() - MAX_HANDOFF_CHARS)
-                : transcript.toString();
+        String full = transcript.toString();
+        String body = tailWithinUtf8Bytes(full, MAX_HANDOFF_UTF8_BYTES);
+        boolean truncated = body.length() < full.length();
         return "The visible conversation continued while this CLI session was not active, or a turn it "
                 + "was given was interrupted before it finished - so part of the transcript below may "
                 + "already be in this session. Incorporate whatever is missing into the existing "
@@ -124,5 +148,37 @@ public final class ChatHistory {
 
     private static String key(String providerId) {
         return providerId == null ? "" : providerId;
+    }
+
+    /** Return the longest suffix of {@code text} whose UTF-8 encoding is at most {@code maxBytes}. */
+    static String tailWithinUtf8Bytes(String text, int maxBytes) {
+        if (text == null || text.isEmpty() || maxBytes <= 0) {
+            return "";
+        }
+        int utf8Bytes = 0;
+        int start = text.length();
+        while (start > 0) {
+            int cp = Character.codePointBefore(text, start);
+            int cpBytes = utf8Length(cp);
+            if (utf8Bytes + cpBytes > maxBytes) {
+                break;
+            }
+            utf8Bytes += cpBytes;
+            start -= Character.charCount(cp);
+        }
+        return start == 0 ? text : text.substring(start);
+    }
+
+    private static int utf8Length(int codePoint) {
+        if (codePoint <= 0x7F) {
+            return 1;
+        }
+        if (codePoint <= 0x7FF) {
+            return 2;
+        }
+        if (codePoint <= 0xFFFF) {
+            return 3;
+        }
+        return 4;
     }
 }
