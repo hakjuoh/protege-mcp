@@ -345,8 +345,9 @@ class PromptsTest {
                                 + "preview field and the commit argument differ"),
                 () -> assertTrue(audit.contains("revision_conflict"),
                         "audit reports conflicts instead of auto-merging"),
-                () -> assertTrue(audit.contains("only as the compatibility"),
-                        "audit demotes preview_changes/apply_changes to the fallback"),
+                () -> assertTrue(audit.contains("gates the full result state")
+                                && audit.contains("incremental mid-repair commits"),
+                        "audit explains result-state gating and when preview_changes/apply_changes applies"),
                 // add_subclass_safely: one-operation preview, approval, exact-envelope commit.
                 () -> assertTrue(subclass.contains("preview_change_set"),
                         "add_subclass previews the single operation"),
@@ -369,6 +370,9 @@ class PromptsTest {
                         "model_domain commits each reviewed preview"),
                 () -> assertTrue(domain.contains("base_revision as expected_revision"),
                         "model_domain names the commit argument for the envelope"),
+                () -> assertTrue(domain.indexOf("create_terms") < domain.indexOf("commit_change_set")
+                                && domain.indexOf("commit_change_set") < domain.indexOf("create_properties"),
+                        "model_domain commits classes before previewing dependent properties"),
                 // refactor_entity_safely: prefers the change-set workflow end to end.
                 () -> assertTrue(refactor.contains("preview_change_set"),
                         "refactor prefers the change-set workflow"),
@@ -726,7 +730,10 @@ class PromptsTest {
         String def = textOf(render(spec, Map.of()));
         assertTrue(def.contains("get_entity_context"));
         assertTrue(def.contains("validate_governance"));
-        assertTrue(def.contains("gates=[\"reasoner\"]"));
+        assertTrue(def.contains("default preflight gates"), "uses default preflight gates rather than reasoner only");
+        assertTrue(def.contains("inspect only the LIVE ontology"), "notes explanations run on the live ontology");
+        assertTrue(def.contains("After committing, run post-commit verification"),
+                "runs live-ontology QC after committing the definition");
         assertTrue(def.contains("get_explanations"));
         assertTrue(def.contains("runs NO reasoner"), "preview_changes is not offered as an alignment check");
         assertTrue(def.contains("verify=\"rollback\""), "apply_changes is gated, not the verify=none default");
@@ -752,6 +759,7 @@ class PromptsTest {
         assertTrue(def.contains("disjoint_classes"));
         assertTrue(def.contains("sub_object_property_of"));
         assertTrue(def.contains("gates=[\"reasoner\"]"));
+        assertTrue(def.contains("inspect only the LIVE ontology"), "notes explanations run on the live ontology");
         assertTrue(def.contains("get_explanations"));
         assertTrue(def.contains("ask_user_choice"));
         assertTrue(def.contains("execute_dl_query"));
