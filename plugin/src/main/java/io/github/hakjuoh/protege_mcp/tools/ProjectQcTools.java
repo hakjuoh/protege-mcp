@@ -40,14 +40,16 @@ final class ProjectQcTools {
      */
     static CallToolResult run(ToolContext ctx, Map<String, Object> arguments, boolean dedicatedTool,
             DirectAccessPolicy.Rules accessRules) {
+        boolean obfuscate = Tools.optBool(arguments, "obfuscate", false);
         String configured = Tools.optString(arguments, "policy_path");
         Path explicit = null;
         if (configured != null) {
             try {
                 explicit = Path.of(configured);
             } catch (InvalidPathException e) {
-                return Tools.ok(configurationError(ctx, null, "policy_path_invalid",
-                        "Invalid policy_path '" + configured + "': " + e.getMessage()));
+                Map<String, Object> err = configurationError(ctx, null, "policy_path_invalid",
+                        "Invalid policy_path '" + configured + "': " + e.getMessage());
+                return Tools.ok(obfuscate ? QcReportObfuscator.obfuscateProjectQcResult(err) : err);
             }
         }
 
@@ -55,16 +57,19 @@ final class ProjectQcTools {
         ProjectPolicy policy = ProjectPolicyLoader.load(explicit, live.documentPath(),
                 live.activeOntologyIri(), live.installedReasoners());
         if (!policy.loaded()) {
-            return Tools.ok(configurationError(ctx, policy, "policy_not_found",
+            Map<String, Object> err = configurationError(ctx, policy, "policy_not_found",
                     "No project policy was discovered; pass policy_path or add "
-                            + ProjectPolicyLoader.DEFAULT_RELATIVE_PATH + "."));
+                            + ProjectPolicyLoader.DEFAULT_RELATIVE_PATH + ".");
+            return Tools.ok(obfuscate ? QcReportObfuscator.obfuscateProjectQcResult(err) : err);
         }
         if (live.activeOntologyIri() == null) {
-            return Tools.ok(configurationError(ctx, policy, "active_ontology_anonymous",
-                    "The active ontology has no ontology IRI, so root_ontology cannot be verified."));
+            Map<String, Object> err = configurationError(ctx, policy, "active_ontology_anonymous",
+                    "The active ontology has no ontology IRI, so root_ontology cannot be verified.");
+            return Tools.ok(obfuscate ? QcReportObfuscator.obfuscateProjectQcResult(err) : err);
         }
         if (!policy.valid()) {
-            return Tools.ok(policyErrors(ctx, policy));
+            Map<String, Object> err = policyErrors(ctx, policy);
+            return Tools.ok(obfuscate ? QcReportObfuscator.obfuscateProjectQcResult(err) : err);
         }
 
         try {
@@ -91,7 +96,9 @@ final class ProjectQcTools {
                     ? QcReportObfuscator.obfuscateProjectQcResult(result)
                     : result);
         } catch (ToolArgException | IllegalArgumentException e) {
-            return Tools.ok(configurationError(ctx, policy, "qc_configuration_invalid", e.getMessage()));
+            Map<String, Object> err = configurationError(ctx, policy, "qc_configuration_invalid",
+                    e.getMessage());
+            return Tools.ok(obfuscate ? QcReportObfuscator.obfuscateProjectQcResult(err) : err);
         }
     }
 
@@ -164,7 +171,12 @@ final class ProjectQcTools {
             result.put("project_root", job.policy.projectRoot().toString());
             result.put("resolved_assets", assetJson(job.policy));
             result.put("surface", "start_job");
-            return result;
+            if (job.config.graphMode != GraphMode.AUTO) {
+                result.put("graph_mode", job.config.graphMode.id());
+            }
+            return job.config.obfuscate
+                    ? QcReportObfuscator.obfuscateProjectQcResult(result)
+                    : result;
         } finally {
             QcSuiteTools.discard(job.captured);
         }

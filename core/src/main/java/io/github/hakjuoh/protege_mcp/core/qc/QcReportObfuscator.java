@@ -67,8 +67,47 @@ public final class QcReportObfuscator {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("obfuscated", true);
-        copyIfPresent(raw, out, "gate", "ran_stages", "skipped_stages",
-                "missing_required_stages", "graph_mode", "cache_hit", "cache_key");
+        copyIfPresent(raw, out, "gate", "stages_ran", "stages_skipped", "required_stages",
+                "fail_on", "snapshot_consistent", "policy_digest", "semantic_fingerprint",
+                "ran_stages", "skipped_stages", "missing_required_stages",
+                "graph_mode", "cache_hit", "cache_key");
+
+        if (raw.get("details") instanceof Map<?, ?> rawDetails) {
+            Map<String, Object> safeDetails = new LinkedHashMap<>();
+            copyIfPresent(rawDetails, safeDetails, "fail_on", "missing_required_stages");
+            if (!safeDetails.isEmpty()) {
+                out.put("details", safeDetails);
+            }
+        }
+        if (raw.get("import_lock_verification") instanceof Map<?, ?> rawLock) {
+            Map<String, Object> safeLock = new LinkedHashMap<>();
+            copyIfPresent(rawLock, safeLock, "verified", "skipped", "mode", "mismatch_count");
+            if (!safeLock.isEmpty()) {
+                out.put("import_lock_verification", safeLock);
+            }
+        }
+        if (raw.get("rule_validation") instanceof Map<?, ?> rawRules) {
+            Map<String, Object> safeRules = new LinkedHashMap<>();
+            copyIfPresent(rawRules, safeRules, "executed_rules", "parsed_every_atom",
+                    "compatible", "coverage_complete", "total_rules", "reasoner_required");
+            if (!safeRules.isEmpty()) {
+                out.put("rule_validation", safeRules);
+            }
+        }
+        if (raw.get("errors") instanceof List<?> rawErrors) {
+            List<Object> safeErrors = new ArrayList<>(rawErrors.size());
+            for (Object item : rawErrors) {
+                if (item instanceof Map<?, ?> err) {
+                    Map<String, Object> safeErr = new LinkedHashMap<>();
+                    copyIfPresent(err, safeErr, "code", "stage", "severity");
+                    safeErr.put("message", "Obfuscated error (" + err.get("code") + ")");
+                    safeErrors.add(safeErr);
+                } else if (item != null) {
+                    safeErrors.add("Obfuscated error");
+                }
+            }
+            out.put("errors", safeErrors);
+        }
 
         if (raw.get("stages") instanceof List<?> stages) {
             List<Map<String, Object>> safeStages = new ArrayList<>(stages.size());

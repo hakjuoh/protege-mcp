@@ -143,5 +143,38 @@ class QcReportObfuscatorTest {
         Map<String, Object> cqsDetails = (Map<String, Object>) cqs.get("details");
         assertEquals(1, cqsDetails.get("passed"));
         assertEquals(0, cqsDetails.get("failed"));
+
+        // Non-sensitive project gate metadata survives obfuscation
+        assertTrue(res.output().containsKey("stages_ran"), "stages_ran must be preserved");
+        assertTrue(res.output().containsKey("required_stages"), "required_stages must be preserved");
+        assertEquals("error", res.output().get("fail_on"));
+        assertTrue(res.output().containsKey("snapshot_consistent"));
+        assertTrue(res.output().containsKey("policy_digest"));
+        assertTrue(res.output().containsKey("semantic_fingerprint"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> topDetails = (Map<String, Object>) res.output().get("details");
+        assertEquals("error", topDetails.get("fail_on"));
+        assertTrue(((Number) res.output().get("stages_ran")).intValue() > 0);
+    }
+
+    @Test
+    void obfuscateProjectQcResultRedactsPathsInConfigurationErrors() {
+        Map<String, Object> raw = new java.util.LinkedHashMap<>();
+        raw.put("gate", "error");
+        raw.put("policy_path", "/private/secret-org/project.yaml");
+        raw.put("project_root", "/private/secret-org");
+        raw.put("errors", List.of("Policy file not found: /private/secret-org/project.yaml"));
+        raw.put("details", Map.of("fail_on", "error", "missing_required_stages", List.of("cqs")));
+
+        Map<String, Object> out = QcReportObfuscator.obfuscateProjectQcResult(raw);
+        String serialized = out.toString();
+        assertEquals(true, out.get("obfuscated"));
+        assertEquals("error", out.get("gate"));
+        assertFalse(serialized.contains("secret-org"), () -> "Path leaked: " + serialized);
+        assertFalse(out.containsKey("policy_path"));
+        assertFalse(out.containsKey("project_root"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> details = (Map<String, Object>) out.get("details");
+        assertEquals(List.of("cqs"), details.get("missing_required_stages"));
     }
 }

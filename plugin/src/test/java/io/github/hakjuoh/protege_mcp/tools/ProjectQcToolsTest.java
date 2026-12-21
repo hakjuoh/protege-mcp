@@ -602,6 +602,23 @@ class ProjectQcToolsTest {
         return new ToolContext(HeadlessAccess.over(FakeModelManager.over(ontology)), null);
     }
 
+    @Test
+    void obfuscateTrueRedactsPathsOnConfigurationError(@TempDir Path temp) throws Exception {
+        ToolContext context = contextWithInfoFinding(temp);
+        Path missing = temp.resolve("secret-tenant-dir/missing-policy.yaml");
+
+        Map<String, Object> result = structured(ProjectQcTools.run(context,
+                Map.of("policy_path", missing.toString(), "obfuscate", true), true));
+
+        assertEquals(true, result.get("obfuscated"));
+        assertEquals("error", result.get("gate"));
+        String serialized = result.toString();
+        assertFalse(serialized.contains("secret-tenant-dir"),
+                () -> "Canary path leaked on obfuscated config error: " + serialized);
+        assertFalse(serialized.contains("missing-policy.yaml"),
+                () -> "Policy filename leaked on obfuscated config error: " + serialized);
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> structured(CallToolResult result) {
         assertFalse(Boolean.TRUE.equals(result.isError()), () -> String.valueOf(result.structuredContent()));
