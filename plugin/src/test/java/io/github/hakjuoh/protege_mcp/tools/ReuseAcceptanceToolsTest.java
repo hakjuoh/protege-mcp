@@ -1075,6 +1075,42 @@ class ReuseAcceptanceToolsTest {
         }
     }
 
+    @Test
+    void malformedMappingSetIdOnExistingStoreFailsBeforeMutationWithoutConsumingProposal(
+            @TempDir Path temporary) throws Exception {
+        Fixture fixture = fixture(temporary.resolve("mint-bad-uri-existing-store"), false);
+        // First create the canonical mapping store via a normal mint acceptance.
+        Issued first = issue(fixture, mintOperation());
+        CallToolResult firstRes = call(fixture.context, mappingArguments(first));
+        assertFalse(Boolean.TRUE.equals(firstRes.isError()), () -> String.valueOf(structured(firstRes)));
+        assertTrue(Files.isRegularFile(fixture.project.resolve(".protege-mcp/mappings.sssom.tsv")));
+
+        // Issue a second mint proposal for a distinct local class.
+        String secondLocal = "https://example.org/local/SecondSensor";
+        Issued second = issue(fixture, new ReuseOperation.MintLocalWithMapping(
+                secondLocal,
+                ReuseOperation.MintedEntityType.CLASS,
+                List.of(new ProviderResult.LocalizedText("Second Sensor", "en")),
+                mapping(secondLocal, EXTERNAL)));
+
+        // Pass an invalid mapping_set_id containing a space even though the store already exists.
+        Map<String, Object> badArgs = new LinkedHashMap<>(mappingArguments(second));
+        badArgs.put("mapping_set_id", "https://example.org/mapping set");
+        CallToolResult rejected = call(fixture.context, badArgs);
+        assertEquals(Boolean.TRUE, rejected.isError());
+        Map<String, Object> errBody = structured(rejected);
+        assertEquals("invalid_mapping_setup_argument", errBody.get("code"));
+        assertEquals(true, cast(errBody.get("details")).get("effects_prevented"));
+        assertFalse(fixture.ontology.containsEntityInSignature(IRI.create(secondLocal)),
+                "ontology must not be mutated before validating setup arguments");
+
+        // Retrying the same proposal with valid arguments succeeds because it was not consumed.
+        CallToolResult retry = call(fixture.context, mappingArguments(second));
+        assertFalse(Boolean.TRUE.equals(retry.isError()), () -> String.valueOf(structured(retry)));
+        assertEquals("accepted", structured(retry).get("status"));
+        assertTrue(fixture.ontology.containsEntityInSignature(IRI.create(secondLocal)));
+    }
+
     private static final class RegressingClock extends Clock {
         private final AtomicInteger reads = new AtomicInteger();
         private final int stableReads;

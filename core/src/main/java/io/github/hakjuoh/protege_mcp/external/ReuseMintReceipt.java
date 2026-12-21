@@ -48,6 +48,14 @@ public record ReuseMintReceipt(String proposalFingerprint, String entityIri,
                 configuredPolicyPath, null);
     }
 
+    /** Validate optional setup fields with the exact same rules enforced by the receipt constructor. */
+    public static void validateOptionalSetupArguments(String mappingSetId,
+            String mappingSetLicense, String configuredPolicyPath) {
+        optionalIri(mappingSetId, "mapping set IRI");
+        optionalIri(mappingSetLicense, "mapping set license");
+        optionalText(configuredPolicyPath, "configured policy path", 4_096);
+    }
+
     public Map<String, Object> toJson() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("proposal_fingerprint", proposalFingerprint);

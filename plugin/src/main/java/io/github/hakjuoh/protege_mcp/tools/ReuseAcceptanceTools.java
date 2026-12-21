@@ -542,13 +542,20 @@ final class ReuseAcceptanceTools {
 
     private static void requireMappingSetup(ReuseProposal proposal,
             MappingTools.ProposalState state, Map<String, Object> args) {
-        if (proposal.action() == ReuseAction.REUSE_IRI || state.mappingExists()) return;
+        if (proposal.action() == ReuseAction.REUSE_IRI) return;
         String mappingSet = Tools.optString(args, "mapping_set_id");
         String license = Tools.optString(args, "license");
-        if (!absoluteIri(mappingSet) || !absoluteIri(license)) {
+        String configuredPolicy = Tools.optString(args, "policy_path");
+        if (!state.mappingExists() && (!absoluteIri(mappingSet) || !absoluteIri(license))) {
             throw prevented("mapping_store_setup_required",
                     "An absent mapping store requires absolute mapping_set_id and license values "
                             + "before acceptance can begin.", false);
+        }
+        try {
+            ReuseMintReceipt.validateOptionalSetupArguments(mappingSet, license, configuredPolicy);
+        } catch (IllegalArgumentException invalid) {
+            throw prevented("invalid_mapping_setup_argument",
+                    invalid.getMessage(), false);
         }
     }
 
