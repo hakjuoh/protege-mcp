@@ -52,6 +52,11 @@ final class MappingMintSaga {
                     validation, entities, guard);
         }
 
+        // Verify both expected revisions before mutating the live ontology so stale or fabricated
+        // revisions fail closed without ever touching the ontology.
+        SssomMappingStore.verifyDualRevisions(store, candidateStore,
+                expectedMappingRev, expectedCandidateRev, validation, entities);
+
         List<MintCandidateRecord> staged = MintCandidateStore.read(store.projectRoot());
         Map<String, MintCandidateRecord> byId = new LinkedHashMap<>();
         for (var rec : staged) {

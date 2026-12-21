@@ -7,7 +7,10 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +51,24 @@ public final class MintCandidateStore {
             return List.of();
         }
         return MintCandidateRecord.fromRawList(m.get("mint_candidates"));
+    }
+
+    /**
+     * SHA-256 hex digest of the mint-candidates sidecar file when present, or {@code null} when no
+     * mint-candidates file exists. Included in candidate_revision so mint-only staging and commits
+     * participate in optimistic concurrency checks.
+     */
+    public static String fileDigest(Path projectRoot) throws IOException {
+        Path path = resolveStorePath(projectRoot);
+        if (path == null || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        byte[] bytes = Files.readAllBytes(path);
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     public static List<MintCandidateRecord> stage(Path projectRoot,

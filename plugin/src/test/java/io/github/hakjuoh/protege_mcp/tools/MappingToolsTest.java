@@ -519,4 +519,40 @@ class MappingToolsTest {
     private static Map<String, Object> details(CallToolResult result) {
         return (Map<String, Object>) structured(result).get("details");
     }
+
+    @Test
+    void mintOnlyCommitWithStaleRevisionsRefusesBeforeMutatingOntology(@TempDir Path project)
+            throws Exception {
+        writePolicy(project);
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLDataFactory data = manager.getOWLDataFactory();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(data.getOWLClass(IRI.create(ONTOLOGY + "#A"))));
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.over(ontology));
+        ToolContext context = new ToolContext(access, new McpServerController(access));
+
+        Map<String, Object> preview = structured(call(context, "preview_mapping_triage", Map.of()));
+        String candRev = (String) preview.get("candidate_revision");
+        CallToolResult staged = call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "mode", "replace",
+                "confirm", true,
+                "mint_candidates", List.of(Map.of(
+                        "mint_id", "m1",
+                        "label", "ShouldNotMint",
+                        "proposed_iri", ONTOLOGY + "#ShouldNotMint"))));
+        assertFalse(Boolean.TRUE.equals(staged.isError()), () -> String.valueOf(staged.structuredContent()));
+
+        String bogus = "sha256:" + "0".repeat(64);
+        CallToolResult refused = call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", bogus,
+                "expected_candidate_revision", bogus,
+                "accept_mint_ids", List.of("m1"),
+                "confirm", true));
+        assertTrue(Boolean.TRUE.equals(refused.isError()));
+        assertEquals("mapping_revision_conflict", structured(refused).get("code"));
+        assertFalse(ontology.containsClassInSignature(IRI.create(ONTOLOGY + "#ShouldNotMint")),
+                "stale revision must never mutate the active ontology");
+    }
 }

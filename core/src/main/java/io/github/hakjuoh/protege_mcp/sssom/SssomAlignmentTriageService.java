@@ -124,34 +124,46 @@ public final class SssomAlignmentTriageService {
                     "Provide source, non-empty records, or non-empty mint_candidates");
         }
         Map<String, Object> result = new LinkedHashMap<>();
+        SssomMappingStore.MintStageAction mintAction = hasMints
+                ? () -> MintCandidateStore.stage(candidateStore.projectRoot(), mintCandidates,
+                        mode == SssomMappingStore.ImportMode.REPLACE)
+                : null;
         if (hasSource || hasRecords) {
+            java.util.concurrent.atomic.AtomicReference<List<MintCandidateRecord>> stagedMintsRef =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            SssomMappingStore.MintStageAction capturingMint = mintAction == null ? null : () -> {
+                List<MintCandidateRecord> list = mintAction.run();
+                stagedMintsRef.set(list);
+                return list;
+            };
             SssomMappingStore.FileImport staged = hasSource
                     ? candidateStore.stageFile(expectedCandidateRevision, source, mode, policy,
-                            entities, guard)
+                            entities, guard, capturingMint)
                     : candidateStore.stageDocument(expectedCandidateRevision,
                             documentFromRecords(records, initialMetadata, initialPrefixes),
-                            mode, policy, entities, guard);
+                            mode, policy, entities, guard, capturingMint);
             putStageMutationFields(result, staged.mutation(), mode);
             result.put("source_records", staged.sourceRecords());
+            if (stagedMintsRef.get() != null) {
+                result.put("mint_candidate_count", stagedMintsRef.get().size());
+            }
         } else {
-            SssomMappingStore.Snapshot snap = candidateStore.read(
+            SssomMappingStore.MintOnlyStage staged = candidateStore.stageMintsOnly(
+                    expectedCandidateRevision,
                     policy == null ? SssomValidationPolicy.structural() : policy,
-                    entities == null ? SssomEntityIndex.unavailable() : entities);
+                    entities == null ? SssomEntityIndex.unavailable() : entities,
+                    guard, mintAction);
+            SssomMappingStore.Snapshot snap = staged.snapshot();
             result.put("committed", true);
             result.put("path", snap.path().toString());
-            result.put("previous_candidate_revision", snap.mappingRevision());
-            result.put("candidate_revision", snap.mappingRevision());
+            result.put("previous_candidate_revision", staged.previousCandidateRevision());
+            result.put("candidate_revision", staged.candidateRevision());
             result.put("record_count", snap.validation().document().records().size());
             result.put("bytes", 0);
             result.put("mode", mode.name().toLowerCase(Locale.ROOT));
             result.put("source_records", 0);
             SssomToolService.putValidation(result, snap.validation());
-        }
-        if (hasMints) {
-            List<MintCandidateRecord> stagedMints = MintCandidateStore.stage(
-                    candidateStore.projectRoot(), mintCandidates,
-                    mode == SssomMappingStore.ImportMode.REPLACE);
-            result.put("mint_candidate_count", stagedMints.size());
+            result.put("mint_candidate_count", staged.stagedMints().size());
         }
         return result;
     }
@@ -237,7 +249,9 @@ public final class SssomAlignmentTriageService {
                 ? SssomEntityIndex.unavailable() : entities;
         SssomMappingStore.Snapshot canonicalSnap = canonicalStore.read(rules, entityIndex);
         SssomMappingStore.Snapshot candidateSnap = candidateStore.read(rules, entityIndex);
-        String revToken = cursorRevisionToken(canonicalSnap.mappingRevision(), candidateSnap.mappingRevision());
+        String effectiveCandidateRev = SssomMappingStore.candidateRevision(
+                candidateSnap.mappingRevision(), candidateStore.projectRoot());
+        String revToken = cursorRevisionToken(canonicalSnap.mappingRevision(), effectiveCandidateRev);
         CursorOffsets cursorOffsets = parseCursor(opts.cursor(), revToken);
 
         CanonicalIndex canonicalIndex = CanonicalIndex.build(
@@ -343,7 +357,7 @@ public final class SssomAlignmentTriageService {
         result.put("mapping_exists", canonicalSnap.exists());
         result.put("candidates_exists", candidateSnap.exists());
         result.put("mapping_revision", canonicalSnap.mappingRevision());
-        result.put("candidate_revision", candidateSnap.mappingRevision());
+        result.put("candidate_revision", effectiveCandidateRev);
         result.put("canonical_valid", canonicalSnap.validation().valid());
         result.put("candidate_valid", candidateSnap.validation().valid());
         result.put("total_candidates", candidateDoc.records().size());
@@ -445,86 +459,74 @@ public final class SssomAlignmentTriageService {
 
         List<MappingRecord> acceptedRecords = new ArrayList<>();
         List<MappingRecord> rejectedRecords = new ArrayList<>();
-        SssomMappingStore.DualCommitResult committed = null;
-        if (!acceptIds.isEmpty() || !rejectIds.isEmpty()) {
-            committed = SssomMappingStore.commitDual(
-                    canonicalStore, candidateStore, expectedMappingRevision,
-                    expectedCandidateRevision, policy, entities, guard,
-                    (canonical, canonicalExists, staged, stagedExists, rules, entityIndex) -> {
-                        Map<String, MappingRecord> stagedById = new LinkedHashMap<>();
-                        for (MappingRecord record : staged.records()) {
-                            stagedById.put(record.mappingId(), record);
+        SssomMappingStore.DualPlanner planner = (!acceptIds.isEmpty() || !rejectIds.isEmpty())
+                ? (canonical, canonicalExists, staged, stagedExists, rules, entityIndex) -> {
+                    Map<String, MappingRecord> stagedById = new LinkedHashMap<>();
+                    for (MappingRecord record : staged.records()) {
+                        stagedById.put(record.mappingId(), record);
+                    }
+                    List<MappingRecord> promoted = new ArrayList<>(acceptIds.size());
+                    for (String id : acceptIds) {
+                        MappingRecord record = stagedById.get(id);
+                        if (record == null) {
+                            throw new SssomStoreException("triage_mapping_not_found",
+                                    "Accepted mapping_id not found in staged candidates: " + id,
+                                    true);
                         }
-                        List<MappingRecord> promoted = new ArrayList<>(acceptIds.size());
-                        for (String id : acceptIds) {
-                            MappingRecord record = stagedById.get(id);
-                            if (record == null) {
-                                throw new SssomStoreException("triage_mapping_not_found",
-                                        "Accepted mapping_id not found in staged candidates: " + id,
-                                        true);
-                            }
-                            promoted.add(record);
+                        promoted.add(record);
+                    }
+                    List<MappingRecord> rejected = new ArrayList<>(rejectIds.size());
+                    for (String id : rejectIds) {
+                        MappingRecord record = stagedById.get(id);
+                        if (record == null) {
+                            throw new SssomStoreException("triage_mapping_not_found",
+                                    "Rejected mapping_id not found in staged candidates: " + id,
+                                    true);
                         }
-                        List<MappingRecord> rejected = new ArrayList<>(rejectIds.size());
-                        for (String id : rejectIds) {
-                            MappingRecord record = stagedById.get(id);
-                            if (record == null) {
-                                throw new SssomStoreException("triage_mapping_not_found",
-                                        "Rejected mapping_id not found in staged candidates: " + id,
-                                        true);
-                            }
-                            rejected.add(record);
-                        }
-                        acceptedRecords.clear();
-                        acceptedRecords.addAll(promoted);
-                        rejectedRecords.clear();
-                        rejectedRecords.addAll(rejected);
+                        rejected.add(record);
+                    }
+                    acceptedRecords.clear();
+                    acceptedRecords.addAll(promoted);
+                    rejectedRecords.clear();
+                    rejectedRecords.addAll(rejected);
 
-                        SssomDocument nextCanonical = buildNextCanonical(
-                                canonical, canonicalExists, staged, promoted, metadataArg, prefixArg);
-                        List<MappingRecord> remaining = new ArrayList<>();
-                        for (MappingRecord record : staged.records()) {
-                            String id = record.mappingId();
-                            if (!acceptIds.contains(id) && !rejectIds.contains(id)) {
-                                remaining.add(record);
-                            }
+                    SssomDocument nextCanonical = buildNextCanonical(
+                            canonical, canonicalExists, staged, promoted, metadataArg, prefixArg);
+                    List<MappingRecord> remaining = new ArrayList<>();
+                    for (MappingRecord record : staged.records()) {
+                        String id = record.mappingId();
+                        if (!acceptIds.contains(id) && !rejectIds.contains(id)) {
+                            remaining.add(record);
                         }
-                        SssomDocument nextStaged = new SssomDocument(staged.metadata(),
-                                staged.prefixMap(), staged.columns(), remaining);
-                        return new SssomMappingStore.DualPlan(
-                                nextCanonical, nextStaged, acceptIds.size(), rejectIds.size());
-                    });
-        }
-        MintCandidateStore.DecidedMints decidedMints = (!acceptMints.isEmpty() || !rejectMints.isEmpty())
-                ? MintCandidateStore.decide(canonicalStore.projectRoot(), acceptMints, rejectMints)
+                    }
+                    SssomDocument nextStaged = new SssomDocument(staged.metadata(),
+                            staged.prefixMap(), staged.columns(), remaining);
+                    return new SssomMappingStore.DualPlan(
+                            nextCanonical, nextStaged, acceptIds.size(), rejectIds.size());
+                }
+                : null;
+        SssomMappingStore.MintDecideAction mintAction = (!acceptMints.isEmpty() || !rejectMints.isEmpty())
+                ? () -> MintCandidateStore.decide(canonicalStore.projectRoot(), acceptMints, rejectMints)
+                : null;
+        SssomMappingStore.DualCommitResult committed = SssomMappingStore.commitDual(
+                canonicalStore, candidateStore, expectedMappingRevision,
+                expectedCandidateRevision, policy, entities, guard, planner, mintAction);
+        MintCandidateStore.DecidedMints decidedMints = committed.decidedMints() != null
+                ? committed.decidedMints()
                 : new MintCandidateStore.DecidedMints(List.of(), List.of(), List.of());
 
         Map<String, Object> result = new LinkedHashMap<>();
-        if (committed != null) {
-            putCommitMetrics(result, committed.committed(), committed.canonicalPath(),
-                    committed.candidatePath(), committed.previousMappingRevision(),
-                    committed.mappingRevision(), committed.previousCandidateRevision(),
-                    committed.candidateRevision(), committed.promotedCount(),
-                    committed.rejectedCount(), committed.remainingCandidateCount(),
-                    committed.canonicalRecordCount(), committed.canonicalBackupPath(),
-                    committed.candidateBackupPath(), committed.canonicalReport());
-            if (committed.committed()) {
-                recordTriageSignals(canonicalStore.projectRoot(),
-                        committed.mappingRevision(), committed.candidateRevision(),
-                        acceptedRecords, rejectedRecords, reasons);
-            }
-        } else {
-            SssomValidationPolicy rules = policy == null ? SssomValidationPolicy.structural() : policy;
-            SssomEntityIndex entityIndex = entities == null ? SssomEntityIndex.unavailable() : entities;
-            SssomMappingStore.Snapshot canSnap = canonicalStore.read(rules, entityIndex);
-            SssomMappingStore.Snapshot candSnap = candidateStore.read(rules, entityIndex);
-            putCommitMetrics(result, true, canSnap.path(), candSnap.path(),
-                    canSnap.mappingRevision(), canSnap.mappingRevision(),
-                    candSnap.mappingRevision(), candSnap.mappingRevision(),
-                    0, 0,
-                    candSnap.validation().document().records().size(),
-                    canSnap.validation().document().records().size(),
-                    null, null, canSnap.validation());
+        putCommitMetrics(result, committed.committed(), committed.canonicalPath(),
+                committed.candidatePath(), committed.previousMappingRevision(),
+                committed.mappingRevision(), committed.previousCandidateRevision(),
+                committed.candidateRevision(), committed.promotedCount(),
+                committed.rejectedCount(), committed.remainingCandidateCount(),
+                committed.canonicalRecordCount(), committed.canonicalBackupPath(),
+                committed.candidateBackupPath(), committed.canonicalReport());
+        if (committed.committed() && (!acceptedRecords.isEmpty() || !rejectedRecords.isEmpty())) {
+            recordTriageSignals(canonicalStore.projectRoot(),
+                    committed.mappingRevision(), committed.candidateRevision(),
+                    acceptedRecords, rejectedRecords, reasons);
         }
         if (!decidedMints.accepted().isEmpty() || !decidedMints.rejected().isEmpty()) {
             result.put("minted_count", decidedMints.accepted().size());

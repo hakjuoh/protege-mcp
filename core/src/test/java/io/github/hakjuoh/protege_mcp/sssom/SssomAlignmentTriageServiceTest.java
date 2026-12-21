@@ -818,4 +818,76 @@ class SssomAlignmentTriageServiceTest {
         assertTrue(clean.stream().noneMatch(f -> "unsatisfiable_class_on_merge".equals(f.get("kind"))),
                 String.valueOf(clean));
     }
+
+    @Test
+    void mintOnlyStageAndCommitEnforceExpectedRevisionsAndAdvanceCandidateRevision() throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("mint-cas")).toRealPath();
+        Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
+        Path candidatesPath = project.resolve(".protege-mcp/mapping-candidates.sssom.tsv");
+        Files.createDirectories(canonicalPath.getParent());
+
+        SssomMappingStore canonicalStore = new SssomMappingStore(project, canonicalPath);
+        SssomMappingStore candidateStore = new SssomMappingStore(project, candidatesPath);
+        SssomValidationPolicy policy = strictPolicy();
+        SssomEntityIndex entities = SssomEntityIndex.unavailable();
+
+        Map<String, Object> initial = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 10, 10);
+        String mapRev = (String) initial.get("mapping_revision");
+        String candRev0 = (String) initial.get("candidate_revision");
+        String bogusRev = "sha256:" + "0".repeat(64);
+
+        MintCandidateRecord mint1 = new MintCandidateRecord(
+                "m1", "NewTerm", NS + "NewTerm", null, null, null, null, null, null, Map.of());
+
+        // Mint-only stage with stale revision must fail closed.
+        SssomStoreException staleStage = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.stage(
+                        candidateStore, bogusRev, null, List.of(), List.of(mint1),
+                        Map.of(), Map.of(), SssomMappingStore.ImportMode.REPLACE,
+                        policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("candidate_revision_conflict", staleStage.code());
+        assertTrue(MintCandidateStore.read(project).isEmpty());
+
+        // Mint-only stage with current revision succeeds and advances candidate_revision.
+        Map<String, Object> staged = SssomAlignmentTriageService.stage(
+                candidateStore, candRev0, null, List.of(), List.of(mint1),
+                Map.of(), Map.of(), SssomMappingStore.ImportMode.REPLACE,
+                policy, entities, SssomMappingStore.MutationGuard.none());
+        String candRev1 = (String) staged.get("candidate_revision");
+        assertNotEquals(candRev0, candRev1, "staging mints must advance candidate_revision");
+
+        // Second agent using candRev0 is rejected as stale.
+        SssomStoreException concurrentStage = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.stage(
+                        candidateStore, candRev0, null, List.of(), List.of(mint1),
+                        Map.of(), Map.of(), SssomMappingStore.ImportMode.REPLACE,
+                        policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("candidate_revision_conflict", concurrentStage.code());
+
+        // Mint-only commit with stale mapping or candidate revision must fail closed.
+        SssomStoreException staleMapCommit = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.commit(
+                        canonicalStore, candidateStore, bogusRev, candRev1,
+                        List.of(), List.of(), Map.of(), List.of("m1"), List.of(),
+                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("mapping_revision_conflict", staleMapCommit.code());
+        SssomStoreException staleCandCommit = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.commit(
+                        canonicalStore, candidateStore, mapRev, candRev0,
+                        List.of(), List.of(), Map.of(), List.of("m1"), List.of(),
+                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("candidate_revision_conflict", staleCandCommit.code());
+        assertEquals(1, MintCandidateStore.read(project).size());
+
+        // Mint-only commit with current revisions succeeds and advances candidate_revision.
+        Map<String, Object> committed = SssomAlignmentTriageService.commit(
+                canonicalStore, candidateStore, mapRev, candRev1,
+                List.of(), List.of(), Map.of(), List.of("m1"), List.of(),
+                Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none());
+        assertEquals(Boolean.TRUE, committed.get("committed"));
+        assertEquals(1, committed.get("minted_count"));
+        assertNotEquals(candRev1, committed.get("candidate_revision"));
+        assertTrue(MintCandidateStore.read(project).isEmpty());
+    }
 }
