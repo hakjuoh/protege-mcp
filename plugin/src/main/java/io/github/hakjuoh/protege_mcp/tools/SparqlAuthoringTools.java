@@ -496,6 +496,7 @@ public final class SparqlAuthoringTools {
         json.put("issues", issues);
         if (sample != null) {
             json.put("sample", sample);
+            json.put("sample_scope", "asserted_only");
         }
         json.putIfNotNull("sample_error", sampleError);
         json.put("note", "executable=true means sparql_query will accept this query. unknown_terms are "
@@ -503,7 +504,9 @@ public final class SparqlAuthoringTools {
                 + "template / DESCRIBE targets) that are not declared as entities in the ontology — "
                 + "usually a typo; an IRI used only as an annotation value also appears here. Fix or "
                 + "confirm them before running. Checks asserted structure, so a term that only the "
-                + "reasoner derives is not flagged. Set dry_run=true to run it with a small LIMIT.");
+                + "reasoner derives is not flagged. Set dry_run=true to run it with a small LIMIT over "
+                + "asserted triples only (reasoner inferences are ignored during dry_run; use "
+                + "sparql_query with include_inferred=true to test inference-dependent queries).");
         return json.result();
     }
 

@@ -796,4 +796,33 @@ class PromptsTest {
         assertTrue(tailored.contains("source=\"external/matcher.tsv\""));
         assertTrue(tailored.contains("mode=\"merge\""));
     }
+
+    @Test
+    void promptEdgeCasesCoverBlankEntityHeaderDiffDirectDeleteDryRunAndExternalClients() {
+        String defNoEntity = textOf(render(specNamed("author_definition_qc"), Map.of()));
+        assertFalse(defNoEntity.contains("entity=\"the target class or property\""),
+                "blank entity must not be embedded as a literal tool argument");
+        assertTrue(defNoEntity.contains("ask me which class or property to define"));
+
+        String release = textOf(render(specNamed("release_readiness_check"), Map.of()));
+        assertTrue(release.contains("axiom-level changes"));
+        assertTrue(release.contains("ontology-level annotations"));
+
+        String refactor = textOf(render(specNamed("refactor_entity_safely"),
+                Map.of("entity", "ex:Alice", "goal", "delete")));
+        assertTrue(refactor.contains("returns no change_set_id"));
+
+        String sparql = textOf(render(specNamed("author_sparql_query"),
+                Map.of("question", "Which individuals are animals?")));
+        assertTrue(sparql.contains("asserted triples only"));
+        assertTrue(sparql.contains("ignores reasoner inferences"));
+
+        String aba = textOf(render(specNamed("audit_axioms_aba"), Map.of()));
+        assertTrue(aba.contains("external MCP clients"));
+        assertTrue(aba.contains("default_option"));
+
+        String triage = textOf(render(specNamed("triage_mappings"), Map.of()));
+        assertTrue(triage.contains("external MCP clients"));
+        assertTrue(triage.contains("never be auto-selected"));
+    }
 }

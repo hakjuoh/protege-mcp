@@ -131,8 +131,9 @@ public final class Prompts {
                             + "you can use the CURIEs without PREFIX lines.\n"
                             + "3. Call sparql_validate on the draft. Fix anything in unknown_terms (a typo "
                             + "or wrong vocabulary) and any parse_error until executable=true; set "
-                            + "dry_run=true to also run it with a small LIMIT and sanity-check sample "
-                            + "results.\n"
+                            + "dry_run=true to also run it with a small LIMIT against asserted triples "
+                            + "only (note that dry_run ignores reasoner inferences, so an empty dry-run "
+                            + "sample is expected for inference-dependent queries).\n"
                             + "4. Run it with sparql_query. If you need triples the reasoner derives "
                             + "(e.g. inferred types or subclasses), set include_inferred=true (run_reasoner "
                             + "first). Refine the pattern and repeat if the results are empty or too broad.\n"
@@ -270,7 +271,11 @@ public final class Prompts {
                             + "and (rename) new_iri_already_in_signature, and run "
                             + "analyze_change_impact(change_set_id=..., include_inferred=true) when needed "
                             + "before committing with commit_change_set (passing the complete base_revision as "
-                            + "expected_revision).\n"
+                            + "expected_revision). Note: if delete_entity(preview=true) returns no "
+                            + "change_set_id (because ontology-level annotations reference the entity and "
+                            + "cannot enter a gated change set), show the preview counts/changes, obtain "
+                            + "explicit approval, apply directly, and verify afterwards with run_reasoner "
+                            + "and validate_ontology.\n"
                             + "4. Apply/commit ONLY after I approve. Each is a single undo transaction — "
                             + "undo_change with peek=true shows what an undo would revert.\n"
                             + "5. Verify: run_reasoner and get_unsatisfiable_classes; for a broad change "
@@ -339,8 +344,10 @@ public final class Prompts {
                             + " — report policy violations per check (profile leaks, wrong-namespace "
                             + "IRIs, missing annotations, import-layering).\n"
                             + "5. If the active ontology has a saved document, call diff_ontologies with "
-                            + "right_document= that file to summarise exactly what changed since the last "
-                            + "save.\n"
+                            + "right_document= that file to summarise axiom-level changes since the last "
+                            + "save (diff_ontologies compares axioms only and does not show ontology-level "
+                            + "annotations, owl:imports declarations, or ontology/version IRI changes — "
+                            + "check those separately via get_ontology_context).\n"
                             + "6. Summarise every gate and finding by severity and give a clear ship / "
                             + "do-not-ship verdict. DO NOT save anything until I approve; after approval, "
                             + "call save_ontology (all=true if several ontologies are dirty) and — when "
@@ -350,16 +357,24 @@ public final class Prompts {
 
         prompts.prompt("author_definition_qc",
                 args -> {
-                    String entity = str(args, "entity", "the target class or property");
+                    String entity = str(args, "entity", "");
                     String genus = str(args, "genus", "");
                     String diff = str(args, "differentiae", "");
                     String ns = str(args, "namespace", "");
+                    String targetProse = entity.isEmpty() ? "the target class or property" : entity;
+                    String entityStep1 = entity.isEmpty()
+                            ? "First ask me which class or property to define (or confirm the target term "
+                                    + "from context) before inspecting it. Then inspect the existing neighbourhood "
+                                    + "and annotation conventions: call get_ontology_context, "
+                                    + "get_entity_context(entity=<target>, include_logical_renderings=true, "
+                                    + "fol_style=\"definition_body\"), and get_axioms_for_entity"
+                            : "Inspect the existing neighbourhood and annotation conventions: call "
+                                    + "get_ontology_context, get_entity_context(entity=\"" + entity + "\", "
+                                    + "include_logical_renderings=true, fol_style=\"definition_body\"), and get_axioms_for_entity";
                     return ""
                             + "Author a grounded Aristotelian (genus + differentia) textual definition "
-                            + "and matching OWL formalization for " + entity + ", then verify with QC.\n\n"
-                            + "1. Inspect the existing neighbourhood and annotation conventions: call "
-                            + "get_ontology_context, get_entity_context(entity=\"" + entity + "\", "
-                            + "include_logical_renderings=true, fol_style=\"definition_body\"), and get_axioms_for_entity"
+                            + "and matching OWL formalization for " + targetProse + ", then verify with QC.\n\n"
+                            + "1. " + entityStep1
                             + (genus.isEmpty() ? "." : ", plus get_entity_context on genus \"" + genus + "\".")
                             + " Also call get_project_policy to check required definition annotation "
                             + "properties (such as skos:definition, dcterms:description, or project-declared "
@@ -368,7 +383,8 @@ public final class Prompts {
                             + (genus.isEmpty() ? "the parent genus class" : "\"" + genus + "\"")
                             + " so the distinguishing differentia"
                             + (diff.isEmpty() ? "" : " (" + diff + ")")
-                            + " cleanly differentiates \"" + entity + "\" from siblings without circular "
+                            + " cleanly differentiates " + (entity.isEmpty() ? "the target term" : "\"" + entity + "\"")
+                            + " from siblings without circular "
                             + "phrasing, disjunctive catch-alls, or negative-only definitions.\n"
                             + "3. Draft one crisp definition of the form \"A <genus> that <differentiae>.\" "
                             + "alongside minimal candidate OWL axioms (SubClassOf / EquivalentClasses "
@@ -419,7 +435,10 @@ public final class Prompts {
                             + "equivalence over-commitments ('some' vs 'only', broad EquivalentClasses).\n"
                             + "3. Verify candidate entailments and potential conflicts with execute_dl_query "
                             + "and get_explanations, and put ambiguous domain choices to the user via "
-                            + "ask_user_choice.\n"
+                            + "ask_user_choice (when running inside the Protégé Ontology Assistant; for "
+                            + "external MCP clients where ask_user_choice is unavailable, present the "
+                            + "options directly in chat and wait for the user's reply instead of "
+                            + "auto-selecting default_option).\n"
                             + "4. Dry-run candidate axioms in bounded batches via "
                             + "preview_change_set (strict=true, gates=[\"reasoner\"]). Note that "
                             + "get_explanations and explain_inconsistency inspect only the LIVE ontology "
@@ -450,9 +469,12 @@ public final class Prompts {
                             + "large or high-risk batches) to examine recommended_accept (UNCONTESTED "
                             + "hits only), conflict_groups, semantic_findings, deferred, and blocked_invalid.\n"
                             + "4. For each competing conflict group in conflict_groups (or ambiguous tie), "
-                            + "present its ask_user_choice_prompt options via ask_user_choice so the "
-                            + "curator selects a winner or defers the group. A group's default_option is "
-                            + "only a suggestion: it is NOT in recommended_accept.\n"
+                            + "present its ask_user_choice_prompt options via ask_user_choice (inside the "
+                            + "Protégé Ontology Assistant) or, for external MCP clients where "
+                            + "ask_user_choice is unavailable, present the options directly in chat and "
+                            + "wait for the curator's reply so the curator selects a winner or defers the "
+                            + "group. A group's default_option is only a suggestion: it is NOT in "
+                            + "recommended_accept and must never be auto-selected.\n"
                             + "5. Promote accepted mapping_ids / accept_mint_ids and discard rejected ids "
                             + "(with optional reject_reasons) in one atomic dual-CAS call using "
                             + "commit_mapping_triage(expected_mapping_revision, expected_candidate_revision, "
