@@ -35524,7 +35524,7 @@
       "readOnlyHint" : false,
       "title" : "Add Rule"
     },
-    "description" : "Add a SWRL rule (swrl:Imp) to the active ontology from structured body and head atoms. Each atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. The rule is implication body → head (an empty body is allowed; head must be non-empty).",
+    "description" : "Add a SWRL rule (swrl:Imp) to the active ontology from structured body and head atoms. Each atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. The rule is implication body → head (an empty body is allowed; head must be non-empty). Pass strict=true to reject unrecognized IRIs instead of minting new entities; when strict=false, any newly minted entities are declared and returned in 'new_entities'.",
     "documented_result_fields" : [ "added", "already_present", "rule" ],
     "icons" : null,
     "input_schema" : {
@@ -35665,6 +35665,10 @@
             "type" : "object"
           },
           "type" : "array"
+        },
+        "strict" : {
+          "description" : "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in any rule atom (guards against typo'd references). Default false.",
+          "type" : "boolean"
         },
         "variable_namespace" : {
           "description" : "Namespace for ?name variables (default urn:swrl:var#). ?<absolute IRI> ignores this.",

@@ -9,13 +9,16 @@ import java.util.Map;
 import java.util.Set;
 
 import org.protege.editor.owl.model.OWLModelManager;
+import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLObjectPropertyExpression;
 import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 import org.semanticweb.owlapi.model.SWRLArgument;
 import org.semanticweb.owlapi.model.SWRLAtom;
@@ -74,29 +77,12 @@ public final class RuleTools {
         tools.tool("add_rule",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
-                    List<Map<String, Object>> body = Tools.objList(a, "body");
                     List<Map<String, Object>> head = Tools.objList(a, "head");
                     if (head.isEmpty()) {
-                        return Tools.error("A SWRL rule needs at least one head atom (body may be empty).");
+                        throw ToolArgException.prevented(
+                                "A SWRL rule needs at least one head atom (body may be empty).");
                     }
-                    String varNs = varNamespace(a);
-                    return WriteTools.write(ctx, ex, "add SWRL rule", mm -> {
-                        OWLOntology ont = mm.getActiveOntology();
-                        OWLDataFactory df = mm.getOWLDataFactory();
-                        Set<SWRLAtom> bodyAtoms = atoms(mm, df, body, varNs);
-                        Set<SWRLAtom> headAtoms = atoms(mm, df, head, varNs);
-                        Set<OWLAnnotation> annotations = Tools.annotationSet(mm, a, "annotations");
-                        SWRLRule rule = annotations.isEmpty()
-                                ? df.getSWRLRule(bodyAtoms, headAtoms)
-                                : df.getSWRLRule(bodyAtoms, headAtoms, annotations);
-                        boolean already = ont.containsAxiom(rule);
-                        mm.applyChange(new org.semanticweb.owlapi.model.AddAxiom(ont, rule));
-                        return Tools.json()
-                                .put("added", !already)
-                                .put("already_present", already)
-                                .put("rule", ruleJson(mm, rule, -1))
-                                .result();
-                    });
+                    return WriteTools.write(ctx, ex, "add SWRL rule", mm -> addRule(mm, a));
                 });
         tools.tool("remove_rule",
                 (ex, req) -> {
@@ -114,8 +100,8 @@ public final class RuleTools {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLDataFactory df = mm.getOWLDataFactory();
                         if (!head.isEmpty()) {
-                            Set<SWRLAtom> bodyAtoms = atoms(mm, df, body, varNs);
-                            Set<SWRLAtom> headAtoms = atoms(mm, df, head, varNs);
+                            Set<SWRLAtom> bodyAtoms = atoms(mm, df, body, varNs, false);
+                            Set<SWRLAtom> headAtoms = atoms(mm, df, head, varNs, false);
                             Set<OWLAnnotation> annotations = Tools.annotationSet(mm, a, "annotations");
                             SWRLRule rule = annotations.isEmpty()
                                     ? df.getSWRLRule(bodyAtoms, headAtoms)
@@ -158,6 +144,55 @@ public final class RuleTools {
                 });
     }
 
+    // ------------------------------------------------------------------ add
+
+    static CallToolResult addRule(OWLModelManager mm, Map<String, Object> a) {
+        List<Map<String, Object>> body = Tools.objList(a, "body");
+        List<Map<String, Object>> head = Tools.objList(a, "head");
+        if (head.isEmpty()) {
+            throw ToolArgException.prevented(
+                    "A SWRL rule needs at least one head atom (body may be empty).");
+        }
+        boolean strict = Tools.optBool(a, "strict", false);
+        String varNs = varNamespace(a);
+        OWLOntology ont = mm.getActiveOntology();
+        OWLDataFactory df = mm.getOWLDataFactory();
+        Set<SWRLAtom> bodyAtoms = atoms(mm, df, body, varNs, strict);
+        Set<SWRLAtom> headAtoms = atoms(mm, df, head, varNs, strict);
+        Set<OWLAnnotation> annotations = Tools.annotationSet(mm, a, "annotations");
+        SWRLRule rule = annotations.isEmpty()
+                ? df.getSWRLRule(bodyAtoms, headAtoms)
+                : df.getSWRLRule(bodyAtoms, headAtoms, annotations);
+        Set<OWLEntity> minted = PreviewTools.newEntities(
+                ont.getImportsClosure(), rule.getAxiomWithoutAnnotations());
+        if (strict && !minted.isEmpty()) {
+            throw ToolArgException.prevented(
+                    "Refusing to add rule (strict): the reference(s) "
+                            + EntityRendering.renderMinted(mm, minted)
+                            + " are not declared anywhere in the imports closure and would be created"
+                            + " as new, empty entities — likely a typo'd IRI/name. Fix the reference,"
+                            + " create the entity first, or set strict=false to allow minting.");
+        }
+        boolean already = ont.containsAxiom(rule);
+        List<OWLOntologyChange> changes = new ArrayList<>();
+        changes.add(new AddAxiom(ont, rule));
+        EntityWriteService.declareMinted(df, ont, minted, changes);
+        EntityWriteService.declareUsedAnnotationProperties(df, ont, changes);
+        mm.applyChanges(changes);
+        Tools.Json out = Tools.json()
+                .put("added", !already)
+                .put("already_present", already)
+                .put("rule", ruleJson(mm, rule, -1));
+        if (!minted.isEmpty()) {
+            List<Map<String, Object>> ne = new ArrayList<>();
+            for (OWLEntity e : minted) {
+                ne.add(Tools.entityJson(mm, e));
+            }
+            out.put("new_entities", ne);
+        }
+        return out.result();
+    }
+
     // ------------------------------------------------------------------ list
 
     private static CallToolResult listRules(OWLModelManager mm, boolean includeImports) {
@@ -195,10 +230,10 @@ public final class RuleTools {
     // ------------------------------------------------------------------ build atoms (structured → SWRL)
 
     private static Set<SWRLAtom> atoms(OWLModelManager mm, OWLDataFactory df,
-            List<Map<String, Object>> specs, String varNs) {
+            List<Map<String, Object>> specs, String varNs, boolean strict) {
         Set<SWRLAtom> out = new LinkedHashSet<>();
         for (Map<String, Object> spec : specs) {
-            out.add(atom(mm, df, spec, varNs));
+            out.add(atom(mm, df, spec, varNs, strict));
         }
         return out;
     }
@@ -226,28 +261,28 @@ public final class RuleTools {
     }
 
     private static SWRLAtom atom(OWLModelManager mm, OWLDataFactory df, Map<String, Object> spec,
-            String varNs) {
+            String varNs, boolean strict) {
         return switch (SwrlAtomType.parse(Tools.reqString(spec, "type"))) {
             case CLASS -> df.getSWRLClassAtom(
-                    Tools.resolveClassExpression(mm, predicateRef(spec)),
-                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs));
+                    Tools.resolveClassExpression(mm, predicateRef(spec), strict),
+                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs, strict));
             case OBJECT_PROPERTY -> {
                 OWLObjectPropertyExpression op =
-                        Tools.resolveObjectProperty(mm, predicateRef(spec));
+                        Tools.resolveObjectProperty(mm, predicateRef(spec), strict);
                 yield df.getSWRLObjectPropertyAtom(op,
-                        iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
-                        iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
+                        iArg(mm, df, Tools.reqString(spec, "arg1"), varNs, strict),
+                        iArg(mm, df, Tools.reqString(spec, "arg2"), varNs, strict));
             }
             case DATA_PROPERTY -> df.getSWRLDataPropertyAtom(
-                    Tools.resolveDataProperty(mm, predicateRef(spec)),
-                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
+                    Tools.resolveDataProperty(mm, predicateRef(spec), strict),
+                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs, strict),
                     dArg(mm, df, spec, varNs));
             case SAME_AS -> df.getSWRLSameIndividualAtom(
-                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
-                    iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
+                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs, strict),
+                    iArg(mm, df, Tools.reqString(spec, "arg2"), varNs, strict));
             case DIFFERENT_FROM -> df.getSWRLDifferentIndividualsAtom(
-                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs),
-                    iArg(mm, df, Tools.reqString(spec, "arg2"), varNs));
+                    iArg(mm, df, Tools.reqString(spec, "arg1"), varNs, strict),
+                    iArg(mm, df, Tools.reqString(spec, "arg2"), varNs, strict));
             case BUILTIN -> {
                 // A built-in is identified by its IRI, never looked up as an entity; swrlb:/swrl: resolve to their standard
                 // namespaces even when the ontology never registered those prefixes, and an unregistered prefix is
@@ -275,12 +310,13 @@ public final class RuleTools {
     }
 
     /** An i-argument (variable or individual). Variables: {@code ?name}/{@code ?<IRI>}. */
-    private static SWRLIArgument iArg(OWLModelManager mm, OWLDataFactory df, String arg, String varNs) {
+    private static SWRLIArgument iArg(OWLModelManager mm, OWLDataFactory df, String arg, String varNs,
+            boolean strict) {
         IRI varIri = variableIri(mm, arg, varNs);
         if (varIri != null) {
             return df.getSWRLVariable(varIri);
         }
-        return df.getSWRLIndividualArgument(Tools.resolveIndividual(mm, arg));
+        return df.getSWRLIndividualArgument(Tools.resolveIndividual(mm, arg, strict));
     }
 
     /** A d-argument from a data_property atom spec: {@code arg2} variable, else {@code value} literal. */

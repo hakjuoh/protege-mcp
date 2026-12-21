@@ -3493,7 +3493,7 @@
     },
     {
       "name": "add_rule",
-      "description": "Add a SWRL rule (swrl:Imp) to the active ontology from structured body and head atoms. Each atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. The rule is implication body → head (an empty body is allowed; head must be non-empty).",
+      "description": "Add a SWRL rule (swrl:Imp) to the active ontology from structured body and head atoms. Each atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. The rule is implication body → head (an empty body is allowed; head must be non-empty). Pass strict=true to reject unrecognized IRIs instead of minting new entities; when strict=false, any newly minted entities are declared and returned in 'new_entities'.",
       "annotations": {
         "title": "Add Rule",
         "readOnlyHint": false,
@@ -3643,6 +3643,10 @@
               "additionalProperties": false
             },
             "description": "Optional rule-level annotations (rdfs:label, dcterms:description, …)."
+          },
+          "strict": {
+            "type": "boolean",
+            "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in any rule atom (guards against typo'd references). Default false."
           }
         },
         "required": [

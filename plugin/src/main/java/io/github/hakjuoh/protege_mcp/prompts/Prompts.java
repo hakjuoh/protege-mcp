@@ -211,8 +211,9 @@ public final class Prompts {
                     return ""
                             + "Author this as a SWRL rule in the active ontology: " + rule + "\n\n"
                             + "1. Resolve every class, property and individual the rule mentions with "
-                            + "search_entities / get_entity and collect their exact IRIs — use the IRIs as "
-                            + "the atoms' predicate values so a typo cannot mint a new entity.\n"
+                            + "search_entities / get_entity and collect their exact IRIs (note: passing an "
+                            + "unrecognized full IRI still mints a new entity unless strict=true is set on "
+                            + "add_rule).\n"
                             + "2. Call list_rules to match the existing rules' style and avoid duplicating "
                             + "one.\n"
                             + "3. Build the structured body/head atoms for add_rule (atom types: class "
@@ -228,12 +229,14 @@ public final class Prompts {
                             + "the current reasoner cannot honour the rule, propose set_reasoner to one "
                             + "that can, and get my approval.\n"
                             + "5. After I approve the rule and the reasoner choice, call add_rule with the "
-                            + "body/head (and annotations).\n"
+                            + "body/head (and annotations) and strict=true so any typo'd IRI or undeclared "
+                            + "entity is rejected instead of silently minted (if strict=false is ever used, "
+                            + "check new_entities in the result).\n"
                             + "6. Verify the rule fires: run_reasoner (heed any warning/error), then "
                             + "confirm one expected inference with get_inferred_superclasses or "
                             + "sparql_query with include_inferred=true. If nothing is inferred, explain "
-                            + "why (rules ignored by the reasoner / no individuals match) instead of "
-                            + "reporting success.";
+                            + "why (rules ignored by the reasoner / no individuals match / mismatched "
+                            + "predicates) instead of reporting success.";
                 });
 
         prompts.prompt("refactor_entity_safely",

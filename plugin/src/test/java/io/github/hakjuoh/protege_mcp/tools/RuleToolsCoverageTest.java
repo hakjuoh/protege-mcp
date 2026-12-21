@@ -534,4 +534,98 @@ class RuleToolsCoverageTest {
         assertNull(RuleTools.variableIri("plainName", null),
                 "a non-? argument is never a variable regardless of namespace");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void addRuleStrictRejectsUndeclaredIriWithoutMutatingOntology() throws OWLOntologyCreationException {
+        OWLOntologyManager m = mgr();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/fam"));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(IRI.create(NS + "hasParent"))));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(IRI.create(NS + "hasGrandparent"))));
+        OWLModelManager mm = FakeModelManager.over(o);
+
+        Map<String, Object> args = new java.util.LinkedHashMap<>();
+        args.put("body", List.of(Map.of(
+                "type", "object_property",
+                "predicate", NS + "hasparent",
+                "arg1", "?x",
+                "arg2", "?y")));
+        args.put("head", List.of(Map.of(
+                "type", "object_property",
+                "predicate", NS + "hasGrandparent",
+                "arg1", "?x",
+                "arg2", "?y")));
+        args.put("strict", true);
+
+        ToolArgException ex = assertThrows(ToolArgException.class, () -> RuleTools.addRule(mm, args));
+        assertTrue(ex.getMessage().contains("hasparent"), "mentions typo'd IRI: " + ex.getMessage());
+        assertEquals(Boolean.TRUE, ex.details().get("effects_prevented"), "strict refusal marks effects_prevented");
+        assertTrue(o.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE).isEmpty(),
+                "no rule added when strict rejects");
+        assertFalse(o.containsObjectPropertyInSignature(IRI.create(NS + "hasparent")),
+                "no undeclared property minted when strict rejects");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void addRuleNonStrictReportsAndDeclaresMintedEntities() throws OWLOntologyCreationException {
+        OWLOntologyManager m = mgr();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/fam"));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(IRI.create(NS + "hasGrandparent"))));
+        OWLModelManager mm = FakeModelManager.over(o);
+
+        Map<String, Object> args = new java.util.LinkedHashMap<>();
+        args.put("body", List.of(Map.of(
+                "type", "object_property",
+                "predicate", NS + "hasparent",
+                "arg1", "?x",
+                "arg2", "?y")));
+        args.put("head", List.of(Map.of(
+                "type", "object_property",
+                "predicate", NS + "hasGrandparent",
+                "arg1", "?x",
+                "arg2", "?y")));
+
+        io.modelcontextprotocol.spec.McpSchema.CallToolResult result = RuleTools.addRule(mm, args);
+        assertFalse(Boolean.TRUE.equals(result.isError()), "non-strict succeeds");
+        String text = ((io.modelcontextprotocol.spec.McpSchema.TextContent) result.content().get(0)).text();
+        Map<String, Object> json = new com.google.gson.Gson().fromJson(text, Map.class);
+        assertEquals(Boolean.TRUE, json.get("added"));
+        List<Map<String, Object>> minted = (List<Map<String, Object>>) json.get("new_entities");
+        assertNotNull(minted, "reports newly minted entities");
+        assertEquals(1, minted.size());
+        assertEquals(NS + "hasparent", minted.get(0).get("iri"));
+        assertTrue(o.isDeclared(df.getOWLObjectProperty(IRI.create(NS + "hasparent"))),
+                "newly minted entity is declared to preserve OWL 2 DL");
+    }
+
+    @Test
+    void addRuleStrictAllowsDeclaredPredicatesWithRuleAnnotation() throws OWLOntologyCreationException {
+        OWLOntologyManager m = mgr();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/fam"));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(IRI.create(NS + "hasParent"))));
+        m.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(IRI.create(NS + "hasGrandparent"))));
+        OWLModelManager mm = FakeModelManager.over(o);
+
+        Map<String, Object> args = new java.util.LinkedHashMap<>();
+        args.put("body", List.of(Map.of(
+                "type", "object_property",
+                "predicate", NS + "hasParent",
+                "arg1", "?x",
+                "arg2", "?y")));
+        args.put("head", List.of(Map.of(
+                "type", "object_property",
+                "predicate", NS + "hasGrandparent",
+                "arg1", "?x",
+                "arg2", "?y")));
+        args.put("annotations", List.of(Map.of("property", "rdfs:label", "value", "Grandparent rule")));
+        args.put("strict", true);
+
+        io.modelcontextprotocol.spec.McpSchema.CallToolResult result = RuleTools.addRule(mm, args);
+        assertFalse(Boolean.TRUE.equals(result.isError()));
+        assertEquals(1, o.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE).size());
+    }
 }
