@@ -114,7 +114,7 @@ final class ChatTurnController {
     private int activeTurn;
     private volatile String conversationId = newConversationId();
     private boolean cancelRequested;
-    private boolean stopped;
+    private volatile boolean stopped;
     private boolean showReasoning;
     private String activeProviderId;
     private long turnStartedAt;
@@ -378,6 +378,9 @@ final class ChatTurnController {
 
             @Override
             public void onError(String message) {
+                if (stopped) {
+                    return;
+                }
                 enqueue(Kind.ERROR, "\n" + message + "\n");
             }
 

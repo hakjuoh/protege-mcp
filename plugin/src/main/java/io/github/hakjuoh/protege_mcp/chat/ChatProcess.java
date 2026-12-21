@@ -23,6 +23,11 @@ public final class ChatProcess {
         return process.isAlive();
     }
 
+    /** True once {@link #cancel()} has been requested for this process. */
+    public boolean isCancelled() {
+        return cancelled.get();
+    }
+
     /**
      * Stop the turn. Returns immediately (safe to call on the EDT): closes stdin, requests termination,
      * then escalates to a force-kill on a short-lived daemon thread if the process does not exit

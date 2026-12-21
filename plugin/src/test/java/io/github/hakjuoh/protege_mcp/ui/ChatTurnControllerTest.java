@@ -205,6 +205,26 @@ class ChatTurnControllerTest {
         assertTrue(fenced);
     }
 
+    @Test
+    void stoppedTurnSuppressesLateProcessExitErrorChunks() throws Exception {
+        RecordingHost host = new RecordingHost();
+        ChatTurnController controller = new ChatTurnController(host);
+        ChatListener chatListener = listener(controller, "codex");
+
+        setField(controller, "activeTurn", 1);
+        setField(controller, "activeProviderId", "codex");
+        onEdt(() -> {
+            controller.stop();
+            return null;
+        });
+        chatListener.onError("codex exited with code 143.");
+        chatListener.onComplete(143);
+        drain(controller);
+
+        assertTrue(host.output.stream().noneMatch(e -> e.kind() == Kind.ERROR),
+                () -> "stopped turn must not render a red exit error: " + host.output);
+    }
+
     private static ChatListener listener(ChatTurnController controller, String provider)
             throws Exception {
         Method method =
