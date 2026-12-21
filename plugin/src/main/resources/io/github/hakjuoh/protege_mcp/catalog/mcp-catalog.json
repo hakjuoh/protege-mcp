@@ -3169,7 +3169,7 @@
     },
     {
       "name": "close_ontology",
-      "description": "Unload a loaded ontology from the Protégé workspace cleanly. Targets the active ontology unless ontology_iri is provided. Refuses with dirty_ontology when the target has unsaved edits unless force=true, and refuses with last_ontology_open if it is the sole remaining ontology in Protégé.",
+      "description": "Unload a loaded ontology from the Protégé workspace cleanly. Targets the active ontology unless ontology_iri is provided. Refuses with dirty_ontology when the target has unsaved edits unless force=true, refuses with ontology_imported when another loaded ontology imports it unless force_imported=true, and refuses with last_ontology_open if it is the sole remaining ontology in Protégé.",
       "annotations": {
         "title": "Close Ontology",
         "readOnlyHint": false,
@@ -3187,6 +3187,10 @@
           "force": {
             "type": "boolean",
             "description": "When true, discard unsaved dirty edits without saving (default false)."
+          },
+          "force_imported": {
+            "type": "boolean",
+            "description": "When true, allow unloading an ontology that is in the imports closure of another loaded ontology, leaving that importer's closure unresolved (default false)."
           }
         },
         "additionalProperties": false
@@ -3221,6 +3225,17 @@
           "dirty_discarded": {
             "type": "boolean",
             "description": "Whether unsaved in-memory edits were discarded."
+          },
+          "affected_importers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Loaded ontologies whose imports closure included the closed ontology (present when force_imported=true)."
+          },
+          "warning": {
+            "type": "string",
+            "description": "Warning when closing an imported ontology leaves an importer's closure unresolved."
           },
           "note": {
             "type": "string",

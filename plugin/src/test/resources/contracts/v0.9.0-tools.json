@@ -34773,14 +34773,18 @@
       "readOnlyHint" : false,
       "title" : "Close Ontology"
     },
-    "description" : "Unload a loaded ontology from the Protégé workspace cleanly. Targets the active ontology unless ontology_iri is provided. Refuses with dirty_ontology when the target has unsaved edits unless force=true, and refuses with last_ontology_open if it is the sole remaining ontology in Protégé.",
-    "documented_result_fields" : [ "closed", "closed_ontology_iri", "active_ontology_iri", "remaining_count", "was_active", "forced", "dirty_discarded", "note" ],
+    "description" : "Unload a loaded ontology from the Protégé workspace cleanly. Targets the active ontology unless ontology_iri is provided. Refuses with dirty_ontology when the target has unsaved edits unless force=true, refuses with ontology_imported when another loaded ontology imports it unless force_imported=true, and refuses with last_ontology_open if it is the sole remaining ontology in Protégé.",
+    "documented_result_fields" : [ "closed", "closed_ontology_iri", "active_ontology_iri", "remaining_count", "was_active", "forced", "dirty_discarded", "affected_importers", "warning", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
         "force" : {
           "description" : "When true, discard unsaved dirty edits without saving (default false).",
+          "type" : "boolean"
+        },
+        "force_imported" : {
+          "description" : "When true, allow unloading an ontology that is in the imports closure of another loaded ontology, leaving that importer's closure unresolved (default false).",
           "type" : "boolean"
         },
         "ontology_iri" : {
@@ -34829,6 +34833,13 @@
             "description" : "Label/IRI of the active ontology remaining in the workspace.",
             "type" : "string"
           },
+          "affected_importers" : {
+            "description" : "Loaded ontologies whose imports closure included the closed ontology (present when force_imported=true).",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "closed" : {
             "description" : "Whether the ontology was closed.",
             "type" : "boolean"
@@ -34852,6 +34863,10 @@
           "remaining_count" : {
             "description" : "Number of loaded ontologies remaining in the workspace.",
             "type" : "integer"
+          },
+          "warning" : {
+            "description" : "Warning when closing an imported ontology leaves an importer's closure unresolved.",
+            "type" : "string"
           },
           "was_active" : {
             "description" : "Whether the closed ontology had been the active ontology.",
@@ -34872,6 +34887,13 @@
             "description" : "Label/IRI of the active ontology remaining in the workspace.",
             "type" : "string"
           },
+          "affected_importers" : {
+            "description" : "Loaded ontologies whose imports closure included the closed ontology (present when force_imported=true).",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "closed" : {
             "description" : "Whether the ontology was closed.",
             "type" : "boolean"
@@ -34895,6 +34917,10 @@
           "remaining_count" : {
             "description" : "Number of loaded ontologies remaining in the workspace.",
             "type" : "integer"
+          },
+          "warning" : {
+            "description" : "Warning when closing an imported ontology leaves an importer's closure unresolved.",
+            "type" : "string"
           },
           "was_active" : {
             "description" : "Whether the closed ontology had been the active ontology.",

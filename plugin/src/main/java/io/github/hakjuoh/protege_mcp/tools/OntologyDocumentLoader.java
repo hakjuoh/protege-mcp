@@ -753,6 +753,15 @@ public final class OntologyDocumentLoader {
             io.modelcontextprotocol.server.McpSyncServerExchange exchange,
             String ontologyRef,
             boolean force) {
+        return doClose(ctx, exchange, ontologyRef, force, false);
+    }
+
+    static CallToolResult doClose(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String ontologyRef,
+            boolean force,
+            boolean forceImported) {
         String label = ontologyRef == null || ontologyRef.isBlank() ? "active ontology" : ontologyRef.trim();
         CallToolResult denied = WriteTools.checkWriteAllowed(
                 ctx, exchange, (force ? "force close " : "close ") + label);
@@ -786,6 +795,16 @@ public final class OntologyDocumentLoader {
                                 + "load_ontology(reload=true) to refresh it in place.",
                         Map.of("ontology_iri", closedIri, "remaining_count", open.size()), false);
             }
+            List<String> importingOntologies = findImportingOntologies(mm, open, target);
+            if (!importingOntologies.isEmpty() && !forceImported) {
+                throw new ToolArgException("ontology_imported",
+                        "Cannot close '" + closedIri + "' because it is in the imports closure of "
+                                + "loaded ontology(ies): " + String.join(", ", importingOntologies)
+                                + ". Close the importing ontology first, or pass force_imported=true "
+                                + "to unload it anyway (leaving their imports closure unresolved).",
+                        Map.of("ontology_iri", closedIri,
+                                "importing_ontologies", importingOntologies), false);
+            }
             boolean wasActive = target.equals(currentActive);
             OWLOntology fallback = wasActive ? selectFallbackActive(mm, open, target) : currentActive;
             if (wasActive) {
@@ -817,7 +836,7 @@ public final class OntologyDocumentLoader {
                             + "the undo stack (undo_change cannot revert it)."
                     : "Closed ontology from the workspace. Closing is not on the undo stack "
                             + "(undo_change cannot revert it).";
-            return Tools.json()
+            Tools.Json out = Tools.json()
                     .put("closed", true)
                     .put("closed_ontology_iri", closedIri)
                     .put("active_ontology_iri", activeIri)
@@ -825,9 +844,41 @@ public final class OntologyDocumentLoader {
                     .put("was_active", wasActive)
                     .put("forced", force)
                     .put("dirty_discarded", dirty && force)
-                    .put("note", note)
-                    .result();
+                    .put("note", note);
+            if (!importingOntologies.isEmpty()) {
+                out.put("affected_importers", importingOntologies);
+                out.put("warning", "Unloaded imported ontology with force_imported=true; the imports "
+                        + "closure of " + String.join(", ", importingOntologies)
+                        + " is now unresolved.");
+            }
+            return out.result();
         }, LOAD_TIMEOUT_MS);
+    }
+
+    private static List<String> findImportingOntologies(
+            OWLModelManager mm, Set<OWLOntology> open, OWLOntology target) {
+        OWLOntologyManager om = mm.getOWLOntologyManager();
+        List<String> importers = new ArrayList<>();
+        for (OWLOntology candidate : open) {
+            if (candidate.equals(target)) {
+                continue;
+            }
+            boolean importsTarget = candidate.getImportsClosure().contains(target);
+            if (!importsTarget) {
+                for (org.semanticweb.owlapi.model.OWLImportsDeclaration decl
+                        : candidate.getImportsDeclarations()) {
+                    if (target.equals(om.getImportedOntology(decl))) {
+                        importsTarget = true;
+                        break;
+                    }
+                }
+            }
+            if (importsTarget) {
+                importers.add(OntologyImportResolver.ontologyLabel(candidate.getOntologyID()));
+            }
+        }
+        Collections.sort(importers);
+        return importers;
     }
 
     private static OWLOntology findReloadTarget(

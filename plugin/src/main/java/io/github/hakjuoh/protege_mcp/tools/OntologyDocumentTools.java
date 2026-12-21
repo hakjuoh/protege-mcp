@@ -111,7 +111,8 @@ public final class OntologyDocumentTools {
                     Map<String, Object> a = Tools.args(req);
                     String ontologyIri = Tools.optString(a, "ontology_iri");
                     boolean force = Tools.optBool(a, "force", false);
-                    return OntologyDocumentLoader.doClose(ctx, ex, ontologyIri, force);
+                    boolean forceImported = Tools.optBool(a, "force_imported", false);
+                    return OntologyDocumentLoader.doClose(ctx, ex, ontologyIri, force, forceImported);
                 });
         tools.tool(
                 "merge_ontology_document",

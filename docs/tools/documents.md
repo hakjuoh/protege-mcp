@@ -83,7 +83,7 @@ On invalid input (unreadable source, parse failure) the call fails with an error
 
 ## `close_ontology`
 
-Unloads a loaded ontology from the Protégé workspace cleanly without restarting Protégé. Targets the active ontology unless `ontology_iri` is supplied. Dirty-state and last-ontology guards apply fail-closed: unsaved edits fail with `dirty_ontology` unless `force=true`, and closing the sole remaining open ontology fails with `last_ontology_open` (use `load_ontology(reload=true)` instead to refresh a single open ontology in place).
+Unloads a loaded ontology from the Protégé workspace cleanly without restarting Protégé. Targets the active ontology unless `ontology_iri` is supplied. Dirty-state, import-dependency, and last-ontology guards apply fail-closed: unsaved edits fail with `dirty_ontology` unless `force=true`, closing an ontology imported by another loaded ontology fails with `ontology_imported` unless `force_imported=true`, and closing the sole remaining open ontology fails with `last_ontology_open` (use `load_ontology(reload=true)` instead to refresh a single open ontology in place).
 
 *Mutating (not undoable)* — closing an ontology is a workspace lifecycle change and does not join the shared undo stack (`undo_change` cannot revert it); gated by the read-only / confirm-each-write preferences.
 
@@ -93,6 +93,7 @@ Unloads a loaded ontology from the Protégé workspace cleanly without restartin
 | --- | --- | --- | --- | --- |
 | `ontology_iri` | string | no | active ontology | Ontology IRI or version IRI of the loaded ontology to close (see `list_ontologies`). |
 | `force` | boolean | no | `false` | When `true`, discard unsaved in-memory edits without saving. |
+| `force_imported` | boolean | no | `false` | When `true`, unload the ontology even if another loaded ontology imports it (leaving that importer's closure unresolved). |
 
 **Returns**
 
@@ -103,9 +104,11 @@ Unloads a loaded ontology from the Protégé workspace cleanly without restartin
 - `was_active`: boolean — whether the closed ontology had been the active edit target.
 - `forced`: boolean — whether `force=true` was supplied.
 - `dirty_discarded`: boolean — whether unsaved in-memory edits were discarded (`dirty && force`).
+- `affected_importers`: string array (optional) — loaded ontologies whose imports closure depended on the closed ontology when `force_imported=true`.
+- `warning`: string (optional) — warning when unloading an imported ontology leaves an importer's closure unresolved.
 - `note`: string — reminder that closing is not on the undo stack.
 
-If `ontology_iri` does not match any open ontology (`not_found`), the target has unsaved edits without `force=true` (`dirty_ontology`), or only one ontology is open (`last_ontology_open`), a structured error is returned before changing workspace state.
+If `ontology_iri` does not match any open ontology (`not_found`), the target has unsaved edits without `force=true` (`dirty_ontology`), another loaded ontology imports it without `force_imported=true` (`ontology_imported`), or only one ontology is open (`last_ontology_open`), a structured error is returned before changing workspace state.
 
 **Example**
 
