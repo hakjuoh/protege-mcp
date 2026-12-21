@@ -161,10 +161,20 @@ class GroundingSignalStoreTest {
                 new GroundingSignalStore.ExportOptions(
                         List.of("mapping_triage_accepted"), null, null, true));
         assertEquals(2, reconciled.recordCount());
-        assertTrue(reconciled.jsonl().contains("\"still_active\":false"));
-        assertTrue(reconciled.jsonl().contains("\"inactive_reason\":\"superseded_by_term_deprecated\""));
-        assertTrue(reconciled.jsonl().contains("\"still_active\":true"));
-        assertTrue(reconciled.jsonl().contains("http://ex.org/C"));
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        Map<String, Map<String, Object>> bySubject = new java.util.LinkedHashMap<>();
+        for (String line : reconciled.jsonl().trim().split("\n")) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> row = mapper.readValue(line, Map.class);
+            bySubject.put(String.valueOf(row.get("subject_id")), row);
+        }
+        assertEquals(2, bySubject.size());
+        Map<String, Object> rowA = bySubject.get("http://ex.org/A");
+        Map<String, Object> rowC = bySubject.get("http://ex.org/C");
+        assertEquals(Boolean.FALSE, rowA.get("still_active"));
+        assertEquals("superseded_by_term_deprecated", rowA.get("inactive_reason"));
+        assertEquals(Boolean.TRUE, rowC.get("still_active"));
+        assertEquals(null, rowC.get("inactive_reason"));
 
         // Live ontology + SSSOM reconciliation catches entities removed via Undo/UI and restored entities.
         var om = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
