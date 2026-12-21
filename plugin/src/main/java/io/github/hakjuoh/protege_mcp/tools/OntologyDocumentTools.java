@@ -397,10 +397,10 @@ public final class OntologyDocumentTools {
         Map<String, Object> details = new java.util.LinkedHashMap<>();
         details.put("reference", ref);
         details.put("candidates", candidates);
-        throw new ToolArgException("ambiguous_ontology",
+        throw ToolArgException.prevented("ambiguous_ontology",
                 "'" + ref + "' matches " + matches.size() + " loaded ontologies. "
                         + "Pass a version IRI or document IRI to choose one; see the candidates.",
-                details, false);
+                details);
     }
 
     static CallToolResult doLoad(

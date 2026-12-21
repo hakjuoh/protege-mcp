@@ -162,8 +162,8 @@ public final class TemplateTools {
                 failure.put("compiled", false);
                 failure.put("diagnostics", rendered.diagnostics());
                 failure.put("diagnostics_truncated", rendered.truncated());
-                throw new ToolArgException("template_compilation_failed",
-                        "Template compilation failed with diagnostic errors.", failure, false);
+                throw ToolArgException.prevented("template_compilation_failed",
+                        "Template compilation failed with diagnostic errors.", failure);
             }
 
             Map<String, Object> replayArguments = new LinkedHashMap<>();
@@ -219,7 +219,8 @@ public final class TemplateTools {
             }
             return previewResult;
         } catch (IOException e) {
-            throw new ToolArgException("template_io_error", "Failed to preview template: " + e.getMessage(), false);
+            throw ToolArgException.prevented("template_io_error",
+                    "Failed to preview template: " + e.getMessage(), Map.of());
         }
     }
 

@@ -277,6 +277,49 @@ class ToolRegistryTest {
     }
 
     @Test
+    void memoryOnlyPreviewToolsAndPreventedArgRefusalsNeverReportMutationOutcomeUnknown() {
+        ToolRegistry registry = new ToolRegistry();
+        registry.tool("preview_ontology_template", (exchange, request) -> {
+            throw new ToolArgException("template_compilation_failed", "bad template", false);
+        });
+        registry.tool("preview_change_set", (exchange, request) -> {
+            throw new IllegalStateException("preview error");
+        });
+        registry.tool("create_class", (exchange, request) -> {
+            ToolArgs.reqString(Map.of(), "name");
+            return Tools.text("unreachable");
+        });
+        var specs = registry.build();
+
+        Map<?, ?> templateErr = (Map<?, ?>) specs.get(0).callHandler().apply(
+                ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
+                        "preview_ontology_template", Map.of("source", "t.csv")))
+                .structuredContent();
+        assertEquals("template_compilation_failed", templateErr.get("code"));
+        Map<?, ?> templateDetails = templateErr.get("details") instanceof Map<?, ?> m ? m : Map.of();
+        assertFalse(Boolean.TRUE.equals(templateDetails.get("mutation_outcome_unknown")));
+        assertFalse(Boolean.TRUE.equals(templateDetails.get("retry_requires_state_check")));
+
+        Map<?, ?> previewCsErr = (Map<?, ?>) specs.get(1).callHandler().apply(
+                ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
+                        "preview_change_set", Map.of("operations", java.util.List.of())))
+                .structuredContent();
+        assertEquals("internal_error", previewCsErr.get("code"));
+        Map<?, ?> previewCsDetails = previewCsErr.get("details") instanceof Map<?, ?> m ? m : Map.of();
+        assertFalse(Boolean.TRUE.equals(previewCsDetails.get("mutation_outcome_unknown")));
+
+        Map<?, ?> missingArg = (Map<?, ?>) specs.get(2).callHandler().apply(
+                ToolTestExchange.localAdmin(), null).structuredContent();
+        assertEquals("invalid_request", missingArg.get("code"));
+        Map<?, ?> argDetails = (Map<?, ?>) missingArg.get("details");
+        assertEquals(Boolean.TRUE, argDetails.get("effects_prevented"));
+        assertFalse(Boolean.TRUE.equals(argDetails.get("outcome_unknown")));
+        assertFalse(Boolean.TRUE.equals(argDetails.get("mutation_outcome_unknown")));
+    }
+
+    @Test
     void nonFiniteTypedResultFailsAtTheCanonicalJsonBoundary() {
         ToolRegistry registry = new ToolRegistry();
         registry.tool("typed_number", "typed number",

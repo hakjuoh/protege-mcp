@@ -272,7 +272,7 @@ final class WorkspaceAudit {
         ProjectPolicy policy = ProjectPolicyLoader.load(null, live.documentPath(),
                 live.activeOntologyIri(), live.installedReasoners());
         if (requireValidPolicy && (!policy.loaded() || !policy.valid() || policy.projectRoot() == null)) {
-            throw new ToolArgException("A valid discovered project policy is required to export the "
+            throw ToolArgException.prevented("A valid discovered project policy is required to export the "
                     + "project audit log.");
         }
         Path projectRoot = projectRoot(policy, live.documentPath());

@@ -158,7 +158,7 @@ public final class ToolRegistry {
                     Set<String> authorizationRequired =
                             ToolCapabilityCatalog.authorizationRequirements(name,
                                     principal == null ? null : principal.capabilities(), required);
-                    boolean mutation = mutationExpected(required, arguments, safeInput);
+                    boolean mutation = mutationExpected(name, required, arguments, safeInput);
                     PrincipalExecutionGate.Lease lease = null;
                     try {
                         requireProfileAllowed(sessionProfiles, principal,
@@ -462,14 +462,24 @@ public final class ToolRegistry {
         return value instanceof AuthenticatedPrincipal principal ? principal : null;
     }
 
+    private static final Set<String> NON_MUTATING_PREVIEW_TOOLS = Set.of(
+            "preview_change_set",
+            "preview_ontology_template",
+            "rebase_change_set",
+            "discard_change_set",
+            "preview_bridge_module");
+
     private static boolean mutationExpected(Set<String> required) {
         return required.contains(Capability.ONTOLOGY_CURATE.value())
                 || required.contains(Capability.ONTOLOGY_ADMIN.value())
                 || required.contains(Capability.FILESYSTEM_PROJECT_WRITE.value());
     }
 
-    private static boolean mutationExpected(Set<String> required, Map<String, Object> arguments,
-            Map<String, Object> inputSchema) {
+    private static boolean mutationExpected(String name, Set<String> required,
+            Map<String, Object> arguments, Map<String, Object> inputSchema) {
+        if (NON_MUTATING_PREVIEW_TOOLS.contains(name)) {
+            return false;
+        }
         if (inputSchema != null && arguments != null
                 && inputSchema.get("properties") instanceof Map<?, ?> props
                 && props.containsKey("preview")

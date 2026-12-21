@@ -103,7 +103,7 @@ public final class EntityResolver {
         try {
             registered = EntityGrounding.expandCurie(ref, prefixes);
         } catch (IllegalArgumentException ambiguous) {
-            throw new ToolArgException(ambiguous.getMessage());
+            throw ToolArgException.prevented(ambiguous.getMessage());
         }
         if (registered != null) {
             return registered;
@@ -165,11 +165,11 @@ public final class EntityResolver {
         }
         IRI absolute = asIri(ref);
         if (absolute == null) {
-            throw new ToolArgException(what + " must be a full absolute IRI or a CURIE with a registered "
+            throw ToolArgException.prevented(what + " must be a full absolute IRI or a CURIE with a registered "
                     + "prefix: '" + ref + "'.");
         }
         if (looksLikeUnregisteredCurie(ref)) {
-            throw new ToolArgException("The prefix of " + what + " '" + ref + "' is not registered in the "
+            throw ToolArgException.prevented("The prefix of " + what + " '" + ref + "' is not registered in the "
                     + "active ontology, so it cannot be expanded (it would otherwise become the literal "
                     + "IRI '" + ref + "'). Register it with set_prefix or pass a full IRI.");
         }
@@ -229,8 +229,8 @@ public final class EntityResolver {
         io.github.hakjuoh.protege_mcp.core.owl.EntityResolutionSupport.checkAmbiguity(
                 active.getImportsClosure(), active, ref, expectedType, typeLabel, finderMatches)
                 .ifPresent(report -> {
-                    throw new ToolArgException("ambiguous_entity", report.message(),
-                            report.details(), false);
+                    throw ToolArgException.prevented("ambiguous_entity", report.message(),
+                            report.details());
                 });
     }
 
@@ -274,7 +274,7 @@ public final class EntityResolver {
         }
         OWLEntity e = candidates.isEmpty() ? null : candidates.iterator().next();
         if (e != null) {
-            throw new ToolArgException(
+            throw ToolArgException.prevented(
                     "'" + ref + "' is a " + e.getEntityType().getName() + ", not a " + typeLabel + ".");
         }
         IRI iri = iriFor(mm, ref);
@@ -282,13 +282,13 @@ public final class EntityResolver {
             // Only when the ref was NOT expanded through a registered/well-known prefix: then asIri has
             // merely accepted the "prefix:local" text itself as a scheme-"prefix" IRI.
             if (expandCurie(mm, ref) == null && looksLikeUnregisteredCurie(ref)) {
-                throw new ToolArgException("The prefix of '" + ref + "' is not registered in the active "
+                throw ToolArgException.prevented("The prefix of '" + ref + "' is not registered in the active "
                         + "ontology, so it cannot be expanded (it would otherwise mint a " + typeLabel
                         + " whose IRI is literally '" + ref + "'). Register it with set_prefix or pass a full IRI.");
             }
             return mint.apply(iri);
         }
-        throw new ToolArgException(
+        throw ToolArgException.prevented(
                 typeLabel + " not found: '" + ref + "'. Pass a full IRI to reference a new one.");
     }
 
@@ -341,14 +341,14 @@ public final class EntityResolver {
                 return viaApi;
             }
             if (e != null) {
-                throw new ToolArgException("'" + ref + "' is a " + e.getEntityType().getName()
+                throw ToolArgException.prevented("'" + ref + "' is a " + e.getEntityType().getName()
                         + ", not a class expression.");
             }
             IRI iri = iriFor(mm, ref);
             if (iri != null) {
                 return mm.getOWLDataFactory().getOWLClass(iri);
             }
-            throw new ToolArgException("Could not resolve class expression '" + ref + "': "
+            throw ToolArgException.prevented("Could not resolve class expression '" + ref + "': "
                     + parseError.getMessage() + " — pass a class name, a full IRI, or a "
                     + "Manchester-syntax class expression such as \"Animal and (hasOwner some Person)\".");
         }
@@ -631,14 +631,14 @@ public final class EntityResolver {
                 throw ambig;
             }
             if (e != null) {
-                throw new ToolArgException("'" + ref + "' is a " + e.getEntityType().getName()
+                throw ToolArgException.prevented("'" + ref + "' is a " + e.getEntityType().getName()
                         + ", not a data range.");
             }
             IRI iri = iriFor(mm, ref);
             if (iri != null) {
                 return mm.getOWLDataFactory().getOWLDatatype(iri);
             }
-            throw new ToolArgException("Could not resolve data range '" + ref + "': "
+            throw ToolArgException.prevented("Could not resolve data range '" + ref + "': "
                     + parseError.getMessage() + " — pass a datatype name, a full IRI, or a "
                     + "Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\".");
         }
@@ -658,6 +658,6 @@ public final class EntityResolver {
         if (iri != null) {
             return iri;
         }
-        throw new ToolArgException("Expected an entity name/IRI or an absolute IRI: '" + ref + "'.");
+        throw ToolArgException.prevented("Expected an entity name/IRI or an absolute IRI: '" + ref + "'.");
     }
 }

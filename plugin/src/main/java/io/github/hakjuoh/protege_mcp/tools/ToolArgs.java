@@ -34,7 +34,7 @@ public final class ToolArgs {
     public static String reqString(Map<String, Object> a, String key) {
         String s = optString(a, key);
         if (s == null) {
-            throw new ToolArgException("Missing required argument '" + key + "'.");
+            throw ToolArgException.prevented("Missing required argument '" + key + "'.");
         }
         return s;
     }

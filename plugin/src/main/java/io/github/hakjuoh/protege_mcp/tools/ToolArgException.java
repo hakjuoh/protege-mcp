@@ -23,6 +23,21 @@ public class ToolArgException extends RuntimeException {
         this("invalid_request", message, Map.of(), false);
     }
 
+    /** Refusal proven to occur before any ontology or filesystem mutation. */
+    public static ToolArgException prevented(String message) {
+        return new ToolArgException("invalid_request", message, Map.of("effects_prevented", true), false);
+    }
+
+    /** Typed refusal proven to occur before any ontology or filesystem mutation. */
+    public static ToolArgException prevented(String code, String message, Map<String, Object> details) {
+        java.util.Map<String, Object> merged = new java.util.LinkedHashMap<>();
+        if (details != null) {
+            merged.putAll(details);
+        }
+        merged.put("effects_prevented", true);
+        return new ToolArgException(code, message, merged, false);
+    }
+
     public ToolArgException(String code, String message, boolean retryable) {
         this(code, message, Map.of(), retryable);
     }
