@@ -292,4 +292,28 @@ class GroundingSignalStoreTest {
         assertFalse(jsonl.contains("[REDACTED]"), jsonl);
         assertFalse(jsonl.contains("[PATH]"), jsonl);
     }
+
+    @Test
+    void exportRefusesSymlinkedAncestorWhenLeafSubdirectoryDoesNotExist(@TempDir Path dir)
+            throws Exception {
+        Path root = dir.toRealPath().resolve("project");
+        Path outside = dir.toRealPath().resolve("outside");
+        Files.createDirectories(root.resolve(".protege-mcp"));
+        Files.createDirectories(outside);
+        Path store = root.resolve(".protege-mcp/grounding-signals.jsonl");
+        GroundingSignalRecord accepted = new GroundingSignalRecord(
+                1, "mapping_triage_accepted", "accept",
+                "http://ex.org/A", "skos:exactMatch", "http://ex.org/B",
+                null, null, List.of(), null, null, null, null, null, null, null, 0.9,
+                Map.of("mapping_id", "m1"));
+        GroundingSignalStore.append(root, store, List.of(accepted));
+
+        Files.createSymbolicLink(root.resolve("data"), outside);
+        Path escaped = root.resolve("data/newdir/signals.jsonl");
+
+        assertThrows(IOException.class, () -> GroundingSignalStore.export(
+                root, store, escaped, false, false, null, List.of()));
+        assertFalse(Files.exists(outside.resolve("newdir")),
+                "symlinked ancestor must not allow creating subdirectories outside project root");
+    }
 }

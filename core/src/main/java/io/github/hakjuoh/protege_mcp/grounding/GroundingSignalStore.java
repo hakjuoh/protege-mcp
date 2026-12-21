@@ -272,7 +272,7 @@ public final class GroundingSignalStore {
                 }
             }
             byte[] bytes = renderLines(outLines);
-            atomicWrite(target, bytes);
+            atomicWrite(realRoot, target, bytes);
             return null;
         });
     }
@@ -417,7 +417,7 @@ public final class GroundingSignalStore {
                         throw new IOException("expected_target_digest mismatch for " + confinedOut);
                     }
                 }
-                atomicWrite(confinedOut, bytes);
+                atomicWrite(realRoot, confinedOut, bytes);
                 return null;
             });
             written = true;
@@ -542,11 +542,17 @@ public final class GroundingSignalStore {
         if (!norm.startsWith(realRoot)) {
             throw new IOException("Path escapes project root: " + candidate);
         }
-        Path parent = norm.getParent();
-        if (parent != null && Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
-            if (Files.isSymbolicLink(parent) || !parent.toRealPath().startsWith(realRoot)) {
-                throw new IOException("Parent directory resolves outside project root: " + parent);
+        // Walk every ancestor under realRoot down to the nearest existing one so symlinked
+        // ancestors cannot escape when intermediate directories do not yet exist.
+        Path cursor = norm.getParent();
+        while (cursor != null && cursor.startsWith(realRoot)) {
+            if (Files.exists(cursor, LinkOption.NOFOLLOW_LINKS)) {
+                if (Files.isSymbolicLink(cursor) || !cursor.toRealPath().startsWith(realRoot)) {
+                    throw new IOException("Ancestor directory resolves outside project root: " + cursor);
+                }
+                break;
             }
+            cursor = cursor.getParent();
         }
         if (Files.exists(norm, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(norm)) {
             throw new IOException("Target must not be a symbolic link: " + norm);
@@ -554,10 +560,16 @@ public final class GroundingSignalStore {
         return norm;
     }
 
-    private static void atomicWrite(Path target, byte[] bytes) throws IOException {
+    private static void atomicWrite(Path realRoot, Path target, byte[] bytes) throws IOException {
         Path parent = target.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
+            if (Files.isSymbolicLink(parent) || !parent.toRealPath().startsWith(realRoot)) {
+                throw new IOException("Parent directory resolves outside project root: " + parent);
+            }
+        }
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(target)) {
+            throw new IOException("Target must not be a symbolic link: " + target);
         }
         Path tmp = Files.createTempFile(parent, "." + target.getFileName() + ".", ".tmp");
         try {
