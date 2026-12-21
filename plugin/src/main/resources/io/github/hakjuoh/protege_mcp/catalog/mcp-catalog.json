@@ -3654,7 +3654,7 @@
     },
     {
       "name": "remove_rule",
-      "description": "Remove a SWRL rule from the active ontology. Identify it by 'index' (into the same rendering-sorted order list_rules returns) and/or 'label' (its rdfs:label), or by passing the same structured 'body'/'head'/'annotations' as add_rule to remove that exact rule. An index/label that matches no rule is reported, not an error.",
+      "description": "Remove a SWRL rule from the active ontology. Identify it by 'index' (into the same rendering-sorted order list_rules returns), by 'label' (its rdfs:label), by both (intersected: removes the indexed rule only if its rdfs:label matches), or by passing the same structured 'body'/'head'/'annotations' as add_rule to remove that exact rule. Returns an error when no rule matches, when index and label disagree, or when label matches multiple rules without all=true.",
       "annotations": {
         "title": "Remove Rule",
         "readOnlyHint": false,
@@ -3811,7 +3811,11 @@
           },
           "label": {
             "type": "string",
-            "description": "Remove rule(s) whose rdfs:label equals this."
+            "description": "Match rules whose rdfs:label equals this. When combined with 'index', guards that the indexed rule carries this label."
+          },
+          "all": {
+            "type": "boolean",
+            "description": "When removing by 'label' alone and multiple rules share that label, set true to remove all matching rules (default false)."
           }
         },
         "additionalProperties": false

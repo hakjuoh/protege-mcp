@@ -95,53 +95,72 @@ public final class RuleTools {
                         return Tools.error("Identify the rule to remove: pass 'index' and/or 'label', or "
                                 + "the structured 'body'/'head' of the rule.");
                     }
-                    String varNs = varNamespace(a);
-                    return WriteTools.write(ctx, ex, "remove SWRL rule", mm -> {
-                        OWLOntology ont = mm.getActiveOntology();
-                        OWLDataFactory df = mm.getOWLDataFactory();
-                        if (!head.isEmpty()) {
-                            Set<SWRLAtom> bodyAtoms = atoms(mm, df, body, varNs, false);
-                            Set<SWRLAtom> headAtoms = atoms(mm, df, head, varNs, false);
-                            Set<OWLAnnotation> annotations = Tools.annotationSet(mm, a, "annotations");
-                            SWRLRule rule = annotations.isEmpty()
-                                    ? df.getSWRLRule(bodyAtoms, headAtoms)
-                                    : df.getSWRLRule(bodyAtoms, headAtoms, annotations);
-                            if (!ont.containsAxiom(rule)) {
-                                return Tools.error("No such rule in the active ontology: "
-                                        + renderRule(mm, rule));
-                            }
-                            mm.applyChange(new RemoveAxiom(ont, rule));
-                            return Tools.json().put("removed", 1)
-                                    .put("rule", ruleJson(mm, rule, -1)).result();
-                        }
-                        List<SWRLRule> sorted = sortedRules(mm, ont);
-                        List<SWRLRule> targets = new ArrayList<>();
-                        if (index != null) {
-                            if (index < 0 || index >= sorted.size()) {
-                                return Tools.error("index " + index + " is out of range (0.."
-                                        + (sorted.size() - 1) + "); see list_rules.");
-                            }
-                            targets.add(sorted.get(index));
-                        }
-                        if (label != null) {
-                            for (SWRLRule r : sorted) {
-                                if (hasLabel(r, label) && !targets.contains(r)) {
-                                    targets.add(r);
-                                }
-                            }
-                            if (targets.isEmpty()) {
-                                return Tools.error("No rule has rdfs:label '" + label + "'; see list_rules.");
-                            }
-                        }
-                        List<Map<String, Object>> removed = new ArrayList<>();
-                        for (SWRLRule r : targets) {
-                            mm.applyChange(new RemoveAxiom(ont, r));
-                            removed.add(ruleJson(mm, r, -1));
-                        }
-                        return Tools.json().put("removed", removed.size())
-                                .put("rules", removed).result();
-                    });
+                    return WriteTools.write(ctx, ex, "remove SWRL rule", mm -> removeRule(mm, a));
                 });
+    }
+
+    static CallToolResult removeRule(OWLModelManager mm, Map<String, Object> a) {
+        List<Map<String, Object>> body = Tools.objList(a, "body");
+        List<Map<String, Object>> head = Tools.objList(a, "head");
+        Integer index = a.containsKey("index") ? Tools.optInt(a, "index", -1) : null;
+        String label = Tools.optString(a, "label");
+        boolean removeAll = Tools.optBool(a, "all", false);
+        String varNs = varNamespace(a);
+        OWLOntology ont = mm.getActiveOntology();
+        OWLDataFactory df = mm.getOWLDataFactory();
+        if (!head.isEmpty()) {
+            Set<SWRLAtom> bodyAtoms = atoms(mm, df, body, varNs, false);
+            Set<SWRLAtom> headAtoms = atoms(mm, df, head, varNs, false);
+            Set<OWLAnnotation> annotations = Tools.annotationSet(mm, a, "annotations");
+            SWRLRule rule = annotations.isEmpty()
+                    ? df.getSWRLRule(bodyAtoms, headAtoms)
+                    : df.getSWRLRule(bodyAtoms, headAtoms, annotations);
+            if (!ont.containsAxiom(rule)) {
+                return Tools.error("No such rule in the active ontology: "
+                        + renderRule(mm, rule));
+            }
+            mm.applyChange(new RemoveAxiom(ont, rule));
+            return Tools.json().put("removed", 1)
+                    .put("rule", ruleJson(mm, rule, -1)).result();
+        }
+        List<SWRLRule> sorted = sortedRules(mm, ont);
+        List<SWRLRule> targets = new ArrayList<>();
+        if (index != null) {
+            if (index < 0 || index >= sorted.size()) {
+                return Tools.error("index " + index + " is out of range (0.."
+                        + (sorted.size() - 1) + "); see list_rules.");
+            }
+            SWRLRule indexed = sorted.get(index);
+            if (label != null && !hasLabel(indexed, label)) {
+                return Tools.error("Rule at index " + index + " does not have rdfs:label '" + label
+                        + "'; nothing removed. See list_rules.");
+            }
+            targets.add(indexed);
+        } else if (label != null) {
+            List<Integer> matchedIndices = new ArrayList<>();
+            for (int i = 0; i < sorted.size(); i++) {
+                SWRLRule r = sorted.get(i);
+                if (hasLabel(r, label)) {
+                    targets.add(r);
+                    matchedIndices.add(i);
+                }
+            }
+            if (targets.isEmpty()) {
+                return Tools.error("No rule has rdfs:label '" + label + "'; see list_rules.");
+            }
+            if (targets.size() > 1 && !removeAll) {
+                return Tools.error("Multiple rules (" + targets.size() + ") have rdfs:label '" + label
+                        + "' at indices " + matchedIndices + "; pass 'index' to remove a single rule "
+                        + "or all=true to remove all matching rules.");
+            }
+        }
+        List<Map<String, Object>> removed = new ArrayList<>();
+        for (SWRLRule r : targets) {
+            mm.applyChange(new RemoveAxiom(ont, r));
+            removed.add(ruleJson(mm, r, -1));
+        }
+        return Tools.json().put("removed", removed.size())
+                .put("rules", removed).result();
     }
 
     // ------------------------------------------------------------------ add

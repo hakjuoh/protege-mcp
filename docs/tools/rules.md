@@ -111,9 +111,9 @@ On invalid input the tool returns an error object (e.g. an empty `head` yields `
 
 ## `remove_rule`
 
-Removes a SWRL rule from the active ontology. Identify the target by `index` (into the same rendering-sorted order `list_rules` returns, called without `include_imports`) and/or `label` (its `rdfs:label`), or by passing the same structured `body`/`head`/`annotations` you would give `add_rule` to remove that exact rule. When `head` is supplied, the exact-match path is used and a body/head that matches no axiom in the ontology is an error; when identifying by `index` an out-of-range value is an error, and a `label` that matches no rule is an error. You must supply at least one identifier (`index`, `label`, or a non-empty structured `body`/`head`).
+Removes a SWRL rule from the active ontology. Identify the target by `index` (into the same rendering-sorted order `list_rules` returns, called without `include_imports`), by `label` (its `rdfs:label`), by both (treated as an intersection — the indexed rule is removed only if it carries that `label`), or by passing the same structured `body`/`head`/`annotations` you would give `add_rule` to remove that exact rule. Returns an error when no identifier is given, when the exact rule is absent, when `index` is out of range, when `index` and `label` disagree, when `label` matches no rule, or when `label` alone matches multiple rules without `all=true`.
 
-*Mutating (undoable)* — applies through `OWLModelManager`, so it joins the shared undo stack and obeys the read-only / confirm-each-write gates. Acts on the active ontology only. Note: a `label` can match more than one rule, in which case all matching rules are removed.
+*Mutating (undoable)* — applies through `OWLModelManager`, so it joins the shared undo stack and obeys the read-only / confirm-each-write gates. Acts on the active ontology only.
 
 **Arguments**
 
@@ -124,7 +124,8 @@ Removes a SWRL rule from the active ontology. Identify the target by `index` (in
 | `variable_namespace` | string | no | `urn:swrl:var#` | Namespace for `?name` variables. `?<absolute IRI>` ignores this. |
 | `annotations` | array of annotation objects | no | — | Rule-level annotations, matched as part of the exact rule. |
 | `index` | integer | no | — | 0-based index into the active ontology's rules in the same rendering-sorted order `list_rules` returns (call `list_rules` without `include_imports`). |
-| `label` | string | no | — | Remove rule(s) whose `rdfs:label` equals this. |
+| `label` | string | no | — | Match rule(s) whose `rdfs:label` equals this; when paired with `index`, verifies the indexed rule has this label. |
+| `all` | boolean | no | `false` | Opt-in to remove all rules matching `label` when more than one rule carries that label. |
 
 **Returns**
 

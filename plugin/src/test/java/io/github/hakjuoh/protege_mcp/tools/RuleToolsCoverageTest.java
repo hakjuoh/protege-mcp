@@ -628,4 +628,49 @@ class RuleToolsCoverageTest {
         assertFalse(Boolean.TRUE.equals(result.isError()));
         assertEquals(1, o.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE).size());
     }
+
+    @Test
+    void removeRuleIntersectsIndexAndLabelAndRequiresAllForAmbiguousLabel()
+            throws OWLOntologyCreationException {
+        OWLOntologyManager m = mgr();
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLOntology o = m.createOntology(IRI.create("http://example.org/rm"));
+        OWLClass a = df.getOWLClass(IRI.create(NS + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(NS + "B"));
+        OWLClass c = df.getOWLClass(IRI.create(NS + "C"));
+        OWLClass d = df.getOWLClass(IRI.create(NS + "D"));
+        m.addAxiom(o, df.getSWRLRule(
+                Set.of(df.getSWRLClassAtom(a, var(df, "x"))),
+                Set.of(df.getSWRLClassAtom(b, var(df, "x"))),
+                Set.of(df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral("age-check")))));
+        m.addAxiom(o, df.getSWRLRule(
+                Set.of(df.getSWRLClassAtom(b, var(df, "x"))),
+                Set.of(df.getSWRLClassAtom(c, var(df, "x"))),
+                Set.of(df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral("adult")))));
+        m.addAxiom(o, df.getSWRLRule(
+                Set.of(df.getSWRLClassAtom(c, var(df, "x"))),
+                Set.of(df.getSWRLClassAtom(d, var(df, "x"))),
+                Set.of(df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral("adult")))));
+        OWLModelManager mm = FakeModelManager.over(o);
+
+        // Mismatched index + label fails without removing anything
+        var mismatch = RuleTools.removeRule(mm, Map.of("index", 0, "label", "adult"));
+        assertTrue(Boolean.TRUE.equals(mismatch.isError()), "mismatched index+label is rejected");
+        assertEquals(3, o.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE).size());
+
+        // Ambiguous label alone requires all=true
+        var ambig = RuleTools.removeRule(mm, Map.of("label", "adult"));
+        assertTrue(Boolean.TRUE.equals(ambig.isError()), "ambiguous label requires all=true");
+        assertEquals(3, o.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE).size());
+
+        // Matching index + label removes ONLY that single rule
+        var exact = RuleTools.removeRule(mm, Map.of("index", 0, "label", "age-check"));
+        assertFalse(Boolean.TRUE.equals(exact.isError()));
+        assertEquals(2, o.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE).size());
+
+        // label + all=true removes all remaining matching rules
+        var allRemoved = RuleTools.removeRule(mm, Map.of("label", "adult", "all", true));
+        assertFalse(Boolean.TRUE.equals(allRemoved.isError()));
+        assertEquals(0, o.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE).size());
+    }
 }
