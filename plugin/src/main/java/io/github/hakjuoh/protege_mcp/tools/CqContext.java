@@ -23,14 +23,18 @@ final class CqContext {
     private final OWLOntologyManager om;
     private final File documentFolder;   // nullable
     private final String basename;       // nullable — the document file name without its extension
+    private final File cqsDirOverride;   // nullable — policy-configured suite/CQ directory
+    private final File manifestFileOverride; // nullable — policy-configured suite/CQ manifest
 
     private CqContext(OWLModelManager mm, OWLOntology active, OWLOntologyManager om, File documentFolder,
-            String basename) {
+            String basename, File cqsDirOverride, File manifestFileOverride) {
         this.mm = mm;
         this.active = active;
         this.om = om;
         this.documentFolder = documentFolder;
         this.basename = basename;
+        this.cqsDirOverride = cqsDirOverride;
+        this.manifestFileOverride = manifestFileOverride;
     }
 
     /** Build from a live model manager (call on the model thread). */
@@ -40,7 +44,21 @@ final class CqContext {
         File docFile = SidecarPaths.toFile(om.getOntologyDocumentIRI(active));
         File folder = docFile == null ? null : docFile.getParentFile();
         String basename = docFile == null ? null : stripExtension(docFile.getName());
-        return new CqContext(mm, active, om, folder, basename);
+        return new CqContext(mm, active, om, folder, basename, null, null);
+    }
+
+    /** Return a copy directed at a policy-configured target path for the given convention. */
+    CqContext withTargetPath(String convention, File path) {
+        if (path == null) {
+            return this;
+        }
+        if (Cq.CONV_ROBOT.equals(convention)) {
+            return new CqContext(mm, active, om, documentFolder, basename, path, manifestFileOverride);
+        }
+        if (Cq.CONV_MANIFEST.equals(convention)) {
+            return new CqContext(mm, active, om, documentFolder, basename, cqsDirOverride, path);
+        }
+        return this;
     }
 
     OWLModelManager mm() {
@@ -60,13 +78,19 @@ final class CqContext {
         return documentFolder;
     }
 
-    /** The {@code cqs/} query folder next to the document (null when there is no document folder). */
+    /** The {@code cqs/} query folder (or policy-configured override; null when unsaved and unoverridden). */
     File cqsDir() {
+        if (cqsDirOverride != null) {
+            return cqsDirOverride;
+        }
         return documentFolder == null ? null : new File(documentFolder, Cq.DIR);
     }
 
-    /** The {@code <basename>-cqs.json} manifest file (null when there is no document folder). */
+    /** The {@code <basename>-cqs.json} manifest file (or policy-configured override). */
     File manifestFile() {
+        if (manifestFileOverride != null) {
+            return manifestFileOverride;
+        }
         return documentFolder == null ? null
                 : new File(documentFolder, (basename == null ? "ontology" : basename) + Cq.MANIFEST_SUFFIX);
     }

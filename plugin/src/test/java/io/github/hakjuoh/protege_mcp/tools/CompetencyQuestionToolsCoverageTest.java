@@ -410,6 +410,67 @@ class CompetencyQuestionToolsCoverageTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void suiteTargetedAddWritesToPolicySuitePathAndLiveListAndRunHonorPolicy(@TempDir java.nio.file.Path root)
+            throws Exception {
+        java.nio.file.Path srcDir = root.resolve("src");
+        java.nio.file.Files.createDirectories(srcDir);
+        java.nio.file.Path expectedSuiteDir = root.resolve("qc/cqs-core");
+        java.nio.file.Files.createDirectories(expectedSuiteDir);
+        java.nio.file.Path policyDir = root.resolve(".protege-mcp");
+        java.nio.file.Files.createDirectories(policyDir);
+        io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.writePolicy(
+                policyDir.resolve("project.yaml"),
+                io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures.minimalPolicy(
+                        "suite-test", "http://example.org/o")
+                        + "validation:\n"
+                        + "  required_stages: [cqs]\n"
+                        + "  competency_questions:\n"
+                        + "    suites:\n"
+                        + "      - id: core\n"
+                        + "        convention: robot-sparql-dir\n"
+                        + "        path: qc/cqs-core\n"
+                        + "        tier: provisional\n");
+        OWLModelManager mm = saved(srcDir.toFile());
+        var loadedPolicy = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                null, srcDir.resolve("ontology.owl"));
+        assertTrue(loadedPolicy.loaded() && loadedPolicy.valid(),
+                () -> "policy issues: " + loadedPolicy.issues());
+        io.github.hakjuoh.protege_mcp.server.OntologyAccess access = HeadlessAccess.over(mm);
+        ToolContext ctx = new ToolContext(access,
+                new io.github.hakjuoh.protege_mcp.server.McpServerController(access));
+        List<io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification> specs =
+                ToolCatalog.buildAll(ctx);
+        var addSpec = specs.stream().filter(s -> "add_competency_question".equals(s.tool().name()))
+                .findFirst().orElseThrow();
+
+        var addedRes = addSpec.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest("add_competency_question", Map.of(
+                        "suite", "core",
+                        "text", "Does anything exist?",
+                        "query", "SELECT ?s WHERE { ?s a <http://example.org/Missing> }")));
+        assertFalse(Boolean.TRUE.equals(addedRes.isError()),
+                () -> String.valueOf(addedRes.structuredContent()));
+        Map<String, Object> addedBody = (Map<String, Object>) addedRes.structuredContent();
+        assertTrue(String.valueOf(addedBody.get("target")).endsWith("qc/cqs-core"),
+                () -> "target should name suite path: " + addedBody.get("target"));
+        try (var stream = java.nio.file.Files.list(expectedSuiteDir)) {
+            assertEquals(1L, stream.count(), "CQ file should be written into the policy suite directory");
+        }
+        assertFalse(java.nio.file.Files.exists(srcDir.resolve("cqs")),
+                "default sidecar cqs/ next to ontology must not be created");
+
+        Map<String, Object> listed = listCq(mm, args());
+        assertEquals(1, listed.get("count"));
+
+        Map<String, Object> run = runCq(ctx, args("fail_on", "any"));
+        assertEquals(1, run.get("total"));
+        assertEquals(1, run.get("provisional_failed"));
+        assertEquals("pass", run.get("gate"),
+                "provisional default tier from policy must not fail the release gate");
+    }
+
+    @Test
     void describeTargetNamesEachConvention(@TempDir File dir) throws Exception {
         CqContext c = CqContext.of(saved(dir));
         assertTrue(describeTarget(new RobotSparqlDirStore(), c).contains("cqs"),

@@ -92,7 +92,7 @@ final class CoverageAuditTools {
 
         CapturedModel captured = ctx.access().compute(mm -> {
             OWLOntology active = mm.getActiveOntology();
-            List<CqInput> cqInputs = collectCqs(mm);
+            List<CqInput> cqInputs = collectCqs(mm, hasValidPolicy ? policy : null);
             Map<String, String> prefixMap = collectPrefixes(mm, policy);
             return new CapturedModel(BridgeTools.isolatedCopy(active), cqInputs, prefixMap);
         });
@@ -108,23 +108,19 @@ final class CoverageAuditTools {
         return Tools.ok(result);
     }
 
-    private static List<CqInput> collectCqs(OWLModelManager mm) {
+    private static List<CqInput> collectCqs(OWLModelManager mm, ProjectPolicy policy) {
         CqContext cqContext = CqContext.of(mm);
+        CompetencyQuestionTools.LoadedCqs loaded =
+                CompetencyQuestionTools.loadConfiguredCqs(cqContext, policy, null);
         List<CqInput> list = new ArrayList<>();
-        for (CqStore store : CqStores.all()) {
-            if (!store.detect(cqContext)) {
-                continue;
-            }
-            CqStore.LoadResult lr = store.load(cqContext);
-            for (CompetencyQuestion cq : lr.ok) {
-                list.add(new CqInput(
-                        cq.id,
-                        cq.status,
-                        cq.text,
-                        cq.queryLang,
-                        cq.query,
-                        cq.relatedEntities == null ? List.of() : List.copyOf(cq.relatedEntities)));
-            }
+        for (CompetencyQuestion cq : loaded.ok) {
+            list.add(new CqInput(
+                    cq.id,
+                    cq.status,
+                    cq.text,
+                    cq.queryLang,
+                    cq.query,
+                    cq.relatedEntities == null ? List.of() : List.copyOf(cq.relatedEntities)));
         }
         return list;
     }

@@ -69,45 +69,70 @@ public final class CompetencyQuestionTools {
         String convention = Tools.optString(a, "convention");
         String suiteId = Tools.optString(a, "suite");
         // Compute #1 (read-only): resolve which store + path so the consent prompt can name it.
-        String[] resolved = ctx.access().compute(mm -> {
+        ResolvedWriteTarget resolved = ctx.access().compute(mm -> {
             CqContext c = CqContext.of(mm);
             if (suiteId != null) {
                 return resolveSuiteTarget(c, suiteId, convention);
             }
             CqStore store = CqStores.selectForWrite(c, convention);
-            return new String[] {store.conventionId(), describeTarget(store, c)};
+            java.nio.file.Path defaultPath = defaultPathForConvention(c, store.conventionId());
+            return new ResolvedWriteTarget(store.conventionId(), defaultPath, describeTarget(store, c));
         });
-        String conv = resolved[0];
-        String target = resolved[1];
-        authorizeConventionTarget(ctx, rules, conv, true);
+        String conv = resolved.convention();
+        String target = resolved.displayTarget();
+        if (resolved.targetPath() != null) {
+            rules.get().implicitPath(resolved.targetPath(), true);
+        }
         CallToolResult denied = WriteTools.checkWriteAllowed(ctx, exchange,
                 "add competency question to " + target + " (" + conv + ")");
         if (denied != null) {
             return denied;
         }
-        // Compute #2: build + write, using the SAME store resolved above.
+        // Compute #2: build + write, using the SAME store and target path resolved above.
         return ctx.access().compute(mm -> {
             CqContext c = CqContext.of(mm);
+            CqContext writeCtx = c.withTargetPath(conv,
+                    resolved.targetPath() == null ? null : resolved.targetPath().toFile());
             CqStore store = CqStores.byId(conv);
-            CompetencyQuestion cq = build(a, query, store, c);
+            CompetencyQuestion cq = build(a, query, store, writeCtx);
             CompetencyQuestion.validate(cq);
-            store.upsert(c, cq);
+            store.upsert(writeCtx, cq);
             return Tools.json()
                     .put("added", cq.toReportJson())
                     .put("convention", conv)
-                    .put("target", describeTarget(store, c))
+                    .put("target", describeTarget(store, writeCtx))
                     .result();
         });
     }
 
-    private static String[] resolveSuiteTarget(CqContext c, String suiteId, String convention) {
+    private record ResolvedWriteTarget(String convention, java.nio.file.Path targetPath, String displayTarget) {
+    }
+
+    private record PolicyCqTarget(String convention, java.nio.file.Path path, String suiteId,
+            String domain, String tier, String graphMode) {
+    }
+
+    static final class LoadedCqs {
+        final List<CompetencyQuestion> ok;
+        final List<String> conventionsFound;
+        final List<Map<String, Object>> skipped;
+        final String defaultTier;
+
+        LoadedCqs(List<CompetencyQuestion> ok, List<String> conventionsFound,
+                List<Map<String, Object>> skipped, String defaultTier) {
+            this.ok = ok;
+            this.conventionsFound = conventionsFound;
+            this.skipped = skipped;
+            this.defaultTier = defaultTier;
+        }
+    }
+
+    private static ResolvedWriteTarget resolveSuiteTarget(CqContext c, String suiteId, String convention) {
         if (c.documentFolder() == null) {
             throw new ToolArgException("Suite targeting requires a saved ontology document.");
         }
-        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
-                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
-                        null, c.documentFolder().toPath().resolve("ontology.owl"));
-        if (policy == null || !policy.loaded() || !policy.valid()) {
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy = loadActivePolicy(c);
+        if (policy == null) {
             throw new ToolArgException("Suite targeting requires a valid loaded project policy.");
         }
         Object rawValidation = policy.effective().get("validation");
@@ -118,12 +143,190 @@ public final class CompetencyQuestionTools {
                 if (item instanceof Map<?, ?> m && suiteId.equals(String.valueOf(m.get("id")))) {
                     String suiteConv = m.get("convention") == null ? convention : String.valueOf(m.get("convention"));
                     CqStore store = CqStores.byId(suiteConv == null ? Cq.CONV_ROBOT : suiteConv);
-                    return new String[] {store.conventionId(), describeTarget(store, c)};
+                    java.nio.file.Path targetPath = null;
+                    if (!Cq.CONV_ANNOTATIONS.equals(store.conventionId())) {
+                        Object rawPath = m.get("path");
+                        String relPath = rawPath == null ? null : String.valueOf(rawPath).trim();
+                        if (relPath == null || relPath.isEmpty()) {
+                            throw new ToolArgException("Competency-question suite '" + suiteId
+                                    + "' does not configure a target 'path' for convention "
+                                    + store.conventionId() + ".");
+                        }
+                        targetPath = resolveConfinedSuitePath(policy, relPath, suiteId);
+                    }
+                    CqContext writeCtx = c.withTargetPath(store.conventionId(),
+                            targetPath == null ? null : targetPath.toFile());
+                    return new ResolvedWriteTarget(store.conventionId(), targetPath,
+                            describeTarget(store, writeCtx));
                 }
             }
         }
         throw new ToolArgException("Unknown competency-question suite '" + suiteId
                 + "' in active project policy.");
+    }
+
+    private static io.github.hakjuoh.protege_mcp.policy.ProjectPolicy loadActivePolicy(CqContext c) {
+        if (c == null || c.documentFolder() == null) {
+            return null;
+        }
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                        null, c.documentFolder().toPath().resolve("ontology.owl"));
+        if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            return null;
+        }
+        return policy;
+    }
+
+    private static java.nio.file.Path resolveConfinedSuitePath(
+            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy, String relPath, String suiteId) {
+        java.nio.file.Path root = policy.projectRoot().toAbsolutePath().normalize();
+        java.nio.file.Path resolved = root.resolve(relPath).normalize();
+        if (!resolved.startsWith(root)) {
+            throw new ToolArgException("Suite '" + suiteId + "' path escapes the project root: " + relPath);
+        }
+        try {
+            java.nio.file.Path realRoot = root.toRealPath();
+            java.nio.file.Path probe = resolved;
+            while (probe != null && !java.nio.file.Files.exists(probe)) {
+                probe = probe.getParent();
+            }
+            if (probe != null && !probe.toRealPath().startsWith(realRoot)) {
+                throw new ToolArgException("Suite '" + suiteId + "' path escapes the project root via symlink: "
+                        + relPath);
+            }
+        } catch (java.io.IOException e) {
+            throw new ToolArgException("Could not verify suite '" + suiteId + "' path confinement: "
+                    + e.getMessage());
+        }
+        return resolved;
+    }
+
+    private static List<PolicyCqTarget> policyCqTargets(
+            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy) {
+        if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            return List.of();
+        }
+        Object rawValidation = policy.effective().get("validation");
+        if (!(rawValidation instanceof Map<?, ?> validation)
+                || !(validation.get("competency_questions") instanceof Map<?, ?> cqs)) {
+            return List.of();
+        }
+        List<PolicyCqTarget> out = new ArrayList<>();
+        if (cqs.get("suites") instanceof List<?> suites && !suites.isEmpty()) {
+            for (Object item : suites) {
+                if (!(item instanceof Map<?, ?> m)) {
+                    continue;
+                }
+                String suiteId = m.get("id") == null ? null : String.valueOf(m.get("id"));
+                String suiteConv = m.get("convention") == null ? Cq.CONV_ROBOT : String.valueOf(m.get("convention"));
+                String relPath = m.get("path") == null ? null : String.valueOf(m.get("path")).trim();
+                java.nio.file.Path targetPath = null;
+                if (!Cq.CONV_ANNOTATIONS.equals(suiteConv) && relPath != null && !relPath.isEmpty()) {
+                    targetPath = resolveConfinedSuitePath(policy, relPath, suiteId == null ? "" : suiteId);
+                }
+                String suiteDomain = m.get("domain") == null ? null : String.valueOf(m.get("domain"));
+                String suiteTier = m.get("tier") == null ? null : String.valueOf(m.get("tier"));
+                String suiteGm = m.get("graph_mode") == null ? null : String.valueOf(m.get("graph_mode"));
+                out.add(new PolicyCqTarget(suiteConv, targetPath, suiteId, suiteDomain, suiteTier, suiteGm));
+            }
+            return out;
+        }
+        Object rawConv = cqs.get("convention");
+        if (rawConv instanceof String conv && !conv.isBlank()) {
+            if (Cq.CONV_ANNOTATIONS.equals(conv)) {
+                out.add(new PolicyCqTarget(conv, null, null, null, null, null));
+            } else {
+                List<java.nio.file.Path> assetPaths = policy.assets().getOrDefault("cqs", List.of());
+                for (java.nio.file.Path p : assetPaths) {
+                    out.add(new PolicyCqTarget(conv, p, null, null, null, null));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String policyDefaultTier(io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy) {
+        if (policy != null && policy.loaded() && policy.valid()
+                && policy.effective().get("validation") instanceof Map<?, ?> validation
+                && validation.get("competency_questions") instanceof Map<?, ?> cqs
+                && cqs.get("tier") instanceof String t
+                && "provisional".equalsIgnoreCase(t)) {
+            return "provisional";
+        }
+        return "release";
+    }
+
+    static LoadedCqs loadConfiguredCqs(CqContext c,
+            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy,
+            String conventionFilter) {
+        List<CompetencyQuestion> ok = new ArrayList<>();
+        java.util.Set<String> conventionsFound = new java.util.LinkedHashSet<>();
+        List<Map<String, Object>> skipped = new ArrayList<>();
+        List<PolicyCqTarget> targets = policyCqTargets(policy);
+        if (!targets.isEmpty()) {
+            for (PolicyCqTarget target : targets) {
+                if (conventionFilter != null && !target.convention().equalsIgnoreCase(conventionFilter)) {
+                    continue;
+                }
+                CqStore store = CqStores.byId(target.convention());
+                CqContext targetCtx = c.withTargetPath(store.conventionId(),
+                        target.path() == null ? null : target.path().toFile());
+                if (!store.detect(targetCtx)) {
+                    continue;
+                }
+                conventionsFound.add(store.conventionId());
+                CqStore.LoadResult lr = store.load(targetCtx);
+                for (CompetencyQuestion cq : lr.ok) {
+                    if (target.tier() != null && !target.tier().isBlank()
+                            && "release".equalsIgnoreCase(cq.tier)
+                            && "provisional".equalsIgnoreCase(target.tier())) {
+                        cq.tier = "provisional";
+                    }
+                    if (cq.suite == null && target.suiteId() != null) {
+                        cq.suite = target.suiteId();
+                    }
+                    if (cq.domain == null && target.domain() != null) {
+                        cq.domain = target.domain();
+                    }
+                    if ((cq.graphMode == null || "auto".equalsIgnoreCase(cq.graphMode))
+                            && target.graphMode() != null && !target.graphMode().isBlank()) {
+                        cq.graphMode = target.graphMode();
+                    }
+                    ok.add(cq);
+                }
+                for (CqStore.LoadWarning w : lr.skipped) {
+                    skipped.add(w.toJson());
+                }
+            }
+            return new LoadedCqs(ok, new ArrayList<>(conventionsFound), skipped,
+                    policyDefaultTier(policy));
+        }
+        for (CqStore store : CqStores.all()) {
+            if (conventionFilter != null && !store.conventionId().equalsIgnoreCase(conventionFilter)) {
+                continue;
+            }
+            if (!store.detect(c)) {
+                continue;
+            }
+            conventionsFound.add(store.conventionId());
+            CqStore.LoadResult lr = store.load(c);
+            ok.addAll(lr.ok);
+            for (CqStore.LoadWarning w : lr.skipped) {
+                skipped.add(w.toJson());
+            }
+        }
+        return new LoadedCqs(ok, new ArrayList<>(conventionsFound), skipped, "release");
+    }
+
+    private static java.nio.file.Path defaultPathForConvention(CqContext c, String convention) {
+        if (Cq.CONV_ROBOT.equals(convention) && c.cqsDir() != null) {
+            return c.cqsDir().toPath();
+        }
+        if (Cq.CONV_MANIFEST.equals(convention) && c.manifestFile() != null) {
+            return c.manifestFile().toPath();
+        }
+        return null;
     }
 
     private static CompetencyQuestion build(Map<String, Object> a, String query, CqStore store,
@@ -197,60 +400,49 @@ public final class CompetencyQuestionTools {
         boolean checkCoverage = Tools.optBool(a, "check_coverage", false);
 
         CqContext c = CqContext.of(mm);
+        LoadedCqs loaded = loadConfiguredCqs(c, loadActivePolicy(c), null);
         List<Map<String, Object>> questions = new ArrayList<>();
-        List<String> conventionsFound = new ArrayList<>();
-        List<Map<String, Object>> skipped = new ArrayList<>();
         int draftCount = 0;
         int activeCount = 0;
         int withMissing = 0;
         java.util.Set<String> allMissing = new java.util.LinkedHashSet<>();
 
-        for (CqStore store : CqStores.all()) {
-            if (!store.detect(c)) {
+        for (CompetencyQuestion cq : loaded.ok) {
+            if (!matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain,
+                    filterStatus)) {
                 continue;
             }
-            conventionsFound.add(store.conventionId());
-            CqStore.LoadResult lr = store.load(c);
-            for (CompetencyQuestion cq : lr.ok) {
-                if (!matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain,
-                        filterStatus)) {
-                    continue;
-                }
-                if ("draft".equalsIgnoreCase(cq.status)) draftCount++;
-                else if (!"retired".equalsIgnoreCase(cq.status)) activeCount++;
-                Map<String, Object> row = cq.toReportJson();
-                if (checkCoverage) {
-                    List<String> resolvedEnts = new ArrayList<>();
-                    List<String> missingEnts = new ArrayList<>();
-                    if (cq.relatedEntities != null) {
-                        for (String ref : cq.relatedEntities) {
-                            if (entityExists(mm, ref)) {
-                                resolvedEnts.add(ref);
-                            } else {
-                                missingEnts.add(ref);
-                                allMissing.add(ref);
-                            }
+            if ("draft".equalsIgnoreCase(cq.status)) draftCount++;
+            else if (!"retired".equalsIgnoreCase(cq.status)) activeCount++;
+            Map<String, Object> row = cq.toReportJson();
+            if (checkCoverage) {
+                List<String> resolvedEnts = new ArrayList<>();
+                List<String> missingEnts = new ArrayList<>();
+                if (cq.relatedEntities != null) {
+                    for (String ref : cq.relatedEntities) {
+                        if (entityExists(mm, ref)) {
+                            resolvedEnts.add(ref);
+                        } else {
+                            missingEnts.add(ref);
+                            allMissing.add(ref);
                         }
                     }
-                    if (!missingEnts.isEmpty()) {
-                        withMissing++;
-                    }
-                    Map<String, Object> cov = new java.util.LinkedHashMap<>();
-                    cov.put("resolved_entities", resolvedEnts);
-                    cov.put("missing_entities", missingEnts);
-                    row.put("coverage", cov);
                 }
-                questions.add(row);
+                if (!missingEnts.isEmpty()) {
+                    withMissing++;
+                }
+                Map<String, Object> cov = new java.util.LinkedHashMap<>();
+                cov.put("resolved_entities", resolvedEnts);
+                cov.put("missing_entities", missingEnts);
+                row.put("coverage", cov);
             }
-            for (CqStore.LoadWarning w : lr.skipped) {
-                skipped.add(w.toJson());
-            }
+            questions.add(row);
         }
         Tools.Json json = Tools.json()
                 .put("count", questions.size())
-                .put("conventions_found", conventionsFound)
+                .put("conventions_found", loaded.conventionsFound)
                 .put("competency_questions", questions)
-                .put("skipped", skipped);
+                .put("skipped", loaded.skipped);
         if (checkCoverage) {
             Map<String, Object> covSummary = new java.util.LinkedHashMap<>();
             covSummary.put("total_cqs", questions.size());
@@ -327,10 +519,32 @@ public final class CompetencyQuestionTools {
         String id = Tools.reqString(a, "id");
         String convention = Tools.optString(a, "convention");
         authorizeSidecars(ctx, rules, false);
-        // Compute #1: find which store(s) hold this id.
-        List<String> holders = ctx.access().compute(mm -> {
+        // Compute #1: find which store(s) + path(s) hold this id.
+        List<ResolvedWriteTarget> holders = ctx.access().compute(mm -> {
             CqContext c = CqContext.of(mm);
-            List<String> out = new ArrayList<>();
+            List<ResolvedWriteTarget> out = new ArrayList<>();
+            List<PolicyCqTarget> policyTargets = policyCqTargets(loadActivePolicy(c));
+            if (!policyTargets.isEmpty()) {
+                for (PolicyCqTarget target : policyTargets) {
+                    if (convention != null && !target.convention().equalsIgnoreCase(convention)) {
+                        continue;
+                    }
+                    CqStore store = CqStores.byId(target.convention());
+                    CqContext targetCtx = c.withTargetPath(store.conventionId(),
+                            target.path() == null ? null : target.path().toFile());
+                    if (!store.detect(targetCtx)) {
+                        continue;
+                    }
+                    for (CompetencyQuestion cq : store.load(targetCtx).ok) {
+                        if (id.equals(cq.id)) {
+                            out.add(new ResolvedWriteTarget(store.conventionId(), target.path(),
+                                    describeTarget(store, targetCtx)));
+                            break;
+                        }
+                    }
+                }
+                return out;
+            }
             for (CqStore store : CqStores.all()) {
                 if (convention != null && !store.conventionId().equalsIgnoreCase(convention)) {
                     continue;
@@ -340,7 +554,9 @@ public final class CompetencyQuestionTools {
                 }
                 for (CompetencyQuestion cq : store.load(c).ok) {
                     if (id.equals(cq.id)) {
-                        out.add(store.conventionId());
+                        out.add(new ResolvedWriteTarget(store.conventionId(),
+                                defaultPathForConvention(c, store.conventionId()),
+                                describeTarget(store, c)));
                         break;
                     }
                 }
@@ -352,19 +568,25 @@ public final class CompetencyQuestionTools {
                     + (convention == null ? "." : " in convention " + convention + "."));
         }
         if (holders.size() > 1) {
+            List<String> names = holders.stream().map(ResolvedWriteTarget::convention).toList();
             return Tools.error("Competency question '" + id + "' exists in several conventions ("
-                    + String.join(", ", holders) + "). Pass convention= to choose which to remove from.");
+                    + String.join(", ", names) + "). Pass convention= to choose which to remove from.");
         }
-        String conv = holders.get(0);
-        authorizeConventionTarget(ctx, rules, conv, true);
+        ResolvedWriteTarget chosen = holders.get(0);
+        String conv = chosen.convention();
+        if (chosen.targetPath() != null) {
+            rules.get().implicitPath(chosen.targetPath(), true);
+        }
         CallToolResult denied = WriteTools.checkWriteAllowed(ctx, exchange,
-                "remove competency question '" + id + "' from " + conv);
+                "remove competency question '" + id + "' from " + chosen.displayTarget() + " (" + conv + ")");
         if (denied != null) {
             return denied;
         }
         return ctx.access().compute(mm -> {
             CqContext c = CqContext.of(mm);
-            boolean removed = CqStores.byId(conv).remove(c, id);
+            CqContext writeCtx = c.withTargetPath(conv,
+                    chosen.targetPath() == null ? null : chosen.targetPath().toFile());
+            boolean removed = CqStores.byId(conv).remove(writeCtx, id);
             return Tools.json()
                     .put("removed", removed)
                     .put("id", id)
@@ -423,7 +645,7 @@ public final class CompetencyQuestionTools {
         Map<String, Object> result = CompetencyQuestionService.run(
                 load.snapshot.shared(),
                 load.cqs.stream().map(CqRunner::shared).toList(),
-                rowLimit, timeout, failOn, graphMode, "release");
+                rowLimit, timeout, failOn, graphMode, load.defaultTier);
         result.put("skipped", load.skipped);
         CompetencyQuestionService.flagMissingIds(result, ids,
                 load.cqs.stream().map(cq -> cq.id).toList(), failOn);
@@ -436,28 +658,16 @@ public final class CompetencyQuestionTools {
             int rowLimit, GraphMode graphMode, List<String> filterTags, String filterTier,
             String filterType, String filterSuite, String filterDomain) {
         CqContext c = CqContext.of(mm);
+        LoadedCqs loaded = loadConfiguredCqs(c, loadActivePolicy(c), convention);
         List<CompetencyQuestion> cqs = new ArrayList<>();
-        List<Map<String, Object>> skipped = new ArrayList<>();
-        for (CqStore store : CqStores.all()) {
-            if (convention != null && !store.conventionId().equalsIgnoreCase(convention)) {
+        for (CompetencyQuestion cq : loaded.ok) {
+            if ("retired".equalsIgnoreCase(cq.status)) {
                 continue;
             }
-            if (!store.detect(c)) {
-                continue;
-            }
-            CqStore.LoadResult lr = store.load(c);
-            for (CompetencyQuestion cq : lr.ok) {
-                if ("retired".equalsIgnoreCase(cq.status)) {
-                    continue;
-                }
-                if ((ids.isEmpty() || ids.contains(cq.id))
-                        && matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain,
-                                null)) {
-                    cqs.add(cq);
-                }
-            }
-            for (CqStore.LoadWarning w : lr.skipped) {
-                skipped.add(w.toJson());
+            if ((ids.isEmpty() || ids.contains(cq.id))
+                    && matchesFilter(cq, filterTags, filterTier, filterType, filterSuite, filterDomain,
+                            null)) {
+                cqs.add(cq);
             }
         }
         boolean needInferred = graphMode == GraphMode.ENTAILED || graphMode == GraphMode.BOTH
@@ -465,7 +675,7 @@ public final class CompetencyQuestionTools {
         List<CompetencyQuestion> dlCqs = cqs.stream()
                 .filter(cq -> !"draft".equalsIgnoreCase(cq.status) && "dl".equalsIgnoreCase(cq.queryLang)).toList();
         SuiteSnapshot snapshot = SuiteSnapshot.capture(mm, needInferred, dlCqs, rowLimit);
-        return new RunLoad(cqs, snapshot, skipped);
+        return new RunLoad(cqs, snapshot, loaded.skipped, loaded.defaultTier);
     }
 
     // ================================================================== helpers
@@ -488,6 +698,15 @@ public final class CompetencyQuestionTools {
         List<java.nio.file.Path> paths = ctx.access().compute(mm -> {
             CqContext c = CqContext.of(mm);
             List<java.nio.file.Path> out = new ArrayList<>();
+            List<PolicyCqTarget> policyTargets = policyCqTargets(loadActivePolicy(c));
+            if (!policyTargets.isEmpty()) {
+                for (PolicyCqTarget target : policyTargets) {
+                    if (target.path() != null) {
+                        out.add(target.path());
+                    }
+                }
+                return out;
+            }
             if (c.cqsDir() != null) out.add(c.cqsDir().toPath());
             if (c.manifestFile() != null) out.add(c.manifestFile().toPath());
             return out;
@@ -495,22 +714,6 @@ public final class CompetencyQuestionTools {
         for (java.nio.file.Path path : paths) {
             rules.get().implicitPath(path, write);
         }
-    }
-
-    private static void authorizeConventionTarget(ToolContext ctx,
-            Supplier<DirectAccessPolicy.Rules> rules,
-            String convention, boolean write) {
-        java.nio.file.Path target = ctx.access().compute(mm -> {
-            CqContext c = CqContext.of(mm);
-            if (Cq.CONV_ROBOT.equals(convention) && c.cqsDir() != null) {
-                return c.cqsDir().toPath();
-            }
-            if (Cq.CONV_MANIFEST.equals(convention) && c.manifestFile() != null) {
-                return c.manifestFile().toPath();
-            }
-            return null;
-        });
-        if (target != null) rules.get().implicitPath(target, write);
     }
 
     /** Resolve filesystem policy at most once, and only if a file-backed CQ store is touched. */
@@ -532,11 +735,14 @@ public final class CompetencyQuestionTools {
         final List<CompetencyQuestion> cqs;
         final SuiteSnapshot snapshot;
         final List<Map<String, Object>> skipped;
+        final String defaultTier;
 
-        RunLoad(List<CompetencyQuestion> cqs, SuiteSnapshot snapshot, List<Map<String, Object>> skipped) {
+        RunLoad(List<CompetencyQuestion> cqs, SuiteSnapshot snapshot, List<Map<String, Object>> skipped,
+                String defaultTier) {
             this.cqs = cqs;
             this.snapshot = snapshot;
             this.skipped = skipped;
+            this.defaultTier = defaultTier;
         }
     }
 }
