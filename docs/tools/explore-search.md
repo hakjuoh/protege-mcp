@@ -178,7 +178,7 @@ boundary. The grounding fields (`best_match` / `would_mint`) reflect the whole r
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `query` | string | no | — | Search text (use `*` as a wildcard; provide `query` or `queries`). |
-| `queries` | string array | no | — | Batch list of up to 50 search queries (at least one of `query` or `queries`). |
+| `queries` | string array | no | — | Batch list of up to 256 search queries (at least one of `query` or `queries`). |
 | `type` | string | no | `all` | Entity type filter. |
 | `include_definitions` | boolean | no | `false` | Include entity definition annotations in each hit. |
 | `domain` | string | no | — | Property domain filter. Accepts an IRI, a registered CURIE such as `ex:Person`, or a name fragment. |

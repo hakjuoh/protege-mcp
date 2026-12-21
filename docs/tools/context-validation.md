@@ -60,30 +60,30 @@ An "entity card" for one term in a single call: its type(s), labels/annotations,
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `entity` | string | no | — | Entity IRI or display name (provide `entity` or `entities`). |
-| `entities` | string array | no | — | Batch list of up to 50 entity IRIs or display names (at least one of `entity` or `entities`). |
+| `entities` | string array | no | — | Batch list of up to 64 entity IRIs or display names (at least one of `entity` or `entities`). |
 | `include_imports` | boolean | no | true | Include the imports closure. |
-| `limit` | integer | no | 50 | Max items per neighbourhood list. |
+| `limit` | integer | no | 50 | Max items per neighbourhood list (`>= 0`). |
 | `include_siblings` | boolean | no | false | Include sibling classes/properties sharing a direct parent. |
 | `depth` | integer | no | 1 | Multi-hop neighbourhood depth (`1` or `2`). |
-| `max_nodes` | integer | no | 64 | Maximum nodes in expanded neighbourhood (`1`–`256`). |
-| `max_edges` | integer | no | 128 | Maximum edges in expanded neighbourhood (`1`–`512`). |
+| `max_nodes` | integer | no | 64 | Maximum nodes in expanded neighbourhood (`1`–`200`). |
+| `max_edges` | integer | no | 128 | Maximum edges in expanded neighbourhood (`1`–`500`). |
 | `include_inferred` | boolean | no | false | Include inferred parents/subclasses from the active reasoner. |
 | `include_logical_renderings` | boolean | no | false | Include deterministic Manchester, semi-formal, and FOL renderings of defining axioms (full OWL 2 DL & SWRL coverage, with `referenced_entities[]`). |
 | `fol_style` | string | no | `quantified` | FOL rendering style when `include_logical_renderings=true`: `quantified` (default universally quantified formula) or `definition_body` (free-variable body form for formal-definition workflows). |
-| `include_visual_metadata` | boolean | no | false | Include deterministic visual node/edge rendering hints (`node_kind`, `edge_kind`, `stereotype`, `deprecated`, `hierarchy_depth`). When `include_inferred=true`, also appends bounded inferred `sub_class_of`/`equivalent_to`/`type` edges tagged `relation_kind: "inferred"`. |
+| `include_visual_metadata` | boolean | no | false | Include deterministic visual metadata (`hierarchy_depth`, `child_count`, `outgoing_object_properties`, `incoming_object_properties`, `cluster_roots`) and neighborhood node/edge visual hints (`label`, `deprecated`, `is_primitive`, `category`, `relation_kind`). When `include_inferred=true`, also appends bounded inferred `sub_class_of`/`equivalent_to`/`type` edges tagged `relation_kind: "inferred"`. |
 
 **Returns**
 
-- `query`: string, the `entity` reference as passed.
+- `query`: string, the `entity` reference as passed (single-entity mode).
 - `count`: integer, number of cards (matches found).
 - `include_imports`: boolean, echoing the effective scope.
-- `entities`: array of entity-card objects. Each card has `iri`, `display`, `type`, `deprecated` (boolean), `annotations` (array), `referencing_axioms` (integer), plus type-specific neighbourhood keys — for a class: `super_classes`, `sub_classes`, `equivalent_classes`, `disjoint_classes`, `instances`; for an object property: `domains`, `ranges`, `super_properties`, `sub_properties`, `inverses`, `characteristics` (array of strings); for a data property: `domains`, `ranges`, `super_properties`, `sub_properties`, `functional` (boolean); for an annotation property: `super_properties`, `sub_properties`, `domains`, `ranges` (arrays of IRI strings); for a named individual: `types`, `object_property_values`, `data_property_values`, `same_as`, `different_from`. Neighbour entries are either `{iri, display, type}` or, for anonymous expressions, `{expression, anonymous: true}`; `object_property_values`/`data_property_values` are rows of `{property, values}`.
-- `note`: present only when more than one card is returned ("The IRI is punned across several entity types.").
-- `siblings`: array of `{iri, display, type}` when `include_siblings=true` (with `siblings_truncated` when bounded).
-- `neighborhood`: bounded `{depth, nodes, edges, truncated}` when `depth=2` (or `include_siblings=true`).
-- `results`: array of per-entity context envelopes when `entities` batch mode is used.
-- `logical_renderings`: object `{manchester, semi_formal, fol, referenced_entities, caveats}` (plus `fol_style` when `definition_body` is used) when `include_logical_renderings=true`.
-- `visual_metadata`: object `{node_kind, stereotype, hierarchy_depth, edges}` when `include_visual_metadata=true` (edges include `relation_kind: "inferred"` entries when `include_inferred=true`).
+- `not_found`: array of unresolved entity references (batch `entities` mode).
+- `entities`: array of entity-card objects. Each card has `iri`, `display`, `type`, `deprecated` (boolean), `annotations` (array), `referencing_axioms` (integer), optional `truncated`, `limit`, and `truncated_fields` (`{field: {shown, total}}`) when any neighbour list exceeds `limit`, plus type-specific neighbourhood keys — for a class: `super_classes`, `sub_classes`, `equivalent_classes`, `disjoint_classes`, `instances`; for an object property: `domains`, `ranges`, `super_properties`, `sub_properties`, `inverses`, `characteristics` (array of strings); for a data property: `domains`, `ranges`, `super_properties`, `sub_properties`, `functional` (boolean); for an annotation property: `super_properties`, `sub_properties`, `domains`, `ranges` (arrays of IRI strings); for a named individual: `types`, `object_property_values`, `data_property_values`, `same_as`, `different_from`. Neighbour entries are either `{iri, display, type}` or, for anonymous expressions, `{expression, anonymous: true}`; `object_property_values`/`data_property_values` are rows of `{property, values}`.
+- `note`: present only when more than one card is returned ("The IRI or name matches several entities/puns.").
+- `siblings`: array of `{iri, display, type, shared_parents}` on each class card when `include_siblings=true` (with `siblings_truncated` when bounded).
+- `neighborhood`: bounded `{depth, node_count, edge_count, max_nodes, max_edges, truncated, nodes, edges}` on each card when `depth=2` or `include_visual_metadata=true`.
+- `logical_renderings`: object `{manchester, semi_formal, fol, referenced_entities, caveats}` (plus `fol_style` when `definition_body` is used) on each card when `include_logical_renderings=true`.
+- `visual_metadata`: object `{hierarchy_depth, child_count, outgoing_object_properties, incoming_object_properties, cluster_roots}` on each card when `include_visual_metadata=true` (and `neighborhood.edges` includes `relation_kind: "inferred"` entries when `include_inferred=true`).
 
 If no entity resolves, returns an error object (see the shared error shape) suggesting `search_entities`.
 

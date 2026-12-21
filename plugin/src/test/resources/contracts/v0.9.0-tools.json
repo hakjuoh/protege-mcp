@@ -887,7 +887,7 @@
       "title" : "Get Entity Context"
     },
     "description" : "An 'entity card' for one term in a single call: its type(s), labels/annotations, whether it is deprecated, and its asserted neighbourhood — for a class: super/sub/equivalent/disjoint classes and asserted instances; for a property: domains, ranges, super/sub properties, inverses and characteristics; for an individual: types and property assertions. Resolves an IRI or display name; if the name is punned across several entity types, every match gets its own card. Asserted structure only.",
-    "documented_result_fields" : [ "query", "count", "include_imports", "entities", "note", "siblings", "neighborhood", "results", "logical_renderings", "visual_metadata" ],
+    "documented_result_fields" : [ "query", "count", "include_imports", "not_found", "entities", "note", "siblings", "neighborhood", "logical_renderings", "visual_metadata" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
