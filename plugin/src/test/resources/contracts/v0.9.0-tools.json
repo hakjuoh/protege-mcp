@@ -53972,7 +53972,7 @@
       "title" : "Preview Mapping Triage"
     },
     "description" : "Compute a read-only deterministic 1:1 triage projection across canonical and staged SSSOM stores, separating recommended non-conflicting hits, bounded conflict groups ready for ask_user_choice disambiguation, deferred hits, and blocked invalid candidates.",
-    "documented_result_fields" : [ "mapping_path", "candidates_path", "mapping_exists", "candidates_exists", "mapping_revision", "candidate_revision", "canonical_valid", "candidate_valid", "total_candidates", "recommended_accept_count", "conflict_group_count", "deferred_count", "blocked_invalid_count", "recommended_accept", "conflict_groups", "deferred", "blocked_invalid", "truncated", "reasoner_conflicts", "mint_candidates" ],
+    "documented_result_fields" : [ "mapping_path", "candidates_path", "mapping_exists", "candidates_exists", "mapping_revision", "candidate_revision", "canonical_valid", "candidate_valid", "total_candidates", "filtered_candidates", "recommended_accept_count", "conflict_group_count", "deferred_count", "blocked_invalid_count", "recommended_accept", "conflict_groups", "deferred", "blocked_invalid", "truncated", "has_more", "next_cursor", "semantic_findings", "mint_candidates" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -55464,7 +55464,7 @@
       "title" : "Commit Mapping Triage"
     },
     "description" : "Atomically promote accepted staged candidates into the canonical SSSOM store and discard rejected candidates under dual-revision CAS, full pre-commit validation, and project locking.",
-    "documented_result_fields" : [ "committed", "mapping_path", "candidates_path", "previous_mapping_revision", "mapping_revision", "previous_candidate_revision", "candidate_revision", "promoted_count", "rejected_count", "remaining_candidate_count", "canonical_record_count", "mapping_backup_path", "candidate_backup_path", "valid", "error_count", "warning_count", "findings_truncated" ],
+    "documented_result_fields" : [ "committed", "mapping_path", "candidates_path", "previous_mapping_revision", "mapping_revision", "previous_candidate_revision", "candidate_revision", "promoted_count", "rejected_count", "remaining_candidate_count", "canonical_record_count", "minted_count", "rejected_mint_count", "accepted_mints", "mapping_backup_path", "candidate_backup_path", "valid", "error_count", "warning_count", "findings_truncated" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,

@@ -350,8 +350,15 @@ Read-only deterministic 1:1 triage projection over canonical and staged SSSOM st
 | `path`, `candidates_path`, `policy_path` | string | conditional | — | Path selection as described above. |
 | `limit` | integer (1–200) | no | `50` | Maximum items per `recommended_accept`, `deferred`, and `blocked_invalid` list. |
 | `max_conflicts` | integer (1–50) | no | `20` | Maximum conflict groups returned. |
-| `check_reasoner_consistency` | boolean | no | `false` | Check candidate equivalences/disjointness against the active ontology for potential reasoner conflicts. |
-| `include_mint_candidates` | boolean | no | `false` | Include unmatched local terms suitable for mint-and-map workflows. |
+| `cursor` | string | no | — | Opaque pagination cursor returned by a previous `preview_mapping_triage` call. |
+| `min_confidence` | number (0.0–1.0) | no | — | Filter to candidates with `confidence >= min_confidence`. |
+| `max_confidence` | number (0.0–1.0) | no | — | Filter to candidates with `confidence <= max_confidence`. |
+| `subject_prefix` | string | no | — | Filter candidates whose `subject_id` starts with this prefix. |
+| `object_prefix` | string | no | — | Filter candidates whose `object_id` starts with this prefix. |
+| `predicate_id` | string | no | — | Filter candidates matching this exact `predicate_id`. |
+| `only_conflicts` | boolean | no | `false` | When `true`, return only candidates participating in conflict groups. |
+| `include_entity_context` | boolean | no | `false` | Include local entity labels and definitions alongside candidates. |
+| `semantic_check` | string (`structural`\|`reasoner`\|`none`) | no | `none` | Optional semantic validation mode for candidate mappings against the active ontology. |
 
 **Returns**
 
@@ -360,21 +367,23 @@ Read-only deterministic 1:1 triage projection over canonical and staged SSSOM st
 - `mapping_revision`, `candidate_revision`: latest SHA-256 revisions for dual-CAS commits.
 - `canonical_valid`, `candidate_valid`: validation status of each store.
 - `total_candidates`: total staged rows evaluated.
+- `filtered_candidates`: candidate count remaining after confidence/prefix/conflict filters.
 - `recommended_accept_count`, `conflict_group_count`, `deferred_count`, `blocked_invalid_count`: projection partition counts.
 - `recommended_accept`, `conflict_groups`, `deferred`, `blocked_invalid`: bounded deterministic 1:1 winners, disambiguation groups with `ask_user_choice_prompt`, competing/already-canonical candidates, and fail-closed blocked rows.
 - `truncated`: whether any returned list hit `limit` or `max_conflicts`.
-- `reasoner_conflicts`: present when `check_reasoner_consistency=true`; list of candidate mappings flagged as conflicting.
-- `mint_candidates`: present when `include_mint_candidates=true`; bounded list of mint-and-map candidates.
+- `has_more`, `next_cursor`: pagination state when additional rows remain.
+- `semantic_findings`: present when `semantic_check` is `structural` or `reasoner`; bounded list of candidate mapping findings.
+- `mint_candidates`: bounded list of staged mint-and-map candidates (returned whenever staged).
 
 **Example**
 
 ```json
-{ "limit": 50, "max_conflicts": 20 }
+{ "limit": 50, "max_conflicts": 20, "semantic_check": "structural" }
 ```
 
 ## `commit_mapping_triage`
 
-Atomically promote `accept_mapping_ids` into the canonical SSSOM store and discard `reject_mapping_ids` from the candidate store under one `ProjectFileLock` holding both `expected_mapping_revision` and `expected_candidate_revision`. Rejects stale revisions or invalid canonical outcomes before any write, and rolls back canonical writes if the candidate update fails.
+Atomically promote `accept_mapping_ids` into the canonical SSSOM store, apply `accept_mint_ids`/`reject_mint_ids` to staged mint candidates, and discard `reject_mapping_ids` from the candidate store under one `ProjectFileLock` holding both `expected_mapping_revision` and `expected_candidate_revision`. Rejects stale revisions or invalid canonical outcomes before any write, and rolls back canonical writes if the candidate update fails.
 
 *Persistence (atomic dual-store CAS mutation gated by both revisions and `confirm=true`).*
 
@@ -384,9 +393,11 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store and disca
 | --- | --- | --- | --- | --- |
 | `expected_mapping_revision` | SHA-256 revision | yes | — | Latest canonical store revision. |
 | `expected_candidate_revision` | SHA-256 revision | yes | — | Latest staged candidate store revision. |
-| `accept_mapping_ids` | string array | at least one accept/reject/mint | `[]` | Staged `mapping_id`s to validate and promote. |
-| `reject_mapping_ids` | string array | at least one accept/reject/mint | `[]` | Staged `mapping_id`s to discard without promoting. |
-| `mint_and_map` | object array | at least one accept/reject/mint | `[]` | New term minting + mapping promotions `{id, label, target_iri, predicate_id}`. |
+| `accept_mapping_ids` | string array | at least one accept/reject/mint id | `[]` | Staged `mapping_id`s to validate and promote. |
+| `reject_mapping_ids` | string array | at least one accept/reject/mint id | `[]` | Staged `mapping_id`s to discard without promoting. |
+| `reject_reasons` | object | no | `{}` | Optional map of rejected candidate IDs to rejection rationales. |
+| `accept_mint_ids` | string array | at least one accept/reject/mint id | `[]` | Staged mint candidate IDs to accept. |
+| `reject_mint_ids` | string array | at least one accept/reject/mint id | `[]` | Staged mint candidate IDs to reject. |
 | `mapping_set_id`, `license`, `prefix_map` | string / object | conditional | — | Optional metadata when initializing an absent canonical store. |
 | `path`, `candidates_path`, `policy_path` | string | conditional | — | Path selection as described above. |
 | `confirm` | boolean | yes | — | Must be `true`. |
@@ -398,6 +409,7 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store and disca
 - `previous_mapping_revision`, `mapping_revision`: canonical SHA-256 revisions before and after promotion.
 - `previous_candidate_revision`, `candidate_revision`: candidate SHA-256 revisions before and after promotion.
 - `promoted_count`, `rejected_count`, `remaining_candidate_count`, `canonical_record_count`: exact mutation and post-commit store counts.
+- `minted_count`, `rejected_mint_count`, `accepted_mints`: staged mint candidate counts and accepted mint records when mint decisions are present.
 - `mapping_backup_path`, `candidate_backup_path`: optional backup paths when replacing existing files.
 - `valid`, `error_count`, `warning_count`, `findings_truncated`: post-commit canonical SSSOM validation summary.
 
