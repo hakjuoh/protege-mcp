@@ -278,7 +278,10 @@ clock; `prepare_release` stamps the real `created_at`. *Read-only.*
 Produce the release bundle once `run_release_gate` passes. It re-runs the full release gate and, only on
 `gate=pass`, computes the verified ontology serialization, the `manifest.json`, the four reports
 (`reports/qc.json`, `reports/qc.md`, `reports/qc.xml`, `reports/qc.sarif`), the RO-Crate
-`ro-crate-metadata.json`, and `reports/diff.json` when a baseline is given. A gate that does not pass is
+`ro-crate-metadata.json`, `reports/diff.json` when a baseline is given, and opt-in policy artifacts when
+enabled in `.protege-mcp/project.yaml`: `release.include_mappings` (copies the canonical SSSOM store),
+`release.include_grounding_signals` (`signals/grounding-signals.jsonl`), and `release.emit_reindex_delta`
+(`reports/reindex-delta.json`). A gate that does not pass is
 refused with structured findings and **no writes**. **Dry run by default:** `dry_run=true` returns the
 manifest, reports, and crate content inline (bounded) and writes nothing. `dry_run=false` honors
 Protégé's **read-only** mode and the **confirm-writes** gate, then writes every artifact atomically into
@@ -294,7 +297,6 @@ performed.**
 | `network` | string | no | `deny` | Provenance posture (see `run_release_gate`). |
 | `lock_mode` | string | no | `ignore` | Import-lock verification with the same `ignore\|verify\|required` semantics as `run_project_qc`; a locked policy always verifies regardless. |
 | `baseline_manifest` | string | no | none | Prior release `manifest.json` to diff against; written as `reports/diff.json`. |
-| `include_grounding_signals` | boolean | no | `false` | Include `grounding-signals.jsonl` and `reindex-delta.json` in the release bundle when available. |
 | `dry_run` | boolean | no | `true` | When `true`, compute and return every artifact inline but write nothing. |
 | `created_at` | string | no | — | ISO-8601 UTC timestamp stamped into the manifest and crate. When omitted and `dry_run=false`, the system clock is read once; a dry run uses a `PREVIEW` placeholder. |
 | `output_dir` | string | no | policy `release.output_dir` | Release output directory, resolved with project containment — artifacts can never escape it. |
