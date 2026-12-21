@@ -168,4 +168,25 @@ class CliSupportSeamTest {
         // And the script is a single 'exec ...' line (no unescaped break-out).
         assertTrue(script.startsWith("exec 'claude' "), script);
     }
+
+    @Test
+    void nonPosixLoginShellsFallBackToPosixShell(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        Assumptions.assumeTrue(new File("/bin/sh").canExecute());
+        String expected = new File("/bin/bash").canExecute() ? "/bin/bash" : "/bin/sh";
+        for (String name : List.of("tcsh", "csh", "fish", "nu")) {
+            File fakeShell = dir.resolve(name).toFile();
+            java.nio.file.Files.writeString(fakeShell.toPath(), "#!/bin/sh\n");
+            assertTrue(fakeShell.setExecutable(true));
+            assertEquals(expected, CliSupport.resolveLoginShell(fakeShell.getAbsolutePath()),
+                    name + " is not POSIX-compatible and must fall back to a POSIX shell");
+            List<String> wrapped = CliSupport.loginShellWrap(
+                    List.of("claude", "regex(?l, \"\\\\d+\")"), "Linux", fakeShell.getAbsolutePath());
+            assertEquals(expected, wrapped.get(0));
+            assertEquals("-lc", wrapped.get(1));
+        }
+        assertTrue(CliSupport.isPosixLoginShell("/bin/zsh"));
+        assertTrue(CliSupport.isPosixLoginShell("/usr/local/bin/bash"));
+        assertTrue(CliSupport.isPosixLoginShell("/bin/sh"));
+    }
 }

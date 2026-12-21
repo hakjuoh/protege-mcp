@@ -403,19 +403,32 @@ public final class CliSupport {
         return List.of(shell, "-lc", script.toString());
     }
 
+    private static final java.util.Set<String> POSIX_LOGIN_SHELLS = java.util.Set.of(
+            "sh", "bash", "zsh", "dash", "ash", "ksh", "ksh93", "mksh", "pdksh", "yash");
+
     /**
-     * Resolve the POSIX login shell to wrap with: {@code shellEnv} (the caller's {@code $SHELL}) if it
-     * points at an executable, else {@code /bin/bash}, else {@code /bin/sh}.
+     * Resolve a POSIX-compatible login shell to wrap with: {@code shellEnv} (the caller's
+     * {@code $SHELL}) only when it is both executable and a POSIX Bourne-family shell (so
+     * {@code -lc} and strict POSIX single-quoting work without mangling backslashes, newlines, or
+     * history expansion as fish/tcsh/csh do), else {@code /bin/bash}, else {@code /bin/sh}.
      */
     static String resolveLoginShell(String shellEnv) {
-        String shell = shellEnv;
-        if (shell == null || shell.isBlank() || !new File(shell).canExecute()) {
+        String shell = shellEnv == null ? null : shellEnv.trim();
+        if (!isPosixLoginShell(shell) || !new File(shell).canExecute()) {
             shell = "/bin/bash";
         }
         if (!new File(shell).canExecute()) {
             shell = "/bin/sh";
         }
         return shell;
+    }
+
+    static boolean isPosixLoginShell(String shellPath) {
+        if (shellPath == null || shellPath.isBlank()) {
+            return false;
+        }
+        String name = new File(shellPath.trim()).getName().toLowerCase(java.util.Locale.ROOT);
+        return POSIX_LOGIN_SHELLS.contains(name);
     }
 
     /** POSIX single-quote escaping: wrap in {@code '…'}, turning each embedded quote into {@code '\''}. */
