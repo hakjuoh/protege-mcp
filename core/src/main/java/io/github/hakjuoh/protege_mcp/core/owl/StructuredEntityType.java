@@ -14,13 +14,13 @@ import org.semanticweb.owlapi.model.EntityType;
 public enum StructuredEntityType {
     CLASS("class", EntityType.CLASS, "class", "classes"),
     OBJECT_PROPERTY("object_property", EntityType.OBJECT_PROPERTY,
-            "object_property", "objectproperty"),
+            "object_property", "object_properties", "objectproperty", "objectproperties"),
     DATA_PROPERTY("data_property", EntityType.DATA_PROPERTY,
-            "data_property", "dataproperty"),
+            "data_property", "data_properties", "dataproperty", "dataproperties"),
     ANNOTATION_PROPERTY("annotation_property", EntityType.ANNOTATION_PROPERTY,
-            "annotation_property", "annotationproperty"),
+            "annotation_property", "annotation_properties", "annotationproperty", "annotationproperties"),
     INDIVIDUAL("individual", EntityType.NAMED_INDIVIDUAL,
-            "individual", "individuals", "named_individual"),
+            "individual", "individuals", "named_individual", "named_individuals"),
     DATATYPE("datatype", EntityType.DATATYPE, "datatype", "datatypes");
 
     private static final Map<String, StructuredEntityType> STRICT_NAMES;
@@ -80,5 +80,27 @@ public enum StructuredEntityType {
             return null;
         }
         return FILTER_NAMES.get(raw.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Parse a search/listing filter strictly: blank or {@code "all"} returns {@code null} (every
+     * entity type), known canonical/plural/un-underscored names return the matching type, and any
+     * other value throws {@link IllegalArgumentException}.
+     */
+    public static StructuredEntityType parseFilterStrict(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String norm = raw.trim().toLowerCase(Locale.ROOT);
+        if ("all".equals(norm)) {
+            return null;
+        }
+        StructuredEntityType parsed = FILTER_NAMES.get(norm);
+        if (parsed == null) {
+            throw new IllegalArgumentException(
+                    "Unknown type filter '" + raw + "'. Accepted values: all, class, object_property, "
+                            + "data_property, annotation_property, individual, datatype (and their plural forms).");
+        }
+        return parsed;
     }
 }

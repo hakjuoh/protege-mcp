@@ -215,7 +215,15 @@ final class HeadlessSessionWorkspace {
             throw failure("invalid_request",
                     "Missing required argument: pass 'query' or 'queries'.", false);
         }
-        String type = optText(args, "type");
+        String rawType = optText(args, "type");
+        io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType parsedType;
+        try {
+            parsedType = io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType
+                    .parseFilterStrict(rawType);
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
+        String type = parsedType == null ? "all" : parsedType.wireName();
         int offset = integer(args, "offset", 0, 0, 100_000);
         int limit = integer(args, "limit", 50, 0, 1000);
         boolean includeDefinitions = bool(args, "include_definitions", false);

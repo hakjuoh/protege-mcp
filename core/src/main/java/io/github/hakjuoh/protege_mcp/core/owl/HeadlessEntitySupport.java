@@ -599,8 +599,9 @@ public final class HeadlessEntitySupport {
             String query, String type, int offset, int limit,
             boolean includeDefinitions, String domainFilter, String rangeFilter) {
         String q = query == null ? "" : query.trim();
-        String normType = type == null || type.isBlank() ? "all" : type.toLowerCase(Locale.ROOT);
-        Set<OWLEntity> candidates = allEntitiesByType(closure, normType);
+        StructuredEntityType parsedType = StructuredEntityType.parseFilterStrict(type);
+        String normType = parsedType == null ? "all" : parsedType.wireName();
+        Set<OWLEntity> candidates = allEntitiesByType(closure, parsedType);
         if ((domainFilter != null && !domainFilter.isBlank())
                 || (rangeFilter != null && !rangeFilter.isBlank())) {
             // A registered-prefix CURIE ("xsd:string", "ex:Person") or <full IRI> filter is expanded first;
@@ -1503,21 +1504,20 @@ public final class HeadlessEntitySupport {
         return sorted;
     }
 
-    private static Set<OWLEntity> allEntitiesByType(Set<OWLOntology> closure, String type) {
+    private static Set<OWLEntity> allEntitiesByType(Set<OWLOntology> closure, StructuredEntityType type) {
         Set<OWLEntity> out = new LinkedHashSet<>();
         for (OWLOntology ont : closure) {
+            if (type == null) {
+                out.addAll(ont.getSignature());
+                continue;
+            }
             switch (type) {
-                case "class", "classes" -> out.addAll(ont.getClassesInSignature());
-                case "object_property", "objectproperty", "object_properties" ->
-                        out.addAll(ont.getObjectPropertiesInSignature());
-                case "data_property", "dataproperty", "data_properties" ->
-                        out.addAll(ont.getDataPropertiesInSignature());
-                case "annotation_property", "annotationproperty", "annotation_properties" ->
-                        out.addAll(ont.getAnnotationPropertiesInSignature());
-                case "individual", "individuals", "named_individual" ->
-                        out.addAll(ont.getIndividualsInSignature());
-                case "datatype", "datatypes" -> out.addAll(ont.getDatatypesInSignature());
-                default -> out.addAll(ont.getSignature());
+                case CLASS -> out.addAll(ont.getClassesInSignature());
+                case OBJECT_PROPERTY -> out.addAll(ont.getObjectPropertiesInSignature());
+                case DATA_PROPERTY -> out.addAll(ont.getDataPropertiesInSignature());
+                case ANNOTATION_PROPERTY -> out.addAll(ont.getAnnotationPropertiesInSignature());
+                case INDIVIDUAL -> out.addAll(ont.getIndividualsInSignature());
+                case DATATYPE -> out.addAll(ont.getDatatypesInSignature());
             }
         }
         return out;

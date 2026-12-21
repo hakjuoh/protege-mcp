@@ -108,7 +108,15 @@ public final class ReadTools {
                     if (hasQueries && (queries.isEmpty() || queries.size() > 256)) {
                         return Tools.error("'queries' must contain between 1 and 256 non-blank entries.");
                     }
-                    String type = Tools.optString(a, "type");
+                    String rawType = Tools.optString(a, "type");
+                    io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType parsedType;
+                    try {
+                        parsedType = io.github.hakjuoh.protege_mcp.core.owl.StructuredEntityType
+                                .parseFilterStrict(rawType);
+                    } catch (IllegalArgumentException invalid) {
+                        throw new ToolArgException(invalid.getMessage());
+                    }
+                    String type = parsedType == null ? "all" : parsedType.wireName();
                     int limit = Tools.optInt(a, "limit", 50);
                     int offset = Tools.optInt(a, "offset", 0);
                     boolean includeDefinitions = Tools.optBool(a, "include_definitions", false);

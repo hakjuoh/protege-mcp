@@ -50,15 +50,31 @@ class StructuredTypeAndPrefixTest {
         assertEquals(StructuredEntityType.CLASS, StructuredEntityType.parseFilter("classes"));
         assertEquals(StructuredEntityType.OBJECT_PROPERTY,
                 StructuredEntityType.parseFilter("objectproperty"));
+        assertEquals(StructuredEntityType.OBJECT_PROPERTY,
+                StructuredEntityType.parseFilter("object_properties"));
         assertEquals(StructuredEntityType.DATA_PROPERTY,
                 StructuredEntityType.parseFilter("dataproperty"));
+        assertEquals(StructuredEntityType.DATA_PROPERTY,
+                StructuredEntityType.parseFilter("data_properties"));
         assertEquals(StructuredEntityType.ANNOTATION_PROPERTY,
                 StructuredEntityType.parseFilter("annotationproperty"));
+        assertEquals(StructuredEntityType.ANNOTATION_PROPERTY,
+                StructuredEntityType.parseFilter("annotation_properties"));
         assertEquals(StructuredEntityType.INDIVIDUAL,
                 StructuredEntityType.parseFilter("individuals"));
+        assertEquals(StructuredEntityType.INDIVIDUAL,
+                StructuredEntityType.parseFilter("named_individuals"));
         assertEquals(StructuredEntityType.DATATYPE,
                 StructuredEntityType.parseFilter("datatypes"));
         assertNull(StructuredEntityType.parseFilter("all"));
+        assertNull(StructuredEntityType.parseFilterStrict("all"));
+        assertNull(StructuredEntityType.parseFilterStrict("  "));
+        assertEquals(StructuredEntityType.OBJECT_PROPERTY,
+                StructuredEntityType.parseFilterStrict("object_properties"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> StructuredEntityType.parseFilterStrict("property"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> StructuredEntityType.parseFilterStrict("bogus"));
     }
 
     @Test
