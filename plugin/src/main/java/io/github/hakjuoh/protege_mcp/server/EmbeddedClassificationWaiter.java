@@ -65,8 +65,11 @@ public final class EmbeddedClassificationWaiter {
         // unsatisfiable classes for whatever is active when asked: remember which one we classified.
         java.util.concurrent.atomic.AtomicReference<Object> classified =
                 new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<ReasonerStatus> statusBeforeStart =
+                new java.util.concurrent.atomic.AtomicReference<>();
         Boolean started = access.compute(mm -> {
             OWLReasonerManager rm = mm.getOWLReasonerManager();
+            statusBeforeStart.set(rm.getReasonerStatus());
             classified.set(mm.getActiveOntology());
             mm.addListener(listener);
             boolean ok = rm.classifyAsynchronously(effectiveTypes);
@@ -79,8 +82,16 @@ public final class EmbeddedClassificationWaiter {
         if (started == null || !started) {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("started", false);
-            result.put("message", "Could not start classification — no reasoner is selected, "
-                    + "or one is already running.");
+            ReasonerStatus before = statusBeforeStart.get();
+            if (before == ReasonerStatus.INITIALIZATION_IN_PROGRESS) {
+                result.put("in_progress", true);
+                result.put("status", before.name());
+                result.put("message", "Classification is already running in Protégé "
+                        + "(status INITIALIZATION_IN_PROGRESS) — wait for it to finish and retry.");
+            } else {
+                result.put("message", "Could not start classification — no reasoner is selected, "
+                        + "or one is already running.");
+            }
             return result;
         }
 

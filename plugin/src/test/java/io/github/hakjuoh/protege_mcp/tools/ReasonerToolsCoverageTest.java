@@ -521,4 +521,35 @@ class ReasonerToolsCoverageTest {
                 () -> ReasonerTools.normalizeRelation("subclass", "all", "all", "subclasses"),
                 "an unrecognised relation is an error, not a silent default");
     }
+
+    @Test
+    void requireReasonerReportsRetryableBusyErrorWhileClassificationIsInProgress() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLOntology o = ontology(m, "http://example.org/rt-busy");
+        OWLModelManager base = FakeModelManager.over(o);
+        org.protege.editor.owl.model.inference.OWLReasonerManager busyRm =
+                (org.protege.editor.owl.model.inference.OWLReasonerManager) java.lang.reflect.Proxy
+                        .newProxyInstance(ReasonerToolsCoverageTest.class.getClassLoader(),
+                                new Class<?>[] {org.protege.editor.owl.model.inference.OWLReasonerManager.class},
+                                (proxy, method, args) -> "getReasonerStatus".equals(method.getName())
+                                        ? org.protege.editor.owl.model.inference.ReasonerStatus.INITIALIZATION_IN_PROGRESS
+                                        : null);
+        OWLModelManager mm = (OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                ReasonerToolsCoverageTest.class.getClassLoader(),
+                new Class<?>[] {OWLModelManager.class},
+                (proxy, method, args) -> "getOWLReasonerManager".equals(method.getName())
+                        ? busyRm : method.invoke(base, args));
+
+        ToolArgException reasonerEx = org.junit.jupiter.api.Assertions.assertThrows(
+                ToolArgException.class, () -> ReasonerTools.requireReasoner(mm));
+        assertEquals("reasoner_busy", reasonerEx.code());
+        assertTrue(reasonerEx.retryable());
+        assertTrue(reasonerEx.getMessage().contains("INITIALIZATION_IN_PROGRESS"));
+
+        ToolArgException sparqlEx = org.junit.jupiter.api.Assertions.assertThrows(
+                ToolArgException.class, () -> SparqlTools.requireReasoner(mm));
+        assertEquals("reasoner_busy", sparqlEx.code());
+        assertTrue(sparqlEx.retryable());
+        assertTrue(sparqlEx.getMessage().contains("INITIALIZATION_IN_PROGRESS"));
+    }
 }

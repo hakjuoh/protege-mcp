@@ -214,6 +214,13 @@ public final class SparqlTools {
             throw new ToolArgException("include_inferred=true but no reasoner is selected in Protégé "
                     + "(Reasoner menu). Select one and run_reasoner, or query without inferences.");
         }
+        if (status == ReasonerStatus.INITIALIZATION_IN_PROGRESS) {
+            throw new ToolArgException("reasoner_busy",
+                    "include_inferred=true but reasoner classification is still running in Protégé "
+                            + "(status INITIALIZATION_IN_PROGRESS) — wait for it to finish and retry, "
+                            + "or query without inferences.",
+                    Map.of("reasoner_status", status.name()), true);
+        }
         if (!status.isEnableStop()) {
             throw new ToolArgException("include_inferred=true but the reasoner has no current results — "
                     + "run_reasoner was not called, or the last classification failed and reset to the "

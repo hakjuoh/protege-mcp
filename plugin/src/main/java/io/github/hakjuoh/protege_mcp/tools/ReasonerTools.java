@@ -1167,6 +1167,12 @@ public final class ReasonerTools {
         if (status == ReasonerStatus.NO_REASONER_FACTORY_CHOSEN) {
             throw new ToolArgException("No reasoner is selected in Protégé (Reasoner menu).");
         }
+        if (status == ReasonerStatus.INITIALIZATION_IN_PROGRESS) {
+            throw new ToolArgException("reasoner_busy",
+                    "Reasoner classification is still running in Protégé "
+                            + "(status INITIALIZATION_IN_PROGRESS) — wait for it to finish and retry.",
+                    Map.of("reasoner_status", status.name()), true);
+        }
         if (!status.isEnableStop()) {
             throw new ToolArgException("The reasoner has no current results — run_reasoner was not called, "
                     + "or the last classification failed and reset to the Null reasoner (check "
