@@ -292,8 +292,13 @@ class WorkspaceLifecycleToolsTest {
         assertFalse(fx.history().canUndo(),
                 "close must drop undo entries that point at the removed ontology object");
 
-        // 4. Close non-active IMP cleanly without force
-        CallToolResult closeImp = call(fx.ctx(), "close_ontology", Map.of("ontology_iri", ONT_IMP));
+        // 4. Closing imported IMP refuses by default and succeeds with force_imported=true
+        CallToolResult refusedImp = call(fx.ctx(), "close_ontology", Map.of("ontology_iri", ONT_IMP));
+        assertTrue(Boolean.TRUE.equals(refusedImp.isError()));
+        assertEquals("ontology_imported", structured(refusedImp).get("code"));
+
+        CallToolResult closeImp = call(fx.ctx(), "close_ontology",
+                Map.of("ontology_iri", ONT_IMP, "force_imported", true));
         assertFalse(Boolean.TRUE.equals(closeImp.isError()));
         Map<String, Object> closeImpBody = structured(closeImp);
         assertEquals(ONT_IMP, closeImpBody.get("closed_ontology_iri"));
