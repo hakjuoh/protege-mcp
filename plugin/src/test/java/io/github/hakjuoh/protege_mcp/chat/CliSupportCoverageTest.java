@@ -183,8 +183,10 @@ class CliSupportCoverageTest {
     @Test
     void loginShellWrapStructureThreeElementsExecPrefix() {
         Assumptions.assumeTrue(posix(), "POSIX login-shell wrapping only");
-        List<String> wrapped = CliSupport.loginShellWrap(List.of("tool", "--flag", "val ue"));
+        List<String> wrapped = CliSupport.loginShellWrap(
+                List.of("tool", "--flag", "val ue"), "Mac OS X", "/bin/sh");
         assertEquals(3, wrapped.size(), "wrapped form is [shell, -lc, script]");
+        assertEquals("/bin/sh", wrapped.get(0));
         assertEquals("-lc", wrapped.get(1));
         String script = wrapped.get(2);
         assertTrue(script.startsWith("exec "), "script must exec in-place: " + script);
@@ -201,9 +203,21 @@ class CliSupportCoverageTest {
     @Test
     void loginShellWrapShellIsExecutablePath() {
         Assumptions.assumeTrue(posix(), "POSIX login-shell wrapping only");
-        List<String> wrapped = CliSupport.loginShellWrap(List.of("x"));
+        List<String> wrapped = CliSupport.loginShellWrap(List.of("x"), "Mac OS X", "/bin/sh");
         File shell = new File(wrapped.get(0));
         assertTrue(shell.canExecute(), "selected shell must be an executable file: " + wrapped.get(0));
+    }
+
+    @Test
+    void loginShellWrapFallsBackForNonPosixShells() {
+        Assumptions.assumeTrue(posix(), "POSIX login-shell wrapping only");
+        for (String nonPosix : List.of("/bin/tcsh", "/bin/csh", "/usr/local/bin/fish")) {
+            List<String> wrapped = CliSupport.loginShellWrap(List.of("echo", "hi"), "Mac OS X", nonPosix);
+            assertEquals(3, wrapped.size());
+            assertEquals("-lc", wrapped.get(1));
+            assertTrue(CliSupport.isPosixLoginShell(wrapped.get(0)),
+                    () -> "non-POSIX shell " + nonPosix + " must fall back to a POSIX shell, got " + wrapped.get(0));
+        }
     }
 
     @Test
@@ -305,7 +319,7 @@ class CliSupportCoverageTest {
         AtomicReference<String> stderrRef = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
 
-        ChatProcess cp = CliSupport.spawn(List.of(exe.getAbsolutePath()), null, dir.toFile(),
+        ChatProcess cp = CliSupport.spawnDirect(List.of(exe.getAbsolutePath()), null, dir.toFile(),
                 lines::add,
                 (code, err) -> {
                     exitCode.set(code);
@@ -328,7 +342,7 @@ class CliSupportCoverageTest {
 
         List<String> lines = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch done = new CountDownLatch(1);
-        CliSupport.spawn(List.of(exe.getAbsolutePath()), null, dir.toFile(),
+        CliSupport.spawnDirect(List.of(exe.getAbsolutePath()), null, dir.toFile(),
                 lines::add, (c, e) -> done.countDown());
         assertTrue(done.await(15, TimeUnit.SECONDS));
         assertEquals(List.of("", "after"), lines, "blank line becomes empty string");
@@ -344,7 +358,7 @@ class CliSupportCoverageTest {
         AtomicInteger exitCode = new AtomicInteger(Integer.MIN_VALUE);
         AtomicReference<String> stderrRef = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
-        CliSupport.spawn(List.of(exe.getAbsolutePath()), null, dir.toFile(),
+        CliSupport.spawnDirect(List.of(exe.getAbsolutePath()), null, dir.toFile(),
                 l -> { }, (code, err) -> { exitCode.set(code); stderrRef.set(err); done.countDown(); });
         assertTrue(done.await(15, TimeUnit.SECONDS));
         assertEquals(4, exitCode.get());
@@ -360,7 +374,7 @@ class CliSupportCoverageTest {
 
         List<String> seen = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch done = new CountDownLatch(1);
-        CliSupport.spawn(List.of(exe.getAbsolutePath()), null, dir.toFile(),
+        CliSupport.spawnDirect(List.of(exe.getAbsolutePath()), null, dir.toFile(),
                 line -> {
                     seen.add(line);
                     if ("b".equals(line)) {
@@ -383,7 +397,7 @@ class CliSupportCoverageTest {
         extra.put("MY_TEST_VAR", "hello-env-42");
         List<String> lines = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch done = new CountDownLatch(1);
-        CliSupport.spawn(List.of(exe.getAbsolutePath()), extra, dir.toFile(),
+        CliSupport.spawnDirect(List.of(exe.getAbsolutePath()), extra, dir.toFile(),
                 lines::add, (c, e) -> done.countDown());
         assertTrue(done.await(15, TimeUnit.SECONDS));
         assertEquals(List.of("hello-env-42"), lines, "extraEnv must be visible to the child");
@@ -396,7 +410,7 @@ class CliSupportCoverageTest {
         Assumptions.assumeTrue(exe.canExecute());
         CountDownLatch done = new CountDownLatch(1);
         // Passing a null workingDir must not throw and must still run to completion.
-        ChatProcess cp = CliSupport.spawn(List.of(exe.getAbsolutePath()), null, null,
+        ChatProcess cp = CliSupport.spawnDirect(List.of(exe.getAbsolutePath()), null, null,
                 l -> { }, (c, e) -> done.countDown());
         assertNotNull(cp);
         assertTrue(done.await(15, TimeUnit.SECONDS), "null workingDir still runs the process to completion");
