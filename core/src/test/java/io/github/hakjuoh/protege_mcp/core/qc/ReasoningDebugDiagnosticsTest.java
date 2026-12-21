@@ -132,4 +132,41 @@ class ReasoningDebugDiagnosticsTest {
         assertEquals(2, repairs.get(0).get("justifications_covered"));
         assertEquals(true, repairs.get(0).get("owned_axioms_only"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void diagnoseMissingEntailmentReturnsTrulyNearestCommonAncestorsAndCapsAtSchemaLimit()
+            throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "http://example.org/nca#";
+        OWLOntology chainOnt = mgr.createOntology(IRI.create("http://example.org/nca-chain"));
+        OWLClass a = df.getOWLClass(IRI.create(ns + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(ns + "B"));
+        OWLClass prev = df.getOWLClass(IRI.create(ns + "C0"));
+        mgr.addAxiom(chainOnt, df.getOWLSubClassOfAxiom(a, prev));
+        mgr.addAxiom(chainOnt, df.getOWLSubClassOfAxiom(b, prev));
+        for (int i = 1; i <= 250; i++) {
+            OWLClass next = df.getOWLClass(IRI.create(ns + "C" + i));
+            mgr.addAxiom(chainOnt, df.getOWLSubClassOfAxiom(prev, next));
+            prev = next;
+        }
+        Map<String, Object> chainDiag = ReasoningDebugDiagnostics.diagnoseMissingEntailment(
+                chainOnt, df.getOWLSubClassOfAxiom(a, b));
+        assertEquals(List.of(ns + "C0"), chainDiag.get("nearest_common_ancestors"),
+                "only the single most specific common ancestor should be reported");
+        assertFalse(chainDiag.containsKey("nearest_common_ancestors_truncated"));
+
+        OWLOntology wideOnt = mgr.createOntology(IRI.create("http://example.org/nca-wide"));
+        for (int i = 0; i < 210; i++) {
+            OWLClass p = df.getOWLClass(IRI.create(ns + "P" + i));
+            mgr.addAxiom(wideOnt, df.getOWLSubClassOfAxiom(a, p));
+            mgr.addAxiom(wideOnt, df.getOWLSubClassOfAxiom(b, p));
+        }
+        Map<String, Object> wideDiag = ReasoningDebugDiagnostics.diagnoseMissingEntailment(
+                wideOnt, df.getOWLSubClassOfAxiom(a, b));
+        List<String> capped = (List<String>) wideDiag.get("nearest_common_ancestors");
+        assertEquals(200, capped.size(), "nearest_common_ancestors must stay within schema maxItems");
+        assertEquals(true, wideDiag.get("nearest_common_ancestors_truncated"));
+    }
 }

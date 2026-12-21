@@ -44612,6 +44612,9 @@
                 "maxItems" : 100,
                 "type" : "array"
               },
+              "missing_conjuncts_truncated" : {
+                "type" : "boolean"
+              },
               "missing_superclass_conditions" : {
                 "items" : {
                   "maxLength" : 65536,
@@ -44620,6 +44623,9 @@
                 },
                 "maxItems" : 100,
                 "type" : "array"
+              },
+              "missing_superclass_conditions_truncated" : {
+                "type" : "boolean"
               },
               "nearest_common_ancestors" : {
                 "items" : {
@@ -44630,6 +44636,9 @@
                 "maxItems" : 200,
                 "type" : "array"
               },
+              "nearest_common_ancestors_truncated" : {
+                "type" : "boolean"
+              },
               "open_world_hints" : {
                 "items" : {
                   "maxLength" : 4096,
@@ -44638,6 +44647,9 @@
                 },
                 "maxItems" : 50,
                 "type" : "array"
+              },
+              "open_world_hints_truncated" : {
+                "type" : "boolean"
               },
               "owa_blockers" : {
                 "items" : {
@@ -44664,6 +44676,9 @@
                 "maxItems" : 100,
                 "type" : "array"
               },
+              "owa_blockers_truncated" : {
+                "type" : "boolean"
+              },
               "property_gaps" : {
                 "items" : {
                   "additionalProperties" : false,
@@ -44683,6 +44698,9 @@
                 },
                 "maxItems" : 100,
                 "type" : "array"
+              },
+              "property_gaps_truncated" : {
+                "type" : "boolean"
               },
               "review_required" : {
                 "type" : "boolean"
@@ -44821,6 +44839,9 @@
                 "maxItems" : 100,
                 "type" : "array"
               },
+              "missing_conjuncts_truncated" : {
+                "type" : "boolean"
+              },
               "missing_superclass_conditions" : {
                 "items" : {
                   "maxLength" : 65536,
@@ -44829,6 +44850,9 @@
                 },
                 "maxItems" : 100,
                 "type" : "array"
+              },
+              "missing_superclass_conditions_truncated" : {
+                "type" : "boolean"
               },
               "nearest_common_ancestors" : {
                 "items" : {
@@ -44839,6 +44863,9 @@
                 "maxItems" : 200,
                 "type" : "array"
               },
+              "nearest_common_ancestors_truncated" : {
+                "type" : "boolean"
+              },
               "open_world_hints" : {
                 "items" : {
                   "maxLength" : 4096,
@@ -44847,6 +44874,9 @@
                 },
                 "maxItems" : 50,
                 "type" : "array"
+              },
+              "open_world_hints_truncated" : {
+                "type" : "boolean"
               },
               "owa_blockers" : {
                 "items" : {
@@ -44873,6 +44903,9 @@
                 "maxItems" : 100,
                 "type" : "array"
               },
+              "owa_blockers_truncated" : {
+                "type" : "boolean"
+              },
               "property_gaps" : {
                 "items" : {
                   "additionalProperties" : false,
@@ -44892,6 +44925,9 @@
                 },
                 "maxItems" : 100,
                 "type" : "array"
+              },
+              "property_gaps_truncated" : {
+                "type" : "boolean"
               },
               "review_required" : {
                 "type" : "boolean"

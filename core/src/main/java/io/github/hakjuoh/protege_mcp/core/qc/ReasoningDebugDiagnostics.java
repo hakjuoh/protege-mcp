@@ -200,16 +200,21 @@ public final class ReasoningDebugDiagnostics {
         return diag;
     }
 
+    private static final int MAX_NEAREST_COMMON_ANCESTORS = 200;
+    private static final int MAX_OWA_BLOCKERS = 100;
+    private static final int MAX_MISSING_CONJUNCTS = 100;
+    private static final int MAX_PROPERTY_GAPS = 100;
+    private static final int MAX_MISSING_SUPERCLASS_CONDITIONS = 100;
+    private static final int MAX_OPEN_WORLD_HINTS = 50;
+
     private static void diagnoseClassInclusion(OWLOntology active, Set<OWLOntology> closure,
             OWLClass sub, OWLClass sup, Map<String, Object> diag) {
         Set<OWLClass> subAnc = ancestors(sub, closure);
         Set<OWLClass> supAnc = ancestors(sup, closure);
-        List<String> common = subAnc.stream()
-                .filter(supAnc::contains)
-                .filter(c -> !c.isOWLThing())
+        List<String> common = nearestCommonAncestors(subAnc, supAnc, closure).stream()
                 .map(c -> c.getIRI().toString())
                 .sorted().toList();
-        diag.put("nearest_common_ancestors", common);
+        putBoundedList(diag, "nearest_common_ancestors", common, MAX_NEAREST_COMMON_ANCESTORS);
 
         boolean hasEquiv = !EntitySearcher.getEquivalentClasses(sup, closure).isEmpty();
         diag.put("lacks_equivalent_definition", !hasEquiv);
@@ -254,14 +259,16 @@ public final class ReasoningDebugDiagnostics {
         }
 
         List<Map<String, Object>> propertyGaps = detectPropertyGaps(subExprs, closure);
-        diag.put("missing_superclass_conditions", supRestrictions);
-        diag.put("owa_blockers", owaBlockers);
-        diag.put("missing_conjuncts", missingConjuncts);
-        diag.put("property_gaps", propertyGaps);
-        diag.put("open_world_hints", List.of(
+        putBoundedList(diag, "missing_superclass_conditions", supRestrictions,
+                MAX_MISSING_SUPERCLASS_CONDITIONS);
+        putBoundedList(diag, "owa_blockers", owaBlockers, MAX_OWA_BLOCKERS);
+        putBoundedList(diag, "missing_conjuncts", missingConjuncts, MAX_MISSING_CONJUNCTS);
+        putBoundedList(diag, "property_gaps", propertyGaps, MAX_PROPERTY_GAPS);
+        putBoundedList(diag, "open_world_hints", List.of(
                 "OWL uses the Open World Assumption: asserted SubClassOf alone does not entail "
                         + "membership in a defined EquivalentClasses(sup, ...) unless all necessary "
-                        + "and sufficient restrictions on sup are entailed for sub."));
+                        + "and sufficient restrictions on sup are entailed for sub."),
+                MAX_OPEN_WORLD_HINTS);
     }
 
     private static void diagnoseClassAssertion(OWLOntology active, Set<OWLOntology> closure,
@@ -296,13 +303,14 @@ public final class ReasoningDebugDiagnostics {
                 }
             }
         }
-        diag.put("owa_blockers", owaBlockers);
-        diag.put("missing_conjuncts", missingConjuncts);
+        putBoundedList(diag, "owa_blockers", owaBlockers, MAX_OWA_BLOCKERS);
+        putBoundedList(diag, "missing_conjuncts", missingConjuncts, MAX_MISSING_CONJUNCTS);
         diag.put("property_gaps", List.of());
-        diag.put("open_world_hints", List.of(
+        putBoundedList(diag, "open_world_hints", List.of(
                 "OWL uses the Open World Assumption: an individual is not inferred to belong to "
                         + "a defined class unless all required conjuncts (and existential fillers) "
-                        + "are asserted or entailed for that individual."));
+                        + "are asserted or entailed for that individual."),
+                MAX_OPEN_WORLD_HINTS);
     }
 
     private static Set<OWLClassExpression> collectClassConjuncts(OWLClass cls, Set<OWLOntology> closure) {
@@ -587,6 +595,80 @@ public final class ReasoningDebugDiagnostics {
         return ax.getSignature().stream()
                 .mapToInt(e -> active.getReferencingAxioms(e).size())
                 .sum();
+    }
+
+    private static <T> void putBoundedList(Map<String, Object> target, String key,
+            List<T> items, int maxItems) {
+        if (items.size() > maxItems) {
+            target.put(key, new ArrayList<>(items.subList(0, maxItems)));
+            target.put(key + "_truncated", true);
+        } else {
+            target.put(key, items);
+        }
+    }
+
+    /**
+     * Most specific common named ancestors of {@code sub} and {@code sup} (excluding
+     * {@code owl:Thing}): removes any common ancestor that is strictly above another common
+     * ancestor while staying cycle-safe for mutually equivalent/cyclic classes.
+     */
+    private static Set<OWLClass> nearestCommonAncestors(Set<OWLClass> subAnc, Set<OWLClass> supAnc,
+            Set<OWLOntology> closure) {
+        Set<OWLClass> common = new LinkedHashSet<>();
+        for (OWLClass cls : subAnc) {
+            if (!cls.isOWLThing() && supAnc.contains(cls)) {
+                common.add(cls);
+            }
+        }
+        if (common.size() <= 1) {
+            return common;
+        }
+        Map<OWLClass, Set<OWLClass>> parentsInCommon = new LinkedHashMap<>();
+        for (OWLClass cls : common) {
+            Set<OWLClass> parents = new LinkedHashSet<>();
+            for (OWLClassExpression sup : EntitySearcher.getSuperClasses(cls, closure)) {
+                if (!sup.isAnonymous()) {
+                    OWLClass parent = sup.asOWLClass();
+                    if (!parent.equals(cls) && common.contains(parent)) {
+                        parents.add(parent);
+                    }
+                }
+            }
+            parentsInCommon.put(cls, parents);
+        }
+        Set<OWLClass> strictlyDominated = new LinkedHashSet<>();
+        for (Map.Entry<OWLClass, Set<OWLClass>> entry : parentsInCommon.entrySet()) {
+            OWLClass child = entry.getKey();
+            for (OWLClass parent : entry.getValue()) {
+                if (!strictlyDominated.contains(parent)
+                        && !reachesInCommon(parent, child, parentsInCommon)) {
+                    strictlyDominated.add(parent);
+                }
+            }
+        }
+        Set<OWLClass> nearest = new LinkedHashSet<>(common);
+        nearest.removeAll(strictlyDominated);
+        return nearest.isEmpty() ? common : nearest;
+    }
+
+    private static boolean reachesInCommon(OWLClass start, OWLClass target,
+            Map<OWLClass, Set<OWLClass>> parentsInCommon) {
+        Set<OWLClass> visited = new LinkedHashSet<>();
+        Deque<OWLClass> queue = new ArrayDeque<>();
+        queue.add(start);
+        visited.add(start);
+        while (!queue.isEmpty()) {
+            OWLClass cur = queue.poll();
+            for (OWLClass next : parentsInCommon.getOrDefault(cur, Set.of())) {
+                if (next.equals(target)) {
+                    return true;
+                }
+                if (visited.add(next)) {
+                    queue.add(next);
+                }
+            }
+        }
+        return false;
     }
 
     private static Set<OWLClass> ancestors(OWLClass cls, Set<OWLOntology> closure) {
