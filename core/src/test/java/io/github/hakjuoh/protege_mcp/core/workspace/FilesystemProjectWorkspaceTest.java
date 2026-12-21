@@ -2308,7 +2308,7 @@ class FilesystemProjectWorkspaceTest {
         Path link = temp.resolve(".symlink-probe-link");
         try {
             Files.createSymbolicLink(link, target.getFileName());
-        } catch (UnsupportedOperationException unsupported) {
+        } catch (UnsupportedOperationException | IOException unsupported) {
             org.junit.jupiter.api.Assumptions.abort(
                     "symbolic links are unavailable: " + unsupported);
         } finally {

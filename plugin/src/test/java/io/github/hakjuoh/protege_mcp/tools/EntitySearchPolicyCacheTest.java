@@ -104,6 +104,7 @@ class EntitySearchPolicyCacheTest {
     @Test
     void policyDirectorySwapBetweenDiscoveryAndCaptureFallsBackToDefaults(@TempDir Path temp)
             throws Exception {
+        assumeSymbolicLinksSupported(temp);
         Path project = Files.createDirectories(temp.resolve("project"));
         Path policyDirectory = project.resolve(".protege-mcp");
         Path policyPath = policyDirectory.resolve("project.yaml");
@@ -121,8 +122,6 @@ class EntitySearchPolicyCacheTest {
         try {
             assertEquals(EntitySearch.Settings.defaults(), cache.resolve(live));
             assertEquals(0, cache.loads(), "an escaped source is never parsed or cached");
-        } catch (UnsupportedOperationException unsupported) {
-            Assumptions.abort("symbolic links are unavailable: " + unsupported);
         } finally {
             if (Files.isSymbolicLink(policyDirectory)) Files.deleteIfExists(policyDirectory);
             if (Files.exists(savedDirectory)) Files.move(savedDirectory, policyDirectory);
@@ -132,6 +131,7 @@ class EntitySearchPolicyCacheTest {
     @Test
     void samePathOrdinaryProjectReplacementCannotSupplyCachedSettings(@TempDir Path temp)
             throws Exception {
+        assumeHardLinksSupported(temp);
         Path project = Files.createDirectories(temp.resolve("project"));
         Path policyPath = project.resolve(".protege-mcp/project.yaml");
         write(policyPath, "trustedAlias", "en", "und");
@@ -144,12 +144,8 @@ class EntitySearchPolicyCacheTest {
             Files.createLink(policyPath, saved.resolve(".protege-mcp/project.yaml"));
         });
 
-        try {
-            assertEquals(EntitySearch.Settings.defaults(), cache.resolve(live));
-            assertEquals(0, cache.loads());
-        } catch (UnsupportedOperationException unsupported) {
-            Assumptions.abort("hard links are unavailable: " + unsupported);
-        }
+        assertEquals(EntitySearch.Settings.defaults(), cache.resolve(live));
+        assertEquals(0, cache.loads());
     }
 
     @Test
@@ -169,6 +165,32 @@ class EntitySearchPolicyCacheTest {
 
         assertEquals(EntitySearch.Settings.defaults(), cache.resolve(live));
         assertEquals(0, cache.loads(), "a replacement source inode is never parsed or cached");
+    }
+
+    private static void assumeHardLinksSupported(Path dir) throws IOException {
+        Path source = Files.writeString(dir.resolve(".hardlink-probe-source"), "");
+        Path link = dir.resolve(".hardlink-probe-link");
+        try {
+            Files.createLink(link, source);
+        } catch (UnsupportedOperationException unsupported) {
+            Assumptions.abort("hard links are unavailable: " + unsupported);
+        } finally {
+            Files.deleteIfExists(link);
+            Files.deleteIfExists(source);
+        }
+    }
+
+    private static void assumeSymbolicLinksSupported(Path dir) throws IOException {
+        Path target = Files.writeString(dir.resolve(".symlink-probe-target"), "");
+        Path link = dir.resolve(".symlink-probe-link");
+        try {
+            Files.createSymbolicLink(link, target.getFileName());
+        } catch (UnsupportedOperationException | IOException unsupported) {
+            Assumptions.abort("symbolic links are unavailable: " + unsupported);
+        } finally {
+            Files.deleteIfExists(link);
+            Files.deleteIfExists(target);
+        }
     }
 
     private static void write(Path policyPath, String local, String preferred, String fallback)
