@@ -141,6 +141,10 @@ public final class InternalApiServlet extends HttpServlet {
     }
 
     private void info(HttpServletResponse resp, AuthContext ctx) throws IOException {
+        if (registry.isSealedForShutdown()) {
+            unavailable(resp, ctx);
+            return;
+        }
         BrokerState state = identity.get();
         ObjectNode node = mapper.createObjectNode();
         node.put("service", "protege-mcp-broker");

@@ -110,7 +110,7 @@ public final class BrokerLink {
                     UUID.randomUUID().toString(), controller.getBoundPort(), secret,
                     "Protege window " + (windows.size() + 1), now, now));
             windowAdded = true;
-            syncRegistration();
+            syncRegistrationWithReacquire(controller);
             installShutdownHook();
             startHeartbeats();
             log.info("protege-mcp: window registered with the shared broker at {}", client.baseUrl());
@@ -256,6 +256,35 @@ public final class BrokerLink {
             // broker that still answers rather than spawning a competing version beside it.
             return candidate.probe() ? candidate : null;
         }
+    }
+
+    /**
+     * Register (or heartbeat) with the broker, re-acquiring a live broker when the one discovered
+     * before {@code startBrokerManaged()} sealed for idle shutdown or exited during window startup.
+     */
+    synchronized void syncRegistrationWithReacquire(McpServerController controller)
+            throws IOException, InterruptedException {
+        IOException lastFailure = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                syncRegistration();
+                return;
+            } catch (IOException e) {
+                lastFailure = e;
+                if ((controller != null && controller.isDisposed()) || attempt == 2) {
+                    throw e;
+                }
+                log.info("protege-mcp: broker registration failed after discovery ({}); re-acquiring broker",
+                        e.getMessage());
+                client = null;
+                brokerBaseUrl = null;
+                processId = null;
+                if (!ensureClient(true)) {
+                    throw e;
+                }
+            }
+        }
+        throw lastFailure;
     }
 
     /** (Re-)register this process with the full current window list. */

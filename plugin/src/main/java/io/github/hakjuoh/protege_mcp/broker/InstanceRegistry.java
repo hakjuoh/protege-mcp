@@ -406,6 +406,10 @@ public final class InstanceRegistry {
                 && quarantinedWindows.isEmpty();
     }
 
+    synchronized boolean isSealedForShutdown() {
+        return sealedForShutdown;
+    }
+
     synchronized boolean sealForRequestedShutdown() {
         return sealForRequestedShutdown(() -> { });
     }
