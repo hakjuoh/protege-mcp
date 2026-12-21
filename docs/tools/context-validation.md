@@ -360,12 +360,10 @@ input form: a cached change-set preview (`change_set_id` from `preview_change_se
 `create_properties` with `preview=true` — its stored normalized delta, with the preview's
 `base_revision` echoed), or an asserted diff pair (`left`, default the active ontology, against a loaded
 `right` ontology or a privately loaded `right_document`, the same machinery as `diff_ontologies`). Every
-category reports exact counts with bounded samples (`limit`), and the whole result is labelled
-`analysis: "syntactic"`: co-occurrence in an asserted axiom proves syntactic reachability, never logical
-impact — run `semantic_diff` `mode=inferred|both` for entailment-level evidence. Impact driven by an
-inferred (reasoner-computed) delta is deliberately deferred: this tool analyzes the **asserted
-projection** of a change only, and the result's `note` points to `semantic_diff mode=inferred|both`
-for proven logical impact.
+category reports exact counts with bounded samples (`limit`). By default the result is labelled
+`analysis: "syntactic"` over the asserted delta; pass `include_inferred=true` with `change_set_id` to
+also run isolated `inferred-diff-v1` analysis using the selected reasoner and populate `inferred_impact`
+(or run `semantic_diff mode=inferred|both` for full entailment-level diffs).
 
 *Read-only.* A `right_document` is loaded privately (workspace import mappings plus any sibling
 `catalog-v001.xml`, like `diff_ontologies`) and never attached to the workspace. A change-set entry is
