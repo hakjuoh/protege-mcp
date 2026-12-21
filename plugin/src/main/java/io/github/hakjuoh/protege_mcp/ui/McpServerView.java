@@ -165,7 +165,14 @@ public class McpServerView extends AbstractOWLViewComponent {
                 c.getEndpointUrl(), c.isPortFallback(), c.getConfiguredPort());
         setTextIfChanged(connectionLabel, connection.isEmpty() ? " " : connection);
         setToolTipIfChanged(connectionLabel, connection.isEmpty() ? null : connection);
-        String warning = ServerViewText.startupWarningLine(c.getStartupWarnings());
+        java.util.List<String> warnings = new java.util.ArrayList<>(c.getStartupWarnings());
+        String brokerMismatch = c.isBrokerManaged()
+                ? io.github.hakjuoh.protege_mcp.broker.BrokerLink.get().configMismatchWarning()
+                : null;
+        if (brokerMismatch != null && !brokerMismatch.isEmpty()) {
+            warnings.add(brokerMismatch);
+        }
+        String warning = ServerViewText.startupWarningLine(warnings);
         setTextIfChanged(startupWarningLabel, warning);
         setToolTipIfChanged(startupWarningLabel, warning.isEmpty() ? null : warning);
         boolean showWarning = !warning.isEmpty();

@@ -246,4 +246,107 @@ class BrokerLinkTest {
             legacy.stop();
         }
     }
+
+    @Test
+    void idleBrokerWithMismatchedBindAddressOrPortIsRetiredForRespawn() throws Exception {
+        AtomicInteger shutdownCalls = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
+        EmbeddedHttpServer server = new EmbeddedHttpServer();
+        server.addServlet(new HttpServlet() {
+            @Override
+            protected void service(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+                req.getInputStream().readAllBytes();
+                String ts = req.getHeader(BrokerInternalAuth.TIMESTAMP_HEADER);
+                String nonce = req.getHeader(BrokerInternalAuth.NONCE_HEADER);
+                String fullPath = "/internal" + (req.getPathInfo() == null ? "" : req.getPathInfo());
+                int status;
+                String body;
+                if ("/info".equals(req.getPathInfo())) {
+                    if (stopped.get()) {
+                        status = 503;
+                        body = "{\"error\":\"broker_unavailable\"}";
+                    } else {
+                        status = 200;
+                        body = "{\"service\":\"protege-mcp-broker\",\"version\":\""
+                                + io.github.hakjuoh.protege_mcp.server.McpServerManager.SERVER_VERSION
+                                + "\",\"port\":8123,\"bind_address\":\"0.0.0.0\",\"shutdown_eligible\":true}";
+                    }
+                } else if ("/shutdown".equals(req.getPathInfo())) {
+                    shutdownCalls.incrementAndGet();
+                    stopped.set(true);
+                    status = 200;
+                    body = "{\"ok\":true}";
+                } else {
+                    status = 404;
+                    body = "{}";
+                }
+                byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                resp.setStatus(status);
+                resp.setContentType("application/json");
+                resp.setHeader(BrokerInternalAuth.BROKER_PROOF_HEADER,
+                        BrokerInternalAuth.signResponse("secret", status, req.getMethod(),
+                                fullPath, ts, nonce, bytes));
+                resp.getOutputStream().write(bytes);
+            }
+        }, "/internal/*", false);
+        int port = server.start(0);
+        try {
+            BrokerClient candidate = new BrokerClient("http://127.0.0.1:" + port, "secret");
+            BrokerLink link = new BrokerLink(new BrokerHome(temporary.resolve("bind-retire-home")));
+
+            // Preferences changed from 0.0.0.0:8123 back to 127.0.0.1:8123: idle broker must retire.
+            BrokerClient retained = link.maybeRetireForUpgrade(candidate, true, 8123, "127.0.0.1");
+            org.junit.jupiter.api.Assertions.assertNull(retained,
+                    "idle broker with mismatched bind address must be retired so a new one spawns");
+            assertEquals(1, shutdownCalls.get());
+            org.junit.jupiter.api.Assertions.assertNull(link.configMismatchWarning());
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
+    void busyBrokerWithMismatchedPortIsKeptAndSurfacesConfigMismatchWarning() throws Exception {
+        AtomicInteger shutdownCalls = new AtomicInteger();
+        EmbeddedHttpServer server = new EmbeddedHttpServer();
+        server.addServlet(new HttpServlet() {
+            @Override
+            protected void service(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+                req.getInputStream().readAllBytes();
+                String ts = req.getHeader(BrokerInternalAuth.TIMESTAMP_HEADER);
+                String nonce = req.getHeader(BrokerInternalAuth.NONCE_HEADER);
+                String fullPath = "/internal" + (req.getPathInfo() == null ? "" : req.getPathInfo());
+                int status = 200;
+                String body = "{\"service\":\"protege-mcp-broker\",\"version\":\""
+                        + io.github.hakjuoh.protege_mcp.server.McpServerManager.SERVER_VERSION
+                        + "\",\"port\":8123,\"bind_address\":\"127.0.0.1\",\"shutdown_eligible\":false}";
+                if ("/shutdown".equals(req.getPathInfo())) {
+                    shutdownCalls.incrementAndGet();
+                }
+                byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                resp.setStatus(status);
+                resp.setContentType("application/json");
+                resp.setHeader(BrokerInternalAuth.BROKER_PROOF_HEADER,
+                        BrokerInternalAuth.signResponse("secret", status, req.getMethod(),
+                                fullPath, ts, nonce, bytes));
+                resp.getOutputStream().write(bytes);
+            }
+        }, "/internal/*", false);
+        int port = server.start(0);
+        try {
+            BrokerClient candidate = new BrokerClient("http://127.0.0.1:" + port, "secret");
+            BrokerLink link = new BrokerLink(new BrokerHome(temporary.resolve("busy-mismatch-home")));
+
+            BrokerClient retained = link.maybeRetireForUpgrade(candidate, true, 9000, "127.0.0.1");
+            assertSame(candidate, retained, "busy broker must not be shut down out from under peers");
+            assertEquals(0, shutdownCalls.get());
+            org.junit.jupiter.api.Assertions.assertNotNull(link.configMismatchWarning());
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    link.configMismatchWarning().contains("8123")
+                            && link.configMismatchWarning().contains("9000"),
+                    "warning should name old and new endpoints: " + link.configMismatchWarning());
+        } finally {
+            server.stop();
+        }
+    }
 }

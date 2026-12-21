@@ -150,6 +150,7 @@ public final class InternalApiServlet extends HttpServlet {
         node.put("service", "protege-mcp-broker");
         node.put("pid", state == null ? 0 : state.pid);
         node.put("port", state == null ? 0 : state.port);
+        node.put("bind_address", state == null ? "" : state.bindAddress);
         node.put("version", state == null ? "" : state.version);
         node.put("startedAt", state == null ? 0 : state.startedAt);
         node.put("processes", registry.processCount());

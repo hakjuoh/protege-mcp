@@ -53,4 +53,18 @@ class BrokerStateTest {
         assertTrue(BrokerState.fromJson("{\"pid\":7,\"host\":\"127.0.0.1\",\"port\":0}").isEmpty());
         assertTrue(BrokerState.fromJson("not json").isEmpty());
     }
+
+    @Test
+    void bindAddressRoundTripsAndFallsBackToHostForLegacyJson() {
+        BrokerState wildcard = new BrokerState(42, "127.0.0.1", "0.0.0.0", 8123, "0.9.0", 7);
+        Optional<BrokerState> read = BrokerState.fromJson(wildcard.toJson());
+        assertTrue(read.isPresent());
+        assertEquals("127.0.0.1", read.get().host);
+        assertEquals("0.0.0.0", read.get().bindAddress);
+
+        Optional<BrokerState> legacy = BrokerState.fromJson(
+                "{\"pid\":7,\"host\":\"127.0.0.1\",\"port\":8123,\"version\":\"0.8.6\",\"startedAt\":1}");
+        assertTrue(legacy.isPresent());
+        assertEquals("127.0.0.1", legacy.get().bindAddress);
+    }
 }

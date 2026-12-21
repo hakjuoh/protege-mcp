@@ -99,7 +99,7 @@ public final class BrokerServer {
 
         int bound = http.start(port);
         identity = new BrokerState(ProcessHandle.current().pid(),
-                EmbeddedHttpServer.connectHost(bindAddress), bound, version,
+                EmbeddedHttpServer.connectHost(bindAddress), bindAddress, bound, version,
                 System.currentTimeMillis());
         home.writeState(identity);
 

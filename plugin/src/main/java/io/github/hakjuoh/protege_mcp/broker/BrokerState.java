@@ -16,12 +16,14 @@ public final class BrokerState {
 
     public final long pid;
     public final String host;
+    /** The actual socket bind address (e.g. {@code 0.0.0.0} vs {@code 127.0.0.1}); defaults to {@link #host}. */
+    public final String bindAddress;
     public final int port;
     public final String version;
     public final long startedAt;
 
     public BrokerState(long pid, int port, String version, long startedAt) {
-        this(pid, DEFAULT_HOST, port, version, startedAt);
+        this(pid, DEFAULT_HOST, DEFAULT_HOST, port, version, startedAt);
     }
 
     /**
@@ -30,8 +32,14 @@ public final class BrokerState {
      *     instances and local clients can always reach it.
      */
     public BrokerState(long pid, String host, int port, String version, long startedAt) {
+        this(pid, host, host, port, version, startedAt);
+    }
+
+    public BrokerState(long pid, String host, String bindAddress, int port, String version,
+            long startedAt) {
         this.pid = pid;
         this.host = host == null || host.isEmpty() ? DEFAULT_HOST : host;
+        this.bindAddress = bindAddress == null || bindAddress.isEmpty() ? this.host : bindAddress;
         this.port = port;
         this.version = version;
         this.startedAt = startedAt;
@@ -45,6 +53,7 @@ public final class BrokerState {
         ObjectNode node = MAPPER.createObjectNode();
         node.put("pid", pid);
         node.put("host", host);
+        node.put("bindAddress", bindAddress);
         node.put("port", port);
         node.put("version", version);
         node.put("startedAt", startedAt);
@@ -58,11 +67,14 @@ public final class BrokerState {
             if (port <= 0) {
                 return Optional.empty();
             }
+            String host = node.path("host").asText(DEFAULT_HOST);
+            String bindAddress = node.path("bindAddress").asText(host);
             return Optional.of(new BrokerState(
                     node.path("pid").asLong(0),
                     // Absent in broker.json written by older plugin versions: those brokers always
                     // bound loopback, so the default reconstructs their reality.
-                    node.path("host").asText(DEFAULT_HOST),
+                    host,
+                    bindAddress,
                     port,
                     node.path("version").asText(""),
                     node.path("startedAt").asLong(0)));

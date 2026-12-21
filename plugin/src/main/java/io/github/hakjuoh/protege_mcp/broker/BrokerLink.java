@@ -56,6 +56,7 @@ public final class BrokerLink {
 
     /** EDT-readable mirrors of the synchronized state (see class javadoc on threading). */
     private volatile String brokerBaseUrl;
+    private volatile String configMismatchWarning;
     private volatile ScheduledExecutorService heartbeats;
 
     BrokerLink(BrokerHome home) {
@@ -148,6 +149,7 @@ public final class BrokerLink {
         if (windows.isEmpty()) {
             unregisterQuietly();
             stopHeartbeats();
+            configMismatchWarning = null;
         } else {
             try {
                 syncRegistration();
@@ -164,6 +166,14 @@ public final class BrokerLink {
     public String brokerMcpUrl() {
         String base = brokerBaseUrl;
         return base == null ? null : base + "/mcp";
+    }
+
+    /**
+     * Warning surfaced in the MCP Server view when an existing shared broker could not be retired
+     * after a port or bind-address preference change because another Protégé instance still uses it.
+     */
+    public String configMismatchWarning() {
+        return configMismatchWarning;
     }
 
     /** Push a heartbeat soon (e.g. right after a token regeneration) instead of waiting a tick. */
@@ -200,10 +210,12 @@ public final class BrokerLink {
         if (dirSecret == null) {
             dirSecret = home.ensureDirSecret();
         }
+        McpConfig config = McpConfig.load();
         var live = BrokerMain.findLiveBroker(home, dirSecret);
         if (live.isPresent()) {
             BrokerClient candidate = maybeRetireForUpgrade(
-                    new BrokerClient(live.get().baseUrl(), dirSecret), spawnIfMissing);
+                    new BrokerClient(live.get().baseUrl(), dirSecret), spawnIfMissing,
+                    config.getPort(), config.getBindAddress());
             if (candidate != null) {
                 client = candidate;
                 brokerBaseUrl = candidate.baseUrl();
@@ -213,43 +225,73 @@ public final class BrokerLink {
         if (!spawnIfMissing) {
             return false;
         }
-        McpConfig config = McpConfig.load();
         client = BrokerSpawner.ensureBroker(home, dirSecret,
                 config.getPort(), config.getBindAddress(), McpServerManager.SERVER_VERSION,
                 config.getBrokerLingerMs()).orElse(null);
         brokerBaseUrl = client == null ? null : client.baseUrl();
+        if (client != null) {
+            configMismatchWarning = null;
+        }
         return client != null;
     }
 
     /**
-     * Version takeover: an <em>idle</em> broker from a different plugin version is asked to retire
-     * so this (newer or older, but matching) plugin can spawn its own; a mismatched broker that
-     * other instances still reference is kept - interop beats disruption. Returns the client to use,
-     * or null when the caller should proceed to spawn.
+     * Version and listener-config takeover: an <em>idle</em> broker from a different plugin version
+     * or serving a different configured port/bind address is asked to retire so this plugin can
+     * spawn one matching the current preferences; a mismatched broker that other instances still
+     * reference is kept (with a warning surfaced to the view) - interop beats disruption. Returns
+     * the client to use, or null when the caller should proceed to spawn.
      */
     BrokerClient maybeRetireForUpgrade(BrokerClient candidate, boolean maySpawn)
             throws InterruptedException {
+        McpConfig config = McpConfig.load();
+        return maybeRetireForUpgrade(candidate, maySpawn, config.getPort(), config.getBindAddress());
+    }
+
+    BrokerClient maybeRetireForUpgrade(BrokerClient candidate, boolean maySpawn,
+            int configuredPort, String configuredBind) throws InterruptedException {
         try {
             JsonNode info = candidate.info();
             String brokerVersion = info.path("version").asText("");
-            if (McpServerManager.SERVER_VERSION.equals(brokerVersion)) {
+            int brokerPort = info.path("port").asInt(0);
+            String brokerBind = info.path("bind_address").asText("");
+            boolean versionMismatch = !McpServerManager.SERVER_VERSION.equals(brokerVersion);
+            boolean portMismatch = configuredPort > 0 && brokerPort > 0 && brokerPort != configuredPort;
+            boolean bindMismatch = !brokerBind.isEmpty() && configuredBind != null
+                    && !configuredBind.isEmpty() && !brokerBind.equals(configuredBind);
+            if (!versionMismatch && !portMismatch && !bindMismatch) {
+                configMismatchWarning = null;
                 return candidate;
             }
             boolean shutdownEligible = info.has("shutdown_eligible")
                     ? info.path("shutdown_eligible").asBoolean(false)
                     : info.path("processes").asInt(0) == 0;
             if (!shutdownEligible || !maySpawn) {
-                log.warn("protege-mcp: shared broker runs plugin version {} (this window runs {}) and "
-                        + "is still referenced - using it as-is", brokerVersion,
-                        McpServerManager.SERVER_VERSION);
+                if (portMismatch || bindMismatch) {
+                    String runningAt = (brokerBind.isEmpty() ? "" : brokerBind + ":")
+                            + (brokerPort > 0 ? brokerPort : "?");
+                    String desiredAt = (configuredBind == null ? "" : configuredBind + ":")
+                            + configuredPort;
+                    configMismatchWarning = "Shared broker is still listening on " + runningAt
+                            + " (preferences specify " + desiredAt
+                            + ") — close all Protege instances and reopen to apply.";
+                    log.warn("protege-mcp: {}", configMismatchWarning);
+                } else {
+                    configMismatchWarning = null;
+                    log.warn("protege-mcp: shared broker runs plugin version {} (this window runs {}) and "
+                            + "is still referenced - using it as-is", brokerVersion,
+                            McpServerManager.SERVER_VERSION);
+                }
                 return candidate;
             }
-            log.info("protege-mcp: retiring idle shared broker v{} to replace it with v{}",
-                    brokerVersion, McpServerManager.SERVER_VERSION);
+            log.info("protege-mcp: retiring idle shared broker (v{}, {}:{}) to replace with (v{}, {}:{})",
+                    brokerVersion, brokerBind, brokerPort,
+                    McpServerManager.SERVER_VERSION, configuredBind, configuredPort);
             candidate.requestShutdown();
             for (int i = 0; i < 20 && candidate.probe(); i++) {
                 Thread.sleep(150);
             }
+            configMismatchWarning = null;
             return null;
         } catch (IOException e) {
             // A quiescence race can make shutdown return 409 after the info snapshot. Keep using a
