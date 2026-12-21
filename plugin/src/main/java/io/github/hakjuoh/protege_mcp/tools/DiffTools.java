@@ -66,10 +66,13 @@ public final class DiffTools {
                         importNetwork = rules.importNetworkRule();
                     }
                     // Load the comparison document OFF the EDT (network/parse), then diff on the EDT.
+                    List<OntologyImportMapping> mappings = rightDoc != null
+                            ? ctx.access().compute(OntologyDocumentTools::workspaceImportMappings)
+                            : List.of();
                     List<String> unresolvedRight = rightDoc != null ? new ArrayList<>() : null;
                     Set<OWLAxiom> rightAxioms = rightDoc != null
-                            ? loadDocumentAxioms(rightDoc, includeImports, logicalOnly, importNetwork,
-                                    unresolvedRight)
+                            ? loadDocumentAxioms(rightDoc, includeImports, logicalOnly, mappings,
+                                    importNetwork, unresolvedRight)
                             : null;
                     String rightLabel = rightDoc != null ? rightDoc : rightRef;
                     return ctx.access().compute(mm -> diff(mm, leftRef, rightRef, rightAxioms, rightLabel,
@@ -370,9 +373,10 @@ public final class DiffTools {
     }
 
     private static Set<OWLAxiom> loadDocumentAxioms(String source, boolean closure,
-            boolean logicalOnly, DirectAccessPolicy.NetworkRule networkRule,
+            boolean logicalOnly, List<OntologyImportMapping> mappings,
+            DirectAccessPolicy.NetworkRule networkRule,
             Collection<String> unresolvedOut) {
-        return collect(loadDocument(source, List.of(), unresolvedOut, networkRule),
+        return collect(loadDocument(source, mappings, unresolvedOut, networkRule),
                 closure, logicalOnly);
     }
 

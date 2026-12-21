@@ -118,6 +118,53 @@ class DiffToolsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void diffOntologiesRightDocumentIncludeImportsUsesWorkspaceImportMappings(@TempDir Path temp)
+            throws Exception {
+        Path dirB = temp.resolve("q");
+        Path dirA = temp.resolve("p");
+        Files.createDirectories(dirB);
+        Files.createDirectories(dirA);
+        Path fileB = dirB.resolve("b.ttl");
+        Files.writeString(fileB, """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <http://ex.org/b> a owl:Ontology .
+                <http://ex.org/b#Imported> a owl:Class .
+                """);
+        Path fileA = dirA.resolve("a.ttl");
+        Files.writeString(fileA, """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                <http://ex.org/a> a owl:Ontology ;
+                    owl:imports <http://ex.org/b> .
+                <http://ex.org/a#Local> a owl:Class .
+                """);
+        Path fileACopy = dirA.resolve("a-copy.ttl");
+        Files.copy(fileA, fileACopy);
+
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        m.loadOntologyFromOntologyDocument(fileB.toFile());
+        var ontA = m.loadOntologyFromOntologyDocument(fileA.toFile());
+        var access = io.github.hakjuoh.protege_mcp.server.HeadlessAccess.over(
+                FakeModelManager.withNoReasonerSelected(ontA));
+        var controller = new io.github.hakjuoh.protege_mcp.server.McpServerController(access);
+        var ctx = new ToolContext(access, controller);
+        var registry = new ToolRegistry();
+        DiffTools.register(registry, ctx);
+        var diffTool = registry.build().stream()
+                .filter(s -> "diff_ontologies".equals(s.tool().name())).findFirst().orElseThrow();
+
+        var res = diffTool.callHandler().apply(ToolTestExchange.localAdmin(),
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest("diff_ontologies",
+                        java.util.Map.of("right_document", fileACopy.toString(),
+                                "include_imports", true)));
+        assertFalse(Boolean.TRUE.equals(res.isError()), () -> String.valueOf(res.content()));
+        java.util.Map<String, Object> body = (java.util.Map<String, Object>) res.structuredContent();
+        assertTrue(Boolean.TRUE.equals(body.get("identical")), () -> body.toString());
+        assertTrue(((java.util.List<?>) body.get("right_document_unresolved_imports")).isEmpty(),
+                () -> body.toString());
+    }
+
+    @Test
     void refusedSiblingCatalogReportsTheSameDiagnosticAsTheOtherLoadersForAnUnresolvedImport(
             @TempDir Path temp) throws Exception {
         // Same posture as load_ontology/merge_ontology_document: an unresolvable URN next to a
