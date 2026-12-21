@@ -716,6 +716,56 @@ class MaterializationToolsTest {
                         ToolTestExchange.localAdmin(), new CallToolRequest(name, arguments));
     }
 
+    @Test
+    void undoingNewOntologyCommitAllowsRetryAndRePreviewIntoEmptyLeftoverOntology(@TempDir Path temp)
+            throws Exception {
+        Path policy = writePolicy(temp);
+        OWLOntology source = sourceOntology(temp.resolve("ontology.ttl"));
+        HistoryManager history = new HistoryManagerImpl(source.getOWLOntologyManager());
+        source.getOWLOntologyManager().addOntologyChangeListener(history::logChanges);
+        ToolContext context = context(wire(source, history, new AtomicInteger()));
+        String destIri = "https://example.org/retry-after-undo";
+        try {
+            Map<String, Object> previewReq = Map.of(
+                    "categories", List.of("subclass_axioms"),
+                    "destination", Map.of("kind", "new_ontology", "identifier", destIri),
+                    "provenance", Map.of("generator", "protege-mcp-test", "purpose", "retry test"),
+                    "limits", Map.of("max_axioms_per_category", 100, "max_axioms_total", 100,
+                            "max_bytes", 1_048_576, "timeout_ms", 30_000),
+                    "policy_path", policy.toString());
+            Map<String, Object> preview = success(call(context, "materialize_inferences", previewReq));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> artifact = (Map<String, Object>) preview.get("artifact");
+
+            Map<String, Object> commitArgs = Map.of(
+                    "artifact_id", artifact.get("artifact_id"),
+                    "artifact_fingerprint", artifact.get("artifact_fingerprint"),
+                    "confirm", true,
+                    "policy_path", policy.toString());
+            Map<String, Object> first = success(call(context, "commit_materialization", commitArgs));
+            assertEquals(true, first.get("committed"));
+            OWLOntology created = source.getOWLOntologyManager().getOntology(IRI.create(destIri));
+            assertTrue(created != null && created.getAxiomCount() > 0);
+
+            // Undo reverts only the axiom broadcast, leaving the created ontology empty and loaded.
+            history.undo();
+            assertEquals(0, created.getAxiomCount());
+
+            // Retrying commit_materialization reuses the empty ontology instead of conflicting.
+            Map<String, Object> retried = success(call(context, "commit_materialization", commitArgs));
+            assertEquals(true, retried.get("committed"));
+            assertTrue(created.getAxiomCount() > 0);
+
+            // Undo again and verify a fresh preview also accepts the empty leftover destination.
+            history.undo();
+            assertEquals(0, created.getAxiomCount());
+            Map<String, Object> rePreview = success(call(context, "materialize_inferences", previewReq));
+            assertEquals(true, rePreview.get("preview_only"));
+        } finally {
+            context.dispose();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> success(CallToolResult result) {
         assertFalse(Boolean.TRUE.equals(result.isError()),

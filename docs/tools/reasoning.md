@@ -183,7 +183,7 @@ finish; late results are fenced and never published. If the sole cleanup worker 
 the reasoner never returns from disposal, the service remains fail-closed busy instead of accumulating
 undisposed reasoners.
 
-The live adapter accepts `new_ontology`, an explicitly policy-enabled `active_source` destination, and `project_file` (standalone round-trip-verified OWL file export). The headless adapter accepts only a project-confined `project_file`; it rejects every ontology project input as a file destination. Both headless preview and live `project_file` preview support the common 50,000-axiom ceiling. Live `new_ontology` and `active_source` previews require both axiom limits to be at most 500 so their one-broadcast/one-Undo commit remains inside the versioned 100 ms model-thread stall budget.
+The live adapter accepts `new_ontology`, an explicitly policy-enabled `active_source` destination, and `project_file` (standalone round-trip-verified OWL file export). The headless adapter accepts only a project-confined `project_file`; it rejects every ontology project input as a file destination. Both headless preview and live `project_file` preview support the common 50,000-axiom ceiling. Live `new_ontology` and `active_source` previews require both axiom limits to be at most 500 so their single-broadcast axiom commit remains inside the versioned 100 ms model-thread stall budget (`active_source` is one Undo unit; `new_ontology` ontology creation is not on the Undo stack, so undoing removes only the materialized axioms and leaves the empty ontology loaded, which can be reused on retry or unloaded with `close_ontology`).
 
 **Arguments**
 

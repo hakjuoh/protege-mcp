@@ -363,7 +363,8 @@ public final class MaterializationTools {
                     false, null, current));
         }
         if (target != null && "new_ontology".equals(
-                artifact.request().destination().kind())) {
+                artifact.request().destination().kind())
+                && !isReusableEmptyDestination(manager, target)) {
             throw prevented("materialization_destination_conflict",
                     "The new_ontology destination is already loaded with different content.",
                     false);
@@ -755,11 +756,30 @@ public final class MaterializationTools {
         if ("project_file".equals(destination.kind())) {
             rejectLoadedSourceAlias(manager, authorizedProjectFile);
         }
-        if ("new_ontology".equals(destination.kind())
-                && findTargetOntology(manager, destination) != null) {
-            throw prevented("materialization_destination_conflict",
-                    "The new_ontology destination is already loaded.", false);
+        if ("new_ontology".equals(destination.kind())) {
+            OWLOntology existing = findTargetOntology(manager, destination);
+            if (existing != null && !isReusableEmptyDestination(manager, existing)) {
+                throw prevented("materialization_destination_conflict",
+                        "The new_ontology destination is already loaded.", false);
+            }
         }
+    }
+
+    /**
+     * An empty, document-less non-active ontology left behind after undoing an earlier
+     * {@code new_ontology} commit can be safely reused on re-preview and retry without forcing
+     * the caller to close it first.
+     */
+    private static boolean isReusableEmptyDestination(OWLModelManager manager, OWLOntology target) {
+        if (target == null || target.equals(manager.getActiveOntology())) {
+            return false;
+        }
+        if (target.getAxiomCount() != 0 || !target.getAnnotations().isEmpty()
+                || !target.getImportsDeclarations().isEmpty()) {
+            return false;
+        }
+        IRI docIri = manager.getOWLOntologyManager().getOntologyDocumentIRI(target);
+        return SidecarPaths.toFile(docIri) == null;
     }
 
     private static void validateActiveDestination(OWLOntology active,
