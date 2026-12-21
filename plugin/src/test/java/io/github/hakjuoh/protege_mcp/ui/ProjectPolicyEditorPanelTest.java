@@ -83,17 +83,36 @@ class ProjectPolicyEditorPanelTest {
         // Initial loadFromDisk queued 1 callback; finish it first.
         assertEquals(1, queuedEdt.size());
         queuedEdt.pollFirst().run();
-        assertFalse(panel.applySettingsButton().isEnabled() && false);
+        assertTrue(panel.applySettingsButton().isEnabled());
 
-        // Start a validate, then force a reload with a newer generation before validate callback runs.
+        // Op A: generateStarter("general") captures generation N.
         panel.generateStarter("general");
-        Runnable staleCallback = queuedEdt.pollFirst();
-        // Reset busy via reflection isn't needed if we run the queued callback or test generation:
-        // Execute staleCallback only after advancing opGeneration via a new op? Since busy blocks
-        // concurrent ops, verify busy disables applySettingsButton while in-flight.
+        assertFalse(panel.applySettingsButton().isEnabled(), "busy disables Apply while in-flight");
+        Runnable callbackA = queuedEdt.pollFirst();
+        callbackA.run();
+        assertTrue(panel.applySettingsButton().isEnabled());
+
+        // Op B: user edits YAML and validates, advancing opGeneration to N+1.
+        String editedYaml = "# user-edited-after-op-A\n" + panel.yamlArea().getText();
+        panel.yamlArea().setText(editedYaml);
         panel.validateCurrentDraft();
+        Runnable callbackB = queuedEdt.pollFirst();
+        callbackB.run();
+        assertTrue(panel.yamlArea().getText().contains("# user-edited-after-op-A"));
+
+        // Replaying stale callbackA (gen N != N+1) must NOT overwrite the newer YAML draft.
+        callbackA.run();
+        assertTrue(panel.yamlArea().getText().contains("# user-edited-after-op-A"),
+                "stale generation callback must not overwrite newer YAML state");
+
+        // Op C is in-flight (busy=true, gen N+2); replaying stale callbackA must NOT clear busy.
+        panel.generateStarter("general");
         assertFalse(panel.applySettingsButton().isEnabled());
-        staleCallback.run();
+        Runnable callbackC = queuedEdt.pollFirst();
+        callbackA.run();
+        assertFalse(panel.applySettingsButton().isEnabled(),
+                "stale callback must not clear busy for an in-flight newer generation");
+        callbackC.run();
         assertTrue(panel.applySettingsButton().isEnabled());
     }
 
