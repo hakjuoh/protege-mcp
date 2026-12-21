@@ -297,9 +297,8 @@ public final class ImportGraphAnalysisService {
         return value == null ? "" : String.valueOf(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<String> strings(Object value) {
-        return value instanceof List<?> ? (List<String>) value : List.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value);
     }
 
     /** Immutable analysis payload. */

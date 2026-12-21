@@ -98,22 +98,7 @@ final class AuditFileMutex {
     }
 
     private static Path canonicalizeAuditRoot(Path normalizedRoot) throws IOException {
-        if (Files.exists(normalizedRoot, LinkOption.NOFOLLOW_LINKS)) {
-            return normalizedRoot.toRealPath();
-        }
-        java.util.List<Path> pending = new java.util.ArrayList<>();
-        Path probe = normalizedRoot;
-        while (probe != null && !Files.exists(probe, LinkOption.NOFOLLOW_LINKS)) {
-            if (probe.getFileName() != null) {
-                pending.add(probe.getFileName());
-            }
-            probe = probe.getParent();
-        }
-        Path base = probe != null ? probe.toRealPath() : normalizedRoot.getRoot();
-        for (int i = pending.size() - 1; i >= 0; i--) {
-            base = base.resolve(pending.get(i));
-        }
-        return base.normalize();
+        return io.github.hakjuoh.protege_mcp.core.workspace.ConfinedPaths.canonicalizePending(normalizedRoot);
     }
 
     private static FileLock acquireWithBackoff(FileChannel channel) throws IOException {

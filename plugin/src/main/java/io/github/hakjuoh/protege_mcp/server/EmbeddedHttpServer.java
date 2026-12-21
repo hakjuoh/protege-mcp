@@ -60,8 +60,7 @@ public final class EmbeddedHttpServer {
      * there could block the EDT.
      */
     public static boolean isLoopback(String address) {
-        return "127.0.0.1".equals(address) || "::1".equals(address) || "localhost".equals(address)
-                || (address != null && address.startsWith("127."));
+        return io.github.hakjuoh.protege_mcp.core.net.LoopbackHosts.isLiteralLoopback(address);
     }
 
     /** Register a servlet at {@code pathSpec} (e.g. {@code /mcp/*}). */

@@ -816,7 +816,7 @@ public final class SssomValidator {
         int colon = trimmed.indexOf(':');
         if (colon <= 0 || colon == trimmed.length() - 1) return null;
         String scheme = trimmed.substring(0, colon);
-        String base = prefixes.get(scheme);
+        String base = io.github.hakjuoh.protege_mcp.core.owl.PrefixExpansion.lookupPrefix(prefixes, scheme);
         if (base != null) {
             String expanded = base + trimmed.substring(colon + 1);
             return validAbsoluteIri(expanded) ? expanded : null;

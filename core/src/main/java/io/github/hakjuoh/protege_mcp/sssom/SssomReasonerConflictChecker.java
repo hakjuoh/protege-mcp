@@ -201,22 +201,8 @@ public final class SssomReasonerConflictChecker {
     }
 
     private static IRI resolveIri(String curieOrIri, Map<String, String> prefixes) {
-        if (curieOrIri == null || curieOrIri.isBlank()) {
-            return null;
-        }
-        String trimmed = curieOrIri.trim();
-        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")
-                || trimmed.startsWith("urn:")) {
-            return IRI.create(trimmed);
-        }
-        int idx = trimmed.indexOf(':');
-        if (idx > 0) {
-            String pfx = trimmed.substring(0, idx);
-            String ns = prefixes.get(pfx);
-            if (ns != null) {
-                return IRI.create(ns + trimmed.substring(idx + 1));
-            }
-        }
-        return null;
+        String expanded = io.github.hakjuoh.protege_mcp.core.owl.PrefixExpansion
+                .expandLenient(curieOrIri, prefixes, false);
+        return expanded == null ? null : IRI.create(expanded);
     }
 }

@@ -225,14 +225,14 @@ final class OttrTypeChecker {
             String msg = checkArg(a, paramType(p), scope);
             if (msg != null) {
                 out.add(TemplateDiagnostic.error("ottr_type_mismatch", "Argument " + (i + 1) + " of <"
-                        + inst.templateIri() + ">: " + msg, a.pos().line(), a.pos().col(), null, null, null));
+                        + inst.templateIri() + ">: " + msg, a.pos().line(), a.pos().col()));
             }
             if (p.nonBlank()) {
                 Term t = a.term();
                 if (t instanceof BlankLabel || t instanceof AnonBlank) {
                     out.add(TemplateDiagnostic.error("ottr_nonblank_mismatch", "Argument " + (i + 1) + " of <"
                             + inst.templateIri() + "> is non-blank but a blank node was given.",
-                            a.pos().line(), a.pos().col(), null, null, null));
+                            a.pos().line(), a.pos().col()));
                 } else if (t instanceof Var v && scope.containsKey(v.name()) && !scope.get(v.name()).nonBlank()) {
                     out.add(TemplateDiagnostic.error("ottr_nonblank_mismatch", "Parameter ?" + v.name()
                             + " is used as a non-blank argument (position " + (i + 1) + " of <" + inst.templateIri()
@@ -276,7 +276,7 @@ final class OttrTypeChecker {
         if (t != null && !known(t.iri())) {
             out.add(TemplateDiagnostic.error("unknown_ottr_type", "Unrecognized OTTR type <" + t.iri()
                     + ">. Use rdfs:Resource, ottr:IRI, an OWL entity type, rdfs:Literal or an XSD datatype.",
-                    pos.line(), pos.col(), null, null, null));
+                    pos.line(), pos.col()));
         }
     }
 }

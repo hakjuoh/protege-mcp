@@ -36,14 +36,8 @@ public final class VerifyOntologyTools {
         }
         String profile = Tools.optString(a, "profile");
         String failOn = Invariants.normalizeFailOn(Tools.optString(a, "fail_on"));
-        int limit = Tools.optInt(a, "limit", 1000);
-        if (limit <= 0) {
-            limit = 1000;
-        }
-        int timeout = Tools.optInt(a, "timeout_ms", 120_000);
-        if (timeout <= 0) {
-            timeout = 120_000;
-        }
+        int limit = Tools.optPositiveInt(a, "limit", 1000);
+        int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
         List<InvariantQcService.Invariant> invariants = Invariants.parse(queries);   // structural validation
         boolean needInferred = invariants.stream().anyMatch(InvariantQcService.Invariant::includeInferred);
         SuiteSnapshot snap = ctx.access().compute(mm -> SuiteSnapshot.capture(mm, needInferred));

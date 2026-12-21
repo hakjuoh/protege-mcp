@@ -121,7 +121,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         DISCARD,
         CANCEL
     }
-    private long opGeneration = 0L;
+    private final GenerationGuard opGeneration = new GenerationGuard();
     private List<PolicyIssue> currentIssues = List.of();
     private ProjectPolicy currentPolicy = ProjectPolicy.notFound();
     private Map<String, PolicyPreset> loadedPresets = new LinkedHashMap<>();
@@ -435,7 +435,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         }
         PresetOption selectedOpt = (PresetOption) starterPresetCombo.getSelectedItem();
         String selectedProfile = selectedOpt != null ? selectedOpt.id() : "general";
-        long gen = ++opGeneration;
+        long gen = opGeneration.next();
         setBusy(true, "Loading…");
         workerExecutor.execute(() -> {
             try {
@@ -448,14 +448,14 @@ final class ProjectPolicyEditorPanel extends JPanel {
                                 installedReasoners, selectedReasoner, selectedProfile, null)
                         : null;
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     applyLoaded(loaded, initialPreview, selectedProfile);
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     setBusy(false, "Load error: " + ex.getMessage());
@@ -472,7 +472,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         if (busy) {
             return;
         }
-        long gen = ++opGeneration;
+        long gen = opGeneration.next();
         setBusy(true, "Generating starter…");
         workerExecutor.execute(() -> {
             try {
@@ -480,7 +480,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         policyPath, activeDocument, activeOntologyIri,
                         installedReasoners, selectedReasoner, profile, null);
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     suppressEvents = true;
@@ -507,7 +507,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
-                    if (gen == opGeneration) {
+                    if (opGeneration.isCurrent(gen)) {
                         setBusy(false, "Starter error: " + ex.getMessage());
                     }
                 });
@@ -519,7 +519,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         if (policyPath == null || busy) {
             return;
         }
-        long gen = ++opGeneration;
+        long gen = opGeneration.next();
         String draft = yamlArea.getText();
         boolean applySettings = settingsDirty && (hasEffectivePolicy() || draft.isBlank());
         Map<String, Object> patch = applySettings ? buildPatchFromControls() : null;
@@ -532,7 +532,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 ValidationReport report = ProjectPolicyEditorService.validateDraft(
                         policyPath, effectiveYaml, activeDocument, activeOntologyIri, installedReasoners);
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     if (applySettings) {
@@ -554,7 +554,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     draftValid = false;
@@ -574,7 +574,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
             updateButtons();
             return;
         }
-        long gen = ++opGeneration;
+        long gen = opGeneration.next();
         Map<String, Object> patch = buildPatchFromControls();
         setBusy(true, "Applying settings…");
         workerExecutor.execute(() -> {
@@ -583,7 +583,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 ValidationReport report = ProjectPolicyEditorService.validateDraft(
                         policyPath, patched, activeDocument, activeOntologyIri, installedReasoners);
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     suppressEvents = true;
@@ -602,7 +602,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     draftValid = false;
@@ -624,7 +624,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
             updateButtons();
             return;
         }
-        long gen = ++opGeneration;
+        long gen = opGeneration.next();
         Map<String, Object> patch = applySettings ? buildPatchFromControls() : null;
         String expectedHash = sourceHash;
         setBusy(true, "Saving…");
@@ -637,7 +637,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         policyPath, effectiveYaml, expectedHash, !fileExists,
                         activeDocument, activeOntologyIri, installedReasoners);
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     if (applySettings) {
@@ -677,7 +677,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
-                    if (gen == opGeneration) {
+                    if (opGeneration.isCurrent(gen)) {
                         closeAfterSave = false;
                         setBusy(false, "Save error: " + ex.getMessage());
                     }
@@ -1071,14 +1071,14 @@ final class ProjectPolicyEditorPanel extends JPanel {
         if (policyPath == null || preset == null || preset.recommendedInvariants().isEmpty() || busy) {
             return;
         }
-        long gen = ++opGeneration;
+        long gen = opGeneration.next();
         setBusy(true, "Scaffolding invariants…");
         workerExecutor.execute(() -> {
             try {
                 List<String> created = ProjectPolicyEditorService.scaffoldRecommendedInvariants(
                         policyPath, preset);
                 edtDispatcher.accept(() -> {
-                    if (gen != opGeneration) {
+                    if (!opGeneration.isCurrent(gen)) {
                         return;
                     }
                     String msg = created.isEmpty()
@@ -1090,7 +1090,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
-                    if (gen == opGeneration) {
+                    if (opGeneration.isCurrent(gen)) {
                         setBusy(false, "Scaffold error: " + ex.getMessage());
                     }
                 });

@@ -71,16 +71,10 @@ public final class SparqlTools {
                     + MAX_BATCH_QUERIES + " non-blank SPARQL queries.");
         }
         boolean inferred = Tools.optBool(a, "include_inferred", false);
-        int limit = Tools.optInt(a, "limit", 1000);
-        int timeout = Tools.optInt(a, "timeout_ms", 120_000);
-        if (limit <= 0) {
-            limit = 1000;
-        }
-        if (timeout <= 0) {
-            timeout = 120_000;
-        }
-        final long deadlineNanos = System.nanoTime()
-                + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeout);
+        int limit = Tools.optPositiveInt(a, "limit", 1000);
+        int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
+        final io.github.hakjuoh.protege_mcp.contracts.Deadline deadline =
+                io.github.hakjuoh.protege_mcp.contracts.Deadline.afterMillis(timeout);
         SparqlSnapshotCache cache = ctx.sparqlCache();
         // Fast path: reuse the cached Turtle snapshot when the model is unchanged (its stamp still equals
         // the live version). A GUI-side prefix edit (Active ontology ▸ Prefixes) mutates the document
@@ -91,7 +85,7 @@ public final class SparqlTools {
         SparqlSnapshotCache.Entry entry = cache.get(inferred);
         if (entry != null) {
             final SparqlSnapshotCache.Entry hit = entry;
-            long remaining = remainingBudgetMs(deadlineNanos, timeout);
+            long remaining = remainingBudgetMs(deadline);
             boolean prefixesChanged = ctx.access().compute(
                     mm -> !prefixMap(mm, mm.getActiveOntology()).equals(hit.prefixes), remaining);
             if (prefixesChanged) {
@@ -100,7 +94,7 @@ public final class SparqlTools {
             }
         }
         if (entry == null) {
-            long remaining = remainingBudgetMs(deadlineNanos, timeout);
+            long remaining = remainingBudgetMs(deadline);
             // Miss: build + stamp the snapshot inside ONE EDT task, so no change can interleave between
             // reading the version and taking the snapshot (listeners fire on the EDT). Re-check the cache
             // on entry so queued retries reuse a snapshot built by an earlier call.
@@ -116,7 +110,7 @@ public final class SparqlTools {
                 return cache.store(inferred, v, turtle, snap.prefixes(), snap.note());
             }, remaining);
         }
-        long evalTimeout = remainingBudgetMs(deadlineNanos, timeout);
+        long evalTimeout = remainingBudgetMs(deadline);
         if (hasQueries) {
             List<Map<String, Object>> results = executeTurtleBatch(
                     entry.turtle, entry.prefixes, batchQueries, limit, evalTimeout);
@@ -136,13 +130,13 @@ public final class SparqlTools {
         return result;
     }
 
-    private static long remainingBudgetMs(long deadlineNanos, int totalTimeoutMs) {
-        long remainingNanos = deadlineNanos - System.nanoTime();
-        if (remainingNanos <= 0L) {
+    private static long remainingBudgetMs(io.github.hakjuoh.protege_mcp.contracts.Deadline deadline) {
+        long remaining = deadline.remainingPositiveMillis();
+        if (remaining <= 0L) {
             throw new ToolArgException(
-                    "SPARQL query timed out after " + totalTimeoutMs + " ms.");
+                    "SPARQL query timed out after " + deadline.totalTimeoutMs() + " ms.");
         }
-        return Math.max(1L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remainingNanos));
+        return remaining;
     }
 
     private static io.modelcontextprotocol.spec.McpSchema.CallToolResult query(ToolContext ctx,

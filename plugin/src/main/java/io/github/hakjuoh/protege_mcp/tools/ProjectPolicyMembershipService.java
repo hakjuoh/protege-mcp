@@ -117,10 +117,7 @@ public final class ProjectPolicyMembershipService {
     }
 
     private static List<String> strings(Object value) {
-        if (!(value instanceof List<?> list)) return List.of();
-        List<String> result = new ArrayList<>();
-        for (Object item : list) if (item instanceof String string) result.add(string);
-        return result;
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value);
     }
 
     private static void replaceAtomically(Path target, Path projectDocument, byte[] expected,

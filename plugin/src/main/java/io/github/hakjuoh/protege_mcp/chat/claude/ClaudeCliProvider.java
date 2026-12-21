@@ -1,11 +1,9 @@
 package io.github.hakjuoh.protege_mcp.chat.claude;
 
+import io.github.hakjuoh.protege_mcp.chat.BaseCliProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatListener;
-import io.github.hakjuoh.protege_mcp.chat.ChatClientPreferences;
 import io.github.hakjuoh.protege_mcp.chat.ChatClientProfile;
-import io.github.hakjuoh.protege_mcp.chat.ChatClientModelCatalog;
 import io.github.hakjuoh.protege_mcp.chat.ChatProcess;
-import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatRequest;
 import io.github.hakjuoh.protege_mcp.chat.CliSupport;
 import io.github.hakjuoh.protege_mcp.chat.McpEndpoint;
@@ -30,7 +28,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * live ontology through the existing tool layer. Reuses the user's existing Claude login (keychain /
  * subscription) — the plugin stores no API key.
  */
-public final class ClaudeCliProvider implements ChatProvider {
+public final class ClaudeCliProvider extends BaseCliProvider {
 
     public static final String ID = ClaudeClient.ID;
     public static final String EXECUTABLE = ClaudeClient.EXECUTABLE;
@@ -42,52 +40,13 @@ public final class ClaudeCliProvider implements ChatProvider {
     private static final String THINKING_OPTION = "--thinking-display";
     /** A warning is one line in practice; the cap only stops a pathological stderr reaching the view. */
     private static final int MAX_WARNING_CHARS = 400;
-    private final ChatClientProfile profile;
 
     public ClaudeCliProvider() {
         this(ClaudeClient.PROFILE);
     }
 
     public ClaudeCliProvider(ChatClientProfile profile) {
-        if (!ClaudeClient.ADAPTER.id().equals(profile.adapterId())) {
-            throw new IllegalArgumentException("ClaudeCliProvider requires the claude-cli adapter");
-        }
-        this.profile = profile;
-    }
-
-    @Override
-    public String id() {
-        return profile.id();
-    }
-
-    @Override
-    public String displayName() {
-        return ChatClientPreferences.displayName(McpConfig.prefs(), profile);
-    }
-
-    @Override
-    public boolean isAvailable() {
-        return resolveExecutable() != null;
-    }
-
-    @Override
-    public List<String> listModels() {
-        return new ChatClientModelCatalog(profile).pickerModels(McpConfig.prefs());
-    }
-
-    @Override
-    public List<String> reasoningEfforts() {
-        return reasoningEfforts("");
-    }
-
-    @Override
-    public List<String> reasoningEfforts(String model) {
-        return new ChatClientModelCatalog(profile).reasoningEfforts(McpConfig.prefs(), model);
-    }
-
-    @Override
-    public String defaultModel() {
-        return "";
+        super(profile, ClaudeClient.ADAPTER.id(), "ClaudeCliProvider");
     }
 
     @Override
@@ -285,12 +244,6 @@ public final class ClaudeCliProvider implements ChatProvider {
             msg += " and resend, or update the CLI.";
         }
         return msg;
-    }
-
-    private String resolveExecutable() {
-        String override = McpConfig.prefs().getString(
-                ChatClientPreferences.executablePathPrefKey(profile.id()), "");
-        return CliSupport.resolveExecutable(profile.executable(), override);
     }
 
     /**

@@ -3,13 +3,14 @@ package io.github.hakjuoh.protege_mcp.sssom;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+
+import io.github.hakjuoh.protege_mcp.contracts.Digests;
 
 /** One immutable SSSOM 1.0 row, including losslessly retained extension columns. */
 public final class MappingRecord {
@@ -75,19 +76,10 @@ public final class MappingRecord {
         return new MappingRecord(copy);
     }
 
-    /** Stable id over the normalized identity fields named by the 0.8 contract. */
-    public static String deterministicId(Map<String, String> cells) {
-        return deterministicId(cells, Map.of(), Set.of(), Map.of());
-    }
-
+    /** Stable id over the normalized identity fields. */
     static String deterministicId(Map<String, String> cells, Map<String, Object> metadata,
             Set<String> rowDefinedColumns, Map<String, String> prefixMap) {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
+        MessageDigest digest = Digests.newSha256();
         Map<String, String> prefixes = new LinkedHashMap<>(SssomParser.BUILTIN_PREFIXES);
         if (prefixMap != null) prefixMap.forEach(prefixes::putIfAbsent);
         for (String column : IDENTITY_COLUMNS) {
@@ -121,12 +113,7 @@ public final class MappingRecord {
             digest.update(intBytes(content.length));
             digest.update(content);
         }
-        StringBuilder hex = new StringBuilder(64);
-        for (byte value : digest.digest()) {
-            hex.append(Character.forDigit((value >>> 4) & 0xf, 16));
-            hex.append(Character.forDigit(value & 0xf, 16));
-        }
-        return "sha256:" + hex;
+        return "sha256:" + Digests.hex(digest.digest());
     }
 
     private static boolean literal(Map<String, String> cells, Map<String, Object> metadata,

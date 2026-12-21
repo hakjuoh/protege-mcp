@@ -41,7 +41,7 @@ final class LocalTokenStoreTest {
         now.set(8_000L);
         assertEquals(assistant, store.authenticate(issued.token()));
 
-        assertTrue(store.revokeGrant("assistant-client-1", "grant-1"));
+        store.revokeEphemeralToken(issued.token());
         assertNull(store.authenticate(issued.token()));
         assertFalse(store.renewEphemeralToken(issued.token(), 5_000L));
     }

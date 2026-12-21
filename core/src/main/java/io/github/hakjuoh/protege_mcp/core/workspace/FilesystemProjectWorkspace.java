@@ -712,14 +712,12 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                 "asset_missing".equals(issue.code()) && "imports.lockfile".equals(issue.path()));
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> objects(Object value) {
-        return value instanceof List<?> list ? (List<Map<String, Object>>) (List<?>) list : List.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.objects(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
     private static String string(Object value) {

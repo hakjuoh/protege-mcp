@@ -661,18 +661,15 @@ public final class HeadlessProjectQcService {
         return value instanceof String string ? string : null;
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> ? (Map<String, Object>) value : Map.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<String> strings(Object value) {
-        return value instanceof List<?> ? (List<String>) value : List.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> objects(Object value) {
-        return value instanceof List<?> ? (List<Map<String, Object>>) value : List.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.objects(value);
     }
 }

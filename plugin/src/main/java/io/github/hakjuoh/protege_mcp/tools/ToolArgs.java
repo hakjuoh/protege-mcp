@@ -70,6 +70,21 @@ public final class ToolArgs {
         return def;
     }
 
+    /** Integer argument validated against {@code [min, max]}, throwing {@link ToolArgException} if out of range. */
+    public static int boundedInt(Map<String, Object> a, String key, int def, int min, int max) {
+        int value = optInt(a, key, def);
+        if (value < min || value > max) {
+            throw new ToolArgException(key + " must be between " + min + " and " + max + ".");
+        }
+        return value;
+    }
+
+    /** Positive integer argument that falls back to {@code def} when {@code <= 0}. */
+    public static int optPositiveInt(Map<String, Object> a, String key, int def) {
+        int value = optInt(a, key, def);
+        return value <= 0 ? def : value;
+    }
+
     private static int saturate(long value) {
         return value > Integer.MAX_VALUE ? Integer.MAX_VALUE
                 : value < Integer.MIN_VALUE ? Integer.MIN_VALUE : (int) value;

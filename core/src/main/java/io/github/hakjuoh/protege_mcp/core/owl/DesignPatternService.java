@@ -539,15 +539,10 @@ public final class DesignPatternService {
             return trimmed;
         }
         int colon = trimmed.indexOf(':');
-        if (colon > 0 && prefixMap != null) {
-            String pfx = trimmed.substring(0, colon);
-            String local = trimmed.substring(colon + 1);
-            String ns = prefixMap.get(pfx);
-            if (ns == null) {
-                ns = prefixMap.get(pfx + ":");
-            }
+        if (colon > 0) {
+            String ns = PrefixExpansion.lookupPrefix(prefixMap, trimmed.substring(0, colon));
             if (ns != null) {
-                return ns + local;
+                return ns + trimmed.substring(colon + 1);
             }
         }
         return defaultNs + sanitizeLocal(trimmed);

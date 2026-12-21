@@ -307,10 +307,7 @@ final class ScopedEphemeralRegistry<T> implements AutoCloseable {
 
     private String token() throws ProviderFailure {
         for (int attempt = 0; attempt < 16; attempt++) {
-            byte[] bytes = new byte[TOKEN_BYTES];
-            RANDOM.nextBytes(bytes);
-            String candidate = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-            Arrays.fill(bytes, (byte) 0);
+            String candidate = io.github.hakjuoh.protege_mcp.server.SecureTokens.mint(TOKEN_BYTES);
             if (!entries.containsKey(candidate)) return candidate;
         }
         throw failure("invalid", "Provider " + kind + " token generation failed");

@@ -66,7 +66,9 @@ public final class MissingInferenceAbductionService {
                 ? DEFAULT_MAX_CANDIDATES
                 : Math.min(requestedMaxCandidates, MAX_CANDIDATES_CAP);
         long budgetMs = Math.max(timeoutMs, 100L);
-        long softDeadlineNanos = System.nanoTime() + Math.max(100L, (long) (budgetMs * 0.80)) * 1_000_000L;
+        io.github.hakjuoh.protege_mcp.contracts.Deadline softDeadline =
+                io.github.hakjuoh.protege_mcp.contracts.Deadline.afterMillis(
+                        Math.max(100L, (long) (budgetMs * 0.80)));
 
         Set<OWLOntology> closure = active.getImportsClosure();
         String targetRendered = HeadlessEntitySupport.renderObject(targetAxiom, closure);
@@ -131,7 +133,7 @@ public final class MissingInferenceAbductionService {
         int testedCount = 0;
         OWLOntology reusableClone = cloneClosure(active);
         for (CandidateSpec spec : toTest) {
-            long remainingMs = (softDeadlineNanos - System.nanoTime()) / 1_000_000L;
+            long remainingMs = softDeadline.remainingMillis();
             if (remainingMs < 50L) {
                 truncated = true;
                 timedOut = true;

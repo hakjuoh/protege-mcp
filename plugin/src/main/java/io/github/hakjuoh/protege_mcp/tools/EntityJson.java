@@ -16,6 +16,8 @@ import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLLiteral;
 
+import io.github.hakjuoh.protege_mcp.contracts.Pagination;
+
 /**
  * The canonical JSON shapes for entities, axioms and annotations, plus capped/sorted list wrappers. These
  * maps are the MCP wire output, so key order (via {@link LinkedHashMap}) is behavioral. Split out of
@@ -173,26 +175,6 @@ public final class EntityJson {
      */
     private static <T> Map<String, Object> page(List<T> sorted, int offset, int limit,
             Function<T, Map<String, Object>> toJson) {
-        int total = sorted.size();
-        int off = Math.min(Math.max(0, offset), total);
-        int max = Math.max(0, limit);
-        // Compute the window end in long arithmetic so a near-Integer.MAX_VALUE limit ("return
-        // everything") cannot overflow off+max into a negative end that drops every item.
-        int end = (int) Math.min((long) total, (long) off + max);
-        List<Map<String, Object>> items = new ArrayList<>();
-        for (int i = off; i < end; i++) {
-            items.add(toJson.apply(sorted.get(i)));
-        }
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("count", total);
-        m.put("offset", off);
-        m.put("returned", items.size());
-        m.put("items", items);
-        // Only advertise a next page when THIS page made forward progress — otherwise a limit<=0 (or an
-        // overflowed window) would emit next_offset == off, a self-referential cursor a pager loops on.
-        if (!items.isEmpty() && off + items.size() < total) {
-            m.put("next_offset", off + items.size());
-        }
-        return m;
+        return Pagination.page(sorted, offset, limit, toJson);
     }
 }

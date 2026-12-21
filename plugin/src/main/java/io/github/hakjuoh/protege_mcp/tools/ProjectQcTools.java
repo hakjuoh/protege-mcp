@@ -279,10 +279,7 @@ final class ProjectQcTools {
         String failOn = policyFailOn(string(validation, "fail_on"));
         String profile = GovernanceTools.normalizeProfile(string(reasoning, "owl_profile"));
         int timeout = integer(reasoning.get("timeout_ms"), 120_000);
-        int limit = Tools.optInt(arguments, "limit", 25);
-        if (limit < 0 || limit > 10_000) {
-            throw new ToolArgException("limit must be between 0 and 10000.");
-        }
+        int limit = Tools.boundedInt(arguments, "limit", 25, 0, 10_000);
 
         String configuredReasoner = string(reasoning, "reasoner");
         if (stages.contains("reasoner") && configuredReasoner != null
@@ -652,13 +649,8 @@ final class ProjectQcTools {
         return value instanceof Number ? ((Number) value).intValue() : fallback;
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Map<String, Object> map, String key) {
-        if (map == null) {
-            return Collections.emptyMap();
-        }
-        Object value = map.get(key);
-        return value instanceof Map ? (Map<String, Object>) value : Collections.emptyMap();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.object(map, key);
     }
 
     private static String string(Map<String, Object> map, String key) {
@@ -666,14 +658,12 @@ final class ProjectQcTools {
         return value instanceof String ? (String) value : null;
     }
 
-    @SuppressWarnings("unchecked")
     private static List<String> strings(Object value) {
-        return value instanceof List ? (List<String>) value : Collections.emptyList();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> objects(Object value) {
-        return value instanceof List ? (List<Map<String, Object>>) value : Collections.emptyList();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.objects(value);
     }
 
     private static Map<String, String> stringMap(Map<String, Object> value) {

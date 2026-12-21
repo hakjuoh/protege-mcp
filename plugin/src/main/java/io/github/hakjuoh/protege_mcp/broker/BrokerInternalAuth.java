@@ -50,9 +50,7 @@ public final class BrokerInternalAuth {
     }
 
     public static String newNonce() {
-        byte[] bytes = new byte[NONCE_BYTES];
-        RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return io.github.hakjuoh.protege_mcp.server.SecureTokens.mint(NONCE_BYTES);
     }
 
     public static String signRequest(String dirSecret, String method, String path,

@@ -21,6 +21,7 @@ import org.semanticweb.owlapi.model.OWLOntologyID;
 
 import com.google.common.base.Optional;
 
+import io.github.hakjuoh.protege_mcp.contracts.Pagination;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySummaryService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlDocumentSignature;
 import io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope;
@@ -286,26 +287,11 @@ public final class ReadTools {
                             rows.sort(Comparator
                                     .comparing(SourcedAxiom::rendering)
                                     .thenComparing(SourcedAxiom::ontology));
-                            int total = rows.size();
-                            int off = Math.min(Math.max(0, offset), total);
-                            int max = Math.max(0, limit);
-                            int end = (int) Math.min((long) total, (long) off + max);
-                            List<Map<String, Object>> items = new ArrayList<>();
-                            for (int i = off; i < end; i++) {
-                                SourcedAxiom row = rows.get(i);
+                            axiomsPage = Pagination.page(rows, offset, limit, row -> {
                                 Map<String, Object> item = toItem.apply(row.axiom());
                                 item.put("ontology", row.ontology());
-                                items.add(item);
-                            }
-                            Map<String, Object> page = new LinkedHashMap<>();
-                            page.put("count", total);
-                            page.put("offset", off);
-                            page.put("returned", items.size());
-                            page.put("items", items);
-                            if (!items.isEmpty() && off + items.size() < total) {
-                                page.put("next_offset", off + items.size());
-                            }
-                            axiomsPage = page;
+                                return item;
+                            });
                         } else {
                             Set<OWLAxiom> axioms = new LinkedHashSet<>();
                             for (OWLOntology o : orderedScope) {

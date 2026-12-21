@@ -443,17 +443,12 @@ final class OwnerOnlyFiles {
             throws IOException {
         boolean enforced = false;
         if (Files.getFileStore(path).supportsFileAttributeView("posix")) {
-            Files.setPosixFilePermissions(path,
-                    directory ? DIRECTORY_PERMISSIONS : FILE_PERMISSIONS);
+            Files.setPosixFilePermissions(path, directory
+                    ? io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.DIR_PERMS
+                    : io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.FILE_PERMS);
             enforced = true;
         }
-        AclFileAttributeView view = Files.getFileAttributeView(path,
-                AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
-        if (view != null) {
-            UserPrincipal owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
-            AclEntry entry = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
-                    .setPermissions(EnumSet.allOf(AclEntryPermission.class)).build();
-            view.setAcl(List.of(entry));
+        if (io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.applyOwnerOnlyAcl(path)) {
             enforced = true;
         } else if (enforced && isMacOs() && !created) {
             removeMacAcl(path);

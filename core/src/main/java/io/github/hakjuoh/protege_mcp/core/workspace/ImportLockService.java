@@ -163,9 +163,8 @@ public final class ImportLockService {
         return root.relativize(absolute).toString().replace('\\', '/');
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> ? (Map<String, Object>) value : Map.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
     private static String string(Object value) {

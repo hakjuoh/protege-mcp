@@ -98,7 +98,7 @@ final class ChatModelEditor {
     private boolean discoveryCompleted;
     private boolean autoDiscoveryPending;
     private boolean disposed;
-    private long discoveryGeneration;
+    private final GenerationGuard discoveryGeneration = new GenerationGuard();
     private SwingWorker<List<ChatModelDefinition>, Void> discoveryWorker;
     private final Supplier<String> executableOverride;
     private java.util.function.Predicate<String> deleteConfirmer;
@@ -319,7 +319,7 @@ final class ChatModelEditor {
         String override = executableOverride.get();
         String userHome = System.getProperty("user.home", "");
         Path metadataHome = Path.of(userHome.isBlank() ? "." : userHome);
-        long generation = ++discoveryGeneration;
+        long generation = discoveryGeneration.next();
         discoveryWorker =
                 new SwingWorker<>() {
                     @Override
@@ -332,7 +332,7 @@ final class ChatModelEditor {
 
                     @Override
                     protected void done() {
-                        if (disposed || generation != discoveryGeneration || isCancelled()) {
+                        if (disposed || !discoveryGeneration.isCurrent(generation) || isCancelled()) {
                             return;
                         }
                         refreshButton.setEnabled(true);
@@ -687,7 +687,7 @@ final class ChatModelEditor {
     }
 
     private void cancelDiscovery() {
-        discoveryGeneration++;
+        discoveryGeneration.invalidate();
         if (discoveryWorker != null) {
             discoveryWorker.cancel(true);
         }

@@ -23,6 +23,7 @@ import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
 import io.github.hakjuoh.protege_mcp.core.owl.FolAlignmentService;
 import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
+import io.github.hakjuoh.protege_mcp.core.qc.FindingJson;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessQcStageService;
 import io.github.hakjuoh.protege_mcp.core.qc.OwnedSignature;
 import io.github.hakjuoh.protege_mcp.core.qc.QcStageExecution;
@@ -70,14 +71,8 @@ public final class ValidationTools {
                     } catch (IllegalArgumentException unknownCheck) {
                         throw new ToolArgException(unknownCheck.getMessage());
                     }
-                    int limit = Tools.optInt(a, "limit", 25);
-                    if (limit < 0 || limit > 10_000) {
-                        throw new ToolArgException("limit must be between 0 and 10000.");
-                    }
-                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
-                    if (timeout <= 0) {
-                        timeout = 60_000;
-                    }
+                    int limit = Tools.boundedInt(a, "limit", 25, 0, 10_000);
+                    int timeout = Tools.optPositiveInt(a, "timeout_ms", 60_000);
                     final int timeoutMs = timeout;
 
                     record CapturedValidation(
@@ -226,14 +221,8 @@ public final class ValidationTools {
                                                     .stream().sorted().toList()));
                         }
                     }
-                    int limit = Tools.optInt(a, "limit", 25);
-                    if (limit < 0 || limit > 10_000) {
-                        throw new ToolArgException("limit must be between 0 and 10000.");
-                    }
-                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
-                    if (timeout <= 0) {
-                        timeout = 60_000;
-                    }
+                    int limit = Tools.boundedInt(a, "limit", 25, 0, 10_000);
+                    int timeout = Tools.optPositiveInt(a, "timeout_ms", 60_000);
                     final int timeoutMs = timeout;
 
                     List<Map<String, Object>> smells = ctx.access().compute(mm -> {
@@ -376,18 +365,6 @@ public final class ValidationTools {
 
     // ------------------------------------------------------------------ analysis core (delegates to core)
 
-    static List<Finding> analyze(Set<OWLOntology> scope) {
-        Set<OWLOntology> closure = new LinkedHashSet<>();
-        for (OWLOntology ontology : scope) {
-            closure.addAll(ontology.getImportsClosure());
-        }
-        return analyze(scope, closure);
-    }
-
-    static List<Finding> analyze(Set<OWLOntology> scope, Set<OWLOntology> closure) {
-        return analyze(scope, closure, EntityVocabulary.PolicyHints.NONE);
-    }
-
     static List<Finding> analyze(Set<OWLOntology> scope, Set<OWLOntology> closure,
             EntityVocabulary.PolicyHints policyHints) {
         List<StructuralQcService.Check> checks = StructuralQcService.analyze(scope, closure, policyHints);
@@ -399,10 +376,6 @@ public final class ValidationTools {
             out.add(f);
         }
         return out;
-    }
-
-    static List<String> labels(OWLEntity e, Set<OWLOntology> scope) {
-        return StructuralQcService.labels(e, scope);
     }
 
     static boolean isDefinitionProperty(OWLAnnotationProperty p) {
@@ -438,15 +411,7 @@ public final class ValidationTools {
                     .put("count", entities.size())
                     .put("suggestion", suggestion)
                     .put("examples", Tools.entityList(mm, entities, limit));
-            if (!details.isEmpty()) {
-                boolean detailsTruncated = details.size() > limit;
-                if (detailsTruncated) {
-                    json.put("details_truncated", true);
-                    json.put("details_total", details.size());
-                }
-                json.put("details", detailsTruncated
-                        ? new ArrayList<>(details.subList(0, limit)) : details);
-            }
+            FindingJson.putDetails(json.map(), details, limit);
             return json.map();
         }
     }
@@ -482,15 +447,6 @@ public final class ValidationTools {
 
         static Signature of(Set<OWLOntology> scope, Set<OWLOntology> closure) {
             return new Signature(OwnedSignature.of(scope, closure));
-        }
-    }
-
-    static final class Tarjan {
-        private Tarjan() {
-        }
-
-        static List<List<OWLClass>> stronglyConnected(Map<OWLClass, List<OWLClass>> graph) {
-            return StructuralQcService.stronglyConnected(graph);
         }
     }
 }

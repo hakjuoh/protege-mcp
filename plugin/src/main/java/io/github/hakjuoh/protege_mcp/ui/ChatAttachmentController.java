@@ -67,7 +67,7 @@ final class ChatAttachmentController {
     private final List<ChatAttachment> pending = new ArrayList<>();
 
     private List<ChatAttachment> inFlight = List.of();
-    private int generation;
+    private final GenerationGuard generation = new GenerationGuard();
     private int nextPastedTextIndex = 1;
     private int nextImageIndex = 1;
     private int nextFileIndex = 1;
@@ -122,7 +122,7 @@ final class ChatAttachmentController {
 
     /** Invalidates asynchronous work and restores attachment numbering for a new conversation. */
     void resetConversation() {
-        generation++;
+        generation.invalidate();
         if (activeImageWorkers == 0) {
             files.reset();
         } else {
@@ -140,7 +140,7 @@ final class ChatAttachmentController {
 
     /** Invalidates asynchronous work and reclaims every scratch file retained by this controller. */
     void dispose() {
-        generation++;
+        generation.invalidate();
         if (activeImageWorkers == 0) {
             files.deleteAllScratch();
         } else {
@@ -192,7 +192,7 @@ final class ChatAttachmentController {
         File dir = files.newScratchDir();
         File file = new File(dir,
                 "image-" + System.currentTimeMillis() + "-" + index + ".png");
-        int attachmentGeneration = generation;
+        long attachmentGeneration = generation.current();
         activeImageWorkers++;
         new SwingWorker<Void, Void>() {
             @Override
@@ -207,7 +207,7 @@ final class ChatAttachmentController {
             @Override
             protected void done() {
                 try {
-                    if (attachmentGeneration != generation) {
+                    if (!generation.isCurrent(attachmentGeneration)) {
                         files.deleteScratchDir(dir);
                         return;
                     }

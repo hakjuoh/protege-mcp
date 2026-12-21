@@ -194,9 +194,7 @@ public final class McpConfig {
      * no padding). Does NOT persist it — callers decide whether/where it is stored.
      */
     public static String generateToken() {
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return io.github.hakjuoh.protege_mcp.server.SecureTokens.mint();
     }
 
     public int getPort() {

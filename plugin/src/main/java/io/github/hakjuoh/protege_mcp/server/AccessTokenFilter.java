@@ -34,7 +34,6 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 public final class AccessTokenFilter implements Filter {
 
-    private static final String PREFIX = "Bearer ";
     /** Must match {@code McpProxyServlet.BROKER_SECRET_HEADER} (kept literal — no broker import). */
     private static final String BROKER_SECRET_HEADER = "X-Protege-Mcp-Broker";
 
@@ -77,21 +76,21 @@ public final class AccessTokenFilter implements Filter {
                 try {
                     principal = AuthenticatedPrincipal.decode(encoded);
                 } catch (IllegalArgumentException malformed) {
-                    deny(httpResponse);
+                    BearerAuth.deny(httpResponse);
                     return;
                 }
             }
         } else {
             String header = httpRequest.getHeader("Authorization");
             if (header != null && !header.isBlank()) {
-                if (!header.startsWith(PREFIX)) {
-                    deny(httpResponse);
+                String token = BearerAuth.extractBearerToken(header);
+                if (token == null) {
+                    BearerAuth.deny(httpResponse);
                     return;
                 }
-                String token = header.substring(PREFIX.length());
                 principal = store.authenticate(token);
                 if (principal == null) {
-                    deny(httpResponse);
+                    BearerAuth.deny(httpResponse);
                     return;
                 }
             } else if (!requireBearerToken.getAsBoolean()) {
@@ -105,15 +104,7 @@ public final class AccessTokenFilter implements Filter {
             return;
         }
 
-        deny(httpResponse);
-    }
-
-    private static void deny(HttpServletResponse httpResponse) throws IOException {
-        httpResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        httpResponse.setHeader("WWW-Authenticate",
-                "Bearer realm=\"protege-mcp\", error=\"invalid_token\"");
-        httpResponse.setContentType("application/json");
-        httpResponse.getWriter().write("{\"error\":\"invalid_token\"}");
+        BearerAuth.deny(httpResponse);
     }
 
     private boolean isBrokerAuthenticated(HttpServletRequest request) {

@@ -244,12 +244,8 @@ final class QcRunConfig {
         stages.addAll(required);
         String profile = GovernanceTools.normalizeProfile(
                 Tools.optString(arguments, "owl_profile"));
-        int limit = Tools.optInt(arguments, "limit", 25);
-        if (limit < 0 || limit > 10_000) {
-            throw new ToolArgException("limit must be between 0 and 10000.");
-        }
-        int timeout = Tools.optInt(arguments, "timeout_ms", 120_000);
-        timeout = timeout <= 0 ? 120_000 : timeout;
+        int limit = Tools.boundedInt(arguments, "limit", 25, 0, 10_000);
+        int timeout = Tools.optPositiveInt(arguments, "timeout_ms", 120_000);
         List<InvariantQcService.Invariant> invariants = stages.contains(INVARIANTS)
                 ? Invariants.parse(Tools.objList(arguments, "invariants")) : Collections.emptyList();
         Pattern iriPattern = compilePattern(Tools.optString(arguments, "iri_pattern"));

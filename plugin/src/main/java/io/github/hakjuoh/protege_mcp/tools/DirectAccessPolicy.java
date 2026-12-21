@@ -917,24 +917,9 @@ final class DirectAccessPolicy {
 
     /** Resolve every existing prefix without following a not-yet-created suffix. */
     static Path canonicalCandidate(Path absolute) {
-        Path current = absolute;
-        java.util.ArrayDeque<Path> suffix = new java.util.ArrayDeque<>();
-        while (current != null && !Files.exists(current)) {
-            Path name = current.getFileName();
-            if (name != null) {
-                suffix.push(name);
-            }
-            current = current.getParent();
-        }
-        if (current == null) {
-            return absolute;
-        }
         try {
-            Path resolved = current.toRealPath();
-            while (!suffix.isEmpty()) {
-                resolved = resolved.resolve(suffix.pop());
-            }
-            return resolved.normalize();
+            return io.github.hakjuoh.protege_mcp.core.workspace.ConfinedPaths
+                    .canonicalizePending(absolute);
         } catch (IOException e) {
             throw new ToolArgException("Could not resolve filesystem path '" + absolute + "': "
                     + e.getMessage());
@@ -1078,10 +1063,8 @@ final class DirectAccessPolicy {
         return value.endsWith(".") ? value.substring(0, value.length() - 1) : value;
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Map<String, Object> map, String key) {
-        Object value = map == null ? null : map.get(key);
-        return value instanceof Map<?, ?> ? (Map<String, Object>) value : Collections.emptyMap();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.object(map, key);
     }
 
     private static String string(Map<String, Object> map, String key) {
@@ -1089,8 +1072,7 @@ final class DirectAccessPolicy {
         return value instanceof String ? (String) value : null;
     }
 
-    @SuppressWarnings("unchecked")
     private static List<String> strings(Object value) {
-        return value instanceof List<?> ? (List<String>) value : Collections.emptyList();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value);
     }
 }

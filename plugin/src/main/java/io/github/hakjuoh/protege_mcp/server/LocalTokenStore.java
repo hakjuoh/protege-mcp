@@ -2,8 +2,6 @@ package io.github.hakjuoh.protege_mcp.server;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,11 +21,8 @@ public final class LocalTokenStore {
     public record EphemeralToken(String token, long expiresAt, AuthenticatedPrincipal principal) {
     }
 
-    private static final int TOKEN_BYTES = 32;
-
     private final Supplier<String> staticTokenSupplier;
     private final LongSupplier clock;
-    private final SecureRandom random = new SecureRandom();
     private final ConcurrentMap<String, EphemeralToken> ephemeralTokens = new ConcurrentHashMap<>();
 
     public LocalTokenStore(Supplier<String> staticTokenSupplier) {
@@ -46,9 +41,7 @@ public final class LocalTokenStore {
             throw new IllegalArgumentException("ttlMs must be positive");
         }
         evictExpired();
-        byte[] bytes = new byte[TOKEN_BYTES];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String token = SecureTokens.mint();
         long expiresAt = clock.getAsLong() + ttlMs;
         EphemeralToken entry = new EphemeralToken(token, expiresAt, principal);
         ephemeralTokens.put(token, entry);
@@ -94,23 +87,6 @@ public final class LocalTokenStore {
             return new EphemeralToken(existing.token(), now + ttlMs, existing.principal());
         });
         return renewed[0];
-    }
-
-    /** Revoke all ephemeral tokens matching {@code clientId} and {@code grantId}. */
-    public boolean revokeGrant(String clientId, String grantId) {
-        if (clientId == null || grantId == null) {
-            return false;
-        }
-        boolean removed = false;
-        for (Map.Entry<String, EphemeralToken> entry : ephemeralTokens.entrySet()) {
-            AuthenticatedPrincipal p = entry.getValue().principal();
-            if (clientId.equals(p.clientId()) && grantId.equals(p.grantId())) {
-                if (ephemeralTokens.remove(entry.getKey(), entry.getValue())) {
-                    removed = true;
-                }
-            }
-        }
-        return removed;
     }
 
     /**

@@ -7,25 +7,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.StreamReadConstraints;
-import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
-import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 
-import org.yaml.snakeyaml.LoaderOptions;
-
+import io.github.hakjuoh.protege_mcp.policy.PolicyYaml;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
 /** Applies recursive merge patches while leaving every unaffected YAML byte untouched. */
 final class ProjectPolicyPatcher {
 
-    private static final ObjectMapper YAML = yamlMapper();
+    private static final ObjectMapper YAML =
+            PolicyYaml.patchMapper((int) ProjectPolicyLoader.MAX_POLICY_BYTES);
 
     private ProjectPolicyPatcher() {
     }
@@ -39,7 +31,7 @@ final class ProjectPolicyPatcher {
         if (bytes.length > ProjectPolicyLoader.MAX_POLICY_BYTES) {
             throw new IOException("Project policy is too large");
         }
-        rejectAliases(bytes);
+        PolicyYaml.rejectAliases(YAML, bytes, "project policy patches");
         Map<String, Object> parsed = YAML.readValue(bytes,
                 new TypeReference<LinkedHashMap<String, Object>>() { });
         Map<String, Object> authored = parsed == null ? new LinkedHashMap<>() : parsed;
@@ -196,34 +188,6 @@ final class ProjectPolicyPatcher {
 
     private static boolean isBlankOrTopLevelComment(String line) {
         return line.isBlank() || line.startsWith("#");
-    }
-
-    private static ObjectMapper yamlMapper() {
-        LoaderOptions loaderOptions = new LoaderOptions();
-        loaderOptions.setAllowDuplicateKeys(false);
-        loaderOptions.setNestingDepthLimit(100);
-        loaderOptions.setCodePointLimit((int) ProjectPolicyLoader.MAX_POLICY_BYTES);
-        YAMLFactory factory = YAMLFactory.builder()
-                .loaderOptions(loaderOptions)
-                .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(100)
-                        .maxStringLength((int) ProjectPolicyLoader.MAX_POLICY_BYTES).build())
-                .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                .disable(YAMLGenerator.Feature.WRITE_DOC_START_MARKER)
-                .enable(YAMLGenerator.Feature.INDENT_ARRAYS_WITH_INDICATOR)
-                .build();
-        return new ObjectMapper(factory)
-                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS);
-    }
-
-    private static void rejectAliases(byte[] bytes) throws IOException {
-        try (JsonParser parser = YAML.getFactory().createParser(bytes)) {
-            while (parser.nextToken() != null) {
-                if (parser instanceof YAMLParser yaml && yaml.isCurrentAlias()) {
-                    throw new IOException("YAML aliases are not supported in project policy patches");
-                }
-            }
-        }
     }
 
     private record Line(int start, int contentEnd, int end) {

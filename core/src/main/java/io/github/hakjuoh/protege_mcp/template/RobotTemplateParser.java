@@ -66,7 +66,7 @@ public final class RobotTemplateParser {
         Map<String, String> inlinePrefixes = new LinkedHashMap<>();
 
         if (safeContent.trim().isEmpty()) {
-            diagnostics.add(TemplateDiagnostic.error("empty_template", "Template content is empty.", 0, 0, null, null, null));
+            diagnostics.add(TemplateDiagnostic.error("empty_template", "Template content is empty.", 0, 0));
             return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
@@ -107,19 +107,19 @@ public final class RobotTemplateParser {
                 if (recordCount >= TemplateLimits.MAX_RECORDS) {
                     diagnostics.add(TemplateDiagnostic.error("row_limit_exceeded",
                             "Template exceeds the maximum of " + TemplateLimits.MAX_RECORDS + " records.",
-                            line, 1, null, null, null));
+                            line, 1));
                     break;
                 }
                 if (record.size() > TemplateLimits.MAX_COLUMNS) {
                     diagnostics.add(TemplateDiagnostic.error("column_limit_exceeded",
                             "Template exceeds the maximum of " + TemplateLimits.MAX_COLUMNS + " columns.",
-                            line, 1, null, null, null));
+                            line, 1));
                     break;
                 }
                 if (totalCells + record.size() > TemplateLimits.MAX_TOTAL_CELLS) {
                     diagnostics.add(TemplateDiagnostic.error("cell_limit_exceeded",
                             "Template exceeds the maximum of " + TemplateLimits.MAX_TOTAL_CELLS + " total cells.",
-                            line, 1, null, null, null));
+                            line, 1));
                     break;
                 }
                 totalCells += record.size();
@@ -143,19 +143,19 @@ public final class RobotTemplateParser {
                 recordCount++;
             }
         } catch (IOException | UncheckedIOException e) {
-            diagnostics.add(TemplateDiagnostic.error("malformed_csv", "Failed to parse CSV/TSV: " + e.getMessage(), 1, 1, null, null, null));
+            diagnostics.add(TemplateDiagnostic.error("malformed_csv", "Failed to parse CSV/TSV: " + e.getMessage(), 1, 1));
             return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
         if (headerRow == null) {
-            diagnostics.add(TemplateDiagnostic.error("no_content", "Template contains no header or data rows.", 0, 0, null, null, null));
+            diagnostics.add(TemplateDiagnostic.error("no_content", "Template contains no header or data rows.", 0, 0));
             return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
         if (directiveRow == null) {
             diagnostics.add(TemplateDiagnostic.error("missing_directive_row",
                     "ROBOT template requires at least two header rows (Row 1: column names, Row 2: template directives). Found only 1 row.",
-                    headerRow.lineNumber(), 1, null, null, null));
+                    headerRow.lineNumber(), 1));
             return new TemplateDocument(sourcePath, "", digest, profile, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
@@ -229,7 +229,7 @@ public final class RobotTemplateParser {
         if (!foundId) {
             diagnostics.add(TemplateDiagnostic.error("missing_id_column",
                     "ROBOT template requires an 'ID' column directive in row 2 to identify entities.",
-                    directiveRow.lineNumber(), 1, null, null, null));
+                    directiveRow.lineNumber(), 1));
         }
 
         // Parse data rows (Rows 3..N)
@@ -268,7 +268,7 @@ public final class RobotTemplateParser {
             if (values.length > headerColumnCount) {
                 diagnostics.add(TemplateDiagnostic.error("data_column_mismatch",
                         "Data row has more cells than the two header rows.",
-                        pRow.lineNumber(), headerColumnCount + 1, null, null, null));
+                        pRow.lineNumber(), headerColumnCount + 1));
             }
 
             if (!allBlank) {

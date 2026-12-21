@@ -309,9 +309,8 @@ public final class HeadlessQcStageService {
         return ProfileQcService.flatten(activeId, closure);
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
     private static String path(ProjectPolicy policy, String key) {

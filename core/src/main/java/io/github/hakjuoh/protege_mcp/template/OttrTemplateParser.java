@@ -4,15 +4,12 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -28,9 +25,6 @@ import org.apache.commons.csv.CSVRecord;
  * </ul>
  */
 public final class OttrTemplateParser {
-
-    private static final Pattern PREFIX_DEF = Pattern.compile("@prefix\\s+([a-zA-Z0-9_-]*:)\\s+<([^>]+)>\\s*\\.", Pattern.CASE_INSENSITIVE);
-    private static final Pattern PARAM_VAR_PATTERN = Pattern.compile("(\\?[a-zA-Z0-9_]+)");
 
     public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
         TemplateSource.Decoded decoded = TemplateSource.decode(rawBytes);
@@ -53,7 +47,7 @@ public final class OttrTemplateParser {
         Map<String, String> inlinePrefixes = new LinkedHashMap<>();
 
         if (safeContent.trim().isEmpty()) {
-            diagnostics.add(TemplateDiagnostic.error("empty_template", "Template content is empty.", 0, 0, null, null, null));
+            diagnostics.add(TemplateDiagnostic.error("empty_template", "Template content is empty.", 0, 0));
             return new TemplateDocument(sourcePath, safeContent, digest, TemplateProfile.OTTR_1_0, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
@@ -162,19 +156,19 @@ public final class OttrTemplateParser {
                 if (nonComment.size() >= TemplateLimits.MAX_RECORDS) {
                     diagnostics.add(TemplateDiagnostic.error("row_limit_exceeded",
                             "Template exceeds the maximum of " + TemplateLimits.MAX_RECORDS + " records.",
-                            lineNumber, 1, null, null, null));
+                            lineNumber, 1));
                     break;
                 }
                 if (record.size() > TemplateLimits.MAX_COLUMNS) {
                     diagnostics.add(TemplateDiagnostic.error("column_limit_exceeded",
                             "Template exceeds the maximum of " + TemplateLimits.MAX_COLUMNS + " columns.",
-                            lineNumber, 1, null, null, null));
+                            lineNumber, 1));
                     break;
                 }
                 if (totalCells + record.size() > TemplateLimits.MAX_TOTAL_CELLS) {
                     diagnostics.add(TemplateDiagnostic.error("cell_limit_exceeded",
                             "Template exceeds the maximum of " + TemplateLimits.MAX_TOTAL_CELLS + " total cells.",
-                            lineNumber, 1, null, null, null));
+                            lineNumber, 1));
                     break;
                 }
                 if (isBlankRecord(record)) {
@@ -188,7 +182,7 @@ public final class OttrTemplateParser {
                 nonComment.add(new TabularRow(lineNumber, values));
             }
         } catch (IOException | UncheckedIOException e) {
-            diagnostics.add(TemplateDiagnostic.error("malformed_csv", "Failed to parse tabular OTTR: " + e.getMessage(), 1, 1, null, null, null));
+            diagnostics.add(TemplateDiagnostic.error("malformed_csv", "Failed to parse tabular OTTR: " + e.getMessage(), 1, 1));
             return new TemplateDocument(sourcePath, "", digest, TemplateProfile.OTTR_1_0, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
@@ -212,7 +206,7 @@ public final class OttrTemplateParser {
 
         if (nonComment.size() < 2) {
             diagnostics.add(TemplateDiagnostic.error("missing_tabular_ottr_headers",
-                    "Tabular OTTR requires at least 2 header rows (Row 1: Template IRI/name, Row 2: parameters).", 1, 1, null, null, null));
+                    "Tabular OTTR requires at least 2 header rows (Row 1: Template IRI/name, Row 2: parameters).", 1, 1));
             return new TemplateDocument(sourcePath, "", digest, TemplateProfile.OTTR_1_0, List.of(), List.of(), inlinePrefixes, diagnostics, null);
         }
 
@@ -223,7 +217,7 @@ public final class OttrTemplateParser {
         if (templateName.isEmpty()) {
             diagnostics.add(TemplateDiagnostic.error("missing_tabular_ottr_template",
                     "Tabular OTTR Row 1 cell 1 must identify the target template IRI or CURIE.",
-                    nonComment.get(0).lineNumber(), 1, null, null, null));
+                    nonComment.get(0).lineNumber(), 1));
         }
         List<TemplateColumn> columns = new ArrayList<>();
         java.util.Set<String> seenTabParams = new java.util.LinkedHashSet<>();
@@ -267,62 +261,6 @@ public final class OttrTemplateParser {
     }
 
     private record TabularRow(int lineNumber, String[] values) {}
-
-    private static List<String> parseArgumentList(String raw) {
-        List<String> args = new ArrayList<>();
-        if (raw == null || raw.trim().isEmpty()) {
-            return args;
-        }
-        StringBuilder current = new StringBuilder();
-        boolean inQuotes = false;
-        boolean escaped = false;
-        char quoteChar = 0;
-        int angleDepth = 0;
-        int parenDepth = 0;
-
-        for (int i = 0; i < raw.length(); i++) {
-            char c = raw.charAt(i);
-            if (inQuotes) {
-                current.append(c);
-                if (escaped) {
-                    escaped = false;
-                } else if (c == '\\') {
-                    escaped = true;
-                } else if (c == quoteChar) {
-                    inQuotes = false;
-                }
-            } else if (c == '"' || c == '\'') {
-                inQuotes = true;
-                quoteChar = c;
-                current.append(c);
-            } else if (c == '<') {
-                angleDepth++;
-                current.append(c);
-            } else if (c == '>') {
-                angleDepth = Math.max(0, angleDepth - 1);
-                current.append(c);
-            } else if (c == '(') {
-                parenDepth++;
-                current.append(c);
-            } else if (c == ')') {
-                parenDepth = Math.max(0, parenDepth - 1);
-                current.append(c);
-            } else if (c == ',' && angleDepth == 0 && parenDepth == 0) {
-                String trimmed = current.toString().trim();
-                if (!trimmed.isEmpty()) {
-                    args.add(trimmed);
-                }
-                current.setLength(0);
-            } else {
-                current.append(c);
-            }
-        }
-        String last = current.toString().trim();
-        if (!last.isEmpty()) {
-            args.add(last);
-        }
-        return args;
-    }
 
     private static void parsePrefixComment(String line, Map<String, String> inlinePrefixes,
             List<TemplateDiagnostic> diagnostics, int lineNumber) {

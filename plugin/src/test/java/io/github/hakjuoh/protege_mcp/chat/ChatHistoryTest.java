@@ -67,13 +67,13 @@ class ChatHistoryTest {
     @Test
     void handoffIsBoundedAndKeepsNewestContent() {
         ChatHistory history = new ChatHistory();
-        history.addUser("codex", "old-marker-" + "x".repeat(ChatHistory.MAX_HANDOFF_CHARS));
+        history.addUser("codex", "old-marker-" + "x".repeat(ChatHistory.MAX_HANDOFF_UTF8_BYTES));
         history.addAssistant("codex", "new-marker");
 
         String handoff = history.handoffFor("claude");
         assertTrue(handoff.contains("Earlier handoff content was compacted"));
         assertTrue(handoff.contains("new-marker"));
-        assertTrue(handoff.length() < ChatHistory.MAX_HANDOFF_CHARS + 1_000);
+        assertTrue(handoff.length() < ChatHistory.MAX_HANDOFF_UTF8_BYTES + 1_000);
     }
 
     @Test

@@ -7,16 +7,15 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.Digests;
 
 /**
  * Project-confined atomic JSON sidecar store ({@code .protege-mcp/mint-candidates.json}) for
@@ -63,12 +62,7 @@ public final class MintCandidateStore {
         if (path == null || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
-        byte[] bytes = Files.readAllBytes(path);
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Digests.sha256Hex(Files.readAllBytes(path));
     }
 
     public static List<MintCandidateRecord> stage(Path projectRoot,

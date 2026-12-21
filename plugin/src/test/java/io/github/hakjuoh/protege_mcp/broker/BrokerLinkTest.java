@@ -62,7 +62,7 @@ class BrokerLinkTest {
             BrokerClient candidate = new BrokerClient("http://127.0.0.1:" + port, "secret");
             BrokerLink link = new BrokerLink(new BrokerHome(temporary.resolve("home")));
 
-            BrokerClient retained = link.maybeRetireForUpgrade(candidate, true);
+            BrokerClient retained = link.maybeRetireForUpgrade(candidate, true, 0, null);
 
             assertSame(candidate, retained);
             assertEquals(1, shutdownCalls.get());

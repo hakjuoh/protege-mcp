@@ -435,7 +435,8 @@ public final class McpProxyServlet extends HttpServlet {
 
     private void writeUnauthorized(HttpServletRequest req, HttpServletResponse resp, String error,
             String detail) throws IOException {
-        resp.setHeader("WWW-Authenticate", "Bearer realm=\"protege-mcp\", error=\"invalid_token\"");
+        resp.setHeader("WWW-Authenticate",
+                io.github.hakjuoh.protege_mcp.server.BearerAuth.WWW_AUTHENTICATE_INVALID_TOKEN);
         writeError(resp, HttpServletResponse.SC_UNAUTHORIZED, error, detail);
     }
 

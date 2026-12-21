@@ -159,14 +159,12 @@ final class EntitySearch {
             return out;
         }
 
-        @SuppressWarnings("unchecked")
         private static Map<String, Object> object(Object value) {
-            return value instanceof Map ? (Map<String, Object>) value : Map.of();
+            return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
         }
 
-        @SuppressWarnings("unchecked")
         private static List<String> strings(Object value) {
-            return value instanceof List ? (List<String>) value : List.of();
+            return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value);
         }
     }
 

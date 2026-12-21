@@ -71,8 +71,7 @@ public final class StOttrParser {
         try {
             tokens = new StOttrLexer(text).tokenize(MAX_TOKENS);
         } catch (LexException e) {
-            diagnostics.add(TemplateDiagnostic.error("malformed_stottr_syntax", e.getMessage(), e.line, e.col,
-                    null, null, null));
+            diagnostics.add(TemplateDiagnostic.error("malformed_stottr_syntax", e.getMessage(), e.line, e.col));
             return new Program(initialPrefixes, Map.of(), List.of());
         }
         StOttrParser parser = new StOttrParser(tokens, initialPrefixes, diagnostics);
@@ -166,8 +165,7 @@ public final class StOttrParser {
             try {
                 parseStatement();
             } catch (SyntaxError e) {
-                diagnostics.add(TemplateDiagnostic.error(e.code, e.getMessage(), e.at.line(), e.at.col(),
-                        null, null, null));
+                diagnostics.add(TemplateDiagnostic.error(e.code, e.getMessage(), e.at.line(), e.at.col()));
                 recover(start);
             }
         }

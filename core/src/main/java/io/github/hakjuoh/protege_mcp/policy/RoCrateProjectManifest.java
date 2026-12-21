@@ -87,13 +87,12 @@ final class RoCrateProjectManifest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Map<String, Object> value, String key) {
-        Object nested = value.get(key);
+        Object nested = value == null ? null : value.get(key);
         return nested instanceof Map ? (Map<String, Object>) nested : Collections.emptyMap();
     }
 
-    @SuppressWarnings("unchecked")
     private static List<String> strings(Object value) {
-        return value instanceof List ? (List<String>) value : Collections.emptyList();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value);
     }
 
     private static String string(Map<String, Object> value, String key) {

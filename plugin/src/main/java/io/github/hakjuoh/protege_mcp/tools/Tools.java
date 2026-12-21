@@ -115,6 +115,14 @@ public final class Tools {
         return ToolArgs.optInt(a, key, def);
     }
 
+    public static int boundedInt(Map<String, Object> a, String key, int def, int min, int max) {
+        return ToolArgs.boundedInt(a, key, def, min, max);
+    }
+
+    public static int optPositiveInt(Map<String, Object> a, String key, int def) {
+        return ToolArgs.optPositiveInt(a, key, def);
+    }
+
     public static boolean optBool(Map<String, Object> a, String key, boolean def) {
         return ToolArgs.optBool(a, key, def);
     }

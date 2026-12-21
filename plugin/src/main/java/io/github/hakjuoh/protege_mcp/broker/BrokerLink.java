@@ -242,12 +242,6 @@ public final class BrokerLink {
      * reference is kept (with a warning surfaced to the view) - interop beats disruption. Returns
      * the client to use, or null when the caller should proceed to spawn.
      */
-    BrokerClient maybeRetireForUpgrade(BrokerClient candidate, boolean maySpawn)
-            throws InterruptedException {
-        McpConfig config = McpConfig.load();
-        return maybeRetireForUpgrade(candidate, maySpawn, config.getPort(), config.getBindAddress());
-    }
-
     BrokerClient maybeRetireForUpgrade(BrokerClient candidate, boolean maySpawn,
             int configuredPort, String configuredBind) throws InterruptedException {
         try {

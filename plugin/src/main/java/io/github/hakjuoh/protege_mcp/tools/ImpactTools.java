@@ -74,10 +74,7 @@ public final class ImpactTools {
         boolean includeImports = Tools.optBool(a, "include_imports", false);
         boolean includeInferred = Tools.optBool(a, "include_inferred", false);
         List<String> requestedModules = Tools.stringList(a, "dependent_modules");
-        int timeoutMs = Tools.optInt(a, "timeout_ms", 60_000);
-        if (timeoutMs <= 0) {
-            timeoutMs = 60_000;
-        }
+        int timeoutMs = Tools.optPositiveInt(a, "timeout_ms", 60_000);
         int limit = Tools.optInt(a, "limit", DEFAULT_LIMIT);
         // Validate strictly even when no document is loaded: an invalid enum value is never
         // silently ignored (mirrors diff_ontologies/semantic_diff).

@@ -131,38 +131,7 @@ public final class HostAndOriginFilter implements Filter {
     }
 
     static boolean isLoopbackHost(String host) {
-        if (host == null || host.isEmpty()) {
-            return false;
-        }
-        String normalized = host.toLowerCase(Locale.ROOT);
-        if ("localhost".equals(normalized) || "::1".equals(normalized)) {
-            return true;
-        }
-        return isLoopbackIpv4(normalized);
-    }
-
-    private static boolean isLoopbackIpv4(String host) {
-        String[] parts = host.split("\\.", -1);
-        if (parts.length != 4 || !"127".equals(parts[0])) {
-            return false;
-        }
-        for (int i = 1; i < 4; i++) {
-            String part = parts[i];
-            if (part.isEmpty() || part.length() > 3) {
-                return false;
-            }
-            for (int j = 0; j < part.length(); j++) {
-                char c = part.charAt(j);
-                if (c < '0' || c > '9') {
-                    return false;
-                }
-            }
-            int octet = Integer.parseInt(part);
-            if (octet < 0 || octet > 255) {
-                return false;
-            }
-        }
-        return true;
+        return io.github.hakjuoh.protege_mcp.core.net.LoopbackHosts.isLiteralLoopback(host);
     }
 
     private static boolean isValidPortSuffix(String suffix) {

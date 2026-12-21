@@ -1,11 +1,9 @@
 package io.github.hakjuoh.protege_mcp.chat.codex;
 
-import io.github.hakjuoh.protege_mcp.chat.ChatClientPreferences;
+import io.github.hakjuoh.protege_mcp.chat.BaseCliProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatClientProfile;
-import io.github.hakjuoh.protege_mcp.chat.ChatClientModelCatalog;
 import io.github.hakjuoh.protege_mcp.chat.ChatListener;
 import io.github.hakjuoh.protege_mcp.chat.ChatProcess;
-import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatRequest;
 import io.github.hakjuoh.protege_mcp.chat.CliSupport;
 import io.github.hakjuoh.protege_mcp.chat.McpEndpoint;
@@ -30,7 +28,7 @@ import io.github.hakjuoh.protege_mcp.config.McpConfig;
  * keeping the local filesystem read-only (all editing happens through the MCP server). Reuses the
  * user's existing {@code codex login} — the plugin stores no API key.
  */
-public final class CodexCliProvider implements ChatProvider {
+public final class CodexCliProvider extends BaseCliProvider {
 
     public static final String ID = CodexClient.ID;
     public static final String EXECUTABLE = CodexClient.EXECUTABLE;
@@ -57,17 +55,12 @@ public final class CodexCliProvider implements ChatProvider {
             throw new IllegalStateException(e);
         }
     }
-    private final ChatClientProfile profile;
-
     public CodexCliProvider() {
         this(CodexClient.PROFILE);
     }
 
     public CodexCliProvider(ChatClientProfile profile) {
-        if (!CodexClient.ADAPTER.id().equals(profile.adapterId())) {
-            throw new IllegalArgumentException("CodexCliProvider requires the codex-cli adapter");
-        }
-        this.profile = profile;
+        super(profile, CodexClient.ADAPTER.id(), "CodexCliProvider");
     }
     /**
      * The value an "invalid value" diagnostic names, quoted or bare. The bare form must not be part of
@@ -165,41 +158,6 @@ public final class CodexCliProvider implements ChatProvider {
             + "asked for and answered anyway. The model and reasoning-effort pickers are both set to that "
             + "value, so the error does not say which of them it means. Change one at a time: pick a "
             + "different model, or reset the effort picker to (default).";
-
-    @Override
-    public String id() {
-        return profile.id();
-    }
-
-    @Override
-    public String displayName() {
-        return ChatClientPreferences.displayName(McpConfig.prefs(), profile);
-    }
-
-    @Override
-    public boolean isAvailable() {
-        return resolveExecutable() != null;
-    }
-
-    @Override
-    public List<String> listModels() {
-        return new ChatClientModelCatalog(profile).pickerModels(McpConfig.prefs());
-    }
-
-    @Override
-    public List<String> reasoningEfforts() {
-        return reasoningEfforts("");
-    }
-
-    @Override
-    public List<String> reasoningEfforts(String model) {
-        return new ChatClientModelCatalog(profile).reasoningEfforts(McpConfig.prefs(), model);
-    }
-
-    @Override
-    public String defaultModel() {
-        return "";
-    }
 
     @Override
     public ChatProcess startTurn(ChatRequest request, ChatListener listener) throws IOException {
@@ -391,12 +349,6 @@ public final class CodexCliProvider implements ChatProvider {
             }
         }
         return refused;
-    }
-
-    private String resolveExecutable() {
-        String override = McpConfig.prefs().getString(
-                ChatClientPreferences.executablePathPrefKey(profile.id()), "");
-        return CliSupport.resolveExecutable(profile.executable(), override);
     }
 
     /**

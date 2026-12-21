@@ -35,30 +35,7 @@ public final class EntityGrounding {
 
     /** Return the expansion of a registered CURIE, or {@code null} for every other operand. */
     public static IRI expandCurie(String reference, Map<String, String> prefixes) {
-        if (reference == null) return null;
-        int colon = reference.indexOf(':');
-        if (colon < 0 || colon == reference.length() - 1) return null;
-        String local = reference.substring(colon + 1);
-        if (local.startsWith("//") || local.codePoints().anyMatch(Character::isWhitespace)) {
-            return null;
-        }
-        Map<String, String> normalized = normalizePrefixes(prefixes);
-        String namespace = normalized.get(reference.substring(0, colon));
-        return namespace == null ? null : IRI.create(namespace + local);
-    }
-
-    private static Map<String, String> normalizePrefixes(Map<String, String> prefixes) {
-        Map<String, String> normalized = new LinkedHashMap<>();
-        if (prefixes == null) return normalized;
-        prefixes.forEach((key, value) -> {
-            if (key == null || value == null || key.isBlank() && !":".equals(key)
-                    || value.isBlank()) return;
-            String name = key.endsWith(":") ? key.substring(0, key.length() - 1) : key;
-            String prior = normalized.putIfAbsent(name, value);
-            if (prior != null && !prior.equals(value)) {
-                throw new IllegalArgumentException("ambiguous prefix declaration: " + name);
-            }
-        });
-        return normalized;
+        String expanded = PrefixExpansion.expandCurieStrict(reference, prefixes);
+        return expanded == null ? null : IRI.create(expanded);
     }
 }

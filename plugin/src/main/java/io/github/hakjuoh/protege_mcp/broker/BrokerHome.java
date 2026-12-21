@@ -88,28 +88,15 @@ public final class BrokerHome {
     public void ensureDir() throws IOException {
         if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
             try {
-                Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(DIR_PERMS));
+                Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(
+                        io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.DIR_PERMS));
             } catch (UnsupportedOperationException e) {
                 Files.createDirectories(dir);
-                applyOwnerOnlyAcl(dir);
+                io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.applyOwnerOnlyAcl(dir);
             }
         }
-        verifyOwnerOnly(dir, DIR_PERMS, "broker home directory");
-    }
-
-    private static void applyOwnerOnlyAcl(Path path) throws IOException {
-        AclFileAttributeView view = Files.getFileAttributeView(
-                path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
-        if (view == null) {
-            return;
-        }
-        UserPrincipal owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
-        AclEntry entry = AclEntry.newBuilder()
-                .setType(AclEntryType.ALLOW)
-                .setPrincipal(owner)
-                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
-                .build();
-        view.setAcl(List.of(entry));
+        verifyOwnerOnly(dir, io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.DIR_PERMS,
+                "broker home directory");
     }
 
     /**
@@ -128,9 +115,7 @@ public final class BrokerHome {
                     return existing;
                 }
             }
-            byte[] bytes = new byte[32];
-            new SecureRandom().nextBytes(bytes);
-            String minted = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+            String minted = io.github.hakjuoh.protege_mcp.server.SecureTokens.mint();
             try {
                 writeOwnerOnly(file, minted, false);
                 return minted;

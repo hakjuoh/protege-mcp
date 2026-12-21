@@ -23,6 +23,10 @@ public record TemplateDiagnostic(
         Objects.requireNonNull(severity, "severity must not be null");
     }
 
+    public static TemplateDiagnostic error(String code, String message, int row, int col) {
+        return error(code, message, row, col, null, null, null);
+    }
+
     public static TemplateDiagnostic error(String code, String message, int row, int col,
             String header, String directive, String rawValue) {
         return new TemplateDiagnostic(code, message, FindingSeverity.ERROR, row, col, header, directive, rawValue);

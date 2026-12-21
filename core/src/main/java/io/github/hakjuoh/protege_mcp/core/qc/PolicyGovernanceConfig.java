@@ -174,23 +174,12 @@ public record PolicyGovernanceConfig(
         return reference;
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Collections.emptyMap();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> objects(Object value) {
-        if (!(value instanceof List<?> list)) {
-            return Collections.emptyList();
-        }
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Object item : list) {
-            if (item instanceof Map<?, ?> map) {
-                out.add((Map<String, Object>) map);
-            }
-        }
-        return out;
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.objects(value);
     }
 
     private static String string(Map<String, Object> map, String key) {
@@ -199,16 +188,7 @@ public record PolicyGovernanceConfig(
     }
 
     private static List<String> strings(Object value) {
-        if (!(value instanceof List<?> list)) {
-            return Collections.emptyList();
-        }
-        List<String> out = new ArrayList<>(list.size());
-        for (Object item : list) {
-            if (item instanceof String s && !s.isBlank()) {
-                out.add(s.trim());
-            }
-        }
-        return out;
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.strings(value);
     }
 
     private static Map<String, String> stringMap(Map<String, Object> raw) {

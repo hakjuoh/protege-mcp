@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+
+import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
 
 import org.junit.jupiter.api.Test;
 import org.semanticweb.owlapi.apibinding.OWLManager;
@@ -30,6 +33,14 @@ class ValidationToolsTest {
 
     private OWLClass cls(OWLDataFactory df, String name) {
         return df.getOWLClass(IRI.create(NS + name));
+    }
+
+    private static List<ValidationTools.Finding> analyze(Set<OWLOntology> scope) {
+        Set<OWLOntology> closure = new LinkedHashSet<>();
+        for (OWLOntology ontology : scope) {
+            closure.addAll(ontology.getImportsClosure());
+        }
+        return ValidationTools.analyze(scope, closure, EntityVocabulary.PolicyHints.NONE);
     }
 
     /** Builds an ontology where each check has at least one known offender. */
@@ -100,7 +111,7 @@ class ValidationToolsTest {
     void everyCheckFlagsItsSeededOffender() throws OWLOntologyCreationException {
         OWLOntology o = fixture();
         Set<OWLOntology> scope = Collections.singleton(o);
-        List<ValidationTools.Finding> findings = ValidationTools.analyze(scope);
+        List<ValidationTools.Finding> findings = analyze(scope);
 
         // Every check id is reported (even those with count 0).
         for (String id : ValidationTools.CHECK_IDS) {
@@ -144,7 +155,7 @@ class ValidationToolsTest {
         labelAndComment(m, df, o, dog, "Dog", "A domestic dog.");
         labelAndComment(m, df, o, likes, "likes", "Relates an animal to one it likes.");
 
-        List<ValidationTools.Finding> findings = ValidationTools.analyze(Collections.singleton(o));
+        List<ValidationTools.Finding> findings = analyze(Collections.singleton(o));
         for (String id : ValidationTools.CHECK_IDS) {
             assertTrue(find(findings, id).count() == 0, id + " should be clean, got " + find(findings, id).count());
         }
@@ -173,7 +184,7 @@ class ValidationToolsTest {
         m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), dupA.getIRI(), df.getOWLLiteral("Same", "en")));
         m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), dupB.getIRI(), df.getOWLLiteral("Same", "en")));
 
-        List<ValidationTools.Finding> findings = ValidationTools.analyze(Collections.singleton(o));
+        List<ValidationTools.Finding> findings = analyze(Collections.singleton(o));
 
         // multiple_labels: two en labels fires; one-per-language does not.
         assertTrue(hasClass(find(findings, "multiple_labels"), "TwoEnglish"));
@@ -203,7 +214,7 @@ class ValidationToolsTest {
 
         // Audit the active ontology ONLY (include_imports=false). The imported, locally-used term
         // must NOT be reported as undeclared — its declaration lives in the (loaded) import.
-        List<ValidationTools.Finding> findings = ValidationTools.analyze(Collections.singleton(active));
+        List<ValidationTools.Finding> findings = analyze(Collections.singleton(active));
         for (Object e : find(findings, "undeclared_entity").entities) {
             assertFalse(((org.semanticweb.owlapi.model.OWLEntity) e).getIRI().equals(upstream.getIRI()),
                     "imported term Continuant must not be flagged undeclared");
@@ -245,7 +256,7 @@ class ValidationToolsTest {
 
         // include_imports=false: imported terms are out of scope for the per-entity quality checks,
         // even Incomplete (which genuinely lacks a label upstream). The local term is still audited.
-        List<ValidationTools.Finding> active0 = ValidationTools.analyze(Collections.singleton(active));
+        List<ValidationTools.Finding> active0 = analyze(Collections.singleton(active));
         assertFalse(hasIri(find(active0, "missing_label"), continuant.getIRI()), "Continuant is imported");
         assertFalse(hasIri(find(active0, "missing_label"), incomplete.getIRI()),
                 "imported term is not audited active-only even when it lacks a label upstream");
@@ -258,7 +269,7 @@ class ValidationToolsTest {
 
         // include_imports=true: base enters scope, so its terms become owned and are audited. Continuant
         // and partOf are complete; Incomplete is now correctly flagged for its missing label/definition.
-        List<ValidationTools.Finding> closure = ValidationTools.analyze(active.getImportsClosure());
+        List<ValidationTools.Finding> closure = analyze(active.getImportsClosure());
         assertFalse(hasIri(find(closure, "missing_label"), continuant.getIRI()), "Continuant has a label");
         assertFalse(hasIri(find(closure, "property_missing_domain"), partOf.getIRI()), "partOf has a domain");
         assertFalse(hasIri(find(closure, "property_missing_range"), partOf.getIRI()), "partOf has a range");
@@ -300,7 +311,7 @@ class ValidationToolsTest {
         m.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
                 df.getRDFSLabel(), dupImported.getIRI(), df.getOWLLiteral("Two", "en")));
 
-        List<ValidationTools.Finding> findings = ValidationTools.analyze(Collections.singleton(active));
+        List<ValidationTools.Finding> findings = analyze(Collections.singleton(active));
         // The locally-owned class with a real duplicate label is flagged, together with its partner.
         assertTrue(hasClass(find(findings, "duplicate_label"), "Local"),
                 "the local class's locally-asserted duplicate label must still be flagged");
@@ -333,7 +344,7 @@ class ValidationToolsTest {
                 skosDef, withSkos.getIRI(), df.getOWLLiteral("the genus-differentia", "en")));
 
         ValidationTools.Finding missingDef =
-                find(ValidationTools.analyze(Collections.singleton(o)), "missing_definition");
+                find(analyze(Collections.singleton(o)), "missing_definition");
         assertFalse(hasClass(missingDef, "WithNlDef"),
                 "iof-av:naturalLanguageDefinition counts as a definition");
         assertFalse(hasClass(missingDef, "WithSkos"), "skos:definition counts as a definition");

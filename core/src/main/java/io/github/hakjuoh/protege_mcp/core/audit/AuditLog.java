@@ -508,70 +508,19 @@ public final class AuditLog {
     }
 
     private static void createOwnerOnlyDirectory(Path dir) throws IOException {
-        Path parent = dir.getParent();
-        if (parent != null && !Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
-            Files.createDirectories(parent);
-        }
-        try {
-            Files.createDirectory(dir, PosixFilePermissions.asFileAttribute(DIR_PERMS));
-        } catch (FileAlreadyExistsException raced) {
-            if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
-                throw raced;
-            }
-        } catch (UnsupportedOperationException nonPosix) {
-            try {
-                Files.createDirectory(dir);
-            } catch (FileAlreadyExistsException raced) {
-                if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
-                    throw raced;
-                }
-            }
-        }
-        restrictDirectory(dir);
+        io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.createOwnerOnlyDirectory(dir);
     }
 
     private static void createOwnerOnlyFile(Path path) throws IOException {
-        try {
-            Files.createFile(path, PosixFilePermissions.asFileAttribute(FILE_PERMS));
-        } catch (UnsupportedOperationException nonPosix) {
-            Files.createFile(path);
-            restrictFile(path);
-        }
+        io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.createOwnerOnlyFile(path);
     }
 
     static void restrictDirectory(Path path) throws IOException {
-        try {
-            Files.setPosixFilePermissions(path, DIR_PERMS);
-            return;
-        } catch (UnsupportedOperationException nonPosix) {
-            // Fall through to ACL enforcement on non-POSIX filesystems (e.g. Windows).
-        }
-        applyOwnerOnlyAcl(path);
+        io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.restrictDirectory(path);
     }
 
     static void restrictFile(Path path) throws IOException {
-        try {
-            Files.setPosixFilePermissions(path, FILE_PERMS);
-            return;
-        } catch (UnsupportedOperationException nonPosix) {
-            // Fall through to ACL enforcement on non-POSIX filesystems (e.g. Windows).
-        }
-        applyOwnerOnlyAcl(path);
-    }
-
-    private static void applyOwnerOnlyAcl(Path path) throws IOException {
-        AclFileAttributeView view = Files.getFileAttributeView(
-                path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
-        if (view == null) {
-            return;
-        }
-        UserPrincipal owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
-        AclEntry entry = AclEntry.newBuilder()
-                .setType(AclEntryType.ALLOW)
-                .setPrincipal(owner)
-                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
-                .build();
-        view.setAcl(List.of(entry));
+        io.github.hakjuoh.protege_mcp.core.workspace.OwnerOnlyFs.restrictFile(path);
     }
 
     private static String checkedId(String id, String label) {

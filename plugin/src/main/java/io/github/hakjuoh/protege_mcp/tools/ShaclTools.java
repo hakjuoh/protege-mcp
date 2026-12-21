@@ -24,8 +24,7 @@ public final class ShaclTools {
             }
             boolean includeInferred = Tools.optBool(arguments, "include_inferred", false);
             int limit = Tools.optInt(arguments, "limit", 1000);
-            int timeout = Tools.optInt(arguments, "timeout_ms", 120_000);
-            if (timeout <= 0) timeout = 120_000;
+            int timeout = Tools.optPositiveInt(arguments, "timeout_ms", 120_000);
             if (isBlank(shapesText) && isBlank(shapesPath)) {
                 return Tools.error("Provide a SHACL shapes graph: pass 'shapes' (inline Turtle) or "
                         + "'shapes_path' (a local file).");

@@ -1036,9 +1036,8 @@ public final class HeadlessToolService {
         return value == null ? null : Path.of(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
     private static String message(Throwable error) {

@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
+import io.github.hakjuoh.protege_mcp.core.qc.StructuralQcService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.semanticweb.owlapi.apibinding.OWLManager;
@@ -36,9 +38,9 @@ import org.semanticweb.owlapi.vocab.OWLRDFVocabulary;
 /**
  * Supplementary, method-level coverage for {@link ValidationTools} that fills the gaps left by
  * {@link ValidationToolsTest} (which exercises {@link ValidationTools#analyze} end-to-end). This file
- * drives the pure static helpers directly: {@link ValidationTools#labels},
+ * drives the pure static helpers directly: {@link StructuralQcService#labels},
  * {@link ValidationTools#isDefinitionProperty}, the {@link ValidationTools.Finding} constructor and
- * {@code count()}, {@link ValidationTools.Signature#of}, and {@link ValidationTools.Tarjan}. No
+ * {@code count()}, {@link ValidationTools.Signature#of}, and {@link StructuralQcService#stronglyConnected}. No
  * Protégé runtime, no Swing, no reasoner — everything runs over hand-built in-memory ontologies.
  */
 class ValidationToolsCoverageTest {
@@ -67,7 +69,7 @@ class ValidationToolsCoverageTest {
         OWLClass c = cls(df, "Unlabelled");
         m.addAxiom(o, df.getOWLDeclarationAxiom(c));
 
-        List<String> got = ValidationTools.labels(c, Collections.singleton(o));
+        List<String> got = StructuralQcService.labels(c, Collections.singleton(o));
         assertNotNull(got, "labels never returns null");
         assertTrue(got.isEmpty(), "an entity with no rdfs:label yields an empty list");
     }
@@ -82,7 +84,7 @@ class ValidationToolsCoverageTest {
         m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), c.getIRI(),
                 df.getOWLLiteral("The Label")));
 
-        List<String> got = ValidationTools.labels(c, Collections.singleton(o));
+        List<String> got = StructuralQcService.labels(c, Collections.singleton(o));
         assertEquals(Collections.singletonList("The Label"), got, "single label returned verbatim");
     }
 
@@ -100,7 +102,7 @@ class ValidationToolsCoverageTest {
         m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), c.getIRI(),
                 df.getOWLLiteral("Deutsch", "de")));
 
-        List<String> got = ValidationTools.labels(c, Collections.singleton(o));
+        List<String> got = StructuralQcService.labels(c, Collections.singleton(o));
         assertEquals(3, got.size(), "labels() collects the lexical form of every rdfs:label literal");
         assertTrue(got.containsAll(Arrays.asList("Plain", "English", "Deutsch")),
                 "every language variant's lexical form is present");
@@ -119,7 +121,7 @@ class ValidationToolsCoverageTest {
         m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(), c.getIRI(),
                 df.getOWLLiteral("Real")));
 
-        List<String> got = ValidationTools.labels(c, Collections.singleton(o));
+        List<String> got = StructuralQcService.labels(c, Collections.singleton(o));
         assertEquals(Collections.singletonList("Real"), got,
                 "only the literal-valued label is returned; the IRI-valued one is ignored");
     }
@@ -135,7 +137,7 @@ class ValidationToolsCoverageTest {
         m.addAxiom(o, df.getOWLAnnotationAssertionAxiom(df.getRDFSComment(), c.getIRI(),
                 df.getOWLLiteral("a comment, not a label")));
 
-        assertTrue(ValidationTools.labels(c, Collections.singleton(o)).isEmpty(),
+        assertTrue(StructuralQcService.labels(c, Collections.singleton(o)).isEmpty(),
                 "rdfs:comment is not counted as a label");
     }
 
@@ -153,7 +155,7 @@ class ValidationToolsCoverageTest {
                 df.getOWLLiteral("FromO2")));
 
         Set<OWLOntology> scope = new HashSet<>(Arrays.asList(o1, o2));
-        List<String> got = ValidationTools.labels(c, scope);
+        List<String> got = StructuralQcService.labels(c, scope);
         assertEquals(2, got.size(), "labels are gathered from every ontology in scope");
         assertTrue(got.containsAll(Arrays.asList("FromO1", "FromO2")));
     }
@@ -163,7 +165,7 @@ class ValidationToolsCoverageTest {
         OWLOntologyManager m = mgr();
         OWLDataFactory df = m.getOWLDataFactory();
         OWLClass c = cls(df, "Anything");
-        assertTrue(ValidationTools.labels(c, Collections.<OWLOntology>emptySet()).isEmpty(),
+        assertTrue(StructuralQcService.labels(c, Collections.<OWLOntology>emptySet()).isEmpty(),
                 "no ontologies in scope means no labels");
     }
 
@@ -509,7 +511,7 @@ class ValidationToolsCoverageTest {
     @Test
     void tarjanEmptyGraphReturnsEmpty() {
         List<List<OWLClass>> sccs =
-                ValidationTools.Tarjan.stronglyConnected(new LinkedHashMap<OWLClass, List<OWLClass>>());
+                StructuralQcService.stronglyConnected(new LinkedHashMap<OWLClass, List<OWLClass>>());
         assertTrue(sccs.isEmpty(), "an empty graph has no strongly-connected components");
     }
 
@@ -524,7 +526,7 @@ class ValidationToolsCoverageTest {
         g.put(b, Arrays.asList(c));      // B -> C
         g.put(c, new ArrayList<OWLClass>()); // C -> (nothing)
 
-        List<List<OWLClass>> sccs = ValidationTools.Tarjan.stronglyConnected(g);
+        List<List<OWLClass>> sccs = StructuralQcService.stronglyConnected(g);
         assertEquals(3, sccs.size(), "a DAG has one SCC per node");
         assertEquals(3, totalNodes(sccs), "every node is accounted for");
         for (List<OWLClass> comp : sccs) {
@@ -539,7 +541,7 @@ class ValidationToolsCoverageTest {
         Map<OWLClass, List<OWLClass>> g = new LinkedHashMap<>();
         g.put(a, Arrays.asList(a)); // A -> A
 
-        List<List<OWLClass>> sccs = ValidationTools.Tarjan.stronglyConnected(g);
+        List<List<OWLClass>> sccs = StructuralQcService.stronglyConnected(g);
         assertEquals(1, sccs.size(), "a lone self-loop yields exactly one component");
         assertEquals(1, sccs.get(0).size(),
                 "the self-loop component has size 1 (Tarjan groups by membership, not edge count)");
@@ -555,7 +557,7 @@ class ValidationToolsCoverageTest {
         g.put(a, Arrays.asList(b)); // A -> B
         g.put(b, Arrays.asList(a)); // B -> A
 
-        List<List<OWLClass>> sccs = ValidationTools.Tarjan.stronglyConnected(g);
+        List<List<OWLClass>> sccs = StructuralQcService.stronglyConnected(g);
         assertEquals(1, sccs.size(), "the cycle collapses to a single component");
         assertTrue(hasComponent(sccs, a, b), "both nodes are in the same component");
     }
@@ -571,7 +573,7 @@ class ValidationToolsCoverageTest {
         g.put(b, Arrays.asList(c));
         g.put(c, Arrays.asList(a));
 
-        List<List<OWLClass>> sccs = ValidationTools.Tarjan.stronglyConnected(g);
+        List<List<OWLClass>> sccs = StructuralQcService.stronglyConnected(g);
         assertEquals(1, sccs.size(), "a 3-cycle is one component");
         assertTrue(hasComponent(sccs, a, b, c), "all three nodes are in one component");
     }
@@ -589,7 +591,7 @@ class ValidationToolsCoverageTest {
         g.put(x, Arrays.asList(y)); // cycle 2: X <-> Y
         g.put(y, Arrays.asList(x));
 
-        List<List<OWLClass>> sccs = ValidationTools.Tarjan.stronglyConnected(g);
+        List<List<OWLClass>> sccs = StructuralQcService.stronglyConnected(g);
         assertEquals(2, sccs.size(), "two disjoint cycles are two separate components");
         assertTrue(hasComponent(sccs, a, b), "first cycle is one component");
         assertTrue(hasComponent(sccs, x, y), "second cycle is another component");
@@ -606,7 +608,7 @@ class ValidationToolsCoverageTest {
         g.put(b, Arrays.asList(a));
         g.put(iso, new ArrayList<OWLClass>()); // isolated
 
-        List<List<OWLClass>> sccs = ValidationTools.Tarjan.stronglyConnected(g);
+        List<List<OWLClass>> sccs = StructuralQcService.stronglyConnected(g);
         assertEquals(2, sccs.size(), "one 2-cycle plus one isolated node = two components");
         assertTrue(hasComponent(sccs, a, b), "the cycle is a component of two");
         assertTrue(hasComponent(sccs, iso), "the isolated node is its own singleton component");
@@ -626,7 +628,7 @@ class ValidationToolsCoverageTest {
         g.put(c, Arrays.asList(b, d));    // C -> B (cycle) and C -> D
         g.put(d, new ArrayList<OWLClass>());
 
-        List<List<OWLClass>> sccs = ValidationTools.Tarjan.stronglyConnected(g);
+        List<List<OWLClass>> sccs = StructuralQcService.stronglyConnected(g);
         assertEquals(4, totalNodes(sccs), "all four nodes are covered exactly once");
         assertTrue(hasComponent(sccs, b, c), "B and C form the only multi-node component");
         assertTrue(hasComponent(sccs, a), "A is a singleton");
@@ -644,7 +646,7 @@ class ValidationToolsCoverageTest {
         Map<OWLClass, List<OWLClass>> g = new LinkedHashMap<>();
         g.put(a, Arrays.asList(b));
 
-        List<List<OWLClass>> sccs = ValidationTools.Tarjan.stronglyConnected(g);
+        List<List<OWLClass>> sccs = StructuralQcService.stronglyConnected(g);
         assertEquals(2, totalNodes(sccs), "both the keyed node and its dangling successor are discovered");
         assertTrue(hasComponent(sccs, a), "A is a singleton");
         assertTrue(hasComponent(sccs, b), "the map-absent successor is discovered as its own component");
@@ -655,7 +657,8 @@ class ValidationToolsCoverageTest {
     @Test
     void analyzeOverEmptyScopeReturnsAllChecksWithZeroCounts() {
         List<ValidationTools.Finding> findings =
-                ValidationTools.analyze(Collections.<OWLOntology>emptySet());
+                ValidationTools.analyze(Collections.<OWLOntology>emptySet(),
+                        Collections.<OWLOntology>emptySet(), EntityVocabulary.PolicyHints.NONE);
         assertEquals(ValidationTools.CHECK_IDS.size(), findings.size(),
                 "analyze always returns one finding per check id");
         List<String> ids = new ArrayList<>();

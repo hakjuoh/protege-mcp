@@ -239,21 +239,7 @@ public final class ProviderOwnerConfig {
     }
 
     private static boolean literalLoopback(String host) {
-        if (host == null) return false;
-        String normalized = host.toLowerCase(Locale.ROOT);
-        if (normalized.equals("localhost") || normalized.equals("::1")
-                || normalized.equals("[::1]")) return true;
-        if (!normalized.startsWith("127.")) return false;
-        String[] octets = normalized.split("\\.", -1);
-        if (octets.length != 4) return false;
-        try {
-            return java.util.Arrays.stream(octets).allMatch(value -> {
-                int octet = Integer.parseInt(value);
-                return octet >= 0 && octet <= 255 && value.equals(Integer.toString(octet));
-            });
-        } catch (NumberFormatException invalid) {
-            return false;
-        }
+        return io.github.hakjuoh.protege_mcp.core.net.LoopbackHosts.isLiteralLoopback(host);
     }
 
     private static boolean forbiddenHeader(String value) {

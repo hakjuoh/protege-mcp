@@ -672,15 +672,11 @@ public final class ValidationAssetLoader {
 
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> objects(Object value) {
-        if (!(value instanceof List<?> list)) return List.of();
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Object item : list) if (item instanceof Map<?, ?> map) out.add(castMap(map));
-        return out;
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.objects(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> ? (Map<String, Object>) value : Map.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
     private static int integer(Object value, int fallback) {

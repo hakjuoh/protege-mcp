@@ -889,13 +889,8 @@ public final class Main {
             throw new IOException("template output has an unsafe parent: " + configured);
         }
         // Walk from candidate.getParent() up to the deepest existing ancestor, rejecting any symlinks.
-        Path ancestor = parent;
-        while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
-            if (Files.isSymbolicLink(ancestor)) {
-                throw new IOException("template output has a symbolic-link parent: " + configured);
-            }
-            ancestor = ancestor.getParent();
-        }
+        Path ancestor = io.github.hakjuoh.protege_mcp.core.workspace.ConfinedPaths
+                .nearestExistingAncestor(parent);
         if (ancestor == null || Files.isSymbolicLink(ancestor)) {
             throw new IOException("template output has an unsafe parent: " + configured);
         }

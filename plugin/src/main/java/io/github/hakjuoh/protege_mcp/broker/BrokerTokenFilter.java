@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
+import io.github.hakjuoh.protege_mcp.server.BearerAuth;
 
 /**
  * The broker's {@code /mcp} and {@code /instances} auth gate.
@@ -25,8 +26,6 @@ import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
  * multi-user opt-in or non-loopback bind).
  */
 public final class BrokerTokenFilter implements Filter {
-
-    private static final String PREFIX = "Bearer ";
 
     private final InstanceRegistry registry;
     private final BooleanSupplier requireBearerToken;
@@ -44,18 +43,18 @@ public final class BrokerTokenFilter implements Filter {
 
         String header = httpRequest.getHeader("Authorization");
         if (header != null && !header.isBlank()) {
-            if (!header.startsWith(PREFIX)) {
-                deny(httpResponse);
+            String token = BearerAuth.extractBearerToken(header);
+            if (token == null) {
+                BearerAuth.deny(httpResponse);
                 return;
             }
-            String token = header.substring(PREFIX.length());
             if (registry.matchesAnyToken(token)) {
                 httpRequest.setAttribute(AuthenticatedPrincipal.REQUEST_ATTRIBUTE,
                         AuthenticatedPrincipal.staticAdmin());
                 chain.doFilter(request, response);
                 return;
             }
-            deny(httpResponse);
+            BearerAuth.deny(httpResponse);
             return;
         }
 
@@ -66,14 +65,6 @@ public final class BrokerTokenFilter implements Filter {
             return;
         }
 
-        deny(httpResponse);
-    }
-
-    private static void deny(HttpServletResponse httpResponse) throws IOException {
-        httpResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        httpResponse.setHeader("WWW-Authenticate",
-                "Bearer realm=\"protege-mcp\", error=\"invalid_token\"");
-        httpResponse.setContentType("application/json");
-        httpResponse.getWriter().write("{\"error\":\"invalid_token\"}");
+        BearerAuth.deny(httpResponse);
     }
 }

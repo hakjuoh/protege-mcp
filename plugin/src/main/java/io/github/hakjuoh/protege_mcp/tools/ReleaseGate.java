@@ -809,10 +809,8 @@ final class ReleaseGate {
         return content instanceof Map ? (Map<String, Object>) content : new LinkedHashMap<>();
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Map<String, Object> map, String key) {
-        Object value = map == null ? null : map.get(key);
-        return value instanceof Map ? (Map<String, Object>) value : Collections.emptyMap();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.object(map, key);
     }
 
     private static String str(Object value) {

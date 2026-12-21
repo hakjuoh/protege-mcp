@@ -77,7 +77,7 @@ public final class OttrRdfToOwl {
                     IRI.create("urn:ottr:expansion"), new TurtleDocumentFormat(), null));
         } catch (Exception e) {
             diagnostics.add(TemplateDiagnostic.error("ottr_owl_mapping_failed",
-                    "The expanded OTTR triples are not valid OWL: " + e.getMessage(), 1, 1, null, null, null));
+                    "The expanded OTTR triples are not valid OWL: " + e.getMessage(), 1, 1));
             return new Converted(List.of(), Map.of(), false);
         }
 
@@ -96,7 +96,7 @@ public final class OttrRdfToOwl {
             diagnostics.add(TemplateDiagnostic.error("ottr_unmapped_triples",
                     meta.getUnparsedTriples().size() + " expanded triple(s) have no OWL meaning and would be dropped,"
                             + " for example " + shown + ". Declare the vocabulary (class, property, datatype) so the"
-                            + " triples map to axioms.", 1, 1, null, null, null));
+                            + " triples map to axioms.", 1, 1));
         }
 
         Renderer renderer = new Renderer();
@@ -115,7 +115,7 @@ public final class OttrRdfToOwl {
                 ok = false;
                 diagnostics.add(TemplateDiagnostic.error("unsupported_owl_axiom", problem == null
                         ? "The OTTR output maps to an OWL axiom with no structured operation: " + axiom + "."
-                        : problem + " (axiom " + axiom + ")", 1, 1, null, null, null));
+                        : problem + " (axiom " + axiom + ")", 1, 1));
                 continue;
             }
             sorted.put(axiom.toString(), op);

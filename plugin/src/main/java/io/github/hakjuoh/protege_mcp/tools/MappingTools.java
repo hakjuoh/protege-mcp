@@ -606,24 +606,9 @@ public final class MappingTools {
         if (path == null) {
             throw new ToolArgException("Canonical proposal target identity is unavailable.");
         }
-        Path candidate = path.toAbsolutePath().normalize();
         try {
-            if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
-                return candidate.toRealPath().toString();
-            }
-            Deque<Path> suffix = new ArrayDeque<>();
-            Path existing = candidate;
-            while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
-                Path name = existing.getFileName();
-                if (name != null) suffix.push(name);
-                existing = existing.getParent();
-            }
-            if (existing == null) {
-                throw new IOException("no existing proposal target ancestor");
-            }
-            Path canonical = existing.toRealPath();
-            while (!suffix.isEmpty()) canonical = canonical.resolve(suffix.pop());
-            return canonical.normalize().toString();
+            return io.github.hakjuoh.protege_mcp.core.workspace.ConfinedPaths
+                    .canonicalizePending(path).toString();
         } catch (IOException unsafe) {
             throw new ToolArgException("Canonical proposal target identity is unavailable.");
         }

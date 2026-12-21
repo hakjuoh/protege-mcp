@@ -524,9 +524,8 @@ public final class HeadlessReleaseGateService {
         return value instanceof String string && !string.isBlank() ? string : null;
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> ? (Map<String, Object>) value : Map.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
     private static Map<String, Object> immutableMap(Map<String, Object> source) {

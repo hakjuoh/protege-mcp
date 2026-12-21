@@ -45,7 +45,7 @@ public final class TemplateSource {
                 List.of(),
                 List.of(),
                 Map.of(),
-                List.of(TemplateDiagnostic.error("invalid_encoding", errorMessage, 1, 1, null, null, null)),
+                List.of(TemplateDiagnostic.error("invalid_encoding", errorMessage, 1, 1)),
                 null);
     }
 

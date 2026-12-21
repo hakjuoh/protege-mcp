@@ -177,15 +177,12 @@ public final class ModuleGovernanceService {
         return List.copyOf(rows.subList(0, end));
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> objects(Object value) {
-        return value instanceof List<?> ? (List<Map<String, Object>>) value
-                : Collections.emptyList();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.objects(value);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<String> strings(Object value) {
-        return value instanceof List<?> ? (List<String>) value : Collections.emptyList();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value);
     }
 
     private static String string(Map<String, Object> value, String key) {

@@ -63,6 +63,20 @@ public final class JsonMaps {
         return out;
     }
 
+    /** Extract {@link String} elements from a list without trimming or dropping empty strings. */
+    public static List<String> rawStrings(Object value) {
+        if (!(value instanceof List<?> raw)) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(raw.size());
+        for (Object item : raw) {
+            if (item instanceof String s) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
     public static Map<String, String> stringMap(Map<?, ?> map, String key) {
         return stringMap(map == null ? null : map.get(key));
     }

@@ -66,18 +66,12 @@ public final class MaterializationPolicy {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
-        return value instanceof Map<?, ?> ? (Map<String, Object>) value : Map.of();
+        return io.github.hakjuoh.protege_mcp.contracts.JsonMaps.asObjectMap(value);
     }
 
     private static List<String> strings(Object value) {
-        if (!(value instanceof List<?> values)) return List.of();
-        List<String> out = new ArrayList<>();
-        for (Object item : values) {
-            if (item instanceof String text) out.add(text);
-        }
-        return List.copyOf(out);
+        return List.copyOf(io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(value));
     }
 
     private static MaterializationException failure(String code, String message) {

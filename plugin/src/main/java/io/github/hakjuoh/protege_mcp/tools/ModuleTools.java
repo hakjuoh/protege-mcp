@@ -74,10 +74,7 @@ public final class ModuleTools {
                         // after them in saveModuleToFile.
                         WriteTools.formatForPath(path, null);
                     }
-                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
-                    if (timeout <= 0) {
-                        timeout = 60_000;
-                    }
+                    int timeout = Tools.optPositiveInt(a, "timeout_ms", 60_000);
                     boolean loadIntoWorkspace = path == null;
 
                     // extract_module produces state (a new workspace ontology, or a written file) — gate

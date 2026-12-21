@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -14,6 +13,8 @@ import java.util.Map;
 import java.util.Set;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.Digests;
 
 /** Adapter-neutral application service for the six public SSSOM mapping operations. */
 public final class SssomToolService {
@@ -296,12 +297,7 @@ public final class SssomToolService {
 
     /** Bind validation pagination to its complete deterministic result set, not just store bytes. */
     private static String findingsRevision(SssomMappingStore.Snapshot snapshot) {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
+        MessageDigest digest = Digests.newSha256();
         update(digest, snapshot.mappingRevision());
         update(digest, Boolean.toString(snapshot.validation().valid()));
         update(digest, Long.toString(snapshot.validation().errorCount()));
@@ -314,12 +310,7 @@ public final class SssomToolService {
             update(digest, finding.column());
             update(digest, finding.message());
         }
-        StringBuilder revision = new StringBuilder("sha256:");
-        for (byte value : digest.digest()) {
-            revision.append(Character.forDigit((value >>> 4) & 0xf, 16));
-            revision.append(Character.forDigit(value & 0xf, 16));
-        }
-        return revision.toString();
+        return "sha256:" + Digests.hex(digest.digest());
     }
 
     private static void update(MessageDigest digest, String value) {

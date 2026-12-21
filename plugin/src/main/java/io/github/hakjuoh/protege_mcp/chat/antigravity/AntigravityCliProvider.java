@@ -23,20 +23,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.hakjuoh.protege_mcp.chat.BaseCliProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatAttachment;
-import io.github.hakjuoh.protege_mcp.chat.ChatClientModelCatalog;
-import io.github.hakjuoh.protege_mcp.chat.ChatClientPreferences;
 import io.github.hakjuoh.protege_mcp.chat.ChatClientProfile;
 import io.github.hakjuoh.protege_mcp.chat.ChatListener;
 import io.github.hakjuoh.protege_mcp.chat.ChatProcess;
-import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatRequest;
 import io.github.hakjuoh.protege_mcp.chat.CliSupport;
 import io.github.hakjuoh.protege_mcp.chat.McpEndpoint;
-import io.github.hakjuoh.protege_mcp.config.McpConfig;
 
 /** Drives Google Antigravity CLI ({@code agy}) in documented headless stream-JSON mode. */
-public final class AntigravityCliProvider implements ChatProvider {
+public final class AntigravityCliProvider extends BaseCliProvider {
 
     public static final String ID = AntigravityClient.ID;
     public static final String EXECUTABLE = AntigravityClient.EXECUTABLE;
@@ -45,7 +42,6 @@ public final class AntigravityCliProvider implements ChatProvider {
     private static final Pattern VERSION_PATTERN = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
     private static final Map<String, Boolean> SERVER_URL_CACHE = new ConcurrentHashMap<>();
 
-    private final ChatClientProfile profile;
     private final ProcessSpawner spawner;
     private Path managedHome;
 
@@ -58,39 +54,9 @@ public final class AntigravityCliProvider implements ChatProvider {
     }
 
     AntigravityCliProvider(ChatClientProfile profile, ProcessSpawner spawner) {
-        if (!AntigravityClient.ADAPTER.id().equals(profile.adapterId())) {
-            throw new IllegalArgumentException(
-                    "AntigravityCliProvider requires the antigravity-cli adapter");
-        }
-        this.profile = profile;
+        super(profile, AntigravityClient.ADAPTER.id(), "AntigravityCliProvider");
         this.spawner = Objects.requireNonNull(spawner, "spawner");
     }
-
-    @Override public String id() { return profile.id(); }
-
-    @Override
-    public String displayName() {
-        return ChatClientPreferences.displayName(McpConfig.prefs(), profile);
-    }
-
-    @Override public boolean isAvailable() { return resolveExecutable() != null; }
-
-    @Override
-    public List<String> listModels() {
-        return new ChatClientModelCatalog(profile).pickerModels(McpConfig.prefs());
-    }
-
-    @Override
-    public List<String> reasoningEfforts() {
-        return reasoningEfforts("");
-    }
-
-    @Override
-    public List<String> reasoningEfforts(String model) {
-        return new ChatClientModelCatalog(profile).reasoningEfforts(McpConfig.prefs(), model);
-    }
-
-    @Override public String defaultModel() { return ""; }
 
     @Override
     public ChatProcess startTurn(ChatRequest request, ChatListener listener) throws IOException {
@@ -222,12 +188,6 @@ public final class AntigravityCliProvider implements ChatProvider {
         } catch (IOException ignored) {
             // The short-lived bearer token expires; delete-on-exit remains a backstop.
         }
-    }
-
-    private String resolveExecutable() {
-        String override = McpConfig.prefs().getString(
-                ChatClientPreferences.executablePathPrefKey(profile.id()), "");
-        return CliSupport.resolveExecutable(profile.executable(), override);
     }
 
     static List<String> buildCommand(String executable, ChatRequest request) {

@@ -77,7 +77,9 @@ class ToolPipelineTest {
                 "diff surfaces the new equivalence");
 
         // --- validate: no structural smells introduced (Dog is labelled, in-hierarchy, no cycle).
-        List<ValidationTools.Finding> findings = ValidationTools.analyze(Collections.singleton(o));
+        List<ValidationTools.Finding> findings = ValidationTools.analyze(
+                Collections.singleton(o), o.getImportsClosure(),
+                io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints.NONE);
         assertEquals(0, finding(findings, "subclass_cycle").count(), "no cycle");
         assertEquals(0, finding(findings, "self_subclass").count(), "no self-subclass");
         assertFalse(hasEntity(finding(findings, "missing_label"), dog.getIRI()), "Dog is labelled");

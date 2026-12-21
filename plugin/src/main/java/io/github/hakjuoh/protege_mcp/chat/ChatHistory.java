@@ -22,7 +22,6 @@ public final class ChatHistory {
      * below that ceiling.
      */
     static final int MAX_HANDOFF_UTF8_BYTES = 48_000;
-    static final int MAX_HANDOFF_CHARS = MAX_HANDOFF_UTF8_BYTES;
 
     public enum Role { USER, ASSISTANT }
 

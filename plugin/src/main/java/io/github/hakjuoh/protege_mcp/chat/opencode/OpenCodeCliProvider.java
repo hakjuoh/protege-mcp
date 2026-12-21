@@ -12,20 +12,17 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.hakjuoh.protege_mcp.chat.BaseCliProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatAttachment;
-import io.github.hakjuoh.protege_mcp.chat.ChatClientModelCatalog;
-import io.github.hakjuoh.protege_mcp.chat.ChatClientPreferences;
 import io.github.hakjuoh.protege_mcp.chat.ChatClientProfile;
 import io.github.hakjuoh.protege_mcp.chat.ChatListener;
 import io.github.hakjuoh.protege_mcp.chat.ChatProcess;
-import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatRequest;
 import io.github.hakjuoh.protege_mcp.chat.CliSupport;
 import io.github.hakjuoh.protege_mcp.chat.McpEndpoint;
-import io.github.hakjuoh.protege_mcp.config.McpConfig;
 
 /** Drives OpenCode ({@code opencode run --format json}) as a headless MCP client. */
-public final class OpenCodeCliProvider implements ChatProvider {
+public final class OpenCodeCliProvider extends BaseCliProvider {
 
     public static final String ID = OpenCodeClient.ID;
     public static final String EXECUTABLE = OpenCodeClient.EXECUTABLE;
@@ -37,7 +34,6 @@ public final class OpenCodeCliProvider implements ChatProvider {
     public static final String CONFIG_DIR_ENV_VAR = "OPENCODE_CONFIG_DIR";
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private final ChatClientProfile profile;
     private Path managedConfigHome;
 
     public OpenCodeCliProvider() {
@@ -45,36 +41,7 @@ public final class OpenCodeCliProvider implements ChatProvider {
     }
 
     public OpenCodeCliProvider(ChatClientProfile profile) {
-        if (!OpenCodeClient.ADAPTER.id().equals(profile.adapterId())) {
-            throw new IllegalArgumentException("OpenCodeCliProvider requires the opencode-cli adapter");
-        }
-        this.profile = profile;
-    }
-
-    @Override public String id() { return profile.id(); }
-
-    @Override
-    public String displayName() {
-        return ChatClientPreferences.displayName(McpConfig.prefs(), profile);
-    }
-
-    @Override public boolean isAvailable() { return resolveExecutable() != null; }
-
-    @Override
-    public List<String> listModels() {
-        return new ChatClientModelCatalog(profile).pickerModels(McpConfig.prefs());
-    }
-
-    @Override public String defaultModel() { return ""; }
-
-    @Override
-    public List<String> reasoningEfforts() {
-        return reasoningEfforts("");
-    }
-
-    @Override
-    public List<String> reasoningEfforts(String model) {
-        return new ChatClientModelCatalog(profile).reasoningEfforts(McpConfig.prefs(), model);
+        super(profile, OpenCodeClient.ADAPTER.id(), "OpenCodeCliProvider");
     }
 
     @Override
@@ -93,12 +60,6 @@ public final class OpenCodeCliProvider implements ChatProvider {
                 CliSupport.neutralWorkingDir(), parser,
                 (exit, stderr) -> CliSupport.finishJsonTurn("opencode", exit, stderr,
                         parser.errorReported(), parser.answered(), listener));
-    }
-
-    private String resolveExecutable() {
-        String override = McpConfig.prefs().getString(
-                ChatClientPreferences.executablePathPrefKey(profile.id()), "");
-        return CliSupport.resolveExecutable(profile.executable(), override);
     }
 
     static List<String> buildCommand(String executable, ChatRequest request) {

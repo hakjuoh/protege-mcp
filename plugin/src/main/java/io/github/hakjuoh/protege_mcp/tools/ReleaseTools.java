@@ -284,10 +284,7 @@ public final class ReleaseTools {
     }
 
     private static ReleaseGate.Args args(Map<String, Object> a) {
-        int limit = Tools.optInt(a, "limit", 50);
-        if (limit < 0 || limit > 10_000) {
-            throw new ToolArgException("limit must be between 0 and 10000.");
-        }
+        int limit = Tools.boundedInt(a, "limit", 50, 0, 10_000);
         String lockMode = Tools.optString(a, "lock_mode");
         lockMode = LockMode.parse(lockMode).value(); // strict + canonical runtime value.
         return new ReleaseGate.Args(Tools.optString(a, "policy_path"), Tools.optString(a, "network"),
