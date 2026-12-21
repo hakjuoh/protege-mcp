@@ -101,7 +101,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private final JTextArea issuesArea = new JTextArea(4, 68);
     private final JLabel settingsUnavailableLabel = new JLabel(
             "Settings are unavailable while the YAML draft has validation errors — fix them in YAML Source and click Validate.");
-    private final JButton applySettingsButton = new JButton("Apply Settings to YAML");
+    private final JButton applySettingsButton = new JButton("Apply Settings to Draft");
     private final JTabbedPane tabs = new JTabbedPane();
     private JPanel northPanel;
 
@@ -112,7 +112,15 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private boolean settingsDirty = false;
     private boolean draftValid = false;
     private boolean busy = false;
+    private boolean closeAfterSave = false;
     private boolean suppressEvents = false;
+    private java.util.function.Supplier<UnsavedChangesChoice> unsavedChangesPrompter;
+
+    enum UnsavedChangesChoice {
+        SAVE,
+        DISCARD,
+        CANCEL
+    }
     private long opGeneration = 0L;
     private List<PolicyIssue> currentIssues = List.of();
     private ProjectPolicy currentPolicy = ProjectPolicy.notFound();
@@ -304,11 +312,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         JPanel bottomActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         saveButton.setEnabled(false);
         saveButton.addActionListener(e -> saveToDisk());
-        closeButton.addActionListener(e -> {
-            if (onClose != null) {
-                onClose.run();
-            }
-        });
+        closeButton.addActionListener(e -> requestClose());
         bottomActions.add(saveButton);
         bottomActions.add(closeButton);
 
@@ -350,6 +354,8 @@ final class ProjectPolicyEditorPanel extends JPanel {
         addFieldRow(panel, g, row++, "Active Prefixes:", activePrefixesField);
         addFieldRow(panel, g, row++, "Definition Properties:", definitionPropertiesField);
 
+        applySettingsButton.setToolTipText(
+                "Patches the in-memory YAML draft; click Save to write project.yaml to disk.");
         applySettingsButton.addActionListener(e -> applyStructuredControlsToYaml());
         g.gridx = 1;
         g.gridy = row;
@@ -613,6 +619,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         String draft = yamlArea.getText();
         boolean applySettings = settingsDirty && (hasEffectivePolicy() || draft.isBlank());
         if (!draftValid && !applySettings) {
+            closeAfterSave = false;
             statusLabel.setText("Fix validation errors in YAML Source before saving.");
             updateButtons();
             return;
@@ -643,6 +650,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         settingsDirty = false;
                     }
                     if (result.conflict()) {
+                        closeAfterSave = false;
                         if (result.reloaded() != null) {
                             sourceHash = result.reloaded().sourceHash();
                             fileExists = result.reloaded().exists();
@@ -651,6 +659,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         return;
                     }
                     if (!result.saved()) {
+                        closeAfterSave = false;
                         draftValid = false;
                         setBusy(false, result.message());
                         return;
@@ -659,15 +668,82 @@ final class ProjectPolicyEditorPanel extends JPanel {
                     if (onSaved != null) {
                         onSaved.run();
                     }
+                    if (closeAfterSave) {
+                        closeAfterSave = false;
+                        if (onClose != null) {
+                            onClose.run();
+                        }
+                    }
                 });
             } catch (Exception ex) {
                 edtDispatcher.accept(() -> {
                     if (gen == opGeneration) {
+                        closeAfterSave = false;
                         setBusy(false, "Save error: " + ex.getMessage());
                     }
                 });
             }
         });
+    }
+
+    boolean hasUnsavedChanges() {
+        return dirty || settingsDirty;
+    }
+
+    void setUnsavedChangesPrompter(java.util.function.Supplier<UnsavedChangesChoice> prompter) {
+        this.unsavedChangesPrompter = prompter;
+    }
+
+    /**
+     * Guard closing the policy editor against losing unsaved Settings or YAML edits and against
+     * closing while a save or validation operation is still in flight.
+     */
+    boolean requestClose() {
+        if (busy) {
+            statusLabel.setText("Wait for the current operation to finish before closing.");
+            return false;
+        }
+        if (!hasUnsavedChanges()) {
+            if (onClose != null) {
+                onClose.run();
+            }
+            return true;
+        }
+        UnsavedChangesChoice choice = unsavedChangesPrompter != null
+                ? unsavedChangesPrompter.get()
+                : promptUnsavedChanges();
+        if (choice == UnsavedChangesChoice.DISCARD) {
+            if (onClose != null) {
+                onClose.run();
+            }
+            return true;
+        }
+        if (choice == UnsavedChangesChoice.SAVE) {
+            closeAfterSave = true;
+            saveToDisk();
+            return !hasUnsavedChanges() && !busy;
+        }
+        return false;
+    }
+
+    private UnsavedChangesChoice promptUnsavedChanges() {
+        Object[] options = {"Save", "Discard", "Cancel"};
+        int choice = javax.swing.JOptionPane.showOptionDialog(
+                this,
+                "You have unsaved project policy edits. Save changes before closing?",
+                "Unsaved Policy Changes",
+                javax.swing.JOptionPane.YES_NO_CANCEL_OPTION,
+                javax.swing.JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                options[0]);
+        if (choice == 0) {
+            return UnsavedChangesChoice.SAVE;
+        }
+        if (choice == 1) {
+            return UnsavedChangesChoice.DISCARD;
+        }
+        return UnsavedChangesChoice.CANCEL;
     }
 
     private void applyLoaded(LoadedPolicy loaded) {

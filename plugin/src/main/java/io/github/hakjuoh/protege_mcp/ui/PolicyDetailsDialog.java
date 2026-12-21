@@ -36,7 +36,7 @@ final class PolicyDetailsDialog {
         Window window = owner == null ? null : SwingUtilities.getWindowAncestor(owner);
         JDialog dialog = new JDialog(window, "Project Policy Editor",
                 java.awt.Dialog.ModalityType.APPLICATION_MODAL);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
         dialog.setLayout(new BorderLayout());
 
         ProjectPolicyEditorPanel panel = new ProjectPolicyEditorPanel(
@@ -48,6 +48,12 @@ final class PolicyDetailsDialog {
                 onSaved,
                 onSyncPreferences,
                 dialog::dispose);
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                panel.requestClose();
+            }
+        });
         dialog.add(panel, BorderLayout.CENTER);
 
         Dimension size = editorSize(owner);

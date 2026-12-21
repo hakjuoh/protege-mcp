@@ -239,4 +239,57 @@ class ProjectPolicyEditorPanelTest {
         assertEquals("EL", panel.owlProfileCombo().getSelectedItem());
         assertTrue(panel.saveButton().isEnabled());
     }
+
+    @Test
+    void closePromptsWhenUnsavedEditsExistAndSupportsCancelSaveAndDiscard(@TempDir Path dir)
+            throws Exception {
+        Path ontology = Files.writeString(dir.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont> a owl:Ontology .\n");
+        Path policyPath = ProjectPolicyEditorService.defaultPolicyPath(ontology);
+        String iri = "https://example.org/ont";
+        List<String> reasoners = List.of("HermiT", "ELK");
+
+        StarterPreview starter = ProjectPolicyEditorService.previewStarter(
+                policyPath, ontology, iri, reasoners, "ELK", "general", "close-guard");
+        var saved = ProjectPolicyEditorService.save(
+                policyPath, starter.yaml(), "", true, ontology, iri, reasoners);
+        assertTrue(saved.saved());
+
+        AtomicInteger closedCount = new AtomicInteger();
+        AtomicInteger savedCount = new AtomicInteger();
+        ProjectPolicyEditorPanel panel = new ProjectPolicyEditorPanel(
+                policyPath, ontology, iri, reasoners, "ELK",
+                savedCount::incrementAndGet, after -> {}, closedCount::incrementAndGet,
+                Runnable::run, Runnable::run);
+
+        // Clean panel closes immediately without prompting.
+        assertFalse(panel.hasUnsavedChanges());
+        assertTrue(panel.requestClose());
+        assertEquals(1, closedCount.get());
+
+        // Dirty Settings edit: Cancel keeps dialog open without saving.
+        panel.allowExternalCheck().doClick();
+        assertTrue(panel.hasUnsavedChanges());
+        panel.setUnsavedChangesPrompter(() -> ProjectPolicyEditorPanel.UnsavedChangesChoice.CANCEL);
+        assertFalse(panel.requestClose());
+        assertEquals(1, closedCount.get());
+        assertEquals(0, savedCount.get());
+
+        // Save persists edits to disk and closes.
+        panel.setUnsavedChangesPrompter(() -> ProjectPolicyEditorPanel.UnsavedChangesChoice.SAVE);
+        assertTrue(panel.requestClose());
+        assertEquals(2, closedCount.get());
+        assertEquals(1, savedCount.get());
+        assertTrue(Files.readString(policyPath).contains("allow_external_paths: true"));
+
+        // Discard closes without saving another edit.
+        panel.projectIdField().setText("unsaved-project-id");
+        assertTrue(panel.hasUnsavedChanges());
+        panel.setUnsavedChangesPrompter(() -> ProjectPolicyEditorPanel.UnsavedChangesChoice.DISCARD);
+        assertTrue(panel.requestClose());
+        assertEquals(3, closedCount.get());
+        assertEquals(1, savedCount.get());
+        assertFalse(Files.readString(policyPath).contains("unsaved-project-id"));
+    }
 }
