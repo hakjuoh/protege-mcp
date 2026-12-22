@@ -23,7 +23,7 @@ an assistant that edits it for you, without ever leaving Protégé.
 **Protégé MCP** is a plugin for [Protégé Desktop](https://protege.stanford.edu/) that runs a local
 **MCP ([Model Context Protocol](https://modelcontextprotocol.io/)) server** inside Protégé. It exposes
 the **live, active ontology** — the one you have open in the editor — to any MCP-compatible AI client,
-so the client can *explore it and make edits for you* through **117 structured tools** and **14 guided
+so the client can *explore it and make edits for you* through **135 structured tools** and **14 guided
 prompts**.
 
 Two ways to use it:
@@ -109,7 +109,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | [Connecting a client](connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) and recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](ontology-assistant.html) | The in-Protégé chat: what it is, how it works, attachments, privacy, and settings. |
 | [Workflows](workflows.html) | End-to-end recipes for auditing, grounded definition authoring, reasoner debugging, safe refactoring, and policy-gated releases. |
-| [Tools](tools/) | All 117 tools by category. |
+| [Tools](tools/) | All 135 tools by category. |
 | [QC checks & smells](tools/qc-checks.html) | Complete catalog of every QC stage, 11 built-in structural checks, 28 opt-in modeling quality smells, severities, and `project.yaml` gating. |
 | [Prompts](prompts/) | The 14 guided workflows available to MCP clients. |
 | [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, releases, semantic diffs, and the 48-tool stdio MCP server without Protégé. |

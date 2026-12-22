@@ -8,11 +8,14 @@ permalink: /tools/
 # Tools
 {: .no_toc }
 
-All **134 tools** the MCP server exposes, grouped by task. Each category page documents every tool with
+All **135 tools** the MCP server exposes, grouped by task. Each category page documents every tool with
 its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version 0.8.6 keeps the live public surface at **117 tools, 14 prompts, and 48 headless `stdio` tools**
+The live public surface on `develop` (0.9.0, Slices 1–6) is **135 tools, 14 prompts, and 48 headless
+`stdio` tools** — the 117-tool 0.8.6 surface plus 18 additional registered tools, including the 0.9.0
+UI-focus, FOL-alignment, abduction, bridge, coverage, design-pattern, and test-suite authoring tools
+documented below. Version 0.8.6 kept the surface at **117 tools, 14 prompts, and 48 headless `stdio` tools**
 while hardening ontology-agnostic modeling, quality, reasoning, and refactoring workflows: full OWL 2 DL
 & SWRL logical rendering with `fol_style` (`quantified`/`definition_body`) and `referenced_entities[]`,
 `EquivalentClasses` & `twin_patterns[]` pattern extraction, **28 opt-in modeling quality smells** (see
@@ -48,6 +51,24 @@ description carries its exact workflow, argument mapping, and recovery guidance.
 
 ---
 
+## New tools in 0.9.0
+
+The 0.9.0 surface adds **18 tools** to the 117-tool 0.8.6 surface (135 live tools total; 48 headless
+`stdio` tools unchanged), including menu-parity, bulk-remediation, deprecation-migration, and
+multi-module tools plus the tools below. The 0.9.0 tools are implemented on `develop` and documented
+on their category pages.
+
+| Task | New tools | What they add |
+| --- | --- | --- |
+| Protégé UI focus sync | [`focus_entity_in_ui`](explore-search.html#focus_entity_in_ui) | Read or update the entity/axiom selected in Protégé Desktop. Live-only, assistant-only (`ontology:read`); `read-only` / `authoring` / `full`. |
+| FOL alignment & coverage auditing | [`validate_fol_alignment`](quality.html#validate_fol_alignment), [`analyze_cq_coverage`](quality.html#analyze_cq_coverage) | Parse/compare FOL (Unicode/ASCII infix or CLIF) against OWL axioms, and compute a bounded TBox-vs-CQ/SHACL/test-suite traceability matrix. Read-only; `qc-only` / `read-only` / `authoring` / `full`. |
+| Reasoning debugging (abduction) | [`diagnose_missing_inference`](reasoning.html#diagnose_missing_inference) | Isolated counter-model and what-if candidate-repair diagnosis when an expected axiom is not entailed. Read-only (isolated clones); `qc-only` / `read-only` / `authoring` / `full`. |
+| Cross-framework bridges | [`simulate_framework_merge`](mappings.html#simulate_framework_merge), [`preview_bridge_module`](mappings.html#preview_bridge_module), [`compile_bridge_module`](mappings.html#compile_bridge_module) | Isolated merge simulation, dry-run and confirmed compilation of SSSOM + pattern-to-pattern alignments into standalone bridge OWL modules. `compile_bridge_module` is `full`-only and requires `confirm=true`. |
+| Test-suite & fixture authoring | [`scaffold_abox_fixture`](qc-checks.html#scaffold_abox_fixture), [`add_test_suite`](qc-checks.html#add_test_suite), [`add_conflict_suite`](qc-checks.html#add_conflict_suite) | Project-confined ABox fixture scaffolding and positive/negative `project.yaml` suite registration. Dry-run by default; writes require `dry_run=false` and `confirm=true`. |
+| Design patterns | [`instantiate_design_pattern`](templates.html#instantiate_design_pattern) | Preview a parameterized multi-class pattern as a gated `ChangeSet`, or extract a reusable pattern from seed entities. `authoring` / `full`. |
+
+---
+
 ## New tools in 0.8.4
 
 | Task | New tools | What they add |
@@ -72,7 +93,7 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 
 | Profile | Scope & mutability | Intended use |
 | --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (134 live tools; 48 headless stdio tools). | General interactive authoring and administration. |
+| `full` *(default)* | Complete registered tool surface (135 live tools; 48 headless stdio tools). | General interactive authoring and administration. |
 | `authoring` | Navigation, grounding, safe editing, templates, reasoning, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/SWRL/policy-authoring/release tools. | Day-to-day ontology curation with smaller schema overhead. |
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/import-lock/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
 | `read-only` | All `qc-only` tools plus stateless `preview_changes`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice`. | Read-only exploration and review sessions. |
@@ -192,23 +213,31 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 
 ### [Explore & search](explore-search.html)
 `list_ontologies` · `get_active_ontology` · `summarize_ontology` · `list_classes` · `search_entities` ·
-`get_entity` · `get_axioms_for_entity`
+`get_entity` · `get_axioms_for_entity` · `focus_entity_in_ui`
 
 ### [Context & validation](context-validation.html)
 `get_ontology_context` · `get_entity_context` · `get_model_revision` · `validate_ontology` ·
-`validate_governance` · `diff_ontologies` · `semantic_diff` · `analyze_change_impact` · `ask_user_choice`
+`validate_governance` · `diff_ontologies` · `semantic_diff` · `analyze_change_impact` · `ask_user_choice` ·
+`audit_modeling_quality`
 
 ### [Safe authoring & QC](quality.html)
 `get_project_policy` · `validate_project_policy` · `run_project_qc` · `write_project_policy_template` · `write_project_policy` ·
 `run_release_gate` · `prepare_release` · `export_audit_log` · `verify_ontology` · `run_qc_suite` · `shacl_validate` · `add_competency_question` ·
-`list_competency_questions` · `remove_competency_question` · `run_competency_questions` *(plus
-`apply_changes verify=` and `search_entities` grounding — see their category pages)*
+`list_competency_questions` · `remove_competency_question` · `run_competency_questions` ·
+`validate_fol_alignment` · `analyze_cq_coverage` *(plus `apply_changes verify=` and `search_entities`
+grounding — see their category pages)*
+
+### [QC checks & smells](qc-checks.html)
+`scaffold_abox_fixture` · `add_test_suite` · `add_conflict_suite` *(suite/fixture authoring; the
+remaining QC checks and smells on this page are run through `validate_ontology`, `run_project_qc`,
+and `run_qc_suite`)*
 
 ### [Editing — entities & axioms](editing.html)
 `preview_changes` · `apply_changes` · `preview_change_set` · `commit_change_set` ·
 `discard_change_set` · `rebase_change_set` · `create_class` · `create_entity` · `create_term` ·
 `create_terms` · `create_property` · `create_properties` · `add_subclass_of` · `add_annotation` · `set_label` · `add_axiom` ·
-`remove_axiom` · `rename_entity` · `delete_entity` · `deprecate_entity` · `move_class`
+`remove_axiom` · `rename_entity` · `delete_entity` · `deprecate_entity` · `move_class` ·
+`rename_entities` · `refactor_axioms` · `normalize_annotations`
 
 ### [Ontology metadata & imports](metadata-imports.html)
 `set_ontology_id` · `set_prefix` · `remove_prefix` · `add_import` · `remove_import` · `add_ontology_annotation` ·
@@ -217,7 +246,7 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 ### [Documents](documents.html)
 `load_ontology` · `close_ontology` · `set_active_ontology` · `merge_ontology_document` · `create_ontology` ·
 `inspect_imports` · `write_import_lock` · `verify_import_lock` · `validate_catalog` ·
-`write_catalog` · `extract_module`
+`write_catalog` · `extract_module` · `transfer_axioms` · `merge_ontologies` · `compile_bridge_module`
 
 ### [Rules (SWRL)](rules.html)
 `list_rules`, `add_rule`, `remove_rule`, `validate_rules`
@@ -225,18 +254,19 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 ### [Reasoning](reasoning.html)
 `get_reasoner_capabilities`, `validate_rules`, `materialize_inferences`, `commit_materialization`, `list_reasoners`, `set_reasoner`, `run_reasoner`, `get_unsatisfiable_classes`,
 `get_inferred_superclasses` · `execute_dl_query` · `explain_entailment` · `get_explanations` ·
-`explain_inconsistency`
+`explain_inconsistency` · `diagnose_missing_inference`
 
 ### [SPARQL](sparql.html)
 `sparql_query` · `sparql_schema` · `sparql_validate`
 
 ### [History & persistence](history.html)
-`undo_change` · `redo_change` · `save_ontology`
+`undo_change` · `redo_change` · `save_ontology` · `gather_ontologies`
 
 ### [SSSOM mappings](mappings.html)
 `list_mappings` · `add_mapping` · `update_mapping` · `remove_mapping` · `update_mapping_set_metadata` ·
 `extract_mappings_from_ontology` · `import_sssom` · `export_sssom` · `validate_mappings` ·
-`stage_mapping_candidates` · `preview_mapping_triage` · `commit_mapping_triage` · `export_grounding_signals`
+`stage_mapping_candidates` · `preview_mapping_triage` · `commit_mapping_triage` · `export_grounding_signals` ·
+`simulate_framework_merge` · `preview_bridge_module`
 
 ### [External terms](external-terms.html)
 `search_external_terms` · `inspect_external_term` · `propose_term_reuse` · `accept_reuse_proposal`
@@ -245,7 +275,8 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 `start_job` · `get_job` · `cancel_job` · `list_jobs` · `export_job_artifact`
 
 ### [Ontology templates](templates.html)
-`inspect_ontology_template` · `compile_ontology_template` · `preview_ontology_template`
+`inspect_ontology_template` · `compile_ontology_template` · `preview_ontology_template` ·
+`instantiate_design_pattern`
 
 ### Cross-cutting reference
 - [**Axiom types**](axiom-types.html) — the structured `axiom_type` operand catalog used by

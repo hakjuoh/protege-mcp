@@ -21,27 +21,29 @@ All future work must preserve these boundaries:
 - Large results are bounded, pageable, or artifact-backed. Cancellation never permits a stale result to
   mutate the workspace or become current evidence.
 
-## 2. Ontology Authoring, Debugging, Coverage, and Protégé UI Tools (`0.9.0+` target)
+## 2. Ontology Authoring, Debugging, Coverage, and Protégé UI Tools (shipped in `0.9.0` Slices 1–6)
 
-Remaining ontology-authoring capabilities requiring **new MCP tools** or Protégé Desktop UI bridges beyond `0.8.6` and `0.9.0` Slices 1–5 (ADRs 0017–0020), preserving full backward compatibility with all `0.8.x` policies, CQ stores, and tool contracts:
+Shipped and registered on `develop` (135 live tools total, up from 117 in 0.8.6; 48 headless
+`stdio` tools unchanged), documented on the [`docs/tools/`](docs/tools/index.md) category pages.
+All preserve full backward compatibility with `0.8.x` policies, CQ stores, and tool contracts:
 
 - **Dedicated positive/negative suite & ABox fixture authoring tools**:
-  - Provisional tools: `add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`.
-  - Provide guided, project-confined creation of sample positive/negative ABox fixtures (e.g., CoA lot instances) paired with atomic `project.yaml` suite registration (`validation.test_suites` / `validation.conflict_suites`) and immediate dry-run verification against HermiT and SHACL.
+  - Tools: `add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`.
+  - Guided, project-confined creation of sample positive/negative ABox fixtures (e.g., CoA lot instances) paired with atomic `project.yaml` suite registration (`validation.test_suites` / `validation.conflict_suites`) and immediate dry-run verification against HermiT and SHACL.
 - **Ontology-wide requirements & coverage auditing tool**:
-  - Provisional tool: `analyze_cq_coverage`.
-  - Compute a bounded traceability matrix across the full TBox signature (classes, properties, and key restrictions) versus CQs, SHACL shapes, and `test_suites`/`conflict_suites`, surfacing untested newly minted classes, unimplemented `draft` CQs, and orphaned `related_entities`.
+  - Tool: `analyze_cq_coverage`.
+  - Bounded traceability matrix across the full TBox signature (classes, properties, and key restrictions) versus CQs, SHACL shapes, and `test_suites`/`conflict_suites`, surfacing untested newly minted classes, unimplemented `draft` CQs, and orphaned `related_entities`.
 - **Guided multi-class design-pattern authoring**:
-  - Provisional tool: `instantiate_design_pattern` (backed by project/built-in OTTR/ROBOT pattern libraries, including extracting and registering project-local ODP libraries from recurring ontology patterns).
+  - Tool: `instantiate_design_pattern` (backed by project/built-in OTTR/ROBOT pattern libraries, including extracting and registering project-local ODP libraries from recurring ontology patterns).
   - Author recurring BFO/IOF multi-class patterns (e.g., `Quality` + `MeasuredValueExpression` + `Requirement` + `Role` with required `iof-av` annotations for CoA analytes) in one schema-validated step, previewed as a `KIND_TEMPLATE` change set through isolated reasoner/SHACL gates and committed as a single Undo transaction.
 - **Cross-framework complex alignment & bridge-module authoring**:
-  - Provisional tools: `preview_bridge_module`, `compile_bridge_module`, `simulate_framework_merge`.
+  - Tools: `preview_bridge_module`, `compile_bridge_module`, `simulate_framework_merge`.
   - Compile both 1:1 SSSOM mappings and complex pattern-to-pattern alignments (e.g., Allotrope `qudt:QuantityValue` ↔ IOF `MeasuredValueExpression` + `Quality`) into standalone bridge OWL modules without violating `import_layering`, simulate importing two frameworks together in an isolated sandbox before mutating the workspace, and integrate with external alignment pipelines (e.g., Will Sobel's tooling via SSSOM / headless `stdio`).
 - **Formal FOL alignment, full abduction, and detailed proof-tree tools**:
-  - Provisional tools: `validate_fol_alignment`, `diagnose_missing_inference`.
+  - Tools: `validate_fol_alignment`, `diagnose_missing_inference`.
   - Parse and verify round-trip equivalence between OWL axioms and IOF FOL / Common Logic annotations (including BFO temporal-argument checks), and compute isolated counter-models, what-if axiom-completion repairs, and detailed inference proof trees.
 - **Protégé GUI navigation sync & interactive visual-component bridge**:
-  - Provisional live-only tool: `focus_entity_in_ui` + standardized visualization view contracts.
+  - Live-only, assistant-only tool: `focus_entity_in_ui` + standardized visualization view contracts.
   - Select/highlight discussed entities and justification axioms directly inside Protégé Desktop, and expose stable JSON graph contracts for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
 Required completion conditions:
 
@@ -50,9 +52,8 @@ Required completion conditions:
 
 ## 3. Decisions required before future implementation
 
-Before a deferred track begins, create its applicable ADRs:
-
-1. Dedicated `0.9.0+` ontology authoring, suite/fixture/pattern authoring, full TBox coverage auditing, cross-framework bridge modules, formal FOL/abduction tools, and Protégé GUI/visualization bridges ADR (`add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`, `analyze_cq_coverage`, `instantiate_design_pattern`, `preview_bridge_module`, `compile_bridge_module`, `simulate_framework_merge`, `validate_fol_alignment`, `diagnose_missing_inference`, `focus_entity_in_ui`) (`§2`).
+The `0.9.0` tracks in §2 are decided by ADR 0021 (`docs/adr/0.9.0-ui-sync-fol-abduction-and-bridges.md`)
+and ADRs 0017–0020. Before any further deferred track begins, create its applicable ADR first.
 
 ## 4. Testing and definition of done
 
