@@ -61,11 +61,12 @@ class AntigravityCliProviderTest {
     void suffixedCliModelsBecomeOneModelWithOnlyItsAvailableEfforts() {
         assertEquals(List.of(
                 new ChatModelDefinition("gemini-3.6-flash",
-                        List.of("low", "medium", "high")),
+                        List.of("low", "medium", "high", "xhigh")),
                 new ChatModelDefinition("claude-sonnet-4-6", List.of()),
                 new ChatModelDefinition("gpt-oss-120b", List.of("medium"))),
                 AntigravityClient.groupEffortSuffixedModels(List.of(
                         "gemini-3.6-flash-high",
+                        "gemini-3.6-flash-xhigh",
                         "gemini-3.6-flash-medium",
                         "gemini-3.6-flash-low",
                         "claude-sonnet-4-6",
@@ -74,16 +75,16 @@ class AntigravityCliProviderTest {
 
     @Test
     void buildsDocumentedHeadlessCommand() {
-        ChatRequest request = new ChatRequest("gemini-3", "hello", null, ENDPOINT,
-                List.of(), false, "", "high");
+        ChatRequest request = new ChatRequest("gemini-4-neon", "hello", null, ENDPOINT,
+                List.of(), false, "", "medium");
         List<String> command = AntigravityCliProvider.buildCommand("/opt/agy", request);
 
         assertEquals("/opt/agy", command.get(0));
         assertAdjacent(command, "-p", "hello");
         assertAdjacent(command, "--output-format", "stream-json");
         assertFalse(command.contains("--sandbox"));
-        assertAdjacent(command, "--model", "gemini-3");
-        assertAdjacent(command, "--effort", "high");
+        assertAdjacent(command, "--model", "gemini-4-neon-medium");
+        assertFalse(command.contains("--effort"));
         assertTrue(command.stream().noneMatch(value -> value.contains("secret-token")));
     }
 

@@ -20,7 +20,7 @@ import io.github.hakjuoh.protege_mcp.chat.CliSupport;
 /** Google Antigravity CLI identity and predefined settings. */
 public final class AntigravityClient {
 
-    private static final List<String> EFFORT_ORDER = List.of("low", "medium", "high");
+    private static final List<String> EFFORT_ORDER = List.of("low", "medium", "high", "xhigh");
 
     public static final String ID = "antigravity";
     public static final String EXECUTABLE = "agy";

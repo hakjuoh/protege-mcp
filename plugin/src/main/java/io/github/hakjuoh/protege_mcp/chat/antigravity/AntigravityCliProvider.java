@@ -87,9 +87,10 @@ public final class AntigravityCliProvider extends BaseCliProvider {
     private synchronized Path prepareManagedHome(String executable, ChatRequest request) throws IOException {
         if (managedHome == null) {
             managedHome = CliSupport.createOwnerOnlyTempDirectory("protege-mcp-agy-");
-            linkMacKeychains(managedHome, Path.of(System.getProperty("user.home", "")),
-                    System.getProperty("os.name", ""));
+            Path userHome = Path.of(System.getProperty("user.home", ""));
+            linkMacKeychains(managedHome, userHome, System.getProperty("os.name", ""));
             registerDirectoryForExitCleanup(managedHome.resolve(".gemini"));
+            linkUnifiedSessionMarker(managedHome, userHome);
             registerDirectoryForExitCleanup(managedHome.resolve(".gemini/config"));
             registerDirectoryForExitCleanup(managedHome.resolve(".gemini/antigravity-cli"));
         }
@@ -173,6 +174,28 @@ public final class AntigravityCliProvider extends BaseCliProvider {
         }
     }
 
+    /**
+     * Antigravity CLI 1.6+ uses {@code ~/.gemini/antigravity-unified-session} as the marker file
+     * selecting the unified keyring OAuth token. Expose that marker (when present in the user's real
+     * home) inside the isolated home so silent keyring auth succeeds without leaking other files.
+     */
+    static void linkUnifiedSessionMarker(Path isolatedHome, Path userHome) throws IOException {
+        if (userHome == null || userHome.toString().isBlank()) {
+            return;
+        }
+        Path marker = userHome.resolve(".gemini/antigravity-unified-session");
+        if (!Files.exists(marker)) {
+            return;
+        }
+        Path geminiDir = isolatedHome.resolve(".gemini");
+        Files.createDirectories(geminiDir);
+        Path link = geminiDir.resolve("antigravity-unified-session");
+        if (!Files.exists(link, LinkOption.NOFOLLOW_LINKS)) {
+            Files.createSymbolicLink(link, marker);
+            link.toFile().deleteOnExit();
+        }
+    }
+
     Path managedMcpConfigPath() {
         return managedHome == null ? null : managedHome.resolve(".gemini/config/mcp_config.json");
     }
@@ -199,19 +222,32 @@ public final class AntigravityCliProvider extends BaseCliProvider {
         command.add("stream-json");
         command.add("--print-timeout");
         command.add("15m");
-        if (request.model() != null && !request.model().isBlank()) {
+        String model = request.model() == null ? "" : request.model().trim();
+        String effort = request.reasoningEffort() == null ? "" : request.reasoningEffort().trim();
+        if (!model.isEmpty()) {
+            // Antigravity CLI publishes effort variants as suffixed model IDs (e.g. gemini-4-neon-medium)
+            // and rejects --effort for those models. Recombine base model + selected effort unless
+            // the model ID already carries an effort suffix.
+            String resolvedModel = !effort.isEmpty() && !hasEffortSuffix(model)
+                    ? model + "-" + effort
+                    : model;
             command.add("--model");
-            command.add(request.model().trim());
-        }
-        if (!request.reasoningEffort().isBlank()) {
+            command.add(resolvedModel);
+        } else if (!effort.isEmpty()) {
             command.add("--effort");
-            command.add(request.reasoningEffort());
+            command.add(effort);
         }
         if (request.sessionId() != null && !request.sessionId().isBlank()) {
             command.add("--conversation");
             command.add(request.sessionId().trim());
         }
         return List.copyOf(command);
+    }
+
+    private static boolean hasEffortSuffix(String model) {
+        String lower = model.toLowerCase(java.util.Locale.ROOT);
+        return lower.endsWith("-low") || lower.endsWith("-medium")
+                || lower.endsWith("-high") || lower.endsWith("-xhigh");
     }
 
     static String mcpConfigJson(McpEndpoint endpoint) {
