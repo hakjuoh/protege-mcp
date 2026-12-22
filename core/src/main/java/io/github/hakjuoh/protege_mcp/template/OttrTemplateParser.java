@@ -314,7 +314,7 @@ public final class OttrTemplateParser {
     private static CSVFormat detectFormat(String path) {
         String lower = path == null ? "" : path.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".tsv") || lower.endsWith(".tab")) {
-            return CSVFormat.TDF.builder().setCommentMarker('#').setIgnoreEmptyLines(true).build();
+            return CSVFormat.TDF.builder().setQuote(null).setCommentMarker('#').setIgnoreEmptyLines(true).build();
         }
         return CSVFormat.DEFAULT.builder().setCommentMarker('#').setIgnoreEmptyLines(true).build();
     }

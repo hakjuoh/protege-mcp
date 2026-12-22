@@ -6,7 +6,7 @@ import java.util.Map;
 
 import org.apache.jena.graph.Node;
 
-/** Parsed stOTTR program: prefixes, template definitions and top-level instances. */
+/** Parsed stOTTR program: prefixes, template definitions, bare signatures, and top-level instances. */
 public final class OttrModel {
 
     private OttrModel() {
@@ -64,15 +64,35 @@ public final class OttrModel {
     public record Instance(String modifier, String templateIri, List<Arg> args, Pos pos) {
     }
 
-    public record Template(String iri, List<Param> params, List<Instance> body, boolean base, Pos pos) {
+    public record Template(String iri, List<Param> params, List<Instance> body, boolean base,
+            List<Instance> annotations, Pos pos) {
+        public Template(String iri, List<Param> params, List<Instance> body, boolean base, Pos pos) {
+            this(iri, params, body, base, List.of(), pos);
+        }
+
+        public Template {
+            params = params == null ? List.of() : List.copyOf(params);
+            body = body == null ? List.of() : List.copyOf(body);
+            annotations = annotations == null ? List.of() : List.copyOf(annotations);
+        }
     }
 
     /** A parsed document. */
-    public record Program(Map<String, String> prefixes, Map<String, Template> templates, List<Instance> instances) {
+    public record Program(
+            Map<String, String> prefixes,
+            Map<String, Template> templates,
+            Map<String, Template> signatures,
+            List<Instance> instances) {
+
+        public Program(Map<String, String> prefixes, Map<String, Template> templates, List<Instance> instances) {
+            this(prefixes, templates, Map.of(), instances);
+        }
+
         public Program {
-            prefixes = new LinkedHashMap<>(prefixes);
-            templates = new LinkedHashMap<>(templates);
-            instances = List.copyOf(instances);
+            prefixes = new LinkedHashMap<>(prefixes == null ? Map.of() : prefixes);
+            templates = new LinkedHashMap<>(templates == null ? Map.of() : templates);
+            signatures = new LinkedHashMap<>(signatures == null ? Map.of() : signatures);
+            instances = instances == null ? List.of() : List.copyOf(instances);
         }
     }
 }

@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.protege.editor.owl.model.OWLModelManager;
+import org.semanticweb.owlapi.model.EntityType;
+import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
@@ -43,12 +45,18 @@ public final class Axioms {
     }
 
     public static OWLAxiom build(OWLModelManager mm, Map<String, Object> a, boolean strict) {
-        OWLAxiom base = buildBase(mm, a, strict);
+        return build(mm, a, strict, Map.of());
+    }
+
+    public static OWLAxiom build(OWLModelManager mm, Map<String, Object> a, boolean strict,
+            Map<IRI, Set<EntityType<?>>> batchDeclared) {
+        OWLAxiom base = buildBase(mm, a, strict, batchDeclared == null ? Map.of() : batchDeclared);
         Set<OWLAnnotation> annotations = Tools.annotationSet(mm, a, "annotations", strict);
         return annotations.isEmpty() ? base : base.getAnnotatedAxiom(annotations);
     }
 
-    private static OWLAxiom buildBase(OWLModelManager mm, Map<String, Object> a, boolean strict) {
+    private static OWLAxiom buildBase(OWLModelManager mm, Map<String, Object> a, boolean strict,
+            Map<IRI, Set<EntityType<?>>> batchDeclared) {
         OWLDataFactory df = mm.getOWLDataFactory();
         String rawType = Tools.reqString(a, "axiom_type").toLowerCase();
         StructuredAxiomType type = StructuredAxiomType.parse(rawType);
@@ -58,19 +66,19 @@ public final class Axioms {
         switch (type) {
             case SUBCLASS_OF:
                 return df.getOWLSubClassOfAxiom(
-                        Tools.resolveClassExpression(mm, Tools.reqString(a, "sub"), strict),
-                        Tools.resolveClassExpression(mm, Tools.reqString(a, "super"), strict));
+                        EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "sub"), strict, batchDeclared),
+                        EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "super"), strict, batchDeclared));
             case EQUIVALENT_CLASSES:
-                return df.getOWLEquivalentClassesAxiom(classSet(mm, a, strict));
+                return df.getOWLEquivalentClassesAxiom(classSet(mm, a, strict, batchDeclared));
             case DISJOINT_CLASSES:
-                return df.getOWLDisjointClassesAxiom(classSet(mm, a, strict));
+                return df.getOWLDisjointClassesAxiom(classSet(mm, a, strict, batchDeclared));
             case DISJOINT_UNION:
                 return df.getOWLDisjointUnionAxiom(
                         Tools.resolveClass(mm, Tools.reqString(a, "class"), strict),
-                        classSet(mm, a, strict));
+                        classSet(mm, a, strict, batchDeclared));
             case CLASS_ASSERTION:
                 return df.getOWLClassAssertionAxiom(
-                        Tools.resolveClassExpression(mm, Tools.reqString(a, "class"), strict),
+                        EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "class"), strict, batchDeclared),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "individual"), strict));
             case OBJECT_PROPERTY_ASSERTION:
                 return df.getOWLObjectPropertyAssertionAxiom(
@@ -150,20 +158,20 @@ public final class Axioms {
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict));
             case HAS_KEY:
                 return df.getOWLHasKeyAxiom(
-                        Tools.resolveClassExpression(mm, Tools.reqString(a, "class"), strict),
+                        EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "class"), strict, batchDeclared),
                         propertyExpressionSet(mm, a, strict));
             case OBJECT_PROPERTY_DOMAIN:
                 return df.getOWLObjectPropertyDomainAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
-                        Tools.resolveClassExpression(mm, Tools.reqString(a, "domain"), strict));
+                        EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "domain"), strict, batchDeclared));
             case OBJECT_PROPERTY_RANGE:
                 return df.getOWLObjectPropertyRangeAxiom(
                         Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
-                        Tools.resolveClassExpression(mm, Tools.reqString(a, "range"), strict));
+                        EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "range"), strict, batchDeclared));
             case DATA_PROPERTY_DOMAIN:
                 return df.getOWLDataPropertyDomainAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict),
-                        Tools.resolveClassExpression(mm, Tools.reqString(a, "domain"), strict));
+                        EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "domain"), strict, batchDeclared));
             case DATA_PROPERTY_RANGE:
                 return df.getOWLDataPropertyRangeAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict),
@@ -259,7 +267,7 @@ public final class Axioms {
     }
 
     private static Set<OWLClassExpression> classSet(OWLModelManager mm, Map<String, Object> a,
-            boolean strict) {
+            boolean strict, Map<IRI, Set<EntityType<?>>> batchDeclared) {
         List<String> refs = Tools.stringList(a, "classes");
         if (refs.size() < 2) {
             throw new ToolArgException("'classes' must list at least two classes (names, IRIs or "
@@ -267,7 +275,7 @@ public final class Axioms {
         }
         Set<OWLClassExpression> set = new LinkedHashSet<>();
         for (String ref : refs) {
-            set.add(Tools.resolveClassExpression(mm, ref, strict));
+            set.add(EntityResolver.resolveClassExpression(mm, ref, strict, batchDeclared));
         }
         return set;
     }

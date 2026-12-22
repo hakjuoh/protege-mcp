@@ -1296,6 +1296,33 @@ final class HeadlessSessionWorkspace {
                     + e.getMessage(), false);
         }
 
+        Map<IRI, Set<org.semanticweb.owlapi.model.EntityType<?>>> batchDeclared = new LinkedHashMap<>();
+        if (!strict) {
+            for (Object rawOp : opList) {
+                if (!(rawOp instanceof Map<?, ?> m)) continue;
+                Object rawOpType = m.get("op");
+                String opKind = rawOpType instanceof String s ? s.trim().toLowerCase(Locale.ROOT) : "add";
+                if (!"add".equals(opKind)) continue;
+                Object axType = m.get("axiom_type");
+                if (!(axType instanceof String s) || !"declaration".equalsIgnoreCase(s.trim())) continue;
+                Object entRef = m.get("entity");
+                Object entType = m.get("entity_type");
+                if (!(entRef instanceof String er) || !(entType instanceof String et)) continue;
+                try {
+                    @SuppressWarnings("unchecked")
+                    OWLAxiom declAx = HeadlessAxiomBuilder.build(isolatedRoot, isolatedRoot.getImportsClosure(),
+                            (Map<String, Object>) m, false);
+                    if (declAx instanceof org.semanticweb.owlapi.model.OWLDeclarationAxiom da) {
+                        OWLEntity de = da.getEntity();
+                        batchDeclared.computeIfAbsent(de.getIRI(), ignored -> new LinkedHashSet<>())
+                                .add(de.getEntityType());
+                    }
+                } catch (RuntimeException ignored) {
+                    // Individual operation errors are reported cleanly during main loop.
+                }
+            }
+        }
+
         int adds = 0;
         int removes = 0;
         for (int i = 0; i < opList.size(); i++) {
@@ -1307,7 +1334,7 @@ final class HeadlessSessionWorkspace {
             Map<String, Object> opMap = (Map<String, Object>) map;
             String op = optEnum(opMap, "op", "add", Set.of("add", "remove"));
             OWLAxiom axiom = HeadlessAxiomBuilder.build(isolatedRoot,
-                    isolatedRoot.getImportsClosure(), opMap, strict);
+                    isolatedRoot.getImportsClosure(), opMap, strict, batchDeclared);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("index", i);
             row.put("op", op);

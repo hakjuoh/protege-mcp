@@ -104,17 +104,17 @@ Use these tools to create, refactor, annotate, and atomically commit ontology ed
 - **When to Use:** Use as the standard, safe editing workflow before committing multi-step axiom modifications.
 - **Related Tools:** `commit_change_set`, `rebase_change_set`, `discard_change_set`, `get_model_revision`.
 
-#### `inspect_ontology_template`
-- **When to Use:** Use when inspecting and diagnosing tabular ROBOT Template (TSV/CSV) or OTTR template files before compilation.
-- **Related Tools:** `compile_ontology_template`, `preview_ontology_template`, `search_entities`.
+#### `export_ontology_template`
+- **When to Use:** Use to deterministically emit a reusable ontology template (`ottr`, `robot`, or `pattern_ir`) from a canonical Pattern IR (`pattern`), convert between template formats (`source` or `content`), optionally extract matching instance rows from the active ontology, and verify OWL round-trip fidelity before writing or returning the template. If the user did not specify a target format, ask which format(s) they prefer (via `ask_user_choice` when available, otherwise in chat) instead of exporting all formats by default.
+- **Related Tools:** `inspect_ontology_template`, `preview_ontology_template`, `summarize_ontology`, `get_entity_context`, `ask_user_choice`.
 
-#### `compile_ontology_template`
-- **When to Use:** Use when deterministically compiling a ROBOT or OTTR template into normalized change operations or generating an offline compilation artifact.
-- **Related Tools:** `inspect_ontology_template`, `preview_ontology_template`, `preview_change_set`.
+#### `inspect_ontology_template`
+- **When to Use:** Use when inspecting, diagnosing, extracting a canonical Pattern IR from, or verifying round-trip OWL fidelity of a ROBOT, OTTR (`.stottr`/`.ottr` or tabular with `libraries`), or Pattern IR template before authoring.
+- **Related Tools:** `export_ontology_template`, `preview_ontology_template`, `search_entities`.
 
 #### `preview_ontology_template`
-- **When to Use:** Use when previewing template compilation as an atomic change set with isolated preflight gating and reasoner verification before live commit.
-- **Related Tools:** `compile_ontology_template`, `inspect_ontology_template`, `commit_change_set`, `rebase_change_set`.
+- **When to Use:** Use when instantiating or compiling a ROBOT, OTTR, or Pattern IR template (file `source`, inline `content`, or structured `pattern` + `bindings`, with optional `libraries`) into an atomic change set with entity reuse analysis, isolated preflight gating, and reasoner verification before live commit.
+- **Related Tools:** `export_ontology_template`, `inspect_ontology_template`, `commit_change_set`, `rebase_change_set`.
 
 #### `commit_change_set`
 - **When to Use:** Use after human approval of a staged change set to atomically commit the edit.
@@ -141,7 +141,3 @@ Use these tools to create, refactor, annotate, and atomically commit ontology ed
 #### `ask_user_choice`
 - **When to Use:** Use in an interactive Ontology Assistant session when user disambiguation or a structured multi-option decision is needed before proceeding.
 - **Related Tools:** `preview_changes`, `preview_change_set`.
-
-#### `instantiate_design_pattern`
-- **When to Use:** Use to instantiate a parameterized multi-class ontology design pattern into a preflighted `ChangeSet` preview (with entity reuse and lexical similarity checks) or to extract a reusable pattern from `seed_entities` (`action="extract"`).
-- **Related Tools:** `commit_change_set`, `preview_ontology_template`, `search_entities`.

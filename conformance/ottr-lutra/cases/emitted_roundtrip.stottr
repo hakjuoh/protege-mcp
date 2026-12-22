@@ -1,0 +1,4 @@
+@prefix ex: <http://example.org/ottr#> .
+
+ex:DevicePattern(ex:Sensor, "Sensor", ex:Transducer) .
+ex:DevicePattern(ex:Actuator, none, ex:Motor) .

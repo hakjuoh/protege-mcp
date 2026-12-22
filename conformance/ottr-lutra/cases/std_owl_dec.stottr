@@ -1,0 +1,5 @@
+@prefix o-owl-dec: <http://tpl.ottr.xyz/owl/declaration/0.1/> .
+@prefix ex: <http://example.org/ottr#> .
+
+o-owl-dec:Class(ex:Widget, "Widget", "A physical widget", none, none) .
+o-owl-dec:Class(ex:Gadget, "Gadget", none, (ex:Widget), ex:Ont) .

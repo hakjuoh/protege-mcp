@@ -52,7 +52,7 @@ public enum ToolFamily {
             "SSSOM mapping CRUD, validation, import/export, extraction, and triage"),
     TEMPLATES(
             "templates",
-            "ROBOT and OTTR ontology template inspection, preview, and compilation"),
+            "Format-agnostic bidirectional ontology template export, inspection, verification, and preview"),
     EXTERNAL_TERMS(
             "external_terms",
             "External terminology search, inspection, reuse proposals, and acceptance"),

@@ -12,18 +12,17 @@ class ToolCapabilityCatalogTest {
 
     @Test
     void completeCatalogUsesOnlyPublicCapabilitiesAndOneSharedImplicationRule() {
-        assertEquals(135, ToolCapabilityCatalog.names().size());
+        assertEquals(134, ToolCapabilityCatalog.names().size());
         for (String name : ToolCapabilityCatalog.names()) {
             Set<String> required = ToolCapabilityCatalog.required(name);
             assertFalse(required.isEmpty(), name);
             assertTrue(Capability.valuesSet().containsAll(required), name + ": " + required);
         }
-        assertEquals(Set.of(Capability.ONTOLOGY_READ.value(), Capability.FILESYSTEM_PROJECT_READ.value()),
+        assertEquals(Set.of(Capability.ONTOLOGY_READ.value()),
+                ToolCapabilityCatalog.required("export_ontology_template"));
+        assertEquals(Set.of(Capability.ONTOLOGY_READ.value()),
                 ToolCapabilityCatalog.required("inspect_ontology_template"));
-        assertEquals(Set.of(Capability.ONTOLOGY_READ.value(), Capability.FILESYSTEM_PROJECT_READ.value(),
-                        Capability.FILESYSTEM_PROJECT_WRITE.value()),
-                ToolCapabilityCatalog.required("compile_ontology_template"));
-        assertEquals(Set.of(Capability.ONTOLOGY_CURATE.value(), Capability.FILESYSTEM_PROJECT_READ.value()),
+        assertEquals(Set.of(Capability.ONTOLOGY_CURATE.value()),
                 ToolCapabilityCatalog.required("preview_ontology_template"));
         assertTrue(CapabilityAuthorizer.allows(Set.of(CapabilityAuthorizer.LOCAL_ADMIN),
                 Capability.NETWORK_ACCESS.value()));

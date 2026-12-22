@@ -2,12 +2,14 @@ package io.github.hakjuoh.protege_mcp.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -186,16 +188,29 @@ class HeadlessToolServiceTest {
         assertEquals(true, inspect.get("valid"));
         assertEquals(2, inspect.get("row_count"));
         assertEquals(3, inspect.get("column_count"));
+        assertEquals("robot", inspect.get("format"));
 
-        Path opsOutput = temp.resolve("compiled-ops.json");
-        Map<String, Object> compile = local.execute("compile_ontology_template",
-                Map.of("source", "terms.tsv", "output", "compiled-ops.json", "dry_run", false),
+        Path ottrOutput = temp.resolve("exported.stottr");
+        Map<String, Object> exported = local.execute("export_ontology_template",
+                Map.of("source", "terms.tsv", "format", "ottr", "output", "exported.stottr",
+                        "options", Map.of("split_instances", false)),
                 HeadlessToolService.DEFAULT_CAPABILITIES,
                 HeadlessStdioServer.MAX_INBOUND_MESSAGE_BYTES,
                 HeadlessStdioServer.MAX_OUTBOUND_MESSAGE_BYTES);
-        assertEquals(true, compile.get("compiled"));
-        assertEquals(4, compile.get("axiom_count"));
-        assertTrue(Files.exists(opsOutput));
+        assertEquals(true, exported.get("exported"));
+        assertEquals("ottr", exported.get("format"));
+        assertTrue(Files.exists(ottrOutput));
+        assertTrue(String.valueOf(exported.get("template_text")).contains("Term One"));
+
+        Map<String, Object> preview = local.execute("preview_ontology_template",
+                Map.of("source", "terms.tsv"),
+                HeadlessToolService.DEFAULT_CAPABILITIES,
+                HeadlessStdioServer.MAX_INBOUND_MESSAGE_BYTES,
+                HeadlessStdioServer.MAX_OUTBOUND_MESSAGE_BYTES);
+        assertNotNull(preview.get("change_set_id"));
+        assertEquals("robot", preview.get("format"));
+        assertTrue(preview.get("operations") instanceof List<?> ops && ops.size() == 6,
+                () -> "ops=" + preview.get("operations"));
     }
 
     private Map<String, Object> execute(String tool, Map<String, Object> arguments) throws Exception {

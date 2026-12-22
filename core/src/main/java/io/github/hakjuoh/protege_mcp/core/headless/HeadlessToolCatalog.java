@@ -137,8 +137,9 @@ public final class HeadlessToolCatalog {
                 "Compute a read-only deterministic 1:1 triage projection and bounded conflict prompts across canonical and staged mappings."));
         definitions.add(mappingDefinition("commit_mapping_triage",
                 "Atomically promote accepted staged candidates and discard rejected candidates under dual-revision CAS and project locking."));
+        definitions.add(templateDefinition("export_ontology_template"));
         definitions.add(templateDefinition("inspect_ontology_template"));
-        definitions.add(templateDefinition("compile_ontology_template"));
+        definitions.add(templateDefinition("preview_ontology_template"));
         definitions.add(definition("run_project_qc",
                 "Run the complete offline project QC gate against one captured, checksum-verified "
                         + "workspace snapshot using the bundled headless reasoner.",

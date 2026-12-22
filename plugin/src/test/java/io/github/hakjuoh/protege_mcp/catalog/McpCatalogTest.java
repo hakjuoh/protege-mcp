@@ -31,7 +31,7 @@ class McpCatalogTest {
 
         assertTrue(catalog.toolNames().containsAll(UntypedOutputTools.liveTools()),
                 "the current catalog must contain every untyped-output tool");
-        assertEquals(14, catalog.promptNames().size());
+        assertEquals(15, catalog.promptNames().size());
         assertEquals(catalog.toolNames(), registeredTools,
                 "every JSON tool definition must have exactly one handler registration");
         assertEquals(catalog.promptNames(), registeredPrompts,

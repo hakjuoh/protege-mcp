@@ -8,6 +8,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.template.codec.OntologyVocabularyContext;
+import io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource;
+
 /**
  * Deterministic compiler from {@link TemplateDocument} into normalized ontology change operations.
  *
@@ -54,10 +57,31 @@ public final class TemplateCompiler {
     }
 
     public static Result compile(TemplateDocument document, Map<String, String> contextualPrefixes) {
-        return compile(document, contextualPrefixes, DEFAULT_MAX_OPERATIONS);
+        return compile(document, contextualPrefixes, DEFAULT_MAX_OPERATIONS, List.of(),
+                OntologyVocabularyContext.empty());
     }
 
     public static Result compile(TemplateDocument document, Map<String, String> contextualPrefixes, int maxOperations) {
+        return compile(document, contextualPrefixes, maxOperations, List.of(),
+                OntologyVocabularyContext.empty());
+    }
+
+    public static Result compile(
+            TemplateDocument document,
+            Map<String, String> contextualPrefixes,
+            int maxOperations,
+            List<TemplateLibrarySource> libraries,
+            OntologyVocabularyContext vocabulary) {
+        return compile(document, contextualPrefixes, maxOperations, libraries, vocabulary, Map.of());
+    }
+
+    public static Result compile(
+            TemplateDocument document,
+            Map<String, String> contextualPrefixes,
+            int maxOperations,
+            List<TemplateLibrarySource> libraries,
+            OntologyVocabularyContext vocabulary,
+            Map<String, String> bindings) {
         Objects.requireNonNull(document, "document must not be null");
         if (maxOperations < 1) {
             throw new IllegalArgumentException("maxOperations must be at least 1");
@@ -78,7 +102,11 @@ public final class TemplateCompiler {
         TemplateCompilerSupport.mergePrefixes(mergedPrefixes, document.inlinePrefixes());
 
         if (document.profile() == TemplateProfile.OTTR_1_0) {
-            return OttrTemplateCompiler.compile(document, mergedPrefixes, maxOperations, diagnostics);
+            return OttrTemplateCompiler.compile(document, mergedPrefixes, maxOperations,
+                    libraries == null ? List.of() : libraries,
+                    vocabulary == null ? OntologyVocabularyContext.empty() : vocabulary,
+                    bindings == null ? Map.of() : bindings,
+                    diagnostics);
         }
 
         return RobotTemplateCompiler.compile(document, mergedPrefixes, maxOperations, diagnostics);

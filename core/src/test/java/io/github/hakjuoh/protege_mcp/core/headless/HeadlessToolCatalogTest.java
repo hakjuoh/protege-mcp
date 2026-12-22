@@ -16,7 +16,7 @@ class HeadlessToolCatalogTest {
 
     @Test
     void supportedAndUnavailableNamesPartitionTheLiveCatalogExactly() {
-        assertEquals(48, HeadlessToolCatalog.definitions().size());
+        assertEquals(49, HeadlessToolCatalog.definitions().size());
         assertTrue(HeadlessToolCatalog.supportedNames().contains("semantic_diff"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("update_mapping"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("update_mapping_set_metadata"));
@@ -26,8 +26,10 @@ class HeadlessToolCatalogTest {
         assertTrue(HeadlessToolCatalog.supportedNames().contains("stage_mapping_candidates"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("preview_mapping_triage"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("commit_mapping_triage"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("export_ontology_template"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("inspect_ontology_template"));
-        assertTrue(HeadlessToolCatalog.supportedNames().contains("compile_ontology_template"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("preview_ontology_template"));
+        assertFalse(HeadlessToolCatalog.supportedNames().contains("compile_ontology_template"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("materialize_inferences"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("commit_materialization"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("load_ontology"));

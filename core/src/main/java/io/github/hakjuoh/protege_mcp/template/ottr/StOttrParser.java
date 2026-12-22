@@ -54,7 +54,9 @@ public final class StOttrParser {
     private final List<TemplateDiagnostic> diagnostics;
     private final Map<String, String> prefixes = new LinkedHashMap<>();
     private final Map<String, Template> templates = new LinkedHashMap<>();
+    private final Map<String, Template> signatures = new LinkedHashMap<>();
     private final List<Instance> instances = new ArrayList<>();
+    private String baseIri;
     private int pos;
 
     private StOttrParser(List<Token> tokens, Map<String, String> initialPrefixes,
@@ -76,7 +78,7 @@ public final class StOttrParser {
         }
         StOttrParser parser = new StOttrParser(tokens, initialPrefixes, diagnostics);
         parser.parseDocument();
-        return new Program(parser.prefixes, parser.templates, parser.instances);
+        return new Program(parser.prefixes, parser.templates, parser.signatures, parser.instances);
     }
 
     /** Parses one stOTTR term (a tabular cell); returns null after reporting a diagnostic at {@code line}. */
@@ -245,14 +247,22 @@ public final class StOttrParser {
                 throw new SyntaxError("malformed_prefix", "Expected an IRI reference in @base.", iri);
             }
             expect(".");
-            diagnostics.add(TemplateDiagnostic.warning("ignored_stottr_base",
-                    "@base is not applied; use absolute IRIs or prefixes.", kw.line(), kw.col(), null, null, null));
+            baseIri = resolveIriText(iri.text(), iri);
+            prefixes.put("", baseIri);
         }
+    }
+
+    private String resolveIriText(String raw, Token at) {
+        if (raw.contains("://") || raw.startsWith("urn:") || raw.startsWith("mailto:") || raw.startsWith("doi:")) {
+            return raw;
+        }
+        throw new SyntaxError("malformed_iri",
+                "Expected an absolute RDF IRI in '<" + raw + ">' (use empty-prefix ':name' with @base).", at);
     }
 
     private String resolveName(Token t) {
         if (t.kind() == Kind.IRI) {
-            return t.text();
+            return resolveIriText(t.text(), t);
         }
         int colon = t.text().indexOf(':');
         if (colon < 0) {
@@ -294,9 +304,18 @@ public final class StOttrParser {
                         "Template '" + nameTok.text() + "' declares duplicate parameter ?" + p.var() + ".", nameTok);
             }
         }
+        List<Instance> annotations = new ArrayList<>();
+        while (peek().is("@@")) {
+            take();
+            annotations.add(parseInstance());
+            if (peek().is(",")) {
+                take();
+            }
+        }
         if (!peek().is("::")) {
-            // A bare signature declares the template without a body (it must be defined elsewhere).
+            // A bare signature declares the template without a body (it must match a definition elsewhere).
             expect(".");
+            signatures.put(iri, new Template(iri, params, List.of(), false, annotations, pos0));
             return;
         }
         take();
@@ -333,7 +352,7 @@ public final class StOttrParser {
             throw new SyntaxError("duplicate_ottr_definition",
                     "OTTR template definition '" + nameTok.text() + "' is declared more than once.", nameTok);
         }
-        templates.put(iri, new Template(iri, params, body, base, pos0));
+        templates.put(iri, new Template(iri, params, body, base, annotations, pos0));
     }
 
     private Param parseParam() {
@@ -425,8 +444,13 @@ public final class StOttrParser {
                 return new Var(t.text());
             case BNODE:
                 return new BlankLabel(t.text());
-            case IRI:
-                return new Const(NodeFactory.createURI(t.text()));
+            case IRI: {
+                String resolvedIri = resolveIriText(t.text(), t);
+                if ((OTTR_NS + "none").equals(resolvedIri)) {
+                    return new None();
+                }
+                return new Const(NodeFactory.createURI(resolvedIri));
+            }
             case INT:
                 return literal(t, t.text(), XSD + "integer");
             case DEC:
@@ -442,7 +466,11 @@ public final class StOttrParser {
                 if (t.text().equals("true") || t.text().equals("false")) {
                     return literal(t, t.text(), XSD + "boolean");
                 }
-                return new Const(NodeFactory.createURI(resolveName(t)));
+                String resolved = resolveName(t);
+                if ((OTTR_NS + "none").equals(resolved)) {
+                    return new None();
+                }
+                return new Const(NodeFactory.createURI(resolved));
             case PUNCT:
                 if (t.is("[")) {
                     expect("]");

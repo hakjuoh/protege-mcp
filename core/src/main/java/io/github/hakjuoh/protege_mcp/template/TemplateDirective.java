@@ -58,6 +58,10 @@ public record TemplateDirective(
         return new TemplateDirective(DirectiveType.ANNOTATION_IRI, raw, propertyRef, null, null, null, split, true);
     }
 
+    public static TemplateDirective annotationPair(String raw, String split) {
+        return new TemplateDirective(DirectiveType.ANNOTATION_PAIR, raw, null, "%", null, null, split, false);
+    }
+
     public static TemplateDirective axiomAnnotation(String raw, String propertyRef, String datatype, String lang, String split) {
         return new TemplateDirective(DirectiveType.AXIOM_ANNOTATION, raw, propertyRef, "%", datatype, lang, split, false);
     }
@@ -98,8 +102,20 @@ public record TemplateDirective(
         return new TemplateDirective(DirectiveType.DISJOINT_PROPERTIES, raw, null, expressionTemplate, null, null, split, false);
     }
 
+    public static TemplateDirective inverseProperty(String raw, String expressionTemplate, String split) {
+        return new TemplateDirective(DirectiveType.INVERSE_PROPERTY, raw, null, expressionTemplate, null, null, split, false);
+    }
+
     public static TemplateDirective individual(String raw, String propertyRef, String split) {
         return new TemplateDirective(DirectiveType.INDIVIDUAL, raw, propertyRef, null, null, null, split, true);
+    }
+
+    public static TemplateDirective sameIndividual(String raw, String expressionTemplate, String split) {
+        return new TemplateDirective(DirectiveType.SAME_INDIVIDUAL, raw, null, expressionTemplate, null, null, split, true);
+    }
+
+    public static TemplateDirective differentIndividuals(String raw, String expressionTemplate, String split) {
+        return new TemplateDirective(DirectiveType.DIFFERENT_INDIVIDUALS, raw, null, expressionTemplate, null, null, split, true);
     }
 
     public static TemplateDirective typeAssertion(String raw, String expressionTemplate, String split) {

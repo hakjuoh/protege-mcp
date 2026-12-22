@@ -114,13 +114,14 @@ class PromptsTest {
             "release_readiness_check",
             "author_definition_qc",
             "audit_axioms_aba",
-            "triage_mappings");
+            "triage_mappings",
+            "extract_ontology_patterns");
 
     // ------------------------------------------------------------------ register(): structure
 
     @Test
     void registerContributesExpectedPromptCount() {
-        assertEquals(EXPECTED_NAMES.size(), all().size(), "expected 14 built-in prompts");
+        assertEquals(EXPECTED_NAMES.size(), all().size(), "expected 15 built-in prompts");
     }
 
     @Test
@@ -824,5 +825,14 @@ class PromptsTest {
         String triage = textOf(render(specNamed("triage_mappings"), Map.of()));
         assertTrue(triage.contains("external MCP clients"));
         assertTrue(triage.contains("never be auto-selected"));
+
+        String extractNoFormat = textOf(render(specNamed("extract_ontology_patterns"), Map.of()));
+        assertTrue(extractNoFormat.contains("ask_user_choice"));
+        assertTrue(extractNoFormat.contains("external MCP clients"));
+        assertFalse(extractNoFormat.contains("format=\"ottr\""));
+
+        String extractRobot = textOf(render(specNamed("extract_ontology_patterns"), Map.of("format", "robot")));
+        assertTrue(extractRobot.contains("format=\"robot\""));
+        assertFalse(extractRobot.contains("ask_user_choice"));
     }
 }

@@ -198,14 +198,12 @@ public enum BuiltInTool {
             Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
 
     // ---- TEMPLATES ----
+    EXPORT_ONTOLOGY_TEMPLATE("export_ontology_template", ToolFamily.TEMPLATES, true,
+            Capability.ONTOLOGY_READ),
     INSPECT_ONTOLOGY_TEMPLATE("inspect_ontology_template", ToolFamily.TEMPLATES, true,
-            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
-    COMPILE_ONTOLOGY_TEMPLATE("compile_ontology_template", ToolFamily.TEMPLATES, true,
-            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
+            Capability.ONTOLOGY_READ),
     PREVIEW_ONTOLOGY_TEMPLATE("preview_ontology_template", ToolFamily.TEMPLATES, true,
-            Capability.ONTOLOGY_CURATE, Capability.FILESYSTEM_PROJECT_READ),
-    INSTANTIATE_DESIGN_PATTERN("instantiate_design_pattern", ToolFamily.TEMPLATES, true,
-            Capability.ONTOLOGY_CURATE, Capability.FILESYSTEM_PROJECT_READ),
+            Capability.ONTOLOGY_CURATE),
 
     // ---- EXTERNAL_TERMS ----
     SEARCH_EXTERNAL_TERMS("search_external_terms", ToolFamily.EXTERNAL_TERMS, true,

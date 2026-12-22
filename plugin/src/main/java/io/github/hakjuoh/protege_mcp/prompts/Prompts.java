@@ -483,6 +483,48 @@ public final class Prompts {
                             + "the candidate the curator explicitly chose in each conflict group; never add "
                             + "a group member the curator deferred or did not choose.";
                 });
+
+        prompts.prompt("extract_ontology_patterns",
+                args -> {
+                    String targetFormat = str(args, "format", "");
+                    String focus = str(args, "focus", "the active ontology");
+                    boolean formatSpecified = !targetFormat.isBlank();
+                    String header = formatSpecified
+                            ? "Extract reusable modeling patterns from " + focus
+                                    + " and export them deterministically in '" + targetFormat + "' format.\n\n"
+                            : "Extract reusable modeling patterns from " + focus
+                                    + " and export them deterministically in the template format(s) chosen by the user.\n\n";
+                    String exportStep = formatSpecified
+                            ? "4. Call export_ontology_template(pattern=..., format=\"" + targetFormat
+                                    + "\", extract_instances_from={...}, verify_against_ontology=true) so the server "
+                                    + "deterministically extracts exact existing entity bindings once, emits strict "
+                                    + "target syntax, and verifies round-trip OWL fidelity against the active ontology.\n"
+                            : "4. Because no target format was specified, present the discovered patterns and ask the "
+                                    + "user which supported format(s) to export — 'ottr' (stOTTR/Lutra-compatible, "
+                                    + "full OWL expressivity including nested expressions), 'robot' (ROBOT TSV/CSV, "
+                                    + "spreadsheet-friendly tabular authoring), 'pattern_ir' (canonical format-agnostic "
+                                    + "YAML/JSON), or a chosen combination — using ask_user_choice (inside the Protégé "
+                                    + "Ontology Assistant; for external MCP clients where ask_user_choice is unavailable, "
+                                    + "ask in chat) before writing files. Then call export_ontology_template with only "
+                                    + "the user's chosen format (or targets=[...] if they chose multiple), "
+                                    + "extract_instances_from={...}, and verify_against_ontology=true.\n";
+                    return header
+                            + "1. Gather structural evidence: call get_ontology_context (for prefixes, roots, "
+                            + "and properties) and summarize_ontology(include_patterns=true) to inspect "
+                            + "restriction_patterns, variable_filler_patterns, composite_class_profiles, "
+                            + "twin_patterns, and relation_signatures.\n"
+                            + "2. Inspect exemplar entities in batches using get_entity_context(entities=[...], "
+                            + "include_logical_renderings=true, include_siblings=true) to examine exact "
+                            + "asserted OWL axioms and annotation profiles.\n"
+                            + "3. Synthesize one or more canonical Pattern IR definitions (id, prefixes, "
+                            + "typed parameters, entity slots, axioms, disjoint_groups), choosing meaningful "
+                            + "parameter names and distinguishing fixed vocabulary from variable slots.\n"
+                            + exportStep
+                            + "5. Review verification.missing_in_template and verification.extra_in_template; "
+                            + "refine the Pattern IR until fidelity_ratio is acceptable, then reuse the "
+                            + "exported template (with libraries when using OTTR) via "
+                            + "preview_ontology_template + commit_change_set to author new axioms.";
+                });
     }
 
     // ------------------------------------------------------------------ helpers

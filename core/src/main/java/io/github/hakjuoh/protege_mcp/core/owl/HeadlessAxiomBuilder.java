@@ -45,15 +45,26 @@ public final class HeadlessAxiomBuilder {
     /** Build an {@link OWLAxiom} from a structured operation map, honoring {@code strict=true} ambiguity checks. */
     public static OWLAxiom build(OWLOntology active, Set<OWLOntology> closure,
             Map<String, Object> args, boolean strict) {
+        return build(active, closure, args, strict, Map.of());
+    }
+
+    /**
+     * Build an {@link OWLAxiom} from a structured operation map while also resolving entities
+     * declared earlier in the same pending batch inside Manchester class expressions.
+     */
+    public static OWLAxiom build(OWLOntology active, Set<OWLOntology> closure,
+            Map<String, Object> args, boolean strict, Map<IRI, Set<EntityType<?>>> batchDeclared) {
         String axiomType = reqString(args, "axiom_type").toLowerCase(Locale.ROOT);
         OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
         Set<OWLAnnotation> annotations = buildAnnotations(active, closure, args, strict, df);
-        OWLAxiom base = buildBaseAxiom(active, closure, args, axiomType, strict, df);
+        OWLAxiom base = buildBaseAxiom(active, closure, args, axiomType, strict, df,
+                batchDeclared == null ? Map.of() : batchDeclared);
         return annotations.isEmpty() ? base : base.getAnnotatedAxiom(annotations);
     }
 
     private static OWLAxiom buildBaseAxiom(OWLOntology active, Set<OWLOntology> closure,
-            Map<String, Object> a, String axiomTypeRaw, boolean strict, OWLDataFactory df) {
+            Map<String, Object> a, String axiomTypeRaw, boolean strict, OWLDataFactory df,
+            Map<IRI, Set<EntityType<?>>> batchDeclared) {
         StructuredAxiomType axiomType = StructuredAxiomType.parse(axiomTypeRaw);
         if (axiomType == null) {
             throw new HeadlessEntitySupport.ResolutionException("invalid_request",
@@ -62,17 +73,17 @@ public final class HeadlessAxiomBuilder {
         }
         return switch (axiomType) {
             case SUBCLASS_OF -> df.getOWLSubClassOfAxiom(
-                    clsExpr(active, closure, reqString(a, "sub"), strict),
-                    clsExpr(active, closure, reqString(a, "super"), strict));
+                    clsExpr(active, closure, reqString(a, "sub"), strict, batchDeclared),
+                    clsExpr(active, closure, reqString(a, "super"), strict, batchDeclared));
             case EQUIVALENT_CLASSES -> df.getOWLEquivalentClassesAxiom(
-                    clsExprList(active, closure, stringList(a, "classes"), strict, 2));
+                    clsExprList(active, closure, stringList(a, "classes"), strict, 2, batchDeclared));
             case DISJOINT_CLASSES -> df.getOWLDisjointClassesAxiom(
-                    clsExprList(active, closure, stringList(a, "classes"), strict, 2));
+                    clsExprList(active, closure, stringList(a, "classes"), strict, 2, batchDeclared));
             case DISJOINT_UNION -> df.getOWLDisjointUnionAxiom(
-                    clsExpr(active, closure, reqString(a, "class"), strict).asOWLClass(),
-                    clsExprList(active, closure, stringList(a, "classes"), strict, 2));
+                    clsExpr(active, closure, reqString(a, "class"), strict, batchDeclared).asOWLClass(),
+                    clsExprList(active, closure, stringList(a, "classes"), strict, 2, batchDeclared));
             case CLASS_ASSERTION -> df.getOWLClassAssertionAxiom(
-                    clsExpr(active, closure, reqString(a, "class"), strict),
+                    clsExpr(active, closure, reqString(a, "class"), strict, batchDeclared),
                     ind(active, closure, reqString(a, "individual"), strict));
             case OBJECT_PROPERTY_ASSERTION -> df.getOWLObjectPropertyAssertionAxiom(
                     objPropExpr(active, closure, reqString(a, "property"), strict),
@@ -142,7 +153,7 @@ public final class HeadlessAxiomBuilder {
             case FUNCTIONAL_DATA_PROPERTY -> df.getOWLFunctionalDataPropertyAxiom(
                     dataProp(active, closure, reqString(a, "property"), strict));
             case HAS_KEY -> {
-                OWLClassExpression ce = clsExpr(active, closure, reqString(a, "class"), strict);
+                OWLClassExpression ce = clsExpr(active, closure, reqString(a, "class"), strict, batchDeclared);
                 List<OWLPropertyExpression> keyProps = new ArrayList<>();
                 for (String ref : stringList(a, "properties")) {
                     keyProps.add(anyProperty(active, closure, ref, strict));
@@ -156,13 +167,13 @@ public final class HeadlessAxiomBuilder {
             }
             case OBJECT_PROPERTY_DOMAIN -> df.getOWLObjectPropertyDomainAxiom(
                     objPropExpr(active, closure, reqString(a, "property"), strict),
-                    clsExpr(active, closure, reqString(a, "domain"), strict));
+                    clsExpr(active, closure, reqString(a, "domain"), strict, batchDeclared));
             case OBJECT_PROPERTY_RANGE -> df.getOWLObjectPropertyRangeAxiom(
                     objPropExpr(active, closure, reqString(a, "property"), strict),
-                    clsExpr(active, closure, reqString(a, "range"), strict));
+                    clsExpr(active, closure, reqString(a, "range"), strict, batchDeclared));
             case DATA_PROPERTY_DOMAIN -> df.getOWLDataPropertyDomainAxiom(
                     dataProp(active, closure, reqString(a, "property"), strict),
-                    clsExpr(active, closure, reqString(a, "domain"), strict));
+                    clsExpr(active, closure, reqString(a, "domain"), strict, batchDeclared));
             case DATA_PROPERTY_RANGE -> df.getOWLDataPropertyRangeAxiom(
                     dataProp(active, closure, reqString(a, "property"), strict),
                     HeadlessEntitySupport.parseDataRange(active, closure, reqString(a, "range")));
@@ -238,19 +249,19 @@ public final class HeadlessAxiomBuilder {
     }
 
     private static OWLClassExpression clsExpr(OWLOntology active, Set<OWLOntology> closure,
-            String ref, boolean strict) {
-        return HeadlessEntitySupport.parseClassExpression(active, closure, ref, strict);
+            String ref, boolean strict, Map<IRI, Set<EntityType<?>>> batchDeclared) {
+        return HeadlessEntitySupport.parseClassExpression(active, closure, Map.of(), ref, strict, batchDeclared);
     }
 
     private static Set<OWLClassExpression> clsExprList(OWLOntology active, Set<OWLOntology> closure,
-            List<String> refs, boolean strict, int min) {
+            List<String> refs, boolean strict, int min, Map<IRI, Set<EntityType<?>>> batchDeclared) {
         if (refs.size() < min) {
             throw new HeadlessEntitySupport.ResolutionException("invalid_request",
                     "Expected at least " + min + " class expressions.", Map.of(), false);
         }
         Set<OWLClassExpression> out = new LinkedHashSet<>();
         for (String ref : refs) {
-            out.add(clsExpr(active, closure, ref, strict));
+            out.add(clsExpr(active, closure, ref, strict, batchDeclared));
         }
         return out;
     }

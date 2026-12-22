@@ -1,0 +1,14 @@
+@prefix ottr: <http://ns.ottr.xyz/0.4/> .
+@prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
+@prefix rstr: <http://tpl.ottr.xyz/owl/restriction/0.1/> .
+@prefix o-rdf: <http://tpl.ottr.xyz/rdf/0.1/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ex: <http://example.org/ottr#> .
+
+o-rdf:Type(ex:A, owl:Class) .
+o-rdf:Type(ex:B, owl:Class) .
+o-rdf:Type(ex:C, owl:Class) .
+rstr:ObjectUnionOf(_:u, (ex:A, ex:B)) .
+ax:SubClassOf(ex:C, _:u) .

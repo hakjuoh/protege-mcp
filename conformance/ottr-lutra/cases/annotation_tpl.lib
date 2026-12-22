@@ -1,0 +1,12 @@
+@prefix ottr: <http://ns.ottr.xyz/0.4/> .
+@prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
+@prefix o-rdfs: <http://tpl.ottr.xyz/rdfs/0.2/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ex: <http://example.org/ottr#> .
+
+ex:AnnotatedSub [ owl:Class ?sub, owl:Class ?sup ]
+  @@o-rdfs:Label(ex:AnnotatedSub, "Annotated Subclass Template")
+:: {
+  ax:SubClassOf(?sub, ?sup)
+} .

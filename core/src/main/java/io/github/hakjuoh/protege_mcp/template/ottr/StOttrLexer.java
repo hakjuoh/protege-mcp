@@ -142,6 +142,11 @@ final class StOttrLexer {
             }
             return new Token(Kind.VAR, name.toString(), startLine, startCol);
         }
+        if (c == '@' && peek(1) == '@') {
+            advance();
+            advance();
+            return new Token(Kind.PUNCT, "@@", startLine, startCol);
+        }
         if (c == '@') {
             advance();
             StringBuilder tag = new StringBuilder();

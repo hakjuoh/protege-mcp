@@ -1,0 +1,14 @@
+@prefix ottr: <http://ns.ottr.xyz/0.4/> .
+@prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
+@prefix o-rdf: <http://tpl.ottr.xyz/rdf/0.1/> .
+@prefix o-rdfs: <http://tpl.ottr.xyz/rdfs/0.2/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ex: <http://example.org/ottr#> .
+
+o-rdf:Type(ex:Device, owl:Class) .
+o-rdf:Type(ex:Component, owl:Class) .
+o-rdf:Type(ex:hasPart, owl:ObjectProperty) .
+o-rdfs:Label(ex:Device, "Device") .
+ax:SubObjectSomeValuesFrom(ex:Device, ex:hasPart, ex:Component) .

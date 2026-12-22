@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
@@ -27,20 +29,27 @@ import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLDataProperty;
 import org.semanticweb.owlapi.model.OWLDataPropertyAssertionAxiom;
+import org.semanticweb.owlapi.model.OWLDatatypeDefinitionAxiom;
+import org.semanticweb.owlapi.model.OWLDisjointUnionAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
+import org.semanticweb.owlapi.model.OWLHasKeyAxiom;
 import org.semanticweb.owlapi.model.OWLIndividual;
 import org.semanticweb.owlapi.model.OWLLiteral;
+import org.semanticweb.owlapi.model.OWLNegativeDataPropertyAssertionAxiom;
+import org.semanticweb.owlapi.model.OWLNegativeObjectPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLObjectPropertyExpression;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.OWLPropertyExpression;
+import org.semanticweb.owlapi.model.OWLSubPropertyChainOfAxiom;
 import org.semanticweb.owlapi.model.parameters.Imports;
 import org.semanticweb.owlapi.util.ShortFormProvider;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
+import io.github.hakjuoh.protege_mcp.template.codec.OntologyVocabularyContext;
 
 /**
  * Interprets the RDF produced by an OTTR expansion exactly like the same triples in a Turtle ontology document
@@ -64,8 +73,49 @@ public final class OttrRdfToOwl {
     }
 
     public static Converted convert(List<Triple> triples, List<TemplateDiagnostic> diagnostics) {
+        return convert(triples, OntologyVocabularyContext.empty(), diagnostics);
+    }
+
+    public static Converted convert(List<Triple> triples, OntologyVocabularyContext vocabulary,
+            List<TemplateDiagnostic> diagnostics) {
+        if (triples == null || triples.isEmpty()) {
+            return new Converted(List.of(), Map.of(), true);
+        }
+        OntologyVocabularyContext vocab = vocabulary == null ? OntologyVocabularyContext.empty() : vocabulary;
         Graph graph = GraphFactory.createDefaultGraph();
-        triples.forEach(graph::add);
+        Set<String> explicitDeclarations = new LinkedHashSet<>();
+        Set<String> referencedIris = new LinkedHashSet<>();
+        for (Triple t : triples) {
+            graph.add(t);
+            if (t.getSubject().isURI()) referencedIris.add(t.getSubject().getURI());
+            if (t.getPredicate().isURI()) referencedIris.add(t.getPredicate().getURI());
+            if (t.getObject().isURI()) referencedIris.add(t.getObject().getURI());
+            if (t.getSubject().isURI()
+                    && "http://www.w3.org/1999/02/22-rdf-syntax-ns#type".equals(t.getPredicate().getURI())
+                    && t.getObject().isURI()) {
+                String explicitType = owlTypeToWireName(t.getObject().getURI());
+                if (explicitType != null) {
+                    explicitDeclarations.add(explicitType + "|" + t.getSubject().getURI());
+                }
+            }
+        }
+        // Seed read-only vocabulary declarations from the active ontology + imports closure for referenced IRIs
+        // so OWL API resolves pre-declared object/data/annotation properties without emitting redundant declarations.
+        Set<String> seededOnlyDeclarations = new LinkedHashSet<>();
+        if (!vocab.isEmpty()) {
+            Node rdfType = NodeFactory.createURI("http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
+            for (String iri : referencedIris) {
+                for (String kind : vocab.typesOf(iri)) {
+                    String owlType = wireNameToOwlType(kind);
+                    String key = kind + "|" + iri;
+                    if (owlType != null && !explicitDeclarations.contains(key)) {
+                        graph.add(Triple.create(NodeFactory.createURI(iri), rdfType, NodeFactory.createURI(owlType)));
+                        seededOnlyDeclarations.add(key);
+                    }
+                }
+            }
+        }
+
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         RDFDataMgr.write(bytes, graph, Lang.NTRIPLES);
         String nt = bytes.toString(StandardCharsets.UTF_8);
@@ -104,6 +154,13 @@ public final class OttrRdfToOwl {
         Map<String, String> declared = new LinkedHashMap<>();
         Map<String, Set<String>> kinds = new TreeMap<>();
         for (OWLAxiom axiom : ontology.getAxioms(Imports.EXCLUDED)) {
+            if (axiom instanceof org.semanticweb.owlapi.model.OWLDeclarationAxiom declAxiom) {
+                OWLEntity e = declAxiom.getEntity();
+                String wire = entityTypeToWireName(e);
+                if (wire != null && seededOnlyDeclarations.contains(wire + "|" + e.getIRI())) {
+                    continue;
+                }
+            }
             String problem = null;
             Map<String, Object> op = null;
             try {
@@ -181,21 +238,57 @@ public final class OttrRdfToOwl {
         return iri(ind.asOWLNamedIndividual().getIRI());
     }
 
-    private static String namedObjectProperty(OWLObjectPropertyExpression p) {
+    private static String objectPropertyExpr(OWLObjectPropertyExpression p) {
         if (p.isAnonymous()) {
-            throw new Unsupported("Inverse object property expressions are not supported here");
+            return "inverse(<" + iri(p.getNamedProperty().getIRI()) + ">)";
         }
         return iri(p.asOWLObjectProperty().getIRI());
     }
 
     private static String namedProperty(OWLPropertyExpression p) {
         if (p instanceof OWLObjectPropertyExpression ope) {
-            return namedObjectProperty(ope);
+            return objectPropertyExpr(ope);
         }
         if (p instanceof OWLDataProperty dp) {
             return iri(dp.getIRI());
         }
         throw new Unsupported("Unsupported property expression");
+    }
+
+    private static String owlTypeToWireName(String owlTypeIri) {
+        return switch (owlTypeIri) {
+            case "http://www.w3.org/2002/07/owl#Class" -> "class";
+            case "http://www.w3.org/2002/07/owl#ObjectProperty" -> "object_property";
+            case "http://www.w3.org/2002/07/owl#DatatypeProperty" -> "data_property";
+            case "http://www.w3.org/2002/07/owl#AnnotationProperty" -> "annotation_property";
+            case "http://www.w3.org/2002/07/owl#NamedIndividual" -> "individual";
+            case "http://www.w3.org/2000/01/rdf-schema#Datatype" -> "datatype";
+            default -> null;
+        };
+    }
+
+    private static String wireNameToOwlType(String wireName) {
+        return switch (wireName) {
+            case "class" -> "http://www.w3.org/2002/07/owl#Class";
+            case "object_property" -> "http://www.w3.org/2002/07/owl#ObjectProperty";
+            case "data_property" -> "http://www.w3.org/2002/07/owl#DatatypeProperty";
+            case "annotation_property" -> "http://www.w3.org/2002/07/owl#AnnotationProperty";
+            case "individual" -> "http://www.w3.org/2002/07/owl#NamedIndividual";
+            case "datatype" -> "http://www.w3.org/2000/01/rdf-schema#Datatype";
+            default -> null;
+        };
+    }
+
+    private static String entityTypeToWireName(OWLEntity e) {
+        return switch (e.getEntityType().getName()) {
+            case "Class" -> "class";
+            case "ObjectProperty" -> "object_property";
+            case "DataProperty" -> "data_property";
+            case "AnnotationProperty" -> "annotation_property";
+            case "NamedIndividual" -> "individual";
+            case "Datatype" -> "datatype";
+            default -> null;
+        };
     }
 
     private static Map<String, Object> op(String axiomType) {
@@ -273,6 +366,12 @@ public final class OttrRdfToOwl {
                 m.put("classes", expressions(r, ((org.semanticweb.owlapi.model.OWLDisjointClassesAxiom) axiom)
                         .getClassExpressions()));
             }
+            case "DisjointUnion" -> {
+                OWLDisjointUnionAxiom a = (OWLDisjointUnionAxiom) axiom;
+                m = op("disjoint_union");
+                m.put("class", iri(a.getOWLClass().getIRI()));
+                m.put("classes", expressions(r, a.getClassExpressions()));
+            }
             case "ClassAssertion" -> {
                 OWLClassAssertionAxiom a = (OWLClassAssertionAxiom) axiom;
                 m = op("class_assertion");
@@ -282,13 +381,27 @@ public final class OttrRdfToOwl {
             case "ObjectPropertyAssertion" -> {
                 OWLObjectPropertyAssertionAxiom a = (OWLObjectPropertyAssertionAxiom) axiom;
                 m = op("object_property_assertion");
-                m.put("property", namedObjectProperty(a.getProperty()));
+                m.put("property", objectPropertyExpr(a.getProperty()));
                 m.put("subject", namedIndividual(a.getSubject()));
                 m.put("object", namedIndividual(a.getObject()));
             }
             case "DataPropertyAssertion" -> {
                 OWLDataPropertyAssertionAxiom a = (OWLDataPropertyAssertionAxiom) axiom;
                 m = op("data_property_assertion");
+                m.put("property", namedProperty(a.getProperty()));
+                m.put("subject", namedIndividual(a.getSubject()));
+                literal(m, a.getObject());
+            }
+            case "NegativeObjectPropertyAssertion" -> {
+                OWLNegativeObjectPropertyAssertionAxiom a = (OWLNegativeObjectPropertyAssertionAxiom) axiom;
+                m = op("negative_object_property_assertion");
+                m.put("property", objectPropertyExpr(a.getProperty()));
+                m.put("subject", namedIndividual(a.getSubject()));
+                m.put("object", namedIndividual(a.getObject()));
+            }
+            case "NegativeDataPropertyAssertion" -> {
+                OWLNegativeDataPropertyAssertionAxiom a = (OWLNegativeDataPropertyAssertionAxiom) axiom;
+                m = op("negative_data_property_assertion");
                 m.put("property", namedProperty(a.getProperty()));
                 m.put("subject", namedIndividual(a.getSubject()));
                 literal(m, a.getObject());
@@ -306,8 +419,18 @@ public final class OttrRdfToOwl {
             case "SubObjectPropertyOf" -> {
                 var a = (org.semanticweb.owlapi.model.OWLSubObjectPropertyOfAxiom) axiom;
                 m = op("sub_object_property_of");
-                m.put("property", namedObjectProperty(a.getSubProperty()));
-                m.put("super_property", namedObjectProperty(a.getSuperProperty()));
+                m.put("property", objectPropertyExpr(a.getSubProperty()));
+                m.put("super_property", objectPropertyExpr(a.getSuperProperty()));
+            }
+            case "SubPropertyChainOf" -> {
+                OWLSubPropertyChainOfAxiom a = (OWLSubPropertyChainOfAxiom) axiom;
+                List<String> chain = new ArrayList<>();
+                for (OWLObjectPropertyExpression link : a.getPropertyChain()) {
+                    chain.add(objectPropertyExpr(link));
+                }
+                m = op("sub_property_chain_of");
+                m.put("chain", chain);
+                m.put("super_property", objectPropertyExpr(a.getSuperProperty()));
             }
             case "SubDataPropertyOf" -> {
                 var a = (org.semanticweb.owlapi.model.OWLSubDataPropertyOfAxiom) axiom;
@@ -339,8 +462,8 @@ public final class OttrRdfToOwl {
             case "InverseObjectProperties" -> {
                 var a = (org.semanticweb.owlapi.model.OWLInverseObjectPropertiesAxiom) axiom;
                 m = op("inverse_object_properties");
-                m.put("property", namedObjectProperty(a.getFirstProperty()));
-                m.put("inverse_property", namedObjectProperty(a.getSecondProperty()));
+                m.put("property", objectPropertyExpr(a.getFirstProperty()));
+                m.put("inverse_property", objectPropertyExpr(a.getSecondProperty()));
             }
             case "FunctionalObjectProperty", "InverseFunctionalObjectProperty", "TransitiveObjectProperty",
                     "SymmetricObjectProperty", "AsymmetricObjectProperty", "ReflexiveObjectProperty",
@@ -354,17 +477,34 @@ public final class OttrRdfToOwl {
                         : axiom.getObjectPropertiesInSignature().iterator().next();
                 m.put("property", namedProperty(p));
             }
+            case "HasKey" -> {
+                OWLHasKeyAxiom a = (OWLHasKeyAxiom) axiom;
+                m = op("has_key");
+                m.put("class", r.render(a.getClassExpression()));
+                List<String> props = new ArrayList<>();
+                for (OWLPropertyExpression p : a.getPropertyExpressions()) {
+                    props.add(namedProperty(p));
+                }
+                props.sort(String::compareTo);
+                m.put("properties", props);
+            }
             case "ObjectPropertyDomain" -> {
                 var a = (org.semanticweb.owlapi.model.OWLObjectPropertyDomainAxiom) axiom;
                 m = op("object_property_domain");
-                m.put("property", namedObjectProperty(a.getProperty()));
+                m.put("property", objectPropertyExpr(a.getProperty()));
                 m.put("domain", r.render(a.getDomain()));
             }
             case "ObjectPropertyRange" -> {
                 var a = (org.semanticweb.owlapi.model.OWLObjectPropertyRangeAxiom) axiom;
                 m = op("object_property_range");
-                m.put("property", namedObjectProperty(a.getProperty()));
+                m.put("property", objectPropertyExpr(a.getProperty()));
                 m.put("range", r.render(a.getRange()));
+            }
+            case "DatatypeDefinition" -> {
+                OWLDatatypeDefinitionAxiom a = (OWLDatatypeDefinitionAxiom) axiom;
+                m = op("datatype_definition");
+                m.put("datatype", iri(a.getDatatype().getIRI()));
+                m.put("range", r.render(a.getDataRange()));
             }
             case "DataPropertyDomain" -> {
                 var a = (org.semanticweb.owlapi.model.OWLDataPropertyDomainAxiom) axiom;

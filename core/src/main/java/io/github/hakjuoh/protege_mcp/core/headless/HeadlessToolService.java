@@ -182,8 +182,9 @@ public final class HeadlessToolService {
                         "import_sssom", "export_sssom", "validate_mappings",
                         "stage_mapping_candidates", "preview_mapping_triage",
                         "commit_mapping_triage" -> mapping(tool, args);
-                case "inspect_ontology_template" -> inspectTemplate(args);
-                case "compile_ontology_template" -> compileTemplate(args);
+                case "export_ontology_template" -> exportTemplate(args, capabilities);
+                case "inspect_ontology_template" -> inspectTemplate(args, capabilities);
+                case "preview_ontology_template" -> previewTemplate(args, capabilities);
                 case "run_project_qc" -> runProjectQc(args);
                 case "verify_import_lock" -> verifyImportLock();
                 case "write_import_lock" -> writeImportLock(args);
@@ -659,16 +660,34 @@ public final class HeadlessToolService {
 
     private static Path confinedDestination(String configured, Path root) throws IOException {
         Path raw = Path.of(configured);
-        Path candidate = raw.isAbsolute() ? raw.normalize() : root.resolve(raw).normalize();
+        Path realRoot = root.toRealPath();
+        Path candidate = raw.isAbsolute() ? raw.normalize() : realRoot.resolve(raw).normalize();
         Path parent = candidate.getParent();
-        if (parent == null || Files.isSymbolicLink(parent) || Files.isSymbolicLink(candidate)) {
-            throw new IOException("mapping destination has no safe parent");
+        if (parent == null) {
+            throw new IOException("destination has no safe parent");
         }
-        Path realParent = parent.toRealPath();
-        if (!realParent.startsWith(root.toRealPath())) {
-            throw new IOException("mapping destination is outside the project");
+        if (Files.isSymbolicLink(candidate)) {
+            throw new IOException("destination must not be a symbolic link");
         }
-        return realParent.resolve(candidate.getFileName());
+        Path ancestor = parent;
+        while (ancestor != null && !Files.exists(ancestor, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.isSymbolicLink(ancestor)) {
+                throw new IOException("destination has a symbolic link parent");
+            }
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor == null || Files.isSymbolicLink(ancestor)) {
+            throw new IOException("destination has no safe parent");
+        }
+        Path realAncestor = ancestor.toRealPath();
+        if (!realAncestor.startsWith(realRoot)) {
+            throw new IOException("destination is outside the project");
+        }
+        Path resolved = realAncestor.resolve(ancestor.relativize(candidate)).normalize();
+        if (!resolved.startsWith(realRoot) || resolved.equals(realRoot)) {
+            throw new IOException("destination is outside the project");
+        }
+        return resolved;
     }
 
     private static SssomMappingStore.ImportMode importMode(String value) {
@@ -857,52 +876,144 @@ public final class HeadlessToolService {
         return exported.toMap(root);
     }
 
-    private Map<String, Object> inspectTemplate(Map<String, Object> args) throws IOException {
-        ProjectPolicy policy = loadPolicy();
-        requireValidTemplatePolicy(policy);
-        Path root = policy.projectRoot() != null ? policy.projectRoot().toRealPath() : policyPath.getParent().toRealPath();
-        Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
-        SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
-        return io.github.hakjuoh.protege_mcp.template.TemplateToolService.inspect(
-                string(args, "source"), captured.bytes(), sourcePath.toString(),
-                string(args, "format"),
-                io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy))
-                .response();
-    }
-
-    private Map<String, Object> compileTemplate(Map<String, Object> args) throws IOException {
+    private Map<String, Object> inspectTemplate(Map<String, Object> args, Set<String> capabilities)
+            throws IOException {
         try {
             ProjectPolicy policy = loadPolicy();
-            requireValidTemplatePolicy(policy);
-            Path root = policy.projectRoot().toRealPath();
-            Path sourcePath = confinedExistingFile(requiredString(args, "source"), root);
-            SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
-                    root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
-            int limit = integer(args, "limit", TemplateLimits.MAX_OPERATIONS, 1, TemplateLimits.MAX_OPERATIONS);
+            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, false);
+            org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
+            Map<String, String> prefixes = collectTemplatePrefixes(policy, active);
+            io.github.hakjuoh.protege_mcp.template.codec.TemplateContext ctx = active != null
+                    ? io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(prefixes, active)
+                    : io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(prefixes);
+            boolean verify = bool(args, "verify_against_ontology", false);
+            return io.github.hakjuoh.protege_mcp.template.TemplateToolService
+                    .inspect(resolved.input(), string(args, "format"), ctx, verify)
+                    .response();
+        } catch (HeadlessExecutionException typed) {
+            throw typed;
+        } catch (IllegalArgumentException | IOException failure) {
+            throw new HeadlessExecutionException(
+                    failure instanceof IOException ? "template_io_error" : "invalid_argument",
+                    failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage(),
+                    Map.of("effects_prevented", true), false, failure);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> exportTemplate(Map<String, Object> args, Set<String> capabilities)
+            throws IOException {
+        try {
+            ProjectPolicy policy = loadPolicy();
+            String formatArg = string(args, "format");
+            List<?> rawTargets = args.get("targets") instanceof List<?> l ? l : null;
+            boolean hasFormat = formatArg != null && !formatArg.isBlank();
+            boolean hasTargets = rawTargets != null && !rawTargets.isEmpty();
+            if (hasFormat == hasTargets) {
+                throw new IllegalArgumentException("Provide either 'format' or non-empty 'targets' (not both).");
+            }
+
             String outputArg = string(args, "output");
-            boolean dryRun = bool(args, "dry_run", true);
-            Path outputResolved = (!dryRun && outputArg != null)
-                    ? confinedDestination(outputArg, root) : null;
-            try {
-                return io.github.hakjuoh.protege_mcp.template.TemplateToolService.compile(
-                        string(args, "source"), captured.bytes(), sourcePath.toString(),
-                        string(args, "format"),
-                        io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy),
-                        limit, dryRun, outputArg, root, outputResolved).response();
-            } catch (io.github.hakjuoh.protege_mcp.template.TemplateToolService.ArtifactExistsException exists) {
-                throw new HeadlessExecutionException(
-                        "output_exists", exists.getMessage(),
-                        Map.of("artifact_path", outputArg, "effects_prevented", true),
-                        false, exists);
-            } catch (IOException writeFailure) {
-                if (outputResolved != null) {
-                    throw new HeadlessExecutionException(
-                            "template_io_error",
-                            "Failed to write compiled template artifact: " + writeFailure.getMessage(),
-                            Map.of(), false, writeFailure);
+            String instancesOutputArg = string(args, "instances_output");
+            boolean writesFile = (outputArg != null && !outputArg.isBlank())
+                    || (instancesOutputArg != null && !instancesOutputArg.isBlank());
+            if (hasTargets) {
+                for (Object item : rawTargets) {
+                    if (item instanceof Map<?, ?> tm) {
+                        if ((tm.get("output") instanceof String s && !s.isBlank())
+                                || (tm.get("instances_output") instanceof String s2 && !s2.isBlank())) {
+                            writesFile = true;
+                            break;
+                        }
+                    }
                 }
-                throw writeFailure;
+            }
+            if (writesFile && !capabilities.contains(Capability.FILESYSTEM_PROJECT_WRITE.value())) {
+                throw new HeadlessExecutionException("capability_denied",
+                        "Writing exported template files requires capability 'filesystem.project.write'.",
+                        Map.of("effects_prevented", true), false, null);
+            }
+            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, writesFile);
+            Path root = resolved.projectRoot();
+
+            org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
+            Map<String, String> prefixes = collectTemplatePrefixes(policy, active);
+            io.github.hakjuoh.protege_mcp.template.codec.TemplateContext ctx = active != null
+                    ? io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(prefixes, active)
+                    : io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(prefixes);
+
+            boolean extractRequested = args.get("extract_instances_from") instanceof Map<?, ?>;
+            List<String> extractEntities = List.of();
+            String extractRootClass = null;
+            boolean extractIncludeImports = false;
+            if (args.get("extract_instances_from") instanceof Map<?, ?> extMap) {
+                if (extMap.get("entities") instanceof List<?> list) {
+                    List<String> ents = new ArrayList<>();
+                    for (Object o : list) if (o instanceof String s && !s.isBlank()) ents.add(s.trim());
+                    extractEntities = ents;
+                }
+                if (extMap.get("root_class") instanceof String s && !s.isBlank()) {
+                    extractRootClass = s.trim();
+                }
+                if (extMap.get("include_imports") instanceof Boolean b) {
+                    extractIncludeImports = b;
+                }
+            }
+            Boolean verify = args.get("verify_against_ontology") instanceof Boolean b ? b : null;
+            boolean overwrite = bool(args, "overwrite", false);
+
+            try {
+                if (hasTargets) {
+                    List<io.github.hakjuoh.protege_mcp.template.TemplateToolService.ExportTarget> resolvedTargets =
+                            new ArrayList<>();
+                    for (Object item : rawTargets) {
+                        if (!(item instanceof Map<?, ?> tm)) {
+                            throw new IllegalArgumentException("Each target must be an object.");
+                        }
+                        String tFmt = tm.get("format") instanceof String s && !s.isBlank() ? s.trim() : null;
+                        if (tFmt == null) {
+                            throw new IllegalArgumentException("Each target requires 'format'.");
+                        }
+                        String tOut = tm.get("output") instanceof String s && !s.isBlank() ? s.trim() : null;
+                        String tInstOut = tm.get("instances_output") instanceof String s && !s.isBlank() ? s.trim() : null;
+                        io.github.hakjuoh.protege_mcp.template.codec.EmitOptions tOpts =
+                                tm.get("options") instanceof Map<?, ?> optMap
+                                        ? io.github.hakjuoh.protege_mcp.template.codec.EmitOptions.fromMap(
+                                                (Map<String, Object>) optMap)
+                                        : io.github.hakjuoh.protege_mcp.template.codec.EmitOptions.defaults();
+                        resolvedTargets.add(new io.github.hakjuoh.protege_mcp.template.TemplateToolService.ExportTarget(
+                                tFmt, tOpts, tOut,
+                                tOut != null ? confinedDestination(tOut, root) : null,
+                                tInstOut,
+                                tInstOut != null ? confinedDestination(tInstOut, root) : null));
+                    }
+                    return io.github.hakjuoh.protege_mcp.template.TemplateToolService.exportBatch(
+                            resolved.input(), string(args, "from_format"), resolvedTargets, ctx,
+                            extractEntities, extractRootClass, extractIncludeImports, extractRequested,
+                            verify, root, overwrite).response();
+                }
+
+                Path outputResolved = (outputArg != null && !outputArg.isBlank())
+                        ? confinedDestination(outputArg, root) : null;
+                Path instancesOutputResolved = (instancesOutputArg != null && !instancesOutputArg.isBlank())
+                        ? confinedDestination(instancesOutputArg, root) : null;
+                io.github.hakjuoh.protege_mcp.template.codec.EmitOptions emitOptions =
+                        args.get("options") instanceof Map<?, ?> optMap
+                                ? io.github.hakjuoh.protege_mcp.template.codec.EmitOptions.fromMap(
+                                        (Map<String, Object>) optMap)
+                                : io.github.hakjuoh.protege_mcp.template.codec.EmitOptions.defaults();
+                return io.github.hakjuoh.protege_mcp.template.TemplateToolService.export(
+                        resolved.input(),
+                        string(args, "from_format"),
+                        formatArg,
+                        ctx, emitOptions,
+                        extractEntities, extractRootClass, extractIncludeImports, extractRequested,
+                        verify, root, outputArg, outputResolved, instancesOutputArg, instancesOutputResolved,
+                        overwrite)
+                        .response();
+            } catch (io.github.hakjuoh.protege_mcp.template.TemplateToolService.ArtifactExistsException exists) {
+                throw new HeadlessExecutionException("output_exists", exists.getMessage(),
+                        exists.details(), false, exists);
             }
         } catch (HeadlessExecutionException typed) {
             throw typed;
@@ -910,9 +1021,196 @@ public final class HeadlessToolService {
             throw new HeadlessExecutionException(
                     failure instanceof IOException ? "template_io_error" : "invalid_argument",
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage(),
-                    Map.of("effects_prevented", true),
-                    false, failure);
+                    Map.of("effects_prevented", true), false, failure);
         }
+    }
+
+    private Map<String, Object> previewTemplate(Map<String, Object> args, Set<String> capabilities)
+            throws IOException {
+        try {
+            ProjectPolicy policy = loadPolicy();
+            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, false);
+            org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
+            Map<String, String> prefixes = collectTemplatePrefixes(policy, active);
+            io.github.hakjuoh.protege_mcp.template.codec.TemplateContext ctx = active != null
+                    ? io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(prefixes, active)
+                    : io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(prefixes);
+
+            io.github.hakjuoh.protege_mcp.template.codec.TemplateFormatCodec codec =
+                    io.github.hakjuoh.protege_mcp.template.codec.TemplateFormatRegistry.defaults()
+                            .resolve(string(args, "format"), resolved.input());
+            io.github.hakjuoh.protege_mcp.template.TemplateCompiler.Result compiled = codec.compile(
+                    resolved.input(), ctx, TemplateLimits.MAX_OPERATIONS);
+            io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics.Rendered rendered =
+                    io.github.hakjuoh.protege_mcp.template.TemplateDiagnostics.renderBounded(compiled.diagnostics());
+            if (!compiled.success()) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("source", resolved.input().sourceLabel());
+                details.put("format", codec.id());
+                details.put("template_digest", compiled.templateDigest());
+                details.put("compiled", false);
+                details.put("diagnostics", rendered.diagnostics());
+                details.put("diagnostics_truncated", rendered.truncated());
+                details.put("effects_prevented", true);
+                throw new HeadlessExecutionException("template_compilation_failed",
+                        "Template compilation failed with diagnostic errors.", details, false, null);
+            }
+            if (compiled.operations().isEmpty()) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("source", resolved.input().sourceLabel());
+                details.put("format", codec.id());
+                details.put("template_digest", compiled.templateDigest());
+                details.put("compiled", true);
+                details.put("diagnostics", rendered.diagnostics());
+                details.put("diagnostics_truncated", rendered.truncated());
+                details.put("effects_prevented", true);
+                throw new HeadlessExecutionException("template_empty_expansion",
+                        "Template produced 0 operations (no instances or matching rows). For a definition-only OTTR template, pass 'bindings' or an instances file with 'libraries'.",
+                        details, false, null);
+            }
+
+            Map<String, Object> previewArgs = new LinkedHashMap<>(args);
+            previewArgs.put("operations", compiled.operations());
+            Map<String, Object> previewResult = new LinkedHashMap<>(
+                    sessionWorkspace.previewChangeSet(previewArgs));
+            // Align with live preview_ontology_template contract (strip preview_change_set-only keys).
+            previewResult.remove("ttl_seconds");
+            previewResult.remove("active_ontology");
+            previewResult.remove("impact");
+
+            io.github.hakjuoh.protege_mcp.template.codec.EntityReuseAnalyzer.Report reuse =
+                    io.github.hakjuoh.protege_mcp.template.codec.EntityReuseAnalyzer.analyze(
+                            sessionWorkspace.activeOntologyOrNull(), compiled.operations());
+
+            List<Map<String, Object>> libDigests = new ArrayList<>();
+            for (var lib : resolved.input().libraries()) {
+                libDigests.add(Map.of("name", lib.name(), "digest", lib.digest()));
+            }
+            previewResult.put("source", resolved.input().sourceLabel());
+            previewResult.put("format", codec.id());
+            previewResult.put("template_digest", compiled.templateDigest());
+            previewResult.put("library_digests", libDigests);
+            previewResult.put("compiler_version", compiled.compilerVersion());
+            previewResult.put("reused_entities", reuse.reusedEntities());
+            previewResult.put("minted_entities", reuse.mintedEntities());
+            previewResult.put("existing_similar_entities", reuse.existingSimilarEntities());
+            previewResult.put("review_required", reuse.reviewRequired());
+            previewResult.put("diagnostics", rendered.diagnostics());
+            previewResult.put("diagnostics_truncated", rendered.truncated());
+            return previewResult;
+        } catch (HeadlessExecutionException typed) {
+            throw typed;
+        } catch (IllegalArgumentException | IOException failure) {
+            throw new HeadlessExecutionException(
+                    failure instanceof IOException ? "template_io_error" : "invalid_argument",
+                    failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage(),
+                    Map.of("effects_prevented", true), false, failure);
+        }
+    }
+
+    private record TemplateInputResolution(
+            io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput input,
+            Path projectRoot) {
+    }
+
+    @SuppressWarnings("unchecked")
+    private TemplateInputResolution resolveTemplateInput(
+            Map<String, Object> args, ProjectPolicy policy, Set<String> capabilities,
+            boolean requireProjectRoot) throws IOException {
+        String sourceArg = string(args, "source");
+        String contentArg = string(args, "content");
+        Object patternObj = args.get("pattern");
+        int provided = (sourceArg != null ? 1 : 0) + (contentArg != null ? 1 : 0) + (patternObj != null ? 1 : 0);
+        if (provided != 1) {
+            throw new IllegalArgumentException("Provide exactly one of 'source', 'content', or 'pattern'.");
+        }
+        boolean needsFileRead = sourceArg != null;
+        List<Object> rawLibs = args.get("libraries") instanceof List<?> l ? new ArrayList<>(l) : List.of();
+        for (Object libItem : rawLibs) {
+            if (libItem instanceof String) {
+                needsFileRead = true;
+                break;
+            }
+        }
+        Path root = null;
+        if (needsFileRead || requireProjectRoot) {
+            if (needsFileRead && !capabilities.contains(Capability.FILESYSTEM_PROJECT_READ.value())) {
+                throw new HeadlessExecutionException("capability_denied",
+                        "Reading template or library files requires capability 'filesystem.project.read'.",
+                        Map.of("effects_prevented", true), false, null);
+            }
+            requireValidTemplatePolicy(policy);
+            root = policy.projectRoot() != null ? policy.projectRoot().toRealPath()
+                    : policyPath.getParent().toRealPath();
+        }
+
+        List<io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource> libs = new ArrayList<>();
+        for (Object libItem : rawLibs) {
+            if (libItem instanceof String libPathStr && !libPathStr.isBlank()) {
+                Path libPath = confinedExistingFile(libPathStr, root);
+                SecureProjectFileReader.Captured cap = SecureProjectFileReader.capture(
+                        root, libPath, TemplateLimits.MAX_SOURCE_BYTES);
+                libs.add(io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource
+                        .fromBytes(libPathStr, cap.bytes()));
+            } else if (libItem instanceof Map<?, ?> libMap) {
+                String libName = libMap.get("name") instanceof String s && !s.isBlank() ? s : "<inline-library>";
+                String libContent = libMap.get("content") instanceof String s ? s : "";
+                libs.add(io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource
+                        .fromInline(libName, libContent));
+            }
+        }
+
+        Map<String, String> bindings = new LinkedHashMap<>();
+        if (args.get("bindings") instanceof Map<?, ?> bMap) {
+            for (Map.Entry<?, ?> e : bMap.entrySet()) {
+                if (e.getKey() instanceof String k && e.getValue() != null) {
+                    bindings.put(k, String.valueOf(e.getValue()));
+                }
+            }
+        }
+        String targetOntology = string(args, "ontology");
+
+        if (patternObj instanceof Map<?, ?> pMap) {
+            io.github.hakjuoh.protege_mcp.template.ir.PatternBundle bundle =
+                    io.github.hakjuoh.protege_mcp.template.ir.PatternBundle.fromMap((Map<String, Object>) pMap);
+            return new TemplateInputResolution(
+                    io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput.fromBundle(
+                            "<inline>", bundle, bindings, targetOntology),
+                    root);
+        }
+        if (contentArg != null) {
+            return new TemplateInputResolution(
+                    new io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput(
+                            "<inline>", contentArg.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                            null, null, libs, bindings, targetOntology),
+                    root);
+        }
+        Path sourcePath = confinedExistingFile(sourceArg, root);
+        SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
+                root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
+        return new TemplateInputResolution(
+                new io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput(
+                        sourceArg, captured.bytes(), null, null, libs, bindings, targetOntology),
+                root);
+    }
+
+    private static Map<String, String> collectTemplatePrefixes(
+            ProjectPolicy policy, org.semanticweb.owlapi.model.OWLOntology active) {
+        Map<String, String> prefixes = new LinkedHashMap<>();
+        if (active != null && active.getOWLOntologyManager() != null) {
+            var fmt = active.getOWLOntologyManager().getOntologyFormat(active);
+            if (fmt instanceof org.semanticweb.owlapi.formats.PrefixDocumentFormat pf) {
+                for (Map.Entry<String, String> e : pf.getPrefixName2PrefixMap().entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null) {
+                        String k = e.getKey().endsWith(":")
+                                ? e.getKey().substring(0, e.getKey().length() - 1) : e.getKey();
+                        prefixes.put(k, e.getValue());
+                    }
+                }
+            }
+        }
+        prefixes.putAll(io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy));
+        return prefixes;
     }
 
     private static void requireValidTemplatePolicy(ProjectPolicy policy) {

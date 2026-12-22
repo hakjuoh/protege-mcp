@@ -304,3 +304,24 @@ Stages external matcher SSSOM candidates in an isolated sidecar, previews determ
 3. Run `preview_mapping_triage` (use `cursor`, `min_confidence`, `subject_prefix`, `only_conflicts`, `include_entity_context=true`, and `semantic_check="reasoner"` for large or high-risk batches) to inspect `recommended_accept`, `conflict_groups`, `semantic_findings`, `deferred`, and `blocked_invalid`.
 4. Use `ask_user_choice` with each conflict group's `ask_user_choice_prompt` to select a winner or defer ambiguous hits.
 5. Call `commit_mapping_triage(expected_mapping_revision, expected_candidate_revision, accept_mapping_ids, reject_mapping_ids, confirm=true)` (including `accept_mint_ids` / `reject_reasons` when applicable) followed by `validate_mappings`.
+
+---
+
+## `extract_ontology_patterns`
+
+Extracts reusable modeling patterns from the active ontology by combining LLM semantic synthesis with deterministic template export (`ottr`, `robot`, or `pattern_ir`), ontology instance matching, and round-trip OWL verification.
+
+**Arguments**
+
+| Name | Required | Description |
+| --- | --- | --- |
+| `format` | no | Target template format codec ID: `ottr` (default), `robot`, or `pattern_ir`. |
+| `focus` | no | Target class hierarchy, module, or entity group to extract patterns from (optional). |
+
+**Workflow**
+
+1. Gather structural evidence with `get_ontology_context` and `summarize_ontology(include_patterns=true)` to inspect `restriction_patterns`, `variable_filler_patterns`, `composite_class_profiles`, `twin_patterns`, and `relation_signatures`.
+2. Inspect exemplar entities in batches using `get_entity_context(entities=[...], include_logical_renderings=true, include_siblings=true)` for exact asserted OWL axioms and annotations.
+3. Synthesize one or more canonical Pattern IR definitions (`id`, `prefixes`, typed `parameters`, `entities`, `axioms`, `disjoint_groups`).
+4. Call `export_ontology_template(pattern=..., format=..., extract_instances_from={...}, verify_against_ontology=true)` to deterministically extract matching instance rows, emit strict target syntax, and verify round-trip OWL fidelity.
+5. Inspect `verification.missing_in_template` and `verification.extra_in_template`, refine the Pattern IR until fidelity is acceptable, and reuse the exported template via `preview_ontology_template` + `commit_change_set`.

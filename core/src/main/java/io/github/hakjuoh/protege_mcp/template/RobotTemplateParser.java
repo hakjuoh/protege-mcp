@@ -34,7 +34,7 @@ public final class RobotTemplateParser {
     private static final int MAX_SPLIT_VALUES = 1_001;
     private static final Pattern SPLIT_PATTERN = Pattern.compile("SPLIT\\s*=\\s*(\"[^\"]*\"|\\S+)", Pattern.CASE_INSENSITIVE);
     private static final java.util.Set<String> UNSUPPORTED_ROBOT_DIRECTIVES = java.util.Set.of(
-            "AP", "PROPERTY_TYPE", "IP", "SI", "DI");
+            "PROPERTY_TYPE", "INDIVIDUAL_TYPE", "CI");
 
     public static TemplateDocument parse(byte[] rawBytes, String sourcePath) {
         return parse(rawBytes, sourcePath, TemplateProfile.ROBOT_1_9);
@@ -563,6 +563,32 @@ public final class RobotTemplateParser {
             String expr = trimmed.length() > 2 ? trimmed.substring(2).trim() : "%";
             if (expr.isEmpty()) expr = "%";
             return TemplateDirective.disjointProperties(raw, expr, splitDelimiter);
+        }
+
+        // AP (Annotation property-object pair)
+        if (upper.equals("AP")) {
+            return TemplateDirective.annotationPair(raw, splitDelimiter);
+        }
+
+        // IP (InverseObjectProperties)
+        if (upper.equals("IP") || upper.startsWith("IP ") || upper.startsWith("IP%")) {
+            String expr = trimmed.length() > 2 ? trimmed.substring(2).trim() : "%";
+            if (expr.isEmpty()) expr = "%";
+            return TemplateDirective.inverseProperty(raw, expr, splitDelimiter);
+        }
+
+        // SI (SameIndividual)
+        if (upper.equals("SI") || upper.startsWith("SI ") || upper.startsWith("SI%")) {
+            String expr = trimmed.length() > 2 ? trimmed.substring(2).trim() : "%";
+            if (expr.isEmpty()) expr = "%";
+            return TemplateDirective.sameIndividual(raw, expr, splitDelimiter);
+        }
+
+        // DI (DifferentIndividuals)
+        if (upper.equals("DI") || upper.startsWith("DI ") || upper.startsWith("DI%")) {
+            String expr = trimmed.length() > 2 ? trimmed.substring(2).trim() : "%";
+            if (expr.isEmpty()) expr = "%";
+            return TemplateDirective.differentIndividuals(raw, expr, splitDelimiter);
         }
 
         // I (Individual)

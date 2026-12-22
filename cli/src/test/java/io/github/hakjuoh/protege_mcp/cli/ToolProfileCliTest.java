@@ -66,7 +66,10 @@ class ToolProfileCliTest {
                 HeadlessStdioServer.MAX_OUTBOUND_MESSAGE_BYTES);
         Set<String> names = authoring.stream().map(s -> s.tool().name())
                 .collect(java.util.stream.Collectors.toSet());
-        assertTrue(names.contains("compile_ontology_template"));
+        assertTrue(names.contains("export_ontology_template"));
+        assertTrue(names.contains("inspect_ontology_template"));
+        assertTrue(names.contains("preview_ontology_template"));
+        assertFalse(names.contains("compile_ontology_template"));
         assertTrue(names.contains("add_mapping"));
         assertTrue(names.contains("run_project_qc"));
         assertFalse(names.contains("prepare_release"));
@@ -122,7 +125,7 @@ class ToolProfileCliTest {
             assertTrue(advertised.contains("run_project_qc"));
             assertFalse(advertised.contains("add_mapping"));
             assertFalse(advertised.contains("prepare_release"));
-            assertFalse(advertised.contains("compile_ontology_template"));
+            assertFalse(advertised.contains("preview_ontology_template"));
 
             requests.println("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\","
                     + "\"params\":{\"name\":\"get_headless_capabilities\",\"arguments\":{}}}");
@@ -214,7 +217,7 @@ class ToolProfileCliTest {
                         () -> "outputSchema should be omitted under OutputSchemaProfile.OFF: "
                                 + tool.path("name").asText());
             }
-            assertEquals(48, advertised.size());
+            assertEquals(49, advertised.size());
             assertTrue(advertised.contains("get_headless_capabilities"));
             assertTrue(advertised.contains("run_release_gate"));
             assertFalse(advertised.contains("discover_tools"));

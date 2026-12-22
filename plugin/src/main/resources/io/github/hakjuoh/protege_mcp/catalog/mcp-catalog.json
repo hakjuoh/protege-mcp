@@ -7070,8 +7070,24 @@
       }
     },
     {
+      "name": "export_ontology_template",
+      "description": "Deterministically export a canonical Pattern IR or convert an existing template into one target format ('format') or multiple target formats in one batch call ('targets': [{format, output?, instances_output?, options?}]), with shared structural OWL instance extraction, round-trip verification, pre-validated atomic project-confined file writes, and optional overwrite.",
+      "annotations": {
+        "title": "Export Ontology Template",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "inspect_ontology_template",
-      "description": "Inspect and parse a tabular ROBOT or OTTR template file against project prefixes and policy rules.",
+      "description": "Inspect and optionally verify a project-confined or inline ontology template (OTTR, ROBOT, Pattern IR) against the active ontology.",
       "annotations": {
         "title": "Inspect Ontology Template",
         "readOnlyHint": true,
@@ -7081,70 +7097,13 @@
       },
       "input_schema": {
         "type": "object",
-        "properties": {
-          "source": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          "format": {
-            "type": "string"
-          },
-          "policy_path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "source"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "compile_ontology_template",
-      "description": "Deterministically compile a ROBOT or OTTR template file into normalized change operations.",
-      "annotations": {
-        "title": "Compile Ontology Template",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "source": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          "format": {
-            "type": "string"
-          },
-          "policy_path": {
-            "type": "string"
-          },
-          "output": {
-            "type": "string"
-          },
-          "dry_run": {
-            "type": "boolean"
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 10000
-          }
-        },
-        "required": [
-          "source"
-        ],
+        "properties": {},
         "additionalProperties": false
       }
     },
     {
       "name": "preview_ontology_template",
-      "description": "Compile and preflight a tabular template through isolated reasoner and validation gates.",
+      "description": "Compile and preview a project-confined or inline ontology template into an immutable ChangeSet with entity reuse/similarity checks and isolated preflight gates.",
       "annotations": {
         "title": "Preview Ontology Template",
         "readOnlyHint": false,
@@ -7154,52 +7113,7 @@
       },
       "input_schema": {
         "type": "object",
-        "properties": {
-          "source": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          "format": {
-            "type": "string"
-          },
-          "policy_path": {
-            "type": "string"
-          },
-          "strict": {
-            "type": "boolean"
-          },
-          "include_impact": {
-            "type": "string"
-          },
-          "lock_mode": {
-            "type": "string",
-            "enum": [
-              "ignore",
-              "verify",
-              "required"
-            ]
-          },
-          "gates": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "timeout_ms": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 3600000
-          },
-          "ttl_seconds": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 3600
-          }
-        },
-        "required": [
-          "source"
-        ],
+        "properties": {},
         "additionalProperties": false
       }
     },
@@ -7451,22 +7365,6 @@
         "properties": {},
         "additionalProperties": false
       }
-    },
-    {
-      "name": "instantiate_design_pattern",
-      "description": "Instantiate a parameterized multi-class ontology design pattern into an isolated ChangeSet preview or extract a pattern from seed entities.",
-      "annotations": {
-        "title": "Instantiate Design Pattern",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {},
-        "additionalProperties": false
-      }
     }
   ],
   "prompts": [
@@ -7658,6 +7556,22 @@
         {
           "name": "mode",
           "description": "Staging mode hint when source is provided: replace (default) or merge.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "extract_ontology_patterns",
+      "description": "Gather structural pattern evidence from the active ontology, synthesize canonical Pattern IR, export verified OTTR/ROBOT/Pattern IR templates, and reuse them safely.",
+      "arguments": [
+        {
+          "name": "format",
+          "description": "Target export format: ottr (default), robot, or pattern_ir.",
+          "required": false
+        },
+        {
+          "name": "focus",
+          "description": "Optional ontology module, subtree, or root class to focus on.",
           "required": false
         }
       ]

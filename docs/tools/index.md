@@ -93,7 +93,7 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 
 | Profile | Scope & mutability | Intended use |
 | --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (135 live tools; 48 headless stdio tools). | General interactive authoring and administration. |
+| `full` *(default)* | Complete registered tool surface (134 live tools; 49 headless stdio tools). | General interactive authoring and administration. |
 | `authoring` | Navigation, grounding, safe editing, templates, reasoning, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/SWRL/policy-authoring/release tools. | Day-to-day ontology curation with smaller schema overhead. |
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/import-lock/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
 | `read-only` | All `qc-only` tools plus stateless `preview_changes`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice`. | Read-only exploration and review sessions. |
@@ -275,11 +275,10 @@ and `run_qc_suite`)*
 `start_job` · `get_job` · `cancel_job` · `list_jobs` · `export_job_artifact`
 
 ### [Ontology templates](templates.html)
-`inspect_ontology_template` · `compile_ontology_template` · `preview_ontology_template` ·
-`instantiate_design_pattern`
+`export_ontology_template` · `inspect_ontology_template` · `preview_ontology_template`
 
 ### Cross-cutting reference
 - [**Axiom types**](axiom-types.html) — the structured `axiom_type` operand catalog used by
   `add_axiom`, `remove_axiom`, `preview_changes`, `apply_changes`, `explain_entailment`, and
   `get_explanations`.
-- [**Prompts**](../prompts/) — 14 guided workflows that compose the tools into safe, repeatable tasks.
+- [**Prompts**](../prompts/) — 15 guided workflows that compose the tools into safe, repeatable tasks.

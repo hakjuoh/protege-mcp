@@ -401,7 +401,7 @@ class RobotTemplateParserTest {
 
     @Test
     void unsupportedRobotDirectivesAndDuplicateTypeColumnsEmitSharpDiagnostics() {
-        String unsupported = "ID\tPropType\tInvProp\tType1\tType2\nID\tPROPERTY_TYPE\tIP\tTYPE\tTYPE\nex:p\tex:A\tex:q\tobject_property\tobject_property\n";
+        String unsupported = "ID\tPropType\tLegacyClass\tType1\tType2\nID\tPROPERTY_TYPE\tCI\tTYPE\tTYPE\nex:p\tex:A\tex:q\tobject_property\tobject_property\n";
         TemplateDocument doc = RobotTemplateParser.parse(unsupported, "templates/unsupported.tsv");
         assertTrue(doc.hasErrors());
         assertTrue(doc.diagnostics().stream().anyMatch(d -> "unsupported_directive".equals(d.code())

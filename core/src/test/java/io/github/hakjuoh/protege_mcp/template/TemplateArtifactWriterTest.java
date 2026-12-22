@@ -92,4 +92,32 @@ class TemplateArtifactWriterTest {
         String content = Files.readString(raced);
         assertTrue("writer-1".equals(content) || "writer-2".equals(content));
     }
+
+    @Test
+    void overwriteReplacesExistingFileAtomicallyAndStillRejectsSymlinks(@TempDir Path temp)
+            throws Exception {
+        Path nested = temp.resolve("templates/sub/pattern.stottr");
+        TemplateArtifactWriter.write(temp, nested, "version-1".getBytes(), false);
+        assertEquals("version-1", Files.readString(nested));
+        assertTrue(TemplateArtifactWriter.existsAtDestination(temp, nested));
+
+        assertThrows(FileAlreadyExistsException.class,
+                () -> TemplateArtifactWriter.write(temp, nested, "version-2".getBytes(), false));
+
+        TemplateArtifactWriter.write(temp, nested, "version-2".getBytes(), true);
+        assertEquals("version-2", Files.readString(nested));
+
+        Set<PosixFilePermission> perms = Files.getPosixFilePermissions(nested);
+        assertFalse(perms.contains(PosixFilePermission.GROUP_WRITE));
+        assertFalse(perms.contains(PosixFilePermission.OTHERS_WRITE));
+
+        Path link = temp.resolve("templates/link.stottr");
+        try {
+            Files.createSymbolicLink(link, nested);
+            assertThrows(IOException.class,
+                    () -> TemplateArtifactWriter.write(temp, link, "hijack".getBytes(), true));
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // Symlinks may be unavailable on some filesystems.
+        }
+    }
 }

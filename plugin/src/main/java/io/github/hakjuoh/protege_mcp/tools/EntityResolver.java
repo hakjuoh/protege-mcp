@@ -19,6 +19,7 @@ import org.protege.editor.owl.model.find.OWLEntityFinder;
 import org.protege.editor.owl.model.parser.ProtegeOWLEntityChecker;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.expression.OWLEntityChecker;
+import org.semanticweb.owlapi.model.EntityType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLClass;
@@ -315,12 +316,17 @@ public final class EntityResolver {
 
     public static OWLClassExpression resolveClassExpression(OWLModelManager mm, String ref,
             boolean strict) {
+        return resolveClassExpression(mm, ref, strict, Map.of());
+    }
+
+    public static OWLClassExpression resolveClassExpression(OWLModelManager mm, String ref,
+            boolean strict, Map<IRI, Set<EntityType<?>>> batchDeclared) {
         OWLEntity e = findEntity(mm, ref, strict);
         if (e instanceof OWLClass) {
             return (OWLClass) e;
         }
         if (strict) {
-            OWLClassExpression strictParsed = tryManchesterClassExpression(mm, ref, true);
+            OWLClassExpression strictParsed = tryManchesterClassExpression(mm, ref, true, batchDeclared);
             if (strictParsed != null) {
                 return strictParsed;
             }
@@ -336,7 +342,7 @@ public final class EntityResolver {
             // class-expression checker rejects, while still resolving short names via a Protégé entity
             // checker — so a compound expression can reference terms by full IRI, e.g.
             // "<http://…/Identifier> and (<http://…/designates> some <http://…/Agent>)".
-            OWLClassExpression viaApi = tryManchesterClassExpression(mm, ref, strict);
+            OWLClassExpression viaApi = tryManchesterClassExpression(mm, ref, strict, batchDeclared);
             if (viaApi != null) {
                 return viaApi;
             }
@@ -357,15 +363,20 @@ public final class EntityResolver {
     /** Parse {@code ref} with the OWL API Manchester parser (full-IRI-, CURIE- and fragment-aware); null
      * if it cannot. */
     static OWLClassExpression tryManchesterClassExpression(OWLModelManager mm, String ref) {
-        return tryManchesterClassExpression(mm, ref, false);
+        return tryManchesterClassExpression(mm, ref, false, Map.of());
     }
 
     static OWLClassExpression tryManchesterClassExpression(OWLModelManager mm, String ref,
             boolean strict) {
+        return tryManchesterClassExpression(mm, ref, strict, Map.of());
+    }
+
+    static OWLClassExpression tryManchesterClassExpression(OWLModelManager mm, String ref,
+            boolean strict, Map<IRI, Set<EntityType<?>>> batchDeclared) {
         AtomicReference<ToolArgException> ambiguity = new AtomicReference<>();
         try {
             ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
-            parser.setOWLEntityChecker(prefixAwareChecker(mm, strict, ambiguity));
+            parser.setOWLEntityChecker(prefixAwareChecker(mm, strict, ambiguity, batchDeclared));
             parser.setDefaultOntology(mm.getActiveOntology());
             parser.setStringToParse(expandCuriesForManchester(mm, ref));
             OWLClassExpression parsed = parser.parseClassExpression();
@@ -386,14 +397,20 @@ public final class EntityResolver {
     }
 
     static OWLEntityChecker prefixAwareChecker(OWLModelManager mm) {
-        return prefixAwareChecker(mm, false, new AtomicReference<>());
+        return prefixAwareChecker(mm, false, new AtomicReference<>(), Map.of());
     }
 
     static OWLEntityChecker prefixAwareChecker(OWLModelManager mm, boolean strict,
             AtomicReference<ToolArgException> ambiguity) {
+        return prefixAwareChecker(mm, strict, ambiguity, Map.of());
+    }
+
+    static OWLEntityChecker prefixAwareChecker(OWLModelManager mm, boolean strict,
+            AtomicReference<ToolArgException> ambiguity, Map<IRI, Set<EntityType<?>>> batchDeclared) {
         OWLEntityChecker delegate = new ProtegeOWLEntityChecker(mm.getOWLEntityFinder());
         return new OWLEntityChecker() {
-            private <T extends OWLEntity> T lookup(String name, Class<T> cls, String typeLabel) {
+            private <T extends OWLEntity> T lookup(String name, Class<T> cls, EntityType<T> entityType,
+                    String typeLabel) {
                 if (name == null) {
                     return null;
                 }
@@ -413,6 +430,12 @@ public final class EntityResolver {
                                 return cls.cast(ent);
                             }
                         }
+                        if (!strict && batchDeclared != null && !batchDeclared.isEmpty()) {
+                            Set<EntityType<?>> pending = batchDeclared.get(iri);
+                            if (pending != null && pending.contains(entityType)) {
+                                return cls.cast(mm.getOWLDataFactory().getOWLEntity(entityType, iri));
+                            }
+                        }
                     }
                     if (name.indexOf(':') < 0 && name.indexOf(' ') < 0) {   // a bare local name / fragment
                         T match = null;
@@ -429,6 +452,21 @@ public final class EntityResolver {
                         if (match != null) {
                             return match;
                         }
+                        if (!strict && batchDeclared != null && !batchDeclared.isEmpty()) {
+                            IRI pendingMatch = null;
+                            for (Map.Entry<IRI, Set<EntityType<?>>> entry : batchDeclared.entrySet()) {
+                                if (entry.getValue().contains(entityType)
+                                        && iriLocalName(entry.getKey()).equals(name)) {
+                                    if (pendingMatch != null && !pendingMatch.equals(entry.getKey())) {
+                                        return null;
+                                    }
+                                    pendingMatch = entry.getKey();
+                                }
+                            }
+                            if (pendingMatch != null) {
+                                return cls.cast(mm.getOWLDataFactory().getOWLEntity(entityType, pendingMatch));
+                            }
+                        }
                     }
                 } catch (RuntimeException ignored) {
                     // A partial manager (e.g. a minimal test mock without a prefix map / imports closure)
@@ -440,37 +478,41 @@ public final class EntityResolver {
 
             @Override
             public OWLClass getOWLClass(String name) {
-                return viaDelegate(lookup(name, OWLClass.class, "class"),
+                return viaDelegate(lookup(name, OWLClass.class, EntityType.CLASS, "class"),
                         () -> delegate.getOWLClass(name));
             }
 
             @Override
             public OWLObjectProperty getOWLObjectProperty(String name) {
-                return viaDelegate(lookup(name, OWLObjectProperty.class, "object property"),
+                return viaDelegate(lookup(name, OWLObjectProperty.class, EntityType.OBJECT_PROPERTY,
+                        "object property"),
                         () -> delegate.getOWLObjectProperty(name));
             }
 
             @Override
             public OWLDataProperty getOWLDataProperty(String name) {
-                return viaDelegate(lookup(name, OWLDataProperty.class, "data property"),
+                return viaDelegate(lookup(name, OWLDataProperty.class, EntityType.DATA_PROPERTY,
+                        "data property"),
                         () -> delegate.getOWLDataProperty(name));
             }
 
             @Override
             public OWLNamedIndividual getOWLIndividual(String name) {
-                return viaDelegate(lookup(name, OWLNamedIndividual.class, "individual"),
+                return viaDelegate(lookup(name, OWLNamedIndividual.class, EntityType.NAMED_INDIVIDUAL,
+                        "individual"),
                         () -> delegate.getOWLIndividual(name));
             }
 
             @Override
             public OWLDatatype getOWLDatatype(String name) {
-                return viaDelegate(lookup(name, OWLDatatype.class, "datatype"),
+                return viaDelegate(lookup(name, OWLDatatype.class, EntityType.DATATYPE, "datatype"),
                         () -> delegate.getOWLDatatype(name));
             }
 
             @Override
             public OWLAnnotationProperty getOWLAnnotationProperty(String name) {
-                return viaDelegate(lookup(name, OWLAnnotationProperty.class, "annotation property"),
+                return viaDelegate(lookup(name, OWLAnnotationProperty.class, EntityType.ANNOTATION_PROPERTY,
+                        "annotation property"),
                         () -> delegate.getOWLAnnotationProperty(name));
             }
         };

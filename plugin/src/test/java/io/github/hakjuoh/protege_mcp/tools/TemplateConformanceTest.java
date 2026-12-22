@@ -168,26 +168,47 @@ class TemplateConformanceTest {
         ToolRegistry registry = new ToolRegistry();
         TemplateTools.register(registry, ctx);
 
-        CallToolResult liveResult = registry.build().stream()
-                .filter(s -> "compile_ontology_template".equals(s.tool().name()))
+        CallToolResult liveInspectRes = registry.build().stream()
+                .filter(s -> "inspect_ontology_template".equals(s.tool().name()))
                 .findFirst().orElseThrow()
                 .callHandler().apply(ToolTestExchange.localAdmin(),
-                        new CallToolRequest("compile_ontology_template", Map.of("source", fileName)));
-        assertTrue(!Boolean.TRUE.equals(liveResult.isError()),
-                () -> String.valueOf(liveResult.structuredContent()));
+                        new CallToolRequest("inspect_ontology_template", Map.of("source", fileName)));
+        assertTrue(!Boolean.TRUE.equals(liveInspectRes.isError()),
+                () -> String.valueOf(liveInspectRes.structuredContent()));
         @SuppressWarnings("unchecked")
-        Map<String, Object> live = (Map<String, Object>) liveResult.structuredContent();
+        Map<String, Object> liveInspect = (Map<String, Object>) liveInspectRes.structuredContent();
+
+        CallToolResult livePreviewRes = registry.build().stream()
+                .filter(s -> "preview_ontology_template".equals(s.tool().name()))
+                .findFirst().orElseThrow()
+                .callHandler().apply(ToolTestExchange.localAdmin(),
+                        new CallToolRequest("preview_ontology_template", Map.of("source", fileName)));
+        assertTrue(!Boolean.TRUE.equals(livePreviewRes.isError()),
+                () -> String.valueOf(livePreviewRes.structuredContent()));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> livePreview = (Map<String, Object>) livePreviewRes.structuredContent();
 
         HeadlessToolService headless = new HeadlessToolService(
                 policyPath, new StructuralReasonerFactory(), Clock.systemUTC());
-        Map<String, Object> headlessRes = headless.execute("compile_ontology_template",
-                Map.of("source", fileName), Set.of("project:read"), 1, 1);
+        Map<String, Object> headlessInspect = headless.execute("inspect_ontology_template",
+                Map.of("source", fileName), HeadlessToolService.DEFAULT_CAPABILITIES, 1_000_000, 1_000_000);
+        Map<String, Object> headlessPreview = headless.execute("preview_ontology_template",
+                Map.of("source", fileName), HeadlessToolService.DEFAULT_CAPABILITIES, 1_000_000, 1_000_000);
 
-        assertEquals(direct.templateDigest(), live.get("template_digest"));
-        assertEquals(direct.templateDigest(), headlessRes.get("template_digest"));
-        assertEquals(direct.profile().id(), live.get("format"));
-        assertEquals(direct.profile().id(), headlessRes.get("format"));
-        assertEquals(direct.operations(), live.get("operations"));
-        assertEquals(direct.operations(), headlessRes.get("operations"));
+        String expectedCodecId = direct.profile().id().startsWith("robot") ? "robot" : "ottr";
+        assertEquals(direct.templateDigest(), liveInspect.get("template_digest"));
+        assertEquals(direct.templateDigest(), headlessInspect.get("template_digest"));
+        assertEquals(expectedCodecId, liveInspect.get("format"));
+        assertEquals(expectedCodecId, headlessInspect.get("format"));
+        assertEquals(liveInspect.get("axiom_count"), headlessInspect.get("axiom_count"));
+        assertEquals(liveInspect.get("axiom_type_counts"), headlessInspect.get("axiom_type_counts"));
+        assertEquals(direct.templateDigest(), livePreview.get("template_digest"));
+        assertEquals(direct.templateDigest(), headlessPreview.get("template_digest"));
+        assertEquals(expectedCodecId, livePreview.get("format"));
+        assertEquals(expectedCodecId, headlessPreview.get("format"));
+        assertEquals(direct.operations().size(), ((List<?>) livePreview.get("operations")).size());
+        assertEquals(direct.operations().size(), ((List<?>) headlessPreview.get("operations")).size());
+        assertEquals(Boolean.TRUE, livePreview.get("committable"));
+        assertEquals(Boolean.TRUE, headlessPreview.get("committable"));
     }
 }

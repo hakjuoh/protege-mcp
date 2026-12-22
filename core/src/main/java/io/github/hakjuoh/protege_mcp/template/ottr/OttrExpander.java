@@ -43,21 +43,8 @@ public final class OttrExpander {
     static final int MAX_EXPANSIONS = 200_000;
     static final int MAX_DEPTH = 64;
 
-    /** Built-in template definitions (authored here; the base template is evaluated natively). */
-    private static final String BUILTIN_SOURCE = """
-            @prefix ottr: <http://ns.ottr.xyz/0.4/> .
-            @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
-            @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-            @prefix owl: <http://www.w3.org/2002/07/owl#> .
-            @prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
-            @prefix o-rdf: <http://tpl.ottr.xyz/rdf/0.1/> .
-            ottr:Triple[ ?subject, ! ?predicate, ?object ] :: BASE .
-            ottr:NullableTriple[ ? ?subject, ? ! ?predicate, ? ?object ] :: BASE .
-            ax:SubClassOf[ owl:Class ?sub, owl:Class ?super ] :: { ottr:Triple(?sub, rdfs:subClassOf, ?super) } .
-            o-rdf:Type[ ottr:IRI ?resource, ottr:IRI ?class ] :: { ottr:Triple(?resource, rdf:type, ?class) } .
-            """;
-
-    private static final Map<String, Template> BUILTINS = loadBuiltins();
+    private static final Map<String, Template> BUILTINS = OttrStandardLibrary.templates();
+    private static final Set<String> NON_OVERRIDABLE_BUILTINS = OttrStandardLibrary.nonOverridableIris();
 
     private sealed interface Value permits NodeVal, NoneVal, ListVal {
     }
@@ -86,40 +73,66 @@ public final class OttrExpander {
         this.diagnostics = diagnostics;
     }
 
-    private static Map<String, Template> loadBuiltins() {
-        List<TemplateDiagnostic> diags = new ArrayList<>();
-        Program p = StOttrParser.parse(BUILTIN_SOURCE, Map.of(), diags);
-        if (!diags.isEmpty()) {
-            throw new IllegalStateException("Invalid built-in OTTR templates: " + diags);
-        }
-        return p.templates();
-    }
-
-    /** The IRIs of the templates available without a library. */
+    /** The IRIs of the templates available without an external library. */
     public static java.util.Set<String> builtinTemplateIris() {
         return BUILTINS.keySet();
     }
 
     /**
      * Expands every top-level instance of {@code program}. Additional template definitions (for example from a
-     * separate library document) can be supplied in {@code libraries}. Redefining a built-in template or defining
-     * the same template twice is a diagnostic.
+     * separate library document) can be supplied in {@code libraries}. Redefining a core base template or defining
+     * the same user template twice is a diagnostic.
      */
     public static Result expand(Program program, List<Program> libraries, List<TemplateDiagnostic> diagnostics) {
         OttrExpander ex = new OttrExpander(diagnostics);
         ex.templates.putAll(BUILTINS);
+        Set<String> userDefined = new LinkedHashSet<>();
         List<Program> all = new ArrayList<>(libraries);
         all.add(program);
         for (Program p : all) {
             for (Template t : p.templates().values()) {
-                if (BUILTINS.containsKey(t.iri())) {
+                if (NON_OVERRIDABLE_BUILTINS.contains(t.iri())) {
                     ex.error("redefined_builtin_template", "Template <" + t.iri()
                             + "> is built in and cannot be redefined.", t.pos(), t.iri());
-                } else if (ex.templates.putIfAbsent(t.iri(), t) != null) {
+                } else if (!userDefined.add(t.iri())) {
                     ex.error("duplicate_ottr_definition", "Template <" + t.iri() + "> is defined more than once.",
                             t.pos(), t.iri());
+                } else {
+                    ex.templates.put(t.iri(), t);
                 }
             }
+        }
+        // Validate any bare signatures against the resolved template definitions.
+        for (Program p : all) {
+            for (Template sig : p.signatures().values()) {
+                Template def = ex.templates.get(sig.iri());
+                if (def == null) {
+                    ex.error("unknown_ottr_template",
+                            "Bare signature <" + sig.iri() + "> has no matching template definition.",
+                            sig.pos(), sig.iri());
+                } else if (def.params().size() != sig.params().size()) {
+                    ex.error("signature_mismatch",
+                            "Bare signature <" + sig.iri() + "> declares " + sig.params().size()
+                                    + " parameter(s), but definition has " + def.params().size() + ".",
+                            sig.pos(), sig.iri());
+                } else {
+                    for (int i = 0; i < sig.params().size(); i++) {
+                        Param sp = sig.params().get(i);
+                        Param dp = def.params().get(i);
+                        if (sp.optional() != dp.optional() || sp.nonBlank() != dp.nonBlank()
+                                || !java.util.Objects.equals(sp.type(), dp.type())) {
+                            ex.error("signature_mismatch",
+                                    "Bare signature <" + sig.iri() + "> parameter #" + (i + 1)
+                                            + " does not match template definition.",
+                                    sig.pos(), sig.iri());
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (ex.failed) {
+            return new Result(List.of(), false);
         }
         List<TemplateDiagnostic> typeDiagnostics = new ArrayList<>();
         if (!OttrTypeChecker.check(ex.templates, program.instances(), BUILTINS.keySet(), typeDiagnostics)) {
@@ -206,7 +219,9 @@ public final class OttrExpander {
                             a.pos(), null);
                     return;
                 }
-                if (!(v instanceof ListVal)) {
+                if (v instanceof NoneVal) {
+                    v = new ListVal(List.of());
+                } else if (!(v instanceof ListVal)) {
                     error("ottr_expander_not_list", "The '++' argument must be a list.", a.pos(), null);
                     return;
                 }

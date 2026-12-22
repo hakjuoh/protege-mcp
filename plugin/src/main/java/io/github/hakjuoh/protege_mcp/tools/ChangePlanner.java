@@ -11,7 +11,10 @@ import java.util.Set;
 
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.model.AddAxiom;
+import org.semanticweb.owlapi.model.EntityType;
+import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyChange;
@@ -73,6 +76,29 @@ final class ChangePlanner {
         List<String> errors = new ArrayList<>();
         String[] resolved = new String[operations.size()];
 
+        // Pre-collect entities declared in this batch (when !strict) so Manchester class expressions
+        // referencing newly declared entities in the same atomic batch resolve cleanly.
+        Map<IRI, Set<EntityType<?>>> batchDeclared = new LinkedHashMap<>();
+        if (!strict) {
+            for (Map<String, Object> item : operations) {
+                String rawOp = Tools.optString(item, "op");
+                String opKind = rawOp == null ? "add" : rawOp.toLowerCase(java.util.Locale.ROOT);
+                if (!"add".equals(opKind)) continue;
+                String axType = Tools.optString(item, "axiom_type");
+                if (axType == null || !"declaration".equalsIgnoreCase(axType)) continue;
+                try {
+                    OWLAxiom declAx = Axioms.build(mm, item, false);
+                    if (declAx instanceof OWLDeclarationAxiom da) {
+                        OWLEntity de = da.getEntity();
+                        batchDeclared.computeIfAbsent(de.getIRI(), ignored -> new LinkedHashSet<>())
+                                .add(de.getEntityType());
+                    }
+                } catch (RuntimeException ignored) {
+                    // Any invalid declaration is reported cleanly during the main planning loop.
+                }
+            }
+        }
+
         for (int i = 0; i < operations.size(); i++) {
             Map<String, Object> item = operations.get(i);
             String raw = Tools.optString(item, "op");
@@ -106,7 +132,7 @@ final class ChangePlanner {
                 }
                 Set<OWLAxiom> initial = initialByTarget.get(targetKey);
                 Set<OWLAxiom> simulated = simulatedByTarget.get(targetKey);
-                OWLAxiom axiom = Axioms.build(mm, item, strict);
+                OWLAxiom axiom = Axioms.build(mm, item, strict, batchDeclared);
                 // PRE-simulation resolution identity: rebase compares this per-request signature
                 // against a later re-plan, so a no-op absorbed by final-set semantics still proves
                 // the operand resolved to the same axiom.

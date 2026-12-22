@@ -1,0 +1,8 @@
+@base <http://example.org/base/> .
+@prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
+@prefix o-rdf: <http://tpl.ottr.xyz/rdf/0.1/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+o-rdf:Type(:Child, owl:Class) .
+o-rdf:Type(:Parent, owl:Class) .
+ax:SubClassOf(:Child, :Parent) .

@@ -256,6 +256,12 @@ final class HeadlessEntityResolver {
      */
     static OWLClassExpression parseClassExpression(OWLOntology active, Set<OWLOntology> closure,
             Map<String, String> extraPrefixes, String ref, boolean strict) {
+        return parseClassExpression(active, closure, extraPrefixes, ref, strict, Map.of());
+    }
+
+    static OWLClassExpression parseClassExpression(OWLOntology active, Set<OWLOntology> closure,
+            Map<String, String> extraPrefixes, String ref, boolean strict,
+            Map<IRI, Set<EntityType<?>>> batchDeclared) {
         if (ref == null || ref.isBlank()) {
             throw new ResolutionException("invalid_request", "Class expression must not be blank.",
                     Map.of(), false);
@@ -286,7 +292,7 @@ final class HeadlessEntityResolver {
         try {
             ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
             parser.setDefaultOntology(active);
-            parser.setOWLEntityChecker(entityChecker(active, closure, prefixes, strict));
+            parser.setOWLEntityChecker(entityChecker(active, closure, prefixes, strict, batchDeclared));
             parser.setStringToParse(expandCuriesInText(trimmed, prefixes));
             return parser.parseClassExpression();
         } catch (ResolutionException rethrow) {
@@ -339,6 +345,11 @@ final class HeadlessEntityResolver {
 
     private static OWLEntityChecker entityChecker(OWLOntology active, Set<OWLOntology> closure,
             Map<String, String> prefixes, boolean strict) {
+        return entityChecker(active, closure, prefixes, strict, Map.of());
+    }
+
+    private static OWLEntityChecker entityChecker(OWLOntology active, Set<OWLOntology> closure,
+            Map<String, String> prefixes, boolean strict, Map<IRI, Set<EntityType<?>>> batchDeclared) {
         OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
         return new OWLEntityChecker() {
             @Override
@@ -422,6 +433,12 @@ final class HeadlessEntityResolver {
                                     return matched;
                                 }
                             }
+                        }
+                    }
+                    if (!strict && batchDeclared != null) {
+                        Set<EntityType<?>> pendingTypes = batchDeclared.get(explicit);
+                        if (pendingTypes != null && pendingTypes.contains(type)) {
+                            return df.getOWLEntity(type, explicit);
                         }
                     }
                     return null;

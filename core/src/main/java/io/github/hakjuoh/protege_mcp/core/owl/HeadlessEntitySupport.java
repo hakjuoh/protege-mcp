@@ -311,6 +311,14 @@ public final class HeadlessEntitySupport {
         return HeadlessEntityResolver.parseClassExpression(active, closure, extraPrefixes, ref, strict);
     }
 
+    /** Parse a class expression while also recognizing entities declared in the same pending batch. */
+    public static OWLClassExpression parseClassExpression(OWLOntology active, Set<OWLOntology> closure,
+            Map<String, String> extraPrefixes, String ref, boolean strict,
+            Map<IRI, Set<EntityType<?>>> batchDeclared) {
+        return HeadlessEntityResolver.parseClassExpression(
+                active, closure, extraPrefixes, ref, strict, batchDeclared);
+    }
+
     /** Parse a named datatype or Manchester data range. */
     public static OWLDataRange parseDataRange(OWLOntology active, Set<OWLOntology> closure,
             String ref) {

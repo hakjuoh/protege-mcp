@@ -71,10 +71,10 @@ class LoadedOntologyAmbiguityTest {
         OWLOntology target = manager.createOntology(IRI.create("http://example.org/target"));
         OWLModelManager mm = FakeModelManager.over(active);
 
-        assertSame(active, DesignPatternTools.compileOntology(mm, null));
-        assertSame(active, DesignPatternTools.compileOntology(mm, " "));
-        assertSame(target, DesignPatternTools.compileOntology(mm, "http://example.org/target"));
+        assertSame(active, TemplateTools.compileOntology(mm, null));
+        assertSame(active, TemplateTools.compileOntology(mm, " "));
+        assertSame(target, TemplateTools.compileOntology(mm, "http://example.org/target"));
         assertThrows(ToolArgException.class,
-                () -> DesignPatternTools.compileOntology(mm, "http://example.org/missing"));
+                () -> TemplateTools.compileOntology(mm, "http://example.org/missing"));
     }
 }

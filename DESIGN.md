@@ -290,8 +290,12 @@ The `core` module groups reusable semantics by responsibility:
   project-root confinement, search policy, reasoner naming, module inspection, and RO-Crate settings.
 - `core.workspace`: captured project snapshots, offline catalog/import-lock resolution, fingerprints, and
   checksum-guarded single-file or release-directory transactions.
-- `template`: deterministic ROBOT 1.9 and bounded OTTR 1.0 parsers, compiler, bounded diagnostics, and
-  canonical `plan_fingerprint` artifact export.
+- `template`: canonical Pattern IR (`PatternBundle`), pluggable `TemplateFormatCodec` SPI
+  (`ServiceLoader` registry) with bidirectional OTTR (Lutra-conformant expander, bundled offline
+  `tpl.ottr.xyz` OWL/RDFS/RDF standard library, external libraries, emitter), ROBOT 1.9 (parser,
+  compiler, emitter), and Pattern IR codecs, plus deterministic ontology instance matching
+  (`TemplateOntologyMatcher`), round-trip OWL verification (`TemplateRoundTripVerifier`), and
+  entity reuse analysis (`EntityReuseAnalyzer`).
 - `core.qc`: structural, governance, invariant, CQ, SHACL, import-graph, and complete project-QC services.
 - `core.diff` and `core.impact`: asserted/inferred semantic diff and syntactic impact analysis.
 - `core.release`: release gates, deterministic bundles/manifests, RO-Crate metadata, artifact storage, and
@@ -313,7 +317,7 @@ one identity as interchangeable with another.
 
 ## 9. Tool and prompt surface
 
-The plugin catalog contains **117 tools and 14 prompts**. The authoritative metadata is the validated resource:
+The plugin catalog contains **134 tools and 15 prompts**. The authoritative metadata is the validated resource:
 
 `plugin/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
 
@@ -378,16 +382,17 @@ The executable CLI supports:
 - Deterministic `imports lock` generation.
 - Verified `release` gate/preparation.
 - Asserted or inferred (`--mode asserted|inferred|both`) ontology or verified release-manifest `diff`.
-- Deterministic `template inspect` and `template compile` plan export (with static ROBOT/OTTR and ABox ETL boundary diagnostics).
+- Deterministic `template inspect`, `template compile`, and `template export` (with `--library` support and static ROBOT/OTTR and ABox ETL boundary diagnostics).
 - Deterministic, redacted `export-grounding-signals` JSONL export (`--dry-run` by default).
 - `serve --transport stdio --project FILE [--tool-profile full|authoring|qc-only|read-only]`.
 
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains forty-five tools (twenty-four core project/release/template/SSSOM/grounding tools plus
-twenty-one core-backed read, grounding, SPARQL, reasoner, validation, `semantic_diff`, `run_competency_questions`,
-session load, isolated change-set preview, and SSSOM triage parity tools, dynamically narrowable per session within
+The stdio surface contains forty-nine tools (including full 3-tool template parity with the live
+server — `export_ontology_template`, `inspect_ontology_template`, and `preview_ontology_template` —
+plus project, release, SSSOM triage, grounding, CQ CRUD, SPARQL, reasoner, validation, `semantic_diff`,
+session load, and isolated change-set preview tools, dynamically narrowable per session within
 server/OAuth ceilings):
 
 - `get_headless_capabilities`
@@ -415,8 +420,9 @@ server/OAuth ceilings):
 - `prepare_release`
 - `export_audit_log`
 - `export_grounding_signals`
+- `export_ontology_template`
 - `inspect_ontology_template`
-- `compile_ontology_template`
+- `preview_ontology_template`
 - `load_ontology`
 - `get_active_ontology`
 - `summarize_ontology`

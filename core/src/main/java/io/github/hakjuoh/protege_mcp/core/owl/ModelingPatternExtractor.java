@@ -41,7 +41,14 @@ public final class ModelingPatternExtractor {
     private record PatternKey(String parentIri, String propertyIri, String quantifier, String fillerIri) {
     }
 
+    private record VariableFillerKey(String parentIri, String propertyIri, String quantifier) {
+    }
+
     private record TwinKey(String sourceParentIri, String propertyIri, String targetParentIri) {
+    }
+
+    private record CompositeProfileKey(String parentIri, List<String> logicalSkeleton,
+            List<String> annotationProperties) {
     }
 
     private ModelingPatternExtractor() {
@@ -51,6 +58,8 @@ public final class ModelingPatternExtractor {
         if (active == null) {
             return Map.of(
                     "restriction_patterns", List.of(),
+                    "variable_filler_patterns", List.of(),
+                    "composite_class_profiles", List.of(),
                     "twin_patterns", List.of(),
                     "relation_signatures", List.of());
         }
@@ -77,6 +86,10 @@ public final class ModelingPatternExtractor {
         }
 
         Map<PatternKey, Set<String>> patternClasses = new LinkedHashMap<>();
+        Map<VariableFillerKey, Set<String>> varFillerSubjects = new LinkedHashMap<>();
+        Map<VariableFillerKey, Set<String>> varFillerFillers = new LinkedHashMap<>();
+        Map<VariableFillerKey, Set<String>> varFillerExamples = new LinkedHashMap<>();
+        Map<String, Set<String>> logicalSkeletonByClass = new LinkedHashMap<>();
         Map<TwinKey, Set<String>> twinSubjects = new LinkedHashMap<>();
         Map<TwinKey, Set<String>> twinExamples = new LinkedHashMap<>();
 
@@ -89,7 +102,9 @@ public final class ModelingPatternExtractor {
                 String subIri = sub.getIRI().toString();
                 String parentIri = parentByClass.get(subIri);
                 collectRestrictionPatterns(subIri, parentIri, ax.getSuperClass(), 0,
-                        scope, closure, parentByClass, patternClasses, twinSubjects, twinExamples);
+                        scope, closure, parentByClass, patternClasses, varFillerSubjects,
+                        varFillerFillers, varFillerExamples, logicalSkeletonByClass,
+                        "subclass", twinSubjects, twinExamples);
             }
             for (OWLEquivalentClassesAxiom ax : ont.getAxioms(AxiomType.EQUIVALENT_CLASSES)) {
                 List<OWLClassExpression> exprs = ax.getClassExpressionsAsList();
@@ -103,8 +118,9 @@ public final class ModelingPatternExtractor {
                     for (OWLClassExpression rhs : exprs) {
                         if (!rhs.equals(lhs)) {
                             collectRestrictionPatterns(subIri, parentIri, rhs, 0,
-                                    scope, closure, parentByClass, patternClasses,
-                                    twinSubjects, twinExamples);
+                                    scope, closure, parentByClass, patternClasses, varFillerSubjects,
+                                    varFillerFillers, varFillerExamples, logicalSkeletonByClass,
+                                    "equivalent", twinSubjects, twinExamples);
                         }
                     }
                 }
@@ -161,13 +177,115 @@ public final class ModelingPatternExtractor {
                 })
                 .toList();
 
+        List<Map<String, Object>> variableFillerPatterns = varFillerSubjects.entrySet().stream()
+                .filter(e -> e.getValue().size() >= 2
+                        && varFillerFillers.getOrDefault(e.getKey(), Set.of()).size() >= 2)
+                .sorted(Comparator.<Map.Entry<VariableFillerKey, Set<String>>>comparingInt(
+                                e -> e.getValue().size()).reversed()
+                        .thenComparing(e -> e.getKey().propertyIri())
+                        .thenComparing(e -> e.getKey().quantifier()))
+                .limit(MAX_PATTERNS)
+                .map(e -> {
+                    String parentIri = e.getKey().parentIri();
+                    int covered = e.getValue().size();
+                    Set<String> fillers = varFillerFillers.getOrDefault(e.getKey(), Set.of());
+                    Set<String> fillerParents = new LinkedHashSet<>();
+                    for (String f : fillers) {
+                        String fp = parentByClass.get(f);
+                        if (fp != null) fillerParents.add(fp);
+                    }
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    if (parentIri != null) {
+                        m.put("parent_iri", parentIri);
+                        int totalSiblings = siblingsByParent.getOrDefault(parentIri, Set.of()).size();
+                        m.put("covered_siblings", covered);
+                        m.put("total_siblings", totalSiblings);
+                        if (totalSiblings > 0) {
+                            m.put("coverage_ratio", round4((double) covered / totalSiblings));
+                        }
+                    }
+                    m.put("property_iri", e.getKey().propertyIri());
+                    m.put("quantifier", e.getKey().quantifier());
+                    m.put("distinct_filler_count", fillers.size());
+                    if (!fillerParents.isEmpty()) {
+                        m.put("filler_common_parents", fillerParents.stream().sorted().limit(5).toList());
+                    }
+                    m.put("support_count", covered);
+                    m.put("example_pairs", varFillerExamples.getOrDefault(e.getKey(), Set.of())
+                            .stream().limit(5).toList());
+                    return m;
+                })
+                .toList();
+
+        List<Map<String, Object>> compositeProfiles = buildCompositeClassProfiles(
+                scope, parentByClass, siblingsByParent, logicalSkeletonByClass);
+
         List<Map<String, Object>> relationSignatures = buildRelationSignatures(scope, closure);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("restriction_patterns", restrictionPatterns);
+        out.put("variable_filler_patterns", variableFillerPatterns);
+        out.put("composite_class_profiles", compositeProfiles);
         out.put("twin_patterns", twinPatterns);
         out.put("relation_signatures", relationSignatures);
         return out;
+    }
+
+    private static List<Map<String, Object>> buildCompositeClassProfiles(
+            Set<OWLOntology> scope,
+            Map<String, String> parentByClass,
+            Map<String, Set<String>> siblingsByParent,
+            Map<String, Set<String>> logicalSkeletonByClass) {
+        Map<String, Set<String>> annPropsByClass = new LinkedHashMap<>();
+        for (OWLOntology ont : scope) {
+            for (OWLClass cls : ont.getClassesInSignature()) {
+                if (cls.isBuiltIn()) continue;
+                String iri = cls.getIRI().toString();
+                Set<String> props = annPropsByClass.computeIfAbsent(iri, k -> new LinkedHashSet<>());
+                for (org.semanticweb.owlapi.model.OWLAnnotation ann : EntitySearcher.getAnnotations(cls, ont)) {
+                    props.add(ann.getProperty().getIRI().toString());
+                }
+            }
+        }
+        Map<CompositeProfileKey, Set<String>> clusters = new LinkedHashMap<>();
+        for (String clsIri : parentByClass.keySet()) {
+            String parentIri = parentByClass.get(clsIri);
+            List<String> logic = logicalSkeletonByClass.getOrDefault(clsIri, Set.of())
+                    .stream().sorted().toList();
+            List<String> anns = annPropsByClass.getOrDefault(clsIri, Set.of())
+                    .stream().sorted().toList();
+            if (parentIri == null && logic.isEmpty() && anns.isEmpty()) {
+                continue;
+            }
+            CompositeProfileKey key = new CompositeProfileKey(parentIri, logic, anns);
+            clusters.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(clsIri);
+        }
+        return clusters.entrySet().stream()
+                .filter(e -> e.getValue().size() >= 2)
+                .sorted(Comparator.<Map.Entry<CompositeProfileKey, Set<String>>>comparingInt(
+                                e -> e.getValue().size()).reversed()
+                        .thenComparing(e -> e.getKey().logicalSkeleton().size(), Comparator.reverseOrder())
+                        .thenComparing(e -> String.valueOf(e.getKey().parentIri())))
+                .limit(MAX_PATTERNS)
+                .map(e -> {
+                    CompositeProfileKey k = e.getKey();
+                    int covered = e.getValue().size();
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    if (k.parentIri() != null) {
+                        m.put("parent_iri", k.parentIri());
+                        int totalSiblings = siblingsByParent.getOrDefault(k.parentIri(), Set.of()).size();
+                        m.put("total_siblings", totalSiblings);
+                        if (totalSiblings > 0) {
+                            m.put("coverage_ratio", round4((double) covered / totalSiblings));
+                        }
+                    }
+                    m.put("logical_skeleton", k.logicalSkeleton());
+                    m.put("annotation_properties", k.annotationProperties());
+                    m.put("support_count", covered);
+                    m.put("example_classes", e.getValue().stream().limit(5).toList());
+                    return m;
+                })
+                .toList();
     }
 
     private static List<Map<String, Object>> buildRelationSignatures(Set<OWLOntology> scope,
@@ -257,6 +375,11 @@ public final class ModelingPatternExtractor {
     private static void collectRestrictionPatterns(String subIri, String parentIri,
             OWLClassExpression expr, int depth, Set<OWLOntology> scope, Set<OWLOntology> closure,
             Map<String, String> parentByClass, Map<PatternKey, Set<String>> out,
+            Map<VariableFillerKey, Set<String>> varFillerSubjects,
+            Map<VariableFillerKey, Set<String>> varFillerFillers,
+            Map<VariableFillerKey, Set<String>> varFillerExamples,
+            Map<String, Set<String>> logicalSkeletonByClass,
+            String axiomKind,
             Map<TwinKey, Set<String>> twinSubjects, Map<TwinKey, Set<String>> twinExamples) {
         if (expr == null || depth > MAX_FILLER_DEPTH) {
             return;
@@ -265,69 +388,104 @@ public final class ModelingPatternExtractor {
             if (conjunct instanceof OWLObjectIntersectionOf and) {
                 for (OWLClassExpression op : and.getOperands()) {
                     collectRestrictionPatterns(subIri, parentIri, op, depth + 1,
-                            scope, closure, parentByClass, out, twinSubjects, twinExamples);
+                            scope, closure, parentByClass, out, varFillerSubjects,
+                            varFillerFillers, varFillerExamples, logicalSkeletonByClass,
+                            axiomKind, twinSubjects, twinExamples);
                 }
             } else if (conjunct instanceof OWLObjectSomeValuesFrom sv) {
                 recordObjectRestriction(subIri, parentIri, sv.getProperty(), "some",
                         sv.getFiller(), depth, closure, parentByClass, out,
-                        twinSubjects, twinExamples);
+                        varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind, twinSubjects, twinExamples);
             } else if (conjunct instanceof OWLObjectAllValuesFrom av) {
                 recordObjectRestriction(subIri, parentIri, av.getProperty(), "only",
                         av.getFiller(), depth, closure, parentByClass, out,
-                        twinSubjects, twinExamples);
+                        varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind, twinSubjects, twinExamples);
             } else if (conjunct instanceof OWLObjectMinCardinality mc) {
                 recordObjectRestriction(subIri, parentIri, mc.getProperty(),
                         "min_" + mc.getCardinality(), mc.getFiller(), depth, closure,
-                        parentByClass, out, twinSubjects, twinExamples);
+                        parentByClass, out, varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind, twinSubjects, twinExamples);
             } else if (conjunct instanceof OWLObjectMaxCardinality mc) {
                 recordObjectRestriction(subIri, parentIri, mc.getProperty(),
                         "max_" + mc.getCardinality(), mc.getFiller(), depth, closure,
-                        parentByClass, out, twinSubjects, twinExamples);
+                        parentByClass, out, varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind, twinSubjects, twinExamples);
             } else if (conjunct instanceof OWLObjectExactCardinality ec) {
                 recordObjectRestriction(subIri, parentIri, ec.getProperty(),
                         "exact_" + ec.getCardinality(), ec.getFiller(), depth, closure,
-                        parentByClass, out, twinSubjects, twinExamples);
+                        parentByClass, out, varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind, twinSubjects, twinExamples);
             } else if (conjunct instanceof OWLDataSomeValuesFrom dsv
                     && !dsv.getProperty().isAnonymous()) {
-                PatternKey key = new PatternKey(parentIri,
+                recordDataRestriction(subIri, parentIri,
                         dsv.getProperty().asOWLDataProperty().getIRI().toString(),
-                        "data_some", HeadlessEntitySupport.renderObject(dsv.getFiller(), closure));
-                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+                        "data_some", HeadlessEntitySupport.renderObject(dsv.getFiller(), closure),
+                        out, varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind);
             } else if (conjunct instanceof OWLDataAllValuesFrom dav
                     && !dav.getProperty().isAnonymous()) {
-                PatternKey key = new PatternKey(parentIri,
+                recordDataRestriction(subIri, parentIri,
                         dav.getProperty().asOWLDataProperty().getIRI().toString(),
-                        "data_only", HeadlessEntitySupport.renderObject(dav.getFiller(), closure));
-                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+                        "data_only", HeadlessEntitySupport.renderObject(dav.getFiller(), closure),
+                        out, varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind);
             } else if (conjunct instanceof OWLDataMinCardinality dmc
                     && !dmc.getProperty().isAnonymous()) {
-                PatternKey key = new PatternKey(parentIri,
+                recordDataRestriction(subIri, parentIri,
                         dmc.getProperty().asOWLDataProperty().getIRI().toString(),
                         "data_min_" + dmc.getCardinality(),
-                        HeadlessEntitySupport.renderObject(dmc.getFiller(), closure));
-                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+                        HeadlessEntitySupport.renderObject(dmc.getFiller(), closure),
+                        out, varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind);
             } else if (conjunct instanceof OWLDataMaxCardinality dmc
                     && !dmc.getProperty().isAnonymous()) {
-                PatternKey key = new PatternKey(parentIri,
+                recordDataRestriction(subIri, parentIri,
                         dmc.getProperty().asOWLDataProperty().getIRI().toString(),
                         "data_max_" + dmc.getCardinality(),
-                        HeadlessEntitySupport.renderObject(dmc.getFiller(), closure));
-                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+                        HeadlessEntitySupport.renderObject(dmc.getFiller(), closure),
+                        out, varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind);
             } else if (conjunct instanceof OWLDataExactCardinality dec
                     && !dec.getProperty().isAnonymous()) {
-                PatternKey key = new PatternKey(parentIri,
+                recordDataRestriction(subIri, parentIri,
                         dec.getProperty().asOWLDataProperty().getIRI().toString(),
                         "data_exact_" + dec.getCardinality(),
-                        HeadlessEntitySupport.renderObject(dec.getFiller(), closure));
-                out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+                        HeadlessEntitySupport.renderObject(dec.getFiller(), closure),
+                        out, varFillerSubjects, varFillerFillers, varFillerExamples,
+                        logicalSkeletonByClass, axiomKind);
             }
         }
+    }
+
+    private static void recordDataRestriction(String subIri, String parentIri, String propIri,
+            String quantifier, String fillerKey, Map<PatternKey, Set<String>> out,
+            Map<VariableFillerKey, Set<String>> varFillerSubjects,
+            Map<VariableFillerKey, Set<String>> varFillerFillers,
+            Map<VariableFillerKey, Set<String>> varFillerExamples,
+            Map<String, Set<String>> logicalSkeletonByClass,
+            String axiomKind) {
+        PatternKey key = new PatternKey(parentIri, propIri, quantifier, fillerKey);
+        out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+        VariableFillerKey vfk = new VariableFillerKey(parentIri, propIri, quantifier);
+        varFillerSubjects.computeIfAbsent(vfk, ignored -> new LinkedHashSet<>()).add(subIri);
+        varFillerFillers.computeIfAbsent(vfk, ignored -> new LinkedHashSet<>()).add(fillerKey);
+        varFillerExamples.computeIfAbsent(vfk, ignored -> new LinkedHashSet<>()).add(subIri + " -> " + fillerKey);
+        logicalSkeletonByClass.computeIfAbsent(subIri, ignored -> new LinkedHashSet<>())
+                .add(axiomKind + ":" + propIri + ":" + quantifier);
     }
 
     private static void recordObjectRestriction(String subIri, String parentIri,
             OWLObjectPropertyExpression prop, String quantifier, OWLClassExpression filler,
             int depth, Set<OWLOntology> closure, Map<String, String> parentByClass,
-            Map<PatternKey, Set<String>> out, Map<TwinKey, Set<String>> twinSubjects,
+            Map<PatternKey, Set<String>> out,
+            Map<VariableFillerKey, Set<String>> varFillerSubjects,
+            Map<VariableFillerKey, Set<String>> varFillerFillers,
+            Map<VariableFillerKey, Set<String>> varFillerExamples,
+            Map<String, Set<String>> logicalSkeletonByClass,
+            String axiomKind,
+            Map<TwinKey, Set<String>> twinSubjects,
             Map<TwinKey, Set<String>> twinExamples) {
         if (filler.isAnonymous() && depth >= MAX_FILLER_DEPTH) {
             return;
@@ -336,6 +494,14 @@ public final class ModelingPatternExtractor {
         String fillerKey = classExprKey(filler, closure);
         PatternKey key = new PatternKey(parentIri, propKey, quantifier, fillerKey);
         out.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(subIri);
+
+        VariableFillerKey vfk = new VariableFillerKey(parentIri, propKey, quantifier);
+        varFillerSubjects.computeIfAbsent(vfk, ignored -> new LinkedHashSet<>()).add(subIri);
+        varFillerFillers.computeIfAbsent(vfk, ignored -> new LinkedHashSet<>()).add(fillerKey);
+        varFillerExamples.computeIfAbsent(vfk, ignored -> new LinkedHashSet<>())
+                .add(subIri + " -> " + fillerKey);
+        logicalSkeletonByClass.computeIfAbsent(subIri, ignored -> new LinkedHashSet<>())
+                .add(axiomKind + ":" + propKey + ":" + quantifier);
 
         if (parentIri != null && !filler.isAnonymous()) {
             String targetIri = filler.asOWLClass().getIRI().toString();

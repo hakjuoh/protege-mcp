@@ -924,7 +924,7 @@ public final class Main {
 
     private static int template(String[] args, PrintStream out) throws Exception {
         if (args.length < 2) {
-            throw new IllegalArgumentException("template requires a subcommand: inspect or compile");
+            throw new IllegalArgumentException("template requires a subcommand: inspect, compile, or export");
         }
         String subcommand = args[1];
         String[] subArgs = new String[args.length - 1];
@@ -934,23 +934,45 @@ public final class Main {
         return switch (subcommand) {
             case "inspect" -> templateInspect(subArgs, out);
             case "compile" -> templateCompile(subArgs, out);
+            case "export" -> templateExport(subArgs, out);
             default -> throw new IllegalArgumentException("unknown template subcommand: " + subcommand);
         };
     }
 
+    private static List<io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource> readTemplateLibraries(
+            String rawLibs, Path projectRoot) throws IOException {
+        if (rawLibs == null || rawLibs.isBlank()) {
+            return List.of();
+        }
+        List<io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource> out = new ArrayList<>();
+        for (String part : rawLibs.split(",")) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) continue;
+            Path libPath = templateSourcePath(trimmed, projectRoot);
+            byte[] libBytes = readTemplateBytes(projectRoot, libPath);
+            out.add(io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource.fromBytes(trimmed, libBytes));
+        }
+        return out;
+    }
+
     private static int templateInspect(String[] args, PrintStream out) throws Exception {
-        Options opts = parse(args, Set.of("--source", "--format", "--project"),
+        Options opts = parse(args, Set.of("--source", "--format", "--project", "--library"),
                 Set.of("--no-network"));
         String source = required(opts, "--source");
         ProjectPolicy policy = loadTemplatePolicy(opts.values.get("--project"));
         Path projectRoot = policy.projectRoot().toRealPath();
         Path sourcePath = templateSourcePath(source, projectRoot);
         byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
+        var libraries = readTemplateLibraries(opts.values.get("--library"), projectRoot);
         String formatArg = opts.values.getOrDefault("--format", "auto");
         io.github.hakjuoh.protege_mcp.template.TemplateToolService.InspectResult inspected =
                 io.github.hakjuoh.protege_mcp.template.TemplateToolService.inspect(
-                        source, rawBytes, source, formatArg,
-                        io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy));
+                        io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput.fromBytes(
+                                source, rawBytes, libraries),
+                        formatArg,
+                        io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(
+                                io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy)),
+                        false);
         Map<String, Object> result = new LinkedHashMap<>(inspected.response());
         recordNoNetwork(opts, result);
         JSON.writeValue(out, result);
@@ -959,13 +981,14 @@ public final class Main {
     }
 
     private static int templateCompile(String[] args, PrintStream out) throws Exception {
-        Options opts = parse(args, Set.of("--source", "--format", "--project", "--output", "--limit"),
+        Options opts = parse(args, Set.of("--source", "--format", "--project", "--output", "--limit", "--library"),
                 Set.of("--no-network", "--dry-run"));
         String source = required(opts, "--source");
         ProjectPolicy policy = loadTemplatePolicy(opts.values.get("--project"));
         Path projectRoot = policy.projectRoot().toRealPath();
         Path sourcePath = templateSourcePath(source, projectRoot);
         byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
+        var libraries = readTemplateLibraries(opts.values.get("--library"), projectRoot);
         String formatArg = opts.values.getOrDefault("--format", "auto");
         int limit = opts.values.containsKey("--limit")
                 ? parseBoundedInt(opts.values.get("--limit"), "--limit", 1, 10_000)
@@ -975,14 +998,53 @@ public final class Main {
         Path outputPath = (!dryRun && outputArg != null) ? templateOutputPath(outputArg, projectRoot) : null;
         io.github.hakjuoh.protege_mcp.template.TemplateToolService.CompileResult compiled =
                 io.github.hakjuoh.protege_mcp.template.TemplateToolService.compile(
-                        source, rawBytes, source, formatArg,
-                        io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy),
+                        io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput.fromBytes(
+                                source, rawBytes, libraries),
+                        formatArg,
+                        io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(
+                                io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy)),
                         limit, dryRun, outputArg, projectRoot, outputPath);
         Map<String, Object> result = new LinkedHashMap<>(compiled.response());
         recordNoNetwork(opts, result);
         JSON.writeValue(out, result);
         out.println();
         return compiled.compiled() ? 0 : 1;
+    }
+
+    private static int templateExport(String[] args, PrintStream out) throws Exception {
+        Options opts = parse(args,
+                Set.of("--source", "--from-format", "--format", "--project", "--library",
+                        "--output", "--instances-output"),
+                Set.of("--no-network", "--overwrite"));
+        String source = required(opts, "--source");
+        String targetFormat = required(opts, "--format");
+        ProjectPolicy policy = loadTemplatePolicy(opts.values.get("--project"));
+        Path projectRoot = policy.projectRoot().toRealPath();
+        Path sourcePath = templateSourcePath(source, projectRoot);
+        byte[] rawBytes = readTemplateBytes(projectRoot, sourcePath);
+        var libraries = readTemplateLibraries(opts.values.get("--library"), projectRoot);
+        String outputArg = opts.values.get("--output");
+        String instancesOutputArg = opts.values.get("--instances-output");
+        boolean overwrite = opts.flags.contains("--overwrite");
+        Path outputPath = outputArg != null ? templateOutputPath(outputArg, projectRoot) : null;
+        Path instancesOutputPath = instancesOutputArg != null ? templateOutputPath(instancesOutputArg, projectRoot) : null;
+        io.github.hakjuoh.protege_mcp.template.TemplateToolService.ExportResult exported =
+                io.github.hakjuoh.protege_mcp.template.TemplateToolService.export(
+                        io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput.fromBytes(
+                                source, rawBytes, libraries),
+                        opts.values.getOrDefault("--from-format", "auto"),
+                        targetFormat,
+                        io.github.hakjuoh.protege_mcp.template.codec.TemplateContext.of(
+                                io.github.hakjuoh.protege_mcp.template.TemplateToolService.policyPrefixes(policy)),
+                        io.github.hakjuoh.protege_mcp.template.codec.EmitOptions.defaults(),
+                        List.of(), null, false, false, false,
+                        projectRoot, outputArg, outputPath, instancesOutputArg, instancesOutputPath,
+                        overwrite);
+        Map<String, Object> result = new LinkedHashMap<>(exported.response());
+        recordNoNetwork(opts, result);
+        JSON.writeValue(out, result);
+        out.println();
+        return exported.exported() ? 0 : 1;
     }
 
     // ===================================================================== shared helpers
@@ -1054,8 +1116,9 @@ public final class Main {
                 "  protege-mcp-cli imports lock --project FILE [--dry-run] [--output FILE] [--no-network]",
                 "  protege-mcp-cli release --project FILE [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]",
                 "  protege-mcp-cli diff --left LEFT --right RIGHT [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]",
-                "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]",
-                "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]",
+                "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr|pattern_ir] [--library FILE] [--no-network]",
+                "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr|pattern_ir] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]",
+                "  protege-mcp-cli template export --source FILE --format ottr|robot|pattern_ir --project FILE [--from-format auto] [--library FILE] [--output FILE] [--instances-output FILE] [--overwrite] [--no-network]",
                 "  protege-mcp-cli export-grounding-signals --project FILE [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--no-network]",
                 "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE] [--output-schema full|compact|off]",
                 "      LEFT/RIGHT is an ontology document or a release manifest.json (resolved to its",

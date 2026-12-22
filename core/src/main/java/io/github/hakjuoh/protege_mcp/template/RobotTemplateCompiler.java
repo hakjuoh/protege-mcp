@@ -592,6 +592,90 @@ final class RobotTemplateCompiler {
             case DISJOINT_PROPERTIES -> compileBinaryPropertyRelation(
                     entityIri, entityType, dir, value, prefixes, ops, counts, diagnostics,
                     rowNum, colNum, header, "disjoint", "DP");
+            case INVERSE_PROPERTY -> {
+                String invIri = resolveIri(value, dir.expressionTemplate(), prefixes);
+                if (!isAbsoluteIri(invIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved inverse property IRI '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", "inverse_object_properties");
+                op.put("property", entityIri);
+                op.put("inverse_property", invIri);
+                ops.add(op);
+                incrementCount(counts, "inverse_object_properties");
+            }
+            case SAME_INDIVIDUAL, DIFFERENT_INDIVIDUALS -> {
+                String targetIri = resolveIri(value, dir.expressionTemplate(), prefixes);
+                if (!isAbsoluteIri(targetIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved individual IRI '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                String axType = dir.type() == DirectiveType.SAME_INDIVIDUAL
+                        ? "same_individual" : "different_individuals";
+                List<String> pair = new ArrayList<>(List.of(entityIri, targetIri));
+                pair.sort(String::compareTo);
+                Map<String, Object> op = new LinkedHashMap<>();
+                op.put("op", "add");
+                op.put("axiom_type", axType);
+                op.put("individuals", pair);
+                ops.add(op);
+                incrementCount(counts, axType);
+            }
+            case ANNOTATION_PAIR -> {
+                String trimmed = value.trim();
+                int ws = -1;
+                for (int i = 0; i < trimmed.length(); i++) {
+                    if (Character.isWhitespace(trimmed.charAt(i))) {
+                        ws = i;
+                        break;
+                    }
+                }
+                if (ws <= 0 || ws + 1 >= trimmed.length()) {
+                    diagnostics.add(TemplateDiagnostic.error("invalid_annotation_pair",
+                            "AP cell must contain '<property> <value>' pair, got '" + value + "'.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                String propToken = trimmed.substring(0, ws).trim();
+                String valToken = trimmed.substring(ws + 1).trim();
+                String propIri = resolveIri(propToken, "%", prefixes);
+                if (!isAbsoluteIri(propIri)) {
+                    diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
+                            "Unresolved annotation property '" + propToken + "' in AP cell.",
+                            rowNum, colNum, header, dir.rawDirective(), value));
+                    return;
+                }
+                Map<String, Object> annOp = new LinkedHashMap<>();
+                annOp.put("op", "add");
+                annOp.put("axiom_type", "annotation_assertion");
+                annOp.put("subject", entityIri);
+                annOp.put("property", propIri);
+                ParsedLiteral lit = parseLiteralStrict(valToken);
+                if (lit != null) {
+                    annOp.put("value", lit.lexicalForm());
+                    if (!applyLiteralMetadata(annOp, lit, valToken, prefixes, diagnostics,
+                            rowNum, colNum, header, dir.rawDirective())) {
+                        return;
+                    }
+                } else {
+                    String valIri = resolveIri(valToken, "%", prefixes);
+                    if (!isAbsoluteIri(valIri)) {
+                        diagnostics.add(TemplateDiagnostic.error("invalid_annotation_pair",
+                                "AP value '" + valToken + "' must be a quoted literal or resolvable IRI/CURIE.",
+                                rowNum, colNum, header, dir.rawDirective(), value));
+                        return;
+                    }
+                    annOp.put("value_iri", valIri);
+                }
+                ops.add(annOp);
+                incrementCount(counts, "annotation_assertion");
+            }
             case TYPE_ASSERTION -> {
                 if (!validExpressionReference(value, prefixes)) {
                     diagnostics.add(TemplateDiagnostic.error("unresolved_prefix",
@@ -912,10 +996,11 @@ final class RobotTemplateCompiler {
                     "object_property".equals(entityKind)
                             || "data_property".equals(entityKind)
                             || "annotation_property".equals(entityKind);
+            case INVERSE_PROPERTY -> "object_property".equals(entityKind);
             case DOMAIN, RANGE, CHARACTERISTIC ->
                     "object_property".equals(entityKind)
                             || "data_property".equals(entityKind);
-            case TYPE_ASSERTION, INDIVIDUAL ->
+            case TYPE_ASSERTION, INDIVIDUAL, SAME_INDIVIDUAL, DIFFERENT_INDIVIDUALS ->
                     "individual".equals(entityKind);
             case OBJECT_PROPERTY_ASSERTION, DATA_PROPERTY_ASSERTION ->
                     "class".equals(entityKind) || "individual".equals(entityKind);
@@ -942,7 +1027,7 @@ final class RobotTemplateCompiler {
     }
 
     private static String normalizeEntityType(String typeStr) {
-        String lower = typeStr.toLowerCase(Locale.ROOT).replace('-', '_').trim();
+        String lower = typeStr.toLowerCase(Locale.ROOT).trim().replaceAll("[\\s-]+", "_");
         return switch (lower) {
             case "individual", "named_individual", "instance", "owl:individual", "owl:namedindividual" -> "individual";
             case "class", "owl:class" -> "class";

@@ -59,8 +59,7 @@ public final class ToolCatalog {
             AskUserChoiceTools::register,
             UiFocusTools::register,
             CoverageAuditTools::register,
-            TestSuiteAuthoringTools::register,
-            DesignPatternTools::register);
+            TestSuiteAuthoringTools::register);
 
     /** Build the full tool catalog (delegates to {@link ToolProfile#FULL}). */
     public static List<SyncToolSpecification> buildAll(ToolContext ctx) {
