@@ -64,7 +64,8 @@ class ValidationToolsPolicyTest {
                 validation:
                   structural:
                     disabled:
-                      - redundant_subclass_axiom
+                      - id: redundant_subclass_axiom
+                        reason: "Intentional asserted hierarchy convention for Protege browsing"
                       - missing_label
                     severity_overrides:
                       asymmetric_inverse_property: error
@@ -124,7 +125,9 @@ class ValidationToolsPolicyTest {
         assertTrue(auditEffects.stream().anyMatch(e ->
                 "validation.structural.disabled".equals(e.get("rule"))
                         && "skipped".equals(e.get("effect"))
-                        && ((List<?>) e.get("items")).contains("redundant_subclass_axiom")));
+                        && ((List<?>) e.get("items")).contains("redundant_subclass_axiom")
+                        && "Intentional asserted hierarchy convention for Protege browsing"
+                                .equals(e.get("reason"))));
         assertTrue(auditEffects.stream().anyMatch(e ->
                 "validation.structural.severity_overrides".equals(e.get("rule"))
                         && "severity_overridden".equals(e.get("effect"))
@@ -149,8 +152,14 @@ class ValidationToolsPolicyTest {
         assertTrue(valEffects.stream().anyMatch(e ->
                 "validation.structural.disabled".equals(e.get("rule"))
                         && "skipped".equals(e.get("effect"))
+                        && ((List<?>) e.get("items")).contains("redundant_subclass_axiom")
+                        && "Intentional asserted hierarchy convention for Protege browsing"
+                                .equals(e.get("reason"))));
+        assertTrue(valEffects.stream().anyMatch(e ->
+                "validation.structural.disabled".equals(e.get("rule"))
+                        && "skipped".equals(e.get("effect"))
                         && ((List<?>) e.get("items")).contains("missing_label")
-                        && ((List<?>) e.get("items")).contains("redundant_subclass_axiom")));
+                        && e.get("reason") instanceof String s && !s.isBlank()));
 
         // 3. Even explicit checks=['redundant_subclass_axiom'] honors validation.structural.disabled
         CallToolResult explicitRes = auditSpec.callHandler().apply(

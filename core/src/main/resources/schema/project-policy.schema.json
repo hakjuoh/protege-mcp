@@ -616,9 +616,28 @@
           "properties": {
             "disabled": {
               "type": "array",
-              "description": "Structural check or smell IDs suppressed during structural QC.",
+              "description": "Structural check or smell IDs suppressed during structural QC. Each entry may be a check ID string or an object with 'id' and an optional 'reason'.",
               "items": {
-                "$ref": "#/$defs/nonEmptyString"
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/nonEmptyString"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/nonEmptyString"
+                      },
+                      "reason": {
+                        "$ref": "#/$defs/nonEmptyString"
+                      }
+                    }
+                  }
+                ]
               },
               "uniqueItems": true,
               "default": []

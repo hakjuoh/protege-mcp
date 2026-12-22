@@ -334,10 +334,13 @@ public final class HeadlessProjectQcService {
         if (cache.isEnabled()) {
             finalOutput.put("cache_hit", cacheHit);
         }
+        PolicyGovernanceConfig.StructuralSettings structural =
+                PolicyGovernanceConfig.structuralSettings(policy);
         io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
                 io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
         io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordStructural(
-                policyEffects, config.disabledStructural, config.structuralSeverity);
+                policyEffects, config.disabledStructural, structural.disabledReasons(),
+                config.structuralSeverity);
         if (finalOutput.get("stages") instanceof java.util.Collection<?> stageMaps) {
             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordGovernanceWaivers(
                     policyEffects, stageMaps);

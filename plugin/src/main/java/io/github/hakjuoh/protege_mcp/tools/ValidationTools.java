@@ -116,7 +116,7 @@ public final class ValidationTools {
                                 if (requested.isEmpty() || requested.contains(f.id)) {
                                     policyEffects.record("validation.structural.disabled",
                                             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SKIPPED,
-                                            f.id);
+                                            f.id, structural.disabledReason(f.id));
                                 }
                                 continue;
                             }
@@ -128,7 +128,8 @@ public final class ValidationTools {
                             if (structural.severityOverrides().containsKey(f.id)) {
                                 policyEffects.record("validation.structural.severity_overrides",
                                         io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SEVERITY_OVERRIDDEN,
-                                        f.id + "=" + findingJson.get("severity"));
+                                        f.id + "=" + findingJson.get("severity"),
+                                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_SEVERITY_OVERRIDE_REASON);
                             }
                             checksJson.add(findingJson);
                             List<String> sampleIris = irisPerGroup <= 0
@@ -148,7 +149,7 @@ public final class ValidationTools {
                                 if (structural.isDisabled(smellId)) {
                                     policyEffects.record("validation.structural.disabled",
                                             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SKIPPED,
-                                            smellId);
+                                            smellId, structural.disabledReason(smellId));
                                 } else {
                                     filtered.add(smellId);
                                 }
@@ -169,7 +170,8 @@ public final class ValidationTools {
                                 if (smellId instanceof String id && structural.severityOverrides().containsKey(id)) {
                                     policyEffects.record("validation.structural.severity_overrides",
                                             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SEVERITY_OVERRIDDEN,
-                                            id + "=" + adjusted.get("severity"));
+                                            id + "=" + adjusted.get("severity"),
+                                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_SEVERITY_OVERRIDE_REASON);
                                 }
                                 checksJson.add(adjusted);
                                 if (smell.get("count") instanceof Number n) {
@@ -219,7 +221,8 @@ public final class ValidationTools {
                         if (explicitProfile == null && policy != null && policy.loaded()) {
                             finalEffects.record("reasoning.owl_profile",
                                     io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
-                                    profileName);
+                                    profileName,
+                                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_OWL_PROFILE_REASON);
                         }
                         QcStageExecution profileExecution = HeadlessQcStageService.profileSnapshot(
                                 captured.flattenedClosure(), captured.ownedAxioms(),
@@ -299,7 +302,7 @@ public final class ValidationTools {
                             if (structural.isDisabled(smellId)) {
                                 policyEffects.record("validation.structural.disabled",
                                         io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SKIPPED,
-                                        smellId);
+                                        smellId, structural.disabledReason(smellId));
                             } else {
                                 effectiveSmells.add(smellId);
                             }
@@ -319,7 +322,8 @@ public final class ValidationTools {
                                 if (smellId instanceof String id && structural.severityOverrides().containsKey(id)) {
                                     policyEffects.record("validation.structural.severity_overrides",
                                             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SEVERITY_OVERRIDDEN,
-                                            id + "=" + adjusted.get("severity"));
+                                            id + "=" + adjusted.get("severity"),
+                                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_SEVERITY_OVERRIDE_REASON);
                                 }
                                 results.add(adjusted);
                             }

@@ -251,10 +251,13 @@ public final class ChangeSetTools {
                 ProjectQcTools.enforceImportIntegrity(policy, execution, preflight, lockMode,
                         accessRules);
                 if (policy.loaded()) {
+                    io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structural =
+                            io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.structuralSettings(policy);
                     io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
                             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
                     io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordStructural(
-                            policyEffects, config.disabledStructural, config.structuralSeverity);
+                            policyEffects, config.disabledStructural, structural.disabledReasons(),
+                            config.structuralSeverity);
                     if (preflight.get("stages") instanceof java.util.Collection<?> stageMaps) {
                         io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordGovernanceWaivers(
                                 policyEffects, stageMaps);

@@ -153,7 +153,8 @@ public final class GovernanceTools {
                                 io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder()
                                         .record("external_terms.reuse_ledger",
                                                 io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_ENFORCED,
-                                                "verified_iris=" + finalEvidencedIris.size());
+                                                "verified_iris=" + finalEvidencedIris.size(),
+                                                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_REUSE_LEDGER_REASON);
                         List<Map<String, Object>> effectsList = policyEffects.buildMaps();
                         if (!effectsList.isEmpty()) {
                             json.put(io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD, effectsList);

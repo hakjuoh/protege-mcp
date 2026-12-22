@@ -1225,7 +1225,8 @@ final class HeadlessSessionWorkspace {
             if (explicitProfile == null && loadedPolicy != null && loadedPolicy.loaded()) {
                 policyEffects.record("reasoning.owl_profile",
                         io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
-                        targetProfile);
+                        targetProfile,
+                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_OWL_PROFILE_REASON);
             }
             OWLOntology flattened = HeadlessQcStageService.flatten(
                     activeOntology.getOntologyID(), closure);

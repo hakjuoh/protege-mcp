@@ -609,7 +609,8 @@ public final class CompetencyQuestionTools {
             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder()
                     .record("validation.competency_questions",
                             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
-                            "tier=" + load.defaultTier)
+                            "tier=" + load.defaultTier,
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_CQ_REASON)
                     .putInto(result);
         }
         return Tools.ok(obfuscate

@@ -38,20 +38,38 @@ public record PolicyGovernanceConfig(
                 PolicyGovernanceService.Rules.empty(), Map.of());
     }
 
-    /** Shared extraction of {@code validation.structural} disabled checks and severity overrides. */
-    public record StructuralSettings(Set<String> disabled, Map<String, String> severityOverrides) {
+    /** Shared extraction of {@code validation.structural} disabled checks, reasons, and severity overrides. */
+    public record StructuralSettings(Set<String> disabled, Map<String, String> severityOverrides,
+            Map<String, String> disabledReasons) {
 
-        public static final StructuralSettings EMPTY = new StructuralSettings(Set.of(), Map.of());
+        public static final StructuralSettings EMPTY = new StructuralSettings(Set.of(), Map.of(), Map.of());
+
+        public StructuralSettings(Set<String> disabled, Map<String, String> severityOverrides) {
+            this(disabled, severityOverrides, Map.of());
+        }
 
         public StructuralSettings {
             disabled = disabled == null
                     ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(disabled));
             severityOverrides = severityOverrides == null
                     ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(severityOverrides));
+            disabledReasons = disabledReasons == null
+                    ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(disabledReasons));
         }
 
         public boolean isDisabled(String checkId) {
             return checkId != null && disabled.contains(checkId);
+        }
+
+        /** Configured reason for a disabled check, or a factual default when none was authored. */
+        public String disabledReason(String checkId) {
+            if (checkId != null) {
+                String configured = disabledReasons.get(checkId);
+                if (configured != null && !configured.isBlank()) {
+                    return configured;
+                }
+            }
+            return "Disabled in project.yaml (validation.structural.disabled)";
         }
 
         public String effectiveSeverity(String checkId, String defaultSeverity) {
@@ -90,11 +108,30 @@ public record PolicyGovernanceConfig(
         }
         Map<String, Object> validation = object(root.get("validation"));
         Map<String, Object> structural = object(validation.get("structural"));
-        Set<String> disabled = new LinkedHashSet<>(strings(structural.get("disabled")));
+        Set<String> disabled = new LinkedHashSet<>();
+        Map<String, String> disabledReasons = new LinkedHashMap<>();
+        Object rawDisabled = structural.get("disabled");
+        if (rawDisabled instanceof Iterable<?> iterable) {
+            for (Object item : iterable) {
+                if (item instanceof String s && !s.isBlank()) {
+                    disabled.add(s.trim());
+                } else if (item instanceof Map<?, ?> map) {
+                    Object rawId = map.get("id");
+                    if (rawId instanceof String id && !id.isBlank()) {
+                        String trimmedId = id.trim();
+                        disabled.add(trimmedId);
+                        Object rawReason = map.get("reason");
+                        if (rawReason instanceof String reason && !reason.isBlank()) {
+                            disabledReasons.put(trimmedId, reason.trim());
+                        }
+                    }
+                }
+            }
+        }
         Map<String, String> rawOverrides = stringMap(object(structural.get("severity_overrides")));
         Map<String, String> normalizedOverrides = new LinkedHashMap<>();
         rawOverrides.forEach((id, sev) -> normalizedOverrides.put(id, normalizeSeverity(sev)));
-        return new StructuralSettings(disabled, normalizedOverrides);
+        return new StructuralSettings(disabled, normalizedOverrides, disabledReasons);
     }
 
     public static String normalizeSeverity(String raw) {
