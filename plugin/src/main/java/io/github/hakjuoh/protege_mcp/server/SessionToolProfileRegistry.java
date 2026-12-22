@@ -30,6 +30,7 @@ public final class SessionToolProfileRegistry {
                 }
             });
     private final ThreadLocal<NegotiatedProfile> pendingInitialization = new ThreadLocal<>();
+    private final ThreadLocal<AuthenticatedPrincipal> pendingPrincipal = new ThreadLocal<>();
 
     public SessionToolProfileRegistry(ToolProfile serverCeiling, Set<String> registeredTools) {
         this.serverCeiling = serverCeiling == null ? ToolProfile.FULL : serverCeiling;
@@ -89,8 +90,30 @@ public final class SessionToolProfileRegistry {
         return pending;
     }
 
+    /**
+     * Publish the request principal for the session factory running on this thread. The filter
+     * sets it for every request; the factory consumes it only when it must fall back to
+     * re-negotiation (no pending profile). Publishing unconditionally — not just alongside a
+     * pending profile — lets the fallback re-negotiate with the real principal instead of
+     * guessing from an empty capability set.
+     */
+    public void setPendingPrincipalForRequest(AuthenticatedPrincipal principal) {
+        if (principal == null) {
+            pendingPrincipal.remove();
+        } else {
+            pendingPrincipal.set(principal);
+        }
+    }
+
+    public AuthenticatedPrincipal consumePendingPrincipalForRequest() {
+        AuthenticatedPrincipal principal = pendingPrincipal.get();
+        pendingPrincipal.remove();
+        return principal;
+    }
+
     public void clearPendingForRequest() {
         pendingInitialization.remove();
+        pendingPrincipal.remove();
     }
 
     /**

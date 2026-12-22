@@ -68,6 +68,9 @@ final class SessionToolProfileFilter implements Filter {
         boolean hasSessionId = sessionId != null && !sessionId.isBlank();
 
         AuthenticatedPrincipal principal = principalOf(httpReq);
+        // Always publish the principal so a session-factory fallback on this thread can
+        // re-negotiate with the real capabilities/catalog instead of failing open.
+        registry.setPendingPrincipalForRequest(principal);
         Set<String> sessionCatalog = registry.catalogFor(principal);
         Set<String> capabilities = principal == null ? Set.of() : principal.capabilities();
 
@@ -90,7 +93,11 @@ final class SessionToolProfileFilter implements Filter {
                 writeRejected(httpResp, null, rejected);
                 return;
             }
-            chain.doFilter(httpReq, httpResp);
+            try {
+                chain.doFilter(httpReq, httpResp);
+            } finally {
+                registry.clearPendingForRequest();
+            }
             if ("DELETE".equalsIgnoreCase(httpReq.getMethod())
                     && httpResp.getStatus() >= 200 && httpResp.getStatus() < 300) {
                 registry.remove(sessionId);
@@ -147,7 +154,11 @@ final class SessionToolProfileFilter implements Filter {
             writeRejected(httpResp, null, rejected);
             return;
         }
-        chain.doFilter(httpReq, httpResp);
+        try {
+            chain.doFilter(httpReq, httpResp);
+        } finally {
+            registry.clearPendingForRequest();
+        }
     }
 
     private static AuthenticatedPrincipal principalOf(HttpServletRequest req) {

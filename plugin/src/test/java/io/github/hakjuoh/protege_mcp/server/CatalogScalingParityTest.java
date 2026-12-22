@@ -120,6 +120,12 @@ class CatalogScalingParityTest {
                 delegateProvider, registry, OutputSchemaProfile.OFF, liveTools);
         provider.setSessionFactory(initReq ->
                 new McpStreamableServerSession.McpStreamableServerSessionInit(delegateSession, null));
+        // Direct factory use has no pending profile, so publish the request principal for the
+        // fallback negotiation (the filter does this in production). An assistant principal keeps
+        // the full catalog, including the two assistant-only tools this test counts.
+        registry.setPendingPrincipalForRequest(new AuthenticatedPrincipal(
+                1, "assistant:parity-test", "parity-chat", "Ontology Assistant (parity-test)",
+                java.util.Set.of("ontology:read", "ontology:write"), "grant-parity"));
         McpStreamableServerSession session = capturedFactory.get().startSession(null).session();
 
         // 1. tools/list returns all 123 tools flatly with outputSchema == null and no discover_tools
