@@ -649,7 +649,8 @@ If no reasoner is selected, the tool returns an error object `{error}`. If the s
 
 Run isolated what-if abduction and counter-model checks against the configured reasoner when an expected axiom is not entailed.
 
-*Read-only (all probes run on isolated private ontology clones).*
+*Read-only (all probes run on isolated private ontology clones). Capability: `ontology:read`.
+Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 
 **Arguments**
 

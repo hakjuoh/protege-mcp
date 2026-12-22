@@ -17,7 +17,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
 | [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) + recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
-| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 117 tools by category. |
+| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 135 tools by category. |
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 14 guided workflows available to MCP clients. |
 | [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, releases, diffs, and the 48-tool stdio MCP server without Protégé. |
 | [Ontology CI](https://hakjuoh.github.io/protege-mcp/ci.html) | Gate ontology PRs with the reusable, fork-safe workflow: full project QC, parallel suites, JSON/JUnit/SARIF/Markdown evidence, and diff annotations. |
@@ -31,7 +31,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 
 ## Highlights
 
-- **117 structured tools + 14 guided prompts** over the live, active ontology — explore, edit, curate,
+- **135 structured tools + 14 guided prompts** over the live, active ontology — explore, edit, curate,
   govern, extract modules, run SWRL rules, SPARQL and SHACL, compile templates, triage SSSOM candidates, and reason.
 - **0.8.5 release capabilities** — policy preset registry (`general`, `obo`, `iof`), generalized positive &
   negative `validation.test_suites` (up to 256 suites), `competency_questions.suites[]`, `--parallel N`, and
@@ -71,7 +71,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   with request-scoped filesystem capabilities, policy network/import controls block unapproved fetches,
   locked-import checksums are automatic gates, and verified rollback rejects a failing delta before it
   reaches the live ontology.
-- **Capability-gated execution** — all 117 tools declare and enforce ontology, release, filesystem, network,
+- **Capability-gated execution** — all 135 tools declare and enforce ontology, release, filesystem, network,
   and server capabilities from the propagated principal. Built-in Ontology Assistant turns receive short-lived,
   least-privilege ephemeral credentials bounded to the turn's read/write/external-term settings.
 - **Attributable local operations** — every authorized, denied, successful, and failed tool call is

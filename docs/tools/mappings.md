@@ -453,7 +453,8 @@ Export deterministic, redacted, revision-bound grounding and class-minting train
 
 Simulate importing one or more external or workspace ontologies together with the active ontology in an isolated sandbox before mutating the workspace.
 
-*Read-only.*
+*Read-only (no workspace mutation; all probes run on isolated copies). Capability: `ontology:read` +
+`filesystem:project:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 
 **Arguments**
 
@@ -498,12 +499,15 @@ Dry-run compilation of 1:1 SSSOM mappings and complex Manchester pattern-to-patt
 | `alignments` | object array | no | `[]` | Complex Manchester alignments `{kind, lhs, rhs, comment?, source?}`. |
 | `exact_match_axiom` | string | no | `equivalent` | Compilation mode for `skos:exactMatch`: `equivalent` \| `subclass` \| `annotation_only`. |
 | `with_reasoner` | boolean | no | `true` | Validate the compiled bridge in an isolated combined closure. |
-| `timeout_ms` | integer | no | `30000` | Validation reasoner budget in milliseconds. |
+| `timeout_ms` | integer | no | `60000` | Validation reasoner budget in milliseconds (100–300000). |
 | `policy_path` | string | no | discovered | Optional project policy path. |
+
+*Read-only: never writes files or mutates source ontologies. Capability: `ontology:read` +
+`filesystem:project:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 
 **Returns**
 
-- `bridge_ontology_iri`, `bridge_version_iri`, `imports`, `import_layering_ok`, `axiom_count`, `compiled_axioms`, `skipped_mappings`, `review_flagged_mappings`, `validation`, `review_required`.
+- `bridge_ontology_iri`, `bridge_version_iri`, `imports`, `import_layering_ok`, `import_layering_issues`, `axiom_count`, `compiled_axioms`, `compiled_axioms_truncated`, `skipped_mappings`, `skipped_mappings_truncated`, `review_flagged_mappings`, `review_flagged_mappings_truncated`, `validation`, `review_required`.
 
 ---
 
@@ -511,7 +515,10 @@ Dry-run compilation of 1:1 SSSOM mappings and complex Manchester pattern-to-patt
 
 Compile 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone OWL bridge module file (atomic round-trip verified) without mutating source ontologies.
 
-*Mutating (writes a project-confined ontology file and optionally loads it into the workspace; requires `confirm=true`).*
+*Mutating (writes a project-confined ontology file and optionally loads it into the workspace;
+requires `confirm=true` plus the server write-confirmation gate; read-only mode refuses the write).
+Capability: `ontology:admin` + `filesystem:project:read` + `filesystem:project:write`.
+Profile: `full` only.*
 
 **Arguments**
 

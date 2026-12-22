@@ -646,7 +646,7 @@ are surfaced, never silent.
 
 Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against OWL axioms.
 
-*Read-only.*
+*Read-only. Capability: `ontology:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 
 **Arguments**
 
@@ -671,7 +671,8 @@ Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLI
 
 Compute a bounded traceability matrix across the owned TBox signature (classes, object properties, and data properties) versus competency questions, SHACL shapes, positive test suites, and negative conflict suites.
 
-*Read-only.*
+*Read-only. Capability: `ontology:read` + `filesystem:project:read` (SHACL files and suites are read
+project-confined). Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 
 **Arguments**
 

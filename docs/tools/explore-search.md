@@ -292,7 +292,9 @@ If the entity cannot be resolved, the tool returns an error object of the form `
 
 Inspect or update the entity or axiom currently selected in Protégé Desktop's active workspace UI.
 
-*Read-only (no ontology mutation; updates GUI selection state when `action="focus"`).*
+*Read-only (no ontology mutation; updates GUI selection state when `action="focus"`). Live Protégé
+Desktop only, assistant-only: exposed only to Ontology Assistant sessions (external MCP clients do
+not see it). Capability: `ontology:read`. Profiles: `read-only`, `authoring`, `full` (not `qc-only`).*
 
 **Arguments**
 
@@ -301,7 +303,10 @@ Inspect or update the entity or axiom currently selected in Protégé Desktop's 
 | `action` | string | no | `get` | `get` reads current Protégé UI selection; `focus` selects the target entity/axiom. |
 | `entity` | string | no | — | Target entity IRI, CURIE, or label when `action="focus"`. |
 | `entity_type` | string | no | — | Optional entity type hint (`class`, `object_property`, `data_property`, `annotation_property`, `individual`, `datatype`). |
-| `axiom_type` | string | no | — | Optional structured `axiom_type` (with `sub`/`super`/`classes`/`class`/`individual`/`property`/etc.) to highlight an axiom. |
+| `axiom_type` | string | no | — | Optional structured `axiom_type` (same schema as `add_axiom`) to highlight an axiom. |
+| `sub`, `super` | string | no | — | Optional `SubClassOf` subclass/superclass expressions when highlighting that axiom type. |
+| `classes` | string array | no | — | Optional class expressions for `EquivalentClasses`/`DisjointClasses` highlights. |
+| `class`, `individual`, `property`, `super_property`, `subject`, `object` | string | no | — | Optional operands for `ClassAssertion`, property-assertion, and property-hierarchy highlights. |
 
 **Returns**
 

@@ -194,6 +194,10 @@ Protégé MCP's built-in template compiler targets **deterministic TBox ontology
 
 Instantiate a parameterized multi-class ontology design pattern (ODP) into an isolated `ChangeSet` preview (with entity reuse/similarity analysis, reasoner/QC gates, and atomic commit via `commit_change_set`), or extract a reusable pattern definition from `seed_entities` (`action="extract"`).
 
+*Non-mutating preview/extract only — nothing is committed by this tool; commit the returned
+`change_set_id` with `commit_change_set`. Capability: `ontology:curate` +
+`filesystem:project:read`. Profiles: `authoring`, `full` (not `qc-only` or `read-only`).*
+
 **Arguments**
 
 | Name | Type | Required | Default | Description |
