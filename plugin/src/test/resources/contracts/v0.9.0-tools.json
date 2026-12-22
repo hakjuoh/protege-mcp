@@ -46759,6 +46759,47 @@
             "minimum" : 0,
             "type" : "integer"
           },
+          "policy_effects" : {
+            "description" : "Concrete effects applied by the active project.yaml policy during this tool call (omitted when no policy rule affected execution).",
+            "items" : {
+              "additionalProperties" : false,
+              "description" : "One project.yaml policy rule application that affected this tool call.",
+              "properties" : {
+                "effect" : {
+                  "description" : "Concrete action taken by the tool under that policy rule (e.g. skipped, severity_overridden, waived, defaulted, enforced).",
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "items" : {
+                  "description" : "Specific check IDs, finding keys, or setting values affected by this policy rule.",
+                  "items" : {
+                    "maxLength" : 512,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 200,
+                  "type" : "array"
+                },
+                "reason" : {
+                  "description" : "Factual reason why this policy effect occurred, including any project-configured rationale from project.yaml.",
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "rule" : {
+                  "description" : "Dot-separated project.yaml policy section or rule path that took effect (e.g. validation.structural.disabled, validation.structural.severity_overrides, validation.waivers, reasoning.owl_profile).",
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "rule", "effect", "items" ],
+              "type" : "object"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
           "scope" : {
             "maxLength" : 32,
             "minLength" : 1,
@@ -47281,6 +47322,47 @@
             "maximum" : 100,
             "minimum" : 0,
             "type" : "integer"
+          },
+          "policy_effects" : {
+            "description" : "Concrete effects applied by the active project.yaml policy during this tool call (omitted when no policy rule affected execution).",
+            "items" : {
+              "additionalProperties" : false,
+              "description" : "One project.yaml policy rule application that affected this tool call.",
+              "properties" : {
+                "effect" : {
+                  "description" : "Concrete action taken by the tool under that policy rule (e.g. skipped, severity_overridden, waived, defaulted, enforced).",
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "items" : {
+                  "description" : "Specific check IDs, finding keys, or setting values affected by this policy rule.",
+                  "items" : {
+                    "maxLength" : 512,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 200,
+                  "type" : "array"
+                },
+                "reason" : {
+                  "description" : "Factual reason why this policy effect occurred, including any project-configured rationale from project.yaml.",
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "rule" : {
+                  "description" : "Dot-separated project.yaml policy section or rule path that took effect (e.g. validation.structural.disabled, validation.structural.severity_overrides, validation.waivers, reasoning.owl_profile).",
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "rule", "effect", "items" ],
+              "type" : "object"
+            },
+            "maxItems" : 64,
+            "type" : "array"
           },
           "scope" : {
             "maxLength" : 32,
