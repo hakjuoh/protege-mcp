@@ -138,6 +138,46 @@ final class HostAndOriginFilterTest {
     }
 
     @Test
+    void expandedIpv6LoopbackBindEnforcesLoopbackHostAndOriginRules() throws Exception {
+        for (String bind : new String[] {
+                "0:0:0:0:0:0:0:1", "0::1",
+                "0000:0000:0000:0000:0000:0000:0000:0001", "[::1]" }) {
+            HostAndOriginFilter filter = new HostAndOriginFilter(bind);
+
+            boolean[] rebinding = {false};
+            ResponseCapture denied = new ResponseCapture();
+            filter.doFilter(request(headers("Host", "evil.example:8123")),
+                    response(denied), chain(rebinding));
+            assertFalse(rebinding[0], "expected rejected rebinding Host for bind: " + bind);
+            assertEquals(403, denied.status);
+            assertEquals("{\"error\":\"forbidden_host\"}", denied.bodyString());
+
+            boolean[] foreignOrigin = {false};
+            ResponseCapture originDenied = new ResponseCapture();
+            filter.doFilter(request(headers("Host", "[::1]:8123", "Origin", "https://evil.example")),
+                    response(originDenied), chain(foreignOrigin));
+            assertFalse(foreignOrigin[0], "expected rejected Origin for bind: " + bind);
+            assertEquals(403, originDenied.status);
+            assertEquals("{\"error\":\"forbidden_origin\"}", originDenied.bodyString());
+
+            boolean[] loopbackOrigin = {false};
+            filter.doFilter(request(headers("Host", "[::1]:8123",
+                    "Origin", "http://[0:0:0:0:0:0:0:1]:3000")),
+                    response(new ResponseCapture()), chain(loopbackOrigin));
+            assertTrue(loopbackOrigin[0], "expected allowed loopback Origin for bind: " + bind);
+        }
+    }
+
+    @Test
+    void expandedNonLoopbackIpv6BindKeepsNonLoopbackRules() throws Exception {
+        HostAndOriginFilter filter = new HostAndOriginFilter("0:0:0:0:0:0:0:2");
+        boolean[] invoked = {false};
+        filter.doFilter(request(headers("Host", "10.0.0.5:8123")),
+                response(new ResponseCapture()), chain(invoked));
+        assertTrue(invoked[0]);
+    }
+
+    @Test
     void nonLoopbackBindAllowsMatchingHostOriginAndRejectsForeignOrigin() throws Exception {
         HostAndOriginFilter filter = new HostAndOriginFilter("0.0.0.0");
 
