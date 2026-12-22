@@ -508,6 +508,11 @@ public final class Prompts {
                                     + "ask in chat) before writing files. Then call export_ontology_template with only "
                                     + "the user's chosen format (or targets=[...] if they chose multiple), "
                                     + "extract_instances_from={...}, and verify_against_ontology=true.\n";
+                    String pathConvention = "   When writing files to disk without an explicit user path, "
+                            + "organize exports by format under templates/<format>/ (e.g. "
+                            + "templates/ottr/<pattern>.stottr + <pattern>-instances.stottr, "
+                            + "templates/robot/<pattern>.tsv, templates/pattern_ir/<pattern>.yaml) "
+                            + "using consistent kebab-case filenames.\n";
                     return header
                             + "1. Gather structural evidence: call get_ontology_context (for prefixes, roots, "
                             + "and properties) and summarize_ontology(include_patterns=true) to inspect "
@@ -520,6 +525,7 @@ public final class Prompts {
                             + "typed parameters, entity slots, axioms, disjoint_groups), choosing meaningful "
                             + "parameter names and distinguishing fixed vocabulary from variable slots.\n"
                             + exportStep
+                            + pathConvention
                             + "5. Review verification.missing_in_template and verification.extra_in_template; "
                             + "refine the Pattern IR until fidelity_ratio is acceptable, then reuse the "
                             + "exported template (with libraries when using OTTR) via "

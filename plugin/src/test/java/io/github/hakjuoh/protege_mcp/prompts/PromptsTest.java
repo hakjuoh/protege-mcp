@@ -829,10 +829,12 @@ class PromptsTest {
         String extractNoFormat = textOf(render(specNamed("extract_ontology_patterns"), Map.of()));
         assertTrue(extractNoFormat.contains("ask_user_choice"));
         assertTrue(extractNoFormat.contains("external MCP clients"));
+        assertTrue(extractNoFormat.contains("templates/<format>/"));
         assertFalse(extractNoFormat.contains("format=\"ottr\""));
 
         String extractRobot = textOf(render(specNamed("extract_ontology_patterns"), Map.of("format", "robot")));
         assertTrue(extractRobot.contains("format=\"robot\""));
+        assertTrue(extractRobot.contains("templates/<format>/"));
         assertFalse(extractRobot.contains("ask_user_choice"));
     }
 }
