@@ -389,7 +389,11 @@ public final class MappingTools {
     }
 
     private static ToolArgException effectsPrevented(ToolArgException failure) {
-        if (Boolean.TRUE.equals(failure.details().get("effects_prevented"))) return failure;
+        if (Boolean.TRUE.equals(failure.details().get("effects_prevented"))
+                || Boolean.TRUE.equals(failure.details().get("outcome_unknown"))
+                || Boolean.FALSE.equals(failure.details().get("effects_prevented"))) {
+            return failure;
+        }
         Map<String, Object> details = new LinkedHashMap<>(failure.details());
         details.remove("outcome_unknown");
         details.remove("mutation_outcome_unknown");

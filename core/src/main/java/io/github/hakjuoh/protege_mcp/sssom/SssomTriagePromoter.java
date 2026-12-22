@@ -38,30 +38,43 @@ final class SssomTriagePromoter {
             boolean canonicalExists, SssomDocument staged, List<MappingRecord> promoted,
             Map<String, Object> metadataArg, Map<String, String> prefixArg)
             throws SssomStoreException {
-        if (promoted.isEmpty() && !canonicalExists) {
+        return buildNextCanonical(canonical, canonicalExists, staged, promoted, List.of(),
+                metadataArg, prefixArg);
+    }
+
+    static SssomDocument buildNextCanonical(SssomDocument canonical,
+            boolean canonicalExists, SssomDocument staged, List<MappingRecord> promoted,
+            List<MappingRecord> mintMappings,
+            Map<String, Object> metadataArg, Map<String, String> prefixArg)
+            throws SssomStoreException {
+        if (promoted.isEmpty() && mintMappings.isEmpty() && !canonicalExists) {
             return canonical;
         }
         Map<String, Object> nextMetadata;
         if (!canonicalExists) {
-            nextMetadata = new LinkedHashMap<>(staged.metadata());
+            nextMetadata = promoted.isEmpty()
+                    ? new LinkedHashMap<>()
+                    : new LinkedHashMap<>(staged.metadata());
             nextMetadata.putAll(metadataArg);
         } else {
             nextMetadata = canonical.metadata();
         }
         Map<String, String> nextPrefixes = new LinkedHashMap<>(canonical.prefixMap());
-        for (Map.Entry<String, String> entry : staged.prefixMap().entrySet()) {
-            String previous = nextPrefixes.putIfAbsent(entry.getKey(), entry.getValue());
-            // Promoted rows are copied verbatim, CURIEs included: if the canonical store binds the prefix to
-            // a DIFFERENT namespace, a promoted "ex:Y" would silently mean another IRI than the matcher
-            // (and the approved preview) produced. Fail closed, like the merge path, when a promoted row
-            // actually uses the conflicting prefix.
-            if (previous != null && !previous.equals(entry.getValue())
-                    && promotedUsesPrefix(promoted, entry.getKey())) {
-                throw new SssomStoreException("mapping_prefix_conflict",
-                        "staged prefix '" + entry.getKey() + "' is bound to <" + entry.getValue()
-                                + "> in the candidate store but to <" + previous
-                                + "> in the canonical store; a promoted row would be retargeted",
-                        true);
+        if (!promoted.isEmpty()) {
+            for (Map.Entry<String, String> entry : staged.prefixMap().entrySet()) {
+                String previous = nextPrefixes.putIfAbsent(entry.getKey(), entry.getValue());
+                // Promoted rows are copied verbatim, CURIEs included: if the canonical store binds the prefix to
+                // a DIFFERENT namespace, a promoted "ex:Y" would silently mean another IRI than the matcher
+                // (and the approved preview) produced. Fail closed, like the merge path, when a promoted row
+                // actually uses the conflicting prefix.
+                if (previous != null && !previous.equals(entry.getValue())
+                        && promotedUsesPrefix(promoted, entry.getKey())) {
+                    throw new SssomStoreException("mapping_prefix_conflict",
+                            "staged prefix '" + entry.getKey() + "' is bound to <" + entry.getValue()
+                                    + "> in the candidate store but to <" + previous
+                                    + "> in the canonical store; a promoted row would be retargeted",
+                            true);
+                }
             }
         }
         for (Map.Entry<String, String> entry : prefixArg.entrySet()) {
@@ -80,6 +93,10 @@ final class SssomTriagePromoter {
                     raw, staged.metadata(), nextMetadata);
             nextColumns.addAll(materialized.cells().keySet());
             nextRecords.add(materialized);
+        }
+        for (MappingRecord mintRow : mintMappings) {
+            nextColumns.addAll(mintRow.cells().keySet());
+            nextRecords.add(mintRow);
         }
         return new SssomDocument(nextMetadata, nextPrefixes, List.copyOf(nextColumns), nextRecords);
     }

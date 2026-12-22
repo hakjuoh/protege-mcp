@@ -66,50 +66,59 @@ final class SssomTriageCommitter {
 
         List<MappingRecord> acceptedRecords = new ArrayList<>();
         List<MappingRecord> rejectedRecords = new ArrayList<>();
-        SssomMappingStore.DualPlanner planner = (!acceptIds.isEmpty() || !rejectIds.isEmpty())
+        boolean hasCandidateRowChanges = !acceptIds.isEmpty() || !rejectIds.isEmpty();
+        SssomMappingStore.DualPlanner planner = (hasCandidateRowChanges || !acceptMints.isEmpty())
                 ? (canonical, canonicalExists, staged, stagedExists, rules, entityIndex) -> {
-                    Map<String, MappingRecord> stagedById = new LinkedHashMap<>();
-                    for (MappingRecord record : staged.records()) {
-                        stagedById.put(record.mappingId(), record);
-                    }
                     List<MappingRecord> promoted = new ArrayList<>(acceptIds.size());
-                    for (String id : acceptIds) {
-                        MappingRecord record = stagedById.get(id);
-                        if (record == null) {
-                            throw new SssomStoreException("triage_mapping_not_found",
-                                    "Accepted mapping_id not found in staged candidates: " + id,
-                                    true);
-                        }
-                        promoted.add(record);
-                    }
                     List<MappingRecord> rejected = new ArrayList<>(rejectIds.size());
-                    for (String id : rejectIds) {
-                        MappingRecord record = stagedById.get(id);
-                        if (record == null) {
-                            throw new SssomStoreException("triage_mapping_not_found",
-                                    "Rejected mapping_id not found in staged candidates: " + id,
-                                    true);
+                    SssomDocument nextStaged = staged;
+                    if (hasCandidateRowChanges) {
+                        Map<String, MappingRecord> stagedById = new LinkedHashMap<>();
+                        for (MappingRecord record : staged.records()) {
+                            stagedById.put(record.mappingId(), record);
                         }
-                        rejected.add(record);
+                        for (String id : acceptIds) {
+                            MappingRecord record = stagedById.get(id);
+                            if (record == null) {
+                                throw new SssomStoreException("triage_mapping_not_found",
+                                        "Accepted mapping_id not found in staged candidates: " + id,
+                                        true);
+                            }
+                            promoted.add(record);
+                        }
+                        for (String id : rejectIds) {
+                            MappingRecord record = stagedById.get(id);
+                            if (record == null) {
+                                throw new SssomStoreException("triage_mapping_not_found",
+                                        "Rejected mapping_id not found in staged candidates: " + id,
+                                        true);
+                            }
+                            rejected.add(record);
+                        }
+                        List<MappingRecord> remaining = new ArrayList<>();
+                        for (MappingRecord record : staged.records()) {
+                            String id = record.mappingId();
+                            if (!acceptIds.contains(id) && !rejectIds.contains(id)) {
+                                remaining.add(record);
+                            }
+                        }
+                        nextStaged = new SssomDocument(staged.metadata(),
+                                staged.prefixMap(), staged.columns(), remaining);
                     }
                     acceptedRecords.clear();
                     acceptedRecords.addAll(promoted);
                     rejectedRecords.clear();
                     rejectedRecords.addAll(rejected);
 
+                    List<MappingRecord> mintMappings = resolveAcceptedMintMappings(
+                            canonicalStore.projectRoot(), acceptMints);
                     SssomDocument nextCanonical = SssomTriagePromoter.buildNextCanonical(
-                            canonical, canonicalExists, staged, promoted, metadataArg, prefixArg);
-                    List<MappingRecord> remaining = new ArrayList<>();
-                    for (MappingRecord record : staged.records()) {
-                        String id = record.mappingId();
-                        if (!acceptIds.contains(id) && !rejectIds.contains(id)) {
-                            remaining.add(record);
-                        }
-                    }
-                    SssomDocument nextStaged = new SssomDocument(staged.metadata(),
-                            staged.prefixMap(), staged.columns(), remaining);
+                            canonical, canonicalExists, staged, promoted, mintMappings,
+                            metadataArg, prefixArg);
+                    boolean canonicalTouched = !promoted.isEmpty() || !mintMappings.isEmpty();
                     return new SssomMappingStore.DualPlan(
-                            nextCanonical, nextStaged, acceptIds.size(), rejectIds.size());
+                            nextCanonical, nextStaged, acceptIds.size(), rejectIds.size(),
+                            canonicalTouched, hasCandidateRowChanges);
                 }
                 : null;
         SssomMappingStore.MintDecideAction mintAction = (!acceptMints.isEmpty() || !rejectMints.isEmpty())
@@ -249,6 +258,35 @@ final class SssomTriageCommitter {
             validated.put(key.trim(), trimmed);
         }
         return validated;
+    }
+
+    private static List<MappingRecord> resolveAcceptedMintMappings(Path projectRoot,
+            Set<String> acceptMints) throws IOException {
+        if (acceptMints.isEmpty() || projectRoot == null) {
+            return List.of();
+        }
+        Map<String, MintCandidateRecord> stagedById = new LinkedHashMap<>();
+        for (MintCandidateRecord rec : MintCandidateStore.read(projectRoot)) {
+            stagedById.put(rec.mintId(), rec);
+        }
+        List<MappingRecord> rows = new ArrayList<>();
+        for (String id : acceptMints) {
+            MintCandidateRecord rec = stagedById.get(id);
+            if (rec == null) {
+                continue;
+            }
+            if (rec.subjectId() != null && !rec.subjectId().isBlank()
+                    && rec.proposedIri() != null && !rec.proposedIri().isBlank()) {
+                Map<String, String> row = new LinkedHashMap<>();
+                row.put("subject_id", rec.subjectId());
+                row.put("predicate_id", rec.predicateId() != null && !rec.predicateId().isBlank()
+                        ? rec.predicateId() : "skos:exactMatch");
+                row.put("object_id", rec.proposedIri());
+                row.put("mapping_justification", "semapv:ManualMappingCuration");
+                rows.add(new MappingRecord(row));
+            }
+        }
+        return rows;
     }
 
     private static Set<String> normalizeIds(List<String> ids) {

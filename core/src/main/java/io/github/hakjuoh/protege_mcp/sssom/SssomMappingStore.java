@@ -488,15 +488,16 @@ public final class SssomMappingStore {
                             candidateCurrent.rawBytes.length, null, candidateCurrent.report,
                             0, 0, decided);
                 }
-                if (!canonicalCurrent.report.valid()) {
-                    throw validationFailure(canonicalCurrent.report);
-                }
                 DualPlan plan = planner.plan(canonicalCurrent.report.document(),
                         canonicalCurrent.baseline.exists,
                         candidateCurrent.report.document(),
                         candidateCurrent.baseline.exists,
                         policy, entities);
-                boolean touchCanonical = canonicalCurrent.baseline.exists || plan.promotedCount() > 0;
+                boolean touchCanonical = plan.canonicalTouched()
+                        || (plan.stagedTouched() && canonicalCurrent.baseline.exists);
+                if (touchCanonical && !canonicalCurrent.report.valid()) {
+                    throw validationFailure(canonicalCurrent.report);
+                }
                 SssomValidator.Report canonicalReport;
                 byte[] canonicalBytes;
                 boolean canonicalChanged;
@@ -513,12 +514,21 @@ public final class SssomMappingStore {
                     canonicalBytes = canonicalCurrent.rawBytes;
                     canonicalChanged = false;
                 }
-                ensureDocumentBounds(plan.nextStaged());
-                SssomValidator.Report candidateReport = SssomValidator.validate(
-                        plan.nextStaged(), policy, entities);
-                byte[] candidateBytes = SssomParser.render(candidateReport.document());
-                boolean stagedChanged = !candidateCurrent.baseline.exists
-                        || !Arrays.equals(candidateBytes, candidateCurrent.rawBytes);
+                SssomValidator.Report candidateReport;
+                byte[] candidateBytes;
+                boolean stagedChanged;
+                if (plan.stagedTouched()) {
+                    ensureDocumentBounds(plan.nextStaged());
+                    candidateReport = SssomValidator.validate(
+                            plan.nextStaged(), policy, entities);
+                    candidateBytes = SssomParser.render(candidateReport.document());
+                    stagedChanged = !candidateCurrent.baseline.exists
+                            || !Arrays.equals(candidateBytes, candidateCurrent.rawBytes);
+                } else {
+                    candidateReport = candidateCurrent.report;
+                    candidateBytes = candidateCurrent.rawBytes;
+                    stagedChanged = false;
+                }
                 if (!canonicalChanged && !stagedChanged && mintAction == null) {
                     return new DualCommitResult(false,
                             canonicalStore.target, expectedMappingRevision, expectedMappingRevision,
@@ -543,18 +553,8 @@ public final class SssomMappingStore {
                                 candidateCurrent.baseline, candidateBytes,
                                 policy, entities, checkedGuard, false);
                     } catch (IOException | RuntimeException stagedFailure) {
-                        boolean recovered = !canonicalChanged;
-                        if (canonicalChanged) {
-                            try {
-                                DirectoryIdentity parent = canonicalStore.directoryIdentity(
-                                        canonicalStore.target.getParent());
-                                recovered = canonicalStore.recover(canonicalStore.target,
-                                        canonicalCurrent.baseline, canonicalWritten.installedSha256,
-                                        null, canonicalWritten.backupPath, parent);
-                            } catch (IOException | RuntimeException ignored) {
-                                recovered = false;
-                            }
-                        }
+                        boolean recovered = !canonicalChanged || recoverQuietly(
+                                canonicalStore, canonicalCurrent.baseline, canonicalWritten);
                         List<SssomFinding> findings = stagedFailure instanceof SssomStoreException typed
                                 ? typed.findings() : List.of();
                         throw new SssomStoreException("mapping_triage_commit_failed",
@@ -564,7 +564,23 @@ public final class SssomMappingStore {
                                 recovered, !recovered, findings, stagedFailure);
                     }
                 }
-                MintCandidateStore.DecidedMints decided = mintAction != null ? mintAction.run() : null;
+                MintCandidateStore.DecidedMints decided = null;
+                if (mintAction != null) {
+                    try {
+                        decided = mintAction.run();
+                    } catch (IOException | RuntimeException mintFailure) {
+                        boolean canonicalRecovered = !canonicalChanged || recoverQuietly(
+                                canonicalStore, canonicalCurrent.baseline, canonicalWritten);
+                        boolean candidateRecovered = !stagedChanged || recoverQuietly(
+                                candidateStore, candidateCurrent.baseline, candidateWritten);
+                        boolean recovered = canonicalRecovered && candidateRecovered;
+                        throw new SssomStoreException("mapping_triage_commit_failed",
+                                recovered
+                                ? "mint candidate store update failed and mapping store changes were rolled back"
+                                : "mint candidate store update failed and mapping store rollback could not be proven",
+                                recovered, !recovered, List.of(), mintFailure);
+                    }
+                }
                 String nextMappingRevision = canonicalChanged
                         ? sha256(canonicalBytes) : expectedMappingRevision;
                 String nextCandidateTsvRevision = stagedChanged
@@ -1299,8 +1315,24 @@ public final class SssomMappingStore {
             Path backupPath, boolean spreadsheetSafe, boolean lossless) {
     }
 
+    private static boolean recoverQuietly(SssomMappingStore store, Baseline baseline,
+            WriteResult written) {
+        try {
+            DirectoryIdentity parent = store.directoryIdentity(store.target.getParent());
+            return store.recover(store.target, baseline, written.installedSha256,
+                    null, written.backupPath, parent);
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     record DualPlan(SssomDocument nextCanonical, SssomDocument nextStaged,
-            int promotedCount, int rejectedCount) {
+            int promotedCount, int rejectedCount,
+            boolean canonicalTouched, boolean stagedTouched) {
+        DualPlan(SssomDocument nextCanonical, SssomDocument nextStaged,
+                int promotedCount, int rejectedCount) {
+            this(nextCanonical, nextStaged, promotedCount, rejectedCount, promotedCount > 0, true);
+        }
     }
 
     record MintOnlyStage(Snapshot snapshot, String previousCandidateRevision,

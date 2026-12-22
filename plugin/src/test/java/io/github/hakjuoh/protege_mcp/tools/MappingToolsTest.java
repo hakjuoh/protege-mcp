@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -17,8 +19,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.protege.editor.core.prefs.Preferences;
+import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
@@ -27,6 +31,7 @@ import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
+import io.github.hakjuoh.protege_mcp.sssom.MintCandidateStore;
 import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
@@ -608,5 +613,218 @@ class MappingToolsTest {
         } finally {
             prefs.putBoolean(io.github.hakjuoh.protege_mcp.config.McpConfig.KEY_CONFIRM_WRITES, prevConfirm);
         }
+    }
+
+    @Test
+    void mintWithPreexistingIriIsRefusedWithoutDeletingExistingAxiomsOrMintCandidates(
+            @TempDir Path project) throws Exception {
+        writePolicy(project);
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLDataFactory data = manager.getOWLDataFactory();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        var clsA = data.getOWLClass(IRI.create(ONTOLOGY + "#A"));
+        var clsB = data.getOWLClass(IRI.create(ONTOLOGY + "#B"));
+        OWLAxiom declA = data.getOWLDeclarationAxiom(clsA);
+        OWLAxiom labelA = data.getOWLAnnotationAssertionAxiom(
+                data.getRDFSLabel(), clsA.getIRI(), data.getOWLLiteral("Alpha", "en"));
+        OWLAxiom declB = data.getOWLDeclarationAxiom(clsB);
+        manager.addAxiom(ontology, declA);
+        manager.addAxiom(ontology, labelA);
+        manager.addAxiom(ontology, declB);
+        assertEquals(3, ontology.getAxiomCount());
+
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.over(ontology));
+        ToolContext context = new ToolContext(access, new McpServerController(access));
+
+        Map<String, Object> preview = structured(call(context, "preview_mapping_triage", Map.of()));
+        String mapRev = String.valueOf(preview.get("mapping_revision"));
+        String candRev = String.valueOf(preview.get("candidate_revision"));
+
+        Map<String, Object> staged = structured(call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "mode", "replace",
+                "confirm", true,
+                "mint_candidates", List.of(Map.of(
+                        "mint_id", "m1",
+                        "label", "Alpha",
+                        "proposed_iri", ONTOLOGY + "#A",
+                        "subject_id", ONTOLOGY + "#B")))));
+        String nextCandRev = String.valueOf(staged.get("candidate_revision"));
+
+        CallToolResult refused = call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", mapRev,
+                "expected_candidate_revision", nextCandRev,
+                "accept_mint_ids", List.of("m1"),
+                "confirm", true));
+
+        assertEquals(Boolean.TRUE, refused.isError(), () -> String.valueOf(refused));
+        assertEquals("mint_entity_exists", structured(refused).get("code"));
+        assertEquals(true, details(refused).get("effects_prevented"));
+        assertEquals(3, ontology.getAxiomCount());
+        assertTrue(ontology.containsAxiom(declA));
+        assertTrue(ontology.containsAxiom(labelA));
+        assertTrue(ontology.containsAxiom(declB));
+        assertEquals(1, MintCandidateStore.read(project).size());
+        assertEquals("m1", MintCandidateStore.read(project).get(0).mintId());
+    }
+
+    @Test
+    void mintValidationFailureRollsBackOnlyNewAxiomsAndPreservesPreexistingAndMintCandidates(
+            @TempDir Path project) throws Exception {
+        writePolicy(project);
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLDataFactory data = manager.getOWLDataFactory();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        var clsA = data.getOWLClass(IRI.create(ONTOLOGY + "#A"));
+        var clsB = data.getOWLClass(IRI.create(ONTOLOGY + "#B"));
+        IRI freshIri = IRI.create(ONTOLOGY + "#Fresh");
+        OWLAxiom declA = data.getOWLDeclarationAxiom(clsA);
+        OWLAxiom declB = data.getOWLDeclarationAxiom(clsB);
+        // Undeclared IRI with a pre-existing rdfs:label annotation must remain intact after rollback.
+        OWLAxiom preexistingLabel = data.getOWLAnnotationAssertionAxiom(
+                data.getRDFSLabel(), freshIri, data.getOWLLiteral("Fresh", "en"));
+        manager.addAxiom(ontology, declA);
+        manager.addAxiom(ontology, declB);
+        manager.addAxiom(ontology, preexistingLabel);
+        assertEquals(3, ontology.getAxiomCount());
+
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.over(ontology));
+        ToolContext context = new ToolContext(access, new McpServerController(access));
+
+        Map<String, Object> preview = structured(call(context, "preview_mapping_triage", Map.of()));
+        String mapRev = String.valueOf(preview.get("mapping_revision"));
+        String candRev = String.valueOf(preview.get("candidate_revision"));
+
+        Map<String, Object> staged = structured(call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "mode", "replace",
+                "confirm", true,
+                "mint_candidates", List.of(Map.of(
+                        "mint_id", "m1",
+                        "label", "Fresh",
+                        "definition", "A brand new term.",
+                        "proposed_iri", freshIri.toString(),
+                        "subject_id", ONTOLOGY + "#B")))));
+        String nextCandRev = String.valueOf(staged.get("candidate_revision"));
+
+        // Missing license / mapping_set_id fails canonical validation under require_license=true.
+        CallToolResult failed = call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", mapRev,
+                "expected_candidate_revision", nextCandRev,
+                "accept_mint_ids", List.of("m1"),
+                "confirm", true));
+
+        assertEquals(Boolean.TRUE, failed.isError(), () -> String.valueOf(failed));
+        assertEquals("mapping_validation_failed", structured(failed).get("code"));
+        assertEquals(true, details(failed).get("effects_prevented"));
+        assertEquals(3, ontology.getAxiomCount());
+        assertFalse(ontology.containsClassInSignature(freshIri));
+        assertTrue(ontology.containsAxiom(preexistingLabel),
+                "pre-existing annotation axiom on the proposed IRI must survive rollback");
+        assertTrue(ontology.containsAxiom(declA));
+        assertTrue(ontology.containsAxiom(declB));
+        assertEquals(1, MintCandidateStore.read(project).size());
+        assertEquals("m1", MintCandidateStore.read(project).get(0).mintId());
+        assertFalse(Files.exists(project.resolve(".protege-mcp/mappings.sssom.tsv")));
+        assertFalse(Files.exists(project.resolve(".protege-mcp/mapping-candidates.sssom.tsv")));
+    }
+
+    @Test
+    void mintRollbackFailureSurfacesOutcomeUnknownInsteadOfEffectsPrevented(@TempDir Path project)
+            throws Exception {
+        writePolicy(project);
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLDataFactory data = manager.getOWLDataFactory();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(data.getOWLClass(IRI.create(ONTOLOGY + "#B"))));
+
+        OWLModelManager base = FakeModelManager.over(ontology);
+        AtomicInteger applyCalls = new AtomicInteger();
+        OWLModelManager failingRollback = (OWLModelManager) Proxy.newProxyInstance(
+                FakeModelManager.class.getClassLoader(),
+                new Class<?>[] {OWLModelManager.class},
+                (proxy, method, args) -> {
+                    if ("applyChanges".equals(method.getName()) && applyCalls.incrementAndGet() == 2) {
+                        throw new RuntimeException("simulated rollback failure");
+                    }
+                    try {
+                        return method.invoke(base, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+        OntologyAccess access = HeadlessAccess.over(failingRollback);
+        ToolContext context = new ToolContext(access, new McpServerController(access));
+
+        Map<String, Object> preview = structured(call(context, "preview_mapping_triage", Map.of()));
+        String mapRev = String.valueOf(preview.get("mapping_revision"));
+        String candRev = String.valueOf(preview.get("candidate_revision"));
+
+        Map<String, Object> staged = structured(call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "mode", "replace",
+                "confirm", true,
+                "mint_candidates", List.of(Map.of(
+                        "mint_id", "m1",
+                        "label", "RollbackFail",
+                        "proposed_iri", ONTOLOGY + "#RollbackFail",
+                        "subject_id", ONTOLOGY + "#B")))));
+        String nextCandRev = String.valueOf(staged.get("candidate_revision"));
+
+        CallToolResult failed = call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", mapRev,
+                "expected_candidate_revision", nextCandRev,
+                "accept_mint_ids", List.of("m1"),
+                "confirm", true));
+
+        assertEquals(Boolean.TRUE, failed.isError(), () -> String.valueOf(failed));
+        assertEquals("mint_rollback_failed", structured(failed).get("code"));
+        assertEquals(true, details(failed).get("outcome_unknown"));
+        assertEquals(true, details(failed).get("mutation_outcome_unknown"));
+        assertEquals(true, details(failed).get("retry_requires_state_check"));
+        assertFalse(Boolean.TRUE.equals(details(failed).get("effects_prevented")));
+        assertEquals("mapping_validation_failed", details(failed).get("cause_code"));
+        assertEquals(1, MintCandidateStore.read(project).size());
+    }
+
+    @Test
+    void mintDuplicateProposedIriInSameBatchIsRefusedBeforeMutation(@TempDir Path project)
+            throws Exception {
+        writePolicy(project);
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLDataFactory data = manager.getOWLDataFactory();
+        OWLOntology ontology = manager.createOntology(IRI.create(ONTOLOGY));
+        manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
+        manager.addAxiom(ontology, data.getOWLDeclarationAxiom(data.getOWLClass(IRI.create(ONTOLOGY + "#A"))));
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.over(ontology));
+        ToolContext context = new ToolContext(access, new McpServerController(access));
+
+        Map<String, Object> preview = structured(call(context, "preview_mapping_triage", Map.of()));
+        String mapRev = String.valueOf(preview.get("mapping_revision"));
+        String candRev = String.valueOf(preview.get("candidate_revision"));
+
+        Map<String, Object> staged = structured(call(context, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "mode", "replace",
+                "confirm", true,
+                "mint_candidates", List.of(
+                        Map.of("mint_id", "m1", "label", "DupOne", "proposed_iri", ONTOLOGY + "#Dup"),
+                        Map.of("mint_id", "m2", "label", "DupTwo", "proposed_iri", ONTOLOGY + "#Dup")))));
+        String nextCandRev = String.valueOf(staged.get("candidate_revision"));
+
+        CallToolResult refused = call(context, "commit_mapping_triage", Map.of(
+                "expected_mapping_revision", mapRev,
+                "expected_candidate_revision", nextCandRev,
+                "accept_mint_ids", List.of("m1", "m2"),
+                "confirm", true));
+
+        assertEquals(Boolean.TRUE, refused.isError(), () -> String.valueOf(refused));
+        assertEquals("mint_duplicate_iri", structured(refused).get("code"));
+        assertEquals(true, details(refused).get("effects_prevented"));
+        assertFalse(ontology.containsClassInSignature(IRI.create(ONTOLOGY + "#Dup")));
+        assertEquals(2, MintCandidateStore.read(project).size());
     }
 }
