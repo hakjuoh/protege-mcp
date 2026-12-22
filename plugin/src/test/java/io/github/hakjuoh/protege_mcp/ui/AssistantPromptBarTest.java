@@ -244,6 +244,89 @@ class AssistantPromptBarTest {
                 () -> bar.confirmWrite(PRINCIPAL, "after dispose")).get(2, TimeUnit.SECONDS));
     }
 
+    @Test
+    void choiceQuestionForwardsToTranscriptPlacesCustomLastWithAdjacentSubmitAndWrapsLongOptions()
+            throws Exception {
+        java.util.List<String> transcriptQuestions = new java.util.ArrayList<>();
+        java.util.List<ChoiceResponse> answeredCallbacks = new java.util.ArrayList<>();
+        AssistantPromptBar bar = new AssistantPromptBar(
+                p -> true, () -> false, null, 5_000L, transcriptQuestions::add, answeredCallbacks::add);
+        bar.setSize(420, 300);
+
+        String longOption = "OTTR (stOTTR) — Full OWL expressivity including nested class expressions "
+                + "(e.g., MachineLearningTrainingAlgorithm) with split template + instances.";
+        CompletableFuture<ChoiceResponse> choiceFuture = CompletableFuture.supplyAsync(
+                () -> bar.askChoice(PRINCIPAL, new ChoiceRequest(
+                        "Which export format would you like?",
+                        List.of(
+                                new ChoiceOption("ottr", longOption, null),
+                                new ChoiceOption("robot", "ROBOT TSV", null)),
+                        true,
+                        "ottr")));
+        waitForQueueSize(bar, 1);
+
+        SwingUtilities.invokeAndWait(() -> {
+            bar.doLayout();
+            assertEquals(List.of("Which export format would you like?"), transcriptQuestions,
+                    "question text must be forwarded to the main chat transcript");
+            assertFalse(bar.textBoxPanel().isVisible(),
+                    "duplicate top question panel must stay hidden for single transcript-backed choice");
+
+            List<JButton> buttons = bar.buttons();
+            assertEquals(4, buttons.size());
+            assertEquals(longOption, buttons.get(0).getText());
+            assertEquals("ROBOT TSV", buttons.get(1).getText());
+            assertEquals("Submit custom", buttons.get(2).getText());
+            assertEquals("Cancel", buttons.get(3).getText());
+            for (JButton b : buttons) {
+                assertEquals(Boolean.TRUE, b.getClientProperty("html.disable"));
+            }
+
+            // Custom input row must sit below option buttons with Submit custom directly inside it.
+            assertTrue(SwingUtilities.isDescendingFrom(buttons.get(2), bar.customRowPanel()),
+                    "Submit custom must live directly beside Custom input field");
+            assertTrue(SwingUtilities.isDescendingFrom(bar.customInputField(), bar.customRowPanel()),
+                    "Custom input field must live inside customRowPanel");
+            int lastOptionY = SwingUtilities.convertPoint(buttons.get(1), 0, 0, bar).y;
+            int customRowY = SwingUtilities.convertPoint(bar.customRowPanel(), 0, 0, bar).y;
+            assertTrue(customRowY >= lastOptionY,
+                    "Custom row (y=" + customRowY + ") must appear below option buttons (y=" + lastOptionY + ")");
+
+            // Long option wraps onto >= 2 lines and never overflows container width.
+            JButton ottrBtn = buttons.get(0);
+            ottrBtn.setSize(380, 20);
+            var fm = ottrBtn.getFontMetrics(ottrBtn.getFont());
+            List<String> wrapped = AssistantPromptBar.WrappingOptionButton.wrapLines(
+                    longOption, fm, 360);
+            assertTrue(wrapped.size() >= 2, "long option should wrap to 2+ lines: " + wrapped);
+            for (String line : wrapped) {
+                assertTrue(fm.stringWidth(line) <= 360,
+                        "wrapped line exceeds width: " + line);
+            }
+            assertTrue(ottrBtn.getPreferredSize().width <= 420,
+                    "wrapping option button must not overflow container width");
+            assertTrue(ottrBtn.getPreferredSize().height > buttons.get(1).getPreferredSize().height,
+                    "multi-line option must be taller than single-line option");
+
+            buttons.get(0).doClick();
+        });
+        ChoiceResponse response = choiceFuture.get(2, TimeUnit.SECONDS);
+        assertTrue(response.answered());
+        assertEquals("ottr", response.selectedId());
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(1, answeredCallbacks.size(), "choice answer callback must fire once");
+            assertEquals(response, answeredCallbacks.get(0));
+            assertEquals(longOption + " (selected_id: ottr)",
+                    ChatView.formatChoiceResponse(answeredCallbacks.get(0)));
+            assertEquals("my custom answer (selected_id: __custom__)",
+                    ChatView.formatChoiceResponse(new ChoiceResponse(
+                            true, "__custom__", "my custom answer", "my custom answer", null)));
+            assertEquals("(answered: false, reason: cancelled)",
+                    ChatView.formatChoiceResponse(new ChoiceResponse(
+                            false, null, null, null, "cancelled")));
+        });
+    }
+
     private static void waitForQueueSize(AssistantPromptBar bar, int expected) throws Exception {
         long deadline = System.currentTimeMillis() + 2_000L;
         while (System.currentTimeMillis() < deadline) {

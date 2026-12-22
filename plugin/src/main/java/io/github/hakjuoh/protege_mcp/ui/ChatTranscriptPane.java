@@ -385,6 +385,76 @@ final class ChatTranscriptPane extends JTextPane {
         return source;
     }
 
+    /**
+     * Renders an interactive {@code ask_user_choice} question seamlessly as assistant prose and
+     * adds a clean one-line bottom margin so there is breathing room before the picker or answer.
+     */
+    void appendChoiceQuestion(String question) {
+        if (question == null || question.isBlank()) {
+            return;
+        }
+        String normalized = question.stripTrailing() + "\n";
+        appendAssistant(normalized);
+        closeAssistantSegment(false);
+        StyledDocument doc = getStyledDocument();
+        int len = doc.getLength();
+        if (len > 0) {
+            int probe = len - 1;
+            try {
+                while (probe > 0 && doc.getText(probe, 1).equals("\n")) {
+                    probe--;
+                }
+            } catch (BadLocationException ignored) {
+                probe = Math.max(0, len - 1);
+            }
+            javax.swing.text.Element para = doc.getParagraphElement(probe);
+            float existingAbove = StyleConstants.getSpaceAbove(para.getAttributes());
+            Font font = getFont();
+            int lineHeight = font == null ? 13 : getFontMetrics(font).getHeight();
+            float targetBelow = Math.max(StyleConstants.getSpaceBelow(para.getAttributes()), lineHeight);
+            TranscriptMessageSpacing.apply(doc, para.getStartOffset(),
+                    Math.max(para.getStartOffset() + 1, para.getEndOffset() - 1),
+                    existingAbove, targetBelow);
+        }
+        SwingUtilities.invokeLater(this::scrollToBottom);
+    }
+
+    /**
+     * Appends the user's resolved {@code ask_user_choice} selection in {@link Kind#USER} style
+     * directly below the question (reusing the question's one-line bottom margin and adding a
+     * one-line bottom margin before the following tool row).
+     */
+    void appendChoiceAnswer(String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        resetThinkingBlock();
+        closeAssistantSegment(false);
+        String line = text.endsWith("\n") ? text : text + "\n";
+        if (!atLineStart) {
+            line = "\n" + line;
+        }
+        StyledDocument doc = getStyledDocument();
+        int insertionStart = doc.getLength();
+        SimpleAttributeSet attributes = styleFor(Kind.USER, ChatPalette.forComponent(this));
+        Font font = getFont();
+        int lineHeight = font == null ? 13 : getFontMetrics(font).getHeight();
+        try {
+            doc.insertString(insertionStart, line, attributes);
+            int firstContent = firstContentOffset(line);
+            int lastContent = lastContentOffset(line);
+            if (firstContent < lastContent) {
+                TranscriptMessageSpacing.apply(doc, insertionStart + firstContent,
+                        insertionStart + lastContent, 0F, lineHeight);
+            }
+        } catch (BadLocationException ignored) {
+            return;
+        }
+        atLineStart = true;
+        lastRenderedKind = Kind.USER;
+        SwingUtilities.invokeLater(this::scrollToBottom);
+    }
+
     private void startAssistantMessage() {
         StyledDocument doc = getStyledDocument();
         String previous = closeAssistantSegment(false);
@@ -505,7 +575,7 @@ final class ChatTranscriptPane extends JTextPane {
         return bar.getValue() + extent >= max - 16;
     }
 
-    private void scrollToBottom() {
+    void scrollToBottom() {
         if (scrollPending) {
             return;
         }

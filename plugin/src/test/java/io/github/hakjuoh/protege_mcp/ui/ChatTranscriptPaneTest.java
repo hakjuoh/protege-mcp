@@ -453,6 +453,25 @@ class ChatTranscriptPaneTest {
                 pane.getStyledDocument().getParagraphElement(secondRowOffset).getAttributes()));
     }
 
+    @Test
+    void choiceQuestionLeavesOneLineGapAndRecordsUserSelectionBelow() throws Exception {
+        ChatTranscriptPane pane = transcript();
+        pane.appendChoiceQuestion("Which format would you like?");
+        String afterQuestion = pane.getText();
+        int qOffset = afterQuestion.indexOf("Which format would you like?");
+        assertTrue(qOffset >= 0);
+        float lineHeight = pane.getFontMetrics(pane.getFont()).getHeight();
+        assertTrue(StyleConstants.getSpaceBelow(
+                pane.getStyledDocument().getParagraphElement(qOffset).getAttributes()) >= lineHeight,
+                "choice question must have at least one line of bottom margin");
+
+        pane.appendChoiceAnswer("> OTTR (stOTTR) (selected_id: ottr)");
+        String afterAnswer = pane.getText();
+        int ansOffset = afterAnswer.indexOf("> OTTR (stOTTR) (selected_id: ottr)");
+        assertTrue(ansOffset > qOffset, "selected choice must appear below the question");
+        assertParagraphSpacing(pane.getStyledDocument(), ansOffset, 0F, lineHeight);
+    }
+
     private static void assertParagraphSpacing(StyledDocument doc, int offset,
             float expectedAbove, float expectedBelow) {
         assertEquals(expectedAbove, StyleConstants.getSpaceAbove(

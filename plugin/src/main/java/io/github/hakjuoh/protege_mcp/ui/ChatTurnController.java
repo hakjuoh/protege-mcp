@@ -489,6 +489,20 @@ final class ChatTurnController {
         }
     }
 
+    /** Record an interactive {@code ask_user_choice} question in conversation history for session restore/handoff. */
+    void recordChoiceQuestion(String question) {
+        if (activeProviderId != null && question != null && !question.isBlank()) {
+            history.addAssistant(activeProviderId, question.strip());
+        }
+    }
+
+    /** Record the user's resolved {@code ask_user_choice} answer in conversation history for session restore/handoff. */
+    void recordChoiceAnswer(String answer) {
+        if (activeProviderId != null && answer != null && !answer.isBlank()) {
+            history.addUser(activeProviderId, answer.strip());
+        }
+    }
+
     /** Stop timers, revoke credentials and cancel the active process; must run on the EDT. */
     void dispose() {
         if (flushTimer.isRunning()) {

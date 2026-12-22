@@ -102,6 +102,7 @@ public class ChatView extends AbstractOWLViewComponent {
     private JSplitPane workspaceSplit;
     private AssistantPromptBar promptBar;
     private JButton revokeGrantsButton;
+    private JPanel grantBar;
     private OWLModelManagerListener modelManagerListener;
     private ActiveOntologyEvents activeOntologyEvents;
     private ExecutorService policyLoader;
@@ -532,7 +533,9 @@ public class ChatView extends AbstractOWLViewComponent {
                             c.assistantClientId(turnController.conversationId()));
                 },
                 () -> disposed,
-                this::updateRevokeGrantsButton);
+                this::updateRevokeGrantsButton,
+                this::appendChoiceQuestionToTranscript,
+                this::appendChoiceAnswerToTranscript);
         revokeGrantsButton = new JButton("Revoke temporary grants");
         revokeGrantsButton.setVisible(false);
         revokeGrantsButton.setFocusable(false);
@@ -545,9 +548,10 @@ public class ChatView extends AbstractOWLViewComponent {
             }
             updateRevokeGrantsButton();
         });
-        JPanel grantBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
+        grantBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
         grantBar.setOpaque(false);
         grantBar.add(revokeGrantsButton);
+        grantBar.setVisible(false);
         JPanel promptContainer = new JPanel(new BorderLayout(0, 4));
         promptContainer.setOpaque(false);
         promptContainer.add(promptBar, BorderLayout.CENTER);
@@ -557,6 +561,52 @@ public class ChatView extends AbstractOWLViewComponent {
         bar.add(promptContainer, BorderLayout.NORTH);
         bar.add(inputPanel, BorderLayout.CENTER);
         return bar;
+    }
+
+    private void appendChoiceQuestionToTranscript(String question) {
+        if (transcript == null || question == null || question.isBlank()) {
+            return;
+        }
+        transcript.appendChoiceQuestion(question);
+        if (turnController != null) {
+            turnController.recordChoiceQuestion(question);
+        }
+    }
+
+    private void appendChoiceAnswerToTranscript(
+            io.github.hakjuoh.protege_mcp.tools.InteractivePromptGateway.ChoiceResponse response) {
+        if (transcript == null || response == null) {
+            return;
+        }
+        String rendered = formatChoiceResponse(response);
+        transcript.appendChoiceAnswer("> " + rendered);
+        if (turnController != null) {
+            turnController.recordChoiceAnswer(rendered);
+        }
+    }
+
+    static String formatChoiceResponse(
+            io.github.hakjuoh.protege_mcp.tools.InteractivePromptGateway.ChoiceResponse response) {
+        if (response == null) {
+            return "(answered: false)";
+        }
+        if (!response.answered()) {
+            String reason = response.reason() != null && !response.reason().isBlank()
+                    ? response.reason() : "cancelled";
+            return "(answered: false, reason: " + reason + ")";
+        }
+        if (response.customText() != null) {
+            return response.customText() + " (selected_id: " + response.selectedId() + ")";
+        }
+        String label = response.selectedLabel() != null ? response.selectedLabel() : "";
+        String id = response.selectedId() != null ? response.selectedId() : "";
+        if (label.isBlank()) {
+            return "(selected_id: " + id + ")";
+        }
+        if (id.isBlank()) {
+            return label;
+        }
+        return label + " (selected_id: " + id + ")";
     }
 
     private void updateRevokeGrantsButton() {
@@ -570,6 +620,9 @@ public class ChatView extends AbstractOWLViewComponent {
                 && !grants.listActiveGrants(
                         c.assistantClientId(turnController.conversationId())).isEmpty();
         revokeGrantsButton.setVisible(hasGrants);
+        if (grantBar != null) {
+            grantBar.setVisible(hasGrants);
+        }
     }
 
     /** Connects attachment errors to this transcript; package-private for headless wiring tests. */
