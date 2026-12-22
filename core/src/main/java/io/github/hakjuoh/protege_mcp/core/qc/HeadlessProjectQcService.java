@@ -602,7 +602,8 @@ public final class HeadlessProjectQcService {
             if (timeout <= 0) throw new IllegalArgumentException("reasoning.timeout_ms must be positive");
             Map<String, Object> iri = object(root.get("iri_policy"));
             Pattern iriPattern = compilePattern(string(iri.get("pattern")));
-            Map<String, Object> structural = object(validation.get("structural"));
+            PolicyGovernanceConfig.StructuralSettings structuralSettings =
+                    PolicyGovernanceConfig.structuralSettingsFromMap(root);
             Map<String, Object> cqs = object(validation.get("competency_questions"));
             String cqTier = "provisional".equalsIgnoreCase(string(cqs.get("tier")))
                     ? "provisional" : "release";
@@ -611,8 +612,8 @@ public final class HeadlessProjectQcService {
                     timeout, string(reasoning.get("reasoner")), iriPattern,
                     strings(iri.get("required_namespaces")), gov.requiredAnnotations(),
                     gov.rules(),
-                    new LinkedHashSet<>(strings(structural.get("disabled"))),
-                    stringMap(object(structural.get("severity_overrides"))),
+                    structuralSettings.disabled(),
+                    structuralSettings.severityOverrides(),
                     string(root.get("plugin_version")),
                     cqTier);
         }

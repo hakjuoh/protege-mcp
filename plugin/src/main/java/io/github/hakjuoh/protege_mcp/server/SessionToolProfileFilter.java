@@ -67,6 +67,10 @@ final class SessionToolProfileFilter implements Filter {
         String sessionId = httpReq.getHeader(SESSION_HEADER);
         boolean hasSessionId = sessionId != null && !sessionId.isBlank();
 
+        AuthenticatedPrincipal principal = principalOf(httpReq);
+        Set<String> sessionCatalog = registry.catalogFor(principal);
+        Set<String> capabilities = principal == null ? Set.of() : principal.capabilities();
+
         if (hasSessionId) {
             NegotiatedProfile bound = registry.get(sessionId);
             try {
@@ -76,8 +80,8 @@ final class SessionToolProfileFilter implements Filter {
                     // Reject malformed/conflicting/widening headers even for unknown session ids.
                     ToolProfileNegotiator.negotiate(
                             registry.serverCeiling(),
-                            principalCapabilities(httpReq),
-                            registry.registeredTools(),
+                            capabilities,
+                            sessionCatalog,
                             queryProfiles,
                             headerProfiles,
                             InitializeChannels.none());
@@ -110,8 +114,8 @@ final class SessionToolProfileFilter implements Filter {
             try {
                 negotiated = ToolProfileNegotiator.negotiate(
                         registry.serverCeiling(),
-                        principalCapabilities(httpReq),
-                        registry.registeredTools(),
+                        capabilities,
+                        sessionCatalog,
                         queryProfiles,
                         headerProfiles,
                         inspection.channels());
@@ -134,8 +138,8 @@ final class SessionToolProfileFilter implements Filter {
         try {
             ToolProfileNegotiator.negotiate(
                     registry.serverCeiling(),
-                    principalCapabilities(httpReq),
-                    registry.registeredTools(),
+                    capabilities,
+                    sessionCatalog,
                     queryProfiles,
                     headerProfiles,
                     InitializeChannels.none());
@@ -146,12 +150,9 @@ final class SessionToolProfileFilter implements Filter {
         chain.doFilter(httpReq, httpResp);
     }
 
-    private static Set<String> principalCapabilities(HttpServletRequest req) {
+    private static AuthenticatedPrincipal principalOf(HttpServletRequest req) {
         Object value = req.getAttribute(AuthenticatedPrincipal.REQUEST_ATTRIBUTE);
-        if (value instanceof AuthenticatedPrincipal principal) {
-            return principal.capabilities();
-        }
-        return Set.of();
+        return value instanceof AuthenticatedPrincipal principal ? principal : null;
     }
 
     @SuppressWarnings("unchecked")

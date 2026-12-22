@@ -48,6 +48,11 @@ public record AuthenticatedPrincipal(int version, String type, String clientId, 
         return CapabilityAuthorizer.allows(capabilities, capability);
     }
 
+    /** Whether this principal belongs to an in-Protégé Ontology Assistant session. */
+    public boolean isAssistantSession() {
+        return type != null && type.startsWith("assistant:");
+    }
+
     /**
      * Identity for a request forwarded by an older broker that sends no principal header.
      * Mixed-version operation is supported while an older shared broker is still alive.

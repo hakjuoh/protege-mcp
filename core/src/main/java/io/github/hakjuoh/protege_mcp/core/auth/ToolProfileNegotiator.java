@@ -32,6 +32,39 @@ public final class ToolProfileNegotiator {
     private static final Set<String> EXTERNAL_TERM_TOOLS = Set.of(
             "search_external_terms", "inspect_external_term", "propose_term_reuse");
 
+    /**
+     * Live interactive UI tools that are advertised and callable only within an active
+     * Protégé Ontology Assistant session (excluded from external MCP client sessions).
+     */
+    public static final Set<String> ASSISTANT_ONLY_TOOLS = Set.of(
+            BuiltInTool.ASK_USER_CHOICE.wireName(),
+            BuiltInTool.FOCUS_ENTITY_IN_UI.wireName());
+
+    public static boolean isAssistantOnly(String toolName) {
+        return toolName != null && ASSISTANT_ONLY_TOOLS.contains(toolName);
+    }
+
+    /**
+     * Restrict {@code catalogTools} to tools appropriate for the connecting session surface.
+     * External MCP clients do not see Ontology Assistant-only UI tools; Ontology Assistant
+     * sessions receive them in addition to the standard catalog (still bounded by tool profile).
+     */
+    public static Set<String> filterCatalogForSession(Set<String> catalogTools, boolean assistantSession) {
+        if (catalogTools == null || catalogTools.isEmpty()) {
+            return Set.of();
+        }
+        if (assistantSession) {
+            return Collections.unmodifiableSet(new LinkedHashSet<>(catalogTools));
+        }
+        Set<String> filtered = new LinkedHashSet<>(catalogTools.size());
+        for (String tool : catalogTools) {
+            if (!ASSISTANT_ONLY_TOOLS.contains(tool)) {
+                filtered.add(tool);
+            }
+        }
+        return Collections.unmodifiableSet(filtered);
+    }
+
     private ToolProfileNegotiator() {
     }
 

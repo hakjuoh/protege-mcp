@@ -5,6 +5,7 @@ import static io.github.hakjuoh.protege_mcp.ui.ChatIcons.iconButton;
 
 import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
+import io.github.hakjuoh.protege_mcp.chat.ProtegeFocusLinks;
 import io.github.hakjuoh.protege_mcp.chat.Providers;
 import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
@@ -87,6 +88,7 @@ public class ChatView extends AbstractOWLViewComponent {
                     + " Antigravity (`agy`), or OpenCode (`opencode`) and log in, then reopen this"
                     + " view. You can also set the CLI path in Preferences ▸ Ontology Assistant.\n";
     private ChatTranscriptPane transcript;
+    private final ChatEntityFocusSupport entityFocusSupport = new ChatEntityFocusSupport();
     private JTextArea input;
     private JButton sendButton;
     private JButton attachButton;
@@ -185,6 +187,13 @@ public class ChatView extends AbstractOWLViewComponent {
 
         transcript =
                 new ChatTranscriptPane(() -> turnController != null && turnController.isRunning());
+        transcript.setEntityLinkPreprocessor(md -> ProtegeFocusLinks.linkifyMarkdown(
+                md, token -> entityFocusSupport.resolveEntityIri(getOWLModelManager(), token)));
+        transcript.setProtegeLinkHandler(url -> {
+            if (!ChatEntityFocusSupport.focusFromUrl(getOWLModelManager(), getOWLWorkspace(), url)) {
+                transcript.append(Kind.ERROR, "\nCould not locate entity in Protégé for link: " + url + "\n");
+            }
+        });
         // Auto-scroll to the bottom of the stream is driven by setCaretPosition(end) after each
         // batch, under the caret's default update policy (same as before Markdown rendering). The
         // streaming re-render's remove + insert run inside one EDT event, so no intermediate caret
@@ -225,6 +234,7 @@ public class ChatView extends AbstractOWLViewComponent {
                     || type == EventType.ONTOLOGY_RELOADED
                     || type == EventType.ONTOLOGY_CREATED
                     || type == EventType.ONTOLOGY_SAVED) {
+                entityFocusSupport.invalidate();
                 invalidatePolicySelection();
                 SwingUtilities.invokeLater(this::refreshOntologySelectorAndPolicy);
             }

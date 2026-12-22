@@ -47,6 +47,15 @@ public final class SessionToolProfileRegistry {
         return registeredTools;
     }
 
+    /**
+     * Effective catalog for a connecting principal: Ontology Assistant sessions receive
+     * assistant-only UI tools in addition to the standard catalog; external MCP clients do not.
+     */
+    public Set<String> catalogFor(AuthenticatedPrincipal principal) {
+        boolean assistantSession = principal != null && principal.isAssistantSession();
+        return ToolProfileNegotiator.filterCatalogForSession(registeredTools, assistantSession);
+    }
+
     public void bind(String sessionId, NegotiatedProfile profile) {
         if (sessionId != null && !sessionId.isBlank() && profile != null) {
             sessions.put(sessionId, profile);
@@ -97,7 +106,7 @@ public final class SessionToolProfileRegistry {
         return ToolProfileNegotiator.negotiate(
                 serverCeiling,
                 principal == null ? Set.of() : principal.capabilities(),
-                registeredTools,
+                catalogFor(principal),
                 java.util.List.of(),
                 java.util.List.of(),
                 InitializeChannels.none());

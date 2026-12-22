@@ -16,6 +16,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
@@ -40,6 +42,7 @@ import javax.swing.text.StyledDocument;
 
 import io.github.hakjuoh.protege_mcp.chat.AssistantSegment;
 import io.github.hakjuoh.protege_mcp.chat.ChatMarkdown;
+import io.github.hakjuoh.protege_mcp.chat.ProtegeFocusLinks;
 import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 import io.github.hakjuoh.protege_mcp.chat.TranscriptMessageSpacing;
 
@@ -80,6 +83,7 @@ final class ChatTranscriptPane extends JTextPane {
 
     private final BooleanSupplier turnActive;
     private final AssistantSegment assistantSegment = new AssistantSegment();
+    private Consumer<String> protegeLinkHandler;
 
     private boolean atLineStart = true;
     private Kind lastRenderedKind;
@@ -99,6 +103,14 @@ final class ChatTranscriptPane extends JTextPane {
         assistantSegment.setTableComponentFactory(this::buildTableComponent);
         installLinkHandlers();
         installContextMenu();
+    }
+
+    void setEntityLinkPreprocessor(UnaryOperator<String> preprocessor) {
+        assistantSegment.setMarkdownPreprocessor(preprocessor);
+    }
+
+    void setProtegeLinkHandler(Consumer<String> handler) {
+        this.protegeLinkHandler = handler;
     }
 
     boolean isAtLineStart() {
@@ -622,7 +634,8 @@ final class ChatTranscriptPane extends JTextPane {
             public void mouseMoved(MouseEvent event) {
                 String url = linkAt(event.getPoint());
                 if (url != null) {
-                    setToolTipText(url);
+                    setToolTipText(ProtegeFocusLinks.isFocusUrl(url)
+                            ? ProtegeFocusLinks.tooltipFor(url) : url);
                     setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                     return;
                 }
@@ -927,6 +940,9 @@ final class ChatTranscriptPane extends JTextPane {
             @Override
             public void mouseMoved(MouseEvent event) {
                 String url = linkAtInPane(cell, event.getPoint());
+                cell.setToolTipText(url == null ? null
+                        : (ProtegeFocusLinks.isFocusUrl(url)
+                                ? ProtegeFocusLinks.tooltipFor(url) : url));
                 cell.setCursor(url != null
                         ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
                         : Cursor.getDefaultCursor());
@@ -1021,6 +1037,12 @@ final class ChatTranscriptPane extends JTextPane {
     }
 
     private void openLink(String url) {
+        if (ProtegeFocusLinks.isFocusUrl(url)) {
+            if (protegeLinkHandler != null) {
+                protegeLinkHandler.accept(url);
+            }
+            return;
+        }
         String lower = url.toLowerCase(java.util.Locale.ROOT);
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             return;

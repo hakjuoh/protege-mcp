@@ -1179,9 +1179,11 @@ final class HeadlessSessionWorkspace {
         Set<OWLOntology> closure = activeOntology.getImportsClosure();
         io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary.PolicyHints policyHints =
                 io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.policyHints(loadedPolicy);
+        io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structuralSettings =
+                io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.structuralSettings(loadedPolicy);
         StructuralQcService.InspectionResult inspected = StructuralQcService.inspect(
                 activeOntology, closure, includeImports, requestedChecks, limit,
-                includeQualitySmells, policyHints);
+                includeQualitySmells, policyHints, structuralSettings);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("scope", includeImports ? "imports_closure" : "active");

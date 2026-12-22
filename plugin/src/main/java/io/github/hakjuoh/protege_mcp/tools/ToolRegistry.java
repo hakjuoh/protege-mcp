@@ -414,9 +414,14 @@ public final class ToolRegistry {
             ToolProfileNegotiator.NegotiatedProfile effective =
                     sessionProfiles.effectiveForCall(sessionId, principal);
             if (!effective.allows(tool)) {
+                boolean assistantOnlyDenied = ToolProfileNegotiator.isAssistantOnly(tool)
+                        && (principal == null || !principal.isAssistantSession());
+                String message = assistantOnlyDenied
+                        ? "Tool '" + tool + "' is only available in Ontology Assistant sessions."
+                        : "Tool '" + tool + "' is excluded by active tool profile '"
+                                + effective.effectiveId() + "'.";
                 throw new ToolArgException("tool_profile_denied",
-                        "Tool '" + tool + "' is excluded by active tool profile '"
-                                + effective.effectiveId() + "'.",
+                        message,
                         Map.of("tool", tool,
                                 "tool_profile", effective.effectiveId(),
                                 "effects_prevented", true), false);

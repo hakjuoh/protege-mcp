@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.core.qc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -412,6 +413,48 @@ class StructuralQcServiceTest {
         assertEquals(1, byId.get("missing_definition").get("count"));
         assertEquals(0, byId.get("multiple_labels").get("count"));
         assertEquals(1, byId.get("isolated_class").get("count"));
+    }
+
+    @Test
+    void inspectHonorsPolicyDisabledChecksAndSeverityOverrides() throws Exception {
+        Fixture fixture = fixture();
+        var parent = fixture.data.getOWLClass(IRI.create("https://example.org/test#Parent"));
+        var child = fixture.data.getOWLClass(IRI.create("https://example.org/test#Child"));
+        var prop = fixture.data.getOWLObjectProperty(IRI.create("https://example.org/test#rel"));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(parent));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(child));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(prop));
+        // Redundant SubClassOf alongside EquivalentClass
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLSubClassOfAxiom(child, parent));
+        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLEquivalentClassesAxiom(
+                child,
+                fixture.data.getOWLObjectIntersectionOf(
+                        parent,
+                        fixture.data.getOWLObjectSomeValuesFrom(prop, parent))));
+
+        PolicyGovernanceConfig.StructuralSettings settings = new PolicyGovernanceConfig.StructuralSettings(
+                Set.of("missing_label", "redundant_subclass_axiom"),
+                Map.of("missing_definition", "error"));
+
+        StructuralQcService.InspectionResult inspected = StructuralQcService.inspect(
+                fixture.root, Set.of(fixture.root), false, List.of(), 25, true,
+                EntityVocabulary.PolicyHints.NONE, settings);
+        Map<String, Map<String, Object>> byId = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> c : inspected.checksJson()) {
+            byId.put(String.valueOf(c.get("id")), c);
+        }
+        assertFalse(byId.containsKey("missing_label"),
+                "Policy-disabled structural check must be skipped on default inspect");
+        assertFalse(byId.containsKey("redundant_subclass_axiom"),
+                "Policy-disabled modeling smell must be skipped on default inspect");
+        assertEquals("error", byId.get("missing_definition").get("severity"),
+                "Policy severity_override must apply to structural check");
+
+        // Even when explicitly listed in checks, policy-disabled checks remain suppressed
+        StructuralQcService.InspectionResult explicit = StructuralQcService.inspect(
+                fixture.root, Set.of(fixture.root), false, List.of("redundant_subclass_axiom"),
+                25, true, EntityVocabulary.PolicyHints.NONE, settings);
+        assertEquals(0, explicit.checksJson().size());
     }
 
     @SuppressWarnings("unchecked")

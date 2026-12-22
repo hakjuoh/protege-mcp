@@ -501,13 +501,20 @@ public final class ChatMarkdown {
         }
     }
 
-    /** The destination if it is a http(s) URL (the only schemes the view will open), else null. */
+    /**
+     * The destination if it is an allowed clickable scheme ({@code http(s)://} or internal
+     * {@code protege://focus?...}), else null.
+     */
     private static String clickableUrl(String destination) {
         if (destination == null) {
             return null;
         }
         String lower = destination.toLowerCase(Locale.ROOT);
-        return lower.startsWith("http://") || lower.startsWith("https://") ? destination : null;
+        if (lower.startsWith("http://") || lower.startsWith("https://")
+                || ProtegeFocusLinks.isFocusUrl(destination)) {
+            return destination;
+        }
+        return null;
     }
 
     /**

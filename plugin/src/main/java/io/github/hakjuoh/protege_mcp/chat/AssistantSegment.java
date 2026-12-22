@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import javax.swing.JComponent;
 import javax.swing.text.BadLocationException;
@@ -46,9 +47,22 @@ public final class AssistantSegment {
     private int lastBaseFontSize = -1;
     private ChatMarkdown.Palette lastPalette = ChatMarkdown.Palette.light();
     private Function<ChatMarkdown.TableModel, JComponent> tableComponentFactory;
+    private UnaryOperator<String> markdownPreprocessor = UnaryOperator.identity();
 
     public void setTableComponentFactory(Function<ChatMarkdown.TableModel, JComponent> factory) {
         this.tableComponentFactory = factory;
+    }
+
+    public void setMarkdownPreprocessor(UnaryOperator<String> preprocessor) {
+        this.markdownPreprocessor = preprocessor == null ? UnaryOperator.identity() : preprocessor;
+    }
+
+    private String preprocess(String rawMarkdown) {
+        if (rawMarkdown == null || rawMarkdown.isEmpty()) {
+            return rawMarkdown;
+        }
+        String transformed = markdownPreprocessor.apply(rawMarkdown);
+        return transformed == null ? rawMarkdown : transformed;
     }
 
     public boolean isOpen() {
@@ -98,10 +112,11 @@ public final class AssistantSegment {
         int nextFreeze = findSafeFreezeEnd(source, frozenSourceEnd);
         if (nextFreeze > frozenSourceEnd) {
             List<ChatMarkdown.Run> newlyFrozen =
-                    ChatMarkdown.render(source.substring(frozenSourceEnd, nextFreeze),
+                    ChatMarkdown.render(preprocess(source.substring(frozenSourceEnd, nextFreeze)),
                             baseFontSize, resolvedPalette);
             List<ChatMarkdown.Run> nextTail =
-                    ChatMarkdown.render(source.substring(nextFreeze), baseFontSize, resolvedPalette);
+                    ChatMarkdown.render(preprocess(source.substring(nextFreeze)),
+                            baseFontSize, resolvedPalette);
 
             List<ChatMarkdown.Run> addedFrozen = new ArrayList<>(newlyFrozen.size() + 2);
             if (!newlyFrozen.isEmpty()) {
@@ -134,7 +149,7 @@ public final class AssistantSegment {
         } else {
             String tailSource = frozenSourceEnd == 0 ? source : source.substring(frozenSourceEnd);
             List<ChatMarkdown.Run> renderedTail =
-                    ChatMarkdown.render(tailSource, baseFontSize, resolvedPalette);
+                    ChatMarkdown.render(preprocess(tailSource), baseFontSize, resolvedPalette);
             List<ChatMarkdown.Run> nextTail = new ArrayList<>(renderedTail.size() + 1);
             if (pendingBlockSeparator && !renderedTail.isEmpty()) {
                 nextTail.add(separatorRun(baseFontSize, resolvedPalette));
@@ -188,7 +203,7 @@ public final class AssistantSegment {
             currentRuns.addAll(frozenRuns);
             currentRuns.addAll(tailRuns);
             List<ChatMarkdown.Run> finalRawRuns =
-                    new ArrayList<>(ChatMarkdown.render(source, lastBaseFontSize, lastPalette));
+                    new ArrayList<>(ChatMarkdown.render(preprocess(source), lastBaseFontSize, lastPalette));
             applyRuns(doc, from, currentRuns, finalRawRuns);
         }
         int end = doc.getLength();   // suffix invariant: the open segment always ends the document

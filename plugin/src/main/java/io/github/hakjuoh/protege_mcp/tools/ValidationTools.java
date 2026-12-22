@@ -80,7 +80,7 @@ public final class ValidationTools {
                             List<ValidationSupport.CheckCount> mechanicalCounts,
                             int totalIssues,
                             Map<String, Object> reasonerJson,
-                            ProjectPolicyTools.PolicyContext policyContext,
+                            ProjectPolicy policy,
                             OWLOntology flattenedClosure,
                             Set<OWLAxiom> ownedAxioms,
                             Set<OWLAnnotation> ownedHeaders) {
@@ -100,17 +100,23 @@ public final class ValidationTools {
                         EntityVocabulary.PolicyHints policyHints =
                                 io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
                                         .policyHints(capturedPolicy);
+                        io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structural =
+                                io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
+                                        .structuralSettings(capturedPolicy);
                         List<Finding> findings = analyze(scope, closure, policyHints);
                         List<Map<String, Object>> checksJson = new ArrayList<>();
                         List<ValidationSupport.CheckCount> mechanicalCounts = new ArrayList<>();
                         int totalIssues = 0;
                         int irisPerGroup = Math.min(limit, 10);
                         for (Finding f : findings) {
+                            if (structural.isDisabled(f.id)) {
+                                continue;
+                            }
                             if (!requested.isEmpty() && !requested.contains(f.id)) {
                                 continue;
                             }
                             totalIssues += f.count();
-                            checksJson.add(f.toJson(mm, limit));
+                            checksJson.add(structural.withSeverityOverride(f.toJson(mm, limit)));
                             List<String> sampleIris = irisPerGroup <= 0
                                     ? List.of()
                                     : f.entities.stream()
@@ -122,6 +128,10 @@ public final class ValidationTools {
                         }
                         Set<String> enabledSmells = StructuralQcService.resolveEnabledSmells(
                                 requested, includeQualitySmells);
+                        if (!structural.disabled().isEmpty() && !enabledSmells.isEmpty()) {
+                            enabledSmells = new LinkedHashSet<>(enabledSmells);
+                            enabledSmells.removeAll(structural.disabled());
+                        }
                         if (!enabledSmells.isEmpty()) {
                             OWLReasonerManager rm = mm.getOWLReasonerManager();
                             ReasonerStatus st = rm == null ? null : rm.getReasonerStatus();
@@ -131,7 +141,7 @@ public final class ValidationTools {
                                             : null;
                             for (Map<String, Object> smell : io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
                                     active, includeImports, enabledSmells, limit, classified, policyHints)) {
-                                checksJson.add(smell);
+                                checksJson.add(structural.withSeverityOverride(smell));
                                 if (smell.get("count") instanceof Number n) {
                                     totalIssues += n.intValue();
                                 }
@@ -156,13 +166,10 @@ public final class ValidationTools {
                             }
                         }
                         return new CapturedValidation(checksJson, mechanicalCounts, totalIssues,
-                                reasonerJson, policyCtx, flattenedClosure, ownedAxioms, ownedHeaders);
+                                reasonerJson, capturedPolicy, flattenedClosure, ownedAxioms, ownedHeaders);
                     }, timeoutMs);
 
-                    ProjectPolicy policy = ProjectPolicyLoader.load(null,
-                            captured.policyContext().documentPath(),
-                            captured.policyContext().activeOntologyIri(),
-                            captured.policyContext().installedReasoners());
+                    ProjectPolicy policy = captured.policy();
 
                     Tools.Json json = Tools.json()
                             .put("scope", includeImports ? "imports_closure" : "active")
@@ -225,7 +232,10 @@ public final class ValidationTools {
                     int timeout = Tools.optPositiveInt(a, "timeout_ms", 60_000);
                     final int timeoutMs = timeout;
 
-                    List<Map<String, Object>> smells = ctx.access().compute(mm -> {
+                    record CapturedSmells(int checksRun, List<Map<String, Object>> smells) {
+                    }
+
+                    CapturedSmells capturedSmells = ctx.access().compute(mm -> {
                         OWLOntology active = mm.getActiveOntology();
                         ProjectPolicyTools.PolicyContext policyCtx = ProjectPolicyTools.capture(mm);
                         ProjectPolicy capturedPolicy = ProjectPolicyLoader.load(null,
@@ -235,16 +245,30 @@ public final class ValidationTools {
                         EntityVocabulary.PolicyHints policyHints =
                                 io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
                                         .policyHints(capturedPolicy);
+                        io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structural =
+                                io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
+                                        .structuralSettings(capturedPolicy);
+                        Set<String> effectiveSmells = new LinkedHashSet<>(enabledSmells);
+                        if (!structural.disabled().isEmpty()) {
+                            effectiveSmells.removeAll(structural.disabled());
+                        }
                         OWLReasonerManager rm = mm.getOWLReasonerManager();
                         ReasonerStatus st = rm == null ? null : rm.getReasonerStatus();
                         OWLReasoner classified =
                                 withReasoner && st == ReasonerStatus.INITIALIZED
                                         ? rm.getCurrentReasoner()
                                         : null;
-                        return io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
-                                active, includeImports, enabledSmells, limit, classified, policyHints);
+                        List<Map<String, Object>> results = effectiveSmells.isEmpty()
+                                ? List.of()
+                                : io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
+                                        active, includeImports, effectiveSmells, limit, classified, policyHints)
+                                        .stream()
+                                        .map(structural::withSeverityOverride)
+                                        .toList();
+                        return new CapturedSmells(effectiveSmells.size(), results);
                     }, timeoutMs);
 
+                    List<Map<String, Object>> smells = capturedSmells.smells();
                     Map<String, Integer> summary = new LinkedHashMap<>();
                     int totalIssues = 0;
                     for (Map<String, Object> smell : smells) {
@@ -256,7 +280,7 @@ public final class ValidationTools {
 
                     return Tools.json()
                             .put("scope", includeImports ? "imports_closure" : "active")
-                            .put("checks_run", enabledSmells.size())
+                            .put("checks_run", capturedSmells.checksRun())
                             .put("findings_count", smells.size())
                             .put("total_issues", totalIssues)
                             .put("summary", summary)

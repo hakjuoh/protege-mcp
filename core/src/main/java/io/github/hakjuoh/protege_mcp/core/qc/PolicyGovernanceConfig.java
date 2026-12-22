@@ -38,6 +38,77 @@ public record PolicyGovernanceConfig(
                 PolicyGovernanceService.Rules.empty(), Map.of());
     }
 
+    /** Shared extraction of {@code validation.structural} disabled checks and severity overrides. */
+    public record StructuralSettings(Set<String> disabled, Map<String, String> severityOverrides) {
+
+        public static final StructuralSettings EMPTY = new StructuralSettings(Set.of(), Map.of());
+
+        public StructuralSettings {
+            disabled = disabled == null
+                    ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(disabled));
+            severityOverrides = severityOverrides == null
+                    ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(severityOverrides));
+        }
+
+        public boolean isDisabled(String checkId) {
+            return checkId != null && disabled.contains(checkId);
+        }
+
+        public String effectiveSeverity(String checkId, String defaultSeverity) {
+            if (checkId != null && severityOverrides.containsKey(checkId)) {
+                return normalizeSeverity(severityOverrides.get(checkId));
+            }
+            return defaultSeverity;
+        }
+
+        public Map<String, Object> withSeverityOverride(Map<String, Object> findingRow) {
+            if (findingRow == null || severityOverrides.isEmpty()) {
+                return findingRow;
+            }
+            Object rawId = findingRow.get("id");
+            if (rawId instanceof String id && severityOverrides.containsKey(id)) {
+                Map<String, Object> copy = new LinkedHashMap<>(findingRow);
+                copy.put("severity", normalizeSeverity(severityOverrides.get(id)));
+                return copy;
+            }
+            return findingRow;
+        }
+    }
+
+    /** Extract {@code validation.structural} settings from a validated policy (or {@link StructuralSettings#EMPTY}). */
+    public static StructuralSettings structuralSettings(ProjectPolicy policy) {
+        if (policy == null || !policy.loaded() || policy.effective().isEmpty()) {
+            return StructuralSettings.EMPTY;
+        }
+        return structuralSettingsFromMap(policy.effective());
+    }
+
+    /** Extract {@code validation.structural} settings from an effective policy map. */
+    public static StructuralSettings structuralSettingsFromMap(Map<String, Object> root) {
+        if (root == null || root.isEmpty()) {
+            return StructuralSettings.EMPTY;
+        }
+        Map<String, Object> validation = object(root.get("validation"));
+        Map<String, Object> structural = object(validation.get("structural"));
+        Set<String> disabled = new LinkedHashSet<>(strings(structural.get("disabled")));
+        Map<String, String> rawOverrides = stringMap(object(structural.get("severity_overrides")));
+        Map<String, String> normalizedOverrides = new LinkedHashMap<>();
+        rawOverrides.forEach((id, sev) -> normalizedOverrides.put(id, normalizeSeverity(sev)));
+        return new StructuralSettings(disabled, normalizedOverrides);
+    }
+
+    public static String normalizeSeverity(String raw) {
+        if (raw == null) {
+            return "warn";
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "error" -> "error";
+            case "warn", "warning" -> "warn";
+            case "info" -> "info";
+            default -> raw.trim().toLowerCase(Locale.ROOT);
+        };
+    }
+
     /** Extract governance settings from a policy (returns {@link #empty()} if absent/unloaded). */
     public static PolicyGovernanceConfig fromPolicy(ProjectPolicy policy) {
         if (policy == null || !policy.loaded() || policy.effective().isEmpty()) {

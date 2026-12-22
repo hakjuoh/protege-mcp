@@ -303,9 +303,10 @@ final class ProjectQcTools {
         Pattern iriPattern = QcRunConfig.compilePattern(string(iri, "pattern"));
         List<String> namespaces = strings(iri.get("required_namespaces"));
         List<String> requiredAnnotations = annotationRequirements(root);
-        Map<String, Object> structural = object(validation, "structural");
-        Set<String> disabled = new LinkedHashSet<>(strings(structural.get("disabled")));
-        Map<String, String> severity = stringMap(object(structural, "severity_overrides"));
+        io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structuralSettings =
+                io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.structuralSettings(policy);
+        Set<String> disabled = structuralSettings.disabled();
+        Map<String, String> severity = structuralSettings.severityOverrides();
 
         Map<String, Object> interoperability = object(root, "interoperability");
         Map<String, Object> metadata = object(interoperability, "metadata");

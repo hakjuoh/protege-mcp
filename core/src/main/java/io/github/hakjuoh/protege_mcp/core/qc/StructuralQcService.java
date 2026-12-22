@@ -58,9 +58,20 @@ public final class StructuralQcService {
     public static InspectionResult inspect(OWLOntology active, Set<OWLOntology> closure,
             boolean includeImports, List<String> requestedChecks, int limit,
             boolean includeQualitySmells, EntityVocabulary.PolicyHints policyHints) {
+        return inspect(active, closure, includeImports, requestedChecks, limit,
+                includeQualitySmells, policyHints, PolicyGovernanceConfig.StructuralSettings.EMPTY);
+    }
+
+    public static InspectionResult inspect(OWLOntology active, Set<OWLOntology> closure,
+            boolean includeImports, List<String> requestedChecks, int limit,
+            boolean includeQualitySmells, EntityVocabulary.PolicyHints policyHints,
+            PolicyGovernanceConfig.StructuralSettings structuralSettings) {
         requireKnownChecks(requestedChecks);
         EntityVocabulary.PolicyHints hints = policyHints == null
                 ? EntityVocabulary.PolicyHints.NONE : policyHints;
+        PolicyGovernanceConfig.StructuralSettings settings = structuralSettings == null
+                ? PolicyGovernanceConfig.StructuralSettings.EMPTY : structuralSettings;
+        boolean explicitRequest = requestedChecks != null && !requestedChecks.isEmpty();
         Set<OWLOntology> scope = includeImports ? closure : Collections.singleton(active);
         List<Check> findings = analyze(scope, closure, hints);
         List<Map<String, Object>> checksJson = new ArrayList<>();
@@ -68,14 +79,16 @@ public final class StructuralQcService {
         int totalIssues = 0;
         int irisPerGroup = Math.min(Math.max(0, limit), 10);
         for (Check f : findings) {
-            if (requestedChecks != null && !requestedChecks.isEmpty()
-                    && !requestedChecks.contains(f.id)) {
+            if (settings.isDisabled(f.id)) {
+                continue;
+            }
+            if (explicitRequest && !requestedChecks.contains(f.id)) {
                 continue;
             }
             totalIssues += f.entities.size();
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", f.id);
-            row.put("severity", f.severity);
+            row.put("severity", settings.effectiveSeverity(f.id, f.severity));
             row.put("title", f.title);
             row.put("count", f.entities.size());
             row.put("suggestion", f.suggestion);
@@ -92,11 +105,15 @@ public final class StructuralQcService {
             mechanical.add(new ValidationSupport.CheckCount(f.id, f.entities.size(), sampleIris));
         }
         Set<String> enabledSmells = resolveEnabledSmells(requestedChecks, includeQualitySmells);
+        if (!settings.disabled().isEmpty() && !enabledSmells.isEmpty()) {
+            enabledSmells = new LinkedHashSet<>(enabledSmells);
+            enabledSmells.removeAll(settings.disabled());
+        }
         if (!enabledSmells.isEmpty()) {
             List<Map<String, Object>> smells = ModelingQualitySmells.run(
                     active, includeImports, enabledSmells, limit, null, hints);
             for (Map<String, Object> smell : smells) {
-                checksJson.add(smell);
+                checksJson.add(settings.withSeverityOverride(smell));
                 if (smell.get("count") instanceof Number n) {
                     totalIssues += n.intValue();
                 }
