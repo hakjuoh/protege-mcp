@@ -605,6 +605,13 @@ public final class CompetencyQuestionTools {
         result.put("skipped", load.skipped);
         CompetencyQuestionService.flagMissingIds(result, ids,
                 load.cqs.stream().map(cq -> cq.id).toList(), failOn);
+        if (load.defaultTier != null && !load.defaultTier.isBlank()) {
+            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder()
+                    .record("validation.competency_questions",
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
+                            "tier=" + load.defaultTier)
+                    .putInto(result);
+        }
         return Tools.ok(obfuscate
                 ? QcReportObfuscator.obfuscateCompetencyQuestionsResult(result)
                 : result);

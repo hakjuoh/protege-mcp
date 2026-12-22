@@ -148,6 +148,17 @@ public final class GovernanceTools {
                     if (!p1.notes.isEmpty()) {
                         json.put("notes", p1.notes);
                     }
+                    if (!finalEvidencedIris.isEmpty()) {
+                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
+                                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder()
+                                        .record("external_terms.reuse_ledger",
+                                                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_ENFORCED,
+                                                "verified_iris=" + finalEvidencedIris.size());
+                        List<Map<String, Object>> effectsList = policyEffects.buildMaps();
+                        if (!effectsList.isEmpty()) {
+                            json.put(io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD, effectsList);
+                        }
+                    }
                     return json
                             .put("note", "Governance rules are project policy, not logical consistency: "
                                     + "run run_reasoner for satisfiability and validate_ontology for "

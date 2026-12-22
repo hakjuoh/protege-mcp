@@ -83,7 +83,8 @@ public final class ValidationTools {
                             ProjectPolicy policy,
                             OWLOntology flattenedClosure,
                             Set<OWLAxiom> ownedAxioms,
-                            Set<OWLAnnotation> ownedHeaders) {
+                            Set<OWLAnnotation> ownedHeaders,
+                            List<Map<String, Object>> policyEffects) {
                     }
 
                     CapturedValidation captured = ctx.access().compute(mm -> {
@@ -103,6 +104,8 @@ public final class ValidationTools {
                         io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structural =
                                 io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
                                         .structuralSettings(capturedPolicy);
+                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
+                                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
                         List<Finding> findings = analyze(scope, closure, policyHints);
                         List<Map<String, Object>> checksJson = new ArrayList<>();
                         List<ValidationSupport.CheckCount> mechanicalCounts = new ArrayList<>();
@@ -110,13 +113,24 @@ public final class ValidationTools {
                         int irisPerGroup = Math.min(limit, 10);
                         for (Finding f : findings) {
                             if (structural.isDisabled(f.id)) {
+                                if (requested.isEmpty() || requested.contains(f.id)) {
+                                    policyEffects.record("validation.structural.disabled",
+                                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SKIPPED,
+                                            f.id);
+                                }
                                 continue;
                             }
                             if (!requested.isEmpty() && !requested.contains(f.id)) {
                                 continue;
                             }
                             totalIssues += f.count();
-                            checksJson.add(structural.withSeverityOverride(f.toJson(mm, limit)));
+                            Map<String, Object> findingJson = structural.withSeverityOverride(f.toJson(mm, limit));
+                            if (structural.severityOverrides().containsKey(f.id)) {
+                                policyEffects.record("validation.structural.severity_overrides",
+                                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SEVERITY_OVERRIDDEN,
+                                        f.id + "=" + findingJson.get("severity"));
+                            }
+                            checksJson.add(findingJson);
                             List<String> sampleIris = irisPerGroup <= 0
                                     ? List.of()
                                     : f.entities.stream()
@@ -129,8 +143,17 @@ public final class ValidationTools {
                         Set<String> enabledSmells = StructuralQcService.resolveEnabledSmells(
                                 requested, includeQualitySmells);
                         if (!structural.disabled().isEmpty() && !enabledSmells.isEmpty()) {
-                            enabledSmells = new LinkedHashSet<>(enabledSmells);
-                            enabledSmells.removeAll(structural.disabled());
+                            Set<String> filtered = new LinkedHashSet<>();
+                            for (String smellId : enabledSmells) {
+                                if (structural.isDisabled(smellId)) {
+                                    policyEffects.record("validation.structural.disabled",
+                                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SKIPPED,
+                                            smellId);
+                                } else {
+                                    filtered.add(smellId);
+                                }
+                            }
+                            enabledSmells = filtered;
                         }
                         if (!enabledSmells.isEmpty()) {
                             OWLReasonerManager rm = mm.getOWLReasonerManager();
@@ -141,7 +164,14 @@ public final class ValidationTools {
                                             : null;
                             for (Map<String, Object> smell : io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
                                     active, includeImports, enabledSmells, limit, classified, policyHints)) {
-                                checksJson.add(structural.withSeverityOverride(smell));
+                                Map<String, Object> adjusted = structural.withSeverityOverride(smell);
+                                Object smellId = adjusted.get("id");
+                                if (smellId instanceof String id && structural.severityOverrides().containsKey(id)) {
+                                    policyEffects.record("validation.structural.severity_overrides",
+                                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SEVERITY_OVERRIDDEN,
+                                            id + "=" + adjusted.get("severity"));
+                                }
+                                checksJson.add(adjusted);
                                 if (smell.get("count") instanceof Number n) {
                                     totalIssues += n.intValue();
                                 }
@@ -166,10 +196,14 @@ public final class ValidationTools {
                             }
                         }
                         return new CapturedValidation(checksJson, mechanicalCounts, totalIssues,
-                                reasonerJson, capturedPolicy, flattenedClosure, ownedAxioms, ownedHeaders);
+                                reasonerJson, capturedPolicy, flattenedClosure, ownedAxioms, ownedHeaders,
+                                policyEffects.buildMaps());
                     }, timeoutMs);
 
                     ProjectPolicy policy = captured.policy();
+                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder finalEffects =
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder()
+                                    .addAll(captured.policyEffects());
 
                     Tools.Json json = Tools.json()
                             .put("scope", includeImports ? "imports_closure" : "active")
@@ -182,6 +216,11 @@ public final class ValidationTools {
                         String profileName = explicitProfile != null
                                 ? explicitProfile
                                 : ValidationSupport.policyOwlProfile(policy);
+                        if (explicitProfile == null && policy != null && policy.loaded()) {
+                            finalEffects.record("reasoning.owl_profile",
+                                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
+                                    profileName);
+                        }
                         QcStageExecution profileExecution = HeadlessQcStageService.profileSnapshot(
                                 captured.flattenedClosure(), captured.ownedAxioms(),
                                 captured.ownedHeaders(), profileName, limit);
@@ -192,6 +231,10 @@ public final class ValidationTools {
                             captured.mechanicalCounts());
                     if (batchHint != null) {
                         json.put("batch_remediation_hint", batchHint);
+                    }
+                    List<Map<String, Object>> effectsList = finalEffects.buildMaps();
+                    if (!effectsList.isEmpty()) {
+                        json.put(io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD, effectsList);
                     }
                     return json
                             .put("reasoner_note", "These are modelling-quality checks. For logical "
@@ -232,7 +275,8 @@ public final class ValidationTools {
                     int timeout = Tools.optPositiveInt(a, "timeout_ms", 60_000);
                     final int timeoutMs = timeout;
 
-                    record CapturedSmells(int checksRun, List<Map<String, Object>> smells) {
+                    record CapturedSmells(int checksRun, List<Map<String, Object>> smells,
+                            List<Map<String, Object>> policyEffects) {
                     }
 
                     CapturedSmells capturedSmells = ctx.access().compute(mm -> {
@@ -248,9 +292,17 @@ public final class ValidationTools {
                         io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structural =
                                 io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
                                         .structuralSettings(capturedPolicy);
-                        Set<String> effectiveSmells = new LinkedHashSet<>(enabledSmells);
-                        if (!structural.disabled().isEmpty()) {
-                            effectiveSmells.removeAll(structural.disabled());
+                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
+                                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
+                        Set<String> effectiveSmells = new LinkedHashSet<>();
+                        for (String smellId : enabledSmells) {
+                            if (structural.isDisabled(smellId)) {
+                                policyEffects.record("validation.structural.disabled",
+                                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SKIPPED,
+                                        smellId);
+                            } else {
+                                effectiveSmells.add(smellId);
+                            }
                         }
                         OWLReasonerManager rm = mm.getOWLReasonerManager();
                         ReasonerStatus st = rm == null ? null : rm.getReasonerStatus();
@@ -258,14 +310,21 @@ public final class ValidationTools {
                                 withReasoner && st == ReasonerStatus.INITIALIZED
                                         ? rm.getCurrentReasoner()
                                         : null;
-                        List<Map<String, Object>> results = effectiveSmells.isEmpty()
-                                ? List.of()
-                                : io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
-                                        active, includeImports, effectiveSmells, limit, classified, policyHints)
-                                        .stream()
-                                        .map(structural::withSeverityOverride)
-                                        .toList();
-                        return new CapturedSmells(effectiveSmells.size(), results);
+                        List<Map<String, Object>> results = new ArrayList<>();
+                        if (!effectiveSmells.isEmpty()) {
+                            for (Map<String, Object> smell : io.github.hakjuoh.protege_mcp.core.qc.ModelingQualitySmells.run(
+                                    active, includeImports, effectiveSmells, limit, classified, policyHints)) {
+                                Map<String, Object> adjusted = structural.withSeverityOverride(smell);
+                                Object smellId = adjusted.get("id");
+                                if (smellId instanceof String id && structural.severityOverrides().containsKey(id)) {
+                                    policyEffects.record("validation.structural.severity_overrides",
+                                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SEVERITY_OVERRIDDEN,
+                                            id + "=" + adjusted.get("severity"));
+                                }
+                                results.add(adjusted);
+                            }
+                        }
+                        return new CapturedSmells(effectiveSmells.size(), results, policyEffects.buildMaps());
                     }, timeoutMs);
 
                     List<Map<String, Object>> smells = capturedSmells.smells();
@@ -278,14 +337,18 @@ public final class ValidationTools {
                         totalIssues += count;
                     }
 
-                    return Tools.json()
+                    Tools.Json out = Tools.json()
                             .put("scope", includeImports ? "imports_closure" : "active")
                             .put("checks_run", capturedSmells.checksRun())
                             .put("findings_count", smells.size())
                             .put("total_issues", totalIssues)
                             .put("summary", summary)
-                            .put("checks", smells)
-                            .result();
+                            .put("checks", smells);
+                    if (!capturedSmells.policyEffects().isEmpty()) {
+                        out.put(io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD,
+                                capturedSmells.policyEffects());
+                    }
+                    return out.result();
                 });
         tools.tool("validate_fol_alignment",
                 (ex, req) -> {

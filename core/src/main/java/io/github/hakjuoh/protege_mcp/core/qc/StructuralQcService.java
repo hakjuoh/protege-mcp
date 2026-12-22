@@ -39,7 +39,12 @@ public final class StructuralQcService {
 
     /** Detailed structural check findings formatted for {@code validate_ontology} (live/headless parity). */
     public record InspectionResult(List<Map<String, Object>> checksJson,
-            List<ValidationSupport.CheckCount> mechanicalCounts, int totalIssues) {
+            List<ValidationSupport.CheckCount> mechanicalCounts, int totalIssues,
+            List<Map<String, Object>> policyEffects) {
+        public InspectionResult(List<Map<String, Object>> checksJson,
+                List<ValidationSupport.CheckCount> mechanicalCounts, int totalIssues) {
+            this(checksJson, mechanicalCounts, totalIssues, List.of());
+        }
     }
 
     /** Run structural checks with bounded offender examples and mechanical counts for batch hints. */
@@ -76,19 +81,31 @@ public final class StructuralQcService {
         List<Check> findings = analyze(scope, closure, hints);
         List<Map<String, Object>> checksJson = new ArrayList<>();
         List<ValidationSupport.CheckCount> mechanical = new ArrayList<>();
+        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
+                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
         int totalIssues = 0;
         int irisPerGroup = Math.min(Math.max(0, limit), 10);
         for (Check f : findings) {
             if (settings.isDisabled(f.id)) {
+                if (!explicitRequest || requestedChecks.contains(f.id)) {
+                    policyEffects.record("validation.structural.disabled",
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SKIPPED, f.id);
+                }
                 continue;
             }
             if (explicitRequest && !requestedChecks.contains(f.id)) {
                 continue;
             }
             totalIssues += f.entities.size();
+            String effectiveSeverity = settings.effectiveSeverity(f.id, f.severity);
+            if (settings.severityOverrides().containsKey(f.id)) {
+                policyEffects.record("validation.structural.severity_overrides",
+                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SEVERITY_OVERRIDDEN,
+                        f.id + "=" + effectiveSeverity);
+            }
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", f.id);
-            row.put("severity", settings.effectiveSeverity(f.id, f.severity));
+            row.put("severity", effectiveSeverity);
             row.put("title", f.title);
             row.put("count", f.entities.size());
             row.put("suggestion", f.suggestion);
@@ -106,20 +123,35 @@ public final class StructuralQcService {
         }
         Set<String> enabledSmells = resolveEnabledSmells(requestedChecks, includeQualitySmells);
         if (!settings.disabled().isEmpty() && !enabledSmells.isEmpty()) {
-            enabledSmells = new LinkedHashSet<>(enabledSmells);
-            enabledSmells.removeAll(settings.disabled());
+            Set<String> filtered = new LinkedHashSet<>();
+            for (String smellId : enabledSmells) {
+                if (settings.isDisabled(smellId)) {
+                    policyEffects.record("validation.structural.disabled",
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SKIPPED, smellId);
+                } else {
+                    filtered.add(smellId);
+                }
+            }
+            enabledSmells = filtered;
         }
         if (!enabledSmells.isEmpty()) {
             List<Map<String, Object>> smells = ModelingQualitySmells.run(
                     active, includeImports, enabledSmells, limit, null, hints);
             for (Map<String, Object> smell : smells) {
-                checksJson.add(settings.withSeverityOverride(smell));
+                Map<String, Object> adjusted = settings.withSeverityOverride(smell);
+                Object smellId = adjusted.get("id");
+                if (smellId instanceof String id && settings.severityOverrides().containsKey(id)) {
+                    policyEffects.record("validation.structural.severity_overrides",
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_SEVERITY_OVERRIDDEN,
+                            id + "=" + adjusted.get("severity"));
+                }
+                checksJson.add(adjusted);
                 if (smell.get("count") instanceof Number n) {
                     totalIssues += n.intValue();
                 }
             }
         }
-        return new InspectionResult(checksJson, mechanical, totalIssues);
+        return new InspectionResult(checksJson, mechanical, totalIssues, policyEffects.buildMaps());
     }
 
     /**

@@ -118,6 +118,17 @@ class ValidationToolsPolicyTest {
         assertNotNull(auditById.get("asymmetric_inverse_property"));
         assertEquals("error", auditById.get("asymmetric_inverse_property").get("severity"),
                 "audit_modeling_quality must apply validation.structural.severity_overrides");
+        List<Map<String, Object>> auditEffects =
+                (List<Map<String, Object>>) auditBody.get("policy_effects");
+        assertNotNull(auditEffects, "audit_modeling_quality must emit policy_effects");
+        assertTrue(auditEffects.stream().anyMatch(e ->
+                "validation.structural.disabled".equals(e.get("rule"))
+                        && "skipped".equals(e.get("effect"))
+                        && ((List<?>) e.get("items")).contains("redundant_subclass_axiom")));
+        assertTrue(auditEffects.stream().anyMatch(e ->
+                "validation.structural.severity_overrides".equals(e.get("rule"))
+                        && "severity_overridden".equals(e.get("effect"))
+                        && ((List<?>) e.get("items")).contains("asymmetric_inverse_property=error")));
 
         // 2. validate_ontology(include_quality_smells=true) also skips disabled checks and applies overrides
         CallToolResult valRes = validateSpec.callHandler().apply(
@@ -132,6 +143,14 @@ class ValidationToolsPolicyTest {
                 "validate_ontology must skip smells in validation.structural.disabled");
         assertEquals("error", valById.get("missing_definition").get("severity"));
         assertEquals("error", valById.get("asymmetric_inverse_property").get("severity"));
+        List<Map<String, Object>> valEffects =
+                (List<Map<String, Object>>) valBody.get("policy_effects");
+        assertNotNull(valEffects, "validate_ontology must emit policy_effects");
+        assertTrue(valEffects.stream().anyMatch(e ->
+                "validation.structural.disabled".equals(e.get("rule"))
+                        && "skipped".equals(e.get("effect"))
+                        && ((List<?>) e.get("items")).contains("missing_label")
+                        && ((List<?>) e.get("items")).contains("redundant_subclass_axiom")));
 
         // 3. Even explicit checks=['redundant_subclass_axiom'] honors validation.structural.disabled
         CallToolResult explicitRes = auditSpec.callHandler().apply(

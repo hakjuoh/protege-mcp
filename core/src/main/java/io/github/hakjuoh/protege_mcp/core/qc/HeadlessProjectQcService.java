@@ -334,6 +334,15 @@ public final class HeadlessProjectQcService {
         if (cache.isEnabled()) {
             finalOutput.put("cache_hit", cacheHit);
         }
+        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
+                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
+        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordStructural(
+                policyEffects, config.disabledStructural, config.structuralSeverity);
+        if (finalOutput.get("stages") instanceof java.util.Collection<?> stageMaps) {
+            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordGovernanceWaivers(
+                    policyEffects, stageMaps);
+        }
+        policyEffects.putInto(finalOutput);
         if (options.obfuscate()) {
             report = QcReportObfuscator.obfuscateReport(report);
             return new Result(report, QcReportObfuscator.obfuscateProjectQcResult(finalOutput));

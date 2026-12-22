@@ -69,6 +69,8 @@ public final class ModelingQualityToolSchemas {
                 "type", "object",
                 "additionalProperties", integer(0, 10_000_000)));
         p.put("checks", array(smellFindingSchema(), 100));
+        p.put(io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD,
+                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.outputSchema());
         return object(p, List.of(
                 "scope", "checks_run", "findings_count", "total_issues", "summary", "checks"));
     }

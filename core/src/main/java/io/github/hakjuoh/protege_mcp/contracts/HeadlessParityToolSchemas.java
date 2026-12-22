@@ -638,6 +638,8 @@ public final class HeadlessParityToolSchemas {
                             "reason", strType()),
                             List.of("tool", "policy_present", "reason")),
                     "batch_remediation_hint", openJsonObject(),
+                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD,
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.outputSchema(),
                     "reasoner_note", strType()),
                     List.of("scope", "total_issues", "checks", "recommended_next_step",
                             "reasoner_note"));

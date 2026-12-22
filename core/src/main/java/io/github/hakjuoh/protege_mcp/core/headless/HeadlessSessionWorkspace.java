@@ -1214,10 +1214,19 @@ final class HeadlessSessionWorkspace {
             out.put("reasoner", r);
         }
 
+        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
+                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder()
+                        .addAll(inspected.policyEffects());
+
         if (checkProfile) {
             String targetProfile = explicitProfile != null
                     ? explicitProfile
                     : ValidationSupport.policyOwlProfile(loadedPolicy);
+            if (explicitProfile == null && loadedPolicy != null && loadedPolicy.loaded()) {
+                policyEffects.record("reasoning.owl_profile",
+                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
+                        targetProfile);
+            }
             OWLOntology flattened = HeadlessQcStageService.flatten(
                     activeOntology.getOntologyID(), closure);
             Set<OWLAxiom> ownedAxioms;
@@ -1240,6 +1249,7 @@ final class HeadlessSessionWorkspace {
         if (batchHint != null) {
             out.put("batch_remediation_hint", batchHint);
         }
+        policyEffects.putInto(out);
         out.put("reasoner_note", "These are modelling-quality checks. For logical "
                 + "consistency/satisfiability run run_reasoner then get_unsatisfiable_classes "
                 + "(or pass with_reasoner=true).");

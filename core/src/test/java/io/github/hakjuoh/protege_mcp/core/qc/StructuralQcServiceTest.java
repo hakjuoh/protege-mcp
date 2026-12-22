@@ -449,12 +449,24 @@ class StructuralQcServiceTest {
                 "Policy-disabled modeling smell must be skipped on default inspect");
         assertEquals("error", byId.get("missing_definition").get("severity"),
                 "Policy severity_override must apply to structural check");
+        assertEquals(2, inspected.policyEffects().size());
+        assertEquals("validation.structural.disabled", inspected.policyEffects().get(0).get("rule"));
+        assertEquals("skipped", inspected.policyEffects().get(0).get("effect"));
+        assertEquals(List.of("missing_label", "redundant_subclass_axiom"),
+                inspected.policyEffects().get(0).get("items"));
+        assertEquals("validation.structural.severity_overrides",
+                inspected.policyEffects().get(1).get("rule"));
+        assertEquals("severity_overridden", inspected.policyEffects().get(1).get("effect"));
+        assertEquals(List.of("missing_definition=error"),
+                inspected.policyEffects().get(1).get("items"));
 
         // Even when explicitly listed in checks, policy-disabled checks remain suppressed
         StructuralQcService.InspectionResult explicit = StructuralQcService.inspect(
                 fixture.root, Set.of(fixture.root), false, List.of("redundant_subclass_axiom"),
                 25, true, EntityVocabulary.PolicyHints.NONE, settings);
         assertEquals(0, explicit.checksJson().size());
+        assertEquals(1, explicit.policyEffects().size());
+        assertEquals(List.of("redundant_subclass_axiom"), explicit.policyEffects().get(0).get("items"));
     }
 
     @SuppressWarnings("unchecked")

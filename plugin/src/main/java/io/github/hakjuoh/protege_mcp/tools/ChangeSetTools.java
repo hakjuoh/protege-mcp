@@ -250,6 +250,17 @@ public final class ChangeSetTools {
                 // so a change set cannot become committable over a truncated closure.
                 ProjectQcTools.enforceImportIntegrity(policy, execution, preflight, lockMode,
                         accessRules);
+                if (policy.loaded()) {
+                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
+                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordStructural(
+                            policyEffects, config.disabledStructural, config.structuralSeverity);
+                    if (preflight.get("stages") instanceof java.util.Collection<?> stageMaps) {
+                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordGovernanceWaivers(
+                                policyEffects, stageMaps);
+                    }
+                    policyEffects.putInto(preflight);
+                }
                 if (!"pass".equals(preflight.get("gate"))) {
                     reasons.add("preflight_" + preflight.get("gate"));
                 }
