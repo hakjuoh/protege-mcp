@@ -183,6 +183,10 @@ Protégé MCP keeps ecosystem-specific constraints out of the universal structur
 
 Scaffold a project-confined ABox fixture ontology from typed individual specifications, validating TBox term references, optionally enforcing `owl:AllDifferent` (non-UNA), running isolated reasoner and SHACL checks, and atomically writing a round-trip verified RDF/OWL file when `dry_run=false` and `confirm=true`.
 
+*Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
+server write-confirmation gate, and is refused in read-only mode. Capability: `ontology:read` +
+`filesystem:project:read` + `filesystem:project:write`. Profiles: `authoring`, `full`.*
+
 **Arguments**
 
 | Name | Type | Required | Default | Description |
@@ -212,6 +216,10 @@ Scaffold a project-confined ABox fixture ontology from typed individual specific
 
 Register a positive `validation.test_suites` entry in `.protege-mcp/project.yaml`, validating the patched policy against schema rules, optionally running an isolated HermiT/SHACL/CQ dry-run check, and atomically updating `project.yaml` when `dry_run=false` and `confirm=true`.
 
+*Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
+server write-confirmation gate. Capability: `ontology:admin` + `filesystem:project:read` +
+`filesystem:project:write`. Profiles: `authoring`, `full`.*
+
 **Arguments**
 
 | Name | Type | Required | Default | Description |
@@ -236,6 +244,10 @@ Register a positive `validation.test_suites` entry in `.protege-mcp/project.yaml
 ## `add_conflict_suite`
 
 Register a negative `validation.conflict_suites` entry in `.protege-mcp/project.yaml`, validating the patched policy, optionally verifying that the invalid fixture triggers the expected reasoner inconsistency or SHACL violation, and atomically updating `project.yaml` when `dry_run=false` and `confirm=true`.
+
+*Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
+server write-confirmation gate. Capability: `ontology:admin` + `filesystem:project:read` +
+`filesystem:project:write`. Profiles: `authoring`, `full`.*
 
 **Arguments**
 
