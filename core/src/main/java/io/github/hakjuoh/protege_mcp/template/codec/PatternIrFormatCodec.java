@@ -15,8 +15,10 @@ import java.util.regex.Pattern;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
 
+import io.github.hakjuoh.protege_mcp.contracts.FindingSeverity;
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 import io.github.hakjuoh.protege_mcp.core.owl.PrefixExpansion;
+import io.github.hakjuoh.protege_mcp.core.owl.StructuredAxiomType;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
 import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
@@ -95,6 +97,7 @@ public final class PatternIrFormatCodec implements TemplateFormatCodec {
             entry.put("instance_count", bundle.instances().size());
             templates.add(entry);
 
+            validateAxioms(bundle, parseDiagnostics);
             // Definition-only parameterized Pattern IR (no instances and no bindings):
             // mirror stOTTR inspect semantics — valid schema with 0 compiled rows instead of
             // failing on missing bindings during inspection.
@@ -102,14 +105,16 @@ public final class PatternIrFormatCodec implements TemplateFormatCodec {
                     && (input.bindings() == null || input.bindings().isEmpty())
                     && bundle.parameters().stream().anyMatch(PatternParam::required);
             if (definitionOnly) {
+                boolean hasErrors = parseDiagnostics.stream()
+                        .anyMatch(d -> d.severity() == FindingSeverity.ERROR);
                 Map<String, String> mergedPrefixes = new LinkedHashMap<>(context.prefixes());
                 mergedPrefixes.putAll(bundle.prefixes());
                 TemplateCompiler.Result emptyCompiled = new TemplateCompiler.Result(
-                        true, input.digest(), TemplateProfile.PATTERN_IR,
+                        !hasErrors, input.digest(), TemplateProfile.PATTERN_IR,
                         TemplateCompiler.COMPILER_VERSION, 0, 0, 0, List.of(), Map.of(), Set.of(),
                         parseDiagnostics, mergedPrefixes);
                 return new TemplateInspection(
-                        true,
+                        !hasErrors,
                         ID,
                         input.digest(),
                         List.of(),
@@ -157,6 +162,13 @@ public final class PatternIrFormatCodec implements TemplateFormatCodec {
         PatternBundle bundle = parsedOpt.get();
         Map<String, String> mergedPrefixes = new LinkedHashMap<>(context.prefixes());
         mergedPrefixes.putAll(bundle.prefixes());
+
+        validateAxioms(bundle, diagnostics);
+        if (diagnostics.stream().anyMatch(d -> d.severity() == FindingSeverity.ERROR)) {
+            return new TemplateCompiler.Result(false, input.digest(), TemplateProfile.PATTERN_IR,
+                    TemplateCompiler.COMPILER_VERSION, 0, 0, 0, List.of(), Map.of(),
+                    Set.of(), diagnostics, mergedPrefixes);
+        }
 
         List<Map<String, Object>> bindingRows = effectiveBindingRows(bundle, input.bindings());
         List<Map<String, Object>> operations = new ArrayList<>();
@@ -224,6 +236,11 @@ public final class PatternIrFormatCodec implements TemplateFormatCodec {
 
     @Override
     public TemplateEmission emit(PatternBundle bundle, TemplateContext context, EmitOptions options) {
+        List<TemplateDiagnostic> schemaDiagnostics = TemplateLimits.newBoundedDiagnostics();
+        validateAxioms(bundle, schemaDiagnostics);
+        if (schemaDiagnostics.stream().anyMatch(d -> d.severity() == FindingSeverity.ERROR)) {
+            return TemplateEmission.failure(ID, List.of(), schemaDiagnostics);
+        }
         try {
             PatternBundle enriched = withUsedPrefixes(bundle, context);
             String text = EmitOptions.SERIAL_JSON.equals(options.serialization())
@@ -233,6 +250,30 @@ public final class PatternIrFormatCodec implements TemplateFormatCodec {
         } catch (IOException e) {
             return TemplateEmission.failure(ID, List.of(),
                     List.of(TemplateDiagnostic.error("pattern_ir_emit_failed", e.getMessage(), 1, 1)));
+        }
+    }
+
+    /** Validate that every axiom entry in {@code bundle} declares a recognized {@code axiom_type}. */
+    public static void validateAxioms(PatternBundle bundle, List<TemplateDiagnostic> diagnostics) {
+        if (bundle == null || bundle.axioms().isEmpty()) {
+            return;
+        }
+        int idx = 0;
+        for (Map<String, Object> axSpec : bundle.axioms()) {
+            idx++;
+            Object rawType = axSpec.get("axiom_type");
+            if (!(rawType instanceof String axType) || axType.isBlank()) {
+                diagnostics.add(TemplateDiagnostic.error("missing_axiom_type",
+                        "Pattern axiom #" + idx + " must declare 'axiom_type' (e.g. 'subclass_of', "
+                                + "'equivalent_classes', 'disjoint_classes', 'annotation_assertion').",
+                        idx, 1));
+                continue;
+            }
+            if (StructuredAxiomType.parse(axType) == null) {
+                diagnostics.add(TemplateDiagnostic.error("unknown_axiom_type",
+                        "Pattern axiom #" + idx + " has unknown axiom_type '" + axType + "'.",
+                        idx, 1));
+            }
         }
     }
 
@@ -405,12 +446,12 @@ public final class PatternIrFormatCodec implements TemplateFormatCodec {
                 }
             }
             if (existing != null) {
-                slotIris.put(slot.role(), existing.getIRI().toString());
-                continue;
+                resolvedIri = existing.getIRI().toString();
+            } else {
+                mintedEntities.add(resolvedIri);
             }
 
             slotIris.put(slot.role(), resolvedIri);
-            mintedEntities.add(resolvedIri);
 
             Map<String, Object> decl = new LinkedHashMap<>();
             decl.put("op", "add");
@@ -552,19 +593,94 @@ public final class PatternIrFormatCodec implements TemplateFormatCodec {
                 // An optional unbound parameter skips this axiom cleanly (like OTTR 'none').
                 return null;
             }
-            if (val instanceof String s && isIriField(entry.getKey())) {
-                val = resolveIriOrRaw(s, prefixes);
-            }
+            val = expandAxiomField(entry.getKey(), val, prefixes);
             op.put(entry.getKey(), val);
         }
         attachTarget(op, targetOntologyRef);
         return op;
     }
 
+    private static Object expandAxiomField(String key, Object val, Map<String, String> prefixes) {
+        if (val instanceof String s) {
+            if (isExpressionField(key)) {
+                return resolveExpressionOrIri(s, prefixes);
+            }
+            if (isIriField(key)) {
+                return resolveIriOrRaw(s, prefixes);
+            }
+            return val;
+        }
+        if (val instanceof List<?> list) {
+            if ("classes".equals(key)) {
+                List<Object> expanded = new ArrayList<>(list.size());
+                for (Object item : list) {
+                    expanded.add(item instanceof String s ? resolveExpressionOrIri(s, prefixes) : item);
+                }
+                return expanded;
+            }
+            if (isIriListField(key)) {
+                List<Object> expanded = new ArrayList<>(list.size());
+                for (Object item : list) {
+                    expanded.add(item instanceof String s ? resolveIriOrRaw(s, prefixes) : item);
+                }
+                return expanded;
+            }
+            if ("annotations".equals(key)) {
+                List<Object> expanded = new ArrayList<>(list.size());
+                for (Object item : list) {
+                    if (item instanceof Map<?, ?> annMap) {
+                        Map<String, Object> annOut = new LinkedHashMap<>();
+                        for (Map.Entry<?, ?> ae : annMap.entrySet()) {
+                            if (ae.getKey() instanceof String ak) {
+                                Object av = ae.getValue();
+                                if (av instanceof String as && ("property".equals(ak)
+                                        || "value_iri".equals(ak) || "datatype".equals(ak))) {
+                                    av = resolveIriOrRaw(as, prefixes);
+                                }
+                                annOut.put(ak, av);
+                            }
+                        }
+                        expanded.add(annOut);
+                    } else {
+                        expanded.add(item);
+                    }
+                }
+                return expanded;
+            }
+        }
+        return val;
+    }
+
+    private static String resolveExpressionOrIri(String value, Map<String, String> prefixes) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return trimmed;
+        boolean compound = trimmed.contains(" ") || trimmed.contains("(") || trimmed.contains(")")
+                || trimmed.contains("{") || trimmed.contains("}");
+        if (!compound) {
+            return resolveIriOrRaw(trimmed, prefixes);
+        }
+        return PrefixExpansion.expandExpressionCuries(trimmed, prefixes, true);
+    }
+
+    private static boolean isExpressionField(String key) {
+        return switch (key) {
+            case "sub", "super", "class", "domain", "range", "expression" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isIriListField(String key) {
+        return switch (key) {
+            case "chain", "properties", "individuals", "entities" -> true;
+            default -> false;
+        };
+    }
+
     private static boolean isIriField(String key) {
         return switch (key) {
-            case "sub", "subject", "property", "super_property", "inverse_property",
-                    "individual", "object", "entity", "value_iri" -> true;
+            case "subject", "property", "super_property", "inverse_property",
+                    "individual", "object", "entity", "value_iri", "datatype" -> true;
             default -> false;
         };
     }

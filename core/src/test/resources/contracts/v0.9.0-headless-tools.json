@@ -6028,7 +6028,7 @@
         },
         "pattern" : {
           "additionalProperties" : false,
-          "description" : "Optional inline canonical Pattern IR definition (schema + optional instances).",
+          "description" : "Optional inline canonical Pattern IR definition (schema + optional instances). Use '{{param}}' for parameter placeholders and '{{@role}}' to reference an entity slot IRI.",
           "properties" : {
             "axioms" : {
               "items" : {
@@ -6088,7 +6088,17 @@
                     "type" : "array"
                   } ]
                 },
+                "description" : "Structured OWL axiom template using '{{param}}' and '{{@role}}' placeholders and Manchester class expressions. Must declare 'axiom_type' and its matching fields (e.g. {axiom_type: 'subclass_of', sub: '{{@entity}}', super: 'ex:Parent'} or {axiom_type: 'equivalent_classes', classes: ['{{@entity}}', 'ex:Parent and (ex:rel some {{filler}})']}).",
                 "maxProperties" : 32,
+                "properties" : {
+                  "axiom_type" : {
+                    "description" : "Required OWL axiom type wire name: e.g. 'subclass_of' (sub, super), 'equivalent_classes' (classes), 'disjoint_classes' (classes), 'annotation_assertion' (subject, property, value|value_iri, lang?, datatype?), 'class_assertion' (individual, class), 'object_property_domain'/'object_property_range' (property, domain|range).",
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "axiom_type" ],
                 "type" : "object"
               },
               "maxItems" : 500,
@@ -6990,7 +7000,7 @@
         },
         "pattern" : {
           "additionalProperties" : false,
-          "description" : "Optional inline canonical Pattern IR definition (schema + optional instances).",
+          "description" : "Optional inline canonical Pattern IR definition (schema + optional instances). Use '{{param}}' for parameter placeholders and '{{@role}}' to reference an entity slot IRI.",
           "properties" : {
             "axioms" : {
               "items" : {
@@ -7050,7 +7060,17 @@
                     "type" : "array"
                   } ]
                 },
+                "description" : "Structured OWL axiom template using '{{param}}' and '{{@role}}' placeholders and Manchester class expressions. Must declare 'axiom_type' and its matching fields (e.g. {axiom_type: 'subclass_of', sub: '{{@entity}}', super: 'ex:Parent'} or {axiom_type: 'equivalent_classes', classes: ['{{@entity}}', 'ex:Parent and (ex:rel some {{filler}})']}).",
                 "maxProperties" : 32,
+                "properties" : {
+                  "axiom_type" : {
+                    "description" : "Required OWL axiom type wire name: e.g. 'subclass_of' (sub, super), 'equivalent_classes' (classes), 'disjoint_classes' (classes), 'annotation_assertion' (subject, property, value|value_iri, lang?, datatype?), 'class_assertion' (individual, class), 'object_property_domain'/'object_property_range' (property, domain|range).",
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "axiom_type" ],
                 "type" : "object"
               },
               "maxItems" : 500,
@@ -7762,7 +7782,7 @@
         },
         "pattern" : {
           "additionalProperties" : false,
-          "description" : "Optional inline canonical Pattern IR definition (schema + optional instances).",
+          "description" : "Optional inline canonical Pattern IR definition (schema + optional instances). Use '{{param}}' for parameter placeholders and '{{@role}}' to reference an entity slot IRI.",
           "properties" : {
             "axioms" : {
               "items" : {
@@ -7822,7 +7842,17 @@
                     "type" : "array"
                   } ]
                 },
+                "description" : "Structured OWL axiom template using '{{param}}' and '{{@role}}' placeholders and Manchester class expressions. Must declare 'axiom_type' and its matching fields (e.g. {axiom_type: 'subclass_of', sub: '{{@entity}}', super: 'ex:Parent'} or {axiom_type: 'equivalent_classes', classes: ['{{@entity}}', 'ex:Parent and (ex:rel some {{filler}})']}).",
                 "maxProperties" : 32,
+                "properties" : {
+                  "axiom_type" : {
+                    "description" : "Required OWL axiom type wire name: e.g. 'subclass_of' (sub, super), 'equivalent_classes' (classes), 'disjoint_classes' (classes), 'annotation_assertion' (subject, property, value|value_iri, lang?, datatype?), 'class_assertion' (individual, class), 'object_property_domain'/'object_property_range' (property, domain|range).",
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "axiom_type" ],
                 "type" : "object"
               },
               "maxItems" : 500,

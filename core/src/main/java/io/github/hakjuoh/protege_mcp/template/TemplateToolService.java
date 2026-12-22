@@ -12,10 +12,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.contracts.FindingSeverity;
 import io.github.hakjuoh.protege_mcp.contracts.JsonMaps;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.template.codec.EmitOptions;
 import io.github.hakjuoh.protege_mcp.template.codec.OttrFormatCodec;
+import io.github.hakjuoh.protege_mcp.template.codec.PatternIrFormatCodec;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateContext;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateEmission;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateFormatCodec;
@@ -373,12 +375,22 @@ public final class TemplateToolService {
             TemplateFormatRegistry registry,
             TemplateContext context,
             List<TemplateDiagnostic> diagnostics) {
+        PatternBundle bundle;
         if (sourceInput.inlineBundle() != null) {
-            return sourceInput.inlineBundle();
+            bundle = sourceInput.inlineBundle();
+        } else {
+            TemplateFormatCodec sourceCodec = registry.resolve(fromFormatArg, sourceInput);
+            Optional<PatternBundle> converted = sourceCodec.toPatternBundle(sourceInput, context, diagnostics);
+            bundle = converted.orElse(null);
         }
-        TemplateFormatCodec sourceCodec = registry.resolve(fromFormatArg, sourceInput);
-        Optional<PatternBundle> converted = sourceCodec.toPatternBundle(sourceInput, context, diagnostics);
-        return converted.orElse(null);
+        if (bundle == null) {
+            return null;
+        }
+        PatternIrFormatCodec.validateAxioms(bundle, diagnostics);
+        if (diagnostics.stream().anyMatch(d -> d.severity() == FindingSeverity.ERROR)) {
+            return null;
+        }
+        return bundle;
     }
 
     private static TemplateOntologyMatcher.ExtractionResult maybeExtractInstances(
@@ -461,7 +473,10 @@ public final class TemplateToolService {
         }
 
         TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(diagnostics);
+        boolean hasErrorDiagnostic = diagnostics.stream()
+                .anyMatch(d -> d.severity() == FindingSeverity.ERROR);
         boolean reviewRequired = !emitted.success()
+                || hasErrorDiagnostic
                 || !emitted.unsupportedFeatures().isEmpty()
                 || (verification != null && verification.reviewRequired())
                 || (extraction != null && (!extraction.unmatchedEntities().isEmpty()

@@ -173,8 +173,14 @@ class TemplateToolsTest {
             @SuppressWarnings("unchecked")
             Map<String, Object> ver = (Map<String, Object>) r.get("verification");
             assertNotNull(ver, () -> "missing verification for " + r.get("format"));
+            assertEquals(1, ver.get("verified_entities"), () -> "verified_entities for " + r.get("format") + ": " + ver);
+            assertEquals(2, ver.get("matched_axioms"), () -> "matched_axioms for " + r.get("format") + ": " + ver);
+            assertEquals(0, ver.get("missing_in_template_count"), () -> "missing for " + r.get("format") + ": " + ver);
+            assertEquals(0, ver.get("extra_in_template_count"), () -> "extra for " + r.get("format") + ": " + ver);
+            assertEquals(null, ver.get("build_errors"), () -> "build_errors for " + r.get("format") + ": " + ver);
             assertEquals(1.0, ((Number) ver.get("fidelity_ratio")).doubleValue(), 0.001,
                     () -> "fidelity < 1.0 for " + r.get("format") + ": " + ver);
+            assertEquals(false, ver.get("review_required"), () -> "review_required for " + r.get("format") + ": " + ver);
         }
     }
 

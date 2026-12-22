@@ -106,6 +106,7 @@ Use these tools to create, refactor, annotate, and atomically commit ontology ed
 
 #### `export_ontology_template`
 - **When to Use:** Use to deterministically emit a reusable ontology template (`ottr`, `robot`, or `pattern_ir`) from a canonical Pattern IR (`pattern`), convert between template formats (`source` or `content`), optionally extract matching instance rows from the active ontology, and verify OWL round-trip fidelity before writing or returning the template. If the user did not specify a target format, ask which format(s) they prefer (via `ask_user_choice` when available, otherwise in chat) instead of exporting all formats by default.
+- **Pattern IR Syntax:** Use `{{param}}` for parameter placeholders and `{{@role}}` for entity slot IRIs; each entry in `axioms` must specify `axiom_type` and its structured fields (e.g., `{axiom_type: "subclass_of", sub: "{{@entity}}", super: "..."}` or `{axiom_type: "equivalent_classes", classes: ["{{@entity}}", "..."]}`).
 - **Related Tools:** `inspect_ontology_template`, `preview_ontology_template`, `summarize_ontology`, `get_entity_context`, `ask_user_choice`.
 
 #### `inspect_ontology_template`

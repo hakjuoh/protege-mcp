@@ -39,7 +39,7 @@ Deterministically emit an ontology template in a requested format (`ottr`, `robo
 | --- | --- | --- | --- | --- |
 | `format` | string | conditional | — | Single target format codec ID (`"ottr"`, `"robot"`, or `"pattern_ir"`). Provide either `format` or `targets` (not both). If a user has not specified a format, ask which format(s) they want before exporting. |
 | `targets` | array | conditional | — | Batch list of target formats (`[{format, output?, instances_output?, options?}]`, up to 8) exported in one call with shared instance extraction; use only when multiple formats are explicitly requested. |
-| `pattern` | object | conditional | — | Inline canonical Pattern IR bundle (`id`, `prefixes`, `parameters`, `entities`, `axioms`, `disjoint_groups`, `instances`). Provide exactly one of `pattern`, `source`, or `content`. |
+| `pattern` | object | conditional | — | Inline canonical Pattern IR bundle (`id`, `prefixes`, `parameters`, `entities`, `axioms`, `disjoint_groups`, `instances`). Use `{{param}}` for parameter placeholders and `{{@role}}` for entity slot IRIs; each axiom object requires `axiom_type` (e.g. `subclass_of` with `sub`/`super`, `equivalent_classes` with `classes`). Provide exactly one of `pattern`, `source`, or `content`. |
 | `source` | string | conditional | — | Project-confined path to an existing template file to convert. |
 | `content` | string | conditional | — | Inline template text to convert. |
 | `from_format` | string | no | `"auto"` | Source format hint when converting `source` or `content`. |

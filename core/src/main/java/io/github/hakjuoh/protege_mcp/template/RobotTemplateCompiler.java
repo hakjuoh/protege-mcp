@@ -7,6 +7,7 @@ import static io.github.hakjuoh.protege_mcp.template.TemplateCompilerSupport.isA
 import static io.github.hakjuoh.protege_mcp.template.TemplateCompilerSupport.parseLiteralStrict;
 import static io.github.hakjuoh.protege_mcp.template.TemplateCompilerSupport.resolveIri;
 
+import io.github.hakjuoh.protege_mcp.core.owl.PrefixExpansion;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompilerSupport.ParsedLiteral;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -1050,81 +1051,7 @@ final class RobotTemplateCompiler {
     }
 
     private static String expandExpressionCuries(String expr, Map<String, String> prefixes) {
-        if (expr == null || expr.isEmpty() || expr.indexOf(':') < 0) {
-            return expr;
-        }
-        StringBuilder out = new StringBuilder(expr.length());
-        int len = expr.length();
-        boolean inQuotes = false;
-        char quoteChar = 0;
-        boolean escaped = false;
-        boolean inIri = false;
-        int i = 0;
-        while (i < len) {
-            char c = expr.charAt(i);
-            if (inQuotes) {
-                out.append(c);
-                if (escaped) {
-                    escaped = false;
-                } else if (c == '\\') {
-                    escaped = true;
-                } else if (c == quoteChar) {
-                    inQuotes = false;
-                }
-                i++;
-                continue;
-            }
-            if (inIri) {
-                out.append(c);
-                if (c == '>') {
-                    inIri = false;
-                }
-                i++;
-                continue;
-            }
-            if (c == '"' || c == '\'') {
-                inQuotes = true;
-                quoteChar = c;
-                out.append(c);
-                i++;
-                continue;
-            }
-            if (c == '<') {
-                inIri = true;
-                out.append(c);
-                i++;
-                continue;
-            }
-            if (isCurieChar(c)) {
-                int j = i + 1;
-                while (j < len && isCurieChar(expr.charAt(j))) {
-                    j++;
-                }
-                String token = expr.substring(i, j);
-                if (token.indexOf(':') >= 0
-                        && !token.startsWith("http://")
-                        && !token.startsWith("https://")
-                        && !token.startsWith("urn:")
-                        && !token.startsWith("doi:")) {
-                    String resolved = resolveIri(token, "%", prefixes);
-                    if (isAbsoluteIri(resolved)) {
-                        out.append('<').append(resolved).append('>');
-                        i = j;
-                        continue;
-                    }
-                }
-                out.append(token);
-                i = j;
-                continue;
-            }
-            out.append(c);
-            i++;
-        }
-        return out.toString();
-    }
-
-    private static boolean isCurieChar(char c) {
-        return Character.isLetterOrDigit(c) || c == ':' || c == '_' || c == '-' || c == '.' || c == '#' || c == '/';
+        return PrefixExpansion.expandExpressionCuries(expr, prefixes);
     }
 
     private static String escapeLiteral(String value) {

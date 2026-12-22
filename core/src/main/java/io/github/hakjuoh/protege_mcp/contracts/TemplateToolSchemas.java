@@ -331,7 +331,8 @@ public final class TemplateToolSchemas {
         props.put("disjoint_groups", array(array(string(1, 2048), 64), 64));
         props.put("instances", array(instanceRowSchema(), 10_000));
         Map<String, Object> schema = new LinkedHashMap<>(object(props, List.of("entities")));
-        schema.put("description", "Optional inline canonical Pattern IR definition (schema + optional instances).");
+        schema.put("description", "Optional inline canonical Pattern IR definition (schema + optional instances). "
+                + "Use '{{param}}' for parameter placeholders and '{{@role}}' to reference an entity slot IRI.");
         return Collections.unmodifiableMap(schema);
     }
 
@@ -372,15 +373,29 @@ public final class TemplateToolSchemas {
     }
 
     private static Map<String, Object> axiomTemplateSchema() {
-        return Map.of(
-                "type", "object",
-                "maxProperties", 32,
-                "additionalProperties", Map.of("anyOf", List.of(
-                        string(0, 32_768),
-                        Map.of("type", "boolean"),
-                        integer(0, 1_000_000),
-                        array(string(0, 4096), 64),
-                        array(annotationTemplateSchema(), 64))));
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("axiom_type", Map.of(
+                "type", "string", "minLength", 1, "maxLength", 64,
+                "description", "Required OWL axiom type wire name: e.g. 'subclass_of' (sub, super), "
+                        + "'equivalent_classes' (classes), 'disjoint_classes' (classes), "
+                        + "'annotation_assertion' (subject, property, value|value_iri, lang?, datatype?), "
+                        + "'class_assertion' (individual, class), 'object_property_domain'/'object_property_range' (property, domain|range)."));
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("description", "Structured OWL axiom template using '{{param}}' and '{{@role}}' placeholders "
+                + "and Manchester class expressions. Must declare 'axiom_type' and its matching fields "
+                + "(e.g. {axiom_type: 'subclass_of', sub: '{{@entity}}', super: 'ex:Parent'} or "
+                + "{axiom_type: 'equivalent_classes', classes: ['{{@entity}}', 'ex:Parent and (ex:rel some {{filler}})']}).");
+        schema.put("properties", Collections.unmodifiableMap(props));
+        schema.put("required", List.of("axiom_type"));
+        schema.put("maxProperties", 32);
+        schema.put("additionalProperties", Map.of("anyOf", List.of(
+                string(0, 32_768),
+                Map.of("type", "boolean"),
+                integer(0, 1_000_000),
+                array(string(0, 4096), 64),
+                array(annotationTemplateSchema(), 64))));
+        return Collections.unmodifiableMap(schema);
     }
 
     private static Map<String, Object> instanceRowSchema() {

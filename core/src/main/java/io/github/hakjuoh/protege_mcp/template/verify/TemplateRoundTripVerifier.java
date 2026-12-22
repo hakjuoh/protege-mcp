@@ -83,6 +83,7 @@ public final class TemplateRoundTripVerifier {
                 }
             } catch (RuntimeException e) {
                 buildErrors.add(op.get("axiom_type") + ": " + e.getMessage());
+                collectSubjectIri(op, touchedSubjects);
             }
         }
         if (touchedSubjects.isEmpty()) {
@@ -137,7 +138,7 @@ public final class TemplateRoundTripVerifier {
         extra.sort(String::compareTo);
         missing.sort(String::compareTo);
 
-        int denom = matched + missing.size() + extra.size();
+        int denom = matched + missing.size() + extra.size() + buildErrors.size();
         double ratio = denom == 0 ? 1.0 : Math.round(((double) matched / denom) * 10_000.0) / 10_000.0;
         boolean reviewRequired = !missing.isEmpty() || !extra.isEmpty() || !buildErrors.isEmpty();
 

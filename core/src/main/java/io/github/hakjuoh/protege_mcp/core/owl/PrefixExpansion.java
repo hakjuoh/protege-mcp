@@ -80,6 +80,116 @@ public final class PrefixExpansion {
         return (ns == null || ns.isBlank()) ? null : ns;
     }
 
+    /**
+     * Expand registered CURIE tokens inside a Manchester OWL expression into angle-bracketed IRIs
+     * while leaving string literals and already-bracketed {@code <...>} IRIs untouched.
+     */
+    public static String expandExpressionCuries(String expr, Map<String, String> prefixes) {
+        return expandExpressionCuries(expr, prefixes, false);
+    }
+
+    /**
+     * Expand registered CURIE tokens inside a Manchester OWL expression into angle-bracketed IRIs,
+     * optionally also wrapping bare absolute IRI tokens ({@code http://}, {@code https://},
+     * {@code urn:}, {@code doi:}) in {@code <...>} for unambiguous Manchester parsing.
+     */
+    public static String expandExpressionCuries(
+            String expr, Map<String, String> prefixes, boolean wrapBareAbsoluteIris) {
+        if (expr == null || expr.isEmpty() || expr.indexOf(':') < 0) {
+            return expr;
+        }
+        StringBuilder out = new StringBuilder(expr.length());
+        int len = expr.length();
+        boolean inQuotes = false;
+        char quoteChar = 0;
+        boolean escaped = false;
+        boolean inIri = false;
+        int i = 0;
+        while (i < len) {
+            char c = expr.charAt(i);
+            if (inQuotes) {
+                out.append(c);
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == quoteChar) {
+                    inQuotes = false;
+                }
+                i++;
+                continue;
+            }
+            if (inIri) {
+                out.append(c);
+                if (c == '>') {
+                    inIri = false;
+                }
+                i++;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                inQuotes = true;
+                quoteChar = c;
+                out.append(c);
+                i++;
+                continue;
+            }
+            if (c == '<') {
+                inIri = true;
+                out.append(c);
+                i++;
+                continue;
+            }
+            if (isExpressionIriChar(c)) {
+                int j = i + 1;
+                while (j < len && isExpressionIriChar(expr.charAt(j))) {
+                    j++;
+                }
+                String token = expr.substring(i, j);
+                int colon = token.indexOf(':');
+                if (colon >= 0) {
+                    if (isAbsoluteScheme(token)) {
+                        if (wrapBareAbsoluteIris) {
+                            out.append('<').append(token).append('>');
+                        } else {
+                            out.append(token);
+                        }
+                        i = j;
+                        continue;
+                    }
+                    String prefix = token.substring(0, colon);
+                    String local = token.substring(colon + 1);
+                    String ns = lookupPrefix(prefixes, prefix);
+                    if (ns != null && !local.isEmpty()) {
+                        String expanded = ns + local;
+                        if (isAbsoluteScheme(expanded)) {
+                            out.append('<').append(expanded).append('>');
+                            i = j;
+                            continue;
+                        }
+                    }
+                }
+                out.append(token);
+                i = j;
+                continue;
+            }
+            out.append(c);
+            i++;
+        }
+        return out.toString();
+    }
+
+    private static boolean isAbsoluteScheme(String token) {
+        return token.startsWith("http://")
+                || token.startsWith("https://")
+                || token.startsWith("urn:")
+                || token.startsWith("doi:");
+    }
+
+    private static boolean isExpressionIriChar(char c) {
+        return Character.isLetterOrDigit(c) || c == ':' || c == '_' || c == '-' || c == '.' || c == '#' || c == '/';
+    }
+
     private static Map<String, String> normalizeStrictPrefixes(Map<String, String> prefixes) {
         Map<String, String> normalized = new LinkedHashMap<>();
         if (prefixes == null) {

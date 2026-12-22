@@ -26,6 +26,7 @@ import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
 import io.github.hakjuoh.protege_mcp.template.TemplateToolService;
 import io.github.hakjuoh.protege_mcp.template.codec.EmitOptions;
 import io.github.hakjuoh.protege_mcp.template.codec.OttrFormatCodec;
+import io.github.hakjuoh.protege_mcp.template.codec.PatternIrFormatCodec;
 import io.github.hakjuoh.protege_mcp.template.codec.RobotFormatCodec;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateContext;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateEmission;
@@ -159,6 +160,124 @@ class TemplateMatcherAndVerifierTest {
         assertEquals(8, robotReport.matchedAxioms());
         assertEquals(1.0, robotReport.fidelityRatio());
         assertFalse(robotReport.reviewRequired());
+
+        // Verify Pattern IR round-trip fidelity = 1.0 as well (including slot labels, annotations,
+        // and prefix expansion in super/classes when entities already exist in the active ontology)!
+        PatternIrFormatCodec patternIr = new PatternIrFormatCodec();
+        TemplateEmission irEmitted = patternIr.emit(populated, ctx, EmitOptions.defaults());
+        assertTrue(irEmitted.success(), () -> irEmitted.diagnostics().toString());
+        TemplateCompiler.Result irCompiled = patternIr.compile(
+                TemplateSourceInput.fromInlineText("out.yaml", irEmitted.templateText(), List.of()),
+                ctx, 1000);
+        assertTrue(irCompiled.success(), () -> irCompiled.diagnostics().toString());
+
+        TemplateRoundTripVerifier.VerificationReport irReport =
+                TemplateRoundTripVerifier.verify(ont, irCompiled.operations());
+        assertEquals(2, irReport.verifiedEntities());
+        assertEquals(8, irReport.matchedAxioms());
+        assertTrue(irReport.missingInTemplate().isEmpty(), () -> "Missing: " + irReport.missingInTemplate());
+        assertTrue(irReport.extraInTemplate().isEmpty(), () -> "Extra: " + irReport.extraInTemplate());
+        assertTrue(irReport.buildErrors().isEmpty(), () -> "Build errors: " + irReport.buildErrors());
+        assertEquals(1.0, irReport.fidelityRatio());
+        assertFalse(irReport.reviewRequired());
+    }
+
+    @Test
+    void verifierPenalizesFidelityWhenAxiomBuildFails() throws Exception {
+        OWLOntology ont = createSampleOntology();
+        List<Map<String, Object>> badOps = List.of(
+                Map.of("op", "add", "axiom_type", "subclass_of",
+                        "sub", "http://example.org/Milling",
+                        "super", "undeclared_prefix:Process"));
+        TemplateRoundTripVerifier.VerificationReport report =
+                TemplateRoundTripVerifier.verify(ont, badOps);
+        assertEquals(1, report.buildErrors().size());
+        assertEquals(0, report.matchedAxioms());
+        assertEquals(0.0, report.fidelityRatio());
+        assertTrue(report.reviewRequired());
+    }
+
+    @Test
+    void patternIrRoundTripsNestedExpressionsWithPropertyVarsAndRejectsMissingAxiomType() throws Exception {
+        String ex = "http://example.org/";
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLOntology ont = mgr.createOntology(IRI.create(ex + "nested-ir"));
+        OWLDataFactory df = mgr.getOWLDataFactory();
+
+        OWLClass algRoot = df.getOWLClass(IRI.create(ex + "TrainingAlgorithm"));
+        OWLClass encAlg = df.getOWLClass(IRI.create(ex + "EncodedAlgorithm"));
+        OWLClass trainProc = df.getOWLClass(IRI.create(ex + "TrainingProcess"));
+        OWLClass clusterAlg = df.getOWLClass(IRI.create(ex + "ClusteringAlgorithm"));
+        OWLClass clusterModel = df.getOWLClass(IRI.create(ex + "ClusteringModel"));
+        OWLObjectProperty prescribes = df.getOWLObjectProperty(IRI.create(ex + "prescribes"));
+        OWLObjectProperty executedIn = df.getOWLObjectProperty(IRI.create(ex + "isExecutedIn"));
+        OWLObjectProperty hasOutput = df.getOWLObjectProperty(IRI.create(ex + "hasOutput"));
+
+        for (OWLClass c : List.of(algRoot, encAlg, trainProc, clusterAlg, clusterModel)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+        }
+        for (OWLObjectProperty p : List.of(prescribes, executedIn, hasOutput)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(p));
+        }
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(clusterAlg, algRoot));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(clusterAlg,
+                df.getOWLObjectAllValuesFrom(prescribes,
+                        df.getOWLObjectIntersectionOf(encAlg,
+                                df.getOWLObjectSomeValuesFrom(executedIn,
+                                        df.getOWLObjectIntersectionOf(trainProc,
+                                                df.getOWLObjectSomeValuesFrom(hasOutput, clusterModel)))))));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), clusterAlg.getIRI(), df.getOWLLiteral("clustering algorithm", "en-us")));
+
+        Map<String, String> prefixes = Map.of("ex", ex);
+        PatternBundle schema = PatternBundle.fromMap(Map.of(
+                "id", "ml_training_algorithm",
+                "prefixes", prefixes,
+                "parameters", List.of(
+                        Map.of("name", "id", "type", "owl:Class", "required", true),
+                        Map.of("name", "label", "type", "xsd:string", "required", false),
+                        Map.of("name", "rel", "type", "owl:ObjectProperty", "required", true),
+                        Map.of("name", "model", "type", "owl:Class", "required", true)),
+                "entities", List.of(Map.of(
+                        "role", "entity", "type", "class",
+                        "iri", "{{id}}", "label", "{{label}}", "label_lang", "en-us")),
+                "axioms", List.of(
+                        Map.of("axiom_type", "subclass_of", "sub", "{{@entity}}", "super", "ex:TrainingAlgorithm"),
+                        Map.of("axiom_type", "subclass_of", "sub", "{{@entity}}",
+                                "super", "ex:prescribes only (ex:EncodedAlgorithm and (ex:isExecutedIn some (ex:TrainingProcess and ({{rel}} some {{model}}))))"))));
+
+        TemplateToolService.ExportResult exported = TemplateToolService.export(
+                TemplateSourceInput.fromBundle("<inline>", schema, Map.of(), null),
+                null, "pattern_ir", TemplateContext.of(prefixes, ont), EmitOptions.defaults(),
+                List.of(), "ex:TrainingAlgorithm", false, true, true,
+                null, null, null, null, null, false);
+        assertTrue(exported.exported());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> verification = (Map<String, Object>) exported.response().get("verification");
+        assertEquals(1, verification.get("verified_entities"), () -> String.valueOf(verification));
+        assertEquals(3, verification.get("matched_axioms"), () -> String.valueOf(verification));
+        assertEquals(0, verification.get("missing_in_template_count"), () -> String.valueOf(verification));
+        assertEquals(0, verification.get("extra_in_template_count"), () -> String.valueOf(verification));
+        assertEquals(1.0, ((Number) verification.get("fidelity_ratio")).doubleValue(), 0.0001);
+        assertEquals(Boolean.FALSE, verification.get("review_required"));
+
+        // Malformed axiom missing 'axiom_type' (e.g. using 'type' instead) must fail cleanly.
+        PatternBundle badSchema = PatternBundle.fromMap(Map.of(
+                "id", "bad_pattern",
+                "prefixes", prefixes,
+                "parameters", List.of(Map.of("name", "id", "type", "owl:Class", "required", true)),
+                "entities", List.of(Map.of("role", "entity", "type", "class", "iri", "{{id}}")),
+                "axioms", List.of(Map.of("type", "sub_class_of", "sub", "{{@entity}}", "super", "ex:TrainingAlgorithm"))));
+        TemplateToolService.ExportResult badExport = TemplateToolService.export(
+                TemplateSourceInput.fromBundle("<inline>", badSchema, Map.of(), null),
+                null, "pattern_ir", TemplateContext.of(prefixes, ont), EmitOptions.defaults(),
+                List.of(), "ex:TrainingAlgorithm", false, true, true,
+                null, null, null, null, null, false);
+        assertFalse(badExport.exported());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> badDiags = (List<Map<String, Object>>) badExport.response().get("diagnostics");
+        assertTrue(badDiags.stream().anyMatch(d -> "missing_axiom_type".equals(d.get("code"))),
+                () -> String.valueOf(badDiags));
     }
 
     @Test
