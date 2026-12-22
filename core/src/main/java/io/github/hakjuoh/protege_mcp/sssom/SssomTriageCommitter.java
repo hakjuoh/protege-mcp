@@ -115,6 +115,10 @@ final class SssomTriageCommitter {
                     SssomDocument nextCanonical = SssomTriagePromoter.buildNextCanonical(
                             canonical, canonicalExists, staged, promoted, mintMappings,
                             metadataArg, prefixArg);
+                    if (acceptIds.size() >= 2) {
+                        rejectConflictGroupDoubleAccept(
+                                canonical, staged, nextCanonical, acceptIds, rules, entityIndex);
+                    }
                     boolean canonicalTouched = !promoted.isEmpty() || !mintMappings.isEmpty();
                     return new SssomMappingStore.DualPlan(
                             nextCanonical, nextStaged, acceptIds.size(), rejectIds.size(),
@@ -258,6 +262,48 @@ final class SssomTriageCommitter {
             validated.put(key.trim(), trimmed);
         }
         return validated;
+    }
+
+    private static void rejectConflictGroupDoubleAccept(SssomDocument canonical,
+            SssomDocument staged, SssomDocument nextCanonical, Set<String> acceptIds,
+            SssomValidationPolicy rules, SssomEntityIndex entityIndex) throws SssomStoreException {
+        List<SssomTriageMatcher.ConflictGroup> groups = SssomTriageMatcher.projectConflictGroups(
+                canonical, staged, rules, entityIndex);
+        String firstGroupId = null;
+        List<String> firstConflicting = List.of();
+        List<SssomFinding> findings = new ArrayList<>();
+        for (SssomTriageMatcher.ConflictGroup group : groups) {
+            List<String> acceptedInGroup = group.candidates().stream()
+                    .map(SssomTriageMatcher.AnalyzedCandidate::mappingId)
+                    .filter(acceptIds::contains)
+                    .toList();
+            if (acceptedInGroup.size() >= 2) {
+                if (firstGroupId == null) {
+                    firstGroupId = group.groupId();
+                    firstConflicting = acceptedInGroup;
+                }
+                for (String id : acceptedInGroup) {
+                    findings.add(new SssomFinding("error", "triage_conflict_group_violation", id,
+                            "mapping_id", "Accepted alongside competing candidate(s) in conflict group "
+                                    + group.groupId() + ": " + String.join(", ", acceptedInGroup) + "."));
+                }
+            }
+        }
+        if (firstGroupId == null) {
+            return;
+        }
+        // Preserve canonical validation failures (e.g. conflicting_exact_mapping) when the resulting
+        // canonical document is itself invalid under SSSOM validation rules.
+        if (!SssomValidator.validate(nextCanonical, rules, entityIndex).valid()) {
+            return;
+        }
+        throw new SssomStoreException("triage_conflict_group_violation",
+                "Cannot accept multiple candidates from conflict group " + firstGroupId
+                        + " (" + String.join(", ", firstConflicting)
+                        + ") in a single commit_mapping_triage call; accept at most one candidate "
+                        + "per conflict group per call (commit intentional non-exact overlaps in "
+                        + "separate calls or via add_mapping).",
+                true, false, findings, null);
     }
 
     private static List<MappingRecord> resolveAcceptedMintMappings(Path projectRoot,

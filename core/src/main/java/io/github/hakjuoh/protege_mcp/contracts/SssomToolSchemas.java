@@ -196,7 +196,7 @@ public final class SssomToolSchemas {
                 properties.put("expected_candidate_revision", described(digest(),
                         "Expected SHA-256 revision of the candidate store for compare-and-swap protection."));
                 properties.put("accept_mapping_ids", described(array(string(1, 65_536), 5_000),
-                        "Candidate mapping IDs to promote into the canonical mapping store."));
+                        "Candidate mapping IDs to promote into the canonical mapping store. At most one candidate per 1:1 conflict group may be accepted per commit (promote intentional non-exact overlaps in separate commits or via add_mapping)."));
                 properties.put("reject_mapping_ids", described(array(string(1, 65_536), 5_000),
                         "Candidate mapping IDs to reject and remove from the candidate store."));
                 properties.put("reject_reasons", Map.of("type", "object", "maxProperties", 5_000,

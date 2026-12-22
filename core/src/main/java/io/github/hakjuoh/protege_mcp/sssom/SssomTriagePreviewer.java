@@ -72,27 +72,15 @@ final class SssomTriagePreviewer {
         String revToken = cursorRevisionToken(canonicalSnap.mappingRevision(), effectiveCandidateRev);
         CursorOffsets cursorOffsets = parseCursor(opts.cursor(), revToken);
 
-        SssomTriageMatcher.CanonicalIndex canonicalIndex = SssomTriageMatcher.CanonicalIndex.build(
-                canonicalSnap.validation().document(), rules, entityIndex);
         SssomDocument candidateDoc = candidateSnap.validation().document();
-        SssomValidator.Findings docPrefixFindings = new SssomValidator.Findings();
-        Map<String, String> candidatePrefixes = SssomValidator.prefixes(
-                candidateDoc, rules, docPrefixFindings);
-        boolean docPrefixErrors = docPrefixFindings.hasErrors();
-        Set<String> rowDefined = candidateDoc.rowDefinedColumns();
-        Map<String, List<MappingRecord>> byId = new LinkedHashMap<>();
-        for (MappingRecord record : candidateDoc.records()) {
-            byId.computeIfAbsent(record.mappingId(), ignored -> new ArrayList<>()).add(record);
-        }
-
-        List<SssomTriageMatcher.AnalyzedCandidate> eligible = new ArrayList<>();
-        List<SssomTriageMatcher.DeferredEntry> deferred = new ArrayList<>();
-        List<SssomTriageMatcher.BlockedEntry> blocked = new ArrayList<>();
-        for (MappingRecord record : candidateDoc.records()) {
-            SssomTriageMatcher.classifyCandidate(record, candidateDoc, rowDefined, candidatePrefixes,
-                    rules, entityIndex, canonicalIndex, byId, docPrefixErrors,
-                    docPrefixFindings.values, eligible, deferred, blocked);
-        }
+        SssomTriageMatcher.CandidateClassification classified = SssomTriageMatcher.classifyAll(
+                canonicalSnap.validation().document(), candidateDoc, rules, entityIndex);
+        SssomTriageMatcher.CanonicalIndex canonicalIndex = classified.canonicalIndex();
+        Map<String, String> candidatePrefixes = classified.candidatePrefixes();
+        Set<String> rowDefined = classified.rowDefined();
+        List<SssomTriageMatcher.AnalyzedCandidate> eligible = classified.eligible();
+        List<SssomTriageMatcher.DeferredEntry> deferred = classified.deferred();
+        List<SssomTriageMatcher.BlockedEntry> blocked = classified.blocked();
 
         List<Map<String, Object>> structuralFindings = (!"none".equals(semCheck) && activeOntology != null)
                 ? checkStructuralOntologyConflicts(activeOntology, eligible, candidatePrefixes, blocked)

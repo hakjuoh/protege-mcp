@@ -77,6 +77,50 @@ final class SssomTriageMatcher {
         return compact == null || OVERLAP_PREDICATES.contains(compact);
     }
 
+    record CandidateClassification(
+            CanonicalIndex canonicalIndex,
+            Map<String, String> candidatePrefixes,
+            Set<String> rowDefined,
+            List<AnalyzedCandidate> eligible,
+            List<DeferredEntry> deferred,
+            List<BlockedEntry> blocked) {
+    }
+
+    static CandidateClassification classifyAll(SssomDocument canonicalDoc,
+            SssomDocument candidateDoc, SssomValidationPolicy rules,
+            SssomEntityIndex entities) {
+        CanonicalIndex canonicalIndex = CanonicalIndex.build(canonicalDoc, rules, entities);
+        SssomValidator.Findings docPrefixFindings = new SssomValidator.Findings();
+        Map<String, String> candidatePrefixes = SssomValidator.prefixes(
+                candidateDoc, rules, docPrefixFindings);
+        boolean docPrefixErrors = docPrefixFindings.hasErrors();
+        Set<String> rowDefined = candidateDoc.rowDefinedColumns();
+        Map<String, List<MappingRecord>> byId = new LinkedHashMap<>();
+        for (MappingRecord record : candidateDoc.records()) {
+            byId.computeIfAbsent(record.mappingId(), ignored -> new ArrayList<>()).add(record);
+        }
+        List<AnalyzedCandidate> eligible = new ArrayList<>();
+        List<DeferredEntry> deferred = new ArrayList<>();
+        List<BlockedEntry> blocked = new ArrayList<>();
+        for (MappingRecord record : candidateDoc.records()) {
+            classifyCandidate(record, candidateDoc, rowDefined, candidatePrefixes,
+                    rules, entities, canonicalIndex, byId, docPrefixErrors,
+                    docPrefixFindings.values, eligible, deferred, blocked);
+        }
+        return new CandidateClassification(canonicalIndex, candidatePrefixes, rowDefined,
+                eligible, deferred, blocked);
+    }
+
+    static List<ConflictGroup> projectConflictGroups(SssomDocument canonicalDoc,
+            SssomDocument candidateDoc, SssomValidationPolicy rules,
+            SssomEntityIndex entities) {
+        CandidateClassification classified = classifyAll(canonicalDoc, candidateDoc, rules, entities);
+        classified.eligible().sort(CANDIDATE_ORDER);
+        return resolveStableMatching(classified.eligible(), classified.canonicalIndex(),
+                candidateDoc, classified.rowDefined(), classified.candidatePrefixes(), rules)
+                .conflictGroups();
+    }
+
     static void classifyCandidate(MappingRecord record, SssomDocument candidateDoc,
             Set<String> rowDefined, Map<String, String> candidatePrefixes,
             SssomValidationPolicy rules, SssomEntityIndex entities,

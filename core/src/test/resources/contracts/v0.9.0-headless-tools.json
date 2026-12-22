@@ -5578,7 +5578,7 @@
       "additionalProperties" : false,
       "properties" : {
         "accept_mapping_ids" : {
-          "description" : "Candidate mapping IDs to promote into the canonical mapping store.",
+          "description" : "Candidate mapping IDs to promote into the canonical mapping store. At most one candidate per 1:1 conflict group may be accepted per commit (promote intentional non-exact overlaps in separate commits or via add_mapping).",
           "items" : {
             "maxLength" : 65536,
             "minLength" : 1,

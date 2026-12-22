@@ -892,4 +892,77 @@ class SssomAlignmentTriageServiceTest {
         assertNotEquals(candRev1, committed.get("candidate_revision"));
         assertTrue(MintCandidateStore.read(project).isEmpty());
     }
+
+    @Test
+    void commitRefusesAcceptingMultipleMembersOfSameConflictGroupInOneCall() throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("conflict-group-guard")).toRealPath();
+        Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
+        Path candidatesPath = project.resolve(".protege-mcp/mapping-candidates.sssom.tsv");
+        Files.createDirectories(canonicalPath.getParent());
+
+        SssomMappingStore canonicalStore = new SssomMappingStore(project, canonicalPath);
+        SssomMappingStore candidateStore = new SssomMappingStore(project, candidatesPath);
+        SssomValidationPolicy policy = strictPolicy();
+        SssomEntityIndex entities = new SssomEntityIndex(
+                Set.of(NS + "A", NS + "B", NS + "C", NS + "D", NS + "X", NS + "Y"), Set.of());
+
+        String canonicalRev = canonicalStore.read(policy, entities).mappingRevision();
+        String candRev = candidateStore.read(policy, entities).mappingRevision();
+        Map<String, Object> metadata = Map.of("mapping_set_id", NS + "set",
+                "license", "https://creativecommons.org/licenses/by/4.0/");
+        Map<String, Object> staged = SssomAlignmentTriageService.stage(candidateStore, candRev,
+                null,
+                List.of(
+                        row("ex:close-1", NS + "A", "skos:closeMatch", NS + "X", "0.90"),
+                        row("ex:close-2", NS + "B", "skos:closeMatch", NS + "X", "0.80"),
+                        row("ex:exact-1", NS + "C", "skos:exactMatch", NS + "Y", "0.95"),
+                        row("ex:exact-2", NS + "D", "skos:exactMatch", NS + "Y", "0.85")),
+                List.of(), metadata, Map.of("ex", NS),
+                SssomMappingStore.ImportMode.REPLACE, policy, entities,
+                SssomMappingStore.MutationGuard.none());
+        String stagedRev = String.valueOf(staged.get("candidate_revision"));
+
+        // Neither contested pair is in recommended_accept; both pairs form conflict groups.
+        Map<String, Object> preview = SssomAlignmentTriageService.preview(
+                canonicalStore, candidateStore, policy, entities, 50, 20);
+        assertEquals(0, preview.get("recommended_accept_count"));
+        assertEquals(2, preview.get("conflict_group_count"));
+
+        // Accepting both competing skos:closeMatch members in one call is refused before writes.
+        SssomStoreException closeConflict = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.commit(canonicalStore, candidateStore,
+                        canonicalRev, stagedRev, List.of("ex:close-1", "ex:close-2"), List.of(),
+                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("triage_conflict_group_violation", closeConflict.code());
+        assertTrue(closeConflict.effectsPrevented());
+        assertFalse(closeConflict.outcomeUnknown());
+        assertEquals(2, closeConflict.findings().size());
+        assertTrue(closeConflict.getMessage().contains("separate calls"));
+        assertFalse(Files.exists(canonicalPath));
+
+        // Accepting both competing skos:exactMatch object-collision members in one call is also refused.
+        SssomStoreException exactObjConflict = assertThrows(SssomStoreException.class,
+                () -> SssomAlignmentTriageService.commit(canonicalStore, candidateStore,
+                        canonicalRev, stagedRev, List.of("ex:exact-1", "ex:exact-2"), List.of(),
+                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
+        assertEquals("triage_conflict_group_violation", exactObjConflict.code());
+        assertTrue(exactObjConflict.effectsPrevented());
+        assertFalse(Files.exists(canonicalPath));
+
+        // Accepting one winner per group succeeds, and an intentional non-exact overlap can still
+        // be promoted in a separate follow-up commit.
+        Map<String, Object> first = SssomAlignmentTriageService.commit(canonicalStore, candidateStore,
+                canonicalRev, stagedRev, List.of("ex:close-1", "ex:exact-1"), List.of(),
+                Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none());
+        assertEquals(Boolean.TRUE, first.get("committed"));
+        assertEquals(2, first.get("canonical_record_count"));
+
+        Map<String, Object> second = SssomAlignmentTriageService.commit(canonicalStore, candidateStore,
+                String.valueOf(first.get("mapping_revision")),
+                String.valueOf(first.get("candidate_revision")),
+                List.of("ex:close-2"), List.of(),
+                Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none());
+        assertEquals(Boolean.TRUE, second.get("committed"));
+        assertEquals(3, second.get("canonical_record_count"));
+    }
 }
