@@ -57,7 +57,7 @@ public final class OpenCodeCliProvider extends BaseCliProvider {
         Path configHome = prepareManagedConfigHome();
         return CliSupport.spawnDirect(buildCommand(executable, request, agentId),
                 environment(request.endpoint(), agentId, configHome),
-                CliSupport.neutralWorkingDir(), parser,
+                CliSupport.neutralWorkingDir(), request.providerPrompt(), parser,
                 (exit, stderr) -> CliSupport.finishJsonTurn("opencode", exit, stderr,
                         parser.errorReported(), parser.answered(), listener));
     }
@@ -98,8 +98,6 @@ public final class OpenCodeCliProvider extends BaseCliProvider {
                 command.add(file.getAbsolutePath());
             }
         }
-        command.add("--");
-        command.add(request.providerPrompt());
         return List.copyOf(command);
     }
 

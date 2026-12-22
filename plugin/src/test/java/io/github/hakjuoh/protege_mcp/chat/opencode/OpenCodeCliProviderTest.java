@@ -141,8 +141,7 @@ class OpenCodeCliProviderTest {
         assertAdjacent(command, "--agent", "protege-mcp-assistant");
         assertTrue(command.contains("--thinking"));
         assertAdjacent(command, "--variant", "high");
-        assertEquals("--", command.get(command.size() - 2));
-        assertEquals("hello", command.get(command.size() - 1));
+        assertFalse(command.contains("hello"), "prompt must travel on stdin, not argv");
         assertTrue(command.stream().noneMatch(value -> value.contains("secret-token")));
     }
 
@@ -150,13 +149,16 @@ class OpenCodeCliProviderTest {
     void resumeAndAttachmentsUseNativeFlags(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("notes.txt"), "notes");
         ChatRequest request = new ChatRequest(null, "read it", " session-9 ", ENDPOINT,
-                List.of(ChatAttachment.file("File #1: notes.txt", file.toFile(), "text/plain")));
+                List.of(ChatAttachment.file("File #1: notes.txt", file.toFile(), "text/plain")),
+                false, "", "", "y".repeat(40_000));
         List<String> command = OpenCodeCliProvider.buildCommand("opencode", request);
 
         assertAdjacent(command, "--session", "session-9");
         assertAdjacent(command, "--file", file.toFile().getAbsolutePath());
         assertFalse(command.contains("--model"));
-        assertEquals(request.providerPrompt(), command.get(command.size() - 1));
+        assertTrue(command.stream().noneMatch(arg -> arg.contains("read it")),
+                "prompt must travel on stdin so large instructions stay off argv");
+        assertTrue(command.stream().mapToInt(String::length).sum() < 2_000);
     }
 
     @Test

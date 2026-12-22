@@ -72,7 +72,8 @@ public final class AntigravityCliProvider extends BaseCliProvider {
         AntigravityEventParser parser = new AntigravityEventParser(listener);
         try {
             return spawner.spawn(buildCommand(executable, request),
-                    Map.of(HOME_ENV, home.toString()), CliSupport.neutralWorkingDir(), parser,
+                    Map.of(HOME_ENV, home.toString()), CliSupport.neutralWorkingDir(),
+                    stdinPayload(request), parser,
                     (exit, stderr) -> {
                         deleteTokenConfig(mcpConfig);
                         CliSupport.finishJsonTurn("agy", exit, stderr,
@@ -216,8 +217,8 @@ public final class AntigravityCliProvider extends BaseCliProvider {
     static List<String> buildCommand(String executable, ChatRequest request) {
         List<String> command = new ArrayList<>();
         command.add(executable);
-        command.add("-p");
-        command.add(request.providerPrompt());
+        command.add("--input-format");
+        command.add("stream-json");
         command.add("--output-format");
         command.add("stream-json");
         command.add("--print-timeout");
@@ -290,6 +291,15 @@ public final class AntigravityCliProvider extends BaseCliProvider {
         return json(root);
     }
 
+    /** Render the single NDJSON user-turn line fed on stdin for {@code --input-format stream-json}. */
+    static String stdinPayload(ChatRequest request) {
+        ObjectNode root = MAPPER.createObjectNode();
+        root.put("event", "user");
+        ObjectNode message = root.putObject("message");
+        message.put("content", request.providerPrompt());
+        return json(root) + "\n";
+    }
+
     private static String json(ObjectNode node) {
         try {
             return MAPPER.writeValueAsString(node);
@@ -301,7 +311,8 @@ public final class AntigravityCliProvider extends BaseCliProvider {
     @FunctionalInterface
     interface ProcessSpawner {
         ChatProcess spawn(List<String> command, Map<String, String> environment, File workingDirectory,
-                Consumer<String> lineHandler, BiConsumer<Integer, String> completionHandler)
+                String stdinPayload, Consumer<String> lineHandler,
+                BiConsumer<Integer, String> completionHandler)
                 throws IOException;
     }
 }

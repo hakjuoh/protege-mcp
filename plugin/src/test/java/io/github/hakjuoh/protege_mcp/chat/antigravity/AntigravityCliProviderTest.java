@@ -74,27 +74,52 @@ class AntigravityCliProviderTest {
     }
 
     @Test
-    void buildsDocumentedHeadlessCommand() {
+    void buildsDocumentedHeadlessCommand() throws Exception {
         ChatRequest request = new ChatRequest("gemini-4-neon", "hello", null, ENDPOINT,
                 List.of(), false, "", "medium");
         List<String> command = AntigravityCliProvider.buildCommand("/opt/agy", request);
 
         assertEquals("/opt/agy", command.get(0));
-        assertAdjacent(command, "-p", "hello");
+        assertAdjacent(command, "--input-format", "stream-json");
         assertAdjacent(command, "--output-format", "stream-json");
+        assertFalse(command.contains("-p"));
+        assertFalse(command.contains("hello"), "prompt must travel on stdin, not argv");
         assertFalse(command.contains("--sandbox"));
         assertAdjacent(command, "--model", "gemini-4-neon-medium");
         assertFalse(command.contains("--effort"));
         assertTrue(command.stream().noneMatch(value -> value.contains("secret-token")));
+
+        String stdin = AntigravityCliProvider.stdinPayload(request);
+        assertTrue(stdin.endsWith("\n"));
+        JsonNode payload = MAPPER.readTree(stdin);
+        assertEquals("user", payload.path("event").asText());
+        assertEquals("hello", payload.path("message").path("content").asText());
     }
 
     @Test
-    void resumeUsesConversationWithProviderPrompt() {
-        List<String> command = AntigravityCliProvider.buildCommand("agy",
-                new ChatRequest(null, "again", " conversation-7 ", ENDPOINT));
+    void resumeUsesConversationWithProviderPrompt() throws Exception {
+        ChatRequest request = new ChatRequest(null, "again", " conversation-7 ", ENDPOINT);
+        List<String> command = AntigravityCliProvider.buildCommand("agy", request);
         assertAdjacent(command, "--conversation", "conversation-7");
-        assertAdjacent(command, "-p", "again");
+        assertAdjacent(command, "--input-format", "stream-json");
+        assertFalse(command.contains("-p"));
+        assertFalse(command.contains("again"));
         assertFalse(command.contains("--model"));
+        assertEquals("again",
+                MAPPER.readTree(AntigravityCliProvider.stdinPayload(request))
+                        .path("message").path("content").asText());
+    }
+
+    @Test
+    void largeSystemInstructionStaysOffArgvAndFitsWindowsCommandLimit() throws Exception {
+        String hugeInstruction = "x".repeat(40_000);
+        ChatRequest request = new ChatRequest("gemini-4-neon", "hello", null, ENDPOINT,
+                List.of(), false, "", "", hugeInstruction);
+        List<String> command = AntigravityCliProvider.buildCommand("C:\\Tools\\agy.exe", request);
+        int totalChars = command.stream().mapToInt(String::length).sum();
+        assertTrue(totalChars < 1_000, "command line must stay well under Windows limits: " + totalChars);
+        assertTrue(MAPPER.readTree(AntigravityCliProvider.stdinPayload(request))
+                .path("message").path("content").asText().contains(hugeInstruction));
     }
 
     @Test
@@ -181,7 +206,8 @@ class AntigravityCliProviderTest {
                     executable.toString());
             AntigravityCliProvider provider = new AntigravityCliProvider(
                     AntigravityClient.PROFILE,
-                    (command, environment, workingDirectory, lines, completion) -> {
+                    (command, environment, workingDirectory, stdinPayload, lines, completion) -> {
+                        assertTrue(stdinPayload.contains("hello"));
                         throw new java.io.IOException("spawn failed");
                     });
 

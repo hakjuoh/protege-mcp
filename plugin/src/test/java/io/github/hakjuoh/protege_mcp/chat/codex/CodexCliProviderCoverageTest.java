@@ -107,12 +107,13 @@ class CodexCliProviderCoverageTest {
     }
 
     @Test
-    void promptIsTheFinalArgumentAfterDoubleDash() {
+    void stdinSentinelIsTheFinalArgumentAndPromptStaysOffArgv() {
         ChatRequest req = new ChatRequest("", "final message", "", ENDPOINT);
         List<String> cmd = CodexCliProvider.buildCommand("codex", req);
-        assertEquals("--", cmd.get(cmd.size() - 2), "'--' separates flags from the prompt");
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1),
-                "the provider prompt is the trailing argument");
+        assertEquals("-", cmd.get(cmd.size() - 1),
+                "'-' tells Codex to read the prompt from stdin");
+        assertTrue(cmd.stream().noneMatch(arg -> arg.contains("final message")),
+                "the provider prompt must travel on stdin, not argv");
     }
 
     // ---- buildCommand: sessionId branches --------------------------------------------------
@@ -122,7 +123,7 @@ class CodexCliProviderCoverageTest {
         ChatRequest req = new ChatRequest("", "hi", null, ENDPOINT);
         List<String> cmd = CodexCliProvider.buildCommand("codex", req);
         assertFalse(cmd.contains("resume"), "a null sessionId starts a fresh exec run");
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1));
+        assertEquals("-", cmd.get(cmd.size() - 1));
     }
 
     @Test
@@ -137,7 +138,7 @@ class CodexCliProviderCoverageTest {
         ChatRequest req = new ChatRequest("", "hi", "   \t ", ENDPOINT);
         List<String> cmd = CodexCliProvider.buildCommand("codex", req);
         assertFalse(cmd.contains("resume"), "a whitespace-only sessionId is treated as blank");
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1));
+        assertEquals("-", cmd.get(cmd.size() - 1));
     }
 
     @Test
@@ -260,9 +261,10 @@ class CodexCliProviderCoverageTest {
 
         List<String> cmd = CodexCliProvider.buildCommand("codex", req);
 
-        assertFalse(cmd.contains("--image"), "pasted text travels in the prompt, not via --image");
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1),
-                "the enriched provider prompt (including pasted body) is the trailing argument");
+        assertFalse(cmd.contains("--image"), "pasted text travels in the stdin prompt, not via --image");
+        assertEquals("-", cmd.get(cmd.size() - 1),
+                "the trailing argument is Codex's stdin sentinel");
+        assertTrue(req.providerPrompt().contains("a long body"));
     }
 
     @Test
@@ -273,10 +275,11 @@ class CodexCliProviderCoverageTest {
     }
 
     @Test
-    void blankPromptOnANewThreadRemainsBlank() {
+    void blankPromptOnANewThreadStillUsesStdinSentinel() {
         ChatRequest req = new ChatRequest("", "", "", ENDPOINT);
         List<String> cmd = CodexCliProvider.buildCommand("codex", req);
-        assertEquals("", cmd.get(cmd.size() - 1));
+        assertEquals("-", cmd.get(cmd.size() - 1));
+        assertEquals("", req.providerPrompt());
     }
 
     // ---- startTurn: null-executable error branch (no prefs mutation needed) -----------------

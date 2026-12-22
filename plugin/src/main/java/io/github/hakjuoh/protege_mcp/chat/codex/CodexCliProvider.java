@@ -173,7 +173,7 @@ public final class CodexCliProvider extends BaseCliProvider {
         boolean effortRequested = request.reasoningEffort() != null
                 && !request.reasoningEffort().isBlank();
         return CliSupport.spawn(command, env, CliSupport.neutralWorkingDir(),
-                parser,
+                request.providerPrompt(), parser,
                 (exit, stderr) -> finishTurn(exit, stderr, parser.errorReported(),
                         parser.classifiableErrorText(), parser.answered(),
                         effortRequested ? request.reasoningEffort().trim() : null,
@@ -410,8 +410,7 @@ public final class CodexCliProvider extends BaseCliProvider {
             cmd.add("--image");
             cmd.add(image.getAbsolutePath());
         }
-        cmd.add("--");
-        cmd.add(req.providerPrompt());
+        cmd.add("-");
         return cmd;
     }
 

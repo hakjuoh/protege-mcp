@@ -290,7 +290,18 @@ public final class CliSupport {
      */
     public static ChatProcess spawn(List<String> command, Map<String, String> extraEnv, File workingDir,
             Consumer<String> lineHandler, BiConsumer<Integer, String> completionHandler) throws IOException {
-        return spawnProcess(loginShellWrap(command), extraEnv, workingDir,
+        return spawn(command, extraEnv, workingDir, null, lineHandler, completionHandler);
+    }
+
+    /**
+     * Spawn {@code command} and asynchronously feed {@code stdinPayload} (UTF-8) to the child's stdin
+     * before closing it (EOF). Passing prompts on stdin keeps argv tiny on every OS, avoiding Windows
+     * {@code CreateProcess} (32,767-char) and {@code cmd.exe} (8,191-char) command-line limits.
+     */
+    public static ChatProcess spawn(List<String> command, Map<String, String> extraEnv, File workingDir,
+            String stdinPayload, Consumer<String> lineHandler,
+            BiConsumer<Integer, String> completionHandler) throws IOException {
+        return spawnProcess(loginShellWrap(command), extraEnv, workingDir, stdinPayload,
                 lineHandler, completionHandler);
     }
 
@@ -302,11 +313,19 @@ public final class CliSupport {
     public static ChatProcess spawnDirect(List<String> command, Map<String, String> extraEnv,
             File workingDir, Consumer<String> lineHandler,
             BiConsumer<Integer, String> completionHandler) throws IOException {
-        return spawnProcess(command, extraEnv, workingDir, lineHandler, completionHandler);
+        return spawnDirect(command, extraEnv, workingDir, null, lineHandler, completionHandler);
+    }
+
+    /** Direct-spawn variant that feeds {@code stdinPayload} (UTF-8) to the child's stdin before EOF. */
+    public static ChatProcess spawnDirect(List<String> command, Map<String, String> extraEnv,
+            File workingDir, String stdinPayload, Consumer<String> lineHandler,
+            BiConsumer<Integer, String> completionHandler) throws IOException {
+        return spawnProcess(command, extraEnv, workingDir, stdinPayload,
+                lineHandler, completionHandler);
     }
 
     private static ChatProcess spawnProcess(List<String> command, Map<String, String> extraEnv,
-            File workingDir, Consumer<String> lineHandler,
+            File workingDir, String stdinPayload, Consumer<String> lineHandler,
             BiConsumer<Integer, String> completionHandler) throws IOException {
         ProcessBuilder pb = new ProcessBuilder(command);
         if (workingDir != null) {
@@ -320,16 +339,31 @@ public final class CliSupport {
         }
         pb.redirectErrorStream(false);
         Process p = pb.start();
-        try {
-            p.getOutputStream().close();
-        } catch (IOException ignored) {
-            // stdin already closed
-        }
 
         StringBuilder errBuf = new StringBuilder();
         Thread errThread = new Thread(() -> drain(p.getErrorStream(), errBuf), "protege-chat-stderr");
         errThread.setDaemon(true);
         errThread.start();
+
+        if (stdinPayload == null) {
+            try {
+                p.getOutputStream().close();
+            } catch (IOException ignored) {
+                // stdin already closed
+            }
+        } else {
+            byte[] payloadBytes = stdinPayload.getBytes(StandardCharsets.UTF_8);
+            Thread stdinThread = new Thread(() -> {
+                try (java.io.OutputStream out = p.getOutputStream()) {
+                    out.write(payloadBytes);
+                    out.flush();
+                } catch (IOException ignored) {
+                    // Child may exit or close stdin early (e.g. Broken pipe) or be cancelled.
+                }
+            }, "protege-chat-stdin");
+            stdinThread.setDaemon(true);
+            stdinThread.start();
+        }
 
         Thread worker = new Thread(() -> {
             try (BufferedReader r = new BufferedReader(

@@ -234,6 +234,51 @@ class CliSupportTest {
         assertEquals(1, alreadyExplained.exit);
     }
 
+    @Test
+    void spawnFeedsLargeUtf8StdinPayloadWithoutDeadlock(@TempDir Path dir) throws Exception {
+        File echoScript = dir.resolve("echo-stdin").toFile();
+        Files.writeString(echoScript.toPath(), "#!/bin/sh\ncat\n");
+        assertTrue(echoScript.setExecutable(true));
+
+        String largePayload = "온톨로지-prompt-".repeat(8_000) + "\nEND_MARKER";
+        java.util.List<String> lines = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger exitCode = new java.util.concurrent.atomic.AtomicInteger(-1);
+
+        CliSupport.spawnDirect(List.of(echoScript.getAbsolutePath()), java.util.Map.of(),
+                dir.toFile(), largePayload, lines::add, (code, stderr) -> {
+                    exitCode.set(code);
+                    done.countDown();
+                });
+
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS), "process must complete without deadlock");
+        assertEquals(0, exitCode.get());
+        assertEquals(largePayload, String.join("\n", lines));
+    }
+
+    @Test
+    void spawnHandlesEarlyChildExitWhileFeedingLargeStdin(@TempDir Path dir) throws Exception {
+        File failScript = dir.resolve("fail-fast").toFile();
+        Files.writeString(failScript.toPath(), "#!/bin/sh\necho boom >&2\nexit 3\n");
+        assertTrue(failScript.setExecutable(true));
+
+        String largePayload = "x".repeat(200_000);
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger exitCode = new java.util.concurrent.atomic.AtomicInteger(-1);
+        java.util.concurrent.atomic.AtomicReference<String> capturedErr = new java.util.concurrent.atomic.AtomicReference<>();
+
+        CliSupport.spawnDirect(List.of(failScript.getAbsolutePath()), java.util.Map.of(),
+                dir.toFile(), largePayload, line -> { }, (code, stderr) -> {
+                    exitCode.set(code);
+                    capturedErr.set(stderr);
+                    done.countDown();
+                });
+
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS), "early exit must not hang stdin writer");
+        assertEquals(3, exitCode.get());
+        assertTrue(capturedErr.get().contains("boom"));
+    }
+
     private static File makeExecutable(Path dir, String name) throws IOException {
         File f = dir.resolve(name).toFile();
         Files.writeString(f.toPath(), "#!/bin/sh\necho hi\n");

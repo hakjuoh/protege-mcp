@@ -45,9 +45,9 @@ class ClaudeCliProviderTest {
         assertTrue(cmd.contains("--dangerously-skip-permissions"));
         assertAdjacent(cmd, "--model", "opus");
         assertAdjacent(cmd, "--resume", "sess-9");
-        // The prompt is the final positional, protected by a "--" separator.
-        assertEquals("--", cmd.get(cmd.size() - 2));
-        assertEquals("hello world", cmd.get(cmd.size() - 1));
+        // Prompt travels on stdin (not argv) so large prompts stay under OS command-line limits.
+        assertTrue(cmd.stream().noneMatch(arg -> arg.contains("hello world")),
+                "prompt must travel on stdin, not argv: " + cmd);
     }
 
     @Test
@@ -73,8 +73,8 @@ class ClaudeCliProviderTest {
         List<String> fresh = ClaudeCliProvider.buildCommand("claude",
                 new ChatRequest("", "hello world", null, ENDPOINT), CONFIG_PATH);
         assertFalse(fresh.contains("--append-system-prompt"));
-        assertEquals("hello world", fresh.get(fresh.size() - 1),
-                "the provider prompt remains the user prompt positional");
+        assertTrue(fresh.stream().noneMatch(arg -> arg.contains("hello world")),
+                "the provider prompt travels on stdin rather than argv");
 
         List<String> resumed = ClaudeCliProvider.buildCommand("claude",
                 new ChatRequest("", "again", "sess-9", ENDPOINT), CONFIG_PATH);
@@ -404,7 +404,8 @@ class ClaudeCliProviderTest {
         List<String> cmd = ClaudeCliProvider.buildCommand("claude", req, CONFIG_PATH);
 
         assertAdjacent(cmd, "--add-dir", dir.toFile().getAbsolutePath());
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1));
+        assertTrue(req.providerPrompt().contains(image.toFile().getAbsolutePath()));
+        assertTrue(cmd.stream().noneMatch(arg -> arg.contains("look at [Image #1]")));
     }
 
     @Test
@@ -416,7 +417,8 @@ class ClaudeCliProviderTest {
         List<String> cmd = ClaudeCliProvider.buildCommand("claude", req, CONFIG_PATH);
 
         assertAdjacent(cmd, "--add-dir", dir.toFile().getAbsolutePath());
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1));
+        assertTrue(req.providerPrompt().contains(doc.toFile().getAbsolutePath()));
+        assertTrue(cmd.stream().noneMatch(arg -> arg.contains("see [File #1: notes.txt]")));
     }
 
     @Test

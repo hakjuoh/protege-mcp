@@ -70,7 +70,7 @@ public final class ClaudeCliProvider extends BaseCliProvider {
         List<String> command = buildCommand(exe, request, mcpConfig.getAbsolutePath());
         ClaudeEventParser parser = new ClaudeEventParser(listener);
         return CliSupport.spawn(command, Collections.emptyMap(), CliSupport.neutralWorkingDir(),
-                parser,
+                request.providerPrompt(), parser,
                 (exit, stderr) -> {
                     try {
                         Files.deleteIfExists(mcpConfig.toPath());
@@ -299,8 +299,6 @@ public final class ClaudeCliProvider extends BaseCliProvider {
             cmd.add("--resume");
             cmd.add(req.sessionId().trim());
         }
-        cmd.add("--");
-        cmd.add(req.providerPrompt());
         return cmd;
     }
 

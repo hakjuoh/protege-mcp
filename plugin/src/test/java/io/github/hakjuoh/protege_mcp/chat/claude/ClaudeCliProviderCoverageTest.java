@@ -175,30 +175,32 @@ class ClaudeCliProviderCoverageTest {
         assertFalse(cmd.contains("--resume"), "model set with null session must still omit --resume");
     }
 
-    // ---- buildCommand: prompt terminator ----
+    // ---- buildCommand: prompt stays off argv (fed on stdin) ----
 
     @Test
-    void buildCommandTerminatesWithSeparatorThenProviderPrompt() {
-        ChatRequest req = new ChatRequest("", "explain BFO", null, ENDPOINT);
+    void buildCommandOmitsProviderPromptFromArgvEvenForHugeSystemInstructions() {
+        ChatRequest req = new ChatRequest("", "explain BFO", null, ENDPOINT,
+                List.of(), false, "", "", "z".repeat(40_000));
         List<String> cmd = bc("claude", req);
-        assertEquals("--", cmd.get(cmd.size() - 2), "prompt must be guarded by a '--' separator");
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1),
-                "final positional must be the provider prompt");
-        assertEquals("explain BFO", cmd.get(cmd.size() - 1),
-                "with no attachments providerPrompt equals the raw prompt");
+        assertTrue(cmd.contains("-p"), "claude -p reads the prompt from stdin");
+        assertFalse(cmd.contains("--"), "no trailing '-- <prompt>' positional when prompt is piped on stdin");
+        assertTrue(cmd.stream().noneMatch(arg -> arg.contains("explain BFO")));
+        assertTrue(cmd.stream().mapToInt(String::length).sum() < 1_000,
+                "argv must remain compact under Windows command-line limits");
     }
 
     @Test
-    void buildCommandUsesProviderPromptNotRawPromptWhenAttachmentsPresent(@TempDir Path dir)
+    void buildCommandExposesAttachmentDirectoryWhileKeepingPromptOffArgv(@TempDir Path dir)
             throws Exception {
         Path doc = Files.writeString(dir.resolve("notes.txt"), "content");
         ChatRequest req = new ChatRequest("", "see [File #1]", null, ENDPOINT,
                 List.of(ChatAttachment.file("File #1", doc.toFile(), null)));
         List<String> cmd = bc("claude", req);
-        String finalArg = cmd.get(cmd.size() - 1);
-        assertEquals(req.providerPrompt(), finalArg, "final positional must be the expanded providerPrompt");
-        assertTrue(finalArg.contains(doc.toFile().getAbsolutePath()),
-                "providerPrompt must inline the attachment's absolute path");
+        assertTrue(cmd.contains("--add-dir"));
+        assertTrue(cmd.contains(dir.toFile().getAbsolutePath()));
+        assertTrue(cmd.stream().noneMatch(arg -> arg.contains("see [File #1]")));
+        assertTrue(req.providerPrompt().contains(doc.toFile().getAbsolutePath()),
+                "providerPrompt (sent on stdin) must inline the attachment's absolute path");
     }
 
     // ---- buildCommand: attachment directories ----
@@ -249,8 +251,8 @@ class ClaudeCliProviderCoverageTest {
         // Two files in the same folder collapse to one directory (attachmentDirectories dedups).
         assertEquals(dir.toFile().getAbsolutePath(), cmd.get(i + 1),
                 "shared parent folder appears once");
-        assertEquals("--", cmd.get(cmd.size() - 2),
-                "only the single shared dir is added before the prompt separator");
+        assertEquals(i + 2, cmd.size(),
+                "only the single shared dir is added at the end of argv");
     }
 
     // ---- mcpConfigJson: full structure ----

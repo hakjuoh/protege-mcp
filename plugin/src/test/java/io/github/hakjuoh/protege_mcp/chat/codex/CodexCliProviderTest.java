@@ -45,8 +45,9 @@ class CodexCliProviderTest {
         assertTrue(CodexCliProvider.MCP_TOOL_TIMEOUT_SEC > 120,
                 "Codex MCP tool timeout must exceed the 120s confirmation prompt window");
 
-        assertEquals("--", cmd.get(cmd.size() - 2));
-        assertEquals("hi there", cmd.get(cmd.size() - 1));
+        assertEquals("-", cmd.get(cmd.size() - 1), "Codex reads prompt from stdin via '-'");
+        assertTrue(cmd.stream().noneMatch(arg -> arg.contains("hi there")),
+                "prompt must travel on stdin, not argv");
     }
 
     @Test
@@ -57,25 +58,29 @@ class CodexCliProviderTest {
         assertTrue(exec >= 0);
         assertEquals("resume", cmd.get(exec + 1));
         assertEquals("thread-7", cmd.get(exec + 2));
+        assertEquals("-", cmd.get(cmd.size() - 1));
     }
 
     @Test
-    void resumedThreadSendsOnlyTheProviderPrompt() {
-        List<String> cmd = CodexCliProvider.buildCommand("codex",
-                new ChatRequest("", "again", "thread-7", ENDPOINT));
-        assertEquals("again", cmd.get(cmd.size() - 1));
+    void resumedThreadReadsPromptFromStdin() {
+        ChatRequest req = new ChatRequest("", "again", "thread-7", ENDPOINT);
+        List<String> cmd = CodexCliProvider.buildCommand("codex", req);
+        assertEquals("-", cmd.get(cmd.size() - 1));
+        assertEquals("again", req.providerPrompt());
     }
 
     @Test
-    void newSessionPreservesHandoffContextAndAttachments(@TempDir Path dir) throws Exception {
+    void newSessionKeepsHandoffContextAndAttachmentsOnStdin(@TempDir Path dir) throws Exception {
         Path doc = Files.writeString(dir.resolve("notes.txt"), "x");
         ChatRequest req = new ChatRequest("", "see [File #1: notes.txt]", "", ENDPOINT,
                 List.of(ChatAttachment.file("File #1: notes.txt", doc.toFile(), null)),
-                false, "Earlier turns: ...");
+                false, "Earlier turns: ...", "", "w".repeat(40_000));
         List<String> cmd = CodexCliProvider.buildCommand("codex", req);
-        String prompt = cmd.get(cmd.size() - 1);
-        assertEquals(req.providerPrompt(), prompt,
-                "the provider prompt (handoff + message + attachments) must survive unchanged");
+        assertEquals("-", cmd.get(cmd.size() - 1));
+        assertTrue(cmd.stream().mapToInt(String::length).sum() < 1_500,
+                "argv must remain compact under Windows command-line limits");
+        assertTrue(req.providerPrompt().contains("Earlier turns: ..."));
+        assertTrue(req.providerPrompt().contains(doc.toFile().getAbsolutePath()));
     }
 
     @Test
@@ -580,7 +585,7 @@ class CodexCliProviderTest {
         List<String> cmd = CodexCliProvider.buildCommand("codex", req);
 
         assertAdjacent(cmd, "--image", image.toFile().getAbsolutePath());
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1));
+        assertEquals("-", cmd.get(cmd.size() - 1));
     }
 
     @Test
@@ -592,7 +597,7 @@ class CodexCliProviderTest {
         List<String> cmd = CodexCliProvider.buildCommand("codex", req);
 
         assertFalse(cmd.contains("--image"), "a plain file must not be passed via --image");
-        assertEquals(req.providerPrompt(), cmd.get(cmd.size() - 1));
+        assertEquals("-", cmd.get(cmd.size() - 1));
     }
 
     private static void assertAdjacent(List<String> cmd, String flag, String value) {
