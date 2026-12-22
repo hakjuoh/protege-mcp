@@ -64,11 +64,24 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
         delegate.setSessionFactory(initRequest -> {
             NegotiatedProfile profile = registry.consumePendingForRequest();
             if (profile == null) {
+                // Fallback re-negotiation must use the same inputs as the primary path: the
+                // request principal's capabilities (including profile:<id> scopes) and the
+                // session-appropriate catalog. Without a principal we cannot know the scope
+                // constraints or assistant-only restriction, so fail closed rather than
+                // negotiate from an empty capability set and the unfiltered catalog.
+                AuthenticatedPrincipal principal = registry.consumePendingPrincipalForRequest();
+                if (principal == null) {
+                    throw McpError.builder(JSONRPC_INVALID_PARAMS)
+                            .message("Session creation failed: request principal unavailable for "
+                                    + "tool-profile negotiation")
+                            .data(Map.of("error", "missing_principal"))
+                            .build();
+                }
                 try {
                     profile = ToolProfileNegotiator.negotiate(
                             registry.serverCeiling(),
-                            Set.of(),
-                            registry.registeredTools(),
+                            principal.capabilities(),
+                            registry.catalogFor(principal),
                             List.of(),
                             List.of(),
                             InitializeChannels.fromMaps(
