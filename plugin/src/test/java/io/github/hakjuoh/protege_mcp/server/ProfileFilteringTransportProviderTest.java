@@ -47,7 +47,7 @@ class ProfileFilteringTransportProviderTest {
             "apply_changes",
             "prepare_release",
             "ask_user_choice",
-            "focus_entity_in_ui");
+            "get_ui_context");
 
     @Test
     void fallbackExcludesAssistantOnlyToolsForNonAssistantPrincipal() {
@@ -60,8 +60,8 @@ class ProfileFilteringTransportProviderTest {
 
         NegotiatedProfile bound = harness.registry.get("sess-fallback-1");
         assertTrue(bound.allows("list_ontologies"));
+        assertTrue(bound.allows("get_ui_context"), "read-only UI context tool should be exposed to external principal");
         assertFalse(bound.allows("ask_user_choice"), "assistant-only tool leaked to external principal");
-        assertFalse(bound.allows("focus_entity_in_ui"), "assistant-only tool leaked to external principal");
 
         // tools/list filtered through the bound fallback profile.
         List<JSONRPCMessage> sent = harness.listTools(session);
@@ -71,8 +71,8 @@ class ProfileFilteringTransportProviderTest {
             names.add(t.name());
         }
         assertTrue(names.contains("list_ontologies"));
+        assertTrue(names.contains("get_ui_context"));
         assertFalse(names.contains("ask_user_choice"));
-        assertFalse(names.contains("focus_entity_in_ui"));
     }
 
     @Test
@@ -91,7 +91,7 @@ class ProfileFilteringTransportProviderTest {
         assertFalse(bound.allows("search_external_terms"), "profile:qc-only scope was ignored");
         assertFalse(bound.allows("apply_changes"), "profile:qc-only scope was ignored");
         assertFalse(bound.allows("ask_user_choice"));
-        assertFalse(bound.allows("focus_entity_in_ui"));
+        assertFalse(bound.allows("get_ui_context"));
 
         // tools/call enforcement uses the bound fallback profile via effectiveForCall.
         assertFalse(harness.registry.effectiveForCall("sess-fallback-1", qcClient)
@@ -117,7 +117,7 @@ class ProfileFilteringTransportProviderTest {
         assertFalse(bound.allows("prepare_release"), "profile:read-only scope was ignored");
         // Assistant sessions keep assistant-only tools when the profile permits them (read-only does).
         assertTrue(bound.allows("ask_user_choice"));
-        assertTrue(bound.allows("focus_entity_in_ui"));
+        assertTrue(bound.allows("get_ui_context"));
     }
 
     @Test

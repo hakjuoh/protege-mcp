@@ -1,11 +1,11 @@
 # Exploration, Grounding, SPARQL & Competency Questions
 
-Use these tools to orient in the active ontology, ground entity names to exact IRIs, inspect axioms/neighborhoods, navigate Protégé Desktop, and manage SPARQL queries or competency questions.
+Use these tools to orient in the active ontology, ground entity names to exact IRIs, inspect axioms/neighborhoods, inspect live Protégé Desktop UI panel/selection state, and manage SPARQL queries or competency questions.
 
-## Orientation, Grounding & UI Focus
+## Orientation, Grounding & UI Context
 
 #### `search_entities`
-- **When to Use:** Use first whenever you need to resolve an unknown entity name, label, or CamelCase local name to its exact IRI before calling lookup/focus tools (`get_entity_context`, `get_axioms_for_entity`, `focus_entity_in_ui`), and before minting any new class or property to check collision scores (`would_mint`, `best_match`).
+- **When to Use:** Use first whenever you need to resolve an unknown entity name, label, or CamelCase local name to its exact IRI before calling lookup or edit tools (`get_entity_context`, `get_axioms_for_entity`), and before minting any new class or property to check collision scores (`would_mint`, `best_match`).
 - **Related Tools:** `get_entity`, `get_entity_context`, `list_classes`, `create_class`.
 
 #### `get_entity`
@@ -50,9 +50,9 @@ Use these tools to orient in the active ontology, ground entity names to exact I
 
 ---
 
-#### `focus_entity_in_ui`
-- **When to Use:** Use to read (`action="get"`) or navigate (`action="focus"`) the entity or axiom selected in Protégé Desktop's live GUI.
-- **Related Tools:** `get_entity_context`, `search_entities`.
+#### `get_ui_context`
+- **When to Use:** Use when the user refers to what they are currently viewing or selecting in Protégé Desktop (e.g., active/last working tab, open panels and Asserted/Inferred view modes, selected entity/axiom/object, per-type last selections, recent selection history, breadcrumb trail, or active renderer).
+- **Related Tools:** `get_entity_context`, `get_axioms_for_entity`, `get_ontology_context`, `search_entities`.
 
 ## SPARQL & Competency Questions
 

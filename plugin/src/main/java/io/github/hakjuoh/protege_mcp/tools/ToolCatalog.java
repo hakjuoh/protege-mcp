@@ -57,7 +57,7 @@ public final class ToolCatalog {
             AuditTools::register,
             GroundingSignalTools::register,
             AskUserChoiceTools::register,
-            UiFocusTools::register,
+            UiContextTools::register,
             CoverageAuditTools::register,
             TestSuiteAuthoringTools::register);
 

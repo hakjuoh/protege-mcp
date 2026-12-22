@@ -109,7 +109,7 @@ public enum ToolProfile {
                 EnumSet.of(
                         BuiltInTool.PREVIEW_CHANGES,
                         BuiltInTool.ASK_USER_CHOICE,
-                        BuiltInTool.FOCUS_ENTITY_IN_UI,
+                        BuiltInTool.GET_UI_CONTEXT,
                         BuiltInTool.LIST_RULES,
                         BuiltInTool.SEARCH_EXTERNAL_TERMS,
                         BuiltInTool.INSPECT_EXTERNAL_TERM,
@@ -149,7 +149,7 @@ public enum ToolProfile {
                         BuiltInTool.LIST_JOBS,
                         BuiltInTool.EXPORT_GROUNDING_SIGNALS,
                         BuiltInTool.ASK_USER_CHOICE,
-                        BuiltInTool.FOCUS_ENTITY_IN_UI,
+                        BuiltInTool.GET_UI_CONTEXT,
                         BuiltInTool.GET_HEADLESS_CAPABILITIES));
     }
 

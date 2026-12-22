@@ -34,8 +34,9 @@ class SystemInstructionsTest {
                 "base system-instruction.md should stay compact (was " + instruction.lines().count() + " lines)");
 
         assertTrue(instruction.contains("Treat the Live Protégé Model as the Single Source of Truth"));
-        assertTrue(instruction.contains("Ground Identifiers Before Reading, Focusing, or Creating"));
+        assertTrue(instruction.contains("Ground Identifiers Before Reading or Creating"));
         assertTrue(instruction.contains("search_entities"));
+        assertTrue(instruction.contains("get_ui_context"));
         assertTrue(instruction.contains("Stage, Preflight, and Commit Atomically"));
         assertTrue(instruction.contains("Verify Logic, Structure, and Requirements"));
         assertTrue(instruction.contains("Stay Ontology-Agnostic and Policy-Driven"));

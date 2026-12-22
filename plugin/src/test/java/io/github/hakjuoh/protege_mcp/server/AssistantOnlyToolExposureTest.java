@@ -16,13 +16,13 @@ class AssistantOnlyToolExposureTest {
     private static final Set<String> CATALOG = Set.of(
             "get_ontology_context",
             "get_entity_context",
+            "get_ui_context",
             "preview_change_set",
             "commit_change_set",
-            "ask_user_choice",
-            "focus_entity_in_ui");
+            "ask_user_choice");
 
     @Test
-    void externalClientsNeverSeeAssistantOnlyTools() {
+    void externalClientsNeverSeeAssistantOnlyToolsButReceiveReadOnlyUiContext() {
         SessionToolProfileRegistry registry = new SessionToolProfileRegistry(ToolProfile.FULL, CATALOG);
 
         for (AuthenticatedPrincipal external : new AuthenticatedPrincipal[] {
@@ -33,15 +33,15 @@ class AssistantOnlyToolExposureTest {
         }) {
             Set<String> exposed = registry.catalogFor(external);
             assertTrue(exposed.contains("get_ontology_context"));
+            assertTrue(exposed.contains("get_ui_context"),
+                    "External client should receive read-only get_ui_context");
             assertFalse(exposed.contains("ask_user_choice"),
                     "External client must not see ask_user_choice");
-            assertFalse(exposed.contains("focus_entity_in_ui"),
-                    "External client must not see focus_entity_in_ui");
 
             NegotiatedProfile effective = registry.effectiveForCall(null, external);
             assertTrue(effective.allows("get_ontology_context"));
+            assertTrue(effective.allows("get_ui_context"));
             assertFalse(effective.allows("ask_user_choice"));
-            assertFalse(effective.allows("focus_entity_in_ui"));
         }
     }
 
@@ -54,11 +54,11 @@ class AssistantOnlyToolExposureTest {
 
         Set<String> exposed = fullRegistry.catalogFor(assistant);
         assertTrue(exposed.contains("ask_user_choice"));
-        assertTrue(exposed.contains("focus_entity_in_ui"));
+        assertTrue(exposed.contains("get_ui_context"));
 
         NegotiatedProfile effectiveFull = fullRegistry.effectiveForCall(null, assistant);
         assertTrue(effectiveFull.allows("ask_user_choice"));
-        assertTrue(effectiveFull.allows("focus_entity_in_ui"));
+        assertTrue(effectiveFull.allows("get_ui_context"));
 
         // Under qc-only, even an Ontology Assistant session respects the ToolProfile ceiling
         AuthenticatedPrincipal qcAssistant = new AuthenticatedPrincipal(
@@ -68,6 +68,6 @@ class AssistantOnlyToolExposureTest {
         NegotiatedProfile effectiveQc = fullRegistry.effectiveForCall(null, qcAssistant);
         assertTrue(effectiveQc.allows("get_ontology_context"));
         assertFalse(effectiveQc.allows("ask_user_choice"));
-        assertFalse(effectiveQc.allows("focus_entity_in_ui"));
+        assertFalse(effectiveQc.allows("get_ui_context"));
     }
 }

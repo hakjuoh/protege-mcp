@@ -7207,10 +7207,10 @@
       }
     },
     {
-      "name": "focus_entity_in_ui",
-      "description": "Inspect or update the entity or axiom currently selected in Protégé Desktop's active workspace UI.",
+      "name": "get_ui_context",
+      "description": "Read the current Protégé Desktop UI workspace, active/open tabs, visible panels, entity/axiom selections, selection history, and breadcrumb trail.",
       "annotations": {
-        "title": "Focus Entity in UI",
+        "title": "Get UI Context",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,

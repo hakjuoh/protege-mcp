@@ -1,6 +1,6 @@
 # Protégé MCP Post-0.8.6 Roadmap
 
-> Status: roadmap for remaining `0.9.0+` ontology-authoring tracks inside Protégé (dedicated scoping/suite/coverage tools and guided design-pattern authoring); `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, `0.8.4` shipped in 0.8.4, `0.8.5` (ADRs 0013–0015) shipped in 0.8.5, `0.8.6` (ADR 0016) shipped in 0.8.6, and `0.9.0` Slices 1–6 (ADRs 0017–0021: Protégé menu parity, bulk annotation remediation, deprecation reference migration, multi-module editing, `ToolFamily`/`OutputSchemaProfile` scaling, UI focus sync `focus_entity_in_ui`, FOL alignment `validate_fol_alignment`, isolated abduction `diagnose_missing_inference`, and cross-framework bridge tools `simulate_framework_merge`, `preview_bridge_module`, `compile_bridge_module`) are implemented on `develop`.
+> Status: roadmap for remaining `0.9.0+` ontology-authoring tracks inside Protégé; `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, `0.8.4` shipped in 0.8.4, `0.8.5` (ADRs 0013–0015) shipped in 0.8.5, `0.8.6` (ADR 0016) shipped in 0.8.6, and `0.9.0` Slices 1–6 plus bidirectional templates & authoring tracks (ADRs 0017–0022: Protégé menu parity, bulk annotation remediation, deprecation reference migration, multi-module editing, `ToolFamily`/`OutputSchemaProfile` scaling, UI workspace/panel context `get_ui_context` + clickable Markdown entity focus links, FOL alignment `validate_fol_alignment`, isolated abduction `diagnose_missing_inference`, cross-framework bridge tools `simulate_framework_merge`, `preview_bridge_module`, `compile_bridge_module`, suite/ABox/coverage tools `add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`, `analyze_cq_coverage`, `audit_modeling_quality`, and bidirectional OTTR/ROBOT/Pattern IR templates `export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template`) are implemented on `develop`.
 > Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
@@ -42,9 +42,9 @@ All preserve full backward compatibility with `0.8.x` policies, CQ stores, and t
 - **Formal FOL alignment, full abduction, and detailed proof-tree tools**:
   - Tools: `validate_fol_alignment`, `diagnose_missing_inference`.
   - Parse and verify round-trip equivalence between OWL axioms and IOF FOL / Common Logic annotations (including BFO temporal-argument checks), and compute isolated counter-models, what-if axiom-completion repairs, and detailed inference proof trees.
-- **Protégé GUI navigation sync & interactive visual-component bridge**:
-  - Live-only, assistant-only tool: `focus_entity_in_ui` + standardized visualization view contracts.
-  - Select/highlight discussed entities and justification axioms directly inside Protégé Desktop, and expose stable JSON graph contracts for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
+- **Protégé GUI workspace context & interactive visual-component bridge**:
+  - Live-only tool: `get_ui_context` (implemented; replaces `focus_entity_in_ui`, with click-to-focus handled by automatic `protege://focus` Markdown links in Ontology Assistant) + standardized visualization view contracts.
+  - Read active/open tabs, visible panels (`showing`, `Asserted`/`Inferred` `view_mode`, `pinned`, `synchronizing`), selected entity/axiom/object, per-type last selections, recent selection history, breadcrumb trail, and active renderer directly from Protégé Desktop, and expose stable JSON graph contracts for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
 Required completion conditions:
 
 - All `0.8.x` CQ stores (`robot-sparql-dir`, `sidecar-manifest`, `ontology-annotations`), and existing CQ/QC tools remain 100% backward-compatible. `project.yaml` is the deliberate exception: 0.9.0 drops the integer v1/v2/v3 versions for a plugin version range (`plugin_version: ">=0.9.0"`).
@@ -52,8 +52,7 @@ Required completion conditions:
 
 ## 3. Decisions required before future implementation
 
-The `0.9.0` tracks in §2 are decided by ADR 0021 (`docs/adr/0.9.0-ui-sync-fol-abduction-and-bridges.md`)
-and ADRs 0017–0020. Before any further deferred track begins, create its applicable ADR first.
+The `0.9.0` tracks in §2 are decided by ADRs 0017–0022 (`docs/adr/0.9.0-*.md`). Before any further deferred track begins, create its applicable ADR first.
 
 ## 4. Testing and definition of done
 

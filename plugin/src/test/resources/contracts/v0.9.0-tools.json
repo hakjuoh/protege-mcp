@@ -171003,95 +171003,27 @@
       "idempotentHint" : true,
       "openWorldHint" : false,
       "readOnlyHint" : true,
-      "title" : "Focus Entity in UI"
+      "title" : "Get UI Context"
     },
-    "description" : "Inspect or update the entity or axiom currently selected in Protégé Desktop's active workspace UI. Pass action='get' to read the current GUI selection, or action='focus' with entity (and optional axiom_type/axiom args) to navigate Protégé's selection to that entity or axiom.",
-    "documented_result_fields" : [ "action", "ui_available", "focused", "selected_entity", "selected_axiom", "message" ],
+    "description" : "Read the current Protégé Desktop UI workspace and panel context, including the active tab, last non-assistant working tab, open tabs and visible views (with showing, view_mode Asserted/Inferred, pinned, and synchronizing flags), selected entity, selected axiom, selected OWL object, per-entity-type last selections, recent selection history, breadcrumb hierarchy trail, active entity renderer, hidden annotation IRIs, and workspace/reasoner summary. Strictly read-only; returns ui_available=false when no Protégé Desktop OWLWorkspace is attached.",
+    "documented_result_fields" : [ "ui_available", "active_tab", "last_non_assistant_tab", "inspected_tab_id", "open_tabs", "views", "selected_entity", "selected_axiom", "selected_object", "last_selected_by_type", "recent_selections", "breadcrumb_trail", "renderer", "hidden_annotation_iris", "workspace", "message" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
-        "action" : {
-          "description" : "Action to perform: 'get' (default) reads current Protégé UI selection; 'focus' selects the target entity/axiom in Protégé.",
-          "enum" : [ "get", "focus" ],
-          "maxLength" : 64,
-          "minLength" : 1,
-          "type" : "string"
+        "history_limit" : {
+          "description" : "Maximum number of recent Protégé UI entity selections to return in recent_selections (default 10; 0 omits history entries).",
+          "maximum" : 25,
+          "minimum" : 0,
+          "type" : "integer"
         },
-        "axiom_type" : {
-          "description" : "Optional structured axiom_type (same schema as add_axiom) to highlight an axiom.",
-          "maxLength" : 128,
-          "minLength" : 1,
-          "type" : "string"
+        "include_all_tabs" : {
+          "description" : "When true, include each open tab's panel list under open_tabs[].views (default false).",
+          "type" : "boolean"
         },
-        "class" : {
-          "description" : "Optional ClassAssertion class expression.",
-          "maxLength" : 4096,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "classes" : {
-          "description" : "Optional class expressions when highlighting an EquivalentClasses or DisjointClasses axiom.",
-          "items" : {
-            "maxLength" : 4096,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "maxItems" : 64,
-          "type" : "array"
-        },
-        "entity" : {
-          "description" : "Target entity IRI, CURIE, or label when action='focus'.",
-          "maxLength" : 2048,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "entity_type" : {
-          "description" : "Optional entity type hint when resolving 'entity'.",
-          "enum" : [ "class", "object_property", "data_property", "annotation_property", "individual", "datatype" ],
-          "maxLength" : 64,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "individual" : {
-          "description" : "Optional individual IRI/name.",
-          "maxLength" : 2048,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "object" : {
-          "description" : "Optional assertion object.",
-          "maxLength" : 2048,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "property" : {
-          "description" : "Optional property IRI/name.",
-          "maxLength" : 2048,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "sub" : {
-          "description" : "Optional SubClassOf subclass expression.",
-          "maxLength" : 4096,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "subject" : {
-          "description" : "Optional assertion subject.",
-          "maxLength" : 2048,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "super" : {
-          "description" : "Optional SubClassOf superclass expression.",
-          "maxLength" : 4096,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "super_property" : {
-          "description" : "Optional super-property IRI/name.",
-          "maxLength" : 2048,
+        "tab_id" : {
+          "description" : "Optional Protégé workspace tab ID or label whose panels to inspect in 'views'. When omitted, inspects the active tab (or the last non-assistant tab when the Ontology Assistant tab is currently active).",
+          "maxLength" : 256,
           "minLength" : 1,
           "type" : "string"
         }
@@ -171133,18 +171065,478 @@
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : false,
         "properties" : {
-          "action" : {
-            "maxLength" : 32,
-            "minLength" : 1,
-            "type" : "string"
+          "active_tab" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "assistant_tab" : {
+                  "type" : "boolean"
+                },
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "maxLength" : 256,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
           },
-          "focused" : {
-            "type" : "boolean"
+          "breadcrumb_trail" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "iri" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "label" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "relationship" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "label" ],
+              "type" : "object"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "hidden_annotation_iris" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 128,
+            "type" : "array"
+          },
+          "inspected_tab_id" : {
+            "anyOf" : [ {
+              "maxLength" : 256,
+              "minLength" : 1,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "last_non_assistant_tab" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "maxLength" : 256,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "last_selected_by_type" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotation_property" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "class" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "data_property" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "datatype" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "individual" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "object_property" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "type" : "object"
           },
           "message" : {
             "maxLength" : 4096,
             "minLength" : 0,
             "type" : "string"
+          },
+          "open_tabs" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active" : {
+                  "type" : "boolean"
+                },
+                "assistant_tab" : {
+                  "type" : "boolean"
+                },
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "maxLength" : 256,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "view_count" : {
+                  "maximum" : 256,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "views" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "id" : {
+                        "maxLength" : 256,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "name" : {
+                        "maxLength" : 256,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "pinned" : {
+                        "type" : "boolean"
+                      },
+                      "showing" : {
+                        "type" : "boolean"
+                      },
+                      "synchronizing" : {
+                        "type" : "boolean"
+                      },
+                      "view_mode" : {
+                        "anyOf" : [ {
+                          "maxLength" : 64,
+                          "minLength" : 1,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "id", "name", "showing", "pinned", "synchronizing" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                }
+              },
+              "required" : [ "id", "label", "active", "assistant_tab", "view_count" ],
+              "type" : "object"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "recent_selections" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "rendered_name" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 25,
+            "type" : "array"
+          },
+          "renderer" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "display_mode" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "renderer_name" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
           },
           "selected_axiom" : {
             "anyOf" : [ {
@@ -171159,6 +171551,15 @@
                   "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
+                },
+                "ontology_iri" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
                 }
               },
               "type" : "object"
@@ -171188,6 +171589,35 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "rendered_name" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "selected_object" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "object_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
                 }
               },
               "type" : "object"
@@ -171197,29 +171627,589 @@
           },
           "ui_available" : {
             "type" : "boolean"
+          },
+          "views" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "name" : {
+                  "maxLength" : 256,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "pinned" : {
+                  "type" : "boolean"
+                },
+                "showing" : {
+                  "type" : "boolean"
+                },
+                "synchronizing" : {
+                  "type" : "boolean"
+                },
+                "view_mode" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "id", "name", "showing", "pinned", "synchronizing" ],
+              "type" : "object"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "workspace" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "active_ontology_dirty" : {
+                "type" : "boolean"
+              },
+              "active_ontology_iri" : {
+                "anyOf" : [ {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "dirty_ontology_iris" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 256,
+                "type" : "array"
+              },
+              "loaded_ontology_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "reasoner" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "classified" : {
+                    "type" : "boolean"
+                  },
+                  "in_progress" : {
+                    "type" : "boolean"
+                  },
+                  "name" : {
+                    "anyOf" : [ {
+                      "maxLength" : 256,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "status" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "status", "classified", "in_progress" ],
+                "type" : "object"
+              }
+            },
+            "required" : [ "active_ontology_dirty", "loaded_ontology_count", "dirty_ontology_iris", "reasoner" ],
+            "type" : "object"
           }
         },
+        "required" : [ "ui_available", "open_tabs", "views", "last_selected_by_type", "recent_selections", "breadcrumb_trail", "hidden_annotation_iris", "workspace", "message" ],
         "type" : "object"
       }
     },
-    "name" : "focus_entity_in_ui",
+    "name" : "get_ui_context",
     "output_schema" : {
       "additionalProperties" : true,
       "anyOf" : [ {
         "additionalProperties" : false,
         "properties" : {
-          "action" : {
-            "maxLength" : 32,
-            "minLength" : 1,
-            "type" : "string"
+          "active_tab" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "assistant_tab" : {
+                  "type" : "boolean"
+                },
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "maxLength" : 256,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
           },
-          "focused" : {
-            "type" : "boolean"
+          "breadcrumb_trail" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "iri" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "label" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "relationship" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "label" ],
+              "type" : "object"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "hidden_annotation_iris" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 128,
+            "type" : "array"
+          },
+          "inspected_tab_id" : {
+            "anyOf" : [ {
+              "maxLength" : 256,
+              "minLength" : 1,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "last_non_assistant_tab" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "maxLength" : 256,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "last_selected_by_type" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotation_property" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "class" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "data_property" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "datatype" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "individual" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "object_property" : {
+                "anyOf" : [ {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "entity_type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "label" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "rendered_name" : {
+                      "anyOf" : [ {
+                        "maxLength" : 4096,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "type" : "object"
           },
           "message" : {
             "maxLength" : 4096,
             "minLength" : 0,
             "type" : "string"
+          },
+          "open_tabs" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active" : {
+                  "type" : "boolean"
+                },
+                "assistant_tab" : {
+                  "type" : "boolean"
+                },
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "maxLength" : 256,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "view_count" : {
+                  "maximum" : 256,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "views" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "id" : {
+                        "maxLength" : 256,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "name" : {
+                        "maxLength" : 256,
+                        "minLength" : 0,
+                        "type" : "string"
+                      },
+                      "pinned" : {
+                        "type" : "boolean"
+                      },
+                      "showing" : {
+                        "type" : "boolean"
+                      },
+                      "synchronizing" : {
+                        "type" : "boolean"
+                      },
+                      "view_mode" : {
+                        "anyOf" : [ {
+                          "maxLength" : 64,
+                          "minLength" : 1,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "id", "name", "showing", "pinned", "synchronizing" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                }
+              },
+              "required" : [ "id", "label", "active", "assistant_tab", "view_count" ],
+              "type" : "object"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "recent_selections" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "rendered_name" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 25,
+            "type" : "array"
+          },
+          "renderer" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "display_mode" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "renderer_name" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
           },
           "selected_axiom" : {
             "anyOf" : [ {
@@ -171234,6 +172224,15 @@
                   "maxLength" : 65536,
                   "minLength" : 0,
                   "type" : "string"
+                },
+                "ontology_iri" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
                 }
               },
               "type" : "object"
@@ -171263,6 +172262,35 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "rendered_name" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "selected_object" : {
+            "anyOf" : [ {
+              "additionalProperties" : false,
+              "properties" : {
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "object_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
                 }
               },
               "type" : "object"
@@ -171272,8 +172300,108 @@
           },
           "ui_available" : {
             "type" : "boolean"
+          },
+          "views" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "name" : {
+                  "maxLength" : 256,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "pinned" : {
+                  "type" : "boolean"
+                },
+                "showing" : {
+                  "type" : "boolean"
+                },
+                "synchronizing" : {
+                  "type" : "boolean"
+                },
+                "view_mode" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "id", "name", "showing", "pinned", "synchronizing" ],
+              "type" : "object"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "workspace" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "active_ontology_dirty" : {
+                "type" : "boolean"
+              },
+              "active_ontology_iri" : {
+                "anyOf" : [ {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "dirty_ontology_iris" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 256,
+                "type" : "array"
+              },
+              "loaded_ontology_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "reasoner" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "classified" : {
+                    "type" : "boolean"
+                  },
+                  "in_progress" : {
+                    "type" : "boolean"
+                  },
+                  "name" : {
+                    "anyOf" : [ {
+                      "maxLength" : 256,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "status" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "status", "classified", "in_progress" ],
+                "type" : "object"
+              }
+            },
+            "required" : [ "active_ontology_dirty", "loaded_ontology_count", "dirty_ontology_iris", "reasoner" ],
+            "type" : "object"
           }
         },
+        "required" : [ "ui_available", "open_tabs", "views", "last_selected_by_type", "recent_selections", "breadcrumb_trail", "hidden_annotation_iris", "workspace", "message" ],
         "type" : "object"
       }, {
         "additionalProperties" : false,

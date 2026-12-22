@@ -232,7 +232,7 @@ public enum BuiltInTool {
 
     // ---- INTERACTION_AND_SURFACE ----
     ASK_USER_CHOICE("ask_user_choice", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),
-    FOCUS_ENTITY_IN_UI("focus_entity_in_ui", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),
+    GET_UI_CONTEXT("get_ui_context", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),
     GET_HEADLESS_CAPABILITIES("get_headless_capabilities", ToolFamily.INTERACTION_AND_SURFACE, false);
 
     private static final Map<String, BuiltInTool> BY_WIRE_NAME;

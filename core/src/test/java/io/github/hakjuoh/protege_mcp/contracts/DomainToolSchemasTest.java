@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Test;
 class DomainToolSchemasTest {
 
     @Test
-    void uiFocusFolAbductionAndBridgeSchemasAreValidTypedInputAndOutputSchemas() {
-        assertValidGroup(UiFocusToolSchemas.NAMES, 1,
-                UiFocusToolSchemas::description, UiFocusToolSchemas::input, UiFocusToolSchemas::output);
+    void uiContextFolAbductionAndBridgeSchemasAreValidTypedInputAndOutputSchemas() {
+        assertValidGroup(UiContextToolSchemas.NAMES, 1,
+                UiContextToolSchemas::description, UiContextToolSchemas::input, UiContextToolSchemas::output);
         assertValidGroup(FolAlignmentToolSchemas.NAMES, 1,
                 FolAlignmentToolSchemas::description, FolAlignmentToolSchemas::input, FolAlignmentToolSchemas::output);
         assertValidGroup(ModelingQualityToolSchemas.NAMES, 1,

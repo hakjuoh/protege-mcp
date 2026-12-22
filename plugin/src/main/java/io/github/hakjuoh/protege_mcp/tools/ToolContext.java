@@ -62,7 +62,7 @@ public final class ToolContext {
     private final AssistantGrantStore assistantGrants = new AssistantGrantStore();
     private final ConcurrentHashMap<String, String> turnWriteAllowances = new ConcurrentHashMap<>();
     private volatile InteractivePromptGateway directGateway;
-    private volatile UiFocusGateway uiFocusGateway;
+    private volatile UiContextGateway uiContextGateway;
     private final CopyOnWriteArrayList<InteractivePromptGateway> registeredGateways =
             new CopyOnWriteArrayList<>();
     private final InteractivePromptGateway dispatchingGateway = new DispatchingPromptGateway();
@@ -92,15 +92,39 @@ public final class ToolContext {
                 reuseProposals, "reuseProposals");
         this.audit = new WorkspaceAudit(this);
         this.jobRuntime = new WindowJobRuntime(audit);
-        this.uiFocusGateway = UiFocusGateway.protegeDefault(access);
+        this.uiContextGateway = UiContextGateway.protegeDefault(access);
+        scheduleUiContextAttach();
     }
 
-    UiFocusGateway uiFocusGateway() {
-        return uiFocusGateway;
+    private void scheduleUiContextAttach() {
+        if (access == null || access.getEditorKit() == null || java.awt.GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        UiContextGateway gateway = this.uiContextGateway;
+        if (gateway == null) {
+            return;
+        }
+        try {
+            if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+                gateway.attachIfAvailable();
+            } else {
+                javax.swing.SwingUtilities.invokeLater(gateway::attachIfAvailable);
+            }
+        } catch (RuntimeException ignored) {
+            // Headless / no EDT: lazy attach on first readContext call still handles live workspaces.
+        }
     }
 
-    void setUiFocusGateway(UiFocusGateway gateway) {
-        this.uiFocusGateway = gateway == null ? UiFocusGateway.protegeDefault(access) : gateway;
+    UiContextGateway uiContextGateway() {
+        return uiContextGateway;
+    }
+
+    void setUiContextGateway(UiContextGateway gateway) {
+        UiContextGateway previous = this.uiContextGateway;
+        this.uiContextGateway = gateway == null ? UiContextGateway.protegeDefault(access) : gateway;
+        if (previous != null && previous != this.uiContextGateway) {
+            previous.dispose();
+        }
     }
 
     public OntologyAccess access() {
@@ -203,6 +227,7 @@ public final class ToolContext {
     public void registerInteractivePromptGateway(InteractivePromptGateway gateway) {
         if (gateway != null) {
             registeredGateways.addIfAbsent(gateway);
+            scheduleUiContextAttach();
         }
     }
 
@@ -418,6 +443,7 @@ public final class ToolContext {
                 entitySearchPolicy.clear();
                 revisions.dispose();
                 changeSets.dispose();
+                uiContextGateway.dispose();
                 return null;
             }, 5_000L);
         } catch (RuntimeException timedOutOrFailed) {
@@ -428,6 +454,7 @@ public final class ToolContext {
                     entitySearchPolicy.clear();
                     revisions.dispose();
                     changeSets.dispose();
+                    uiContextGateway.dispose();
                 });
             } catch (RuntimeException ignored) {
                 // Headless / no EDT (e.g. a full shutdown): the listeners die with the model manager.

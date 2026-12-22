@@ -122,7 +122,7 @@ class CatalogScalingParityTest {
                 new McpStreamableServerSession.McpStreamableServerSessionInit(delegateSession, null));
         // Direct factory use has no pending profile, so publish the request principal for the
         // fallback negotiation (the filter does this in production). An assistant principal keeps
-        // the full catalog, including the two assistant-only tools this test counts.
+        // the full catalog, including the assistant-only tool this test counts.
         registry.setPendingPrincipalForRequest(new AuthenticatedPrincipal(
                 1, "assistant:parity-test", "parity-chat", "Ontology Assistant (parity-test)",
                 java.util.Set.of("ontology:read", "ontology:write"), "grant-parity"));

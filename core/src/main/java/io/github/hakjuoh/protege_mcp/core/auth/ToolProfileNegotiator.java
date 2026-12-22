@@ -37,8 +37,7 @@ public final class ToolProfileNegotiator {
      * Protégé Ontology Assistant session (excluded from external MCP client sessions).
      */
     public static final Set<String> ASSISTANT_ONLY_TOOLS = Set.of(
-            BuiltInTool.ASK_USER_CHOICE.wireName(),
-            BuiltInTool.FOCUS_ENTITY_IN_UI.wireName());
+            BuiltInTool.ASK_USER_CHOICE.wireName());
 
     public static boolean isAssistantOnly(String toolName) {
         return toolName != null && ASSISTANT_ONLY_TOOLS.contains(toolName);

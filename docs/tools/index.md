@@ -213,7 +213,7 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 
 ### [Explore & search](explore-search.html)
 `list_ontologies` · `get_active_ontology` · `summarize_ontology` · `list_classes` · `search_entities` ·
-`get_entity` · `get_axioms_for_entity` · `focus_entity_in_ui`
+`get_entity` · `get_axioms_for_entity` · `get_ui_context`
 
 ### [Context & validation](context-validation.html)
 `get_ontology_context` · `get_entity_context` · `get_model_revision` · `validate_ontology` ·
