@@ -28,6 +28,7 @@ import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
+import io.github.hakjuoh.protege_mcp.core.qc.RobotCqFiles;
 import io.github.hakjuoh.protege_mcp.core.qc.ValidationAssetLoader;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 
@@ -55,6 +56,9 @@ final class HeadlessCompetencyQuestionStore {
             List<Entry> entries,
             Set<String> conventionsFound,
             List<Map<String, Object>> skipped) {
+    }
+
+    private record UpsertResult(Path path, boolean created) {
     }
 
     Map<String, Object> list(Map<String, Object> args, ProjectPolicy policy, Path projectRoot,
@@ -152,14 +156,8 @@ final class HeadlessCompetencyQuestionStore {
                             + "or 'sidecar-manifest' in headless mode.", false);
         }
         String id = optText(args, "id");
-        boolean created = false;
         if (id == null) {
-            id = mintCqId(existing.entries);
-            created = true;
-        } else {
-            final String targetId = id;
-            boolean found = existing.entries.stream().anyMatch(e -> targetId.equals(e.question.id()));
-            created = !found;
+            id = mintCqId(existing.entries, resolveDefaultSparqlDir(policy, projectRoot));
         }
 
         String storedQuery = query;
@@ -168,15 +166,15 @@ final class HeadlessCompetencyQuestionStore {
                     storedQuery, HeadlessEntitySupport.prefixes(activeOntology));
         }
 
-        Path writtenPath;
+        UpsertResult upserted;
         if ("sidecar-manifest".equalsIgnoreCase(targetConv)) {
-            writtenPath = upsertSidecarManifestCq(policy, projectRoot, id, storedQuery, text, type,
+            upserted = upsertSidecarManifestCq(policy, projectRoot, id, storedQuery, text, type,
                     status, tier, graphModeStr, suite, domain, queryLang, includeInferred,
                     rawExpected != null ? rawExpected : expectedStr, tags, sourceDoc, stakeholder,
                     relatedEntities);
             targetConv = "sidecar-manifest";
         } else {
-            writtenPath = upsertRobotSparqlCq(policy, projectRoot, id, storedQuery, text, type,
+            upserted = upsertRobotSparqlCq(policy, projectRoot, id, storedQuery, text, type,
                     status, tier, graphModeStr, suite, domain, queryLang, includeInferred,
                     expectedStr, tags, sourceDoc, stakeholder, relatedEntities);
             targetConv = "robot-sparql-dir";
@@ -184,11 +182,11 @@ final class HeadlessCompetencyQuestionStore {
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", id);
-        out.put("created", created);
+        out.put("created", upserted.created());
         out.put("convention", targetConv);
         out.put("status", status);
         out.put("tier", tier == null ? "release" : tier.toLowerCase(Locale.ROOT));
-        out.put("path", projectRoot.relativize(writtenPath).toString().replace('\\', '/'));
+        out.put("path", projectRoot.relativize(upserted.path()).toString().replace('\\', '/'));
         return out;
     }
 
@@ -233,8 +231,13 @@ final class HeadlessCompetencyQuestionStore {
                             + "headless stdio cannot mutate ontology annotations.", false);
         }
         boolean removed = false;
-        if ("robot-sparql-dir".equals(target.convention) && target.sourcePath != null) {
-            removed = Files.deleteIfExists(target.sourcePath);
+        if ("robot-sparql-dir".equals(target.convention)) {
+            for (Entry match : matches) {
+                if ("robot-sparql-dir".equals(match.convention) && match.sourcePath != null
+                        && Files.deleteIfExists(match.sourcePath)) {
+                    removed = true;
+                }
+            }
         } else if ("sidecar-manifest".equals(target.convention) && target.sourcePath != null) {
             removed = removeFromSidecarManifest(target.sourcePath, id);
         }
@@ -450,11 +453,12 @@ final class HeadlessCompetencyQuestionStore {
         return "robot-sparql-dir";
     }
 
-    private static String mintCqId(List<Entry> entries) {
+    private static String mintCqId(List<Entry> entries, Path sparqlDir) {
         Set<String> used = new LinkedHashSet<>();
         for (Entry e : entries) {
             used.add(e.question.id());
         }
+        used.addAll(RobotCqFiles.existingIds(sparqlDir));
         int n = 1;
         while (used.contains("CQ-" + n)) {
             n++;
@@ -462,7 +466,7 @@ final class HeadlessCompetencyQuestionStore {
         return "CQ-" + n;
     }
 
-    private Path upsertRobotSparqlCq(ProjectPolicy policy, Path projectRoot, String id, String query,
+    private UpsertResult upsertRobotSparqlCq(ProjectPolicy policy, Path projectRoot, String id, String query,
             String text, String type, String status, String tier, String graphMode, String suite,
             String domain, String queryLang, boolean includeInferred, String expected,
             List<String> tags, String sourceDoc, String stakeholder, List<String> relatedEntities)
@@ -472,11 +476,11 @@ final class HeadlessCompetencyQuestionStore {
             throw failure("invalid_project_policy", "Resolved sparql dir escapes project_root.", false);
         }
         Files.createDirectories(dir);
-        String safeName = id.replaceAll("[^A-Za-z0-9._-]", "_");
-        Path target = dir.resolve(safeName + ".rq").normalize();
-        if (!target.startsWith(projectRoot)) {
+        Path target = RobotCqFiles.resolveTargetFile(dir, id);
+        if (!target.startsWith(dir) || !target.startsWith(projectRoot)) {
             throw failure("invalid_request", "CQ filename escapes project_root.", false);
         }
+        boolean created = !Files.exists(target, LinkOption.NOFOLLOW_LINKS);
         StringBuilder sb = new StringBuilder();
         sb.append("# id: ").append(id).append('\n');
         if (text != null) sb.append("# text: ").append(text.replace('\n', ' ')).append('\n');
@@ -499,10 +503,10 @@ final class HeadlessCompetencyQuestionStore {
             sb.append('\n').append(query.trim()).append('\n');
         }
         atomicWriteString(target, sb.toString());
-        return target;
+        return new UpsertResult(target, created);
     }
 
-    private Path upsertSidecarManifestCq(ProjectPolicy policy, Path projectRoot, String id, String query,
+    private UpsertResult upsertSidecarManifestCq(ProjectPolicy policy, Path projectRoot, String id, String query,
             String text, String type, String status, String tier, String graphMode, String suite,
             String domain, String queryLang, boolean includeInferred, Object expected,
             List<String> tags, String sourceDoc, String stakeholder, List<String> relatedEntities)
@@ -556,11 +560,12 @@ final class HeadlessCompetencyQuestionStore {
                 break;
             }
         }
+        boolean created = idx < 0;
         if (idx >= 0) items.set(idx, entry);
         else items.add(entry);
         manifest.put("questions", items);
         atomicWriteString(file, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(manifest) + "\n");
-        return file;
+        return new UpsertResult(file, created);
     }
 
     private boolean removeFromSidecarManifest(Path file, String id) throws IOException {

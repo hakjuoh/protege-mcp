@@ -354,6 +354,96 @@ class HeadlessParityToolsTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void headlessRobotSparqlCqAvoidsFilenameCollisionsProtectsSkippedFilesAndUpdatesInPlace(
+            @TempDir Path temp) throws Exception {
+        withHome(temp.resolve("home"), () -> {
+            Path project = createSampleProject(temp.resolve("project"));
+            Path sparqlDir = project.resolve("sparql");
+            Files.createDirectories(sparqlDir);
+            // Pre-existing malformed CQ-1.rq (skipped on load) must not be clobbered by auto-minting.
+            String malformed = "# id: CQ-1\n# expected: not_a_valid_expectation\nSELECT ?x WHERE { ?x a ?y }\n";
+            Files.writeString(sparqlDir.resolve("CQ-1.rq"), malformed);
+            // Pre-existing custom-named file owning CQ-10 must be updated in place.
+            Files.writeString(sparqlDir.resolve("custom-dogs.rq"),
+                    "# id: CQ-10\n# text: Original dogs\nSELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }\n");
+
+            HeadlessToolService service = new HeadlessToolService(
+                    project.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+
+            // Auto-mint skips CQ-1 (reserved by malformed CQ-1.rq) and mints CQ-2.
+            Map<String, Object> minted = exec(service, "add_competency_question", Map.of(
+                    "text", "Animals",
+                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Animal> }"));
+            assertEquals("CQ-2", minted.get("id"), String.valueOf(minted));
+            assertEquals(true, minted.get("created"));
+            assertEquals(malformed, Files.readString(sparqlDir.resolve("CQ-1.rq")));
+
+            // Explicit update of CQ-10 reuses sparql/custom-dogs.rq in place and reports created=false.
+            Map<String, Object> updated = exec(service, "add_competency_question", Map.of(
+                    "id", "CQ-10",
+                    "text", "Updated dogs",
+                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }"));
+            assertEquals("CQ-10", updated.get("id"));
+            assertEquals(false, updated.get("created"));
+            assertEquals("sparql/custom-dogs.rq", updated.get("path"));
+            assertFalse(Files.exists(sparqlDir.resolve("CQ-10.rq")));
+
+            // Distinct IDs that sanitize to the same filename stem ('CQ:1' vs 'CQ_1') must NOT overwrite each other.
+            Map<String, Object> colon = exec(service, "add_competency_question", Map.of(
+                    "id", "CQ:1",
+                    "text", "Colon CQ",
+                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }"));
+            Map<String, Object> under = exec(service, "add_competency_question", Map.of(
+                    "id", "CQ_1",
+                    "text", "Underscore CQ",
+                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Animal> }"));
+            assertEquals(true, colon.get("created"));
+            assertEquals(true, under.get("created"));
+            assertFalse(colon.get("path").equals(under.get("path")),
+                    "colliding sanitized stems must allocate distinct files: " + colon + " vs " + under);
+
+            Map<String, Object> listed = exec(service, "list_competency_questions", Map.of());
+            List<String> ids = ((List<Map<String, Object>>) listed.get("competency_questions"))
+                    .stream().map(m -> String.valueOf(m.get("id"))).toList();
+            assertTrue(ids.containsAll(List.of("CQ-2", "CQ-10", "CQ:1", "CQ_1")), String.valueOf(ids));
+
+            // Updating CQ:1 updates its file in place (created=false) and leaves CQ_1 untouched.
+            Map<String, Object> colonUpdated = exec(service, "add_competency_question", Map.of(
+                    "id", "CQ:1",
+                    "text", "Colon CQ v2",
+                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }"));
+            assertEquals(false, colonUpdated.get("created"));
+            assertEquals(colon.get("path"), colonUpdated.get("path"));
+
+            // Removing CQ:1 removes only CQ:1 while CQ_1 remains.
+            Map<String, Object> removed = exec(service, "remove_competency_question", Map.of("id", "CQ:1"));
+            assertEquals(true, removed.get("removed"));
+            assertEquals("robot-sparql-dir", removed.get("convention"));
+            Map<String, Object> afterRemove = exec(service, "list_competency_questions", Map.of());
+            List<String> remainingIds = ((List<Map<String, Object>>) afterRemove.get("competency_questions"))
+                    .stream().map(m -> String.valueOf(m.get("id"))).toList();
+            assertFalse(remainingIds.contains("CQ:1"));
+            assertTrue(remainingIds.contains("CQ_1"));
+
+            // Cross-convention created flag: existing ID in sidecar-manifest is still created=true in robot-sparql-dir.
+            Map<String, Object> sidecar = exec(service, "add_competency_question", Map.of(
+                    "id", "CQ-99",
+                    "convention", "sidecar-manifest",
+                    "text", "Sidecar CQ",
+                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }"));
+            assertEquals(true, sidecar.get("created"));
+            Map<String, Object> robotSameId = exec(service, "add_competency_question", Map.of(
+                    "id", "CQ-99",
+                    "convention", "robot-sparql-dir",
+                    "text", "Robot CQ",
+                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }"));
+            assertEquals(true, robotSameId.get("created"));
+            return null;
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void toolProfilesFilterParityExecutionAndCapabilitiesSurface(@TempDir Path temp)
             throws Exception {
         withHome(temp.resolve("home"), () -> {

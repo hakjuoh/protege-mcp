@@ -111,51 +111,16 @@ final class RobotSparqlDirStore implements CqStore {
 
     @Override
     public java.util.Set<String> existingIds(CqContext ctx) {
-        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
         File dir = ctx.cqsDir();
         if (dir == null || !dir.isDirectory()) {
-            return ids;
+            return new java.util.LinkedHashSet<>();
         }
-        for (File f : rqFiles(dir)) {
-            // Both the header id (what targetFile matches on) and the file stem (the fallback id).
-            ids.add(stripRq(f.getName()));
-            try {
-                String headerId = readCq(f).id;
-                if (headerId != null) {
-                    ids.add(headerId);
-                }
-            } catch (RuntimeException | IOException unreadable) {
-                // the stem above still reserves the name
-            }
-        }
-        return ids;
+        return io.github.hakjuoh.protege_mcp.core.qc.RobotCqFiles.existingIds(dir.toPath());
     }
 
-    /**
-     * The file to (over)write for {@code id}, honouring "replace by id": if an existing {@code .rq} already
-     * carries this effective id (via its {@code # id:} header, which can differ from the filename stem), it
-     * is reused so an update replaces it in place. Otherwise a fresh {@code <sanitizeId>.rq} is used —
-     * suffixed to a free name when that stem is already taken by a DIFFERENT id (two ids can sanitise to the
-     * same stem, e.g. "CQ 1" and "CQ/1"), so a distinct CQ is never silently clobbered.
-     */
     private static File targetFile(File dir, String id) {
-        for (File f : rqFiles(dir)) {
-            String fileId;
-            try {
-                fileId = readCq(f).id;
-            } catch (RuntimeException | IOException e) {
-                fileId = stripRq(f.getName());
-            }
-            if (id.equals(fileId)) {
-                return f;   // replace the existing file that owns this id
-            }
-        }
-        String stem = SidecarPaths.sanitizeId(id);
-        File candidate = new File(dir, stem + ".rq");
-        for (int n = 2; candidate.exists(); n++) {
-            candidate = new File(dir, stem + "-" + n + ".rq");
-        }
-        return candidate;
+        return io.github.hakjuoh.protege_mcp.core.qc.RobotCqFiles
+                .resolveTargetFile(dir.toPath(), id).toFile();
     }
 
     @Override

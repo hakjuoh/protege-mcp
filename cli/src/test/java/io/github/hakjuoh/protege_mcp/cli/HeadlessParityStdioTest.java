@@ -179,6 +179,66 @@ class HeadlessParityStdioTest {
             assertEquals("network_denied",
                     remote.path("result").path("structuredContent").path("code").asText());
 
+            // Competency-question lifecycle over stdio: add -> list -> add -> colliding ids -> run -> remove.
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"add_competency_question\",\"arguments\":{"
+                    + "\"text\":\"Which dogs?\","
+                    + "\"query\":\"SELECT ?x WHERE { ?x a <https://example.org/stdio#Dog> }\","
+                    + "\"expected\":\"non_empty\"}}}");
+            JsonNode cq1 = JSON.readTree(resp.readLine());
+            assertFalse(cq1.path("result").path("isError").asBoolean(), cq1::toString);
+            assertEquals("CQ-1", cq1.path("result").path("structuredContent").path("id").asText());
+            assertTrue(cq1.path("result").path("structuredContent").path("created").asBoolean());
+
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"list_competency_questions\",\"arguments\":{}}}");
+            JsonNode list1 = JSON.readTree(resp.readLine());
+            assertFalse(list1.path("result").path("isError").asBoolean(), list1::toString);
+            assertEquals(1, list1.path("result").path("structuredContent").path("count").asInt());
+            assertEquals(0, list1.path("result").path("structuredContent").path("skipped").size());
+
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"add_competency_question\",\"arguments\":{"
+                    + "\"text\":\"Second\","
+                    + "\"query\":\"SELECT ?x WHERE { ?x a <https://example.org/stdio#Animal> }\"}}}");
+            JsonNode cq2 = JSON.readTree(resp.readLine());
+            assertFalse(cq2.path("result").path("isError").asBoolean(), cq2::toString);
+            assertEquals("CQ-2", cq2.path("result").path("structuredContent").path("id").asText());
+            assertTrue(cq2.path("result").path("structuredContent").path("created").asBoolean());
+            assertTrue(Files.readString(project.resolve("sparql/CQ-1.rq")).contains("Which dogs?"));
+
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"add_competency_question\",\"arguments\":{"
+                    + "\"id\":\"CQ:1\",\"text\":\"Colon\",\"query\":\"SELECT ?x WHERE { ?x a <https://example.org/stdio#Dog> }\"}}}");
+            JsonNode cqColon = JSON.readTree(resp.readLine());
+            assertFalse(cqColon.path("result").path("isError").asBoolean(), cqColon::toString);
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"add_competency_question\",\"arguments\":{"
+                    + "\"id\":\"CQ_1\",\"text\":\"Underscore\",\"query\":\"SELECT ?x WHERE { ?x a <https://example.org/stdio#Animal> }\"}}}");
+            JsonNode cqUnder = JSON.readTree(resp.readLine());
+            assertFalse(cqUnder.path("result").path("isError").asBoolean(), cqUnder::toString);
+            assertFalse(cqColon.path("result").path("structuredContent").path("path").asText()
+                    .equals(cqUnder.path("result").path("structuredContent").path("path").asText()));
+
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"list_competency_questions\",\"arguments\":{}}}");
+            JsonNode list2 = JSON.readTree(resp.readLine());
+            assertEquals(4, list2.path("result").path("structuredContent").path("count").asInt());
+
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"remove_competency_question\",\"arguments\":{\"id\":\"CQ-1\"}}}");
+            JsonNode rem1 = JSON.readTree(resp.readLine());
+            assertFalse(rem1.path("result").path("isError").asBoolean(), rem1::toString);
+            assertTrue(rem1.path("result").path("structuredContent").path("removed").asBoolean());
+            assertEquals("robot-sparql-dir",
+                    rem1.path("result").path("structuredContent").path("convention").asText());
+            assertFalse(Files.exists(project.resolve("sparql/CQ-1.rq")));
+
+            req.println("{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"list_competency_questions\",\"arguments\":{}}}");
+            JsonNode list3 = JSON.readTree(resp.readLine());
+            assertEquals(3, list3.path("result").path("structuredContent").path("count").asInt());
+
             clientOutput.close();
             server.join(5_000L);
             if (failure.get() != null) {

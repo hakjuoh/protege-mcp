@@ -97,27 +97,7 @@ public final class SidecarPaths {
      * {@code "cq"} so the file always has a name and can never be a traversal (no {@code ..}, no {@code /}).
      */
     public static String sanitizeId(String id) {
-        if (id == null) {
-            return "cq";
-        }
-        StringBuilder sb = new StringBuilder(id.length());
-        for (int i = 0; i < id.length(); i++) {
-            char c = id.charAt(i);
-            sb.append((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-                    || c == '-' || c == '_' ? c : '_');
-        }
-        String s = sb.toString().replaceAll("_+", "_");
-        // Trim leading/trailing underscores so ids like " x " don't yield "_x_".
-        int start = 0;
-        int end = s.length();
-        while (start < end && s.charAt(start) == '_') {
-            start++;
-        }
-        while (end > start && s.charAt(end - 1) == '_') {
-            end--;
-        }
-        s = s.substring(start, end);
-        return s.isEmpty() ? "cq" : s;
+        return io.github.hakjuoh.protege_mcp.core.qc.RobotCqFiles.sanitizeId(id);
     }
 
     /**
