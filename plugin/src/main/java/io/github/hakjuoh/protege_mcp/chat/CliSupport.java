@@ -60,11 +60,9 @@ public final class CliSupport {
             if (direct.isFile() && direct.canExecute() && (!windows || hasRunnableExtension(direct, pathExt))) {
                 return direct.getAbsolutePath();
             }
-            for (String candidate : names) {
-                File inDir = new File(direct, candidate);
-                if (inDir.isFile() && inDir.canExecute()) {
-                    return inDir.getAbsolutePath();
-                }
+            String inOverrideDir = findExecutableInDir(direct, names, windows);
+            if (inOverrideDir != null) {
+                return inOverrideDir;
             }
         }
         List<String> dirs = new ArrayList<>();
@@ -85,8 +83,39 @@ public final class CliSupport {
             if (d == null || d.isBlank()) {
                 continue;
             }
-            for (String candidate : names) {
-                File f = new File(d, candidate);
+            String found = findExecutableInDir(new File(d), names, windows);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static String findExecutableInDir(File dir, List<String> names, boolean windows) {
+        for (String candidate : names) {
+            File exact = new File(dir, candidate);
+            if (exact.isFile() && exact.canExecute()) {
+                return exact.getAbsolutePath();
+            }
+            if (!windows) {
+                continue;
+            }
+            // PATHEXT entries are conventionally uppercase (e.g. .EXE, .CMD) while installed shims
+            // use lowercase extensions. Try lowercase extension / name variants so case-sensitive
+            // filesystems (Linux CI tests and per-directory case-sensitive NTFS folders) resolve too.
+            int dot = candidate.lastIndexOf('.');
+            String lowerExt = dot >= 0
+                    ? candidate.substring(0, dot) + candidate.substring(dot).toLowerCase(java.util.Locale.ROOT)
+                    : candidate;
+            if (!lowerExt.equals(candidate)) {
+                File f = new File(dir, lowerExt);
+                if (f.isFile() && f.canExecute()) {
+                    return f.getAbsolutePath();
+                }
+            }
+            String lowerAll = candidate.toLowerCase(java.util.Locale.ROOT);
+            if (!lowerAll.equals(candidate) && !lowerAll.equals(lowerExt)) {
+                File f = new File(dir, lowerAll);
                 if (f.isFile() && f.canExecute()) {
                     return f.getAbsolutePath();
                 }
