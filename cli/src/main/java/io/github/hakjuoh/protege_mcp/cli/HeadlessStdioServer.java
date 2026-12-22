@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.contracts.ToolNameSuggester;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolListProfileFilter;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.InitializeChannels;
@@ -42,7 +43,6 @@ import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCMessage;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCRequest;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCResponse;
-import io.modelcontextprotocol.spec.McpSchema.ListToolsResult;
 import io.modelcontextprotocol.spec.McpSchema.LoggingLevel;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
@@ -377,20 +377,8 @@ final class HeadlessStdioServer {
 
         @Override
         public Mono<Void> sendMessage(JSONRPCMessage message) {
-            if (message instanceof JSONRPCResponse response
-                    && response.result() instanceof ListToolsResult listTools) {
-                NegotiatedProfile active = sessionProfile.get();
-                List<Tool> filtered = listTools.tools().stream()
-                        .filter(tool -> active.allows(tool.name()))
-                        .map(outputSchemaProfile::project)
-                        .toList();
-                return delegate.sendMessage(new JSONRPCResponse(
-                        response.jsonrpc(),
-                        response.id(),
-                        new ListToolsResult(filtered, listTools.nextCursor(), listTools.meta()),
-                        response.error()));
-            }
-            return delegate.sendMessage(message);
+            return delegate.sendMessage(ToolListProfileFilter.filterMessage(
+                    message, sessionProfile.get(), outputSchemaProfile));
         }
 
         @Override

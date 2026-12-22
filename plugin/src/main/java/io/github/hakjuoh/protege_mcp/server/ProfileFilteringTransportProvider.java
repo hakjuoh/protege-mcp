@@ -8,6 +8,7 @@ import java.util.Set;
 
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.contracts.ToolNameSuggester;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolListProfileFilter;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.InitializeChannels;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiatedProfile;
@@ -20,7 +21,6 @@ import io.modelcontextprotocol.spec.McpSchema.JSONRPCMessage;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCNotification;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCRequest;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCResponse;
-import io.modelcontextprotocol.spec.McpSchema.ListToolsResult;
 import io.modelcontextprotocol.spec.McpSchema.LoggingLevel;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpStreamableServerSession;
@@ -293,18 +293,7 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
         }
 
         private JSONRPCMessage filterMessage(JSONRPCMessage message) {
-            if (!(message instanceof JSONRPCResponse response)
-                    || !(response.result() instanceof ListToolsResult listTools)) {
-                return message;
-            }
-            List<Tool> filtered = listTools.tools().stream()
-                    .filter(tool -> profile.allows(tool.name()))
-                    .map(outputSchemaProfile::project)
-                    .toList();
-            ListToolsResult filteredResult = new ListToolsResult(
-                    filtered, listTools.nextCursor(), listTools.meta());
-            return new JSONRPCResponse(
-                    response.jsonrpc(), response.id(), filteredResult, response.error());
+            return ToolListProfileFilter.filterMessage(message, profile, outputSchemaProfile);
         }
     }
 }
