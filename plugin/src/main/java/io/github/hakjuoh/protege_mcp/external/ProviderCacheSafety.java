@@ -11,25 +11,25 @@ final class ProviderCacheSafety {
 
     private static final int MAX_PERCENT_DECODE_ROUNDS = 4;
     /**
-     * An HTTP auth-scheme word followed by ONE credential-shaped token that ends the value ({@code Bearer
-     * opaque-token}, {@code Basic dXNlcjpw==}). The scheme must start at a word boundary and the token must be the last thing in the value
-     * (only a delimiter or the end may follow): a scheme word that begins a natural-language phrase is
-     * ordinary vocabulary, not a credential - "basic amino acid", "dibasic acid", "mutual information",
-     * "restriction digest products", "hawk moth" (labels, synonyms and definitions of real ontology terms) all
-     * used to match and failed the whole provider page with provider_redaction_failed. Genuine credentials
-     * configured in the owner store are additionally caught by the exact-canary check.
+     * An HTTP auth-scheme header value ({@code Bearer opaque-token}, {@code Basic dXNlcjpw==})
+     * occupying the entire string value. Anchoring to start/end keeps natural-language definitions
+     * ending with {@code "... mutual information."} or {@code "... basic oxide."} from tripping the
+     * fence; embedded {@code Authorization: Bearer ...} headers are caught by {@link #AUTHORIZATION},
+     * and owner-configured secrets are always caught by {@link #containsCanary}.
      */
-    private static final String AUTH_SCHEME_TOKEN =
-            "(?<![A-Za-z0-9])(?:basic|bearer|concealed|digest|dpop|gnap|hawk|hoba|mutual|"
+    private static final Pattern BARE_AUTH_SCHEME = Pattern.compile(
+            "(?i)^\\s*(basic|bearer|concealed|digest|dpop|gnap|hawk|hoba|mutual|"
             + "negotiate|ntlm|oauth|privatetoken|scram|scram-sha-1|scram-sha-256|"
-            + "vapid|aws4-hmac-sha256)"
-            // The token must be credential-shaped: it contains a digit or one of - . _ + / = (opaque-token,
-            // dXNlcjpw==, a JWT), or is a very long run of letters. A plain alphabetic word ("information",
-            // "acid") is vocabulary.
-            + "\\s+(?:[^\\s,}\"']*[0-9\\-._+/=][^\\s,}\"']*|[A-Za-z]{20,})"
-            + "(?=[\\s]*(?:[,}\"']|$))";
+            + "vapid|aws4-hmac-sha256)\\s+([^\\s,}\"']+)\\s*$");
+    /** RFC 7617 Basic credentials are Base64 (no hyphens/dots); exclude plain lowercase/Title-Case words. */
+    private static final Pattern BASIC_BASE64_CHARS = Pattern.compile("^[A-Za-z0-9+/]{4,}={0,2}$");
+    private static final Pattern BASIC_NON_WORD_SIGNAL = Pattern.compile(
+            "(?:.*[0-9+/=].*|.*[a-z].*[A-Z].*|^[A-Z]{2,}.*[a-z].*|^[A-Za-z]{20,}$)");
+    /** Opaque-token credential signal: digits or - _ + / =, an INTERNAL dot (e.g. JWT), or 20+ letters. */
+    private static final Pattern OPAQUE_CREDENTIAL_SIGNAL = Pattern.compile(
+            "(?:.*[0-9\\-_+/=].*|.+\\..+|^[A-Za-z]{20,}$)");
     private static final Pattern AUTHORIZATION = Pattern.compile(
-            "(?i)(?:" + AUTH_SCHEME_TOKEN + "|(?:authorization|proxy-authorization|api[_-]?key|"
+            "(?i)(?:(?:authorization|proxy-authorization|api[_-]?key|"
             + "access[_-]?token|client[_-]?secret|cookie|set-cookie|password|credential|"
             + "secret|x-amz-signature|x-goog-signature|signature)\\s*[\"']?\\s*[:=]|"
             + "(?:^|[?&#;/\\s])(?:auth|authorization|credential|password|secret|sig|signature|"
@@ -68,7 +68,8 @@ final class ProviderCacheSafety {
     }
 
     private static boolean sensitiveDecoded(String value) {
-        if (AUTHORIZATION.matcher(value).find()
+        if (matchesAuthSchemeCredential(value)
+                || AUTHORIZATION.matcher(value).find()
                 || value.toLowerCase(Locale.ROOT).contains("set-cookie")) return true;
         Matcher candidates = HIERARCHICAL_URI.matcher(value);
         while (candidates.find()) {
@@ -86,6 +87,18 @@ final class ProviderCacheSafety {
             if (AUTHORIZATION.matcher(uri).find()) return true;
         }
         return false;
+    }
+
+    private static boolean matchesAuthSchemeCredential(String value) {
+        Matcher matcher = BARE_AUTH_SCHEME.matcher(value);
+        if (!matcher.matches()) return false;
+        String scheme = matcher.group(1).toLowerCase(Locale.ROOT);
+        String token = matcher.group(2);
+        if ("basic".equals(scheme)) {
+            return BASIC_BASE64_CHARS.matcher(token).matches()
+                    && BASIC_NON_WORD_SIGNAL.matcher(token).matches();
+        }
+        return OPAQUE_CREDENTIAL_SIGNAL.matcher(token).matches();
     }
 
     static boolean containsCanary(String value, String canary) {

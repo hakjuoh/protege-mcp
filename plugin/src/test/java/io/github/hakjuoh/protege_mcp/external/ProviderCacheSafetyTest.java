@@ -33,12 +33,17 @@ class ProviderCacheSafetyTest {
     void ordinaryBiomedicalVocabularyIsNotMistakenForACredential() throws Exception {
         for (String label : new String[] {
                 "basic amino acid", "dibasic acid", "Basic Helix-Loop-Helix Transcription Factor",
-                "mutual information", "restriction digest products", "concealed penis", "hawk moth",
+                "basic helix-loop-helix", "basic amino-acid", "basic FGF-2",
+                "basic metabolism", "Basic Metabolism", "basic oxide.",
+                "mutual information", "Mutual information.", "restriction digest products",
+                "concealed penis", "hawk moth", "Hawk moth.",
                 "digest", "oauth 2 grant types", "negotiate a settlement"}) {
             assertTrue(safe(label, List.of(), List.of()), "label must pass: " + label);
             assertTrue(safe("Visible", List.of(label), List.of()), "synonym must pass: " + label);
             assertTrue(safe("Visible", List.of(), List.of("A " + label + " is a kind of thing.")),
-                    "definition must pass: " + label);
+                    "mid-sentence definition must pass: " + label);
+            assertTrue(safe("Visible", List.of(), List.of("A definition ending with " + label + ".")),
+                    "sentence-final definition must pass: " + label);
         }
     }
 
