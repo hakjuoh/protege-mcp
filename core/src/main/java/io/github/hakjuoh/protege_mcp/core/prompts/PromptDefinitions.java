@@ -142,17 +142,20 @@ public final class PromptDefinitions {
                         + "4. For the most important findings, call get_entity_context on the offending "
                         + "terms to understand them before suggesting changes.\n"
                         + "5. Summarise the issues by severity and propose concrete fixes. Use "
-                        + "preview_change_set to normalize the exact axioms and run isolated project QC "
-                        + "without touching the live ontology or Undo stack. Note that preview_change_set "
-                        + "gates the full result state, so any unrelated pre-existing warning or remaining "
-                        + "unsatisfiable class leaves committable=false: either batch all fixes that clear "
-                        + "the gate together (or pass explicit 'gates' when no policy is loaded), or — for "
-                        + "incremental mid-repair commits on an already-broken ontology — use preview_changes "
-                        + "then apply_changes with verify=\"report\" (or verify=\"rollback\"), which attributes "
-                        + "findings against the baseline, and call run_reasoner afterward to re-synchronize. "
-                        + "DO NOT modify anything until I approve. When committing a committable change set, "
-                        + "call commit_change_set with its change_set_id and, as expected_revision, its "
-                        + "complete base_revision; report any revision_conflict instead of auto-merging.");
+                        + "preview_change_set to normalize the exact axioms and run isolated QC "
+                        + "without touching the live ontology or Undo stack. Authoring preflight "
+                        + "attributes findings against the unchanged baseline so incremental fixes "
+                        + "and edits to clean regions remain committable when they introduce no new "
+                        + "regressions, while full project/release gates (run_project_qc, "
+                        + "run_release_gate) continue to enforce the entire ontology. If a preview "
+                        + "reports requires_inconsistency_confirmation=true because a pre-existing "
+                        + "contradiction prevents satisfiability verification, show the conflicting "
+                        + "axioms from preflight.inconsistency_explanation and ask whether to repair "
+                        + "the contradiction first or proceed with confirm_preexisting_inconsistency=true. "
+                        + "DO NOT modify anything until I approve. When committing a committable "
+                        + "change set, call commit_change_set with its change_set_id and, as "
+                        + "expected_revision, its complete base_revision; report any revision_conflict "
+                        + "instead of auto-merging.");
 
         add(map, "explain_class",
                 args -> {

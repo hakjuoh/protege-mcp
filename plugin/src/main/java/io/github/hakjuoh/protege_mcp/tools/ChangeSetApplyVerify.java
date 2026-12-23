@@ -105,21 +105,19 @@ final class ChangeSetApplyVerify {
             }
         }
 
-        // Attribution keeps the released meaning of `regression`: caused BY THIS BATCH. With no
-        // policy, a gate=fail verdict is re-run against the unchanged baseline and findings the
-        // baseline already produced do not become this batch's regression (a policy gate stays
-        // result-state: its required stages are an absolute contract). A gate=error verdict is not a
-        // regression at all — the gate could not be computed (invalid policy, asset-hash failure, or
-        // an isolated classification timeout); report mode stays honest (regression=false) while
-        // rollback still fails closed on the unverifiable gate below.
+        // Attribution keeps the meaning of `regression`: caused BY THIS BATCH. Any non-infrastructure
+        // gate failure is re-run against the unchanged baseline (with or without a project policy) so
+        // pre-existing defects do not block unrelated edits, while hard security/infrastructure errors
+        // (invalid policy, import integrity, broken reasoner, timeout) still fail closed.
         ChangeSetRegressionAttributor.Attribution attribution;
         Object gate = preflight.get("gate");
         if ("pass".equals(gate)) {
             attribution = ChangeSetRegressionAttributor.Attribution.gateBased(false);
-        } else if ("error".equals(gate)) {
-            attribution = ChangeSetRegressionAttributor.Attribution.unverified();
-        } else if (!"fail".equals(gate) || policy.loaded() || config == null) {
-            attribution = ChangeSetRegressionAttributor.Attribution.gateBased(true);
+        } else if (config == null
+                || ChangeSetRegressionAttributor.isHardInfrastructureOrSecurityError(preflight)) {
+            attribution = "error".equals(gate)
+                    ? ChangeSetRegressionAttributor.Attribution.unverified()
+                    : ChangeSetRegressionAttributor.Attribution.gateBased(true);
         } else {
             attribution = ChangeSetRegressionAttributor.attributeAgainstBaseline(ctx, config,
                     preflight, changedExecution, captured.revision, lockDigest, policy);

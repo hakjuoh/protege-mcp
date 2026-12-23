@@ -3414,8 +3414,8 @@
       "readOnlyHint" : false,
       "title" : "Preview Change Set"
     },
-    "description" : "Default first step for adding or removing axioms. Normalize the exact structured operations, apply them only to a private ontology snapshot, and run policy/default QC before any live edit. If committable=true, review the gate and call commit_change_set with this change_set_id and the COMPLETE base_revision object as expected_revision. If abandoned, call discard_change_set. A failed gate leaves the live ontology untouched: fix its reported cause and create a fresh preview; never bypass it through a direct edit tool. With no policy, the default gate includes the selected reasoner and blocks inconsistency or any unsatisfiable class. satisfiability_checked=false means no reasoner verdict gated the preview. Entries are bounded and expire after 15 minutes by default. Nothing is applied and no Undo entry is created.",
-    "documented_result_fields" : [ "change_set_id", "expires_at", "base_revision", "normalized_changes", "operations", "summary", "preflight", "committable", "committable_reasons", "satisfiability_checked", "satisfiability_note", "include_impact", "policy_loaded", "policy_digest", "preflight_contract_digest", "snapshot_consistent", "live_mutated", "preview_invalidated" ],
+    "description" : "Default first step for adding or removing axioms. Normalize the exact structured operations, apply them only to a private ontology snapshot, and run policy/default QC before any live edit. Authoring preflight is regression-gated against the unchanged baseline: edits introducing no new regressions preview as committable=true even when unrelated pre-existing defects remain (which full project/release gates still enforce), while any newly introduced inconsistency, unsatisfiable class, profile/governance/structural/invariant violation, or infrastructure/import-lock error blocks commit. If the ontology was already inconsistent and remains inconsistent (so satisfiability cannot be verified), requires_inconsistency_confirmation=true is returned along with preflight.inconsistency_explanation so you can ask the user whether to fix the contradiction first or proceed with confirm_preexisting_inconsistency=true. If committable=true, review the gate and call commit_change_set with this change_set_id and the COMPLETE base_revision object as expected_revision. If abandoned, call discard_change_set. satisfiability_checked=false means no reasoner verdict gated the preview. Entries are bounded and expire after 15 minutes by default. Nothing is applied and no Undo entry is created.",
+    "documented_result_fields" : [ "change_set_id", "expires_at", "base_revision", "normalized_changes", "operations", "summary", "preflight", "committable", "requires_inconsistency_confirmation", "committable_reasons", "satisfiability_checked", "satisfiability_note", "include_impact", "policy_loaded", "policy_digest", "preflight_contract_digest", "snapshot_consistent", "live_mutated", "preview_invalidated" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -3702,7 +3702,7 @@
       "readOnlyHint" : false,
       "title" : "Commit Change Set"
     },
-    "description" : "Commit an earlier committable preview exactly once. Pass its change_set_id and copy the COMPLETE base_revision object from that preview into expected_revision. Read-only mode is checked before confirmation and again afterward; after confirmation, policy/assets and workspace/session/semantic/document coordinates are revalidated before one exact undoable apply. Any conflict applies nothing and is never auto-merged. On revision_conflict, use rebase_change_set only if its exact-resolution checks succeed, review the new gate, then commit the new id; otherwise report the refusal. Never retry the same edit through a direct tool.",
+    "description" : "Commit an earlier committable preview exactly once. Pass its change_set_id and copy the COMPLETE base_revision object from that preview into expected_revision. When a preview returned requires_inconsistency_confirmation=true because a pre-existing ontology inconsistency prevented satisfiability checking, ask the user whether to repair the contradiction first or proceed, and pass confirm_preexisting_inconsistency=true only after explicit user confirmation. Read-only mode is checked before confirmation and again afterward; after confirmation, policy/assets and workspace/session/semantic/document coordinates are revalidated before one exact undoable apply. Any conflict applies nothing and is never auto-merged. On revision_conflict, use rebase_change_set only if its exact-resolution checks succeed, review the new gate, then commit the new id; otherwise report the refusal. Never retry the same edit through a direct tool.",
     "documented_result_fields" : [ "change_set_id", "committed", "new_revision", "normalized_changes", "effective_changes", "single_broadcast", "undo_logged", "undo_depth_before", "undo_depth_after", "undo_log_warning", "error_code", "base_revision", "current_revision", "pinned_policy_path", "effective_policy_path", "reasons" ],
     "icons" : null,
     "input_schema" : {
@@ -3715,6 +3715,10 @@
         "confirm_policy_digest" : {
           "description" : "Optional policy digest pinned by the caller.",
           "type" : "string"
+        },
+        "confirm_preexisting_inconsistency" : {
+          "description" : "Set true only after explicit user confirmation to commit a preview flagged with requires_inconsistency_confirmation=true when a pre-existing inconsistency prevented satisfiability verification.",
+          "type" : "boolean"
         },
         "expected_revision" : {
           "additionalProperties" : false,
@@ -6043,6 +6047,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -7060,12 +7076,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -7147,6 +7202,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -7267,6 +7331,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -9574,6 +9641,9 @@
             "maximum" : 1000000,
             "minimum" : 0,
             "type" : "integer"
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "resolution_verified" : {
             "type" : "boolean"
@@ -10208,6 +10278,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -11225,12 +11307,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -11312,6 +11433,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -11432,6 +11562,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -13739,6 +13872,9 @@
             "maximum" : 1000000,
             "minimum" : 0,
             "type" : "integer"
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "resolution_verified" : {
             "type" : "boolean"
@@ -14623,6 +14759,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -15640,12 +15788,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -15727,6 +15914,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -15847,6 +16043,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -18169,6 +18368,9 @@
             },
             "maxItems" : 100,
             "type" : "array"
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "resolution_verified" : {
             "type" : "boolean"
@@ -18799,6 +19001,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -19816,12 +20030,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -19903,6 +20156,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -20023,6 +20285,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -22345,6 +22610,9 @@
             },
             "maxItems" : 100,
             "type" : "array"
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "resolution_verified" : {
             "type" : "boolean"
@@ -23160,6 +23428,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -24177,12 +24457,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -24264,6 +24583,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -24384,6 +24712,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -26706,6 +27037,9 @@
             },
             "maxItems" : 100,
             "type" : "array"
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "resolution_verified" : {
             "type" : "boolean"
@@ -27336,6 +27670,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -28353,12 +28699,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -28440,6 +28825,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -28560,6 +28954,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -30882,6 +31279,9 @@
             },
             "maxItems" : 100,
             "type" : "array"
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "resolution_verified" : {
             "type" : "boolean"
@@ -31710,6 +32110,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -32727,12 +33139,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -32814,6 +33265,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -32934,6 +33394,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -35236,6 +35699,9 @@
             "maxLength" : 128,
             "minLength" : 1,
             "type" : "string"
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "resolution_verified" : {
             "type" : "boolean"
@@ -35869,6 +36335,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -36886,12 +37364,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -36973,6 +37490,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -37093,6 +37619,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -39395,6 +39924,9 @@
             "maxLength" : 128,
             "minLength" : 1,
             "type" : "string"
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "resolution_verified" : {
             "type" : "boolean"
@@ -65966,6 +66498,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -66983,12 +67527,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -67070,6 +67653,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -67190,6 +67782,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -69484,6 +70079,9 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "reused_entities" : {
             "items" : {
@@ -70243,6 +70841,18 @@
                   "maxItems" : 100,
                   "type" : "array"
                 },
+                "baseline_gate" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "baseline_inconsistent" : {
+                  "type" : "boolean"
+                },
                 "details" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -71260,12 +71870,51 @@
                     "type" : "null"
                   } ]
                 },
+                "inconsistency_explanation" : {
+                  "anyOf" : [ {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "axiom_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "axioms" : {
+                        "items" : {
+                          "maxLength" : 65536,
+                          "minLength" : 0,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "minimal" : {
+                        "type" : "boolean"
+                      },
+                      "truncated" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "type" : "object"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "info" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 },
                 "missing_required_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "newly_failing_stages" : {
                   "items" : {
                     "maxLength" : 64,
                     "minLength" : 0,
@@ -71347,6 +71996,15 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "preexisting_failing_stages" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
                 },
                 "project_id" : {
                   "anyOf" : [ {
@@ -71467,6 +72125,9 @@
                   }, {
                     "type" : "null"
                   } ]
+                },
+                "regression" : {
+                  "type" : "boolean"
                 },
                 "release_stable" : {
                   "type" : "boolean"
@@ -73761,6 +74422,9 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "requires_inconsistency_confirmation" : {
+            "type" : "boolean"
           },
           "reused_entities" : {
             "items" : {

@@ -232,6 +232,7 @@ public final class ChangeSetTools {
         ChangeSetStore.validateEntryBounds(captured.plan.changes().size(), retainedBeforePreflight);
 
         Map<String, Object> preflight = null;
+        boolean requiresInconsistencyConfirmation = false;
         if (reasons.isEmpty()) {
             try {
                 QcRunConfig config = preflightConfig(policyState, arguments,
@@ -265,7 +266,21 @@ public final class ChangeSetTools {
                     policyEffects.putInto(preflight);
                 }
                 if (!"pass".equals(preflight.get("gate"))) {
-                    reasons.add("preflight_" + preflight.get("gate"));
+                    if (ChangeSetRegressionAttributor.isHardInfrastructureOrSecurityError(preflight)) {
+                        reasons.add("preflight_" + preflight.get("gate"));
+                    } else {
+                        ChangeSetRegressionAttributor.Attribution attribution =
+                                ChangeSetRegressionAttributor.attributeAgainstBaseline(
+                                        ctx, config, preflight, execution, captured.revision,
+                                        importLockDigest, policy);
+                        ChangeSetRegressionAttributor.applyToPreflight(preflight, attribution);
+                        if (attribution.gateError() || attribution.concurrentBaseline()
+                                || attribution.regression()) {
+                            reasons.add("preflight_" + preflight.get("gate"));
+                        } else if (attribution.baselineInconsistentUnverified()) {
+                            requiresInconsistencyConfirmation = true;
+                        }
+                    }
                 }
             } catch (RuntimeException e) {
                 // An abort mid-block (e.g. a lock_mode lockfile-resolution refusal) may fire AFTER
@@ -326,7 +341,8 @@ public final class ChangeSetTools {
         ChangeSetStore.Draft draft = new ChangeSetStore.Draft(captured.revision, configuredPolicyPath,
                 retainedPolicyPath, policy.digest(), preflightDigest,
                 importLockDigest, captured.plan.changes(), captured.plan.operations(),
-                captured.plan.summary(), preflight, committable, reasons,
+                captured.plan.summary(), preflight, committable,
+                committable && requiresInconsistencyConfirmation, reasons,
                 recipe, retainedReplay, captured.plan.resolved(),
                 captured.plan.estimatedBytes() + estimate(preflight)
                         + estimate(captured.plan.operations()) + estimate(captured.plan.summary())
@@ -337,6 +353,9 @@ public final class ChangeSetTools {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("change_set_id", entry.id);
         result.put("committable", committable);
+        if (entry.requiresInconsistencyConfirmation) {
+            result.put("requires_inconsistency_confirmation", true);
+        }
         result.put("committable_reasons", List.copyOf(reasons));
         putSatisfiability(result, preflight);
         result.put("expires_at", entry.expiresAtIso());
@@ -357,6 +376,9 @@ public final class ChangeSetTools {
         }
         if (extraResultFields != null) {
             result.putAll(extraResultFields);
+        }
+        if (entry.requiresInconsistencyConfirmation && result.containsKey("review_required")) {
+            result.put("review_required", true);
         }
         return Tools.ok(result);
     }
@@ -653,6 +675,18 @@ public final class ChangeSetTools {
             if (!entry.committable) {
                 return outcome(id, false, "change_set_not_committable",
                         Map.of("reasons", entry.reasons));
+            }
+            boolean confirmInconsistency = Tools.optBool(
+                    arguments, "confirm_preexisting_inconsistency", false);
+            if (entry.requiresInconsistencyConfirmation && !confirmInconsistency) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("requires_inconsistency_confirmation", true);
+                if (entry.preflight != null
+                        && entry.preflight.get("inconsistency_explanation") != null) {
+                    details.put("inconsistency_explanation",
+                            entry.preflight.get("inconsistency_explanation"));
+                }
+                return outcome(id, false, "preexisting_inconsistency_confirmation_required", details);
             }
             if (ctx.controller().isReadOnly()) {
                 return outcome(id, false, "read_only", null);

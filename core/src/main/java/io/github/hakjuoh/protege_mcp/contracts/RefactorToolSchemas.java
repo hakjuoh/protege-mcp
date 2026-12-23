@@ -304,6 +304,7 @@ public final class RefactorToolSchemas {
         p.put("committable_reasons", array(string(0, 1024), 1000));
         p.put("expires_at", string(1, 128));
         p.put("committable", boolType());
+        p.put("requires_inconsistency_confirmation", boolType());
         p.put("satisfiability_checked", boolType());
         p.put("satisfiability_note", string(0, 4096));
         p.put("policy_loaded", boolType());

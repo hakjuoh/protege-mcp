@@ -1541,7 +1541,7 @@
     },
     {
       "name": "preview_change_set",
-      "description": "Default first step for adding or removing axioms. Normalize the exact structured operations, apply them only to a private ontology snapshot, and run policy/default QC before any live edit. If committable=true, review the gate and call commit_change_set with this change_set_id and the COMPLETE base_revision object as expected_revision. If abandoned, call discard_change_set. A failed gate leaves the live ontology untouched: fix its reported cause and create a fresh preview; never bypass it through a direct edit tool. With no policy, the default gate includes the selected reasoner and blocks inconsistency or any unsatisfiable class. satisfiability_checked=false means no reasoner verdict gated the preview. Entries are bounded and expire after 15 minutes by default. Nothing is applied and no Undo entry is created.",
+      "description": "Default first step for adding or removing axioms. Normalize the exact structured operations, apply them only to a private ontology snapshot, and run policy/default QC before any live edit. Authoring preflight is regression-gated against the unchanged baseline: edits introducing no new regressions preview as committable=true even when unrelated pre-existing defects remain (which full project/release gates still enforce), while any newly introduced inconsistency, unsatisfiable class, profile/governance/structural/invariant violation, or infrastructure/import-lock error blocks commit. If the ontology was already inconsistent and remains inconsistent (so satisfiability cannot be verified), requires_inconsistency_confirmation=true is returned along with preflight.inconsistency_explanation so you can ask the user whether to fix the contradiction first or proceed with confirm_preexisting_inconsistency=true. If committable=true, review the gate and call commit_change_set with this change_set_id and the COMPLETE base_revision object as expected_revision. If abandoned, call discard_change_set. satisfiability_checked=false means no reasoner verdict gated the preview. Entries are bounded and expire after 15 minutes by default. Nothing is applied and no Undo entry is created.",
       "annotations": {
         "title": "Preview Change Set",
         "readOnlyHint": false,
@@ -1757,7 +1757,7 @@
     },
     {
       "name": "commit_change_set",
-      "description": "Commit an earlier committable preview exactly once. Pass its change_set_id and copy the COMPLETE base_revision object from that preview into expected_revision. Read-only mode is checked before confirmation and again afterward; after confirmation, policy/assets and workspace/session/semantic/document coordinates are revalidated before one exact undoable apply. Any conflict applies nothing and is never auto-merged. On revision_conflict, use rebase_change_set only if its exact-resolution checks succeed, review the new gate, then commit the new id; otherwise report the refusal. Never retry the same edit through a direct tool.",
+      "description": "Commit an earlier committable preview exactly once. Pass its change_set_id and copy the COMPLETE base_revision object from that preview into expected_revision. When a preview returned requires_inconsistency_confirmation=true because a pre-existing ontology inconsistency prevented satisfiability checking, ask the user whether to repair the contradiction first or proceed, and pass confirm_preexisting_inconsistency=true only after explicit user confirmation. Read-only mode is checked before confirmation and again afterward; after confirmation, policy/assets and workspace/session/semantic/document coordinates are revalidated before one exact undoable apply. Any conflict applies nothing and is never auto-merged. On revision_conflict, use rebase_change_set only if its exact-resolution checks succeed, review the new gate, then commit the new id; otherwise report the refusal. Never retry the same edit through a direct tool.",
       "annotations": {
         "title": "Commit Change Set",
         "readOnlyHint": false,
@@ -1775,6 +1775,10 @@
           "confirm_policy_digest": {
             "type": "string",
             "description": "Optional policy digest pinned by the caller."
+          },
+          "confirm_preexisting_inconsistency": {
+            "type": "boolean",
+            "description": "Set true only after explicit user confirmation to commit a preview flagged with requires_inconsistency_confirmation=true when a pre-existing inconsistency prevented satisfiability verification."
           },
           "expected_revision": {
             "type": "object",

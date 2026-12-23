@@ -150,6 +150,7 @@ public final class TemplateToolSchemas {
                 properties.put("committable_reasons", array(string(0, 1024), 1000));
                 properties.put("expires_at", string(1, 128));
                 properties.put("committable", Map.of("type", "boolean"));
+                properties.put("requires_inconsistency_confirmation", Map.of("type", "boolean"));
                 properties.put("satisfiability_checked", Map.of("type", "boolean"));
                 properties.put("satisfiability_note", string(0, 4096));
                 properties.put("policy_loaded", Map.of("type", "boolean"));
@@ -575,6 +576,20 @@ public final class TemplateToolSchemas {
     static Map<String, Object> preflightSchema() {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("gate", string(0, 64));
+        properties.put("baseline_gate", Map.of("anyOf", List.of(string(0, 64), Map.of("type", "null"))));
+        properties.put("regression", Map.of("type", "boolean"));
+        properties.put("preexisting_failing_stages", array(string(0, 64), 64));
+        properties.put("newly_failing_stages", array(string(0, 64), 64));
+        properties.put("baseline_inconsistent", Map.of("type", "boolean"));
+        properties.put("inconsistency_explanation", Map.of("anyOf", List.of(
+                Map.of("type", "object", "properties", Map.of(
+                        "minimal", Map.of("type", "boolean"),
+                        "axiom_count", integer(0, 1_000_000),
+                        "axioms", array(string(0, 65536), 200),
+                        "truncated", Map.of("type", "boolean")
+                ), "additionalProperties", false),
+                Map.of("type", "null")
+        )));
         properties.put("policy_loaded", Map.of("type", "boolean"));
         properties.put("plugin_version", Map.of("anyOf", List.of(string(0, 128), Map.of("type", "null"))));
         properties.put("policy_digest", Map.of("anyOf", List.of(string(0, 128), Map.of("type", "null"))));

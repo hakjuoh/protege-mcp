@@ -127,15 +127,20 @@ lock, and exact normalized delta are rechecked.
 
 Normalizes structured axiom operations, applies that exact delta to a private ontology snapshot, and
 runs project-policy QC — or, when no policy exists, the default gates: **reasoner** (whenever a
-reasoner is selected in Protégé), profile, governance, and structural. The reasoner gate evaluates the
-*result* state of the changed snapshot: inconsistency or any unsatisfiable class fails the gate and
-blocks the commit; `apply_changes verify=report|rollback` now consumes this same gate (pass explicit
-`gates` here to override a no-policy preview). With no reasoner selected the preview still works and reports
-`satisfiability_checked=false`. It creates a memory-only, workspace-scoped preview; the live ontology
-and Undo history are untouched. Entries expire after 15 minutes by default and are bounded by
-per-entry/store size limits: at most 2,000 operations per preview, at most 8,000 normalized
-changes, and an estimated 2 MiB per cached entry (oversized requests are refused before the QC
-pass runs).
+reasoner is selected in Protégé), profile, governance, and structural. Authoring preflight is
+regression-gated against the unchanged baseline: edits introducing no new regressions preview as
+`committable=true` even when unrelated pre-existing defects exist in the ontology (full
+`run_project_qc` / `run_release_gate` still catch every standing defect), while any newly introduced
+regression or hard security/infrastructure failure (import integrity, invalid policy, broken reasoner,
+missing required stage) blocks the commit. When the ontology is already inconsistent and remains
+inconsistent after the edit (so satisfiability cannot be verified), the preview sets
+`requires_inconsistency_confirmation=true` and attaches `preflight.inconsistency_explanation` so the
+caller can ask the user whether to repair the contradiction first or explicitly proceed. With no
+reasoner selected the preview still works and reports `satisfiability_checked=false`. It creates a
+memory-only, workspace-scoped preview; the live ontology and Undo history are untouched. Entries
+expire after 15 minutes by default and are bounded by per-entry/store size limits: at most 2,000
+operations per preview, at most 8,000 normalized changes, and an estimated 2 MiB per cached entry
+(oversized requests are refused before the QC pass runs).
 
 *Read-only preview.* Use `commit_change_set` for the guarded live edit.
 
@@ -160,8 +165,9 @@ pass runs).
 - `normalized_changes`: the exact normalized delta size.
 - `operations`: the per-operation planning detail.
 - `summary`: the planning summary (including its final-set `no_ops` count).
-- `preflight`: strict QC result for the changed snapshot.
+- `preflight`: QC result for the changed snapshot, plus baseline attribution fields (`baseline_gate`, `regression`, `preexisting_failing_stages`, `newly_failing_stages`, and `baseline_inconsistent` / `inconsistency_explanation` when a pre-existing contradiction prevents satisfiability verification) whenever the result-state gate is non-passing.
 - `committable`: the commit decision.
+- `requires_inconsistency_confirmation`: present (`true`) when a pre-existing ontology inconsistency remains after the edit so `commit_change_set` requires explicit `confirm_preexisting_inconsistency=true`.
 - `committable_reasons`: the explanations behind that decision.
 - `satisfiability_checked`: whether a reasoner verdict gated this preview.
 - `satisfiability_note`: present when `false` — explains that consistency/satisfiability was not
@@ -212,6 +218,7 @@ commit succeeds while applying nothing and reports `single_broadcast=false` and
 | `change_set_id` | string | yes | — | Id returned by `preview_change_set` or a curation call with `preview=true`. |
 | `expected_revision` | object | yes | — | Exact four-field `base_revision` returned by the preview. |
 | `confirm_policy_digest` | string | no | — | Optionally pin the caller-observed policy digest. |
+| `confirm_preexisting_inconsistency` | boolean | no | false | Pass `true` only after explicit user confirmation to commit a preview marked with `requires_inconsistency_confirmation=true`. |
 
 **Returns**
 
@@ -229,7 +236,8 @@ commit succeeds while applying nothing and reports `single_broadcast=false` and
   `change_set_in_progress` (another commit of the same preview is in flight; the preview is not
   consumed), `revision_conflict`, `policy_conflict` (the effective policy resolved to a different
   file — created, deleted, or shadowed — since the preview), `policy_digest_conflict`,
-  `change_set_not_committable`, `read_only`, or `write_declined`.
+  `change_set_not_committable`, `preexisting_inconsistency_confirmation_required`, `read_only`, or
+  `write_declined`.
 - `base_revision`, `current_revision`: the conflicting revision envelopes, when applicable.
 - `pinned_policy_path`, `effective_policy_path`: the policy-conflict paths, when applicable.
 - `reasons`: refusal explanations, when applicable.

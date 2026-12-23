@@ -124,7 +124,8 @@ Compile and preflight a ROBOT, OTTR, or Pattern IR template (file `source`, inli
 **Returns**
 
 - `change_set_id`, `base_revision`, `normalized_changes`, `include_impact`, `summary`,
-  `preflight`, `committable_reasons`, `expires_at`, `committable`, and the snapshot/policy fields:
+  `preflight`, `committable_reasons`, `expires_at`, `committable`,
+  `requires_inconsistency_confirmation`, and the snapshot/policy fields:
   the standard change-set preview envelope. When `include_impact` is `asserted`, `operations` is
   included as well; template provenance is carried in `source`, `format`, `template_digest`,
   `library_digests`, `compiler_version`, `diagnostics`, and `diagnostics_truncated`, alongside

@@ -190,6 +190,7 @@ final class ChangeSetStore {
         final Map<String, Object> summary;
         final Map<String, Object> preflight;
         final boolean committable;
+        final boolean requiresInconsistencyConfirmation;
         final List<String> reasons;
         /** Strategy retained per entry so rebase/commit can run tool-specific hooks. */
         final ChangeSetRecipe recipe;
@@ -216,6 +217,7 @@ final class ChangeSetStore {
             this.preflight = draft.preflight == null ? null
                     : Collections.unmodifiableMap(new LinkedHashMap<>(draft.preflight));
             this.committable = draft.committable;
+            this.requiresInconsistencyConfirmation = draft.requiresInconsistencyConfirmation;
             this.reasons = List.copyOf(draft.reasons);
             this.recipe = draft.recipe;
             this.plannerArguments = Collections.unmodifiableMap(
@@ -232,8 +234,20 @@ final class ChangeSetStore {
             String policyDigest, String preflightDigest, String importLockDigest,
             List<NormalizedChange> changes, List<Map<String, Object>> operations,
             Map<String, Object> summary, Map<String, Object> preflight, boolean committable,
-            List<String> reasons, ChangeSetRecipe recipe, Map<String, Object> plannerArguments,
-            List<String> resolved, long estimatedBytes) { }
+            boolean requiresInconsistencyConfirmation, List<String> reasons,
+            ChangeSetRecipe recipe, Map<String, Object> plannerArguments,
+            List<String> resolved, long estimatedBytes) {
+        Draft(ModelRevision baseRevision, String configuredPolicyPath, String policyPath,
+                String policyDigest, String preflightDigest, String importLockDigest,
+                List<NormalizedChange> changes, List<Map<String, Object>> operations,
+                Map<String, Object> summary, Map<String, Object> preflight, boolean committable,
+                List<String> reasons, ChangeSetRecipe recipe, Map<String, Object> plannerArguments,
+                List<String> resolved, long estimatedBytes) {
+            this(baseRevision, configuredPolicyPath, policyPath, policyDigest, preflightDigest,
+                    importLockDigest, changes, operations, summary, preflight, committable,
+                    false, reasons, recipe, plannerArguments, resolved, estimatedBytes);
+        }
+    }
 
     record Lookup(Entry entry, String error) { }
 

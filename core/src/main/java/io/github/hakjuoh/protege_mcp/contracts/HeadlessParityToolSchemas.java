@@ -680,6 +680,7 @@ public final class HeadlessParityToolSchemas {
                                     "adds", "removes", "no_ops", "errors"))),
                     Map.entry("preflight", preflightSchema()),
                     Map.entry("committable_reasons", arr(strType())),
+                    Map.entry("requires_inconsistency_confirmation", boolType()),
                     Map.entry("satisfiability_checked", boolType()),
                     Map.entry("satisfiability_note", strType()),
                     Map.entry("policy_loaded", boolType()),
@@ -892,6 +893,12 @@ public final class HeadlessParityToolSchemas {
                 List.of("stage", "ran", "required", "status", "findings", "details"));
         return object(Map.ofEntries(
                 Map.entry("gate", strType()),
+                Map.entry("baseline_gate", nullableStr()),
+                Map.entry("regression", boolType()),
+                Map.entry("preexisting_failing_stages", arr(strType())),
+                Map.entry("newly_failing_stages", arr(strType())),
+                Map.entry("baseline_inconsistent", boolType()),
+                Map.entry("inconsistency_explanation", openJsonObject()),
                 Map.entry("policy_loaded", boolType()),
                 Map.entry("plugin_version", nullableStr()),
                 Map.entry("policy_digest", nullableStr()),
