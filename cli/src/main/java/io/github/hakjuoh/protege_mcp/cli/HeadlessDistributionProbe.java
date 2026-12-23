@@ -38,6 +38,15 @@ import io.github.hakjuoh.protege_mcp.reasoner.ReasonerIdentity;
  */
 public final class HeadlessDistributionProbe {
 
+    static final String UPSTREAM_REVIEWED_HERMIT_VERSION = "1.3.8.431";
+    static final int REVIEWED_CLASS_COUNT = 3_118;
+    static final Set<String> REVIEWED_CODE_DIGESTS = Set.of(
+            "sha256:c928f88672398c60bcf6b4445a5c753cf41accb4ec0f993042292ba9a1e6d1c8",
+            "sha256:965c59092c1ae92a7f3abd7e4cd545bf2d3e248a491cae279c87deb78f9c3cf7");
+
+    record ProfileCheck(boolean reviewed, String profileStatus, int classCount, String codeDigest) {
+    }
+
     private HeadlessDistributionProbe() {
     }
 
@@ -50,7 +59,13 @@ public final class HeadlessDistributionProbe {
             }
             verifyDistribution(Path.of(args[0]), Path.of(args[1]), Path.of(args[2]), Path.of(args[3]),
                     args[4]);
-            verifyReviewedShadedProfile();
+            ProfileCheck check = verifyShadedProfile(args[4]);
+            if (!check.reviewed()) {
+                System.out.println("Unreviewed modified HermiT build (" + args[4]
+                        + "): profile_status=" + check.profileStatus()
+                        + ", reviewed_code_class_count=" + check.classCount()
+                        + ", reviewed_code_digest=" + check.codeDigest());
+            }
         }
         System.out.println("Headless HermiT distribution probe passed."
                 + (args.length == 5 ? " Version: " + args[4] : ""));
@@ -72,22 +87,36 @@ public final class HeadlessDistributionProbe {
         verifyDatatypeCorners();
     }
 
-    private static void verifyReviewedShadedProfile() {
+    private static ProfileCheck verifyShadedProfile(String hermitVersion) {
         ReasonerFactory factory = new ReasonerFactory();
         ReasonerIdentity identity = ReasonerIdentity.capture(
                 ReasonerFactory.class.getName(), "HermiT", factory,
                 new SimpleConfiguration(120_000L), BufferingMode.BUFFERING,
                 "headless_distribution_probe");
         ReasonerCapabilityReport report = new ReasonerCapabilityRegistry().report(identity);
-        require("reviewed".equals(report.profileStatus()),
-                "shaded HermiT runtime did not match the reviewed capability profile");
-        require(identity.reviewedCodeClassCount() == 3_118,
-                "shaded HermiT reviewed class count changed");
-        require(Set.of(
-                "sha256:c928f88672398c60bcf6b4445a5c753cf41accb4ec0f993042292ba9a1e6d1c8",
-                "sha256:965c59092c1ae92a7f3abd7e4cd545bf2d3e248a491cae279c87deb78f9c3cf7")
-                        .contains(identity.reviewedCodeDigest()),
-                "shaded HermiT reviewed code digest changed");
+        return verifyShadedProfile(hermitVersion, identity, report);
+    }
+
+    static ProfileCheck verifyShadedProfile(String hermitVersion, ReasonerIdentity identity,
+            ReasonerCapabilityReport report) {
+        require(identity != null && report != null, "captured reasoner identity and report are required");
+        if (UPSTREAM_REVIEWED_HERMIT_VERSION.equals(hermitVersion)) {
+            require("reviewed".equals(report.profileStatus()),
+                    "shaded HermiT runtime did not match the reviewed capability profile");
+            require(identity.reviewedCodeClassCount() == REVIEWED_CLASS_COUNT,
+                    "shaded HermiT reviewed class count changed");
+            require(REVIEWED_CODE_DIGESTS.contains(identity.reviewedCodeDigest()),
+                    "shaded HermiT reviewed code digest changed");
+            return new ProfileCheck(true, report.profileStatus(),
+                    identity.reviewedCodeClassCount(), identity.reviewedCodeDigest());
+        }
+        require(identity.reviewedCodeClassCount() > 0,
+                "modified HermiT build did not capture any reasoner classes");
+        require(identity.reviewedCodeDigest() != null && !identity.reviewedCodeDigest().isBlank()
+                        && !"unknown".equals(identity.reviewedCodeDigest()),
+                "modified HermiT build did not capture a code digest");
+        return new ProfileCheck(false, report.profileStatus(),
+                identity.reviewedCodeClassCount(), identity.reviewedCodeDigest());
     }
 
     private static void verifySatisfiableAndUnsatisfiable() throws Exception {
@@ -244,7 +273,7 @@ public final class HeadlessDistributionProbe {
         requireFile(relinkGuide.getParent().resolve("evidence/hermit-upstream-readme-65d3890.txt"), 5_000,
                 "archived HermiT license evidence");
         String guide = Files.readString(relinkGuide);
-        require(guide.contains("-Dhermit.version=") && guide.contains(hermitVersion),
+        require(guide.contains("-Dhermit.version=") && guide.contains(UPSTREAM_REVIEWED_HERMIT_VERSION),
                 "relinking guide does not pin HermiT and the override command");
     }
 

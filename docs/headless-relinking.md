@@ -40,8 +40,16 @@ OWLAPI packages are deliberately not relocated during shading.
 
 The rebuilt executable is `cli/target/protege-mcp-cli-<version>-all.jar`. The build fails if the modified
 artifact pulls a second OWLAPI or Protégé runtime, lacks the required datatype dependencies, restores the
-legacy JAutomata implementation, contains inert nested dependency JARs, cannot classify the smoke fixtures,
-or lacks its corresponding source JAR.
+legacy JAutomata implementation, contains inert nested dependency JARs, cannot classify the smoke fixtures
+(satisfiability, unsatisfiability, inconsistency, role-chain automaton, and datatype facets), lacks its
+corresponding source JAR, or omits any bundled license file.
+
+Default upstream builds (`hermit.version=1.3.8.431`) additionally verify the pinned upstream reviewed
+HermiT class count and SHA-256 code digest and fail closed on any drift. When you pass a distinct
+`-Dhermit.version=...` override (such as `1.3.8.431-local1`), `HeadlessDistributionProbe` skips the
+upstream digest/class-count pin so modified HermiT builds can succeed once all structural and functional
+probes pass, and explicitly prints the captured unreviewed modified HermiT identity (`profile_status`,
+class count, and code digest) in the build log.
 
 This procedure changes only the standalone/headless reasoner. The Protégé plugin continues to use the
 reasoner selected and installed in Protégé, with the accepted configuration-parity rules.
