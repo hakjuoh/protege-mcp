@@ -110,18 +110,20 @@ public final class AntigravityCliProvider extends BaseCliProvider {
     }
 
     private static boolean probeServerUrlSupport(String executable) {
+        return probeServerUrlSupport(executable, TimeUnit.SECONDS.toMillis(3), 16 * 1024);
+    }
+
+    static boolean probeServerUrlSupport(String executable, long timeoutMillis, int maxOutputBytes) {
         try {
             ProcessBuilder pb = new ProcessBuilder(executable, "--version");
             pb.redirectErrorStream(true);
-            Process process = pb.start();
-            boolean finished = process.waitFor(3, TimeUnit.SECONDS);
-            if (!finished) {
-                process.destroyForcibly();
+            io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess.Result result =
+                    io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess.run(
+                            pb, timeoutMillis, maxOutputBytes);
+            if (!result.succeeded()) {
                 return true;
             }
-            String output = new String(process.getInputStream().readAllBytes(),
-                    java.nio.charset.StandardCharsets.UTF_8);
-            return isServerUrlVersion(output);
+            return isServerUrlVersion(result.outputUtf8());
         } catch (IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();

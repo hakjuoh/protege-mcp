@@ -247,6 +247,33 @@ class AntigravityCliProviderTest {
         assertFalse(Files.exists(isolated.resolve("Library")));
     }
 
+    @Test
+    void probeServerUrlSupportHandlesDescendantHoldingPipeAndOversizedOutput(@TempDir Path dir)
+            throws Exception {
+        if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
+            return;
+        }
+        Path legacyCli = Files.writeString(dir.resolve("agy-14"), "#!/bin/sh\necho '1.4.2'\n");
+        assertTrue(legacyCli.toFile().setExecutable(true));
+        assertFalse(AntigravityCliProvider.probeServerUrlSupport(legacyCli.toString(), 2_000L, 4_096));
+
+        Path orphanPipeCli = Files.writeString(dir.resolve("agy-orphan"),
+                "#!/bin/sh\nsleep 30 &\necho '1.4.2'\nexit 0\n");
+        assertTrue(orphanPipeCli.toFile().setExecutable(true));
+        long start = System.nanoTime();
+        boolean orphanResult = AntigravityCliProvider.probeServerUrlSupport(
+                orphanPipeCli.toString(), 400L, 4_096);
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+        assertTrue(orphanResult, "descendant keeping stdout open must fail closed to true");
+        assertTrue(elapsedMs < 5_000L, "probe must not hang on descendant pipe, took " + elapsedMs + "ms");
+
+        Path floodCli = Files.writeString(dir.resolve("agy-flood"),
+                "#!/bin/sh\nawk 'BEGIN{for(i=0;i<5000;i++) printf \"1.4.0 \"}'\n");
+        assertTrue(floodCli.toFile().setExecutable(true));
+        assertTrue(AntigravityCliProvider.probeServerUrlSupport(floodCli.toString(), 3_000L, 512),
+                "oversized version output must fail closed to true without unbounded buffering");
+    }
+
     private static boolean contains(JsonNode array, String value) {
         for (JsonNode element : array) {
             if (value.equals(element.asText())) {

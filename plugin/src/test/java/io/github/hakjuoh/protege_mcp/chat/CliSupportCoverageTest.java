@@ -306,6 +306,54 @@ class CliSupportCoverageTest {
                 "stderr is merged into stdout so its line is read");
     }
 
+    @Test
+    void probeVersionReturnsNullPromptlyOnSilentHangingProcess(@TempDir Path dir) throws IOException {
+        Assumptions.assumeTrue(posix(), "needs a POSIX shell script");
+        File exe = makeExecutable(dir, "verhang", "#!/bin/sh\nsleep 30\n");
+        Assumptions.assumeTrue(exe.canExecute());
+
+        long start = System.nanoTime();
+        String version = CliSupport.probeVersion(exe.getAbsolutePath(), 300L, 4_096);
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+
+        assertNull(version, "hanging --version probe must time out and return null");
+        assertTrue(elapsedMs < 5_000L, "probeVersion must return promptly, took " + elapsedMs + "ms");
+    }
+
+    @Test
+    void probeVersionReturnsNullOnOversizedFirstLine(@TempDir Path dir) throws IOException {
+        Assumptions.assumeTrue(posix(), "needs a POSIX shell script");
+        File exe = makeExecutable(dir, "verflood",
+                "#!/bin/sh\nawk 'BEGIN{for(i=0;i<5000;i++) printf \"aaaaaaaaaa\"}'\n");
+        Assumptions.assumeTrue(exe.canExecute());
+
+        assertNull(CliSupport.probeVersion(exe.getAbsolutePath(), 5_000L, 512),
+                "oversized --version output must fail closed with null");
+    }
+
+    @Test
+    void cancelCompletesPromptlyWhenDescendantHoldsStdoutAndStderr(@TempDir Path dir) throws Exception {
+        Assumptions.assumeTrue(posix(), "needs a POSIX shell script");
+        File exe = makeExecutable(dir, "descendant-holder",
+                "#!/bin/sh\nsleep 30 &\necho started\nwait\n");
+        Assumptions.assumeTrue(exe.canExecute());
+
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch completed = new CountDownLatch(1);
+        ChatProcess cp = CliSupport.spawnDirect(List.of(exe.getAbsolutePath()), null, dir.toFile(),
+                line -> {
+                    if ("started".equals(line)) {
+                        started.countDown();
+                    }
+                },
+                (code, err) -> completed.countDown());
+
+        assertTrue(started.await(5, TimeUnit.SECONDS), "child should emit startup line");
+        cp.cancel();
+        assertTrue(completed.await(6, TimeUnit.SECONDS),
+                "completion handler must fire promptly even when a descendant inherited stdout/stderr");
+    }
+
     // ---------------------------------------------------------------- spawn
 
     @Test

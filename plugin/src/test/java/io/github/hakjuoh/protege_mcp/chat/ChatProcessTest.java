@@ -375,4 +375,44 @@ class ChatProcessTest {
         assertNotNull(killer, "killer thread reference should be captured");
         assertTrue(killer.isDaemon(), "killer thread must be a daemon");
     }
+
+    @Test
+    @Timeout(5)
+    void cancelClosesStdoutAndStderrStreamsAfterTermination() throws InterruptedException {
+        AtomicInteger stdoutClosed = new AtomicInteger();
+        AtomicInteger stderrClosed = new AtomicInteger();
+        CountDownLatch closedBoth = new CountDownLatch(2);
+        FakeProcess p = new FakeProcess() {
+            @Override
+            public InputStream getInputStream() {
+                return new ByteArrayInputStream(new byte[0]) {
+                    @Override
+                    public void close() throws IOException {
+                        stdoutClosed.incrementAndGet();
+                        closedBoth.countDown();
+                        super.close();
+                    }
+                };
+            }
+
+            @Override
+            public InputStream getErrorStream() {
+                return new ByteArrayInputStream(new byte[0]) {
+                    @Override
+                    public void close() throws IOException {
+                        stderrClosed.incrementAndGet();
+                        closedBoth.countDown();
+                        super.close();
+                    }
+                };
+            }
+        };
+        p.waitForResult = true;
+        ChatProcess cp = new ChatProcess(p, null);
+        cp.cancel();
+        assertTrue(closedBoth.await(3, TimeUnit.SECONDS),
+                "cancel killer must close stdout and stderr to unblock pump threads");
+        assertEquals(1, stdoutClosed.get());
+        assertEquals(1, stderrClosed.get());
+    }
 }

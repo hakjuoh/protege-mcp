@@ -600,21 +600,28 @@ final class OwnerOnlyFiles {
     }
 
     private static String runMacCommand(List<String> command, boolean capture) throws IOException {
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        return runMacCommand(command, capture, TimeUnit.SECONDS.toMillis(2));
+    }
+
+    static String runMacCommand(List<String> command, boolean capture, long timeoutMillis)
+            throws IOException {
         try {
-            if (!process.waitFor(2, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+            io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess.Result result =
+                    io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess.run(
+                            new ProcessBuilder(command).redirectErrorStream(true),
+                            timeoutMillis,
+                            4_096);
+            if (result.timedOut()) {
                 throw new IOException("permission helper timed out");
             }
+            if (result.oversized() || result.exitCode() != 0) {
+                throw new IOException("permission helper failed");
+            }
+            return capture ? result.outputUtf8() : "";
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("permission helper interrupted", interrupted);
         }
-        byte[] output = process.getInputStream().readNBytes(4_096);
-        if (process.exitValue() != 0 || process.getInputStream().read() != -1) {
-            throw new IOException("permission helper failed");
-        }
-        return capture ? new String(output, StandardCharsets.UTF_8) : "";
     }
 
     private static UserPrincipal processOwner() throws IOException {

@@ -162,6 +162,10 @@ public final class CliSupport {
 
     /** Run {@code exe --version} and return its first output line, or {@code null} on failure. */
     public static String probeVersion(String exe) {
+        return probeVersion(exe, TimeUnit.SECONDS.toMillis(5), 16 * 1024);
+    }
+
+    static String probeVersion(String exe, long timeoutMillis, int maxOutputBytes) {
         if (exe == null) {
             return null;
         }
@@ -170,14 +174,20 @@ public final class CliSupport {
             pb.redirectErrorStream(true);
             ensureHome(pb.environment());
             ensurePath(pb.environment());
-            Process p = pb.start();
-            String line;
-            try (BufferedReader r = new BufferedReader(
-                    new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                line = r.readLine();
+            io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess.Result result =
+                    io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess.run(
+                            pb, timeoutMillis, maxOutputBytes);
+            if (result.timedOut() || result.oversized()) {
+                return null;
             }
-            if (!p.waitFor(5, TimeUnit.SECONDS)) {
-                p.destroyForcibly();
+            String output = result.outputUtf8();
+            if (output.isEmpty()) {
+                return null;
+            }
+            int newline = output.indexOf('\n');
+            String line = newline >= 0 ? output.substring(0, newline) : output;
+            if (line.endsWith("\r")) {
+                line = line.substring(0, line.length() - 1);
             }
             return line;
         } catch (IOException | InterruptedException e) {
@@ -247,67 +257,18 @@ public final class CliSupport {
             builder.redirectError(ProcessBuilder.Redirect.DISCARD);
             ensureHome(builder.environment());
             ensurePath(builder.environment());
-            Process process = builder.start();
-            // Model discovery is a non-interactive CLI operation. Close stdin immediately so a
-            // client that waits for EOF before finalizing its output (notably `agy models`) cannot
-            // sit behind an open ProcessBuilder pipe until the discovery timeout expires.
-            process.getOutputStream().close();
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            AtomicBoolean oversized = new AtomicBoolean();
-            Thread reader = new Thread(() -> {
-                byte[] buffer = new byte[4096];
-                try (InputStream stream = process.getInputStream()) {
-                    int count;
-                    while ((count = stream.read(buffer)) >= 0) {
-                        if (output.size() + count <= maxOutputBytes) {
-                            output.write(buffer, 0, count);
-                        } else {
-                            oversized.set(true);
-                        }
-                    }
-                } catch (IOException ignored) {
-                    // A killed or failed discovery process contributes no catalog entries.
-                }
-            }, "protege-chat-model-discovery");
-            reader.setDaemon(true);
-            reader.start();
-            try {
-                if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
-                    terminateProcessTree(process);
-                    process.waitFor(2, TimeUnit.SECONDS);
-                    reader.join(1500);
-                    return Optional.empty();
-                }
-                reader.join(1500);
-            } catch (InterruptedException interrupted) {
-                terminateProcessTree(process);
-                Thread.currentThread().interrupt();
+            io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess.Result result =
+                    io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess.run(
+                            builder, timeoutMillis, maxOutputBytes);
+            if (!result.succeeded()) {
                 return Optional.empty();
             }
-            if (reader.isAlive() || process.exitValue() != 0 || oversized.get()) {
-                return Optional.empty();
-            }
-            return Optional.of(output.toString(StandardCharsets.UTF_8));
+            return Optional.of(result.outputUtf8());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
         } catch (IOException | RuntimeException failure) {
             return Optional.empty();
-        }
-    }
-
-    private static void terminateProcessTree(Process process) {
-        try {
-            // Snapshot first: destroying the parent can detach descendants from its ProcessHandle.
-            List<ProcessHandle> descendants = process.descendants().toList();
-            for (ProcessHandle descendant : descendants) {
-                descendant.destroyForcibly();
-            }
-        } catch (RuntimeException ignored) {
-            // The parent is still terminated below even if the platform cannot enumerate children.
-        }
-        process.destroyForcibly();
-        try {
-            process.getInputStream().close();
-        } catch (IOException ignored) {
-            // Closing only unblocks the bounded reader after termination.
         }
     }
 

@@ -1,7 +1,8 @@
 package io.github.hakjuoh.protege_mcp.chat;
 
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import io.github.hakjuoh.protege_mcp.core.io.BoundedSubprocess;
 
 /**
  * A handle to a running provider turn: the spawned CLI {@link Process} plus the daemon worker that
@@ -29,31 +30,15 @@ public final class ChatProcess {
     }
 
     /**
-     * Stop the turn. Returns immediately (safe to call on the EDT): closes stdin, requests termination,
-     * then escalates to a force-kill on a short-lived daemon thread if the process does not exit
-     * promptly. Idempotent — repeated calls are no-ops.
+     * Stop the turn. Returns immediately (safe to call on the EDT): closes stdin, snapshots and
+     * requests termination of the entire process tree, escalates to a force-kill on a short-lived
+     * daemon thread if any process does not exit promptly, and closes stdout/stderr so pump threads
+     * always complete. Idempotent — repeated calls are no-ops.
      */
     public void cancel() {
         if (!cancelled.compareAndSet(false, true)) {
             return;
         }
-        try {
-            process.getOutputStream().close();
-        } catch (Exception ignored) {
-            // stdin may already be closed
-        }
-        process.destroy();
-        Thread killer = new Thread(() -> {
-            try {
-                if (!process.waitFor(1500, TimeUnit.MILLISECONDS)) {
-                    process.destroyForcibly();
-                }
-            } catch (InterruptedException e) {
-                process.destroyForcibly();
-                Thread.currentThread().interrupt();
-            }
-        }, "protege-chat-kill");
-        killer.setDaemon(true);
-        killer.start();
+        BoundedSubprocess.cancelProcessTreeAsync(process, 1500L, "protege-chat-kill");
     }
 }

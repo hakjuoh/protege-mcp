@@ -112,6 +112,21 @@ class OwnerOnlyFilesAclTest {
         assertFalse(hasAcl(root.resolve("config.json")));
     }
 
+    @Test
+    void runMacCommandTimesOutWhenDescendantKeepsStdoutOpen() throws Exception {
+        Path helper = temporary.resolve("orphan-acl-helper.sh");
+        Files.writeString(helper, "#!/bin/sh\nsleep 30 &\necho ok\nexit 0\n");
+        assertTrue(helper.toFile().setExecutable(true));
+
+        long start = System.nanoTime();
+        IOException thrown = assertThrows(IOException.class,
+                () -> OwnerOnlyFiles.runMacCommand(List.of(helper.toString()), true, 400L));
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+
+        assertEquals("permission helper timed out", thrown.getMessage());
+        assertTrue(elapsedMs < 5_000L, "helper must not hang on descendant pipe, took " + elapsedMs + "ms");
+    }
+
     private Path ownerOnlyDirectory(String name) throws IOException {
         return Files.createDirectory(temporary.resolve(name), PosixFilePermissions.asFileAttribute(
                 PosixFilePermissions.fromString("rwx------")));
