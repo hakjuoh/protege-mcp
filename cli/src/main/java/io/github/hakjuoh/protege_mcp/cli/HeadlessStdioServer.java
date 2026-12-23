@@ -91,14 +91,8 @@ final class HeadlessStdioServer {
                 ? OutputSchemaProfile.FULL : outputSchemaProfile;
         ToolProfile ceiling = toolProfile == null ? ToolProfile.FULL : toolProfile;
         Set<String> catalogTools = HeadlessToolCatalog.supportedNames();
-        NegotiatedProfile initialProfile = ToolProfileNegotiator.negotiate(
-                ceiling,
-                capabilities,
-                catalogTools,
-                List.of(),
-                List.of(),
-                InitializeChannels.none());
-        AtomicReference<NegotiatedProfile> sessionProfile = new AtomicReference<>(initialProfile);
+        // Start fail-closed in a pending (uninitialized) state until initialize negotiation succeeds.
+        AtomicReference<NegotiatedProfile> sessionProfile = new AtomicReference<>(null);
         var specs = HeadlessToolRegistry.buildWithNegotiatedProfile(service, capabilities,
                 ceiling, sessionProfile::get,
                 MAX_INBOUND_MESSAGE_BYTES, MAX_OUTBOUND_MESSAGE_BYTES);
@@ -106,7 +100,7 @@ final class HeadlessStdioServer {
                 .map(io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification::tool)
                 .toList();
         AtomicReference<List<ToolNameSuggester.Candidate>> inScopeCandidatesRef =
-                new AtomicReference<>(candidatesFor(initialProfile, registeredTools));
+                new AtomicReference<>(List.of());
         McpServerTransportProvider transport = new ProfileFilteringStdioTransportProvider(
                 rawTransport, ceiling, capabilities, catalogTools, sessionProfile,
                 effectiveOutputProfile, registeredTools, inScopeCandidatesRef);
@@ -306,6 +300,8 @@ final class HeadlessStdioServer {
                         sessionProfile.set(negotiated);
                         inScopeCandidatesRef.set(candidatesFor(negotiated, registeredTools));
                     } catch (NegotiationException rejected) {
+                        sessionProfile.set(null);
+                        inScopeCandidatesRef.set(List.of());
                         return transport.sendMessage(JSONRPCResponse.error(
                                 request.id(),
                                 new JSONRPCResponse.JSONRPCError(
@@ -314,11 +310,30 @@ final class HeadlessStdioServer {
                                         Map.of("error", rejected.errorCode(),
                                                 "detail", rejected.getMessage()))));
                     }
-                } else if ("tools/call".equals(request.method())
-                        && request.params() instanceof Map<?, ?> params
-                        && params.get("name") instanceof String toolName) {
+                } else if ("tools/list".equals(request.method())) {
+                    if (sessionProfile.get() == null) {
+                        return transport.sendMessage(JSONRPCResponse.error(
+                                request.id(),
+                                new JSONRPCResponse.JSONRPCError(
+                                        ProfileFilteringStdioTransportProvider.JSONRPC_INVALID_PARAMS,
+                                        "Headless stdio session must complete initialize before calling tools/list.",
+                                        Map.of("error", "session_not_initialized",
+                                                "tool_profile_pending", true))));
+                    }
+                } else if ("tools/call".equals(request.method())) {
                     NegotiatedProfile active = sessionProfile.get();
-                    if (active != null && !active.allows(toolName)) {
+                    if (active == null) {
+                        return transport.sendMessage(JSONRPCResponse.error(
+                                request.id(),
+                                new JSONRPCResponse.JSONRPCError(
+                                        ProfileFilteringStdioTransportProvider.JSONRPC_INVALID_PARAMS,
+                                        "Headless stdio session must complete initialize before calling tools/call.",
+                                        Map.of("error", "session_not_initialized",
+                                                "tool_profile_pending", true))));
+                    }
+                    if (request.params() instanceof Map<?, ?> params
+                            && params.get("name") instanceof String toolName
+                            && !active.allows(toolName)) {
                         if (!registeredToolNames.contains(toolName)) {
                             List<ToolNameSuggester.Candidate> candidates = inScopeCandidatesRef.get();
                             List<String> suggestions = ToolNameSuggester.suggest(

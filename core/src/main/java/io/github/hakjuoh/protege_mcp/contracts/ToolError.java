@@ -67,6 +67,21 @@ public record ToolError(String error, String code, String message,
         return new ToolError(safe, code, safe, safeDetails, retryable);
     }
 
+    public static Map<String, Object> withMutationOutcomeEvidence(
+            Map<String, Object> baseDetails, boolean mutationExpected) {
+        Map<String, Object> enriched = new LinkedHashMap<>();
+        if (baseDetails != null) {
+            enriched.putAll(baseDetails);
+        }
+        enriched.put("outcome_unknown", mutationExpected);
+        if (mutationExpected) {
+            enriched.put("mutation_outcome_unknown", true);
+            enriched.put("retry_requires_state_check", true);
+            enriched.remove("effects_prevented");
+        }
+        return enriched;
+    }
+
     public Map<String, Object> toJson() {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("error", error);

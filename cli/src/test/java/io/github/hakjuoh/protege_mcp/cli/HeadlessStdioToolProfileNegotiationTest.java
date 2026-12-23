@@ -282,4 +282,75 @@ class HeadlessStdioToolProfileNegotiationTest {
         assertNull(failure.get());
         assertEquals(0, exit.get());
     }
+
+    @Test
+    void stdioFailsClosedBeforeInitializeAndAfterRejectedInitialize(@TempDir Path temp)
+            throws Exception {
+        Path policy = writeValidMinimalPolicy(temp);
+        PipedInputStream serverInput = new PipedInputStream(64 * 1024);
+        PipedOutputStream clientOutput = new PipedOutputStream(serverInput);
+        PipedInputStream clientInput = new PipedInputStream(64 * 1024);
+        PipedOutputStream serverOutput = new PipedOutputStream(clientInput);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        AtomicInteger exit = new AtomicInteger(-1);
+        HeadlessToolService service = new HeadlessToolService(policy,
+                new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
+        Thread server = new Thread(() -> {
+            try {
+                exit.set(HeadlessStdioServer.serve(serverInput, serverOutput, service,
+                        HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL));
+            } catch (Throwable error) {
+                failure.set(error);
+            } finally {
+                try {
+                    serverOutput.close();
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        server.start();
+
+        try (PrintWriter requests = new PrintWriter(
+                new OutputStreamWriter(clientOutput, StandardCharsets.UTF_8), true);
+                BufferedReader responses = new BufferedReader(
+                        new InputStreamReader(clientInput, StandardCharsets.UTF_8))) {
+            // 1) tools/call before initialize fails closed
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"get_headless_capabilities\",\"arguments\":{}}}");
+            JsonNode preInitCall = JSON.readTree(responses.readLine());
+            assertEquals(-32602, preInitCall.path("error").path("code").asInt(), preInitCall::toString);
+            assertEquals("session_not_initialized",
+                    preInitCall.path("error").path("data").path("error").asText());
+
+            // 2) tools/list before initialize fails closed
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+            JsonNode preInitList = JSON.readTree(responses.readLine());
+            assertEquals(-32602, preInitList.path("error").path("code").asInt(), preInitList::toString);
+            assertEquals("session_not_initialized",
+                    preInitList.path("error").path("data").path("error").asText());
+
+            // 3) Rejected initialize (conflicting profiles) leaves session uninitialized
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"initialize\",\"params\":{"
+                    + "\"protocolVersion\":\"2024-11-05\","
+                    + "\"capabilities\":{\"experimental\":{\"protege-mcp/tool-profile\":\"read-only\"}},"
+                    + "\"_meta\":{\"tool_profile\":\"qc-only\"},"
+                    + "\"clientInfo\":{\"name\":\"t\",\"version\":\"1.0\"}}}");
+            JsonNode rejectedInit = JSON.readTree(responses.readLine());
+            assertEquals(-32602, rejectedInit.path("error").path("code").asInt(), rejectedInit::toString);
+
+            // 4) tools/call after rejected initialize still fails closed
+            requests.println("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"get_headless_capabilities\",\"arguments\":{}}}");
+            JsonNode postRejectedCall = JSON.readTree(responses.readLine());
+            assertEquals(-32602, postRejectedCall.path("error").path("code").asInt(),
+                    postRejectedCall::toString);
+            assertEquals("session_not_initialized",
+                    postRejectedCall.path("error").path("data").path("error").asText());
+        }
+
+        server.join(10_000L);
+        assertFalse(server.isAlive());
+        assertNull(failure.get());
+        assertEquals(0, exit.get());
+    }
 }

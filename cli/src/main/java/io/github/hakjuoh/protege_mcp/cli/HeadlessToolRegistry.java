@@ -117,7 +117,11 @@ final class HeadlessToolRegistry {
                     .callHandler((exchange, request) -> {
                         ToolProfileNegotiator.NegotiatedProfile negotiated = negotiatedSupplier.get();
                         if (negotiated == null) {
-                            negotiated = defaultNegotiated;
+                            return error("session_not_initialized",
+                                    "Headless stdio session must complete initialize before calling '"
+                                            + definition.name() + "'.",
+                                    false, Map.of("tool", definition.name(),
+                                            "effects_prevented", true));
                         }
                         if (!negotiated.allows(definition.name())) {
                             return error("tool_profile_denied",
@@ -184,11 +188,12 @@ final class HeadlessToolRegistry {
             Map<String, Object> result, boolean mutationExpected) {
         List<String> violations = contract.violations(result);
         if (!violations.isEmpty()) {
+            Map<String, Object> details = ToolError.withMutationOutcomeEvidence(
+                    Map.of("violations", violations), mutationExpected);
             throw new HeadlessExecutionException("result_contract_violation",
                     "Tool '" + name + "' returned a result that violates its advertised "
                             + "output schema.",
-                    Map.of("violations", violations,
-                            "outcome_unknown", mutationExpected), false, null);
+                    details, false, null);
         }
     }
 
@@ -196,23 +201,19 @@ final class HeadlessToolRegistry {
     private static final int ENVELOPE_ALLOWANCE_BYTES = 4_096;
 
     /**
-     * ok() sends the result twice (structuredContent plus an escaped JSON text block), so the wire line is
-     * more than twice the result. A line over the outbound bound used to abort the transport and kill the
-     * session; refuse with a typed error the caller can act on instead.
+     * ok() sends the result twice (structuredContent plus an escaped JSON text block), so the wire
+     * line includes full JSON escaping for quotes, backslashes, and control characters. Measure the
+     * actual serialized CallToolResult bytes directly so escape-heavy results near the outbound
+     * bound return a typed result_too_large error instead of aborting the stdio transport.
      */
     static CallToolResult okWithinLimit(String tool, Map<String, Object> data, int maxOutboundBytes) {
-        CallToolResult result = ok(data);
+        Map<String, Object> body = ImmutableJson.resultMap(data == null ? Map.of() : data);
+        String text = json(body);
+        CallToolResult result = CallToolResult.builder().structuredContent(body)
+                .addTextContent(text).isError(false).build();
         if (maxOutboundBytes > 0) {
-            String text = json(ImmutableJson.resultMap(data == null ? Map.of() : data));
             long bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-            long escapes = 0;
-            for (int i = 0; i < text.length(); i++) {
-                char c = text.charAt(i);
-                if (c == '"' || c == '\\') {
-                    escapes++;
-                }
-            }
-            long wire = 2 * bytes + escapes + ENVELOPE_ALLOWANCE_BYTES;
+            long wire = serializedByteLength(result) + ENVELOPE_ALLOWANCE_BYTES;
             if (wire > maxOutboundBytes) {
                 return error("result_too_large",
                         "Tool '" + tool + "' produced a result of about " + bytes + " bytes, which exceeds the "
@@ -222,6 +223,14 @@ final class HeadlessToolRegistry {
             }
         }
         return result;
+    }
+
+    private static long serializedByteLength(Object value) {
+        try {
+            return JSON.writeValueAsBytes(value).length;
+        } catch (JsonProcessingException impossible) {
+            return String.valueOf(value).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        }
     }
 
     static CallToolResult ok(Map<String, Object> data) {

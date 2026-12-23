@@ -291,21 +291,18 @@ public final class ToolRegistry {
                 && Boolean.TRUE.equals(typed.details().get("effects_prevented"))) {
             return failure;
         }
-        Map<String, Object> details = new LinkedHashMap<>();
+        Map<String, Object> baseDetails = new LinkedHashMap<>();
         String code = "mutation_outcome_unknown";
         String message = "Tool '" + name + "' failed after execution began; its mutation outcome "
                 + "is unknown. Check current state before retrying.";
         List<String> canaries = List.of();
         if (failure instanceof ToolArgException typed) {
-            details.putAll(typed.details());
+            baseDetails.putAll(typed.details());
             code = typed.code();
             message = typed.getMessage();
             canaries = typed.secretCanaries();
         }
-        details.put("outcome_unknown", true);
-        details.put("mutation_outcome_unknown", true);
-        details.put("retry_requires_state_check", true);
-        details.remove("effects_prevented");
+        Map<String, Object> details = ToolError.withMutationOutcomeEvidence(baseDetails, true);
         ToolArgException evidenced = new ToolArgException(
                 code, message, details, false, canaries);
         evidenced.initCause(failure);

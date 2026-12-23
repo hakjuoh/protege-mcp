@@ -166,13 +166,25 @@ class HeadlessToolRegistryTest {
                 "type", "object", "properties",
                 Map.of("count", Map.of("type", "integer")),
                 "required", java.util.List.of("count"), "additionalProperties", false));
-        HeadlessExecutionException failure = org.junit.jupiter.api.Assertions.assertThrows(
+        HeadlessExecutionException mutatingFailure = org.junit.jupiter.api.Assertions.assertThrows(
                 HeadlessExecutionException.class,
                 () -> HeadlessToolRegistry.validateResultContract(
                         "typed_headless", contract, Map.of("count", "wrong"), true));
-        assertEquals("result_contract_violation", failure.code());
-        assertEquals(true, failure.details().get("outcome_unknown"));
-        assertFalse(failure.details().toString().contains("wrong"));
+        assertEquals("result_contract_violation", mutatingFailure.code());
+        assertEquals(true, mutatingFailure.details().get("outcome_unknown"));
+        assertEquals(true, mutatingFailure.details().get("mutation_outcome_unknown"));
+        assertEquals(true, mutatingFailure.details().get("retry_requires_state_check"));
+        assertFalse(mutatingFailure.details().containsKey("effects_prevented"));
+        assertFalse(mutatingFailure.details().toString().contains("wrong"));
+
+        HeadlessExecutionException readFailure = org.junit.jupiter.api.Assertions.assertThrows(
+                HeadlessExecutionException.class,
+                () -> HeadlessToolRegistry.validateResultContract(
+                        "typed_headless_read", contract, Map.of("count", "wrong"), false));
+        assertEquals("result_contract_violation", readFailure.code());
+        assertEquals(false, readFailure.details().get("outcome_unknown"));
+        assertFalse(readFailure.details().containsKey("mutation_outcome_unknown"));
+        assertFalse(readFailure.details().containsKey("retry_requires_state_check"));
     }
 
     @Test
@@ -225,5 +237,22 @@ class HeadlessToolRegistryTest {
 
         var fits = HeadlessToolRegistry.okWithinLimit("sparql_query", big, 8 * 1024 * 1024);
         org.junit.jupiter.api.Assertions.assertEquals(Boolean.FALSE, fits.isError());
+
+        // Escape-dense payloads (quotes, backslashes, control chars) expand significantly on the
+        // wire; okWithinLimit must measure exact serialized CallToolResult bytes so they return
+        // result_too_large instead of tripping BoundedLineOutputStream.
+        Map<String, Object> quoteDense = Map.of("rows", "\"".repeat(200_000));
+        // Single serialization is ~400 KB, double-escaped wire size is ~1.2 MB.
+        var quoteRejected = HeadlessToolRegistry.okWithinLimit("sparql_query", quoteDense, 1_000_000);
+        assertEquals(Boolean.TRUE, quoteRejected.isError());
+        assertEquals("result_too_large",
+                ((Map<?, ?>) quoteRejected.structuredContent()).get("code"));
+
+        Map<String, Object> controlDense = Map.of("rows", "\u0001".repeat(100_000));
+        // Single serialization encodes each C0 control as \u0001 (600 KB), second as \\u0001 (700 KB) -> ~1.3 MB.
+        var controlRejected = HeadlessToolRegistry.okWithinLimit("sparql_query", controlDense, 1_250_000);
+        assertEquals(Boolean.TRUE, controlRejected.isError());
+        assertEquals("result_too_large",
+                ((Map<?, ?>) controlRejected.structuredContent()).get("code"));
     }
 }
