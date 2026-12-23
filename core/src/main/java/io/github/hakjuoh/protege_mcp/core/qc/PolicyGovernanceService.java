@@ -378,11 +378,14 @@ public final class PolicyGovernanceService {
                         .map(identity -> id + "|" + identity).toList());
             }
             out.put("suggestion", suggestion);
-            if (!focuses.isEmpty()) {
-                out.put("examples", focuses.subList(0, Math.min(bounded, focuses.size())));
-            }
             if (!details.isEmpty()) {
                 out.put("details", details.subList(0, Math.min(bounded, details.size())));
+                if (details.size() > bounded) {
+                    out.put("details_truncated", details.size() - bounded);
+                    out.put("details_total", details.size());
+                }
+            } else if (!focuses.isEmpty()) {
+                out.put("examples", focuses.subList(0, Math.min(bounded, focuses.size())));
             }
             if (waived > 0) {
                 out.put("waived_count", waived);

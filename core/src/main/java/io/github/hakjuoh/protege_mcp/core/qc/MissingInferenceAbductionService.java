@@ -218,12 +218,12 @@ public final class MissingInferenceAbductionService {
                 && !sc.getSubClass().isAnonymous() && !sc.getSuperClass().isAnonymous()) {
             OWLClass sub = sc.getSubClass().asOWLClass();
             OWLClass sup = sc.getSuperClass().asOWLClass();
-            collectInclusionCandidates(sub, sup, null, closure, df, raw);
+            collectInclusionCandidates(active, sub, sup, null, closure, df, raw);
         } else if (targetAxiom instanceof OWLClassAssertionAxiom ca
                 && !ca.getClassExpression().isAnonymous() && ca.getIndividual().isNamed()) {
             OWLClass sup = ca.getClassExpression().asOWLClass();
             OWLNamedIndividual ind = ca.getIndividual().asOWLNamedIndividual();
-            collectInclusionCandidates(null, sup, ind, closure, df, raw);
+            collectInclusionCandidates(active, null, sup, ind, closure, df, raw);
         } else if (targetAxiom instanceof OWLEquivalentClassesAxiom eq) {
             List<OWLClassExpression> named = eq.getClassExpressionsAsList().stream()
                     .filter(e -> !e.isAnonymous()).toList();
@@ -232,7 +232,7 @@ public final class MissingInferenceAbductionService {
                 OWLClass b = named.get(1).asOWLClass();
                 raw.add(new CandidateSpec("add_missing_direction", List.of(df.getOWLSubClassOfAxiom(a, b))));
                 raw.add(new CandidateSpec("add_missing_direction", List.of(df.getOWLSubClassOfAxiom(b, a))));
-                collectInclusionCandidates(a, b, null, closure, df, raw);
+                collectInclusionCandidates(active, a, b, null, closure, df, raw);
             }
         }
 
@@ -251,8 +251,9 @@ public final class MissingInferenceAbductionService {
         return deduped;
     }
 
-    private static void collectInclusionCandidates(OWLClass sub, OWLClass sup, OWLNamedIndividual ind,
-            Set<OWLOntology> closure, OWLDataFactory df, List<CandidateSpec> out) {
+    private static void collectInclusionCandidates(OWLOntology active, OWLClass sub, OWLClass sup,
+            OWLNamedIndividual ind, Set<OWLOntology> closure, OWLDataFactory df,
+            List<CandidateSpec> out) {
         boolean hasEquiv = !EntitySearcher.getEquivalentClasses(sup, closure).isEmpty();
         if (!hasEquiv) {
             List<OWLClassExpression> supParents = new ArrayList<>();
@@ -301,15 +302,17 @@ public final class MissingInferenceAbductionService {
                             ? df.getOWLSubClassOfAxiom(sub, conj)
                             : df.getOWLClassAssertionAxiom(conj, ind);
                     missingSingleAxioms.add(ax);
-                    out.add(new CandidateSpec("add_missing_conjunct", List.of(ax)));
                 }
             }
         }
-        if (missingSingleAxioms.size() >= 2 && missingSingleAxioms.size() <= 4) {
+        if (missingSingleAxioms.size() == 1) {
+            out.add(new CandidateSpec("add_missing_conjunct", List.copyOf(missingSingleAxioms)));
+        } else if (missingSingleAxioms.size() >= 2 && missingSingleAxioms.size() <= 4) {
             out.add(new CandidateSpec("add_all_missing_conjuncts", List.copyOf(missingSingleAxioms)));
         }
 
-        // Property-gap candidates: inverseOf / subPropertyOf / domain / range
+        // Property-gap candidates: inverseOf / subPropertyOf / domain / range (owned properties only
+        // to avoid proposing foreign re-axiomatization of imported upper-ontology properties).
         if (sub != null) {
             List<OWLObjectSomeValuesFrom> subExistentials = collectExistentials(sub, closure);
             List<OWLObjectSomeValuesFrom> supExistentials = collectExistentials(sup, closure);
@@ -319,7 +322,8 @@ public final class MissingInferenceAbductionService {
                     continue;
                 }
                 OWLObjectProperty srcP = subProp.asOWLObjectProperty();
-                if (!EntitySearcher.getDomains(srcP, closure).contains(sup)) {
+                if (isOwnedProperty(active, closure, srcP)
+                        && !EntitySearcher.getDomains(srcP, closure).contains(sup)) {
                     out.add(new CandidateSpec("add_property_domain",
                             List.of(df.getOWLObjectPropertyDomainAxiom(srcP, sup))));
                 }
@@ -336,7 +340,8 @@ public final class MissingInferenceAbductionService {
                         continue;
                     }
                     OWLObjectProperty srcP = subProp.asOWLObjectProperty();
-                    if (!srcP.equals(targetP) && EntitySearcher.getInverses(srcP, closure).isEmpty()) {
+                    if (!srcP.equals(targetP) && isOwnedProperty(active, closure, srcP)
+                            && EntitySearcher.getInverses(srcP, closure).isEmpty()) {
                         out.add(new CandidateSpec("add_inverse_property",
                                 List.of(df.getOWLInverseObjectPropertiesAxiom(srcP, targetP))));
                         out.add(new CandidateSpec("add_sub_property",
@@ -351,7 +356,8 @@ public final class MissingInferenceAbductionService {
                         continue;
                     }
                     OWLObjectProperty p = opa.getProperty().asOWLObjectProperty();
-                    if (!EntitySearcher.getDomains(p, closure).contains(sup)) {
+                    if (isOwnedProperty(active, closure, p)
+                            && !EntitySearcher.getDomains(p, closure).contains(sup)) {
                         out.add(new CandidateSpec("add_property_domain",
                                 List.of(df.getOWLObjectPropertyDomainAxiom(p, sup))));
                     }
@@ -359,7 +365,8 @@ public final class MissingInferenceAbductionService {
                 for (OWLObjectPropertyAssertionAxiom opa : ont.getAxioms(AxiomType.OBJECT_PROPERTY_ASSERTION)) {
                     if (opa.getObject().equals(ind) && !opa.getProperty().isAnonymous()) {
                         OWLObjectProperty p = opa.getProperty().asOWLObjectProperty();
-                        if (!EntitySearcher.getRanges(p, closure).contains(sup)) {
+                        if (isOwnedProperty(active, closure, p)
+                                && !EntitySearcher.getRanges(p, closure).contains(sup)) {
                             out.add(new CandidateSpec("add_property_range",
                                     List.of(df.getOWLObjectPropertyRangeAxiom(p, sup))));
                         }
@@ -367,6 +374,19 @@ public final class MissingInferenceAbductionService {
                 }
             }
         }
+    }
+
+    private static boolean isOwnedProperty(OWLOntology active, Set<OWLOntology> closure,
+            OWLObjectProperty prop) {
+        if (prop.isBuiltIn()) {
+            return false;
+        }
+        for (OWLOntology ont : closure) {
+            if (!ont.equals(active) && ont.isDeclared(prop)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static List<OWLObjectSomeValuesFrom> collectExistentials(OWLClass cls, Set<OWLOntology> closure) {

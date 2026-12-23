@@ -193,9 +193,6 @@ public final class ReasoningDebugDiagnostics {
             diag.put("owa_blockers", List.of());
             diag.put("missing_conjuncts", List.of());
             diag.put("property_gaps", List.of());
-            diag.put("open_world_hints", List.of(
-                    "Target axiom is not entailed under the active imports closure; check missing "
-                            + "domain/range, SubClassOf, or EquivalentClasses axioms."));
         }
         return diag;
     }
@@ -205,7 +202,6 @@ public final class ReasoningDebugDiagnostics {
     private static final int MAX_MISSING_CONJUNCTS = 100;
     private static final int MAX_PROPERTY_GAPS = 100;
     private static final int MAX_MISSING_SUPERCLASS_CONDITIONS = 100;
-    private static final int MAX_OPEN_WORLD_HINTS = 50;
 
     private static void diagnoseClassInclusion(OWLOntology active, Set<OWLOntology> closure,
             OWLClass sub, OWLClass sup, Map<String, Object> diag) {
@@ -264,11 +260,6 @@ public final class ReasoningDebugDiagnostics {
         putBoundedList(diag, "owa_blockers", owaBlockers, MAX_OWA_BLOCKERS);
         putBoundedList(diag, "missing_conjuncts", missingConjuncts, MAX_MISSING_CONJUNCTS);
         putBoundedList(diag, "property_gaps", propertyGaps, MAX_PROPERTY_GAPS);
-        putBoundedList(diag, "open_world_hints", List.of(
-                "OWL uses the Open World Assumption: asserted SubClassOf alone does not entail "
-                        + "membership in a defined EquivalentClasses(sup, ...) unless all necessary "
-                        + "and sufficient restrictions on sup are entailed for sub."),
-                MAX_OPEN_WORLD_HINTS);
     }
 
     private static void diagnoseClassAssertion(OWLOntology active, Set<OWLOntology> closure,
@@ -306,11 +297,6 @@ public final class ReasoningDebugDiagnostics {
         putBoundedList(diag, "owa_blockers", owaBlockers, MAX_OWA_BLOCKERS);
         putBoundedList(diag, "missing_conjuncts", missingConjuncts, MAX_MISSING_CONJUNCTS);
         diag.put("property_gaps", List.of());
-        putBoundedList(diag, "open_world_hints", List.of(
-                "OWL uses the Open World Assumption: an individual is not inferred to belong to "
-                        + "a defined class unless all required conjuncts (and existential fillers) "
-                        + "are asserted or entailed for that individual."),
-                MAX_OPEN_WORLD_HINTS);
     }
 
     private static Set<OWLClassExpression> collectClassConjuncts(OWLClass cls, Set<OWLOntology> closure) {
@@ -332,7 +318,7 @@ public final class ReasoningDebugDiagnostics {
                 out.add(Map.of(
                         "construct", c.getClassExpressionType().getName(),
                         "manchester", HeadlessEntitySupport.renderObject(c, closure),
-                        "reason", "Universal/complement/max restrictions do not assert existence under OWA."));
+                        "owa_effect", "non_existential_constraint"));
             }
         }
     }

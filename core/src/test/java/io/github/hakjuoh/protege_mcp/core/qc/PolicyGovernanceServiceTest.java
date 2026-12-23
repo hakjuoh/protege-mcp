@@ -86,7 +86,7 @@ class PolicyGovernanceServiceTest {
                 fixture.ontology, Set.of(other), rules(List.of()), LocalDate.now(), 25));
         List<Map<String, Object>> negative = PolicyGovernanceService.checks(
                 fixture.ontology, Set.of(fixture.ontology), rules(List.of()), LocalDate.now(), -1);
-        assertEquals(List.of(), check(negative, "annotation.label.language").get("examples"));
+        assertEquals(List.of(), check(negative, "annotation.label.language").get("details"));
         List<Map<String, Object>> large = PolicyGovernanceService.checks(
                 fixture.ontology, Set.of(fixture.ontology), rules(List.of()), LocalDate.now(), 20_000);
         assertEquals(1, count(large, "annotation.label.language"));
@@ -122,10 +122,10 @@ class PolicyGovernanceServiceTest {
         Map<String, Object> datatypeCheck = check(checks, "annotation.definition.datatype");
         assertEquals(1, ((Number) datatypeCheck.get("count")).intValue(),
                 "Expected only the xsd:integer literal to fail datatype check, got: " + datatypeCheck);
-        String renderedExamples = String.valueOf(datatypeCheck.get("examples"));
-        assertTrue(renderedExamples.contains("InvalidDatatype"), renderedExamples);
-        assertTrue(!renderedExamples.contains("ValidLang"), renderedExamples);
-        assertTrue(!renderedExamples.contains("ValidPlain"), renderedExamples);
+        String renderedDetails = String.valueOf(datatypeCheck.get("details"));
+        assertTrue(renderedDetails.contains("InvalidDatatype"), renderedDetails);
+        assertTrue(!renderedDetails.contains("ValidLang"), renderedDetails);
+        assertTrue(!renderedDetails.contains("ValidPlain"), renderedDetails);
     }
 
     private static PolicyGovernanceService.Rules rules(

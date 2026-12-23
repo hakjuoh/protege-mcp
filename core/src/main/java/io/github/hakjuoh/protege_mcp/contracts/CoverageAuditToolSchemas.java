@@ -66,7 +66,9 @@ public final class CoverageAuditToolSchemas {
         p.put("limit", integer(1, 500));
         p.put("truncated", boolType());
         p.put("uncovered_classes", array(entityRef(), 200));
+        p.put("uncovered_classes_truncated", boolType());
         p.put("uncovered_properties", array(entityRef(), 200));
+        p.put("uncovered_properties_truncated", boolType());
         p.put("draft_cqs", array(draftCqSchema(), 200));
         p.put("orphaned_related_entities", array(orphanedRefSchema(), 200));
         p.put("review_required", boolType());

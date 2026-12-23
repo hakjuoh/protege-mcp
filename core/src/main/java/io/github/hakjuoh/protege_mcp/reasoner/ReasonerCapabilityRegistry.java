@@ -8,6 +8,7 @@ import java.util.Map;
 public final class ReasonerCapabilityRegistry {
 
     private static final String HERMIT_VERSION = "1.3.8.431";
+    private static final String HERMIT_PROTEGE_56_VERSION = "1.4.3.456.2018-09-25T15:28:07Z";
     private static final String STRUCTURAL_VERSION = "4.5.29";
     private static final String ELK_VERSION = "0.5.0";
 
@@ -15,24 +16,32 @@ public final class ReasonerCapabilityRegistry {
             "sha256:264a41ff2fbe8878acc9007aa184a549b08f458a42fc1ed9fe0bcb5c0303ab86";
     private static final String HERMIT_PROTEGE_SEMANTIC =
             "sha256:fb224b07454b5f598f53021ee67636ed812704b0a202323d797863d9339b8adb";
+    private static final String HERMIT_PROTEGE_56_SEMANTIC =
+            "sha256:cefbce5edcd3af7de37cce61d8b1c1c553011b4f8da392904cdbe6ea56d88c37";
     private static final String SIMPLE_SEMANTIC =
             "sha256:16f84a5f6a35f57cdceae4c163311dfb5809f24196c92b073970dd59bd5d01b0";
     private static final String ELK_SEMANTIC =
             "sha256:ac05fb26ad6b7004873e0746dd30f741aa84888520c14784e349bfbdcc35c28b";
     private static final String HERMIT_BINARY_DIGEST =
             "sha256:26e6119163fd1249797553488fd9a531578380fff442c36c57d930066e186da9";
+    private static final String HERMIT_PROTEGE_56_BINARY_DIGEST =
+            "sha256:9fbf73c13733517bf924d26f0993d41f6ba662436f94179d0ab7699415035a29";
     private static final String STRUCTURAL_BINARY_DIGEST =
             "sha256:050a3fd71f9263bd41d723bcd4b9774f26ae200a43d9d547f7c7dd2780b03587";
     private static final String ELK_BINARY_DIGEST =
             "sha256:9d010d6d8774da376fb44c279eea4829c25128fd9f4576e7a4d2cc0dfeac56eb";
     private static final String HERMIT_CONFIGURATION_BINARY_DIGEST =
             "sha256:b9fe7e5c8517cc59906e12ddcecd4f03311ef082d49e6cfe6784b4f8f923a7b6";
+    private static final String HERMIT_PROTEGE_56_CONFIGURATION_BINARY_DIGEST =
+            "sha256:8007bf9e08e838281fafb263f20bfc88512e2154bace72999ea41d4d7ef0bbf5";
     private static final String SIMPLE_CONFIGURATION_BINARY_DIGEST =
             "sha256:cff921faad8172a52347ba3f44ef720b53a4a301a729a256e8c8f7474bba7080";
     private static final String ELK_CONFIGURATION_BINARY_DIGEST =
             "sha256:129cd45bfcf8b28c2a20b7601af6ed39196f94abffbbf77b3803002f99021431";
     private static final String HERMIT_RAW_CODE =
             "sha256:41d6c9cdd95485aeee392c6a247e6da22428ed92cad7a5ebbe60953a043f4239";
+    private static final String HERMIT_PROTEGE_56_CODE =
+            "sha256:a1ae98a23b94d48fce456e07f9d6d4d8867144f31cd79b5ad11b582e66a72a46";
     private static final String HERMIT_MODULAR_CODE =
             "sha256:e2d7c9deb0b9400f4cd6b493e2fb4a7c4a0b090a432b7ccae7fd0854c9c8d755";
     private static final String HERMIT_MODULAR_CODE_JAVA17 =
@@ -59,6 +68,11 @@ public final class ReasonerCapabilityRegistry {
             "org/semanticweb/elk/**", "org/semanticweb/owlapi/**");
 
     private static final List<ReviewedVariant> REVIEWED = List.of(
+            new ReviewedVariant(ProfileKind.HERMIT, "org.semanticweb.hermit.HermiT.reasoner.factory",
+                    "org.semanticweb.HermiT.ReasonerFactory", HERMIT_PROTEGE_56_BINARY_DIGEST,
+                    HERMIT_PROTEGE_56_CODE, HERMIT_CODE_SCOPES, 2_651, HERMIT_PROTEGE_56_VERSION,
+                    "org.semanticweb.HermiT.Configuration", HERMIT_PROTEGE_56_CONFIGURATION_BINARY_DIGEST,
+                    "custom", HERMIT_PROTEGE_56_SEMANTIC, "BUFFERING"),
             variant(ProfileKind.HERMIT, "org.semanticweb.hermit.HermiT.reasoner.factory",
                     HERMIT_BINARY_DIGEST, HERMIT_RAW_CODE, HERMIT_CODE_SCOPES, 2_635,
                     "org.semanticweb.HermiT.Configuration", "custom",
@@ -155,9 +169,7 @@ public final class ReasonerCapabilityRegistry {
     }
 
     private static ReasonerCapabilityReport unknown(ReasonerIdentity identity) {
-        String evidence = "No reviewed 0.8 profile exactly matches factory id, factory class, "
-                + "reviewed runtime-code evidence, implementation version, semantic "
-                + "configuration class bytes/digest, and effective buffering mode as one exact tuple.";
+        String evidence = "Unreviewed reasoner profile tuple.";
         return new ReasonerCapabilityReport(identity, "unknown",
                 statuses(owlVocabulary(), CapabilityStatus.UNKNOWN, evidence),
                 statuses(ruleVocabulary(), CapabilityStatus.UNKNOWN, evidence),

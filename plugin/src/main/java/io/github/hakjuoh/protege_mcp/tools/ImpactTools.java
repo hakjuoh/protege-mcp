@@ -209,6 +209,11 @@ public final class ImpactTools {
                         inferredOut.put("reasoner", runOut.get("reasoner"));
                     }
                     result.put("inferred_impact", inferredOut);
+                    if (!hasError) {
+                        result.put("analysis", "syntactic_and_inferred");
+                        result.put("note", "Includes both syntactic/asserted reachability and "
+                                + "isolated inferred-diff-v1 entailment deltas under inferred_impact.");
+                    }
                 }
             }
             return Tools.ok(result);

@@ -673,12 +673,12 @@ class GovernanceToolsCoverageTest {
         List<Map<String, Object>> checks = (List<Map<String, Object>>) body.get("checks");
         Map<String, Object> annCheck = checks.get(0);
         List<String> keyOrder = new ArrayList<>(annCheck.keySet());
-        assertTrue(keyOrder.indexOf("by_entity_type") < keyOrder.indexOf("examples"),
-                "by_entity_type summary must precede examples");
-        assertTrue(keyOrder.indexOf("by_annotation") < keyOrder.indexOf("examples"),
-                "by_annotation summary must precede examples");
+        assertTrue(keyOrder.indexOf("by_entity_type") < keyOrder.indexOf("details"),
+                "by_entity_type summary must precede details");
         assertTrue(keyOrder.indexOf("by_annotation") < keyOrder.indexOf("details"),
                 "by_annotation summary must precede details");
+        assertFalse(annCheck.containsKey("examples"),
+                "examples must not duplicate details when details are present");
         Map<String, Object> basis = (Map<String, Object>) audited.get("basis");
         assertEquals("owl_declarations_in_active_ontology", basis.get("ownership"));
         assertEquals("asserted_in_scope", basis.get("axioms"));

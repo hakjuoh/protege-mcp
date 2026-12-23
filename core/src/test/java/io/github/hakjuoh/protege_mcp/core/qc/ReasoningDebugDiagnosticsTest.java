@@ -58,7 +58,8 @@ class ReasoningDebugDiagnosticsTest {
         Map<String, Object> missing = ReasoningDebugDiagnostics.diagnoseMissingEntailment(
                 ont, df.getOWLSubClassOfAxiom(derived, b));
         assertEquals(true, missing.get("diagnosed"));
-        assertTrue(((List<?>) missing.get("open_world_hints")).size() == 1);
+        assertEquals(true, missing.get("review_required"));
+        assertFalse(missing.containsKey("open_world_hints"));
     }
 
     @Test

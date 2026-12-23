@@ -74,7 +74,9 @@ class ImportToolsTest {
         List<Map<String, Object>> missing = rows(result, "missing_imports");
         assertEquals("https://example.org/missing", missing.get(0).get("import_iri"));
         assertEquals(Boolean.FALSE, missing.get(0).get("resolved"));
-        assertEquals(2, rows(result, "resolved_imports").size());
+        assertFalse(result.containsKey("resolved_imports"));
+        assertEquals(2L, rows(result, "imports").stream()
+                .filter(row -> Boolean.TRUE.equals(row.get("resolved"))).count());
         assertTrue(rows(result, "imports").stream().anyMatch(row ->
                 "https://example.org/transitive".equals(row.get("import_iri"))
                         && Boolean.FALSE.equals(row.get("direct"))
@@ -128,9 +130,12 @@ class ImportToolsTest {
         manager.setOntologyDocumentIRI(target, IRI.create(document));
 
         Map<String, Object> result = body(ImportTools.inspect(FakeModelManager.over(root)));
-        assertEquals(1, rows(result, "resolved_imports").size());
+        assertFalse(result.containsKey("resolved_imports"));
+        List<Map<String, Object>> resolved = rows(result, "imports").stream()
+                .filter(row -> Boolean.TRUE.equals(row.get("resolved"))).toList();
+        assertEquals(1, resolved.size());
         assertEquals("https://example.org/imported",
-                rows(result, "resolved_imports").get(0).get("target_ontology_iri"));
+                resolved.get(0).get("target_ontology_iri"));
         assertTrue((Boolean) result.get("import_integrity_ok"));
     }
 

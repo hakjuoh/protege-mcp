@@ -195,11 +195,16 @@ public final class LogicalRenderingService {
         if (entity == null || scope == null) {
             return List.of();
         }
-        Set<OWLAxiom> logical = new LinkedHashSet<>();
-        for (OWLOntology ont : scope) {
-            for (OWLAxiom ax : ont.getReferencingAxioms(entity)) {
-                if (ax.isLogicalAxiom()) {
-                    logical.add(ax);
+        Set<OWLAxiom> logical;
+        if (FOL_STYLE_DEFINITION_BODY.equals(normalizedStyle)) {
+            logical = definingAxioms(entity, scope);
+        } else {
+            logical = new LinkedHashSet<>();
+            for (OWLOntology ont : scope) {
+                for (OWLAxiom ax : ont.getReferencingAxioms(entity)) {
+                    if (ax.isLogicalAxiom()) {
+                        logical.add(ax);
+                    }
                 }
             }
         }
@@ -209,7 +214,7 @@ public final class LogicalRenderingService {
             if (out.size() >= cap) {
                 break;
             }
-            out.add(renderAxiom(ax, closure, normalizedStyle));
+            out.add(renderAxiom(ax, closure, normalizedStyle, entity));
         }
         return out;
     }
@@ -232,11 +237,16 @@ public final class LogicalRenderingService {
 
     public static Map<String, Object> renderAxiom(OWLAxiom axiom, Set<OWLOntology> closure,
             String folStyle) {
+        return renderAxiom(axiom, closure, folStyle, null);
+    }
+
+    private static Map<String, Object> renderAxiom(OWLAxiom axiom, Set<OWLOntology> closure,
+            String folStyle, OWLEntity focusEntity) {
         String normalizedStyle = normalizeFolStyle(folStyle);
         Set<String> unsupported = new LinkedHashSet<>();
         String manchester = renderManchester(axiom, closure);
         String semiFormal = renderSemiFormal(axiom, closure, unsupported);
-        String fol = renderFol(axiom, closure, unsupported, normalizedStyle);
+        String fol = renderFol(axiom, closure, unsupported, normalizedStyle, focusEntity);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("axiom_type", axiom.getAxiomType().getName());
@@ -473,18 +483,28 @@ public final class LogicalRenderingService {
     }
 
     private static String renderFol(OWLAxiom ax, Set<OWLOntology> closure,
-            Set<String> unsupported, String folStyle) {
+            Set<String> unsupported, String folStyle, OWLEntity focusEntity) {
         if (FOL_STYLE_DEFINITION_BODY.equals(folStyle)) {
             if (ax instanceof OWLEquivalentClassesAxiom eq) {
                 List<OWLClassExpression> list = eq.getClassExpressionsAsList();
                 if (list.size() == 2) {
-                    OWLClassExpression rhs = !list.get(0).isAnonymous() ? list.get(1)
-                            : (!list.get(1).isAnonymous() ? list.get(0) : null);
+                    OWLClassExpression rhs;
+                    if (focusEntity != null && focusEntity.isOWLClass()
+                            && list.get(0).equals(focusEntity.asOWLClass())) {
+                        rhs = list.get(1);
+                    } else if (focusEntity != null && focusEntity.isOWLClass()
+                            && list.get(1).equals(focusEntity.asOWLClass())) {
+                        rhs = list.get(0);
+                    } else {
+                        rhs = !list.get(0).isAnonymous() ? list.get(1)
+                                : (!list.get(1).isAnonymous() ? list.get(0) : null);
+                    }
                     if (rhs != null) {
                         return exprToFol(rhs, "x", 0, closure, unsupported);
                     }
                 }
-            } else if (ax instanceof OWLSubClassOfAxiom sc && !sc.getSubClass().isAnonymous()) {
+            } else if (ax instanceof OWLSubClassOfAxiom sc && !sc.getSubClass().isAnonymous()
+                    && (focusEntity == null || sc.getSubClass().equals(focusEntity))) {
                 return exprToFol(sc.getSuperClass(), "x", 0, closure, unsupported);
             }
         }

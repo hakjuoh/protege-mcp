@@ -88,7 +88,6 @@ public final class ImportTools {
                     .put("summary", summary)
                     .put("ontologies", ontologies)
                     .put("imports", imports)
-                    .put("resolved_imports", resolvedImports)
                     .put("missing_imports", missingImports)
                     .put("cycles", cycles)
                     .put("conflicts", conflicts)

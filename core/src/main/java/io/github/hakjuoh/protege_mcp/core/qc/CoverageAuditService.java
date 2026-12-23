@@ -135,6 +135,7 @@ public final class CoverageAuditService {
         Map<String, Set<String>> testSuiteHits = new LinkedHashMap<>();
         Map<String, Set<String>> conflictSuiteHits = new LinkedHashMap<>();
 
+        int listSampleCap = Math.min(opts.limit(), MAX_LIST_SAMPLE);
         List<Map<String, Object>> draftCqs = new ArrayList<>();
         List<Map<String, Object>> orphanedRefs = new ArrayList<>();
         int activeCqCount = 0;
@@ -150,7 +151,7 @@ public final class CoverageAuditService {
                         || cq.query() == null || cq.query().isBlank();
                 if (isDraft) {
                     draftCqCount++;
-                    if (draftCqs.size() < MAX_LIST_SAMPLE) {
+                    if (draftCqs.size() < listSampleCap) {
                         Map<String, Object> row = new LinkedHashMap<>();
                         row.put("id", cqId);
                         row.put("status", cq.status() == null ? "draft" : cq.status());
@@ -170,7 +171,7 @@ public final class CoverageAuditService {
                         }
                         OWLEntity resolved = closureIndex.resolve(ref);
                         if (resolved == null) {
-                            if (orphanedRefs.size() < MAX_LIST_SAMPLE) {
+                            if (orphanedRefs.size() < listSampleCap) {
                                 orphanedRefs.add(Map.of("cq_id", cqId, "reference", ref));
                             }
                         } else {
@@ -220,6 +221,8 @@ public final class CoverageAuditService {
 
         List<Map<String, Object>> uncoveredClasses = new ArrayList<>();
         List<Map<String, Object>> uncoveredProperties = new ArrayList<>();
+        int uncoveredClassesTotal = 0;
+        int uncoveredPropertiesTotal = 0;
         List<Map<String, Object>> matchingRows = new ArrayList<>();
 
         for (OWLEntity entity : allSorted) {
@@ -238,13 +241,19 @@ public final class CoverageAuditService {
                 if (!shaclFor.isEmpty()) shaclCoveredClasses++;
                 if (!testsFor.isEmpty()) testCoveredClasses++;
                 if (!conflictsFor.isEmpty()) conflictCoveredClasses++;
-                if (!covered && uncoveredClasses.size() < MAX_LIST_SAMPLE) {
-                    uncoveredClasses.add(entityRefMap(entity, entityType, closure));
+                if (!covered) {
+                    uncoveredClassesTotal++;
+                    if (uncoveredClasses.size() < listSampleCap) {
+                        uncoveredClasses.add(entityRefMap(entity, entityType, closure));
+                    }
                 }
             } else {
                 if (covered) coveredProps++;
-                if (!covered && uncoveredProperties.size() < MAX_LIST_SAMPLE) {
-                    uncoveredProperties.add(entityRefMap(entity, entityType, closure));
+                if (!covered) {
+                    uncoveredPropertiesTotal++;
+                    if (uncoveredProperties.size() < listSampleCap) {
+                        uncoveredProperties.add(entityRefMap(entity, entityType, closure));
+                    }
                 }
             }
 
@@ -308,7 +317,13 @@ public final class CoverageAuditService {
         out.put("limit", opts.limit());
         out.put("truncated", truncated);
         out.put("uncovered_classes", uncoveredClasses);
+        if (uncoveredClassesTotal > uncoveredClasses.size()) {
+            out.put("uncovered_classes_truncated", true);
+        }
         out.put("uncovered_properties", uncoveredProperties);
+        if (uncoveredPropertiesTotal > uncoveredProperties.size()) {
+            out.put("uncovered_properties_truncated", true);
+        }
         out.put("draft_cqs", draftCqs);
         out.put("orphaned_related_entities", orphanedRefs);
         out.put("review_required", reviewRequired);

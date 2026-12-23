@@ -392,10 +392,12 @@ public final class GovernanceQcService {
             if (!byAnnotation.isEmpty()) {
                 out.put("by_annotation", byAnnotation);
             }
-            if (!entities.isEmpty()) {
+            if (!entities.isEmpty() && details.isEmpty()) {
                 out.put("examples", presentation.entityList(entities, limit));
             }
-            if (!axioms.isEmpty()) out.put("axioms", presentation.axiomList(axioms, limit));
+            if (!axioms.isEmpty() && details.isEmpty()) {
+                out.put("axioms", presentation.axiomList(axioms, limit));
+            }
             FindingJson.putDetails(out, details, limit);
             return out;
         }

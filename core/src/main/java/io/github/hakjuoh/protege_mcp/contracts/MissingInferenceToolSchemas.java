@@ -87,7 +87,7 @@ public final class MissingInferenceToolSchemas {
         props.put("owa_blockers", array(object(Map.of(
                 "construct", string(1, 128),
                 "manchester", string(0, 65536),
-                "reason", string(0, 2048)), List.of()), 100));
+                "owa_effect", string(1, 128)), List.of()), 100));
         props.put("owa_blockers_truncated", boolType());
         props.put("missing_conjuncts", array(object(Map.of(
                 "manchester", string(0, 65536),
@@ -97,8 +97,6 @@ public final class MissingInferenceToolSchemas {
                 "property", string(1, 4096),
                 "gap", string(1, 128)), List.of()), 100));
         props.put("property_gaps_truncated", boolType());
-        props.put("open_world_hints", array(string(0, 4096), 50));
-        props.put("open_world_hints_truncated", boolType());
         props.put("missing_superclass_conditions", array(string(0, 65536), 100));
         props.put("missing_superclass_conditions_truncated", boolType());
         return object(props, List.of());

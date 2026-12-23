@@ -356,14 +356,26 @@ final class ChangePlanner {
                     + (item.targetOntologyKey() == null ? 0L : item.targetOntologyKey().length());
         }
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (int i = 0; i < created.size(); i++) {
-            OWLEntity entity = created.get(i);
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("index", i);
-            row.put("kind", kind);
-            row.put("entity_type", entity.getEntityType().getName().toLowerCase(java.util.Locale.ROOT));
-            row.put("iri", entity.getIRI().toString());
-            rows.add(row);
+        if (!created.isEmpty()) {
+            for (int i = 0; i < created.size(); i++) {
+                OWLEntity entity = created.get(i);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("index", i);
+                row.put("kind", kind);
+                row.put("entity_type", entity.getEntityType().getName().toLowerCase(java.util.Locale.ROOT));
+                row.put("iri", entity.getIRI().toString());
+                rows.add(row);
+            }
+        } else {
+            int sampleCap = Math.min(normalized.size(), 100);
+            for (int i = 0; i < sampleCap; i++) {
+                NormalizedChange item = normalized.get(i);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("index", i);
+                row.put("op", item.operation() == NormalizedChange.Operation.ADD ? "add" : "remove");
+                row.put("axiom", Tools.axiomJson(mm, item.axiom()));
+                rows.add(row);
+            }
         }
         Map<String, Object> summary = new LinkedHashMap<>();
         if (kind != null && !kind.isBlank()) {

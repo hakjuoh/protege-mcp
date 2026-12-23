@@ -214,15 +214,11 @@ public record PolicyGovernanceConfig(
         Map<String, Object> annotations = object(root.get("annotations"));
         Map<String, Object> labels = object(annotations.get("labels"));
         Map<String, Object> definitions = object(annotations.get("definitions"));
+        // Only explicit annotations.required entries are individually mandatory (AND semantics).
+        // annotations.labels.properties and annotations.definitions.properties are evaluated as
+        // annotation families (OR semantics) by PolicyGovernanceService (annotation.label.* and
+        // annotation.definition.* checks).
         List<String> reqAnn = new ArrayList<>(strings(annotations.get("required")));
-        if (!strings(labels.get("required_languages")).isEmpty()
-                || Boolean.TRUE.equals(labels.get("one_preferred_per_language"))) {
-            reqAnn.addAll(strings(labels.get("properties")));
-        }
-        if (Boolean.TRUE.equals(definitions.get("required"))
-                || !strings(definitions.get("required_languages")).isEmpty()) {
-            reqAnn.addAll(strings(definitions.get("properties")));
-        }
         List<String> expandedReq = new ArrayList<>();
         for (String requirement : new LinkedHashSet<>(reqAnn)) {
             expandedReq.add(expandReference(requirement, prefixes, strictPrefixes));
