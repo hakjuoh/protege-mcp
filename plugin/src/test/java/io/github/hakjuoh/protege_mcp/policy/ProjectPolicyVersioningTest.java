@@ -110,6 +110,31 @@ class ProjectPolicyVersioningTest {
             assertNull(rejected.pluginVersion(), "a rejected version must not be echoed as effective");
         }
 
+        for (String legacy : List.of("1", "2", "3")) {
+            Path path = temp.resolve("legacy-key-" + legacy + ".yaml");
+            Files.writeString(path, policyYaml("legacy-key-" + legacy)
+                    .replace("plugin_version: '>=0.9.0'", "version: " + legacy));
+            ProjectPolicy rejected = ProjectPolicyLoader.load(path, null);
+            assertFalse(rejected.valid(), legacy);
+            assertTrue(rejected.issues().stream().anyMatch(issue ->
+                    "unsupported_plugin_version".equals(issue.code())
+                            && "version".equals(issue.path())
+                            && issue.message().contains("rename 'version' to 'plugin_version:")
+                            && issue.message().contains("\"version\": null")),
+                    () -> "expected explicit rename guidance for legacy version " + legacy
+                            + ", got " + rejected.issues());
+        }
+
+        Path bothKeys = temp.resolve("both-version-keys.yaml");
+        Files.writeString(bothKeys, "version: 3\n" + policyYaml("both-keys"));
+        ProjectPolicy rejectedBoth = ProjectPolicyLoader.load(bothKeys, null);
+        assertFalse(rejectedBoth.valid());
+        assertTrue(rejectedBoth.issues().stream().anyMatch(issue ->
+                "schema_invalid".equals(issue.code())
+                        && "version".equals(issue.path())
+                        && issue.message().contains("Legacy 'version' key")),
+                () -> "expected explicit stray-key diagnostic, got " + rejectedBoth.issues());
+
         for (String malformed : List.of("latest", "'>=0.9'", "'>=0.9.0 ||'", "'^0.9.0'", "''")) {
             Path path = temp.resolve("malformed.yaml");
             Files.writeString(path, policyYaml("malformed").replace("plugin_version: '>=0.9.0'",

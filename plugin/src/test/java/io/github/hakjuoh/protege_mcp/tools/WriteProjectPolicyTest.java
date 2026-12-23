@@ -342,6 +342,64 @@ class WriteProjectPolicyTest {
                 || yaml.contains("near_duplicate_concepts: \"warn\""), yaml);
     }
 
+    @Test
+    void legacyVersionPoliciesUpgradeAtomicallyWithOnePatchAndStayUntouchedOnFailure(@TempDir Path temp)
+            throws Exception {
+        for (int legacyVersion : List.of(1, 2, 3)) {
+            Path projectDir = Files.createDirectories(temp.resolve("v" + legacyVersion));
+            ToolContext ctx = ctx(projectDir, ONTOLOGY_IRI);
+            String legacyYaml = "# Legacy policy header comment\n"
+                    + "version: " + legacyVersion + "\n"
+                    + "project_id: legacy-v" + legacyVersion + "\n"
+                    + "root_ontology: " + ONTOLOGY_IRI + "\n"
+                    + "# Preserved body comment\n"
+                    + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
+                    + HEADLESS_VALIDATION;
+            Path policyPath = projectDir.resolve(POLICY_RELATIVE);
+            ProjectPolicyFixtures.materialize(policyPath,
+                    legacyYaml.replace("version: " + legacyVersion, "plugin_version: '>=0.9.0'"));
+            Files.createDirectories(policyPath.getParent());
+            Files.writeString(policyPath, legacyYaml);
+
+            // Failed upgrade (e.g. unsatisfied range) must leave original bytes untouched
+            Map<String, Object> badPatch = new LinkedHashMap<>();
+            badPatch.put("plugin_version", ">=99.0.0");
+            badPatch.put("version", null);
+            Map<String, Object> rejected = structured(call(ctx, Map.of("patch", badPatch)));
+            assertEquals(false, rejected.get("written"), rejected::toString);
+            assertEquals("policy_invalid", rejected.get("error_code"));
+            assertEquals(legacyYaml, Files.readString(policyPath),
+                    "failed upgrade must leave original legacy file byte-identical");
+
+            // Adding plugin_version without removing version must be rejected with stray-key diagnostic
+            Map<String, Object> incomplete = structured(call(ctx,
+                    Map.of("patch", Map.of("plugin_version", ">=0.9.0"))));
+            assertEquals(false, incomplete.get("written"), incomplete::toString);
+            assertTrue(String.valueOf(incomplete.get("errors")).contains("Legacy 'version' key"),
+                    () -> "expected stray version diagnostic: " + incomplete);
+            assertEquals(legacyYaml, Files.readString(policyPath));
+
+            // Documented single-call atomic upgrade: rename version -> plugin_version and remove version
+            Map<String, Object> upgradePatch = new LinkedHashMap<>();
+            upgradePatch.put("plugin_version", ">=0.9.0");
+            upgradePatch.put("version", null);
+            Map<String, Object> upgraded = structured(call(ctx, Map.of("patch", upgradePatch)));
+            assertEquals(true, upgraded.get("written"), upgraded::toString);
+            assertEquals(true, upgraded.get("valid"), upgraded::toString);
+            assertEquals(">=0.9.0", upgraded.get("plugin_version"));
+            assertEquals(true, upgraded.get("preserved_existing_content"));
+
+            String after = Files.readString(policyPath);
+            assertTrue(after.startsWith("# Legacy policy header comment\nplugin_version: \">=0.9.0\"\n"),
+                    after);
+            assertTrue(after.contains("# Preserved body comment\n"), after);
+            assertFalse(after.contains("\nversion:"), after);
+
+            ProjectPolicy validated = ProjectPolicyLoader.load(policyPath, null);
+            assertTrue(validated.valid(), () -> validated.issues().toString());
+        }
+    }
+
     private static ToolContext ctx(Path temp, String ontologyIri) throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology ontology = manager.createOntology(IRI.create(ontologyIri));

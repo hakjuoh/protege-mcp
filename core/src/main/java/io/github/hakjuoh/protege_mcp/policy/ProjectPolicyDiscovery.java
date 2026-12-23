@@ -251,15 +251,28 @@ final class ProjectPolicyDiscovery {
         }
 
         Object rawVersion = parsed.get("plugin_version");
+        Object legacyVersion = parsed.get("version");
         PolicyVersionRange range = PolicyVersionRange.parse(rawVersion);
         if (range == null) {
-            boolean legacy = rawVersion instanceof Number;
+            boolean legacyPluginVersion = rawVersion instanceof Number;
+            boolean legacyVersionKey = rawVersion == null && legacyVersion instanceof Number;
             String example = "\"" + PolicyVersionRange.currentRange() + "\"";
-            issues.add(error(legacy ? "unsupported_plugin_version" : "schema_invalid", "plugin_version",
-                    legacy
-                            ? "Integer policy versions are no longer supported; set plugin_version to a"
-                                    + " plugin version range such as " + example + "."
-                            : "Policy plugin_version must be a plugin version range such as " + example + "."));
+            if (legacyVersionKey) {
+                issues.add(error("unsupported_plugin_version", "version",
+                        "Legacy integer policy field 'version: " + legacyVersion
+                                + "' is no longer supported; rename 'version' to 'plugin_version: "
+                                + example + "' and remove the 'version' key (for example, "
+                                + "write_project_policy with patch={\"plugin_version\": "
+                                + example + ", \"version\": null})."));
+            } else {
+                issues.add(error(legacyPluginVersion ? "unsupported_plugin_version" : "schema_invalid",
+                        "plugin_version",
+                        legacyPluginVersion
+                                ? "Integer policy versions are no longer supported; set plugin_version to a"
+                                        + " plugin version range such as " + example + "."
+                                : "Policy plugin_version must be a plugin version range such as "
+                                        + example + "."));
+            }
             return result(discovery.kind(), path, discovery.trustedRoot(), null,
                     Collections.emptyMap(), Collections.emptyMap(), issues);
         }
@@ -281,6 +294,15 @@ final class ProjectPolicyDiscovery {
             issues.add(error("policy_structure_too_large", null,
                     "Policy structure exceeds the maximum of " + ProjectPolicyLoader.MAX_POLICY_NODES
                             + " parsed nodes."));
+            return result(discovery.kind(), path, discovery.trustedRoot(), null,
+                    Collections.emptyMap(), Collections.emptyMap(), issues);
+        }
+
+        if (parsed.containsKey("version")) {
+            issues.add(error("schema_invalid", "version",
+                    "Legacy 'version' key is not allowed alongside 'plugin_version'; remove the "
+                            + "'version' key (for example, write_project_policy with "
+                            + "patch={\"version\": null})."));
             return result(discovery.kind(), path, discovery.trustedRoot(), null,
                     Collections.emptyMap(), Collections.emptyMap(), issues);
         }

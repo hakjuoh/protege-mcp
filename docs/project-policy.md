@@ -28,9 +28,14 @@ comparators (`>=`, `>`, `<=`, `<`, `=`) such as `">=0.9.0"` or `">=0.9.0 <1.0.0"
 the running plugin, headless server, or CLI satisfies every comparator; otherwise validation fails with
 `plugin_version_unsatisfied`. Only `major.minor.patch` is compared, so a development build such as
 `0.9.0-dev` satisfies `>=0.9.0`. Starting with 0.9.0 the loader has no backward-compatibility path:
-the former integer versions `1`, `2`, and `3` are rejected with `unsupported_plugin_version`, and there is no
-automatic migration. Update an old file by setting `plugin_version: ">=0.9.0"`; every block (`external_terms`,
-`mappings`, `jobs`, `materialization`, `workspace`) is now always available.
+the former integer `version: 1`, `2`, and `3` fields are rejected with `unsupported_plugin_version`, and
+there is no automatic migration. Upgrade an old file by **renaming** `version:` to
+`plugin_version: ">=0.9.0"` and removing the old `version:` key — leaving `version:` alongside
+`plugin_version:` fails schema validation. You can perform this rename atomically in one call with
+`write_project_policy` using `patch={"plugin_version": ">=0.9.0", "version": null}` (which replaces the
+`version:` line in place, preserves all other comments and sections, and leaves the original file untouched
+if validation fails); every block (`external_terms`, `mappings`, `jobs`, `materialization`, `workspace`) is
+now always available.
 
 `write_project_policy_template` always emits `plugin_version: ">=<running plugin version>"` and takes no version
 argument. Plugin, headless MCP, and one-shot CLI policy-validation JSON report the authored range as

@@ -75,4 +75,18 @@ class ProjectPolicyPatcherTest {
         new com.fasterxml.jackson.databind.ObjectMapper(
                 new com.fasterxml.jackson.dataformat.yaml.YAMLFactory()).readTree(removed);
     }
+
+    @Test
+    void legacyVersionRenameReplacesInPlaceAndPreservesCommentsAndOrder() throws Exception {
+        String before = "# project header\r\nversion: 3\r\nproject_id: demo\r\n"
+                + "# keep section comment\r\nnetwork:\r\n  default: deny\r\n";
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("plugin_version", ">=0.9.0");
+        patch.put("version", null);
+
+        String after = ProjectPolicyPatcher.apply(before, patch);
+
+        assertEquals("# project header\r\nplugin_version: \">=0.9.0\"\r\nproject_id: demo\r\n"
+                + "# keep section comment\r\nnetwork:\r\n  default: deny\r\n", after);
+    }
 }

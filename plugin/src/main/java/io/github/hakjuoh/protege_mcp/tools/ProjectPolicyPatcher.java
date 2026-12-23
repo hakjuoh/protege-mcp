@@ -36,8 +36,24 @@ final class ProjectPolicyPatcher {
                 new TypeReference<LinkedHashMap<String, Object>>() { });
         Map<String, Object> authored = parsed == null ? new LinkedHashMap<>() : parsed;
         String patched = yaml;
+        boolean renameLegacyVersion = patch.containsKey("version")
+                && patch.get("version") == null
+                && patch.get("plugin_version") != null
+                && authored.containsKey("version")
+                && !authored.containsKey("plugin_version");
+        if (renameLegacyVersion) {
+            Object upgradedVersion = merge(null, patch.get("plugin_version"),
+                    "patch.plugin_version");
+            authored.remove("version");
+            authored.put("plugin_version", upgradedVersion);
+            patched = replaceTopLevelSection(
+                    patched, "version", renderTopLevel("plugin_version", upgradedVersion));
+        }
         for (Map.Entry<String, Object> entry : patch.entrySet()) {
             String key = entry.getKey();
+            if (renameLegacyVersion && ("version".equals(key) || "plugin_version".equals(key))) {
+                continue;
+            }
             Object merged = merge(authored.get(key), entry.getValue(), "patch." + key);
             String replacement = null;
             if (merged == Removed.INSTANCE) {
