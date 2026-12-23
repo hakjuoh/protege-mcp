@@ -62706,6 +62706,16 @@
             "anyOf" : [ {
               "additionalProperties" : false,
               "properties" : {
+                "candidate_entities" : {
+                  "maximum" : 1000000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "coverage_ratio" : {
+                  "maximum" : 1.0,
+                  "minimum" : 0.0,
+                  "type" : "number"
+                },
                 "extracted_instances" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
@@ -62765,7 +62775,7 @@
                   "type" : "array"
                 }
               },
-              "required" : [ "extracted_instances", "matched_entities", "unmatched_entities", "partial_matches" ],
+              "required" : [ "extracted_instances", "candidate_entities", "matched_entities", "unmatched_entities", "partial_matches", "coverage_ratio" ],
               "type" : "object"
             }, {
               "type" : "null"
@@ -62986,13 +62996,30 @@
                       "review_required" : {
                         "type" : "boolean"
                       },
+                      "single_entity_verified" : {
+                        "type" : "boolean"
+                      },
+                      "unverified_sibling_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "unverified_siblings" : {
+                        "items" : {
+                          "maxLength" : 4096,
+                          "minLength" : 1,
+                          "type" : "string"
+                        },
+                        "maxItems" : 50,
+                        "type" : "array"
+                      },
                       "verified_entities" : {
                         "maximum" : 1000000,
                         "minimum" : 0,
                         "type" : "integer"
                       }
                     },
-                    "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "review_required" ],
+                    "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "single_entity_verified", "review_required" ],
                     "type" : "object"
                   }, {
                     "type" : "null"
@@ -63089,13 +63116,30 @@
                 "review_required" : {
                   "type" : "boolean"
                 },
+                "single_entity_verified" : {
+                  "type" : "boolean"
+                },
+                "unverified_sibling_count" : {
+                  "maximum" : 1000000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "unverified_siblings" : {
+                  "items" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 50,
+                  "type" : "array"
+                },
                 "verified_entities" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 }
               },
-              "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "review_required" ],
+              "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "single_entity_verified", "review_required" ],
               "type" : "object"
             }, {
               "type" : "null"
@@ -63217,6 +63261,16 @@
             "anyOf" : [ {
               "additionalProperties" : false,
               "properties" : {
+                "candidate_entities" : {
+                  "maximum" : 1000000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "coverage_ratio" : {
+                  "maximum" : 1.0,
+                  "minimum" : 0.0,
+                  "type" : "number"
+                },
                 "extracted_instances" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
@@ -63276,7 +63330,7 @@
                   "type" : "array"
                 }
               },
-              "required" : [ "extracted_instances", "matched_entities", "unmatched_entities", "partial_matches" ],
+              "required" : [ "extracted_instances", "candidate_entities", "matched_entities", "unmatched_entities", "partial_matches", "coverage_ratio" ],
               "type" : "object"
             }, {
               "type" : "null"
@@ -63497,13 +63551,30 @@
                       "review_required" : {
                         "type" : "boolean"
                       },
+                      "single_entity_verified" : {
+                        "type" : "boolean"
+                      },
+                      "unverified_sibling_count" : {
+                        "maximum" : 1000000,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "unverified_siblings" : {
+                        "items" : {
+                          "maxLength" : 4096,
+                          "minLength" : 1,
+                          "type" : "string"
+                        },
+                        "maxItems" : 50,
+                        "type" : "array"
+                      },
                       "verified_entities" : {
                         "maximum" : 1000000,
                         "minimum" : 0,
                         "type" : "integer"
                       }
                     },
-                    "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "review_required" ],
+                    "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "single_entity_verified", "review_required" ],
                     "type" : "object"
                   }, {
                     "type" : "null"
@@ -63600,13 +63671,30 @@
                 "review_required" : {
                   "type" : "boolean"
                 },
+                "single_entity_verified" : {
+                  "type" : "boolean"
+                },
+                "unverified_sibling_count" : {
+                  "maximum" : 1000000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "unverified_siblings" : {
+                  "items" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 50,
+                  "type" : "array"
+                },
                 "verified_entities" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 }
               },
-              "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "review_required" ],
+              "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "single_entity_verified", "review_required" ],
               "type" : "object"
             }, {
               "type" : "null"
@@ -64375,13 +64463,30 @@
                 "review_required" : {
                   "type" : "boolean"
                 },
+                "single_entity_verified" : {
+                  "type" : "boolean"
+                },
+                "unverified_sibling_count" : {
+                  "maximum" : 1000000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "unverified_siblings" : {
+                  "items" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 50,
+                  "type" : "array"
+                },
                 "verified_entities" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 }
               },
-              "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "review_required" ],
+              "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "single_entity_verified", "review_required" ],
               "type" : "object"
             }, {
               "type" : "null"
@@ -64735,13 +64840,30 @@
                 "review_required" : {
                   "type" : "boolean"
                 },
+                "single_entity_verified" : {
+                  "type" : "boolean"
+                },
+                "unverified_sibling_count" : {
+                  "maximum" : 1000000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "unverified_siblings" : {
+                  "items" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 50,
+                  "type" : "array"
+                },
                 "verified_entities" : {
                   "maximum" : 1000000,
                   "minimum" : 0,
                   "type" : "integer"
                 }
               },
-              "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "review_required" ],
+              "required" : [ "verified_entities", "matched_axioms", "missing_in_template_count", "extra_in_template_count", "missing_in_template", "extra_in_template", "fidelity_ratio", "single_entity_verified", "review_required" ],
               "type" : "object"
             }, {
               "type" : "null"

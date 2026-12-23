@@ -104,11 +104,20 @@ class TemplateToolsTest {
         Map<String, Object> extraction = (Map<String, Object>) body.get("extraction_summary");
         assertNotNull(extraction);
         assertEquals(1, extraction.get("extracted_instances"));
+        assertEquals(1, extraction.get("candidate_entities"));
+        assertEquals(1.0, ((Number) extraction.get("coverage_ratio")).doubleValue(), 0.001);
         @SuppressWarnings("unchecked")
         Map<String, Object> verification = (Map<String, Object>) body.get("verification");
         assertNotNull(verification);
         assertEquals(1.0, ((Number) verification.get("fidelity_ratio")).doubleValue(), 0.001,
                 () -> String.valueOf(verification));
+        assertEquals(true, verification.get("single_entity_verified"));
+        assertEquals(true, verification.get("review_required"));
+        assertEquals(true, body.get("review_required"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> diags = (List<Map<String, Object>>) body.get("diagnostics");
+        assertTrue(diags.stream().anyMatch(d -> "single_entity_pattern".equals(d.get("code"))),
+                () -> String.valueOf(diags));
     }
 
     @Test
@@ -122,11 +131,16 @@ class TemplateToolsTest {
         OWLDataFactory df = manager.getOWLDataFactory();
         OWLClass root = df.getOWLClass(IRI.create("http://example.org/Metric"));
         OWLClass acc = df.getOWLClass(IRI.create("http://example.org/Accuracy"));
+        OWLClass prec = df.getOWLClass(IRI.create("http://example.org/Precision"));
         manager.addAxiom(ontology, df.getOWLDeclarationAxiom(root));
         manager.addAxiom(ontology, df.getOWLDeclarationAxiom(acc));
+        manager.addAxiom(ontology, df.getOWLDeclarationAxiom(prec));
         manager.addAxiom(ontology, df.getOWLSubClassOfAxiom(acc, root));
         manager.addAxiom(ontology, df.getOWLAnnotationAssertionAxiom(
                 df.getRDFSLabel(), acc.getIRI(), df.getOWLLiteral("accuracy", "en-us")));
+        manager.addAxiom(ontology, df.getOWLSubClassOfAxiom(prec, root));
+        manager.addAxiom(ontology, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), prec.getIRI(), df.getOWLLiteral("precision", "en-us")));
         manager.setOntologyDocumentIRI(ontology, IRI.create(project.resolve("ontology.ttl").toUri()));
         OntologyAccess access = HeadlessAccess.over(FakeModelManager.withNoReasonerSelected(ontology));
         ToolContext context = new ToolContext(access, new McpServerController(access));
@@ -173,13 +187,15 @@ class TemplateToolsTest {
             @SuppressWarnings("unchecked")
             Map<String, Object> ver = (Map<String, Object>) r.get("verification");
             assertNotNull(ver, () -> "missing verification for " + r.get("format"));
-            assertEquals(1, ver.get("verified_entities"), () -> "verified_entities for " + r.get("format") + ": " + ver);
-            assertEquals(2, ver.get("matched_axioms"), () -> "matched_axioms for " + r.get("format") + ": " + ver);
+            assertEquals(2, ver.get("verified_entities"), () -> "verified_entities for " + r.get("format") + ": " + ver);
+            assertEquals(4, ver.get("matched_axioms"), () -> "matched_axioms for " + r.get("format") + ": " + ver);
             assertEquals(0, ver.get("missing_in_template_count"), () -> "missing for " + r.get("format") + ": " + ver);
             assertEquals(0, ver.get("extra_in_template_count"), () -> "extra for " + r.get("format") + ": " + ver);
             assertEquals(null, ver.get("build_errors"), () -> "build_errors for " + r.get("format") + ": " + ver);
             assertEquals(1.0, ((Number) ver.get("fidelity_ratio")).doubleValue(), 0.001,
                     () -> "fidelity < 1.0 for " + r.get("format") + ": " + ver);
+            assertEquals(false, ver.get("single_entity_verified"),
+                    () -> "single_entity_verified for " + r.get("format") + ": " + ver);
             assertEquals(false, ver.get("review_required"), () -> "review_required for " + r.get("format") + ": " + ver);
         }
     }

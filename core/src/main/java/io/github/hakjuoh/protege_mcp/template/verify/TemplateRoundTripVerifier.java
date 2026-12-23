@@ -12,11 +12,15 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
+import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
+import org.semanticweb.owlapi.model.OWLObjectIntersectionOf;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLProperty;
+import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessAxiomBuilder;
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
@@ -28,6 +32,7 @@ import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 public final class TemplateRoundTripVerifier {
 
     private static final int MAX_REPORTED_DIFFS = 100;
+    private static final int MAX_REPORTED_SIBLINGS = 50;
 
     public record VerificationReport(
             int verifiedEntities,
@@ -36,7 +41,10 @@ public final class TemplateRoundTripVerifier {
             List<String> extraInTemplate,
             List<String> buildErrors,
             double fidelityRatio,
-            boolean reviewRequired
+            boolean reviewRequired,
+            boolean singleEntityVerified,
+            int unverifiedSiblingCount,
+            List<String> unverifiedSiblings
     ) {
         public Map<String, Object> toMap() {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -50,6 +58,11 @@ public final class TemplateRoundTripVerifier {
                 m.put("build_errors", buildErrors.stream().limit(MAX_REPORTED_DIFFS).toList());
             }
             m.put("fidelity_ratio", fidelityRatio);
+            m.put("single_entity_verified", singleEntityVerified);
+            if (unverifiedSiblingCount > 0) {
+                m.put("unverified_sibling_count", unverifiedSiblingCount);
+                m.put("unverified_siblings", unverifiedSiblings.stream().limit(MAX_REPORTED_SIBLINGS).toList());
+            }
             m.put("review_required", reviewRequired);
             return m;
         }
@@ -60,7 +73,7 @@ public final class TemplateRoundTripVerifier {
 
     public static VerificationReport verify(OWLOntology active, List<Map<String, Object>> operations) {
         if (active == null || operations == null || operations.isEmpty()) {
-            return new VerificationReport(0, 0, List.of(), List.of(), List.of(), 1.0, false);
+            return new VerificationReport(0, 0, List.of(), List.of(), List.of(), 0.0, true, false, 0, List.of());
         }
         Set<OWLOntology> closure = active.getImportsClosure();
         Set<OWLAxiom> templateAxioms = new LinkedHashSet<>();
@@ -139,11 +152,96 @@ public final class TemplateRoundTripVerifier {
         missing.sort(String::compareTo);
 
         int denom = matched + missing.size() + extra.size() + buildErrors.size();
-        double ratio = denom == 0 ? 1.0 : Math.round(((double) matched / denom) * 10_000.0) / 10_000.0;
-        boolean reviewRequired = !missing.isEmpty() || !extra.isEmpty() || !buildErrors.isEmpty();
+        double ratio = touchedSubjects.isEmpty()
+                ? 0.0
+                : (denom == 0 ? 1.0 : Math.round(((double) matched / denom) * 10_000.0) / 10_000.0);
+        boolean singleEntityVerified = touchedSubjects.size() == 1;
+        List<String> unverifiedSiblings = singleEntityVerified
+                ? findUnverifiedSiblingClasses(active, touchedSubjects.iterator().next())
+                : List.of();
+        boolean reviewRequired = !missing.isEmpty() || !extra.isEmpty() || !buildErrors.isEmpty()
+                || touchedSubjects.size() < 2;
 
-        return new VerificationReport(touchedSubjects.size(), matched, List.copyOf(missing),
-                List.copyOf(extra), List.copyOf(buildErrors), ratio, reviewRequired);
+        return new VerificationReport(
+                touchedSubjects.size(),
+                matched,
+                List.copyOf(missing),
+                List.copyOf(extra),
+                List.copyOf(buildErrors),
+                ratio,
+                reviewRequired,
+                singleEntityVerified,
+                unverifiedSiblings.size(),
+                unverifiedSiblings.stream().limit(MAX_REPORTED_SIBLINGS).toList());
+    }
+
+    private static List<String> findUnverifiedSiblingClasses(OWLOntology active, IRI subjectIri) {
+        if (!active.containsClassInSignature(subjectIri)) {
+            return List.of();
+        }
+        OWLClass subject = active.getOWLOntologyManager().getOWLDataFactory().getOWLClass(subjectIri);
+        Set<OWLClass> parents = new LinkedHashSet<>();
+        for (OWLSubClassOfAxiom ax : active.getSubClassAxiomsForSubClass(subject)) {
+            OWLClassExpression sup = ax.getSuperClass();
+            if (!sup.isAnonymous() && !sup.asOWLClass().isOWLThing()) {
+                parents.add(sup.asOWLClass());
+            }
+        }
+        for (OWLEquivalentClassesAxiom eq : active.getEquivalentClassesAxioms(subject)) {
+            for (OWLClassExpression expr : eq.getClassExpressions()) {
+                if (expr instanceof OWLObjectIntersectionOf oi) {
+                    for (OWLClassExpression conjunct : oi.asConjunctSet()) {
+                        if (!conjunct.isAnonymous() && !conjunct.asOWLClass().isOWLThing()
+                                && !conjunct.asOWLClass().equals(subject)) {
+                            parents.add(conjunct.asOWLClass());
+                        }
+                    }
+                }
+            }
+        }
+        if (parents.isEmpty()) {
+            return List.of();
+        }
+
+        Set<String> siblings = new LinkedHashSet<>();
+        for (OWLClass parent : parents) {
+            for (OWLSubClassOfAxiom ax : active.getSubClassAxiomsForSuperClass(parent)) {
+                OWLClassExpression sub = ax.getSubClass();
+                if (!sub.isAnonymous() && !sub.asOWLClass().isOWLNothing() && !sub.asOWLClass().equals(subject)) {
+                    siblings.add(sub.asOWLClass().getIRI().toString());
+                }
+            }
+        }
+        for (OWLEquivalentClassesAxiom eq : active.getAxioms(AxiomType.EQUIVALENT_CLASSES)) {
+            boolean sharesParent = false;
+            for (OWLClassExpression expr : eq.getClassExpressions()) {
+                if (expr instanceof OWLObjectIntersectionOf oi) {
+                    for (OWLClassExpression conjunct : oi.asConjunctSet()) {
+                        if (!conjunct.isAnonymous() && parents.contains(conjunct.asOWLClass())) {
+                            sharesParent = true;
+                            break;
+                        }
+                    }
+                }
+                if (sharesParent) {
+                    break;
+                }
+            }
+            if (!sharesParent) {
+                continue;
+            }
+            for (OWLClassExpression expr : eq.getClassExpressions()) {
+                if (!expr.isAnonymous() && !expr.asOWLClass().isOWLNothing()) {
+                    OWLClass cls = expr.asOWLClass();
+                    if (!cls.equals(subject) && !parents.contains(cls)) {
+                        siblings.add(cls.getIRI().toString());
+                    }
+                }
+            }
+        }
+        List<String> sorted = new ArrayList<>(siblings);
+        sorted.sort(String::compareTo);
+        return List.copyOf(sorted);
     }
 
     private static void collectSubjectIri(Map<String, Object> op, Set<IRI> out) {

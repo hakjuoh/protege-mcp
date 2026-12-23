@@ -635,9 +635,12 @@ public final class PromptDefinitions {
                             + "parameter names and distinguishing fixed vocabulary from variable slots.\n"
                             + exportStep
                             + pathConvention
-                            + "5. Review verification.missing_in_template and verification.extra_in_template; "
-                            + "refine the Pattern IR until fidelity_ratio is acceptable, then reuse the "
-                            + "exported template (with libraries when using OTTR) via "
+                            + "5. Review verification.missing_in_template, verification.extra_in_template, "
+                            + "verification.single_entity_verified, verification.unverified_siblings, and "
+                            + "extraction_summary (coverage_ratio, unmatched_sample, partial_sample); "
+                            + "refine the Pattern IR until fidelity_ratio and entity coverage are acceptable "
+                            + "(avoiding single-entity overfitting when sibling classes share the parent), "
+                            + "then reuse the exported template (with libraries when using OTTR) via "
                             + "preview_ontology_template + commit_change_set to author new axioms.";
                 });
 

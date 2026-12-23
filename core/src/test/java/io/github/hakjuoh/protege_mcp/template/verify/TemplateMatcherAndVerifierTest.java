@@ -259,7 +259,13 @@ class TemplateMatcherAndVerifierTest {
         assertEquals(0, verification.get("missing_in_template_count"), () -> String.valueOf(verification));
         assertEquals(0, verification.get("extra_in_template_count"), () -> String.valueOf(verification));
         assertEquals(1.0, ((Number) verification.get("fidelity_ratio")).doubleValue(), 0.0001);
-        assertEquals(Boolean.FALSE, verification.get("review_required"));
+        assertEquals(Boolean.TRUE, verification.get("single_entity_verified"));
+        assertEquals(Boolean.TRUE, verification.get("review_required"));
+        assertEquals(Boolean.TRUE, exported.response().get("review_required"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> singleDiags = (List<Map<String, Object>>) exported.response().get("diagnostics");
+        assertTrue(singleDiags.stream().anyMatch(d -> "single_entity_pattern".equals(d.get("code"))
+                && "warning".equals(d.get("severity"))), () -> String.valueOf(singleDiags));
 
         // Malformed axiom missing 'axiom_type' (e.g. using 'type' instead) must fail cleanly.
         PatternBundle badSchema = PatternBundle.fromMap(Map.of(
@@ -520,5 +526,116 @@ class TemplateMatcherAndVerifierTest {
         assertTrue(Files.exists(templatesDir.resolve("twovar.stottr")));
         assertTrue(Files.exists(templatesDir.resolve("twovar.pattern.yaml")));
         assertFalse(Files.exists(templatesDir.resolve("twovar.robot.tsv")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void exportFlagsSingleEntityExtractionWithUnverifiedSiblingsAndZeroMatchesWithoutFlaggingSchemaOnly()
+            throws Exception {
+        String ex = "http://example.org/";
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLOntology ont = mgr.createOntology(IRI.create(ex + "pipelines"));
+        OWLDataFactory df = mgr.getOWLDataFactory();
+
+        OWLClass pipeline = df.getOWLClass(IRI.create(ex + "Pipeline"));
+        OWLClass cleanPipe = df.getOWLClass(IRI.create(ex + "CleaningPipeline"));
+        OWLClass featPipe = df.getOWLClass(IRI.create(ex + "FeaturePipeline"));
+        OWLClass prepPipe = df.getOWLClass(IRI.create(ex + "PrepPipeline"));
+        OWLClass op = df.getOWLClass(IRI.create(ex + "CleaningOp"));
+        OWLClass input = df.getOWLClass(IRI.create(ex + "RawData"));
+        OWLObjectProperty hasPart = df.getOWLObjectProperty(IRI.create(ex + "hasPart"));
+        OWLObjectProperty hasInput = df.getOWLObjectProperty(IRI.create(ex + "hasInput"));
+
+        for (OWLClass c : List.of(pipeline, cleanPipe, featPipe, prepPipe, op, input)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
+        }
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasPart));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasInput));
+
+        // Only CleaningPipeline matches the narrow intersection pattern; two siblings share Pipeline.
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(cleanPipe, pipeline));
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(cleanPipe,
+                df.getOWLObjectIntersectionOf(pipeline,
+                        df.getOWLObjectSomeValuesFrom(hasPart, op),
+                        df.getOWLObjectSomeValuesFrom(hasInput, input))));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(featPipe, pipeline));
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(prepPipe,
+                df.getOWLObjectIntersectionOf(pipeline, df.getOWLObjectSomeValuesFrom(hasInput, input))));
+
+        Map<String, String> prefixes = Map.of("ex", ex);
+        PatternBundle narrow = PatternBundle.fromMap(Map.of(
+                "id", "ex:NarrowPipelinePattern",
+                "prefixes", prefixes,
+                "parameters", List.of(
+                        Map.of("name", "cls", "type", "owl:Class", "required", true),
+                        Map.of("name", "op", "type", "owl:Class", "required", true),
+                        Map.of("name", "in", "type", "owl:Class", "required", true)),
+                "entities", List.of(Map.of("role", "entity", "type", "class", "iri", "{{cls}}")),
+                "axioms", List.of(
+                        Map.of("axiom_type", "subclass_of", "sub", "{{@entity}}", "super", "ex:Pipeline"),
+                        Map.of("axiom_type", "equivalent_classes", "classes", List.of(
+                                "{{@entity}}",
+                                "ex:Pipeline and (ex:hasPart some {{op}}) and (ex:hasInput some {{in}})")))));
+
+        TemplateContext ctx = TemplateContext.of(prefixes, ont);
+
+        // 1. Even when cherry-picking only the 1 matching entity explicitly, verifier surfaces both siblings!
+        TemplateToolService.ExportResult cherryPicked = TemplateToolService.export(
+                TemplateSourceInput.fromBundle("<inline>", narrow, Map.of(), null),
+                null, "ottr", ctx, EmitOptions.defaults(),
+                List.of("ex:CleaningPipeline"), null, false, true, true,
+                null, null, null, null, null, false);
+        assertTrue(cherryPicked.exported());
+        assertEquals(Boolean.TRUE, cherryPicked.response().get("review_required"));
+        Map<String, Object> extCherry = (Map<String, Object>) cherryPicked.response().get("extraction_summary");
+        assertEquals(1, extCherry.get("candidate_entities"));
+        assertEquals(1, extCherry.get("matched_entities"));
+        assertEquals(1.0, ((Number) extCherry.get("coverage_ratio")).doubleValue(), 0.0001);
+        Map<String, Object> verCherry = (Map<String, Object>) cherryPicked.response().get("verification");
+        assertEquals(1, verCherry.get("verified_entities"));
+        assertEquals(1.0, ((Number) verCherry.get("fidelity_ratio")).doubleValue(), 0.0001);
+        assertEquals(Boolean.TRUE, verCherry.get("single_entity_verified"));
+        assertEquals(2, verCherry.get("unverified_sibling_count"));
+        assertEquals(List.of(ex + "FeaturePipeline", ex + "PrepPipeline"), verCherry.get("unverified_siblings"));
+        assertEquals(Boolean.TRUE, verCherry.get("review_required"));
+        List<Map<String, Object>> diagsCherry = (List<Map<String, Object>>) cherryPicked.response().get("diagnostics");
+        assertTrue(diagsCherry.stream().anyMatch(d -> "single_entity_pattern".equals(d.get("code"))
+                && "warning".equals(d.get("severity"))), () -> String.valueOf(diagsCherry));
+
+        // 2. Extracting from root_class reports candidate_entities=3 and coverage_ratio=0.3333.
+        TemplateToolService.ExportResult byRoot = TemplateToolService.export(
+                TemplateSourceInput.fromBundle("<inline>", narrow, Map.of(), null),
+                null, "ottr", ctx, EmitOptions.defaults(),
+                List.of(), "ex:Pipeline", false, true, true,
+                null, null, null, null, null, false);
+        Map<String, Object> extRoot = (Map<String, Object>) byRoot.response().get("extraction_summary");
+        assertEquals(3, extRoot.get("candidate_entities"));
+        assertEquals(1, extRoot.get("matched_entities"));
+        assertEquals(0.3333, ((Number) extRoot.get("coverage_ratio")).doubleValue(), 0.0001);
+
+        // 3. Extraction matching 0 entities flags no_matched_entities and review_required=true.
+        TemplateToolService.ExportResult zeroMatch = TemplateToolService.export(
+                TemplateSourceInput.fromBundle("<inline>", narrow, Map.of(), null),
+                null, "ottr", ctx, EmitOptions.defaults(),
+                List.of("ex:FeaturePipeline"), null, false, true, null,
+                null, null, null, null, null, false);
+        assertTrue(zeroMatch.exported());
+        assertEquals(Boolean.TRUE, zeroMatch.response().get("review_required"));
+        Map<String, Object> extZero = (Map<String, Object>) zeroMatch.response().get("extraction_summary");
+        assertEquals(0, extZero.get("matched_entities"));
+        assertEquals(0.0, ((Number) extZero.get("coverage_ratio")).doubleValue(), 0.0001);
+        List<Map<String, Object>> diagsZero = (List<Map<String, Object>>) zeroMatch.response().get("diagnostics");
+        assertTrue(diagsZero.stream().anyMatch(d -> "no_matched_entities".equals(d.get("code"))
+                && "warning".equals(d.get("severity"))), () -> String.valueOf(diagsZero));
+
+        // 4. Schema-only export (no extraction, no instances, no verification) stays review_required=false.
+        TemplateToolService.ExportResult schemaOnly = TemplateToolService.export(
+                TemplateSourceInput.fromBundle("<inline>", narrow, Map.of(), null),
+                null, "ottr", ctx, EmitOptions.defaults(),
+                List.of(), null, false, false, null,
+                null, null, null, null, null, false);
+        assertTrue(schemaOnly.exported());
+        assertEquals(Boolean.FALSE, schemaOnly.response().get("review_required"));
+        assertTrue(((List<?>) schemaOnly.response().get("diagnostics")).isEmpty());
     }
 }

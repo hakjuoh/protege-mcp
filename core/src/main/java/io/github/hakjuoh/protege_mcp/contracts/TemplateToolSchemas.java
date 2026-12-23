@@ -295,13 +295,15 @@ public final class TemplateToolSchemas {
     private static Map<String, Object> extractionSummarySchema() {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("extracted_instances", integer(0, 1_000_000));
+        props.put("candidate_entities", integer(0, 1_000_000));
         props.put("matched_entities", integer(0, 1_000_000));
         props.put("unmatched_entities", integer(0, 1_000_000));
         props.put("partial_matches", integer(0, 1_000_000));
+        props.put("coverage_ratio", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
         props.put("unmatched_sample", array(string(1, 4096), 50));
         props.put("partial_sample", array(leafDetailObjectSchema(), 50));
-        return object(props, List.of("extracted_instances", "matched_entities", "unmatched_entities",
-                "partial_matches"));
+        return object(props, List.of("extracted_instances", "candidate_entities", "matched_entities",
+                "unmatched_entities", "partial_matches", "coverage_ratio"));
     }
 
     private static Map<String, Object> verificationSchema() {
@@ -314,10 +316,14 @@ public final class TemplateToolSchemas {
         props.put("extra_in_template", array(string(0, 65536), 200));
         props.put("build_errors", array(string(0, 4096), 200));
         props.put("fidelity_ratio", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
+        props.put("single_entity_verified", Map.of("type", "boolean"));
+        props.put("unverified_sibling_count", integer(0, 1_000_000));
+        props.put("unverified_siblings", array(string(1, 4096), 50));
         props.put("review_required", Map.of("type", "boolean"));
         return object(props, List.of("verified_entities", "matched_axioms",
                 "missing_in_template_count", "extra_in_template_count",
-                "missing_in_template", "extra_in_template", "fidelity_ratio", "review_required"));
+                "missing_in_template", "extra_in_template", "fidelity_ratio",
+                "single_entity_verified", "review_required"));
     }
 
     private static Map<String, Object> patternInputSchema() {

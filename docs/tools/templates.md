@@ -60,8 +60,8 @@ Deterministically emit an ontology template in a requested format (`ottr`, `robo
 - `template_text`, `instances_text`: Emitted template text and optional split instance text (OTTR `.stottr`/TSV, ROBOT TSV/CSV, or Pattern IR YAML/JSON).
 - `written_paths`: Project-confined output paths written when `output` or `instances_output` are provided.
 - `capabilities`: Target codec capability flags.
-- `extraction_summary`: Summary of matched/unmatched/partial ontology entities when `extract_instances_from` is supplied.
-- `verification`: Round-trip OWL fidelity report (`verified_entities`, `matched_axioms`, `missing_in_template_count`, `extra_in_template_count`, `missing_in_template`, `extra_in_template`, `build_errors`, `fidelity_ratio`, `review_required`) when `verify_against_ontology` is enabled.
+- `extraction_summary`: Summary of candidate/matched/unmatched/partial ontology entities and `coverage_ratio` when `extract_instances_from` is supplied.
+- `verification`: Round-trip OWL fidelity report (`verified_entities`, `matched_axioms`, `missing_in_template_count`, `extra_in_template_count`, `missing_in_template`, `extra_in_template`, `build_errors`, `fidelity_ratio`, `single_entity_verified`, `unverified_sibling_count`, `unverified_siblings`, `review_required`) when `verify_against_ontology` is enabled.
 - `unsupported_features`: Features not representable in the target format.
 - `diagnostics`, `diagnostics_truncated`, `review_required`: Bounded list of source-located warnings/errors and review flag.
 - `results`: Per-target export result objects when batch `targets[]` is supplied.
@@ -200,4 +200,5 @@ Protégé MCP's built-in template compiler targets **deterministic TBox ontology
 - **`duplicate_directive_column`**: Emitted when multiple `TYPE` or `CLASS_TYPE` columns appear in one ROBOT header.
 - **`duplicate_ottr_parameter`** / **`unused_ottr_parameter`** / **`missing_tabular_ottr_template`**: Catch duplicate parameter names (error), unreferenced template parameters (warning), or blank template IRIs in tabular OTTR.
 - **`unused_template_column`**: Warning when a non-`IGNORE` ROBOT data column has blank cells across every row.
+- **`single_entity_pattern`** / **`no_matched_entities`**: Warning emitted on `export_ontology_template` (with `review_required: true`) when extraction or round-trip verification matches only 1 entity (accompanied by `single_entity_verified: true` and any `unverified_siblings` sharing its asserted parents) or 0 entities.
 - **`abox_etl_recommended`**: Warning emitted when a template carries bulk instance assertions (`>= 200` ABox axioms, or `>= 50` individuals dominating TBox axioms), advising an external ETL pipeline before ontology import.

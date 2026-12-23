@@ -61,12 +61,26 @@ public final class TemplateOntologyMatcher {
             List<String> unmatchedEntities,
             List<Map<String, Object>> partialMatches
     ) {
+        public int candidateCount() {
+            return matchedEntities.size() + unmatchedEntities.size() + partialMatches.size();
+        }
+
+        public double coverageRatio() {
+            int candidates = candidateCount();
+            if (candidates == 0) {
+                return 0.0;
+            }
+            return Math.round(((double) matchedEntities.size() / candidates) * 10_000.0) / 10_000.0;
+        }
+
         public Map<String, Object> summaryMap() {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("extracted_instances", instances.size());
+            m.put("candidate_entities", candidateCount());
             m.put("matched_entities", matchedEntities.size());
             m.put("unmatched_entities", unmatchedEntities.size());
             m.put("partial_matches", partialMatches.size());
+            m.put("coverage_ratio", coverageRatio());
             if (!unmatchedEntities.isEmpty()) {
                 m.put("unmatched_sample", unmatchedEntities.stream().limit(20).toList());
             }

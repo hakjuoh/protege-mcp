@@ -266,7 +266,9 @@ public final class TemplateToolService {
         int exportedCount = 0;
         int failedCount = 0;
         boolean anyReviewRequired = extraction != null
-                && (!extraction.unmatchedEntities().isEmpty() || !extraction.partialMatches().isEmpty());
+                && (!extraction.unmatchedEntities().isEmpty()
+                        || !extraction.partialMatches().isEmpty()
+                        || extraction.matchedEntities().size() < 2);
 
         for (int i = 0; i < targets.size(); i++) {
             ExportTarget target = targets.get(i);
@@ -472,6 +474,10 @@ public final class TemplateToolService {
             }
         }
 
+        if (emitted.success()) {
+            addEntitySupportDiagnostics(diagnostics, verification, extraction);
+        }
+
         TemplateDiagnostics.Rendered rendered = TemplateDiagnostics.renderBounded(diagnostics);
         boolean hasErrorDiagnostic = diagnostics.stream()
                 .anyMatch(d -> d.severity() == FindingSeverity.ERROR);
@@ -480,7 +486,8 @@ public final class TemplateToolService {
                 || !emitted.unsupportedFeatures().isEmpty()
                 || (verification != null && verification.reviewRequired())
                 || (extraction != null && (!extraction.unmatchedEntities().isEmpty()
-                        || !extraction.partialMatches().isEmpty()));
+                        || !extraction.partialMatches().isEmpty()
+                        || extraction.matchedEntities().size() < 2));
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("exported", emitted.success());
@@ -500,6 +507,51 @@ public final class TemplateToolService {
         result.put("diagnostics_truncated", rendered.truncated());
         result.put("review_required", reviewRequired);
         return result;
+    }
+
+    private static void addEntitySupportDiagnostics(
+            List<TemplateDiagnostic> diagnostics,
+            TemplateRoundTripVerifier.VerificationReport verification,
+            TemplateOntologyMatcher.ExtractionResult extraction) {
+        if (verification != null) {
+            if (verification.verifiedEntities() == 1) {
+                String msg;
+                if (verification.unverifiedSiblingCount() > 0) {
+                    msg = "Template verified against only 1 entity ("
+                            + verification.unverifiedSiblingCount()
+                            + " unverified sibling class(es) share its asserted parent(s)).";
+                } else if (extraction != null && extraction.candidateCount() > 1) {
+                    msg = "Template verified against only 1 of "
+                            + extraction.candidateCount() + " candidate entities.";
+                } else {
+                    msg = "Template verified against only 1 entity.";
+                }
+                diagnostics.add(TemplateDiagnostic.warning(
+                        "single_entity_pattern", msg, 0, 0, null, null, null));
+            } else if (verification.verifiedEntities() == 0) {
+                diagnostics.add(TemplateDiagnostic.warning(
+                        "no_matched_entities",
+                        "Template verification matched 0 entities in the active ontology.",
+                        0, 0, null, null, null));
+            }
+            return;
+        }
+        if (extraction != null) {
+            int matched = extraction.matchedEntities().size();
+            if (matched == 1) {
+                String msg = extraction.candidateCount() > 1
+                        ? "Template extraction matched only 1 of "
+                                + extraction.candidateCount() + " candidate entities."
+                        : "Template extraction matched only 1 entity.";
+                diagnostics.add(TemplateDiagnostic.warning(
+                        "single_entity_pattern", msg, 0, 0, null, null, null));
+            } else if (matched == 0) {
+                diagnostics.add(TemplateDiagnostic.warning(
+                        "no_matched_entities",
+                        "Template extraction matched 0 entities in the active ontology.",
+                        0, 0, null, null, null));
+            }
+        }
     }
 
     private static TemplateCompiler.Result compileEmittedForVerification(
