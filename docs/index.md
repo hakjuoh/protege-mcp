@@ -109,7 +109,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | [Connecting a client](connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) and recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](ontology-assistant.html) | The in-Protégé chat: what it is, how it works, attachments, privacy, and settings. |
 | [Workflows](workflows.html) | End-to-end recipes for auditing, grounded definition authoring, reasoner debugging, safe refactoring, and policy-gated releases. |
-| [Tools](tools/) | All 110 tools by category. |
+| [Tools](tools/) | All 111 tools by category. |
 | [QC checks & smells](tools/qc-checks.html) | Complete catalog of every QC stage, 11 built-in structural checks, 28 modeling quality smells, severities, and `project.yaml` gating. |
 | [Prompts](prompts/) | The 15 guided workflows available to MCP clients. |
 | [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, semantic diffs, and the 54-tool stdio MCP server without Protégé. |

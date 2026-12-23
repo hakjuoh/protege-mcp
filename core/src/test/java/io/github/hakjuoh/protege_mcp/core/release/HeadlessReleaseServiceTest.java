@@ -205,7 +205,7 @@ class HeadlessReleaseServiceTest {
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"
                 + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
-                + "  additional_profiles: []\n"
+                + "  ro_crate: true\n" + "  additional_profiles: []\n"
                 + "  root_artifact: root.ttl\n"
                 + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"
                 + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"

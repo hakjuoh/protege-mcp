@@ -26,7 +26,7 @@ host are Java 17 bytecode, and the OSGi manifest declares
 <ul>
     <li>A <b>MCP Server</b> view (start / stop, the bound URL and bearer token) and a
         <b>Settings &gt; MCP</b> tab.</li>
-    <li><b>110 tools, 15 guided prompts, and 4 on-demand workflow guide resources</b> across explore / search,
+    <li><b>111 tools, 15 guided prompts, and 4 on-demand workflow guide resources</b> across explore / search,
         UI panel &amp; selection context, edit, bulk refactoring, modeling quality, FOL alignment, abduction,
         cross-framework bridges, ABox/suite authoring, governance, documents, rules, history, reasoning,
         bidirectional stOTTR/ROBOT templates, asynchronous jobs, SPARQL, SHACL, project QC, impact
@@ -58,7 +58,7 @@ host are Java 17 bytecode, and the OSGi manifest declares
 
 <h4>v0.9.0</h4>
 <ul>
-    <li><b>Non-backward-compatible milestone</b> establishing the pre-1.0.0 public surface at <b>110 live tools, 15 prompts, 4 on-demand guide resources, and 54 headless <code>stdio</code> tools</b>, consolidating redundant single-item, overlapping, and custom-sidecar tools into standard-backed counterparts (renaming <code>get_inferred_superclasses</code> to <code>get_inferred_relations</code>), making RO-Crate interoperability opt-in, and cutting full <code>tools/list</code> JSON size by ~51%.</li>
+    <li><b>Non-backward-compatible milestone</b> establishing the pre-1.0.0 public surface at <b>111 live tools, 15 prompts, 4 on-demand guide resources, and 54 headless <code>stdio</code> tools</b>, consolidating redundant single-item, overlapping, and custom-sidecar tools into standard-backed counterparts (renaming <code>get_inferred_superclasses</code> to <code>get_inferred_relations</code>), making RO-Crate interoperability opt-in, and cutting full <code>tools/list</code> JSON size by ~51%.</li>
     <li><b>Bidirectional ontology templates (ADR 0022)</b>: standard <code>ottr</code> (Lutra-conformant stOTTR expander verified 71/71 with bundled offline <code>tpl.ottr.xyz</code> OWL/RDFS/RDF standard library) and <code>robot</code> (<code>IP</code>/<code>SI</code>/<code>DI</code>/<code>AP</code> + TSV/CSV emitter) codecs across the unified 3-tool surface (<code>export_ontology_template</code>, <code>inspect_ontology_template</code>, <code>preview_ontology_template</code> + <code>extract_ontology_patterns</code> prompt; removes <code>compile_ontology_template</code> from MCP).</li>
     <li><b>Prot&#233;g&#233; menu parity &amp; bulk remediation (ADRs 0017&#8211;0019)</b>: added <code>rename_entities</code> (with <code>explicit</code>, <code>search_replace</code>, and <code>iris_to_labels</code> modes), <code>refactor_axioms</code>, <code>transfer_axioms</code>, <code>merge_ontologies</code>, <code>normalize_annotations</code>, and <code>gather_ontologies</code>, plus multi-module editing, deprecation logical-reference migration, reasoner lifecycle/precomputed-inference parity, GCI summary, and Edit OWL macros.</li>
     <li><b>FOL alignment, abduction, bridges, coverage &amp; suites (ADR 0021)</b>: added <code>validate_fol_alignment</code>, <code>diagnose_missing_inference</code>, <code>simulate_framework_merge</code>, <code>preview_bridge_module</code>, <code>compile_bridge_module</code>, <code>analyze_cq_coverage</code>, <code>scaffold_abox_fixture</code>, <code>add_test_suite</code>, and <code>add_conflict_suite</code>, with 28 modeling quality smells integrated into <code>validate_ontology(include_quality_smells=true)</code> and <code>run_project_qc</code>.</li>

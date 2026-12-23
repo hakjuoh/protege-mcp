@@ -36,6 +36,7 @@ public final class ProjectPolicyFixtures {
                 ? "ro-crate-metadata.jsonld" : "ro-crate-metadata.json";
         return "interoperability:\n"
                 + "  profile: " + PROFILE + "\n"
+                + "  ro_crate: true\n"
                 + "  additional_profiles: []\n"
                 + "  root_artifact: " + rootArtifact + "\n"
                 + "  metadata:\n"

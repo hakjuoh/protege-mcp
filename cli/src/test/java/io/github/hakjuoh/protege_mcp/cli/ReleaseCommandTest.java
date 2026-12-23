@@ -175,6 +175,7 @@ class ReleaseCommandTest {
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"
                 + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
                 + "  additional_profiles: []\n"
                 + "  root_artifact: root.ttl\n"
                 + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"

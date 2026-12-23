@@ -1,0 +1,412 @@
+package io.github.hakjuoh.protege_mcp.core.crate;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.SerializationFeature;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
+import io.github.hakjuoh.protege_mcp.policy.ProjectInteroperability;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateProjectProfile;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion;
+
+/**
+ * Builds a content-describing project-v1 {@code ro-crate-metadata.json} from a typed
+ * {@link OntologySnapshot} plus policy context. Dependency-clean apart from Jackson and
+ * snapshot types; the same code serves live, headless, and CLI paths so outputs are
+ * byte-identical for the same inputs.
+ *
+ * <p>Structure: descriptor (conformsTo base spec only), root Dataset (name, description,
+ * datePublished, license when known, conformsTo project-v1, hasPart/mainEntity), ontology
+ * Dataset entity keyed by ontology IRI with the additive content extension, detached
+ * import-closure Dataset entities, creator/license contextual entities, a preview File
+ * entity, and a CreateAction provenance record. QC properties appear only when the
+ * snapshot carries QC evidence.
+ */
+public final class ProjectCrateGenerator {
+
+    public static final String PREVIEW_FILE = "ro-crate-preview.html";
+    public static final String TOOL_ID = "https://github.com/hakjuoh/protege-mcp";
+    private static final String EXT = RoCrateOntologyExtension.NAMESPACE;
+
+    private ProjectCrateGenerator() {
+    }
+
+    /** Inputs the generator needs beyond the snapshot itself. */
+    public record Options(
+            String projectId,
+            String rootArtifact,
+            String rootArtifactMediaType,
+            String datePublished,
+            String actionId,
+            String actionName,
+            String actionEndTime,
+            List<String> additionalProfiles,
+            String profileIri,
+            String ontologySpecificationIri,
+            RoCrateVersion version) {
+
+        public Options {
+            if (projectId == null || projectId.isBlank() || rootArtifact == null
+                    || rootArtifact.isBlank() || datePublished == null || datePublished.isBlank()) {
+                throw new IllegalArgumentException("crate options need projectId, rootArtifact, datePublished");
+            }
+            if (actionId == null || actionId.isBlank()) actionId = "#crate-action";
+            if (actionName == null || actionName.isBlank()) actionName = "protege-mcp crate generation";
+            if (actionEndTime == null || actionEndTime.isBlank()) actionEndTime = datePublished;
+            additionalProfiles = additionalProfiles == null ? List.of() : List.copyOf(additionalProfiles);
+            profileIri = profileIri == null || profileIri.isBlank()
+                    ? ProjectInteroperability.PROFILE_IRI : profileIri;
+            ontologySpecificationIri = ontologySpecificationIri == null || ontologySpecificationIri.isBlank()
+                    ? ProjectInteroperability.OWL2_SPEC : ontologySpecificationIri;
+            if (version == null) version = RoCrateVersion.V1_1;
+        }
+
+        public static Options project(String projectId, String rootArtifact, String datePublished) {
+            return new Options(projectId, rootArtifact, null, datePublished, null, null, null,
+                    List.of(), null, null, RoCrateVersion.V1_1);
+        }
+    }
+
+    /** One attached (bundled) file: crate-relative path, media type, digest, size. */
+    public record AttachedFile(String path, String encodingFormat, String sha256, long bytes) { }
+
+    /** The generated crate: metadata graph, preview HTML, and the validation profile it satisfies. */
+    public record GeneratedCrate(Map<String, Object> metadata, String previewHtml,
+            RoCrateProjectProfile profile, RoCrateVersion version, String snapshotHash) {
+
+        public String metadataJson() {
+            return toJson(metadata);
+        }
+
+        public List<AttachedFile> attachedFiles() {
+            List<AttachedFile> files = new ArrayList<>();
+            for (Object entity : (List<?>) metadata.get("@graph")) {
+                if (entity instanceof Map<?, ?> map && "File".equals(map.get("@type"))
+                        && map.get("@id") instanceof String id && !id.startsWith("#")) {
+                    Object size = map.get("contentSize");
+                    files.add(new AttachedFile(id,
+                            map.get("encodingFormat") instanceof String f ? f : null,
+                            map.get("sha256") instanceof String s ? s : null,
+                            size instanceof String t ? Long.parseLong(t) : 0L));
+                }
+            }
+            return files;
+        }
+    }
+
+    public static GeneratedCrate generate(OntologySnapshot snapshot, Options options,
+            CrateMetadataMapping.PolicyFallback policy, List<AttachedFile> attached) {
+        if (snapshot == null || options == null) {
+            throw new IllegalArgumentException("snapshot and options are required");
+        }
+        CrateMetadataMapping.PolicyFallback fallback = policy == null
+                ? CrateMetadataMapping.PolicyFallback.none() : policy;
+        CrateMetadataMapping.MappedMetadata mapped = CrateMetadataMapping.map(snapshot, fallback);
+        String hash = snapshotHash(snapshot);
+        List<Map<String, Object>> graph = new ArrayList<>();
+        RoCrateVersion version = options.version();
+
+        Map<String, Object> descriptor = new LinkedHashMap<>();
+        descriptor.put("@id", version.metadataFile());
+        descriptor.put("@type", "CreativeWork");
+        descriptor.put("about", ref("./"));
+        descriptor.put("conformsTo", ref(version.specification()));
+        graph.add(descriptor);
+
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("@id", "./");
+        root.put("@type", "Dataset");
+        root.put("name", mapped.title() != null ? mapped.title()
+                : options.projectId() + " ontology project");
+        // RO-Crate requires a root description; when no annotation/policy supplies one,
+        // state only the factual root identity rather than inventing prose.
+        root.put("description", mapped.description() != null ? mapped.description()
+                : snapshot.ontologyIri() != null
+                        ? "Ontology project rooted at " + snapshot.ontologyIri() + "."
+                        : "Ontology project " + options.projectId() + ".");
+        root.put("datePublished", options.datePublished());
+        if (mapped.license() != null) {
+            root.put("license", mapped.license());
+        }
+        root.put("identifier", options.projectId());
+        List<Map<String, Object>> conforms = new ArrayList<>();
+        conforms.add(ref(options.profileIri()));
+        for (String extra : options.additionalProfiles()) {
+            conforms.add(ref(extra));
+        }
+        root.put("conformsTo", conforms.size() == 1 ? conforms.get(0) : conforms);
+        List<Map<String, Object>> hasPart = new ArrayList<>();
+        hasPart.add(ref(options.rootArtifact()));
+        if (snapshot.ontologyIri() != null) {
+            hasPart.add(ref(snapshot.ontologyIri()));
+        }
+        for (ImportedOntologyRow row : snapshot.importsClosure()) {
+            if (!"root".equals(row.role()) && row.ontologyIri() != null) {
+                hasPart.add(ref(row.ontologyIri()));
+            }
+        }
+        for (AttachedFile file : attached == null ? List.<AttachedFile>of() : attached) {
+            hasPart.add(ref(file.path()));
+        }
+        hasPart.add(ref(PREVIEW_FILE));
+        root.put("hasPart", hasPart);
+        root.put("mainEntity", ref(options.rootArtifact()));
+        root.put(EXT + "snapshotHash", hash);
+        graph.add(root);
+
+        Map<String, Object> profileEntity = new LinkedHashMap<>();
+        profileEntity.put("@id", options.profileIri());
+        profileEntity.put("@type", version.formalProfiles() ? List.of("CreativeWork", "Profile")
+                : "CreativeWork");
+        profileEntity.put("name", "Protégé MCP ontology project profile");
+        graph.add(profileEntity);
+        for (String extra : options.additionalProfiles()) {
+            Map<String, Object> extraEntity = new LinkedHashMap<>();
+            extraEntity.put("@id", extra);
+            extraEntity.put("@type", version.formalProfiles() ? List.of("CreativeWork", "Profile")
+                    : "CreativeWork");
+            extraEntity.put("name", extra);
+            graph.add(extraEntity);
+        }
+
+        if (snapshot.ontologyIri() != null) {
+            graph.add(ontologyEntity(snapshot, mapped, options, hash));
+        }
+        for (ImportedOntologyRow row : snapshot.importsClosure()) {
+            if (!"root".equals(row.role())) {
+                graph.add(importEntity(row));
+            }
+        }
+
+        Map<String, Object> artifact = new LinkedHashMap<>();
+        artifact.put("@id", options.rootArtifact());
+        artifact.put("@type", "File");
+        artifact.put("name", options.rootArtifact());
+        if (options.rootArtifactMediaType() != null) {
+            artifact.put("encodingFormat", options.rootArtifactMediaType());
+        }
+        if (snapshot.ontologyIri() != null) {
+            artifact.put("about", ref(snapshot.ontologyIri()));
+        }
+        graph.add(artifact);
+
+        for (AttachedFile file : attached == null ? List.<AttachedFile>of() : attached) {
+            Map<String, Object> entity = new LinkedHashMap<>();
+            entity.put("@id", file.path());
+            entity.put("@type", "File");
+            entity.put("name", file.path());
+            if (file.encodingFormat() != null) {
+                entity.put("encodingFormat", file.encodingFormat());
+            }
+            entity.put("contentSize", Long.toString(file.bytes()));
+            if (file.sha256() != null) {
+                entity.put("https://w3id.org/ro/terms/workflow-run#sha256",
+                        file.sha256().startsWith("sha256:")
+                                ? file.sha256().substring(7) : file.sha256());
+            }
+            graph.add(entity);
+        }
+
+        String preview = RoCratePreview.render(snapshot, mapped, options);
+        Map<String, Object> previewEntity = new LinkedHashMap<>();
+        previewEntity.put("@id", PREVIEW_FILE);
+        previewEntity.put("@type", "File");
+        previewEntity.put("name", PREVIEW_FILE);
+        previewEntity.put("encodingFormat", "text/html");
+        previewEntity.put("contentSize",
+                Long.toString(preview.getBytes(StandardCharsets.UTF_8).length));
+        previewEntity.put("https://w3id.org/ro/terms/workflow-run#sha256", sha256(preview));
+        graph.add(previewEntity);
+
+        for (Map<String, Object> creator : mapped.creatorEntities()) {
+            graph.add(creator);
+        }
+        if (mapped.licenseEntity() != null) {
+            graph.add(mapped.licenseEntity());
+        }
+
+        Map<String, Object> action = new LinkedHashMap<>();
+        action.put("@id", options.actionId());
+        action.put("@type", "CreateAction");
+        action.put("name", options.actionName());
+        action.put("endTime", options.actionEndTime());
+        action.put("instrument", ref(TOOL_ID));
+        if (!mapped.creatorEntities().isEmpty()) {
+            List<Map<String, Object>> agents = new ArrayList<>();
+            for (Map<String, Object> creator : mapped.creatorEntities()) {
+                agents.add(ref(String.valueOf(creator.get("@id"))));
+            }
+            action.put("agent", agents.size() == 1 ? agents.get(0) : agents);
+        }
+        List<Map<String, Object>> results = new ArrayList<>();
+        results.add(ref(options.rootArtifact()));
+        results.add(ref(PREVIEW_FILE));
+        if (snapshot.ontologyIri() != null) {
+            results.add(ref(snapshot.ontologyIri()));
+        }
+        action.put("result", results);
+        graph.add(action);
+
+        Map<String, Object> tool = new LinkedHashMap<>();
+        tool.put("@id", TOOL_ID);
+        tool.put("@type", "SoftwareApplication");
+        tool.put("name", "protege-mcp");
+        graph.add(tool);
+
+        Map<String, Object> crate = new LinkedHashMap<>();
+        // String-only @context: the checksum term is written as its full IRI on entities.
+        crate.put("@context", version.context());
+        crate.put("@graph", graph);
+
+        RoCrateProjectProfile profile = new RoCrateProjectProfile(options.projectId(),
+                options.rootArtifact(), snapshot.ontologyIri() == null ? options.rootArtifact()
+                        : snapshot.ontologyIri(), options.profileIri(),
+                options.additionalProfiles(), options.ontologySpecificationIri());
+        return new GeneratedCrate(crate, preview, profile, version, hash);
+    }
+
+    private static Map<String, Object> ontologyEntity(OntologySnapshot snapshot,
+            CrateMetadataMapping.MappedMetadata mapped, Options options, String hash) {
+        Map<String, Object> entity = new LinkedHashMap<>();
+        entity.put("@id", snapshot.ontologyIri());
+        entity.put("@type", "Dataset");
+        entity.put("name", mapped.title() != null ? mapped.title() : snapshot.ontologyIri());
+        if (mapped.description() != null) {
+            entity.put("description", mapped.description());
+        }
+        if (snapshot.versionIri() != null) {
+            entity.put("version", snapshot.versionIri());
+            entity.put(EXT + "versionIri", snapshot.versionIri());
+        }
+        if (mapped.versionInfo() != null) {
+            entity.put("versionInfo", mapped.versionInfo());
+        }
+        entity.put("conformsTo", ref(options.ontologySpecificationIri()));
+        entity.put(EXT + "axiomCount", snapshot.axiomCount());
+        entity.put(EXT + "logicalAxiomCount", snapshot.logicalAxiomCount());
+        entity.put(EXT + "signatureEntityCount", snapshot.signatureEntityCount());
+        entity.put(EXT + "ontologyAnnotationCount", snapshot.ontologyAnnotationCount());
+        entity.put(EXT + "entityTypeCounts", new LinkedHashMap<>(snapshot.entityTypeCounts()));
+        entity.put(EXT + "directImportCount", snapshot.directImports().size());
+        entity.put(EXT + "snapshotHash", hash);
+        if (!mapped.creatorEntities().isEmpty()) {
+            List<Map<String, Object>> creators = new ArrayList<>();
+            for (Map<String, Object> creator : mapped.creatorEntities()) {
+                creators.add(ref(String.valueOf(creator.get("@id"))));
+            }
+            entity.put("creator", creators.size() == 1 ? creators.get(0) : creators);
+        }
+        if (snapshot.qc() != null) {
+            addQc(entity, snapshot.qc());
+        }
+        return entity;
+    }
+
+    private static void addQc(Map<String, Object> entity, OntologySnapshot.QcEvidence qc) {
+        if (qc.gate() != null) {
+            entity.put(EXT + "qcGate", qc.gate());
+        }
+        List<Map<String, Object>> stages = new ArrayList<>();
+        for (OntologySnapshot.QcEvidence.StageEvidence stage : qc.stages()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("stage", stage.stage());
+            row.put("status", stage.status());
+            row.put("findingCount", stage.findingCount());
+            stages.add(row);
+        }
+        if (!stages.isEmpty()) {
+            entity.put(EXT + "qcStages", stages);
+        }
+        entity.put(EXT + "qcStagesRan", qc.stagesRan());
+        entity.put(EXT + "qcStagesSkipped", qc.stagesSkipped());
+        entity.put(EXT + "qcFindingCount", qc.findingCount());
+        if (qc.semanticFingerprint() != null) {
+            entity.put(EXT + "semanticFingerprint", qc.semanticFingerprint());
+        }
+        if (qc.rdfDatasetFingerprint() != null) {
+            entity.put(EXT + "rdfDatasetFingerprint", String.valueOf(qc.rdfDatasetFingerprint()));
+        }
+        if (qc.policySha256() != null) {
+            entity.put(EXT + "policySha256", qc.policySha256());
+        }
+        if (qc.reasoner() != null) {
+            entity.put(EXT + "reasoner", qc.reasoner());
+        }
+        if (qc.releaseStable() != null) {
+            entity.put(EXT + "releaseStable", qc.releaseStable());
+        }
+    }
+
+    private static Map<String, Object> importEntity(ImportedOntologyRow row) {
+        Map<String, Object> entity = new LinkedHashMap<>();
+        entity.put("@id", row.ontologyIri() != null ? row.ontologyIri()
+                : row.versionIri() != null ? row.versionIri() : row.documentIri());
+        entity.put("@type", "Dataset");
+        entity.put("name", entity.get("@id"));
+        if (row.versionIri() != null) {
+            entity.put("version", row.versionIri());
+            entity.put(EXT + "versionIri", row.versionIri());
+        }
+        entity.put(EXT + "importRole", row.role());
+        entity.put(EXT + "importDepth", row.depth());
+        entity.put(EXT + "detached", true);
+        return entity;
+    }
+
+    /** Hash of the snapshot's identity and counts, for drift detection. */
+    public static String snapshotHash(OntologySnapshot snapshot) {
+        StringBuilder material = new StringBuilder();
+        material.append(snapshot.ontologyIri()).append('\n')
+                .append(snapshot.versionIri()).append('\n')
+                .append(snapshot.axiomCount()).append('\n')
+                .append(snapshot.logicalAxiomCount()).append('\n')
+                .append(snapshot.signatureEntityCount()).append('\n')
+                .append(snapshot.ontologyAnnotationCount()).append('\n')
+                .append(snapshot.entityTypeCounts()).append('\n')
+                .append(snapshot.directImports()).append('\n')
+                .append(snapshot.importsClosure().stream().map(ImportedOntologyRow::toMap).toList());
+        return sha256(material.toString());
+    }
+
+    public static String sha256(String text) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    public static String toJson(Map<String, Object> crate) {
+        try {
+            return ContractJson.mapper().copy()
+                    .enable(SerializationFeature.INDENT_OUTPUT)
+                    .writeValueAsString(crate) + "\n";
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("could not render project crate", e);
+        }
+    }
+
+    private static Map<String, Object> ref(String id) {
+        Map<String, Object> ref = new LinkedHashMap<>();
+        ref.put("@id", id);
+        return ref;
+    }
+}

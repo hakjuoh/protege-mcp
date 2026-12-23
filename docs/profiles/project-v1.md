@@ -46,11 +46,12 @@ The flattened `@graph` MUST contain:
 2. a root entity with `@id: ./`, typed `Dataset`, with a human-readable `name` and `description`, a
    `datePublished` value that is one calendar-valid ISO 8601 date string (year, year-month, day, or
    day-plus-time forms with strict range resolution; week, ordinal, and basic formats are not
-   accepted by this profile), a `license` (contextual-entity reference or textual statement), an
-   `identifier` equal to `project_id`, and `conformsTo` referencing this profile plus every declared
-   additional profile — `description`, `datePublished`, and `license` are root-entity MUSTs in every
-   supported Recommendation, and the profile enforces them because the descriptor asserts
-   specification conformance;
+   accepted by this profile), an `identifier` equal to `project_id`, and `conformsTo` referencing
+   this profile plus every declared additional profile — `description` and `datePublished` are
+   root-entity MUSTs in every supported Recommendation, and the profile enforces them because the
+   descriptor asserts specification conformance. `license` is SHOULD-level in this profile: when a
+   license is known it MUST be a contextual-entity reference or a textual statement, but a crate
+   with no known license MUST omit the property rather than invent one;
 3. one contextual entity for every declared profile, with an absolute `@id` and a `name`; its type
    follows the version table above;
 4. `mainEntity` and `hasPart` references from the root to the root ontology artifact;
@@ -74,6 +75,45 @@ Recommendation context may appear beside it, so an offline consumer can never be
 which specification governs the crate. Inline (object-form) context entries are rejected because
 they could silently redefine core RO-Crate terms that offline validation cannot re-resolve.
 Additional string entries are permitted but are not dereferenced.
+
+## Ontology-content extension (additive, optional)
+
+The profile also defines an additive ontology-content extension for crates generated from live
+ontology state. Every extension term is OPTIONAL: identity-only crates remain valid, and
+consumers that only understand the required graph above ignore extension properties. Terms use
+full IRIs under `https://hakjuoh.github.io/protege-mcp/profiles/project-v1#` so no inline
+`@context` term map is needed.
+
+The ontology `Dataset` entity (keyed by ontology IRI) MAY carry `versionIri`, `axiomCount`,
+`logicalAxiomCount`, `signatureEntityCount`, `ontologyAnnotationCount`, `entityTypeCounts`
+(an object mapping entity-type names to counts), and `directImportCount`. Import-closure
+members MAY appear as detached `Dataset` entities keyed by their ontology IRI, marked
+`detached: true`, with `importRole` (`root`, `direct`, or `transitive`) and `importDepth`;
+detached entities carry IRI coordinates only, never `contentSize` or checksum digests.
+Attached (bundled) files keep their digests and sizes.
+
+When QC evidence is supplied, the ontology entity MAY carry `qcGate`, `qcStages` (rows with
+`stage`, `status`, and `findingCount`), `qcStagesRan`, `qcStagesSkipped`, `qcFindingCount`,
+`semanticFingerprint`, `rdfDatasetFingerprint`, `policySha256`, `reasoner`, and
+`releaseStable`. Absent QC input MUST NOT fabricate verdicts. A `CreateAction` provenance
+record MAY name the generator as `instrument`, carry an `agent` reusing creator contextual
+entities, and link the ontology entity as a `result`. A generated crate embeds a
+`snapshotHash` on the root and ontology entities so drift against live state can be detected
+without reparsing the ontology.
+
+Annotation mapping: `dcterms:title`/`rdfs:label` populate `name`, `dcterms:description`/
+`rdfs:comment` populate `description`, `dcterms:license` populates `license` (a contextual
+`CreativeWork` entity when it is an IRI, otherwise a plain string), `dcterms:creator`
+populates creator `Person`/`Organization` contextual entities, and `owl:versionInfo`
+populates `versionInfo`. Precedence is ontology annotations over policy values over
+absence — nothing is invented. `ro-crate-preview.html` is generated from the same snapshot
+as the metadata and included as a `File` entity.
+
+Generation is opt-in: crates are produced only when `interoperability.ro_crate: true` in the
+project policy. Entry points are the `generate_project_crate` MCP tool, the
+`crate generate` CLI command, and release bundles (`prepare_release`). The release crate is
+a separate profile (`https://hakjuoh.github.io/protege-mcp/crate/release/1.0`) whose
+`conformsTo` sits on the root entity; the descriptor lists only the RO-Crate specification.
 
 ## RDF dataset identity
 

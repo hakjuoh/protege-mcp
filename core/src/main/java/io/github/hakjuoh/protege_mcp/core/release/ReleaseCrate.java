@@ -16,9 +16,9 @@ import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
  * {@code https://w3id.org/ro/terms/workflow-run#sha256}, declared in the crate's local
  * {@code @context}. Provenance is one schema.org {@code CreateAction} (inputs as {@code object}, the
  * tool as {@code instrument}, artifacts as {@code result}) — the RO-Crate idiom, not PROV terms. The
- * metadata descriptor's {@code conformsTo} names the base spec plus a self-describing protege-mcp
- * release profile, so a standard RO-Crate reader accepts the crate and a protege-mcp reader can key
- * off the profile.
+ * metadata descriptor's {@code conformsTo} names only the base spec; the self-describing
+ * protege-mcp release profile is declared on the root {@code ./} entity, so a standard
+ * RO-Crate reader accepts the crate and a protege-mcp reader can key off the profile.
  */
 public final class ReleaseCrate {
 
@@ -38,18 +38,32 @@ public final class ReleaseCrate {
     /**
      * Build the crate metadata graph. {@code rootArtifactPath} is the primary ontology artifact
      * (the crate's {@code mainEntity}); {@code createdAt} is the CreateAction end time and
-     * {@code license} is copied from reviewed project metadata. Deterministic except for the
-     * caller-supplied timestamp.
+     * {@code license} is copied from reviewed project metadata when known (omitted otherwise).
+     * The descriptor lists only the base RO-Crate spec; the release profile sits on the root
+     * entity. The ontology Dataset entity carries gate, fingerprint, and policy evidence.
+     * Deterministic except for the caller-supplied timestamp.
      */
     public static Map<String, Object> build(String projectId, String description, String versionIri,
             String createdAt, Object license, String rootArtifactPath, List<CrateFile> files) {
+        return build(projectId, description, versionIri, createdAt, license, rootArtifactPath,
+                files, null);
+    }
+
+    /**
+     * Full release-crate build with ontology identity and QC evidence. {@code evidence}
+     * supplies the ontology IRI, gate status, fingerprints, and policy digest; the ontology
+     * entity is emitted when {@code ontologyIri} is present.
+     */
+    public static Map<String, Object> build(String projectId, String description, String versionIri,
+            String createdAt, Object license, String rootArtifactPath, List<CrateFile> files,
+            Evidence evidence) {
         List<Map<String, Object>> graph = new ArrayList<>();
 
-        // Metadata descriptor (conformsTo the base spec + the release profile).
+        // Metadata descriptor: base RO-Crate spec only. Profile conformance lives on the root.
         Map<String, Object> descriptor = new LinkedHashMap<>();
         descriptor.put("@id", "ro-crate-metadata.json");
         descriptor.put("@type", "CreativeWork");
-        descriptor.put("conformsTo", List.of(idRef(RO_CRATE_SPEC), idRef(RELEASE_PROFILE)));
+        descriptor.put("conformsTo", idRef(RO_CRATE_SPEC));
         descriptor.put("about", idRef("./"));
         graph.add(descriptor);
 
@@ -74,12 +88,56 @@ public final class ReleaseCrate {
         for (CrateFile file : files) {
             hasPart.add(idRef(file.path()));
         }
+        if (evidence != null && evidence.ontologyIri() != null) {
+            hasPart.add(idRef(evidence.ontologyIri()));
+        }
         root.put("hasPart", hasPart);
         if (rootArtifactPath != null) {
             root.put("mainEntity", idRef(rootArtifactPath));
         }
-        root.put("mentions", idRef("#release-action"));
+        if (evidence != null && evidence.ontologyIri() != null) {
+            root.put("mentions", idRef(evidence.ontologyIri()));
+        } else {
+            root.put("mentions", idRef("#release-action"));
+        }
         graph.add(root);
+
+        // Ontology entity keyed by ontology IRI with QC/fingerprint evidence.
+        if (evidence != null && evidence.ontologyIri() != null) {
+            Map<String, Object> ontology = new LinkedHashMap<>();
+            ontology.put("@id", evidence.ontologyIri());
+            ontology.put("@type", "Dataset");
+            ontology.put("name", evidence.ontologyIri());
+            if (versionIri != null) {
+                ontology.put("version", versionIri);
+            }
+            ontology.put("conformsTo", idRef("https://www.w3.org/TR/owl2-overview/"));
+            if (evidence.gate() != null) {
+                ontology.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#qcGate",
+                        evidence.gate());
+            }
+            if (evidence.semanticFingerprint() != null) {
+                ontology.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#semanticFingerprint",
+                        evidence.semanticFingerprint());
+            }
+            if (evidence.policySha256() != null) {
+                ontology.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#policySha256",
+                        evidence.policySha256());
+            }
+            if (evidence.rdfDatasetFingerprint() != null) {
+                ontology.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#rdfDatasetFingerprint",
+                        String.valueOf(evidence.rdfDatasetFingerprint()));
+            }
+            if (evidence.releaseStable() != null) {
+                ontology.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#releaseStable",
+                        evidence.releaseStable());
+            }
+            if (evidence.reasoner() != null) {
+                ontology.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#reasoner",
+                        evidence.reasoner());
+            }
+            graph.add(ontology);
+        }
 
         // File entities with contentSize + wfrun#sha256.
         for (CrateFile file : files) {
@@ -106,6 +164,9 @@ public final class ReleaseCrate {
         for (CrateFile file : files) {
             results.add(idRef(file.path()));
         }
+        if (evidence != null && evidence.ontologyIri() != null) {
+            results.add(idRef(evidence.ontologyIri()));
+        }
         action.put("result", results);
         graph.add(action);
 
@@ -130,6 +191,11 @@ public final class ReleaseCrate {
         crate.put("@graph", graph);
         return crate;
     }
+
+    /** Ontology identity and QC evidence embedded in the release crate. */
+    public record Evidence(String ontologyIri, String gate, String semanticFingerprint,
+            Object rdfDatasetFingerprint, String policySha256, Boolean releaseStable,
+            String reasoner) { }
 
     /** Canonical pretty JSON of a crate map. */
     public static String toJson(Map<String, Object> crate) {

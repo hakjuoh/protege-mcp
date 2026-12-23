@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -55,6 +56,58 @@ class ReleaseBundleServiceTest {
         Map<String, Object> baseline = (Map<String, Object>) bundle.manifest().get("baseline");
         assertEquals("https://example.org/ontology/0.9.0", baseline.get("version_iri"));
         assertEquals("reports/diff.json", baseline.get("report"));
+    }
+
+    @Test
+    void crateCarriesOntologyIdentityAndQcEvidence() throws Exception {
+        ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(request(null, null));
+        byte[] crateBytes = bundle.artifacts().stream()
+                .filter(a -> "ro-crate-metadata.json".equals(a.path()))
+                .findFirst().orElseThrow().content();
+        String crateJson = new String(crateBytes, java.nio.charset.StandardCharsets.UTF_8);
+        com.fasterxml.jackson.databind.JsonNode document =
+                io.github.hakjuoh.protege_mcp.contracts.ContractJson.mapper().readTree(crateJson);
+        boolean descriptorOnlyBase = false;
+        boolean ontologyEntity = false;
+        for (com.fasterxml.jackson.databind.JsonNode entity : document.get("@graph")) {
+            if ("ro-crate-metadata.json".equals(entity.path("@id").asText())) {
+                descriptorOnlyBase = entity.path("conformsTo").path("@id").asText()
+                        .equals(ReleaseCrate.RO_CRATE_SPEC);
+            }
+            if ("https://example.org/ontology".equals(entity.path("@id").asText())) {
+                ontologyEntity = entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#qcGate")
+                        .asText().equals("pass")
+                        && entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#semanticFingerprint")
+                                .asText().equals(FP);
+            }
+        }
+        assertTrue(descriptorOnlyBase && ontologyEntity, crateJson);
+    }
+
+    @Test
+    void crateEmissionRequiresOptInAndLicenseIsOptional() {
+        byte[] ontology = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(StandardCharsets.UTF_8);
+        ReleaseBundleService.Request optedOut = new ReleaseBundleService.Request(
+                "project", "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                CREATED, "https://www.apache.org/licenses/LICENSE-2.0", FP, FP, true,
+                gate(), ontology, "ontology.ttl", "text/turtle", null, null, 50,
+                List.of(), false, null, null);
+        assertFalse(ReleaseBundleService.build(optedOut).artifacts().stream()
+                .anyMatch(a -> "ro-crate-metadata.json".equals(a.path())));
+
+        ReleaseBundleService.Request noLicense = new ReleaseBundleService.Request(
+                "project", "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                CREATED, null, FP, FP, true,
+                gate(), ontology, "ontology.ttl", "text/turtle", null, null, 50,
+                List.of(), true, null, null);
+        ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(noLicense);
+        byte[] crateBytes = bundle.artifacts().stream()
+                .filter(a -> "ro-crate-metadata.json".equals(a.path()))
+                .findFirst().orElseThrow().content();
+        String crateJson = new String(crateBytes, java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(crateJson.contains("\"license\""));
+        assertFalse(crateJson.contains("License not specified"));
     }
 
     @Test
@@ -168,7 +221,7 @@ class ReleaseBundleServiceTest {
                 "https://example.org/ontology/1.0.0", CREATED,
                 "https://www.apache.org/licenses/LICENSE-2.0", FP, FP, true,
                 gate(), ontology, artifactPath, "text/turtle", baseline,
-                baselineVersion, 50);
+                baselineVersion, 50, List.of(), true, null, null);
     }
 
     private static GateResult gate() {

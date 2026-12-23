@@ -137,8 +137,12 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 - **Related Tools:** `prepare_release`, `run_project_qc`, `set_ontology_id`.
 
 #### `prepare_release`
-- **When to Use:** Use when finalizing and publishing a verified release bundle (manifests, reports, and optional RO-Crate metadata when `interoperability` is configured) to the release folder.
+- **When to Use:** Use when finalizing and publishing a verified release bundle (manifests, reports, and an RO-Crate when `interoperability.ro_crate` is opted in) to the release folder.
 - **Related Tools:** `run_release_gate`, `run_project_qc`, `save_ontology`.
+
+#### `generate_project_crate`
+- **When to Use:** Use to preview or refresh a content-describing project RO-Crate (`ro-crate-metadata.json` + `ro-crate-preview.html`) from live ontology state without a release gate, with drift detection against any on-disk crate. Requires `interoperability.ro_crate: true`.
+- **Related Tools:** `prepare_release`, `run_project_qc`, `write_project_policy`.
 
 ---
 

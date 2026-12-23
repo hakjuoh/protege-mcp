@@ -77,7 +77,7 @@ class ToolProfileCatalogTest {
                 .map(s -> s.tool().name()).collect(Collectors.toSet());
 
         assertEquals(McpCatalog.get().toolNames(), full);
-        assertEquals(110, full.size());
+        assertEquals(111, full.size());
         assertEquals(79, authoring.size());
         assertEquals(43, qcOnly.size());
         assertEquals(48, readOnly.size());

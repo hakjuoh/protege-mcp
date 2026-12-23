@@ -90,6 +90,11 @@
           "description": "Fixed URI identifying the project interoperability profile version.",
           "const": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"
         },
+        "ro_crate": {
+          "type": "boolean",
+          "description": "Explicit opt-in for RO-Crate emission. When true, a content-describing ro-crate-metadata.json (and ro-crate-preview.html) is generated from live ontology state — on demand via generate_project_crate / crate generate and inside release bundles — regardless of whether a license is known. When absent or false, no crate is written. License is SHOULD-level: a crate is emitted without a license property when no license source exists.",
+          "default": false
+        },
         "additional_profiles": {
           "type": "array",
           "description": "Optional additional interoperability profile IRIs declared by the project.",

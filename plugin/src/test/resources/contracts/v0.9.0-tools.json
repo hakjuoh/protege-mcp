@@ -62787,6 +62787,119 @@
     "title" : null
   }, {
     "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Generate Project Crate"
+    },
+    "description" : "Generate a content-describing project-v1 RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, import closure, annotation-derived title/description/license/creator, and self-validation. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files after self-validation. Requires interoperability.ro_crate: true in the project policy.",
+    "documented_result_fields" : [ "valid", "opt_in", "metadata", "drift", "wrote", "written" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "created_at" : {
+          "description" : "ISO-8601 UTC timestamp stamped as datePublished. Defaults to today (UTC).",
+          "type" : "string"
+        },
+        "policy_path" : {
+          "description" : "Optional explicit local project policy; otherwise discover it.",
+          "type" : "string"
+        },
+        "root_artifact" : {
+          "description" : "Optional override for the root artifact path (default the policy interoperability.root_artifact).",
+          "type" : "string"
+        },
+        "write" : {
+          "description" : "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html after self-validation.",
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : true,
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
+        "type" : "object"
+      }
+    },
+    "name" : "generate_project_crate",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : true,
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : false,
       "openWorldHint" : true,

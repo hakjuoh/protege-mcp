@@ -120,16 +120,19 @@ class ReleaseCoreTest {
         assertEquals(ReleaseCrate.RO_CRATE_CONTEXT, context.get(0).asText());
         assertEquals(ReleaseCrate.SHA256_TERM, context.get(1).get("sha256").asText());
         boolean conformsToProfile = false;
+        boolean descriptorOnlyBase = false;
         boolean hasCreateAction = false;
         boolean fileHasSha = false;
         boolean licensePreserved = false;
         for (JsonNode node : root.get("@graph")) {
             if ("ro-crate-metadata.json".equals(node.path("@id").asText())) {
-                for (JsonNode c : node.get("conformsTo")) {
-                    if (ReleaseCrate.RELEASE_PROFILE.equals(c.path("@id").asText())) {
-                        conformsToProfile = true;
-                    }
-                }
+                descriptorOnlyBase = ReleaseCrate.RO_CRATE_SPEC.equals(
+                        node.path("conformsTo").path("@id").asText());
+            }
+            if ("./".equals(node.path("@id").asText())
+                    && ReleaseCrate.RELEASE_PROFILE.equals(
+                            node.path("conformsTo").path("@id").asText())) {
+                conformsToProfile = true;
             }
             if ("CreateAction".equals(node.path("@type").asText())) {
                 hasCreateAction = true;
@@ -145,8 +148,8 @@ class ReleaseCoreTest {
                 fileHasSha = true;
             }
         }
-        assertTrue(conformsToProfile && hasCreateAction && fileHasSha && licensePreserved,
-                ReleaseCrate.toJson(crate));
+        assertTrue(conformsToProfile && descriptorOnlyBase && hasCreateAction && fileHasSha
+                && licensePreserved, ReleaseCrate.toJson(crate));
     }
 
     @Test

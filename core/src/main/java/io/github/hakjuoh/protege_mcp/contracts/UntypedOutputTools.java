@@ -30,7 +30,7 @@ public final class UntypedOutputTools {
             "list_competency_questions", "remove_competency_question", "run_competency_questions",
             "shacl_validate", "get_project_policy",
             "run_project_qc", "run_release_gate",
-            "prepare_release", "export_audit_log");
+            "prepare_release", "export_audit_log", "generate_project_crate");
 
     private static final Set<String> HEADLESS = Set.of(
             "get_headless_capabilities", "get_project_policy", "run_project_qc",

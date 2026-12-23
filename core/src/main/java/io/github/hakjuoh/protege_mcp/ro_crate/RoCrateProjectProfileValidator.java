@@ -198,6 +198,7 @@ public final class RoCrateProjectProfileValidator {
         Map<String, JsonNode> entities = index(graph, issues);
         validateDescriptor(entities, version, issues);
         validateRoot(entities, version, profile, issues);
+        validateOntologyExtension(entities, profile, issues);
         if (!captured.isCurrent()) {
             issues.clear();
             issue(issues, "manifest_unreadable",
@@ -366,14 +367,17 @@ public final class RoCrateProjectProfileValidator {
         if (root == null) return;
         requireType(root, "Dataset", "root_type", issues);
         requireText(root, "name", "root_name", issues);
-        // Every supported Recommendation makes description, datePublished, and license root-entity
-        // MUSTs; the descriptor asserts spec conformance, so the profile has to enforce them.
+        // Every supported Recommendation makes description and datePublished root-entity MUSTs;
+        // the descriptor asserts spec conformance, so the profile has to enforce them. License is
+        // SHOULD-level in this profile: an absent license is valid, but a present one must be a
+        // reference or textual statement, never an empty value.
         requireText(root, "description", "root_description", issues);
         validateDatePublished(root, issues);
         JsonNode license = root.get("license");
-        if (referenceIds(license).isEmpty() && textValues(license).isEmpty()) {
-            issue(issues, "root_license", "RO-Crate root must declare license (a contextual entity "
-                    + "reference or a textual statement).");
+        if (license != null && !license.isNull()
+                && referenceIds(license).isEmpty() && textValues(license).isEmpty()) {
+            issue(issues, "root_license", "RO-Crate root license, when present, must be a "
+                    + "contextual entity reference or a textual statement.");
         }
         if (!textValues(root.get("identifier")).contains(profile.projectId())) {
             issue(issues, "project_id_mismatch", "RO-Crate root identifier must equal project id '"
@@ -439,6 +443,142 @@ public final class RoCrateProjectProfileValidator {
             requireReference(ontology.get("conformsTo"), profile.ontologySpecificationIri(),
                     "ontology_conformance_missing",
                     "The ontology entity conformsTo must reference the ontology specification.", issues);
+        }
+    }
+
+    /**
+     * Additive ontology-content extension checks. All extension properties are optional;
+     * these checks fire only when a producer actually emits extension data, and they
+     * reject malformed values (non-integer counts, unknown roles, bad fingerprints)
+     * without ever requiring the extension to be present.
+     */
+    private static void validateOntologyExtension(Map<String, JsonNode> entities,
+            RoCrateProjectProfile profile, List<RoCrateValidationIssue> issues) {
+        JsonNode ontology = entities.get(profile.ontologyIri());
+        if (ontology != null) {
+            for (String count : new String[] {
+                    RoCrateOntologyExtension.AXIOM_COUNT,
+                    RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT,
+                    RoCrateOntologyExtension.SIGNATURE_ENTITY_COUNT,
+                    RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT,
+                    RoCrateOntologyExtension.DIRECT_IMPORT_COUNT }) {
+                validateNonNegativeInteger(ontology, count, "extension_count", issues);
+            }
+            validateNonNegativeInteger(ontology, RoCrateOntologyExtension.IMPORT_DEPTH,
+                    "extension_count", issues);
+            JsonNode role = ontology.get(RoCrateOntologyExtension.IMPORT_ROLE);
+            if (role != null && !role.isNull() && !List.of("root", "direct", "transitive")
+                    .contains(role.isTextual() ? role.textValue() : null)) {
+                issue(issues, "extension_import_role",
+                        "Ontology extension importRole must be root, direct, or transitive.");
+            }
+            validateEntityTypeCounts(ontology, issues);
+            validateVersionIri(ontology, issues);
+        }
+        for (JsonNode entity : entities.values()) {
+            validateFingerprintFields(entity, issues);
+            validateDetached(entity, issues);
+            if (entity.has(RoCrateOntologyExtension.QC_STAGES)) {
+                validateQcStages(entity, issues);
+            }
+        }
+    }
+
+    private static void validateNonNegativeInteger(JsonNode entity, String property,
+            String code, List<RoCrateValidationIssue> issues) {
+        JsonNode value = entity.get(property);
+        if (value == null || value.isNull()) {
+            return;
+        }
+        if (!value.isIntegralNumber() || value.numberValue().longValue() < 0) {
+            issue(issues, code, "Extension property " + property
+                    + " must be a non-negative integer.");
+        }
+    }
+
+    private static void validateEntityTypeCounts(JsonNode entity,
+            List<RoCrateValidationIssue> issues) {
+        JsonNode counts = entity.get(RoCrateOntologyExtension.ENTITY_TYPE_COUNTS);
+        if (counts == null || counts.isNull()) {
+            return;
+        }
+        if (!counts.isObject()) {
+            issue(issues, "extension_entity_type_counts",
+                    "entityTypeCounts must be an object mapping entity type names to counts.");
+            return;
+        }
+        counts.fields().forEachRemaining(entry -> {
+            if (entry.getKey().isBlank() || !entry.getValue().isIntegralNumber()
+                    || entry.getValue().numberValue().longValue() < 0) {
+                issue(issues, "extension_entity_type_counts",
+                        "entityTypeCounts entries must map non-blank type names to non-negative integers.");
+            }
+        });
+    }
+
+    private static void validateVersionIri(JsonNode entity, List<RoCrateValidationIssue> issues) {
+        JsonNode value = entity.get(RoCrateOntologyExtension.VERSION_IRI);
+        if (value == null || value.isNull()) {
+            return;
+        }
+        if (!value.isTextual() || !ABSOLUTE_IRI.matcher(value.textValue()).matches()) {
+            issue(issues, "extension_version_iri", "versionIri must be an absolute IRI string.");
+        }
+    }
+
+    private static void validateFingerprintFields(JsonNode entity,
+            List<RoCrateValidationIssue> issues) {
+        for (String property : new String[] {
+                RoCrateOntologyExtension.SEMANTIC_FINGERPRINT,
+                RoCrateOntologyExtension.RDF_DATASET_FINGERPRINT,
+                RoCrateOntologyExtension.POLICY_SHA256,
+                RoCrateOntologyExtension.SNAPSHOT_HASH }) {
+            JsonNode value = entity.get(property);
+            if (value != null && !value.isNull()
+                    && (!value.isTextual() || value.textValue().isBlank())) {
+                issue(issues, "extension_fingerprint",
+                        "Extension fingerprint property " + property + " must be a non-empty string.");
+            }
+        }
+        JsonNode stable = entity.get(RoCrateOntologyExtension.RELEASE_STABLE);
+        if (stable != null && !stable.isNull() && !stable.isBoolean()) {
+            issue(issues, "extension_release_stable", "releaseStable must be a boolean.");
+        }
+        JsonNode gate = entity.get(RoCrateOntologyExtension.QC_GATE);
+        if (gate != null && !gate.isNull() && !List.of("pass", "fail", "error")
+                .contains(gate.isTextual() ? gate.textValue() : null)) {
+            issue(issues, "extension_qc_gate", "qcGate must be pass, fail, or error.");
+        }
+    }
+
+    private static void validateDetached(JsonNode entity, List<RoCrateValidationIssue> issues) {
+        JsonNode detached = entity.get(RoCrateOntologyExtension.DETACHED);
+        if (detached != null && !detached.isNull() && !detached.isBoolean()) {
+            issue(issues, "extension_detached", "detached must be a boolean.");
+        }
+        if (detached != null && detached.isBoolean() && detached.booleanValue()
+                && (entity.has("contentSize") || entity.has("sha256"))) {
+            issue(issues, "extension_detached_digests",
+                    "A detached entity must not carry contentSize or sha256 digests.");
+        }
+    }
+
+    private static void validateQcStages(JsonNode entity, List<RoCrateValidationIssue> issues) {
+        JsonNode stages = entity.get(RoCrateOntologyExtension.QC_STAGES);
+        if (!stages.isArray()) {
+            issue(issues, "extension_qc_stages", "qcStages must be an array of stage rows.");
+            return;
+        }
+        for (JsonNode stage : stages) {
+            if (!stage.isObject() || text(stage.get("stage")) == null
+                    || !List.of("pass", "fail", "error", "skipped")
+                            .contains(text(stage.get("status")))
+                    || !stage.path("findingCount").isIntegralNumber()
+                    || stage.path("findingCount").numberValue().longValue() < 0) {
+                issue(issues, "extension_qc_stages",
+                        "qcStages rows need a stage name, a pass/fail/error/skipped status, and a non-negative findingCount.");
+                return;
+            }
         }
     }
 

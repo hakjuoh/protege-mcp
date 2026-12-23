@@ -4789,6 +4789,39 @@
       }
     },
     {
+      "name": "generate_project_crate",
+      "description": "Generate a content-describing project-v1 RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, import closure, annotation-derived title/description/license/creator, and self-validation. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files after self-validation. Requires interoperability.ro_crate: true in the project policy.",
+      "annotations": {
+        "title": "Generate Project Crate",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "policy_path": {
+            "type": "string",
+            "description": "Optional explicit local project policy; otherwise discover it."
+          },
+          "root_artifact": {
+            "type": "string",
+            "description": "Optional override for the root artifact path (default the policy interoperability.root_artifact)."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "ISO-8601 UTC timestamp stamped as datePublished. Defaults to today (UTC)."
+          },
+          "write": {
+            "type": "boolean",
+            "description": "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html after self-validation."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "list_mappings",
       "description": "List canonical SSSOM mappings from the project-confined sidecar. Results use deterministic mapping-id order and revision-bound opaque cursor pagination; the ontology is never changed.",
       "annotations": {

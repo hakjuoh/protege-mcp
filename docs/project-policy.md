@@ -456,7 +456,7 @@ not exposed, and a strict release manifest must reject that token.
 
 ## Compatibility baseline
 
-The `0.9.0` public surface (**110 live tools, 15 prompts, 4 on-demand guide resources, and 54 headless
+The `0.9.0` public surface (**111 live tools, 15 prompts, 4 on-demand guide resources, and 54 headless
 stdio tools**) is pinned by deterministic test goldens (`v0.9.0-tools.json`, `v0.9.0-prompts.json`, and
 `v0.9.0-headless-tools.json`). Tool snapshots combine all MCP registration metadata and input schemas with
 the result fields documented in the manual; prompt snapshots include argument contracts and deterministic

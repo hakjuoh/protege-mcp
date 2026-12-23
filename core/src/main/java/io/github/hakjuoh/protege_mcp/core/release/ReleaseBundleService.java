@@ -25,7 +25,8 @@ public final class ReleaseBundleService {
             String semanticFingerprint, boolean releaseStable, GateResult gate,
             byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
             Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
-            List<Artifact> extraArtifacts) {
+            List<Artifact> extraArtifacts, boolean emitCrate, Object rdfDatasetFingerprint,
+            String reasoner) {
 
         public Request(String projectId, String ontologyIri, String versionIri,
                 String createdAt, Object license, String policySha256,
@@ -35,7 +36,19 @@ public final class ReleaseBundleService {
             this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
                     semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
-                    findingLimit, List.of());
+                    findingLimit, List.of(), false, null, null);
+        }
+
+        public Request(String projectId, String ontologyIri, String versionIri,
+                String createdAt, Object license, String policySha256,
+                String semanticFingerprint, boolean releaseStable, GateResult gate,
+                byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
+                Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
+                List<Artifact> extraArtifacts) {
+            this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
+                    semanticFingerprint, releaseStable, gate, ontologyBytes,
+                    ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
+                    findingLimit, extraArtifacts, false, null, null);
         }
 
         public Request {
@@ -113,15 +126,22 @@ public final class ReleaseBundleService {
             files.addAll(request.extraArtifacts());
         }
 
-        if (request.license() != null) {
+        // Crate emission is gated by the explicit interoperability.ro_crate opt-in, never by
+        // license presence. A license-less crate omits the license property entirely.
+        if (request.emitCrate()) {
             List<ReleaseCrate.CrateFile> crateFiles = new ArrayList<>();
             for (Artifact file : files) {
                 crateFiles.add(new ReleaseCrate.CrateFile(file.path(), file.mediaType(),
                         file.sha256(), file.bytes()));
             }
+            ReleaseCrate.Evidence evidence = new ReleaseCrate.Evidence(
+                    request.ontologyIri(), request.gate().gate().json(),
+                    request.semanticFingerprint(), request.rdfDatasetFingerprint(),
+                    request.policySha256(), request.releaseStable(), request.reasoner());
             String crate = ReleaseCrate.toJson(ReleaseCrate.build(request.projectId(), null,
                     request.versionIri(), request.createdAt(), request.license(),
-                    request.ontologyArtifactPath(), crateFiles));
+                    request.ontologyArtifactPath(), crateFiles, evidence));
+            validateCrateOrThrow(crate, request);
             files.add(text("ro-crate-metadata.json", "application/ld+json", crate));
         }
 
@@ -139,6 +159,68 @@ public final class ReleaseBundleService {
                 "reports/qc.json", baseline);
         files.add(text("manifest.json", "application/json", ReleaseManifest.toJson(manifest)));
         return new Bundle(files, manifest);
+    }
+
+    /**
+     * Self-validate a generated release crate against the RO-Crate 1.1 base requirements
+     * (descriptor, root, and extension well-formedness) and abort the bundle on errors.
+     * License is SHOULD-level here, so the check is structural, not profile-strict.
+     */
+    static void validateCrateOrThrow(String crateJson, Request request) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode document = ContractJson.mapper()
+                    .readTree(crateJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            com.fasterxml.jackson.databind.JsonNode graph = document.get("@graph");
+            if (graph == null || !graph.isArray()) {
+                throw new IllegalStateException("generated release crate has no @graph");
+            }
+            boolean descriptorOk = false;
+            boolean rootOk = false;
+            boolean ontologyOk = false;
+            for (com.fasterxml.jackson.databind.JsonNode entity : graph) {
+                String id = entity.path("@id").asText();
+                if ("ro-crate-metadata.json".equals(id)) {
+                    descriptorOk = entity.path("about").path("@id").asText().equals("./")
+                            && referenceIds(entity.get("conformsTo"))
+                                    .contains(ReleaseCrate.RO_CRATE_SPEC);
+                }
+                if ("./".equals(id)) {
+                    rootOk = entity.path("mainEntity").path("@id").asText()
+                            .equals(request.ontologyArtifactPath());
+                }
+                if (request.ontologyIri() != null && request.ontologyIri().equals(id)) {
+                    ontologyOk = true;
+                }
+            }
+            if (!descriptorOk || !rootOk || !ontologyOk) {
+                throw new IllegalStateException("generated release crate failed self-validation");
+            }
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("generated release crate failed self-validation", e);
+        }
+    }
+
+    private static java.util.Set<String> referenceIds(com.fasterxml.jackson.databind.JsonNode value) {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        if (value == null || value.isNull()) {
+            return ids;
+        }
+        if (value.isArray()) {
+            value.forEach(item -> {
+                String id = item.path("@id").asText();
+                if (!id.isEmpty()) {
+                    ids.add(id);
+                }
+            });
+        } else {
+            String id = value.path("@id").asText();
+            if (!id.isEmpty()) {
+                ids.add(id);
+            }
+        }
+        return ids;
     }
 
     /** Collect opt-in release artifacts gated by {@code release.include_mappings}. */

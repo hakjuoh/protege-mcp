@@ -122,9 +122,14 @@ public final class HeadlessReleaseGateService {
         String versionIri = root.getOntologyID().getVersionIRI().isPresent()
                 ? root.getOntologyID().getVersionIRI().get().toString() : null;
         boolean hasInteroperability = policy.effective().get("interoperability") instanceof Map<?, ?>;
+        boolean crateOptIn = policy.effective().get("interoperability") instanceof Map<?, ?> interop
+                && Boolean.TRUE.equals(interop.get("ro_crate"));
         Object license = hasInteroperability ? releaseLicense(snapshot) : null;
         List<Finding> releaseFindings = new ArrayList<>();
-        if (hasInteroperability && license == null) {
+        // License is SHOULD-level when the crate opt-in is on: emit without it.
+        if (hasInteroperability && license == null && !crateOptIn
+                && policy.effective().get("governance") instanceof Map<?, ?> governance
+                && Boolean.TRUE.equals(governance.get("require_license"))) {
             releaseFindings.add(finding("release.license_unavailable",
                     "The validated project metadata has no reusable release license.", Map.of()));
         }
@@ -216,7 +221,8 @@ public final class HeadlessReleaseGateService {
                     request.createdAt(), license, policy.digest(),
                     snapshot.fingerprint().semanticFingerprint(), true, gate, serialized.content(),
                     "ontology" + format.extension(), format.mediaType(), baseline.diff(),
-                    string(baseline.summary().get("version_iri")), request.limit(), extras));
+                    string(baseline.summary().get("version_iri")), request.limit(), extras,
+                    crateOptIn, null, null));
         }
 
         Map<String, Object> details = new LinkedHashMap<>();

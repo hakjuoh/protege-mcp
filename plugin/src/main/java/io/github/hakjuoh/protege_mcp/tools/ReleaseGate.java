@@ -90,6 +90,7 @@ final class ReleaseGate {
         final String policySha256;                     // nullable
         final String semanticFingerprint;
         final boolean releaseStable;
+        final boolean emitCrate;
         final boolean releaseInputsAligned;
         final String qcGate;
         // Serialized artifact material (null when the ontology could not be serialized cleanly).
@@ -118,6 +119,7 @@ final class ReleaseGate {
             this.policySha256 = b.policySha256;
             this.semanticFingerprint = b.semanticFingerprint;
             this.releaseStable = b.releaseStable;
+            this.emitCrate = b.emitCrate;
             this.releaseInputsAligned = b.releaseInputsAligned;
             this.qcGate = b.qcGate;
             this.ontologyBytes = b.ontologyBytes;
@@ -153,6 +155,7 @@ final class ReleaseGate {
             String policySha256;
             String semanticFingerprint;
             boolean releaseStable;
+            boolean emitCrate;
             boolean releaseInputsAligned;
             String qcGate;
             byte[] ontologyBytes;
@@ -244,7 +247,12 @@ final class ReleaseGate {
                             + "was running; QC evidence and serialization were not combined. Retry the "
                             + "gate on a stable workspace.", null, details));
         }
-        if (hasInteroperability && releaseLicense == null) {
+        // License is SHOULD-level: a missing license no longer blocks the release when the
+        // crate opt-in is on; the crate simply omits the property. The hard error survives
+        // only when interoperability is declared but crate emission is not opted in and a
+        // license was required by governance.
+        if (hasInteroperability && releaseLicense == null && !crateOptIn(policy)
+                && Boolean.TRUE.equals(governanceRequireLicense(policy))) {
             releaseFindings.add(finding("release.license_unavailable", "release",
                     FindingSeverity.ERROR,
                     "The validated project RO-Crate license could not be carried into the release "
@@ -393,6 +401,7 @@ final class ReleaseGate {
         b.projectId = str(policy.effective().get("project_id"));
         b.ontologyIri = cap.ontologyIri;
         b.license = releaseLicense;
+        b.emitCrate = crateOptIn(policy);
         b.policySha256 = policy.digest();
         b.semanticFingerprint = str(qc.get("semantic_fingerprint"));
         b.releaseStable = releaseStable && releaseInputsAligned;
@@ -749,7 +758,24 @@ final class ReleaseGate {
                 outcome.semanticFingerprint, outcome.releaseStable, outcome.gate,
                 outcome.ontologyBytes, outcome.ontologyArtifactPath, outcome.ontologyMediaType,
                 outcome.baselineDiff, str(outcome.baseline.get("version_iri")), outcome.limit,
-                outcome.extraArtifacts));
+                outcome.extraArtifacts, outcome.emitCrate, null, null));
+    }
+
+    /** Explicit {@code interoperability.ro_crate} opt-in: true only when set to {@code true}. */
+    static boolean crateOptIn(ProjectPolicy policy) {
+        if (policy == null || !policy.loaded()) {
+            return false;
+        }
+        Object interop = policy.effective().get("interoperability");
+        return interop instanceof Map<?, ?> map && Boolean.TRUE.equals(map.get("ro_crate"));
+    }
+
+    private static Object governanceRequireLicense(ProjectPolicy policy) {
+        Object governance = policy == null ? null : policy.effective().get("governance");
+        if (governance instanceof Map<?, ?> map) {
+            return map.get("require_license");
+        }
+        return null;
     }
 
     /** Copy the reviewed root Dataset license from the validated project RO-Crate. */

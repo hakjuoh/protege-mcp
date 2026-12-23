@@ -12,7 +12,7 @@ All **110 tools** the MCP server exposes, ordered by everyday ontology-engineeri
 category page documents every tool with its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version {{ site.version }} exposes **110 live tools, 15 prompts, 4 on-demand guide resources, and 54
+Version {{ site.version }} exposes **111 live tools, 15 prompts, 4 on-demand guide resources, and 54
 headless `stdio` tools** using MCP Java SDK 2.0.1 and the MCP 2025-11-25 tool contract: standard boolean
 `ToolAnnotations` classify read-only, destructive, idempotent, and open-world behavior, while each tool and
 input-property description carries its exact workflow, argument mapping, and recovery guidance.

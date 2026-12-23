@@ -165,9 +165,22 @@ class RoCrateProjectProfileValidatorTest {
         RoCrateValidationResult result = RoCrateProjectProfileValidator.validate(
                 manifest, RoCrateVersion.V1_1, profile());
 
+        // License is SHOULD-level: its absence is not an issue; only a malformed present
+        // license is rejected (covered by licensePresentButMalformedIsRejected).
         assertCode(result, "root_description");
         assertCode(result, "root_date_published");
-        assertCode(result, "root_license");
+        assertEquals(2, result.issues().size());
+    }
+
+    @Test
+    void licensePresentButMalformedIsRejected(@TempDir Path temp) throws Exception {
+        Map<String, Object> crate = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        rootEntity(crate).put("license", "");
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), crate);
+
+        assertCode(RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile()), "root_license");
     }
 
     @Test

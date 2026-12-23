@@ -132,7 +132,7 @@ public final class ProjectPolicyTools {
 
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(target,
                 live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
-                live.selectedReasoner(), configuredProjectId);
+                live.selectedReasoner(), configuredProjectId, live.snapshot());
         byte[] bytes = scaffold.policyBytes();
         synchronized (policyWriteLock(target)) {
             if (!overwrite && Files.exists(target)) {
@@ -363,7 +363,7 @@ public final class ProjectPolicyTools {
             PolicyContext live, DirectAccessPolicy.Rules rules, McpSyncServerExchange ex) {
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(target,
                 live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
-                live.selectedReasoner(), null);
+                live.selectedReasoner(), null, live.snapshot());
         final String yaml;
         try {
             yaml = ProjectPolicyPatcher.apply(
@@ -794,8 +794,15 @@ public final class ProjectPolicyTools {
             // registry; required-reasoner policy then correctly validates as unavailable.
         }
         Collections.sort(reasoners, String.CASE_INSENSITIVE_ORDER);
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot = null;
+        try {
+            snapshot = io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory
+                    .snapshot(active);
+        } catch (RuntimeException snapshotUnavailable) {
+            // Identity-only scaffold fallback; crate content generation needs no snapshot here.
+        }
         return new PolicyContext(document == null ? null : document.toPath(), ontologyIri,
-                reasoners, selectedReasoner);
+                reasoners, selectedReasoner, snapshot);
     }
 
     static String selectedReasoner(org.protege.editor.owl.model.OWLModelManager mm) {
@@ -894,5 +901,12 @@ public final class ProjectPolicyTools {
     }
 
     static record PolicyContext(Path documentPath, String activeOntologyIri,
-            List<String> installedReasoners, String selectedReasoner) { }
+            List<String> installedReasoners, String selectedReasoner,
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot) {
+
+        PolicyContext(Path documentPath, String activeOntologyIri,
+                List<String> installedReasoners, String selectedReasoner) {
+            this(documentPath, activeOntologyIri, installedReasoners, selectedReasoner, null);
+        }
+    }
 }

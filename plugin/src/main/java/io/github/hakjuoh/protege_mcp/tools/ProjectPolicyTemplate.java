@@ -326,6 +326,7 @@ final class ProjectPolicyTemplate {
                 # portable RO-Crate metadata and canonical RDF dataset fingerprints).
                 # interoperability:
                 #   profile: %PROFILE_IRI%
+                #   ro_crate: false  # set true to generate ro-crate-metadata.json on demand / in releases
                 #   additional_profiles: []
                 #   root_artifact: %ROOT_ARTIFACT%
                 #   metadata:
