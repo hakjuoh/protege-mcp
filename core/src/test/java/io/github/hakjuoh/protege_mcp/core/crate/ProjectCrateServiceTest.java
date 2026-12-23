@@ -130,6 +130,84 @@ class ProjectCrateServiceTest {
         assertTrue(json.contains("Agent Name"), json);
     }
 
+    @Test
+    void boundOntologiesBecomeExtraEntities(@TempDir Path temp) throws Exception {
+        Files.writeString(temp.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont/root> a owl:Ontology .\n");
+        Files.writeString(temp.resolve("module.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont/module> a owl:Ontology .\n");
+        Path policyPath = temp.resolve("project.yaml");
+        Files.writeString(policyPath, "plugin_version: '>=0.9.0'\n"
+                + "project_id: multi-ontology\n"
+                + "root_ontology: https://example.org/ont/root\n"
+                + "workspace:\n"
+                + "  files: [ontology.ttl, module.ttl]\n"
+                + "  ontologies:\n"
+                + "    - iri: https://example.org/ont/root\n"
+                + "      documents: [ontology.ttl]\n"
+                + "    - iri: https://example.org/ont/module\n"
+                + "      documents: [module.ttl]\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: ontology.ttl\n"
+                + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"
+                + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"
+                + "validation:\n"
+                + "  required_stages: [interoperability]\n");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
+                        .loadForCrateBootstrap(policyPath, temp.resolve("ontology.ttl"),
+                                null, null, true);
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+
+        var generation = ProjectCrateService.generate(snapshot(), policy, null,
+                "ontology.ttl", null, "2026-12-23", null, Map.of());
+        assertTrue(generation.validation().valid(),
+                () -> generation.validation().issues().toString());
+        String json = generation.crate().metadataJson();
+        assertTrue(json.contains("\"@id\" : \"https://example.org/ont/module\""), json);
+        assertTrue(json.contains("https://example.org/ont/module"), json);
+    }
+
+    @Test
+    void missingBoundDocumentFailsGeneration(@TempDir Path temp) throws Exception {
+        Files.writeString(temp.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont/root> a owl:Ontology .\n");
+        Path policyPath = temp.resolve("project.yaml");
+        Files.writeString(policyPath, "plugin_version: '>=0.9.0'\n"
+                + "project_id: multi-ontology-missing\n"
+                + "root_ontology: https://example.org/ont/root\n"
+                + "workspace:\n"
+                + "  files: [ontology.ttl, absent-module.ttl]\n"
+                + "  ontologies:\n"
+                + "    - iri: https://example.org/ont/module\n"
+                + "      documents: [absent-module.ttl]\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: ontology.ttl\n"
+                + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"
+                + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"
+                + "validation:\n"
+                + "  required_stages: [interoperability]\n");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
+                        .loadForCrateBootstrap(policyPath, temp.resolve("ontology.ttl"),
+                                null, null, true);
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+        java.io.IOException failure = org.junit.jupiter.api.Assertions.assertThrows(
+                java.io.IOException.class,
+                () -> ProjectCrateService.generate(snapshot(), policy, null,
+                        "ontology.ttl", null, "2026-12-23", null, Map.of()));
+        assertTrue(failure.getMessage().contains("absent-module.ttl"), failure.getMessage());
+    }
+
     private static Path writePolicy(Path temp, String rootArtifact) throws Exception {
         Path policy = temp.resolve("project.yaml");
         Files.writeString(policy, "plugin_version: '>=0.9.0'\n"

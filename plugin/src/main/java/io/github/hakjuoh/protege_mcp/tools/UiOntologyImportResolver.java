@@ -568,7 +568,8 @@ public final class UiOntologyImportResolver {
                             effectiveIri,
                             installedReasoners,
                             selectedReasoner,
-                            null);
+                            null,
+                            snapshotFor(normalizedDoc));
             baseYaml = preview.yaml();
         } else {
             if (!loaded.policy().valid()) {
@@ -607,7 +608,8 @@ public final class UiOntologyImportResolver {
                 createdNew,
                 normalizedDoc,
                 effectiveIri,
-                installedReasoners);
+                installedReasoners,
+                snapshotFor(normalizedDoc));
         if (!saveResult.saved() || saveResult.reloaded() == null) {
             throw new IOException(
                     saveResult.message() == null
@@ -905,6 +907,40 @@ public final class UiOntologyImportResolver {
 
         Path catalogPath = mergeCatalogMappings(normalizedDoc, mappings);
         return new DownloadResult(catalogPath, List.copyOf(downloads));
+    }
+
+    /**
+     * Best-effort live snapshot of the on-disk document for scaffold metadata
+     * generation; null (identity-only scaffolding) when the document cannot be
+     * parsed. Imports are silenced with a placeholder document, mirroring the
+     * import-probe loader, so no network access is attempted.
+     */
+    private static io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshotFor(Path document) {
+        Path placeholder = null;
+        try {
+            placeholder = Files.createTempFile("protege-mcp-scaffold-probe-", ".ofn");
+            Files.writeString(placeholder, "Ontology()\n");
+            Path probe = placeholder;
+            OWLOntologyManager manager = OwlManagers.createConcurrent();
+            manager.getIRIMappers().add(ignored -> IRI.create(probe.toUri()));
+            OWLOntology parsed = manager.loadOntologyFromOntologyDocument(
+                    new FileDocumentSource(document.toFile()),
+                    new OWLOntologyLoaderConfiguration()
+                            .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT)
+                            .setFollowRedirects(false));
+            return io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory.snapshot(parsed);
+        } catch (IOException | org.semanticweb.owlapi.model.OWLOntologyCreationException
+                | RuntimeException unavailable) {
+            return null;
+        } finally {
+            if (placeholder != null) {
+                try {
+                    Files.deleteIfExists(placeholder);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup.
+                }
+            }
+        }
     }
 
     private static ParsedOntologyMetadata validateAndInspectOntology(String importIri, byte[] bytes)

@@ -128,9 +128,11 @@ public final class HeadlessReleaseGateService {
         Object license = hasInteroperability ? releaseLicense(snapshot) : null;
         List<Finding> releaseFindings = new ArrayList<>();
         // License is SHOULD-level when the crate opt-in is on: emit without it.
+        // require_license lives under mappings in the policy schema; the legacy
+        // top-level governance section is still honored for forward compatibility.
         if (hasInteroperability && license == null && !crateOptIn
-                && policy.effective().get("governance") instanceof Map<?, ?> governance
-                && Boolean.TRUE.equals(governance.get("require_license"))) {
+                && (requireLicense(policy.effective().get("mappings"))
+                        || requireLicense(policy.effective().get("governance")))) {
             releaseFindings.add(finding("release.license_unavailable",
                     "The validated project metadata has no reusable release license.", Map.of()));
         }
@@ -440,8 +442,15 @@ public final class HeadlessReleaseGateService {
                 doc -> portableDocument(policy, doc));
     }
 
+    private static boolean requireLicense(Object section) {
+        return section instanceof Map<?, ?> map && Boolean.TRUE.equals(map.get("require_license"));
+    }
+
     private static Object releaseLicense(WorkspaceSnapshot snapshot) {
-        return ReleaseFormatSpec.extractRoCrateLicense(
+        // Policy interoperability.metadata.license outranks the pre-existing crate's
+        // root license; see ReleaseFormatSpec.policyLicense for the full precedence.
+        Object policy = ReleaseFormatSpec.policyLicense(snapshot.policy().effective());
+        return policy != null ? policy : ReleaseFormatSpec.extractRoCrateLicense(
                 snapshot.capturedAssets().getOrDefault("interoperability_manifest", List.of()));
     }
 

@@ -200,7 +200,9 @@ public final class CrateMetadataMapping {
     /**
      * First non-blank literal among the given properties in language preference order
      * (en, then x-default, then no-language, then first declared language). Duplicate values
-     * collapse by taking the first in snapshot order.
+     * collapse by taking the first in snapshot order. Property priority is outer: a
+     * higher-priority property wins over any language preference for a lower-priority
+     * property (e.g. dcterms:title over rdfs:label).
      */
     public static java.util.Optional<String> firstLiteral(OntologySnapshot snapshot,
             String... properties) {

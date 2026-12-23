@@ -88,6 +88,21 @@ public final class ProjectCrateService {
     }
 
     /**
+     * Generate from a pre-captured snapshot with caller-supplied extra snapshots;
+     * {@code workspace.ontologies} bindings are still auto-loaded and appended
+     * (bounded, project-root-contained, imports inert). A bound document that
+     * cannot be loaded fails generation instead of being silently dropped.
+     */
+    public static Generation generate(OntologySnapshot snapshot, ProjectPolicy policy,
+            String projectId, String rootArtifact, String rootMediaType,
+            String datePublished, Path metadataPath,
+            Map<String, byte[]> artifactBytesByPath,
+            List<OntologySnapshot> extraSnapshots) throws IOException {
+        return generate(snapshot, policy, projectId, rootArtifact, rootMediaType,
+                datePublished, metadataPath, artifactBytesByPath, extraSnapshots, false);
+    }
+
+    /**
      * Generate from a pre-captured immutable snapshot (e.g. taken on the EDT) instead of
      * re-traversing the live ontology. The root artifact's bytes are resolved before the
      * generator runs — caller-supplied bytes keyed by the effective artifact path first,
@@ -99,8 +114,30 @@ public final class ProjectCrateService {
             String projectId, String rootArtifact, String rootMediaType,
             String datePublished, Path metadataPath,
             Map<String, byte[]> artifactBytesByPath) throws IOException {
+        return generate(snapshot, policy, projectId, rootArtifact, rootMediaType,
+                datePublished, metadataPath, artifactBytesByPath, List.of(), false);
+    }
+
+    private static Generation generate(OntologySnapshot snapshot, ProjectPolicy policy,
+            String projectId, String rootArtifact, String rootMediaType,
+            String datePublished, Path metadataPath,
+            Map<String, byte[]> artifactBytesByPath,
+            List<OntologySnapshot> extraSnapshots, boolean extrasAlreadyLoaded) throws IOException {
         if (snapshot == null) {
             throw new IllegalArgumentException("snapshot must not be null");
+        }
+        if (!extrasAlreadyLoaded && policy != null && policy.loaded()
+                && policy.projectRoot() != null) {
+            // Back-compat: plain callers still get multi-ontology coverage.
+            String artifact = rootArtifactFromPolicy(policy, rootArtifact);
+            List<OntologySnapshot> extras = new ArrayList<>(
+                    extraSnapshots == null ? List.of() : extraSnapshots);
+            for (String document : boundDocuments(policy, artifact)) {
+                extras.add(loadBoundSnapshot(resolveBoundDocument(policy.projectRoot(), document),
+                        document));
+            }
+            return generate(snapshot, policy, projectId, rootArtifact, rootMediaType,
+                    datePublished, metadataPath, artifactBytesByPath, extras, true);
         }
         String id = policy != null && policy.loaded()
                 ? string(policy.effective().get("project_id")) : projectId;
@@ -138,7 +175,8 @@ public final class ProjectCrateService {
                 rootBytes == null ? null : (long) rootBytes.length,
                 rootBytes == null ? null : sha256(rootBytes));
         ProjectCrateGenerator.GeneratedCrate generated =
-                ProjectCrateGenerator.generate(snapshot, options, fallback, List.of());
+                ProjectCrateGenerator.generate(snapshot, options, fallback, List.of(),
+                        extraSnapshots == null ? List.of() : extraSnapshots);
         Path target = metadataPath != null ? metadataPath
                 : policy != null && policy.projectRoot() != null
                         ? policy.projectRoot().resolve(version.metadataFile()) : null;
@@ -187,6 +225,58 @@ public final class ProjectCrateService {
             return hex.toString();
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    /** First documents of {@code workspace.ontologies} bindings, excluding the root artifact. */
+    private static List<String> boundDocuments(ProjectPolicy policy, String rootArtifact) {
+        List<String> documents = new ArrayList<>();
+        if (policy.effective().get("workspace") instanceof Map<?, ?> workspace
+                && workspace.get("ontologies") instanceof List<?> rows) {
+            for (Object row : rows) {
+                if (row instanceof Map<?, ?> binding && binding.get("documents") instanceof List<?> docs
+                        && !docs.isEmpty() && docs.get(0) instanceof String first
+                        && !first.isBlank() && !first.equals(rootArtifact)
+                        && !documents.contains(first)) {
+                    documents.add(first);
+                }
+            }
+        }
+        return documents;
+    }
+
+    /** Resolve a bound document under the project root; refuse absolute or escaping paths. */
+    private static Path resolveBoundDocument(Path projectRoot, String document) throws IOException {
+        if (!isRelativePath(document)) {
+            throw new IOException("workspace.ontologies document is not a project-relative "
+                    + "path: " + document);
+        }
+        Path file = projectRoot.resolve(document).normalize();
+        if (!file.startsWith(projectRoot)) {
+            throw new IOException("workspace.ontologies document escapes the project root: "
+                    + document);
+        }
+        return file;
+    }
+
+    /** Load one bound document (imports inert) and snapshot it; failure is fatal, not dropped. */
+    private static OntologySnapshot loadBoundSnapshot(Path file, String document)
+            throws IOException {
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("workspace.ontologies document is not a regular file: "
+                    + document);
+        }
+        try {
+            org.semanticweb.owlapi.model.OWLOntologyManager manager =
+                    io.github.hakjuoh.protege_mcp.core.owl.OwlManagers
+                            .createWithoutImportResolution();
+            org.semanticweb.owlapi.model.OWLOntology loaded = manager
+                    .loadOntologyFromOntologyDocument(
+                            new org.semanticweb.owlapi.io.FileDocumentSource(file.toFile()));
+            return OntologySnapshotFactory.snapshot(loaded);
+        } catch (org.semanticweb.owlapi.model.OWLOntologyCreationException | RuntimeException failure) {
+            throw new IOException("failed to load workspace.ontologies document " + document
+                    + ": " + failure.getMessage(), failure);
         }
     }
 

@@ -1,5 +1,6 @@
 package io.github.hakjuoh.protege_mcp.core.crate;
 
+import java.util.List;
 import java.util.Map;
 
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping;
@@ -14,6 +15,13 @@ public final class RoCratePreview {
 
     public static String render(OntologySnapshot snapshot, CrateMetadataMapping.MappedMetadata mapped,
             ProjectCrateGenerator.Options options) {
+        return render(snapshot, mapped, options, List.of());
+    }
+
+    /** As {@link #render(OntologySnapshot, CrateMetadataMapping.MappedMetadata, ProjectCrateGenerator.Options)}
+     * plus an attached-files section linking every bundled file (reports, diff, …). */
+    public static String render(OntologySnapshot snapshot, CrateMetadataMapping.MappedMetadata mapped,
+            ProjectCrateGenerator.Options options, List<ProjectCrateGenerator.AttachedFile> attached) {
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\">\n<title>");
         html.append(esc(mapped.title() != null ? mapped.title() : options.projectId()));
@@ -48,6 +56,17 @@ public final class RoCratePreview {
                     .append("</td><td>").append(row.depth()).append("</td></tr>\n");
         }
         html.append("</table>\n");
+        if (attached != null && !attached.isEmpty()) {
+            html.append("<h2>Attached files</h2>\n<table><tr><th>File</th><th>Media type</th><th>Size</th><th>SHA-256</th></tr>\n");
+            for (ProjectCrateGenerator.AttachedFile file : attached) {
+                html.append("<tr><td><a href=\"").append(esc(file.path())).append("\">")
+                        .append(esc(file.path())).append("</a></td><td>")
+                        .append(esc(file.encodingFormat())).append("</td><td>")
+                        .append(file.bytes()).append("</td><td><code>")
+                        .append(esc(file.sha256())).append("</code></td></tr>\n");
+            }
+            html.append("</table>\n");
+        }
         if (snapshot.qc() != null) {
             html.append("<h2>QC</h2>\n<table>\n<tr><th>Gate</th><td>").append(esc(snapshot.qc().gate())).append("</td></tr>\n");
             html.append("<tr><th>Stages</th><td>").append(snapshot.qc().stagesRan()).append(" ran, ")

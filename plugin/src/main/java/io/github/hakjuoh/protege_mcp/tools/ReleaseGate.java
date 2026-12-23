@@ -791,18 +791,34 @@ final class ReleaseGate {
         return interop instanceof Map<?, ?> map && Boolean.TRUE.equals(map.get("ro_crate"));
     }
 
+    // require_license lives under mappings in the policy schema; the legacy
+    // top-level governance section is still honored for forward compatibility.
     private static Object governanceRequireLicense(ProjectPolicy policy) {
-        Object governance = policy == null ? null : policy.effective().get("governance");
+        if (policy == null) {
+            return null;
+        }
+        Object mappings = policy.effective().get("mappings");
+        if (mappings instanceof Map<?, ?> map && map.get("require_license") != null) {
+            return map.get("require_license");
+        }
+        Object governance = policy.effective().get("governance");
         if (governance instanceof Map<?, ?> map) {
             return map.get("require_license");
         }
         return null;
     }
 
-    /** Copy the reviewed root Dataset license from the validated project RO-Crate. */
+    /**
+     * Release license: policy {@code interoperability.metadata.license} first, then the
+     * reviewed root Dataset license from the validated project RO-Crate (see
+     * {@code ReleaseFormatSpec.policyLicense} for the full precedence).
+     */
     private static Object releaseLicense(ProjectPolicy policy) {
-        return io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec
-                .extractRoCrateLicense(policy.assets().getOrDefault("interoperability_manifest", List.of()));
+        Object policyLicense = io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec
+                .policyLicense(policy.effective());
+        return policyLicense != null ? policyLicense
+                : io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec
+                        .extractRoCrateLicense(policy.assets().getOrDefault("interoperability_manifest", List.of()));
     }
 
     // ================================================================== formats + helpers

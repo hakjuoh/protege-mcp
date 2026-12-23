@@ -184,6 +184,30 @@ class ReleaseCoreTest {
     }
 
     @Test
+    void bundleWithInvalidCrateDateAbortsWithoutArtifacts() throws Exception {
+        byte[] ontology = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        GateResult gate = GateResult.aggregate(">=0.9.0", FP, List.of("release"),
+                List.of(new StageResult("release", StageStatus.PASS, null, List.of(), Map.of())),
+                FindingSeverity.ERROR);
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot =
+                new io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot(
+                        "https://example.org/ont", "https://example.org/ont/1.0.0", false, 12, 10,
+                        Map.of("Class", 2), 2, 1, List.of(),
+                        List.of(new io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow(
+                                "https://example.org/ont", "https://example.org/ont/1.0.0", null,
+                                "root", 0, true)), List.of(), null);
+        ReleaseBundleService.Request request = new ReleaseBundleService.Request(
+                "proj", "https://example.org/ont", "https://example.org/ont/1.0.0",
+                "2026-99-99T00:00:00Z", null, FP, FP, true, gate, ontology, "ontology.ttl",
+                "text/turtle", null, null, 50, List.of(), true, null, null, List.of(), snapshot);
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> ReleaseBundleService.build(request));
+        assertTrue(failure.getMessage().contains("failed self-validation"),
+                failure.getMessage());
+    }
+
+    @Test
     void artifactStoreWritesAtomicallyWithCorrectDigestAndConfinement(@TempDir Path temp) {
         ArtifactStore store = new ArtifactStore(temp);
         ArtifactStore.Written written = store.writeText("reports/qc.md", "# hi\n");

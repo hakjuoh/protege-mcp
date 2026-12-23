@@ -70,6 +70,21 @@ class ProjectPolicyRegistrySyncTest {
     }
 
     @Test
+    void createWritesScaffoldMetadataAtTheDeclaredPath(@TempDir Path directory) throws Exception {
+        Path ontology = Files.writeString(directory.resolve("ontology.ttl"), "");
+        ProjectPolicyRegistrySync.Preview preview = ProjectPolicyRegistrySync.preview(
+                ontology, "https://example.org/root", List.of(), null, ProviderOwnerConfig.empty(),
+                List.of(new ProjectPolicyRegistrySync.WorkspaceDocument(
+                        "https://example.org/root", ontology)));
+        ProjectPolicyRegistrySync.Result result = ProjectPolicyRegistrySync.apply(
+                ontology, "https://example.org/root", List.of(), preview, ProviderOwnerConfig.empty());
+        assertTrue(result.created());
+        // metadataPath is now real: create() persists the scaffold crate next to the policy.
+        assertTrue(Files.isRegularFile(directory.resolve("ro-crate-metadata.json")),
+                "RegistrySync.create should write the scaffold metadata");
+    }
+
+    @Test
     void initializesAMissingWorkspaceDirectly(@TempDir Path directory) throws Exception {
         Path ontology = Files.writeString(directory.resolve("ontology.ttl"), "");
         Path module = Files.writeString(directory.resolve("module.rdf"), "");
@@ -200,7 +215,8 @@ class ProjectPolicyRegistrySyncTest {
         assertTrue(created.policy().valid());
         assertEquals(PolicyVersionRange.currentRange(), created.policy().pluginVersion());
         assertEquals("ebi", provider(created.policy()).get("origin_alias"));
-        assertFalse(Files.exists(directory.resolve("ro-crate-metadata.json")));
+        assertTrue(Files.isRegularFile(directory.resolve("ro-crate-metadata.json")),
+                "create() now writes the scaffold metadata at its declared path");
         String authored = Files.readString(created.path());
         assertTrue(authored.contains("# Protégé MCP project policy"));
         assertFalse(authored.contains("https://www.ebi.ac.uk/ols4"));

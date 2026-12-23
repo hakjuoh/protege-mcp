@@ -38,6 +38,9 @@ public final class ProjectCrateGenerator {
     public static final String PREVIEW_FILE = "ro-crate-preview.html";
     public static final String TOOL_ID = "https://github.com/hakjuoh/protege-mcp";
     private static final String EXT = RoCrateOntologyExtension.NAMESPACE;
+    // The RO-Crate @context does not define a "versionInfo" term, so emit the full
+    // owl:versionInfo IRI (as with wfrun#sha256), preserving the source semantics.
+    private static final String OWL_VERSION_INFO = "http://www.w3.org/2002/07/owl#versionInfo";
 
     private ProjectCrateGenerator() {
     }
@@ -285,7 +288,8 @@ public final class ProjectCrateGenerator {
             graph.add(entity);
         }
 
-        String preview = RoCratePreview.render(snapshot, mapped, options);
+        String preview = RoCratePreview.render(snapshot, mapped, options,
+                attached == null ? List.of() : attached);
         Map<String, Object> previewEntity = new LinkedHashMap<>();
         previewEntity.put("@id", PREVIEW_FILE);
         previewEntity.put("@type", "File");
@@ -362,7 +366,7 @@ public final class ProjectCrateGenerator {
             entity.put("description", mapped.description());
         }
         if (mapped.versionInfo() != null) {
-            entity.put("versionInfo", mapped.versionInfo());
+            entity.put(OWL_VERSION_INFO, mapped.versionInfo());
         }
         entity.put("conformsTo", ref(options.ontologySpecificationIri()));
         entity.put(EXT + "axiomCount", snapshot.axiomCount());
@@ -392,7 +396,7 @@ public final class ProjectCrateGenerator {
             entity.put(EXT + "versionIri", snapshot.versionIri());
         }
         if (mapped.versionInfo() != null) {
-            entity.put("versionInfo", mapped.versionInfo());
+            entity.put(OWL_VERSION_INFO, mapped.versionInfo());
         }
         entity.put("conformsTo", ref(options.ontologySpecificationIri()));
         entity.put(EXT + "axiomCount", snapshot.axiomCount());

@@ -86,7 +86,7 @@ final class ProjectPolicyScaffold {
         }
         CatalogBoundaryHint catalogBoundary = inspectCatalogBoundary(document.getParent(), projectRoot);
         return new Scaffold(projectRoot, projectId, ProjectPolicyTemplate.GENERAL, template.pluginVersion(),
-                rootArtifact, template, policyBytes, null,
+                rootArtifact, template, policyBytes, projectRoot.resolve(RO_CRATE_METADATA),
                 metadataBytes, catalogBoundary, previewHtmlBytes);
     }
 

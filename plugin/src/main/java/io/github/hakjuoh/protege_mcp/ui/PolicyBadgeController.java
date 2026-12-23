@@ -212,7 +212,18 @@ final class PolicyBadgeController {
                 reasoners,
                 selectedReasoner,
                 this::requestPolicyRefresh,
-                this::onSyncPolicyClicked);
+                this::onSyncPolicyClicked,
+                () -> {
+                    if (mm == null) {
+                        return null;
+                    }
+                    try {
+                        return io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory
+                                .snapshot(mm.getActiveOntology());
+                    } catch (RuntimeException unavailable) {
+                        return null;
+                    }
+                });
     }
 
     void onSyncPolicyClicked() {

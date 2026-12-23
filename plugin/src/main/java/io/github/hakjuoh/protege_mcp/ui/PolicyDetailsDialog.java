@@ -33,6 +33,20 @@ final class PolicyDetailsDialog {
             String selectedReasoner,
             Runnable onSaved,
             java.util.function.Consumer<Runnable> onSyncPreferences) {
+        showEditor(owner, policyPath, activeDocument, activeOntologyIri, installedReasoners,
+                selectedReasoner, onSaved, onSyncPreferences, null);
+    }
+
+    static void showEditor(
+            Component owner,
+            Path policyPath,
+            Path activeDocument,
+            String activeOntologyIri,
+            List<String> installedReasoners,
+            String selectedReasoner,
+            Runnable onSaved,
+            java.util.function.Consumer<Runnable> onSyncPreferences,
+            java.util.function.Supplier<io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot> snapshotSource) {
         Window window = owner == null ? null : SwingUtilities.getWindowAncestor(owner);
         JDialog dialog = new JDialog(window, "Project Policy Editor",
                 java.awt.Dialog.ModalityType.APPLICATION_MODAL);
@@ -47,7 +61,10 @@ final class PolicyDetailsDialog {
                 selectedReasoner,
                 onSaved,
                 onSyncPreferences,
-                dialog::dispose);
+                dialog::dispose,
+                java.util.concurrent.ForkJoinPool.commonPool(),
+                SwingUtilities::invokeLater,
+                snapshotSource);
         dialog.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosing(java.awt.event.WindowEvent e) {

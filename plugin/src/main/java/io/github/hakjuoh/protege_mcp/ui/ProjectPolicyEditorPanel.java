@@ -60,6 +60,9 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private final Runnable onClose;
     private final Executor workerExecutor;
     private final Consumer<Runnable> edtDispatcher;
+    // Live snapshot source (captured on the EDT by the caller); null degrades to
+    // identity-only scaffolding, as before.
+    private final java.util.function.Supplier<io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot> snapshotSource;
 
     private final JLabel rootLabel = new JLabel();
     private final JLabel pathLabel = new JLabel();
@@ -122,7 +125,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
             Runnable onClose) {
         this(policyPath, activeDocument, activeOntologyIri, installedReasoners, selectedReasoner,
                 onSaved, onSyncPreferences, onClose,
-                ForkJoinPool.commonPool(), SwingUtilities::invokeLater);
+                ForkJoinPool.commonPool(), SwingUtilities::invokeLater, null);
     }
 
     ProjectPolicyEditorPanel(
@@ -136,6 +139,22 @@ final class ProjectPolicyEditorPanel extends JPanel {
             Runnable onClose,
             Executor workerExecutor,
             Consumer<Runnable> edtDispatcher) {
+        this(policyPath, activeDocument, activeOntologyIri, installedReasoners, selectedReasoner,
+                onSaved, onSyncPreferences, onClose, workerExecutor, edtDispatcher, null);
+    }
+
+    ProjectPolicyEditorPanel(
+            Path policyPath,
+            Path activeDocument,
+            String activeOntologyIri,
+            List<String> installedReasoners,
+            String selectedReasoner,
+            Runnable onSaved,
+            Consumer<Runnable> onSyncPreferences,
+            Runnable onClose,
+            Executor workerExecutor,
+            Consumer<Runnable> edtDispatcher,
+            java.util.function.Supplier<io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot> snapshotSource) {
         super(new BorderLayout(8, 8));
         this.policyPath = policyPath;
         this.activeDocument = activeDocument;
@@ -148,6 +167,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
         this.onClose = onClose;
         this.workerExecutor = workerExecutor;
         this.edtDispatcher = edtDispatcher;
+        this.snapshotSource = snapshotSource;
 
         buildUi();
         loadFromDisk();
@@ -364,6 +384,18 @@ final class ProjectPolicyEditorPanel extends JPanel {
         updateButtons();
     }
 
+    /** Live snapshot for scaffold metadata generation; null when no source is wired. */
+    private io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot() {
+        if (snapshotSource == null) {
+            return null;
+        }
+        try {
+            return snapshotSource.get();
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
     private boolean hasEffectivePolicy() {
         return currentPolicy != null
                 && currentPolicy.loaded()
@@ -394,7 +426,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         && activeDocument != null && activeOntologyIri != null)
                         ? ProjectPolicyEditorService.previewStarter(
                                 policyPath, activeDocument, activeOntologyIri,
-                                installedReasoners, selectedReasoner, null)
+                                installedReasoners, selectedReasoner, null, snapshot())
                         : null;
                 edtDispatcher.accept(() -> {
                     if (!opGeneration.isCurrent(gen)) {
@@ -427,7 +459,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
             try {
                 StarterPreview preview = ProjectPolicyEditorService.previewStarter(
                         policyPath, activeDocument, activeOntologyIri,
-                        installedReasoners, selectedReasoner, null);
+                        installedReasoners, selectedReasoner, null, snapshot());
                 edtDispatcher.accept(() -> {
                     if (!opGeneration.isCurrent(gen)) {
                         return;
@@ -582,7 +614,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         : draft;
                 SaveResult result = ProjectPolicyEditorService.save(
                         policyPath, effectiveYaml, expectedHash, !fileExists,
-                        activeDocument, activeOntologyIri, installedReasoners);
+                        activeDocument, activeOntologyIri, installedReasoners, snapshot());
                 edtDispatcher.accept(() -> {
                     if (!opGeneration.isCurrent(gen)) {
                         return;
