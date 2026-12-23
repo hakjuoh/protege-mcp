@@ -93,7 +93,7 @@ The plugin's extension points (views, tabs, preference panels, the editor-kit ho
 
 1. **Declare the metadata.** Add an entry (`name`, `description`, `annotations`, `input_schema`) to the shared
    catalog resource
-   [`mcp-catalog.json`](https://github.com/hakjuoh/protege-mcp/blob/main/plugin/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json):
+   [`mcp-catalog.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json):
    - `name` — a stable, snake_case tool name.
    - `description` — what it does and when to use it (LLM clients rely on this).
    - `annotations` — all five standard MCP behavior fields: a non-blank `title` and boolean

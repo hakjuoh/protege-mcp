@@ -10,6 +10,8 @@ permalink: /prompts/
 MCP *prompts* are reusable, guided ontology workflows you pick in your MCP client (Claude Code, Codex, Antigravity, OpenCode, VS Code, Claude Desktop). Each one expands to a single user message that tells the model which Protégé MCP tools to call and in what safe order — orient with context first, preview destructive edits, confirm before writing, and verify with the reasoner. Prompts are pure templates: they carry no model access and cause no side effects; all real work happens through the tools they instruct.
 {: .fs-6 .fw-300 }
 
+All 15 prompts are exposed by the live Protégé MCP server. The headless `stdio` server (`protege-mcp-cli serve --transport stdio`) exposes the five headless-applicable prompts (`audit_ontology`, `author_sparql_query`, `author_competency_question`, `triage_mappings`, and `extract_ontology_patterns`) and excludes prompts whose primary workflow requires live-only editor, Undo, or commit tools. Both servers also expose all four static `protege://guides/*` MCP resources.
+
 ## Table of contents
 {: .no_toc .text-delta }
 

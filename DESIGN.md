@@ -321,7 +321,7 @@ one identity as interchangeable with another.
 The plugin catalog contains **134 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
 The authoritative metadata is the validated resource:
 
-`plugin/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
+`core/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
 
 It supplies every name, description, `ToolAnnotations`, JSON input schema, and prompt argument (with typed
 schemas for newer domain families supplied by shared `core/contracts` builders and configurable wire profiles

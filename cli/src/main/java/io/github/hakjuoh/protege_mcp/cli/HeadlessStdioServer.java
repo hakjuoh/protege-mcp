@@ -27,24 +27,37 @@ import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.InitializeChannels;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiatedProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiationException;
+import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
+import io.github.hakjuoh.protege_mcp.core.prompts.PromptDefinitions;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
 import io.modelcontextprotocol.server.McpServer;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncPromptSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecification;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.ClientCapabilities;
+import io.modelcontextprotocol.spec.McpSchema.GetPromptResult;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCMessage;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCRequest;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCResponse;
 import io.modelcontextprotocol.spec.McpSchema.LoggingLevel;
+import io.modelcontextprotocol.spec.McpSchema.Prompt;
+import io.modelcontextprotocol.spec.McpSchema.PromptArgument;
+import io.modelcontextprotocol.spec.McpSchema.PromptMessage;
+import io.modelcontextprotocol.spec.McpSchema.ReadResourceResult;
+import io.modelcontextprotocol.spec.McpSchema.Resource;
+import io.modelcontextprotocol.spec.McpSchema.Role;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
+import io.modelcontextprotocol.spec.McpSchema.TextContent;
+import io.modelcontextprotocol.spec.McpSchema.TextResourceContents;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpServerSession;
 import io.modelcontextprotocol.spec.McpServerTransport;
@@ -104,13 +117,19 @@ final class HeadlessStdioServer {
         McpServerTransportProvider transport = new ProfileFilteringStdioTransportProvider(
                 rawTransport, ceiling, capabilities, catalogTools, sessionProfile,
                 effectiveOutputProfile, registeredTools, inScopeCandidatesRef);
+        List<SyncPromptSpecification> promptSpecs = buildHeadlessPrompts();
+        List<SyncResourceSpecification> resourceSpecs = buildHeadlessResources();
         McpSyncServer server = McpServer.sync(transport)
                 .serverInfo("protege-mcp-headless", Main.VERSION)
                 .capabilities(ServerCapabilities.builder()
                         .tools(false)
+                        .prompts(false)
+                        .resources(false, false)
                         .build())
                 .instructions("Offline, project-confined ontology QC, import-lock, and release tools. "
-                        + "Call get_headless_capabilities before assuming a live Protégé operation exists.")
+                        + "Call get_headless_capabilities before assuming a live Protégé operation exists. "
+                        + "Detailed workflow guides are available on demand as MCP resources "
+                        + "(resources/list, protege://guides/*).")
                 // Stdio has one blocking reader. Inline handlers stop that reader until the result is
                 // ready, providing transport backpressure and preventing queued writes from racing.
                 .immediateExecution(true)
@@ -118,6 +137,8 @@ final class HeadlessStdioServer {
                 .jsonMapper(jsonMapper)
                 .jsonSchemaValidator(schemaValidator)
                 .tools(specs)
+                .prompts(promptSpecs)
+                .resources(resourceSpecs)
                 .build();
         try {
             try {
@@ -144,6 +165,42 @@ final class HeadlessStdioServer {
         IOException late = boundedOutput.violation();
         if (late != null) throw late;
         return 0;
+    }
+
+    private static List<SyncPromptSpecification> buildHeadlessPrompts() {
+        return PromptDefinitions.headlessApplicable().stream()
+                .map(def -> {
+                    List<PromptArgument> args = def.arguments().stream()
+                            .map(a -> new PromptArgument(a.name(), a.description(), a.required()))
+                            .toList();
+                    Prompt prompt = new Prompt(def.name(), def.description(), args);
+                    return new SyncPromptSpecification(prompt, (exchange, request) -> {
+                        String text = def.render(request == null ? Map.of() : request.arguments());
+                        PromptMessage msg = new PromptMessage(Role.USER, new TextContent(text));
+                        return new GetPromptResult(def.description(), List.of(msg));
+                    });
+                })
+                .toList();
+    }
+
+    private static List<SyncResourceSpecification> buildHeadlessResources() {
+        return GuideResources.guides().stream()
+                .map(guide -> {
+                    String text = guide.content();
+                    Resource resource = Resource.builder()
+                            .uri(guide.uri())
+                            .name(guide.name())
+                            .title(guide.title())
+                            .description(guide.description())
+                            .mimeType(GuideResources.MIME_TYPE)
+                            .size((long) text.getBytes(StandardCharsets.UTF_8).length)
+                            .build();
+                    return new SyncResourceSpecification(resource, (exchange, request) ->
+                            new ReadResourceResult(List.of(
+                                    new TextResourceContents(
+                                            guide.uri(), GuideResources.MIME_TYPE, text))));
+                })
+                .toList();
     }
 
     private static List<ToolNameSuggester.Candidate> candidatesFor(

@@ -168,6 +168,20 @@ the supported set, and the exact live Protégé tool names that are unavailable 
 dialogs, live Protégé window switching, and live Undo/commit tools (`commit_change_set`, `apply_changes`, `save_ontology`,
 `close_ontology`, etc.) are never simulated headlessly and remain omitted from `tools/list`.
 
+The stdio server also advertises the MCP **prompts** and **resources** capabilities from the shared core catalog:
+
+- **Prompts (`prompts/list`, `prompts/get`):** exposes the headless-applicable subset of guided workflows —
+  `audit_ontology`, `author_sparql_query`, `author_competency_question`, `triage_mappings`, and
+  `extract_ontology_patterns` — with identical expansions to the live server. Prompts whose primary workflow
+  requires live-only Protégé editor, Undo, or commit tools (such as `add_subclass_safely`,
+  `refactor_entity_safely`, `bootstrap_ontology`, `author_swrl_rule`, `author_definition_qc`, and
+  `audit_axioms_aba`) are intentionally excluded from headless `prompts/list`.
+- **Guide resources (`resources/list`, `resources/read`):** exposes all four static `text/markdown` workflow
+  guides (`protege://guides/exploration`, `protege://guides/authoring`, `protege://guides/verification`, and
+  `protege://guides/alignment-release`) with the same content as the live server. Note that the guides document
+  the full catalog and therefore reference some live-only tools (such as `get_ui_context` and
+  `commit_change_set`) that are absent from headless `tools/list`.
+
 The process is always offline (`network="allow"` fails closed) and confines every caller-supplied document, baseline, and output
 path beneath the fixed project root. `write_import_lock`, `prepare_release`, and `export_audit_log` default to `dry_run=true`;
 an explicit false value uses the same checksum/drift/atomic-replacement safeguards as their CLI commands. `load_ontology` and
