@@ -29,12 +29,13 @@ None.
 **Workflow**
 
 1. Call `get_ontology_context` to orient (size, roots, reasoner state), and `inspect_imports(check_framework_conflicts=true)` when auditing multi-module or multi-framework ontologies.
-2. Call `get_project_policy`; when loaded, run `run_project_qc` and treat `gate=error` as an incomplete audit, never a pass/fail policy verdict. With no policy, run the legacy `validate_ontology(include_quality_smells=true)` + `validate_governance` audit and say that it is not a reproducible project gate.
+2. Call `get_project_policy`; when loaded, run `run_project_qc` and treat `gate=error` as an incomplete audit, never a pass/fail policy verdict. With no policy, run an ad-hoc `validate_ontology(include_quality_smells=true)` + `validate_governance` audit and note that it is not a reproducible project gate.
 3. If project QC did not already run a current reasoner stage, call `run_reasoner` for logical problems. If it reports the ontology INCONSISTENT, call `explain_inconsistency` to find the contradicting axioms; otherwise call `get_unsatisfiable_classes`.
 4. For the most important findings, call `get_entity_context` on the offending terms to understand them before suggesting changes.
 5. Summarise the issues by severity and propose concrete fixes with `preview_change_set`. After approval,
    pass its exact id/revision to `commit_change_set`; a revision conflict is reported rather than merged.
-   `preview_changes` then `apply_changes` with `verify=rollback` remains the older-server fallback.
+   For simple single-shot batches without a cached token, `preview_changes` followed by `apply_changes`
+   with `verify=rollback` can also be used.
 
 ---
 

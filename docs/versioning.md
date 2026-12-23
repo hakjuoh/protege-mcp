@@ -23,13 +23,13 @@ Protégé MCP aims to follow [**Semantic Versioning**](https://semver.org/): `MA
 
 | Bump | When | Example |
 | --- | --- | --- |
-| **PATCH** | Bug fixes and behaviour-preserving improvements. | `0.3.2 → 0.3.3` |
-| **MINOR** | New, backward-compatible capability (typically new tools or a new subsystem). | `0.3.0` added the Ontology Assistant; `0.3.2` added SPARQL. |
-| **MAJOR** | Backward-incompatible changes. | — |
+| **PATCH** | Bug fixes and behaviour-preserving improvements. | `0.9.0 → 0.9.1` |
+| **MINOR** | New capability (typically new tools or a new subsystem); pre-1.0 minor bumps may also include breaking simplifications. | `0.9.0 → 0.10.0` |
+| **MAJOR** | Backward-incompatible changes after `1.0.0`. | `1.0.0 → 2.0.0` |
 
 {: .note }
-> The project is **pre-1.0**, so a MINOR release can carry sizeable new features (e.g. the whole
-> Ontology Assistant landed in `0.3.0`). The tool count is called out in each release's notes.
+> The project is **pre-1.0**, so a MINOR release can carry sizeable new subsystems or deliberate
+> contract simplifications. The tool count and any breaking changes are called out in each release's notes.
 
 The Maven project version in [`pom.xml`](https://github.com/hakjuoh/protege-mcp/blob/main/pom.xml) is the
 single source of truth for the current version, and the release tag must match it (see below).
@@ -149,7 +149,7 @@ Only after the matching release asset exists, bump
 > `main`, so doing so creates a window where every installed client is offered a 404 update.
 
 {: .warning }
-> OSGi orders an empty qualifier *before* a non-empty one, so `0.1.0 < 0.1.0.SNAPSHOT`. To update over
+> OSGi orders an empty qualifier *before* a non-empty one, so `0.9.0 < 0.9.0.SNAPSHOT`. To update over
 > an installed dev/SNAPSHOT build, bump the micro/minor rather than relying on a qualifier.
 
 ## Finding a specific version

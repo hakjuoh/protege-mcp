@@ -6,7 +6,7 @@ nav_order: 5
 # End-to-end workflows
 {: .no_toc }
 
-Protégé MCP exposes 117 focused tools so every step stays deterministic, previewable, and auditable.
+Protégé MCP exposes 134 focused tools so every step stays deterministic, previewable, and auditable.
 This guide shows how those tools compose into five common ontology-engineering workflows — whether
 you drive them from an external MCP client, the in-app [Ontology Assistant](ontology-assistant.html),
 or the built-in [Prompts](prompts/).
@@ -25,23 +25,26 @@ or the built-in [Prompts](prompts/).
 Use this sequence when opening a new or multi-module ontology to map its structure, recurring design
 patterns, import hazards, and modeling quality issues before making any edits.
 
-1. **Snapshot the workspace**: call [`get_ontology_context`](tools/context-validation.html#get_ontology_context)
-   for signature counts, root classes, prefixes, imports, and reasoner state.
-2. **Extract recurring patterns**: call [`summarize_ontology`](tools/explore-search.html#summarize_ontology)
+1. **Snapshot the workspace**: call [`get_ontology_context`](tools/exploration.html#get_ontology_context)
+   for signature counts, root classes, prefixes, imports, and reasoner state (and
+   [`get_ui_context`](tools/ui-assistant.html#get_ui_context) when you want to inspect the user's
+   currently active tab, visible panels, and selected entity in Protégé Desktop).
+2. **Extract recurring patterns**: call [`summarize_ontology`](tools/exploration.html#summarize_ontology)
    with `include_patterns=true` to inspect `restriction_patterns[]` (with sibling `coverage_ratio`),
    graph-derived `twin_patterns[]`, and `relation_signatures[]` (including complex domain/range
    expressions, inverses, and property characteristics).
-3. **Check import & framework integrity**: call [`inspect_imports`](tools/documents.html#inspect_imports)
+3. **Check import & framework integrity**: call [`inspect_imports`](tools/workspace-documents.html#inspect_imports)
    with `check_framework_conflicts=true` to detect missing imports, cycles, version divergence
    (`upper_ontology_version_conflict`), competing upper hierarchies (`incompatible_upper_frameworks`),
    inline cross-module re-axiomatization, and cross-namespace `label_collisions`.
 4. **Run structural + smell QC**:
    * If a project policy exists (`get_project_policy` → `policy_loaded=true`), run
-     [`run_project_qc`](tools/quality.html#run_project_qc) for the strict reproducible gate.
-   * Otherwise, run [`validate_ontology`](tools/context-validation.html#validate_ontology) with
+     [`run_project_qc`](tools/policy-release.html#run_project_qc) for the strict reproducible gate.
+   * Otherwise, run [`validate_ontology`](tools/validation-quality.html#validate_ontology) with
      `include_quality_smells=true` (all 11 built-in checks + 28 opt-in smells; see
-     [QC checks & smells](tools/qc-checks.html)) alongside
-     [`validate_governance`](tools/context-validation.html#validate_governance).
+     [QC checks & smells](tools/qc-checks.html)) or
+     [`audit_modeling_quality`](tools/validation-quality.html#audit_modeling_quality) alongside
+     [`validate_governance`](tools/validation-quality.html#validate_governance).
 
 ---
 
@@ -50,11 +53,11 @@ patterns, import hazards, and modeling quality issues before making any edits.
 Use this loop when adding or formalizing a term so natural-language definitions stay aligned with
 formal OWL 2 axioms and project annotation conventions.
 
-1. **Ground existing terms**: call [`search_entities`](tools/explore-search.html#search_entities)
+1. **Ground existing terms**: call [`search_entities`](tools/exploration.html#search_entities)
    (with `queries[]` for batch lookup and `include_definitions=true`) so you reuse existing classes
    and properties instead of duplicating them.
 2. **Inspect the neighbourhood & formal rendering**: call
-   [`get_entity_context`](tools/context-validation.html#get_entity_context) with
+   [`get_entity_context`](tools/exploration.html#get_entity_context) with
    `include_logical_renderings=true`, `fol_style="definition_body"`, and `include_siblings=true`
    (plus `include_inferred=true` and `include_visual_metadata=true` when reviewing inferred edges).
 3. **Preview the change set**: pass the candidate axioms and annotations to
@@ -120,7 +123,7 @@ cached `ChangeSetStore` token.
      `new_iri_already_in_signature` to confirm whether an entity merge is intended.
    * **Reparenting / deleting**: `move_class(..., preview=true)` or `delete_entity(..., preview=true)`.
 3. **Analyze downstream & inferred impact**: pass the returned `change_set_id` to
-   [`analyze_change_impact`](tools/context-validation.html#analyze_change_impact) with
+   [`analyze_change_impact`](tools/validation-quality.html#analyze_change_impact) with
    `include_inferred=true` (and `policy_path` when available) to inspect `referencing_axioms`,
    `dependent_modules`, `external_mappings`, `validation_references`, and `inferred_impact`.
 4. **Commit or discard**: call `commit_change_set(change_set_id=..., expected_revision=base_revision)`
@@ -133,18 +136,18 @@ cached `ChangeSetStore` token.
 Use this pipeline to move from ad-hoc checks to a version-controlled, CI-enforced release gate.
 
 1. **Scaffold a project policy**: call
-   [`write_project_policy_template`](tools/quality.html#write_project_policy_template) with the
+   [`write_project_policy_template`](tools/policy-release.html#write_project_policy_template) with the
    appropriate preset (`general`, `obo`, `iof`, or `iof-202401`).
 2. **Tune structural & smell gates**: configure `validation.structural.disabled` and opt into any of
    the 28 modeling quality smells under `validation.structural.severity_overrides` (see
    [QC checks & smells](tools/qc-checks.html#configuring-checks-in-projectyaml)).
-3. **Lock local imports**: run [`write_import_lock`](tools/documents.html#write_import_lock) so
+3. **Lock local imports**: run [`write_import_lock`](tools/workspace-documents.html#write_import_lock) so
    `imports.lock.json` pins every local dependency by SHA-256.
-4. **Run the strict project gate**: call [`run_project_qc`](tools/quality.html#run_project_qc) (or
+4. **Run the strict project gate**: call [`run_project_qc`](tools/policy-release.html#run_project_qc) (or
    `protege-mcp-cli qc --project .protege-mcp/project.yaml` in [Ontology CI](ci.html)). Treat
    `gate=error` as an incomplete audit, never as a policy pass or fail.
-5. **Preview & write the release bundle**: run [`run_release_gate`](tools/quality.html#run_release_gate)
+5. **Preview & write the release bundle**: run [`run_release_gate`](tools/policy-release.html#run_release_gate)
    (optionally with `baseline_manifest` for an asserted diff), then call
-   [`prepare_release`](tools/quality.html#prepare_release) with `dry_run=true` first and `dry_run=false`
+   [`prepare_release`](tools/policy-release.html#prepare_release) with `dry_run=true` first and `dry_run=false`
    after approval to write the verified ontology serialization, `manifest.json`, multi-format QC
    reports (`json`, `md`, `xml`, `sarif`), and `ro-crate-metadata.json`.

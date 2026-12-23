@@ -26,14 +26,18 @@ host are Java 17 bytecode, and the OSGi manifest declares
 <ul>
     <li>A <b>MCP Server</b> view (start / stop, the bound URL and bearer token) and a
         <b>Settings &gt; MCP</b> tab.</li>
-    <li><b>117 tools</b> across explore / search, edit, curation, governance, documents, rules, history, reasoning, templates, asynchronous jobs, SPARQL, SHACL, project QC, impact analysis, release preparation, and audit export - every model
-        edit goes through <code>OWLModelManager.applyChanges</code>, so it appears in the GUI and joins
-        the shared <b>undo stack</b> (document open/save use Prot&#233;g&#233;'s own load/save APIs).</li>
+    <li><b>134 tools, 15 guided prompts, and 4 on-demand workflow guide resources</b> across explore / search,
+        UI panel &amp; selection context, edit, bulk refactoring, modeling quality, FOL alignment, abduction,
+        cross-framework bridges, ABox/suite authoring, governance, documents, rules, history, reasoning,
+        bidirectional OTTR/ROBOT/Pattern IR templates, asynchronous jobs, SPARQL, SHACL, project QC, impact
+        analysis, release preparation, and audit export - every model edit goes through
+        <code>OWLModelManager.applyChanges</code>, so it appears in the GUI and joins the shared
+        <b>undo stack</b> (document open/save use Prot&#233;g&#233;'s own load/save APIs).</li>
     <li>One <b>shared MCP endpoint</b> for every Prot&#233;g&#233; window and instance - a small broker
         process owns the configured port and routes each MCP session to a live window.</li>
-    <li>Local HTTP (loopback by default; a bind-address preference can expose another interface) with
-        <b>OAuth 2.1</b> (dynamic registration + browser consent, persisted across restarts) and a
-        <b>static bearer token</b>, supported in parallel.</li>
+    <li>Local HTTP (loopback by default with strict <code>Host</code> and <code>Origin</code> validation and
+        zero-auth single-user desktop access; a <b>static bearer token</b> is enforced automatically when
+        binding a non-loopback interface).</li>
 </ul>
 
 <h3>Links</h3>
@@ -51,6 +55,16 @@ host are Java 17 bytecode, and the OSGi manifest declares
 </p>
 
 <h3>Version information</h3>
+
+<h4>v0.9.0</h4>
+<ul>
+    <li><b>Non-backward-compatible milestone</b> expanding the public surface to <b>134 live tools, 15 prompts, 4 on-demand guide resources, and 49 headless <code>stdio</code> tools</b>.</li>
+    <li><b>Bidirectional ontology templates (ADR 0022)</b>: canonical Pattern IR + pluggable <code>ottr</code> (Lutra-conformant expander verified 71/71 with bundled offline <code>tpl.ottr.xyz</code> OWL/RDFS/RDF standard library), <code>robot</code> (<code>IP</code>/<code>SI</code>/<code>DI</code>/<code>AP</code> + emitter), and <code>pattern_ir</code> codecs across the unified 3-tool surface (<code>export_ontology_template</code>, <code>inspect_ontology_template</code>, <code>preview_ontology_template</code> + <code>extract_ontology_patterns</code> prompt; removes <code>compile_ontology_template</code> from MCP).</li>
+    <li><b>Prot&#233;g&#233; menu parity &amp; bulk remediation (ADRs 0017&#8211;0019)</b>: added <code>rename_entities</code>, <code>refactor_axioms</code>, <code>transfer_axioms</code>, <code>merge_ontologies</code>, <code>normalize_annotations</code>, and <code>gather_ontologies</code>, plus multi-module editing, deprecation logical-reference migration, reasoner lifecycle/precomputed-inference parity, GCI summary, and Edit OWL macros.</li>
+    <li><b>Quality, FOL, abduction, bridges, coverage &amp; suites (ADR 0021)</b>: added <code>audit_modeling_quality</code>, <code>validate_fol_alignment</code>, <code>diagnose_missing_inference</code>, <code>simulate_framework_merge</code>, <code>preview_bridge_module</code>, <code>compile_bridge_module</code>, <code>analyze_cq_coverage</code>, <code>scaffold_abox_fixture</code>, <code>add_test_suite</code>, and <code>add_conflict_suite</code>.</li>
+    <li><b>UI context &amp; Assistant polish</b>: added read-only <code>get_ui_context</code> (active/open/last working tabs, visible panels, selections, history, breadcrumbs, renderer, workspace summary) exposed to both Ontology Assistant and external MCP clients, plus clickable <code>protege://focus</code> Markdown entity links and inline merged <code>ask_user_choice</code> cards in chat transcripts.</li>
+    <li><b>Breaking simplifications</b>: removed embedded OAuth in favor of loopback-first single-user desktop access with <code>Host</code>/<code>Origin</code> validation and static bearer token on non-loopback binds; replaced integer project-policy versions (<code>v1</code>/<code>v2</code>/<code>v3</code>) with semver <code>plugin_version</code> ranges (<code>&gt;=0.9.0</code>); added <code>ToolFamily</code>/<code>BuiltInTool</code> SSOT, <code>OutputSchemaProfile</code> scaling (<code>full</code>/<code>compact</code>/<code>off</code>), and structured <code>policy_effects</code>.</li>
+</ul>
 
 <h4>v0.8.6</h4>
 <ul>

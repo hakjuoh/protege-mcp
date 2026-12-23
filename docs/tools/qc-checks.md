@@ -1,16 +1,16 @@
 ---
 title: "QC checks & smells"
 parent: "Tools"
-nav_order: 4
+nav_order: 14
 ---
 
 # QC checks & smells
 {: .no_toc }
 
 A complete reference of **what Protégé MCP's quality-control checks detect**, their default
-severities, and how to enable, suppress, or gate them across [`validate_ontology`](context-validation.html#validate_ontology),
-[`validate_governance`](context-validation.html#validate_governance), [`run_qc_suite`](quality.html#run_qc_suite),
-and [`run_project_qc`](quality.html#run_project_qc).
+severities, and how to enable, suppress, or gate them across [`validate_ontology`](validation-quality.html#validate_ontology),
+[`validate_governance`](validation-quality.html#validate_governance), [`run_qc_suite`](policy-release.html#run_qc_suite),
+and [`run_project_qc`](policy-release.html#run_project_qc).
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -33,7 +33,7 @@ or malformed asset produces `gate=error`.
 | `reasoner` | Logical inconsistency and unsatisfiable classes (`C ⊑ owl:Nothing`) using a configuration-equivalent private reasoner. | `inconsistent`, `unsatisfiable_class` (`error`). Warns (non-gating) if SWRL rules exist under a reasoner that ignores them (e.g., ELK). |
 | `profile` | Owned OWL 2 profile violations (`DL`, `EL`, `QL`, or `RL`), including ontology-header violations without a backing axiom. Violations inherited from imports are reported separately in `imported_violations` without gating. | `owl_profile` (`error`). |
 | `rules` | Bounded non-executing SWRL rule corpus inspection (always included in `run_project_qc`). Passes on an empty corpus; fails closed if SWRL rules are present without an exact reviewed reasoner profile. | `rules.*` (`error` / `warn`). |
-| `structural` | The **11 built-in structural checks** below, plus any of the **28 opt-in modeling quality smells** explicitly configured in `validation.structural.severity_overrides` (when not in `disabled`). | See [Built-in structural checks](#built-in-structural-checks) and [Opt-in modeling quality smells](#opt-in-modeling-quality-smells). |
+| `structural` | The **11 built-in structural checks** below, plus any of the **28 opt-in modeling quality smells** explicitly configured in `validation.structural.severity_overrides` (when not in `disabled`). | See [Built-in structural checks](#built-in-structural-checks-11) and [Opt-in modeling quality smells](#opt-in-modeling-quality-smells-28). |
 | `governance` | IRI namespace/regex policy, required annotations, import-layering ownership (no logical axioms in the active ontology about imported terms), plus project-policy annotation language/cardinality, definition presence/datatype/placeholder, lifecycle status/replacement, module boundaries, and waiver expiry rules. | `iri_policy`, `required_annotations`, `import_layering`, `governance.*` (`error` / `warn`). |
 | `invariants` | Project-defined SPARQL `SELECT`/`ASK` forbidden-pattern checks (`.rq` files or inline `queries[]`, ROBOT `verify` model). | Per-invariant `# id:` at its declared severity (`error` / `warn` / `info`). |
 | `shacl` | Closed-world RDF constraint validation against local SHACL shapes graphs (via embedded Apache Jena SHACL). | SHACL `sh:Violation` / `sh:Warning` / `sh:Info`. |
@@ -45,8 +45,8 @@ or malformed asset produces `gate=error`.
 
 ## Built-in structural checks (11)
 
-These 11 checks run by default in [`validate_ontology`](context-validation.html#validate_ontology) and
-in the `structural` stage of [`run_qc_suite`](quality.html#run_qc_suite) / [`run_project_qc`](quality.html#run_project_qc).
+These 11 checks run by default in [`validate_ontology`](validation-quality.html#validate_ontology) and
+in the `structural` stage of [`run_qc_suite`](policy-release.html#run_qc_suite) / [`run_project_qc`](policy-release.html#run_project_qc).
 All check-level warnings emit `"warn"`. Only `warn` and `error` findings affect the `structural`
 stage gate (at `fail_on: warn` or `fail_on: error`); `info` findings are surfaced for guidance without
 failing the gate unless promoted via `validation.structural.severity_overrides`.
@@ -77,9 +77,12 @@ properties are resolved using `EntityVocabulary`'s ontology-agnostic 3-tier hier
 
 ## Opt-in modeling quality smells (28)
 
-Since `0.8.6`, Protégé MCP ships **28 deterministic, ontology-agnostic modeling quality smells**
-(`ModelingQualitySmells.SMELL_IDS`). They are **opt-in** so default `validate_ontology` and
-`run_project_qc` results stay fast and backward-compatible:
+Protégé MCP ships **28 deterministic, ontology-agnostic modeling quality smells**
+(`ModelingQualitySmells.SMELL_IDS`). They are exposed through the dedicated
+[`audit_modeling_quality`](validation-quality.html#audit_modeling_quality) tool with unified
+`validation.structural.disabled` and `severity_overrides` policy support across `run_project_qc`,
+`validate_ontology`, and `audit_modeling_quality`. They remain **opt-in** on `validate_ontology` and
+`run_project_qc` so default structural validation stays fast:
 
 * Run **all 28** in `validate_ontology`: pass `include_quality_smells=true` (pass `with_reasoner=true`
   as well so `redundant_subclass_axiom` also checks inferred entailments). Findings are appended to
@@ -176,89 +179,3 @@ Protégé MCP keeps ecosystem-specific constraints out of the universal structur
 * **OWL 2 profile limits (EL/QL/RL/DL)** belong in the `profile` stage (`owl_profile`).
 * **Closed-world instance, datatype, and unit constraints** belong in the `shacl` stage (`shacl_validate`).
 * **Community or metamodeling conventions** (e.g., OBO FP-019 `"obsolete "` label prefixes, IOF semi-formal/FOL annotations, OntoClean/gUFO rules) belong in `project.yaml` SPARQL `invariants` and [policy presets](../project-policy.html).
-
----
-
-## `scaffold_abox_fixture`
-
-Scaffold a project-confined ABox fixture ontology from typed individual specifications, validating TBox term references, optionally enforcing `owl:AllDifferent` (non-UNA), running isolated reasoner and SHACL checks, and atomically writing a round-trip verified RDF/OWL file when `dry_run=false` and `confirm=true`.
-
-*Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
-server write-confirmation gate, and is refused in read-only mode. Capability: `ontology:read` +
-`filesystem:project:read` + `filesystem:project:write`. Profiles: `authoring`, `full`.*
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `individuals` | array | yes | — | List of `{id, types?, label?, annotations?, object_properties?, data_properties?}`. |
-| `extra_assertions` | array | no | `[]` | Negative property assertions, `same_individual`, or `different_individuals`. |
-| `ontology_iri` | string | no | derived | Optional ontology IRI for the generated ABox fixture. |
-| `imports_active` | boolean | no | `true` | Add `owl:imports` pointing to the active ontology IRI. |
-| `all_different` | boolean | no | `true` | Add `owl:AllDifferent` across all scaffolded individuals. |
-| `allow_undeclared` | boolean | no | `false` | Allow referencing TBox classes/properties not declared in the active closure. |
-| `format` | string | no | `"turtle"` | `turtle`, `rdf_xml`, `owl_xml`, `manchester`, or `functional`. |
-| `shacl_paths` | array | no | policy SHACL | Optional project-confined SHACL files to evaluate against the fixture. |
-| `output` | string | conditional | — | Project-confined output path (required when `dry_run=false`). |
-| `dry_run` | boolean | no | `true` | Preview serialization and isolated checks without writing to disk. |
-| `overwrite` | boolean | no | `false` | Allow overwriting an existing file. |
-| `confirm` | boolean | conditional | `false` | Must be `true` when `dry_run=false`. |
-| `policy_path` | string | no | discovered policy | Optional project policy path for confinement. |
-| `timeout_ms` | integer | no | `30000` | Isolated check budget in milliseconds. |
-
-**Returns**
-
-- `ontology_iri`, `format`, `individual_count`, `axiom_count`, `all_different_applied`, `unresolved_references`, `serialized_preview`, `preview_truncated`, `round_trip_class`, `sha256`, `bytes`, `checks`, `written`, `output_path`, `review_required`.
-
----
-
-## `add_test_suite`
-
-Register a positive `validation.test_suites` entry in `.protege-mcp/project.yaml`, validating the patched policy against schema rules, optionally running an isolated HermiT/SHACL/CQ dry-run check, and atomically updating `project.yaml` when `dry_run=false` and `confirm=true`.
-
-*Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
-server write-confirmation gate. Capability: `ontology:admin` + `filesystem:project:read` +
-`filesystem:project:write`. Profiles: `authoring`, `full`.*
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `id` | string | yes | — | Unique test suite id (`^[A-Za-z0-9._-]+$`). |
-| `data_paths` | array | yes | — | Project-relative ABox fixture paths. |
-| `domain`, `description`, `shacl_paths`, `cq_convention`, `cq_path`, `tier`, `graph_mode`, `private_data` | — | no | — | Standard `validation.test_suites` fields. |
-| `overwrite` | boolean | no | `false` | Replace an existing suite with the same `id`. |
-| `verify` | boolean | no | `true` | Run an isolated dry-run verification before saving. |
-| `require_passing` | boolean | no | `true` | Refuse writing if `verify=true` and verification fails. |
-| `dry_run` | boolean | no | `true` | Validate and verify without writing `project.yaml`. |
-| `confirm` | boolean | conditional | `false` | Must be `true` when `dry_run=false`. |
-| `policy_path` | string | no | discovered policy | Optional explicit project policy path. |
-| `timeout_ms` | integer | no | `30000` | Isolated verification budget in milliseconds. |
-
-**Returns**
-
-- `suite_id`, `suite_kind`, `policy_path`, `policy_valid`, `policy_digest`, `written`, `dry_run`, `verified`, `verification_passed`, `verification_verdict`, `verification_details`, `review_required`.
-
----
-
-## `add_conflict_suite`
-
-Register a negative `validation.conflict_suites` entry in `.protege-mcp/project.yaml`, validating the patched policy, optionally verifying that the invalid fixture triggers the expected reasoner inconsistency or SHACL violation, and atomically updating `project.yaml` when `dry_run=false` and `confirm=true`.
-
-*Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
-server write-confirmation gate. Capability: `ontology:admin` + `filesystem:project:read` +
-`filesystem:project:write`. Profiles: `authoring`, `full`.*
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `id` | string | yes | — | Unique conflict suite id (`^[A-Za-z0-9._-]+$`). |
-| `path` | string | yes | — | Project-relative path to the negative ABox fixture. |
-| `expected_failure` | string | yes | — | `inconsistent`, `shacl_violation`, or `either`. |
-| `description`, `shacl_paths`, `tier`, `private_data` | — | no | — | Standard `validation.conflict_suites` fields. |
-| `overwrite`, `verify`, `require_passing`, `dry_run`, `confirm`, `policy_path`, `timeout_ms` | — | no | — | Same dry-run, verification, and write-gate controls as `add_test_suite`. |
-
-**Returns**
-
-- `suite_id`, `suite_kind`, `policy_path`, `policy_valid`, `policy_digest`, `written`, `dry_run`, `verified`, `verification_passed`, `verification_verdict`, `verification_details`, `review_required`.

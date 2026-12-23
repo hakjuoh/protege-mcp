@@ -210,8 +210,8 @@ audit:
   max_files: 10
 ```
 
-When omitted, those same runtime defaults apply without being injected into the effective policy, so adding
-the 0.7.1 runtime does not silently change an existing project's `policy_digest`. Each backend workspace
+When omitted, those same runtime defaults apply without being injected into the effective policy, so
+defaulting does not alter a project's `policy_digest`. Each backend workspace
 writes a separate owner-only JSON Lines stream below
 `~/.protege-mcp/audit/<project-hash>/`; rotation and retention apply per stream. Runtime streams are outside
 the project and VCS tree. An explicitly requested, re-redacted review export may be written inside the
@@ -409,7 +409,7 @@ The `release.format` (default `turtle`), `release.require_version_iri` (default 
 `release.require_clean_round_trip` (default true), and `release.output_dir` fields are consumed by the
 release-bundle workflow: `run_release_gate` reads them to verify the serialization format, version IRI,
 and round-trip fidelity, and `prepare_release` writes the bundle into `release.output_dir` (see the
-[Release tools](tools/quality.html#run_release_gate)).
+[Release tools](tools/policy-release.html#run_release_gate)).
 
 When `release.format` names an `obo` format and a term carries more than one single-valued frame tag
 (name/comment/definition — which the OBO writer rejects), the release gate surfaces a
@@ -442,7 +442,7 @@ Gate meanings are deliberately distinct:
 - `skipped`: a per-stage status only, for a stage policy made optional or inapplicable.
 
 The pure aggregator and the `GateResult` constructor are fail-closed: an errored required stage takes
-precedence over a separate policy failure, and a required legacy-style skip cannot become a vacuous pass.
+precedence over a separate policy failure, and a skipped required stage cannot become a vacuous pass.
 The JSON Schema enforces structure; Java consumers must also construct records through the canonical
 constructor and use `ContractJson.mapper()` so semantic contradictions, unknown fields, and duplicate
 JSON keys are rejected.
@@ -477,58 +477,20 @@ not exposed, and a strict release manifest must reject that token.
 
 ## Compatibility baseline
 
-The 0.5.0 public surface remains stored as deterministic test goldens for all 66 original tool registrations and 11
-guided prompts. Tool snapshots include descriptions, input schemas, and the return fields captured from the manual;
-prompt snapshots include their argument contracts and deterministic rendered messages. Tests prohibit
-removing or changing an existing argument, adding a required prompt argument, or dropping a documented
-result field. New optional fields remain possible through an explicitly reviewed contract change.
+The `0.9.0` public surface (**134 live tools, 15 prompts, 4 on-demand guide resources, and 49 headless
+stdio tools**) is pinned by deterministic test goldens (`v0.9.0-tools.json`, `v0.9.0-prompts.json`, and
+`v0.9.0-headless-tools.json`). Tool snapshots combine all MCP registration metadata and input schemas with
+the result fields documented in the manual; prompt snapshots include argument contracts and deterministic
+rendered messages. Policies use a semver `plugin_version` range (`plugin_version: ">=0.9.0"`) validated
+against the unified `project-policy.schema.json` and `PolicyFeatures` floor registry.
 
-The 0.6.1 surface remains 78 tools + 11 prompts. The 0.6.0 additions within the milestone were
-`get_model_revision`, the three change-set tools, verified save options, `semantic_diff`, and the three
-import-lock/catalog tools; existing required arguments and interactive defaults remain backward-compatible.
-
-Version 0.7.0 adds five tools for deterministic rebasing, change-impact analysis, policy scaffolding,
-release gating, and release preparation, bringing that surface to 83 tools + 11 prompts. Version 0.7.1
-adds the explicit redacted audit export, bringing that surface to 84 tools + 11 prompts. Version 0.7.2
-adds exact prefix removal, bringing the current surface to 85 tools + 11 prompts.
-
-
-Version 0.8.0 adds 19 live-plugin tools — six SSSOM mapping tools, four external-term/reuse tools, four
-reasoner/materialization tools, and five asynchronous-job tools — bringing the live surface to 104 tools +
-11 prompts. The headless surface adds the six mapping tools and four synchronous reasoner/materialization
-tools, bringing it from eight tools to 18; external-provider networking and asynchronous jobs remain
-plugin-only. Immutable 0.8.0 plugin/headless snapshots protect both adapters' released contracts.
-
-Version 0.8.1 adds `write_project_policy` (scaffolding, creating, or patching policy / RO-Crate metadata),
-bringing the live surface to 105 tools + 11 prompts. The headless surface retains 18 tools. Immutable 0.8.1
-snapshots protect the complete contract.
-
-Version 0.8.2 adds three deterministic ontology-template tools (`inspect_ontology_template`,
-`compile_ontology_template`, `preview_ontology_template`) plus interactive `ask_user_choice` prompts,
-bringing the live surface to 109 tools + 11 prompts. The headless surface adds
-`inspect_ontology_template` and `compile_ontology_template`, bringing it from 18 tools to 20. Immutable
-0.8.2 snapshots protect both adapters' contracts.
-
-Version 0.8.3 adds `close_ontology` (plus `load_ontology` reload/dirty-state controls, `validate_ontology`
-profile/guidance/batch hints, `summarize_ontology` structural metrics, and `cq:competencyQuestion` DL/provenance
-support), two workflow prompts (`author_definition_qc`, `audit_axioms_aba`), and selectable tool profiles,
-bringing the live surface to 110 tools + 13 prompts and expanding the headless stdio surface to 36 tools.
-
-Version 0.8.4 adds isolated external-matcher SSSOM triage (`stage_mapping_candidates`,
-`preview_mapping_triage`, `commit_mapping_triage`, plus `triage_mappings` prompt), bringing the live surface
-to 117 tools + 14 prompts and expanding headless stdio (together with `semantic_diff`, SSSOM authoring, `run_competency_questions`, and `export_grounding_signals`) to 45 tools, alongside
-per-session `tool-profile` negotiation and OAuth `profile:*` scopes.
-
-Version 0.8.5 adds policy presets (`general`, `obo`, `iof` — see [`examples/project-policy/iof.yaml`](https://github.com/hakjuoh/protege-mcp/blob/main/docs/examples/project-policy/iof.yaml)), `validation.test_suites` (positive & negative suites, up to 256 suites) and `competency_questions.suites[]`, CQ `status`/`suite`/`tags` scoping and headless CQ CRUD parity (expanding headless stdio to **48 tools**), batch `search_entities` & `get_entity_context` with Manchester/FOL logical renderings & visual metadata, ontology modeling pattern extraction & quality smells, reasoner debugging diagnostics & framework-mixing detection, incremental/contrastive/reconciled `grounding_signals`, and ROBOT `>A`/`>AT`/`>AL`/`>AI`/`DOMAIN`/`RANGE`/`CHARACTERISTIC` directives while keeping the live server contract at **117 tools and 14 prompts**.
-
-Version 0.8.6 preserves the exact contract (**117 live tools, 14 prompts, 48 headless stdio tools**) while splitting IOF presets cleanly into `iof` (IOF Release 202502+) and `iof-202401` (IOF Release 202401 / pre-202502 IRI layout), adding pure-YAML OBO FP-019 starter invariants to `obo`, centralizing W3C/OWL2-neutral vocabulary resolution (`EntityVocabulary`), expanding opt-in modeling quality smells from 8 to **28** with `validation.structural.severity_overrides` gating in `run_project_qc` (see [QC checks & smells](tools/qc-checks.html)), completing OWL 2 DL & SWRL logical rendering (`fol_style`), upgrading reasoning diagnostics to AST missing-entailment analysis and minimal hitting-set repairs, replacing framework-conflict hardcoding with OWL 2 graph & URI-authority analysis, and adding `ChangeSetStore` preview parity across all four refactoring macros.
-
-Maintainers can generate a new historical baseline with:
+Maintainers can refresh the `0.9.0` drift goldens after an intentional contract change with:
 
 ```bash
 mvn -pl plugin -am -Dtest=PublicContractSnapshotTest \
   -Dsurefire.failIfNoSpecifiedTests=false \
-  -Dprotege.contract.snapshot.update=X.Y.Z test
+  -Dprotege.contract.snapshot.update=0.9.0 \
+  -Dprotege.contract.snapshot.overwrite=true test
 ```
 
 Normal test runs never rewrite the goldens, and an existing golden is only regenerated with an explicit overwrite flag. Canonical output always uses LF line endings; runtime prompts and tools must each have

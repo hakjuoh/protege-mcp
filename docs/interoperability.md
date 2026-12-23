@@ -8,7 +8,7 @@ permalink: /interoperability/
 # RO-Crate and RDFC interoperability
 {: .no_toc }
 
-Protégé MCP 0.6.0 gives an ontology project a portable metadata record and a reproducible RDF dataset
+Protégé MCP gives an ontology project a portable metadata record and a reproducible RDF dataset
 identity. **RO-Crate** describes the project and its root ontology artifact; **RDFC-1.0 + SHA-256**
 identifies the asserted root RDF dataset independently of statement order and blank-node labels.
 {: .fs-6 .fw-300 }
@@ -162,13 +162,13 @@ The complete required graph and version rules are defined by the
 
 ## Validate and run the interoperability gate
 
-Use these v0.6.0 tools:
+Use these tools:
 
-1. [`get_project_policy`](../tools/quality.html#get_project_policy) shows the discovered policy,
+1. [`get_project_policy`](../tools/policy-release.html#get_project_policy) shows the discovered policy,
    effective defaults, resolved crate/root-artifact paths, and validation messages.
-2. [`validate_project_policy`](../tools/quality.html#validate_project_policy) requires a policy and
+2. [`validate_project_policy`](../tools/policy-release.html#validate_project_policy) requires a policy and
    validates its RO-Crate metadata without running ontology QC.
-3. [`run_project_qc`](../tools/quality.html#run_project_qc) runs the required `interoperability`
+3. [`run_project_qc`](../tools/policy-release.html#run_project_qc) runs the required `interoperability`
    stage on the same isolated snapshot as the other stages.
 
 A successful project-QC result includes:
@@ -191,8 +191,8 @@ The `root-ontology` scope includes:
 - direct `owl:imports` coordinates.
 
 It excludes the contents of imported ontologies. Use
-[`write_import_lock`](../tools/documents.html#write_import_lock) and
-[`verify_import_lock`](../tools/documents.html#verify_import_lock) to checksum local dependency
+[`write_import_lock`](../tools/workspace-documents.html#write_import_lock) and
+[`verify_import_lock`](../tools/workspace-documents.html#verify_import_lock) to checksum local dependency
 artifacts.
 
 RDFC-1.0 canonicalizes the RDF dataset before hashing, so triple/quad order and parser-assigned

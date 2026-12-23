@@ -1,24 +1,27 @@
 ---
-title: "SSSOM mappings"
+title: "SSSOM mappings & cross-framework bridges"
 parent: "Tools"
-nav_order: 13
+nav_order: 10
 ---
 
-# SSSOM mappings
+
+# SSSOM mappings & cross-framework bridges
 {: .no_toc }
 
-Create and exchange governed [SSSOM 1.0](https://mapping-commons.github.io/sssom/) mappings without
-leaving the ontology project. A loaded policy fixes the canonical path through `mappings.path`; an explicit
-`path` may only repeat that same path. With no loaded policy, the live
-Protégé server requires an explicit path below the active ontology document directory and its existing
-local-admin compatibility permission. Headless stdio always requires a valid project policy.
+Create, triage, validate, and exchange governed [SSSOM 1.0](https://mapping-commons.github.io/sssom/)
+mappings, export incremental `grounding_signals` for downstream matchers, and simulate or compile
+standalone cross-framework OWL bridge modules.
 
-The canonical file is a bounded TSV with a YAML comment header. Every write uses a caller-supplied
-`expected_mapping_revision`, an inter-process project lock, validation before commit, guarded no-overwrite
-hard-link publication,
-and a verified backup when replacing an existing file. Mapping revisions are SHA-256 digests of canonical
-bytes. Read cursors and exports are bound to that revision, so a concurrent edit returns a conflict instead
-of mixing pages or exporting a source state different from the one the caller reviewed.
+A loaded policy fixes the canonical mapping path through `mappings.path`; an explicit `path` may only
+repeat that same path. With no loaded policy, the live Protégé server requires an explicit path below the
+active ontology document directory and its local-admin compatibility permission. Headless stdio always
+requires a valid project policy.
+
+The canonical SSSOM file is a bounded TSV with a YAML comment header. Every write uses a caller-supplied
+`expected_mapping_revision`, an inter-process project lock, validation before commit, guarded
+no-overwrite hard-link publication, and a verified backup when replacing an existing file. Mapping
+revisions are SHA-256 digests of canonical bytes. Read cursors and exports are bound to that revision so
+concurrent edits return a conflict instead of mixing pages or exporting stale state.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -55,6 +58,8 @@ its own revision. Pagination order is canonical and a `cursor` cannot be reused 
 ```json
 { "limit": 50 }
 ```
+
+---
 
 ## `add_mapping`
 
@@ -99,6 +104,8 @@ metadata. The write is rejected if the new document has validation errors.
 }
 ```
 
+---
+
 ## `update_mapping`
 
 Patch cells or clear optional columns on one existing mapping row under `expected_mapping_revision` CAS.
@@ -125,6 +132,38 @@ If the prior `mapping_id` was content-derived (`sha256:...`) and `patch` does no
 - `backup_path`: optional verified backup of the prior canonical store.
 - `valid`, `error_count`, `warning_count`, `findings_truncated`: committed-document validation summary.
 
+---
+
+## `remove_mapping`
+
+Remove exactly one row by its stable `mapping_id`. The expected revision prevents deleting from a state
+different from the one the caller reviewed.
+
+*Persistence (atomic project-file mutation; not an ontology undo step).*
+
+**Arguments**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `expected_mapping_revision` | SHA-256 revision | yes | Current canonical-store revision. |
+| `mapping_id` | string | yes | Exact stable ID returned by `list_mappings`. |
+| `path`, `policy_path` | string | conditional | Path selection as described above. |
+| `confirm` | boolean | yes | Must be `true`; normal live confirmation also applies. |
+
+**Returns**
+
+- `committed`, `path`, `previous_mapping_revision`, `mapping_revision`, `record_count`, `bytes`: commit result.
+- `backup_path`: verified prior-store backup.
+- `valid`, `error_count`, `warning_count`, `findings_truncated`: committed-document validation summary.
+
+**Example**
+
+```json
+{ "expected_mapping_revision": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "mapping_id": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "confirm": true }
+```
+
+---
+
 ## `update_mapping_set_metadata`
 
 Update SSSOM mapping-set metadata (`mapping_set_title`, `creator_id`, `extension_definitions`, etc.)
@@ -150,6 +189,8 @@ and `prefix_map` entries under `expected_mapping_revision` CAS without re-import
 - `metadata`, `prefix_map`: committed mapping-set metadata and prefix map.
 - `backup_path`: optional verified backup of the prior canonical store.
 - `valid`, `error_count`, `warning_count`, `findings_truncated`: committed-document validation summary.
+
+---
 
 ## `extract_mappings_from_ontology`
 
@@ -180,33 +221,7 @@ into the isolated SSSOM candidate store (`mapping-candidates.sssom.tsv`) under
 - `backup_path`: optional verified backup of the prior candidate store.
 - `valid`, `error_count`, `warning_count`, `findings_truncated`: candidate validation summary.
 
-## `remove_mapping`
-
-Remove exactly one row by its stable `mapping_id`. The expected revision prevents deleting from a state
-different from the one the caller reviewed.
-
-*Persistence (atomic project-file mutation; not an ontology undo step).*
-
-**Arguments**
-
-| Name | Type | Required | Description |
-| --- | --- | --- | --- |
-| `expected_mapping_revision` | SHA-256 revision | yes | Current canonical-store revision. |
-| `mapping_id` | string | yes | Exact stable ID returned by `list_mappings`. |
-| `path`, `policy_path` | string | conditional | Path selection as described above. |
-| `confirm` | boolean | yes | Must be `true`; normal live confirmation also applies. |
-
-**Returns**
-
-- `committed`, `path`, `previous_mapping_revision`, `mapping_revision`, `record_count`, `bytes`: commit result.
-- `backup_path`: verified prior-store backup.
-- `valid`, `error_count`, `warning_count`, `findings_truncated`: committed-document validation summary.
-
-**Example**
-
-```json
-{ "expected_mapping_revision": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "mapping_id": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "confirm": true }
-```
+---
 
 ## `import_sssom`
 
@@ -238,6 +253,8 @@ prefixes, and extension definitions only when they are compatible; conflicts fai
 ```json
 { "expected_mapping_revision": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "source": "imports/review.tsv", "mode": "merge", "confirm": true }
 ```
+
+---
 
 ## `export_sssom`
 
@@ -271,6 +288,8 @@ non-lossless export; the canonical store itself is never changed.
 ```json
 { "expected_mapping_revision": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "destination": "exports/mappings.tsv", "confirm": true }
 ```
+
+---
 
 ## `validate_mappings`
 
@@ -339,6 +358,8 @@ Stage external-matcher SSSOM candidates in an isolated project-confined sidecar 
 { "expected_candidate_revision": "<rev>", "source": "matcher_candidates.tsv", "mode": "replace", "confirm": true }
 ```
 
+---
+
 ## `preview_mapping_triage`
 
 Read-only deterministic 1:1 triage projection over canonical and staged SSSOM stores. Ranks eligible candidates by confidence, predicate specificity, endpoint deprecation score, canonical triple, `mapping_id`, and canonical row SHA-256, then returns `recommended_accept`, bounded `conflict_groups` (with ready-to-use `ask_user_choice_prompt` payloads), `deferred`, and `blocked_invalid`.
@@ -381,6 +402,8 @@ Read-only deterministic 1:1 triage projection over canonical and staged SSSOM st
 { "limit": 50, "max_conflicts": 20, "semantic_check": "structural" }
 ```
 
+---
+
 ## `commit_mapping_triage`
 
 Atomically promote `accept_mapping_ids` into the canonical SSSOM store, apply `accept_mint_ids`/`reject_mint_ids` to staged mint candidates, and discard `reject_mapping_ids` from the candidate store under one `ProjectFileLock` holding both `expected_mapping_revision` and `expected_candidate_revision`. Rejects stale revisions or invalid canonical outcomes before any write, and rolls back canonical writes if the candidate update fails.
@@ -418,6 +441,8 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store, apply `a
 ```json
 { "expected_mapping_revision": "<map_rev>", "expected_candidate_revision": "<cand_rev>", "accept_mapping_ids": ["ex:m1"], "reject_mapping_ids": ["ex:m2"], "confirm": true }
 ```
+
+---
 
 ## `export_grounding_signals`
 
@@ -542,4 +567,3 @@ All `preview_bridge_module` fields plus:
 - `bytes`: integer — serialized byte length.
 - `round_trip_class`: string — verified round-trip class (`byte_for_byte` or `axiom_identical`).
 - `loaded_into_workspace`: boolean — whether the compiled bridge was loaded into Protégé.
-

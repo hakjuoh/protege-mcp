@@ -1,8 +1,9 @@
 ---
 title: "Asynchronous jobs"
 parent: "Tools"
-nav_order: 15
+nav_order: 13
 ---
+
 
 # Asynchronous jobs
 {: .no_toc }
@@ -12,7 +13,7 @@ from the live Protégé plugin and belong to one window and the exact principal/
 them. They are intentionally in-memory: closing the window or restarting the backend cancels the work,
 deletes private artifacts, and makes old job IDs unavailable.
 
-The 0.8.0 job types are `classification`, `project_qc`, `semantic_diff`, and
+The supported job types are `classification`, `project_qc`, `semantic_diff`, and
 `inference_materialization`. Reasoner jobs require an exact reviewed profile whose five-second live
 cancellation probe succeeds. A completed structural classification reports unsupported consistency and
 satisfiability evidence instead of presenting structural traversal as a semantic consistency verdict.
@@ -43,7 +44,7 @@ the key with different inputs returns `idempotency_conflict`.
 Classification accepts `limit` (0–10,000) and `policy_path`. Project QC accepts `limit`,
 `lock_mode` (`ignore`, `verify`, or `required`), and `policy_path`. Semantic diff requires a
 project-confined `right_document`; it also accepts `limit`, `network`, `include_imports`, and
-`policy_path`. In 0.8.0 the asynchronous adapter requires `network=deny` and
+`policy_path`. The asynchronous adapter requires `network=deny` and
 `include_imports=false`, because it captures exactly one local secondary root.
 
 Inference materialization requires `categories`, a `destination` (`new_ontology` or
@@ -70,6 +71,8 @@ optional. Live jobs retain the same 500-axiom preview ceiling as the synchronous
 }
 ```
 
+---
+
 ## `get_job`
 
 Return the latest immutable snapshot of one owned job. A missing ID, another workspace, or a different
@@ -91,6 +94,8 @@ principal/client/grant all produce the same `unknown_job` error.
 ```json
 { "job_id": "00000000-0000-4000-8000-000000000001" }
 ```
+
+---
 
 ## `cancel_job`
 
@@ -116,6 +121,8 @@ late output is discarded. Once publication or commit has started, cancellation r
 { "job_id": "00000000-0000-4000-8000-000000000001" }
 ```
 
+---
+
 ## `list_jobs`
 
 List only the exact owner's jobs, newest first. The opaque cursor is stable for its owner and anchor; it
@@ -138,6 +145,8 @@ cannot be transferred to another principal.
 ```json
 { "limit": 25 }
 ```
+
+---
 
 ## `export_job_artifact`
 

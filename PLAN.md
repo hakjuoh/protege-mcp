@@ -1,6 +1,6 @@
-# Protégé MCP Post-0.8.6 Roadmap
+# Protégé MCP Post-0.9.0 Roadmap
 
-> Status: roadmap for remaining `0.9.0+` ontology-authoring tracks inside Protégé; `M8C` shipped in 0.8.2, `0.8.3` shipped in 0.8.3, `0.8.4` shipped in 0.8.4, `0.8.5` (ADRs 0013–0015) shipped in 0.8.5, `0.8.6` (ADR 0016) shipped in 0.8.6, and `0.9.0` Slices 1–6 plus bidirectional templates & authoring tracks (ADRs 0017–0022: Protégé menu parity, bulk annotation remediation, deprecation reference migration, multi-module editing, `ToolFamily`/`OutputSchemaProfile` scaling, UI workspace/panel context `get_ui_context` + clickable Markdown entity focus links, FOL alignment `validate_fol_alignment`, isolated abduction `diagnose_missing_inference`, cross-framework bridge tools `simulate_framework_merge`, `preview_bridge_module`, `compile_bridge_module`, suite/ABox/coverage tools `add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`, `analyze_cq_coverage`, `audit_modeling_quality`, and bidirectional OTTR/ROBOT/Pattern IR templates `export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template`) are implemented on `develop`.
+> Status: roadmap for deferred post-`0.9.0` tracks inside Protégé; `0.8.2`–`0.8.6` (ADRs 0010–0016) and `0.9.0` (ADRs 0017–0022: Protégé Refactor/File/Tools/Reasoner/Edit menu parity, bulk annotation remediation, deprecation reference migration, multi-module editing, `ToolFamily`/`OutputSchemaProfile` scaling, read-only UI workspace/panel context `get_ui_context` + clickable Markdown entity focus links, dedicated modeling-quality audit `audit_modeling_quality`, FOL/CLIF alignment `validate_fol_alignment`, isolated abduction `diagnose_missing_inference`, cross-framework bridges `simulate_framework_merge`/`preview_bridge_module`/`compile_bridge_module`, TBox coverage `analyze_cq_coverage`, ABox/suite authoring `scaffold_abox_fixture`/`add_test_suite`/`add_conflict_suite`, bidirectional OTTR/ROBOT/Pattern IR templates `export_ontology_template`/`inspect_ontology_template`/`preview_ontology_template` + `extract_ontology_patterns`, semver `plugin_version` project policies, structured `policy_effects`, and loopback-first single-user desktop access) are implemented on `develop`.
 > Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
@@ -21,38 +21,25 @@ All future work must preserve these boundaries:
 - Large results are bounded, pageable, or artifact-backed. Cancellation never permits a stale result to
   mutate the workspace or become current evidence.
 
-## 2. Ontology Authoring, Debugging, Coverage, and Protégé UI Tools (shipped in `0.9.0` Slices 1–6)
+## 2. Deferred post-0.9.0 tracks
 
-Shipped and registered on `develop` (135 live tools total, up from 117 in 0.8.6; 48 headless
-`stdio` tools unchanged), documented on the [`docs/tools/`](docs/tools/index.md) category pages.
-All preserve full backward compatibility with `0.8.x` policies, CQ stores, and tool contracts:
+Remaining ontology-authoring and integration tracks beyond `0.9.0`:
 
-- **Dedicated positive/negative suite & ABox fixture authoring tools**:
-  - Tools: `add_test_suite`, `add_conflict_suite`, `scaffold_abox_fixture`.
-  - Guided, project-confined creation of sample positive/negative ABox fixtures (e.g., CoA lot instances) paired with atomic `project.yaml` suite registration (`validation.test_suites` / `validation.conflict_suites`) and immediate dry-run verification against HermiT and SHACL.
-- **Ontology-wide requirements & coverage auditing tool**:
-  - Tool: `analyze_cq_coverage`.
-  - Bounded traceability matrix across the full TBox signature (classes, properties, and key restrictions) versus CQs, SHACL shapes, and `test_suites`/`conflict_suites`, surfacing untested newly minted classes, unimplemented `draft` CQs, and orphaned `related_entities`.
-- **Guided multi-class design-pattern authoring**:
-  - Tool: `instantiate_design_pattern` (backed by project/built-in OTTR/ROBOT pattern libraries, including extracting and registering project-local ODP libraries from recurring ontology patterns).
-  - Author recurring BFO/IOF multi-class patterns (e.g., `Quality` + `MeasuredValueExpression` + `Requirement` + `Role` with required `iof-av` annotations for CoA analytes) in one schema-validated step, previewed as a `KIND_TEMPLATE` change set through isolated reasoner/SHACL gates and committed as a single Undo transaction.
-- **Cross-framework complex alignment & bridge-module authoring**:
-  - Tools: `preview_bridge_module`, `compile_bridge_module`, `simulate_framework_merge`.
-  - Compile both 1:1 SSSOM mappings and complex pattern-to-pattern alignments (e.g., Allotrope `qudt:QuantityValue` ↔ IOF `MeasuredValueExpression` + `Quality`) into standalone bridge OWL modules without violating `import_layering`, simulate importing two frameworks together in an isolated sandbox before mutating the workspace, and integrate with external alignment pipelines (e.g., Will Sobel's tooling via SSSOM / headless `stdio`).
-- **Formal FOL alignment, full abduction, and detailed proof-tree tools**:
-  - Tools: `validate_fol_alignment`, `diagnose_missing_inference`.
-  - Parse and verify round-trip equivalence between OWL axioms and IOF FOL / Common Logic annotations (including BFO temporal-argument checks), and compute isolated counter-models, what-if axiom-completion repairs, and detailed inference proof trees.
-- **Protégé GUI workspace context & interactive visual-component bridge**:
-  - Live-only tool: `get_ui_context` (implemented; replaces `focus_entity_in_ui`, with click-to-focus handled by automatic `protege://focus` Markdown links in Ontology Assistant) + standardized visualization view contracts.
-  - Read active/open tabs, visible panels (`showing`, `Asserted`/`Inferred` `view_mode`, `pinned`, `synchronizing`), selected entity/axiom/object, per-type last selections, recent selection history, breadcrumb trail, and active renderer directly from Protégé Desktop, and expose stable JSON graph contracts for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
+- **Standardized visualization view contracts**:
+  - Expose stable, bounded JSON graph contracts on top of `get_ui_context` and existing inspection/diff/reasoning/bridge services for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
+- **Additional bidirectional template format codecs**:
+  - Extend the `TemplateFormatCodec` SPI (ADR 0022) beyond the built-in `ottr`, `robot`, and `pattern_ir` codecs (for example DOSDP or LinkML) with full round-trip semantic conformance verification.
+
 Required completion conditions:
 
-- All `0.8.x` CQ stores (`robot-sparql-dir`, `sidecar-manifest`, `ontology-annotations`), and existing CQ/QC tools remain 100% backward-compatible. `project.yaml` is the deliberate exception: 0.9.0 drops the integer v1/v2/v3 versions for a plugin version range (`plugin_version: ">=0.9.0"`).
-- Every new `0.9.0` tool declares least-privilege OAuth capabilities, enforces project-root confinement, and passes the compatibility snapshot harness.
+- New tools or schema extensions follow the `0.9.0+` semver `plugin_version` policy contract, declare least-privilege capabilities in `BuiltInTool`, enforce project-root confinement, and pass the compatibility snapshot harness.
 
 ## 3. Decisions required before future implementation
 
-The `0.9.0` tracks in §2 are decided by ADRs 0017–0022 (`docs/adr/0.9.0-*.md`). Before any further deferred track begins, create its applicable ADR first.
+Before a deferred track begins, create its applicable ADRs:
+
+1. Standardized visualization view JSON contracts ADR (pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column alignment views) (`§2`).
+2. Format-specific bidirectional `TemplateFormatCodec` ADRs before adding any new built-in template codec (`§2`).
 
 ## 4. Testing and definition of done
 

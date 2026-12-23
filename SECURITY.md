@@ -35,7 +35,7 @@ frame what is and isn't in-scope:
   unsupported. A non-loopback bind-address preference is opt-in, warned about in the UI, and **automatically
   enforces** static bearer token authentication. An invalid or revoked `Authorization` header is
   always rejected with `401`, even when anonymous loopback access is enabled.
-- **Broker (0.5.0).** By default the configured port is owned by a small standalone **broker** process
+- **Broker.** By default the configured port is owned by a small standalone **broker** process
   shared by every Protégé window and instance. It enforces the same `Host`/`Origin` and bearer-token
   gates and proxies `/mcp` (and `/instances/{id}/mcp`) traffic strictly to `/mcp` paths on per-window
   backends that stay on **loopback regardless** of the bind-address preference; its control plane
@@ -53,11 +53,12 @@ frame what is and isn't in-scope:
 - **Editing.** All ontology reads/edits flow through Protégé's `OWLModelManager`, join the shared undo
   stack, and can be gated by a **read-only** switch and an optional **write-confirmation** dialog. The
   confirmation fails **closed**.
-- **LLM egress.** The in-app *Ontology Assistant* spawns the user's local `claude` / `codex` CLI. Prompts
-  and any attached content are sent to the third-party LLM provider the user has configured, and only
-  after the user has **consented**. The plugin stores no API key; it reuses the CLI's own login. The MCP
-  bearer token is passed to the CLI **out-of-band** (an environment variable for Codex, an owner-only
-  `0600` config file for Claude) so it is not exposed on the process command line.
+- **LLM egress.** The in-app *Ontology Assistant* spawns the user's local `claude`, `codex`, `agy`, or `opencode`
+  CLI. Prompts and any attached content are sent to the third-party LLM provider the user has configured, and
+  only after the user has **consented**. The plugin stores no API key; it reuses the CLI's own login. Prompts
+  are delivered over stdin rather than argv, and per-turn credentials are passed **out-of-band** (an
+  environment variable or an owner-only `0600` config file) so they are never exposed on the process command
+  line.
 
 ### In scope
 Authentication/authorization bypass of `/mcp` (standalone or through the broker); `Host`/`Origin`

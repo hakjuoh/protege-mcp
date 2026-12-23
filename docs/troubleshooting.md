@@ -80,8 +80,8 @@ The **MCP Server** view, **Ontology Assistant** tab, and settings tabs will now 
 ## The banner shows Java 17, but the view still isn't there
 
 - Make sure there is exactly **one** `io.github.hakjuoh.protege-mcp-*.jar` / `protege-mcp-*.jar` in the plugins
-  folder — the bundle is a **singleton**, and two copies conflict. Starting `0.8.4`, the plugin's
-  startup check also logs explicit duplicate-JAR and `PROTEGE_JAVA_HOME` / `jvm.conf` warnings in
+  folder — the bundle is a **singleton**, and two copies conflict. The plugin's
+  startup check logs explicit duplicate-JAR and `PROTEGE_JAVA_HOME` / `jvm.conf` warnings in
   `protege.log` and surfaces actionable remediation in the **MCP Server** status line when startup
   fails. Delete the old jar copy and restart.
 - The status view lives under **Window ▸ Views ▸ Miscellaneous views ▸ MCP Server**; it can also be
@@ -103,7 +103,7 @@ If Protégé loads but the MCP server doesn't come up, check the log for a Jetty
 **Settings ▸ MCP** and restart, or free the port. The **MCP Server** view shows the current bound URL
 and status.
 
-Note that a busy port alone no longer stops MCP access. In the default **shared-broker** mode the
+Note that a busy port alone does not stop MCP access. In the default **shared-broker** mode the
 configured port is owned by the broker process, which serves every window and instance at once — a
 second Protégé window/instance simply registers with it, so there is nothing to conflict. In
 standalone mode (broker toggled off or unavailable), when the configured port is already in use each

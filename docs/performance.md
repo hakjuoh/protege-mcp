@@ -23,7 +23,7 @@ and general class inclusions. Each fixture measures the same six existing paths:
 (`depth=2`, `include_siblings=true`) expansion and dual-mode (`graph_mode="both"`) competency-question
 evaluation.
 
-`performance/materialization-v1.json` separately pins the 0.8 materialization ceiling: 50,000 produced
+`performance/materialization-v1.json` separately pins the materialization ceiling: 50,000 produced
 axioms, at most 512 MiB sampled incremental peak heap, a 500-axiom live batch and 100 ms model-thread
 stall ceiling, five-second measured cancellation effectiveness, and the common 2.0x/250 ms regression
 rule. `MaterializationScaleTest` exercises the complete 50,000-axiom category and records completeness,

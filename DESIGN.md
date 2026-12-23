@@ -1,6 +1,6 @@
 # Protégé MCP — Current Design
 
-> Architecture snapshot for release 0.8.6. User-facing installation and operation are documented at
+> Architecture snapshot for release 0.9.0. User-facing installation and operation are documented at
 > <https://hakjuoh.github.io/protege-mcp/>. Historical feature delivery is recorded in
 > [`CHANGELOG.md`](CHANGELOG.md); unimplemented work is tracked in [`PLAN.md`](PLAN.md).
 
@@ -12,9 +12,10 @@ in-Protégé Ontology Assistant and a headless CLI for reproducible project vali
 
 The design has three execution surfaces:
 
-- The **live plugin** serves 117 MCP tools and 14 prompts over authenticated Streamable HTTP. Reads and writes
-  operate on the active `OWLModelManager`; ontology changes are visible immediately and join Protégé's Undo
-  stack, except for the explicit document-format prefix-map operations described in section 7.3.
+- The **live plugin** serves 134 MCP tools, 15 prompts, and 4 on-demand guide resources over loopback-first
+  Streamable HTTP. Reads and writes operate on the active `OWLModelManager`; ontology changes are visible
+  immediately and join Protégé's Undo stack, except for the explicit document-format prefix-map operations
+  described in section 7.3.
 - The **Ontology Assistant** drives an installed `claude`, `codex`, `agy`, or `opencode` CLI back through the live plugin's MCP
   endpoint. Protégé stores no provider API key.
 - The **headless CLI** loads a policy-defined project from disk, runs the shared QC/release services, and can
@@ -30,11 +31,11 @@ The Java 17 Maven reactor has three modules:
 
 | Module | Artifact | Responsibility |
 | --- | --- | --- |
-| `core` | `protege-mcp-core-0.8.6.jar` | Protégé-free contracts, policy, authorization metadata, audit primitives, OWL/QC/diff/release services, and headless workspace abstractions |
-| `plugin` | `protege-mcp-0.8.6.jar` | OSGi bundle: Protégé lifecycle/UI adapters, live tools/prompts, HTTP/OAuth server, shared broker, and Ontology Assistant |
-| `cli` | `protege-mcp-cli-0.8.6-all.jar` | Executable shaded CLI with OWLAPI, HermiT, headless workspace, release commands, and bounded stdio MCP server |
+| `core` | `protege-mcp-core-0.9.0.jar` | Protégé-free contracts, policy, authorization metadata, audit primitives, OWL/QC/diff/release/template services, and headless workspace abstractions |
+| `plugin` | `protege-mcp-0.9.0.jar` | OSGi bundle: Protégé lifecycle/UI adapters, live tools/prompts/guide resources, HTTP server, shared broker, and Ontology Assistant |
+| `cli` | `protege-mcp-cli-0.9.0-all.jar` | Executable shaded CLI with OWLAPI, HermiT, headless workspace, release/template commands, and bounded stdio MCP server |
 
-The current bundle version **`0.8.6`** and MCP server identity `SERVER_VERSION=0.8.6` are checked by
+The current bundle version **`0.9.0`** and MCP server identity `SERVER_VERSION=0.9.0` are checked by
 `scripts/check-version-consistency.sh` together with the POMs, plugin descriptor, CLI, and documentation.
 
 The dependency direction is:
@@ -136,18 +137,18 @@ search/SPARQL caches, audit workspace id, and backend endpoint.
   preference reads.
 - It pins the thread-context classloader while MCP, JSON Schema, Jena, and Jetty initialize under OSGi.
 - It warms Jena before accepting concurrent requests.
-- It builds the tool catalog, MCP sync server, OAuth store, authentication filters, and Jetty servlets.
+- It builds the tool catalog (`ToolFamily`/`BuiltInTool` SSOT with configurable `OutputSchemaProfile`), MCP sync server, Host/Origin and access-token filters, and Jetty servlets.
 - It binds a broker-managed backend to an ephemeral loopback port, or a standalone server to the configured
   address with ephemeral fallback if the requested port is busy.
-- Stop releases MCP, HTTP, OAuth-persistence, model-listener, cache, revision, and change-set resources.
+- Stop releases MCP, HTTP, model-listener, UI context tracker, cache, revision, and change-set resources.
 
-`McpServerManager` uses MCP Java SDK 2.0.0 and a Jakarta Servlet Streamable-HTTP transport at `/mcp`. It
+`McpServerManager` uses MCP Java SDK 2.0.1 and a Jakarta Servlet Streamable-HTTP transport at `/mcp`. It
 constructs the Jackson mapper and JSON Schema validator explicitly because service discovery is unreliable
 across the OSGi bundle boundary. Handlers run on transport threads; live model access is marshalled separately
 through `OntologyAccess`.
 
-`EmbeddedHttpServer` is a Jetty 12 ee10 host. The OAuth discovery and authorization endpoints are public as
-required by the protocol; `/mcp/*` is always authentication-filtered.
+`EmbeddedHttpServer` is a Jetty 12 ee10 host. `/mcp/*` and `/instances/*` are always guarded by strict
+`Host`/`Origin` validation and access-token filtering (with anonymous loopback access by default).
 
 ### 5.2 Broker mode
 
@@ -183,19 +184,19 @@ not silently override the latch; the user must press Start.
 
 ### 6.1 Client authentication
 
-The live HTTP surface accepts:
+The live HTTP surface uses a single-user, loopback-first desktop trust model:
 
-- OAuth authorization-code flow with PKCE, dynamic client registration, access/refresh tokens, discovery,
-  and revocation; browser consent uses cookie-bound CSRF, mandatory same-origin `Origin`/Fetch Metadata,
-  local `Host`, and anti-framing checks by default, with an opt-in in-Protégé confirmation dialog in
-  **Settings ▸ MCP**.
-- A generated 256-bit static bearer token for local-admin compatibility and manual clients.
-- The internal per-window broker credential, accepted only by broker-managed backends.
+- On loopback binds (`127.0.0.1` default), requests are guarded by strict `Host` (DNS-rebinding) and
+  `Origin` (cross-origin browser) validation and require no bearer token.
+- A generated 256-bit static bearer token is enforced automatically on non-loopback binds; an invalid or
+  revoked `Authorization` header is always rejected with `401`, even on loopback.
+- Ontology Assistant turns present a short-lived per-window turn credential for session attribution,
+  assistant-only tool exposure (`ask_user_choice`), and Stop-time fencing of pending prompts.
+- Broker-managed backends accept only the internal per-window broker credential plus the broker-forwarded
+  `AuthenticatedPrincipal`; client-supplied internal headers are never trusted.
 
-OAuth and static-token identities are normalized to versioned `AuthenticatedPrincipal` values before MCP
-dispatch. Existing `mcp` scope grants map to the compatibility local-admin profile; explicit `read` grants
-map only to ontology read. Public capability names cover ontology read/curate/admin/release, project
-filesystem read/write, network access, and server administration.
+Public capability names cover ontology read/curate/admin/release, project filesystem read/write, network
+access, external-terms read, and server administration, derived from `BuiltInTool` and `ToolFamily`.
 
 ### 6.2 Tool boundary
 
@@ -317,13 +318,17 @@ one identity as interchangeable with another.
 
 ## 9. Tool and prompt surface
 
-The plugin catalog contains **134 tools and 15 prompts**. The authoritative metadata is the validated resource:
+The plugin catalog contains **134 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
+The authoritative metadata is the validated resource:
 
 `plugin/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
 
-It supplies every name, description, JSON input schema, and prompt argument. `ToolCatalog` registers handlers
-from focused providers; `PromptCatalog` registers the prompt templates. Tests pin the published baseline and
-allow only reviewed additive compatibility drift.
+It supplies every name, description, `ToolAnnotations`, JSON input schema, and prompt argument (with typed
+schemas for newer domain families supplied by shared `core/contracts` builders and configurable wire profiles
+via `OutputSchemaProfile`: `full`, `compact`, `off`). `ToolCatalog` registers handlers from focused providers;
+`PromptCatalog` registers the prompt templates; `GuideResourceCatalog` publishes the workflow guide resources.
+Tests pin the `0.9.0` live and headless drift goldens. External MCP clients receive 133 live tools (including
+read-only `get_ui_context`), while `ask_user_choice` is scoped strictly to Ontology Assistant sessions.
 
 Every tool returns a structured JSON object as MCP `structuredContent` and mirrors it as a serialized text
 block for clients that only render content. Invalid arguments and expected operational refusals are returned
@@ -344,9 +349,11 @@ The Assistant uses the `ChatProvider` SPI with four current implementations:
 Provider event parsers tolerate unknown JSONL event types and translate text, reasoning, tool activity,
 errors, and usage into a common stream. A worker pumps subprocess output into a thread-safe queue; a Swing
 timer batches transcript updates on the EDT. Assistant Markdown streams incrementally, renders Markdown
-tables as rich Swing table components, and derives colors from a theme-aware light/dark palette (`ChatPalette`).
-Stop and view disposal terminate the process with bounded
-cleanup, and a turn is finalized only after queued output is drained.
+tables as rich Swing table components, linkifies declared ontology entity mentions into clickable
+`protege://focus` links (keeping copied source Markdown unchanged), merges inline `ask_user_choice` prompts
+into the transcript with wrapped long options, and derives colors from a theme-aware light/dark palette
+(`ChatPalette`). Stop and view disposal terminate the process with bounded cleanup, and a turn is finalized
+only after queued output is drained.
 
 An inline, non-modal docked `AssistantPromptBar` above the chat composer handles interactive write
 confirmations, ephemeral target-scoped capability escalations via `AssistantGrantStore` (strictly
@@ -355,12 +362,13 @@ path), and structured multi-option user questions via `ask_user_choice`. The Pro
 provides an off-EDT in-Protégé `ProjectPolicyEditorPanel` (Settings and YAML Source tabs, General/OBO
 starters, live validation, and Preferences synchronization).
 
-Each turn uses a bounded, short-lived principal tied to its window. Read-only Assistant mode receives only
-ontology-read capability; write-enabled mode receives the bounded ontology/project capabilities required by
-the built-in workflow, still subject to server policy and confirmation. Global system instructions loaded
-from `resources/io/github/hakjuoh/protege_mcp/chat/system-instruction.md` frame the assistant's role across
-the formal ontology development lifecycle and map user tasks to MCP tools, directing ordinary axiom work
-through preview/commit change sets and forbidding bypassing a failed gate or revision conflict.
+Each turn uses a bounded, short-lived principal tied to its window for identity, Stop-time prompt fencing,
+and assistant-only `ask_user_choice` exposure; server-wide read-only and write-confirmation switches remain
+the effective write boundaries. Compact global system instructions loaded from
+`resources/io/github/hakjuoh/protege_mcp/chat/system-instruction.md` state the core operating principles
+and point to the four on-demand MCP guide resources (`protege://guides/exploration`, `authoring`,
+`verification`, `alignment-release`), directing ordinary axiom work through preview/commit change sets and
+forbidding bypassing a failed gate or revision conflict.
 
 Prompts, attachments, and ontology content read by the agent may leave the machine through the selected
 CLI's model provider. The UI discloses this egress and records consent. Attachments are copied into isolated
@@ -392,8 +400,8 @@ Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` conf
 The stdio surface contains forty-nine tools (including full 3-tool template parity with the live
 server — `export_ontology_template`, `inspect_ontology_template`, and `preview_ontology_template` —
 plus project, release, SSSOM triage, grounding, CQ CRUD, SPARQL, reasoner, validation, `semantic_diff`,
-session load, and isolated change-set preview tools, dynamically narrowable per session within
-server/OAuth ceilings):
+session load, and isolated change-set preview tools, dynamically narrowable per session within the
+configured server `tool-profile` ceiling):
 
 - `get_headless_capabilities`
 - `validate_project_policy`
@@ -440,6 +448,9 @@ server/OAuth ceilings):
 - `validate_ontology`
 - `semantic_diff`
 - `preview_change_set`
+- `add_competency_question`
+- `list_competency_questions`
+- `remove_competency_question`
 - `run_competency_questions`
 
 It reports the live-only tools that are unavailable. The policy/project is fixed at startup; requests are
@@ -484,8 +495,8 @@ repository descriptors used by Check for plugins.
 
 | Location | Contents |
 | --- | --- |
-| Protégé preferences (`io.github.hakjuoh.protege_mcp/server`) | Server/broker settings, static token, standalone OAuth state, Assistant provider/model/path preferences |
-| `~/.protege-mcp/` | Owner secret, broker state/lock/log, broker OAuth state, staged JARs, and owner-only audit streams |
+| Protégé preferences (`io.github.hakjuoh.protege_mcp/server`) | Server/broker settings, static token, Assistant provider/model/path preferences |
+| `~/.protege-mcp/` | Owner secret, broker state/lock/log, staged JARs, and owner-only audit streams |
 | `<project>/` | `.protege-mcp/project.yaml`, project-contained governance/release assets, and optional explicit audit export |
 | Private temporary directories | Captured headless workspaces, Assistant attachment copies, and transaction staging |
 
@@ -502,7 +513,7 @@ includes:
 - Policy and contract schema adversarial tests.
 - Pure core tests for fingerprints, QC, diff, impact, release, audit, and filesystem transactions.
 - Plugin tests using real in-memory OWL ontologies plus narrow fakes for `OWLModelManager` and extracted EDT,
-  OAuth, broker, CLI, and UI decision seams.
+  auth, broker, CLI, and UI decision seams.
 - Cross-surface conformance fixtures for plugin/core/CLI identity, counts, gates, artifacts, and reports.
 - Real HermiT cases for consistency, unsatisfiability, inference, and explanation boundaries.
 - Performance fixtures with versioned baselines and scheduled/release regression budgets.
@@ -521,8 +532,8 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the forty-five project, release, template, triage, grounding, and core parity
-  tools above, not the live 117-tool Swing/editor/Undo surface or its ephemeral job ids.
+- The headless stdio server intentionally exposes only the forty-nine project, release, template, triage, grounding, CQ, and core parity
+  tools above, not the live 134-tool Swing/editor/Undo/UI surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 
 Future work on these boundaries belongs in [`PLAN.md`](PLAN.md); completed behavior should update this design

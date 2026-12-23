@@ -16,7 +16,7 @@ import io.github.hakjuoh.protege_mcp.core.release.ReleaseReports;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
- * The release workflow tools documented in {@code docs/tools/quality.md}: {@code run_release_gate}
+ * The release workflow tools documented in {@code docs/tools/policy-release.md}: {@code run_release_gate}
  * (read-only preview that writes nothing) and {@code prepare_release} (the mutating/artifact-producing step,
  * dry-run by default). Both
  * delegate the whole gate to {@link ReleaseGate}; this class only shapes the MCP envelopes and, for

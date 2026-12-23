@@ -17,7 +17,7 @@ import org.semanticweb.owlapi.model.OWLOntology;
 /**
  * Format serialization safeguards: predict, before a target is replaced, whether the chosen
  * serialization format can represent the ontology without loss. The public behavior is documented under
- * {@code save_ontology} in {@code docs/tools/history.md}.
+ * {@code save_ontology} in {@code docs/tools/workspace-documents.md}.
  *
  * <p>The table is deliberately conservative and empirically grounded against the shipped OWLAPI 4.5.29
  * storers, NOT against the abstract capabilities of each syntax. Every construct that a genuine

@@ -1,13 +1,16 @@
 ---
-title: "Explore & search"
+title: "Exploration & grounding"
 parent: "Tools"
 nav_order: 1
 ---
 
-# Explore & search
+
+# Exploration & grounding
 {: .no_toc }
 
-Read-only tools for getting your bearings in the currently loaded ontologies: list what is loaded, inspect the active ontology, summarize its signature and axioms, and find and resolve individual entities and the axioms that reference them.
+Read-only tools for orienting in the loaded workspace, summarizing ontology structure and recurring
+modeling patterns, grounding entity names and definitions in batches, and inspecting entity
+neighborhoods, axioms, and formal logical renderings.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -41,6 +44,8 @@ None.
 {}
 ```
 
+---
+
 ## `get_active_ontology`
 
 Reports the details of the active ontology: its IRI and version IRI, axiom counts, direct imports, and whether the plugin is currently write-protected. Use it to confirm the edit target and its read-only state before making changes.
@@ -66,6 +71,42 @@ None.
 ```json
 {}
 ```
+
+---
+
+## `get_ontology_context`
+
+A one-call orientation overview of the active ontology: its id, signature counts, imports, ontology-level annotations, the asserted root classes (direct children of `owl:Thing`), sampled object/data properties, the reasoner state, and the prefix map. Reach for it first when you drop into an unfamiliar ontology, then use `get_entity_context` to drill into a specific term.
+
+*Read-only.* Reports asserted structure only (use `run_reasoner` / `get_inferred_superclasses` for inferences).
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `limit` | integer | no | 50 | Max items per sampled list — roots, properties. |
+
+**Returns**
+
+- `active_ontology`: object `{ontology_iri, version_iri, anonymous}` (`ontology_iri`/`version_iri` may be null).
+- `counts`: object of signature counts — `axioms`, `logical_axioms`, `classes`, `object_properties`, `data_properties`, `annotation_properties`, `individuals`, `datatypes`.
+- `imports`: array of imported ontology IRI strings.
+- `ontology_annotations`: array of annotation objects.
+- `root_classes`: array of entity rows (asserted children of `owl:Thing`), capped at `limit`.
+- `object_properties`: array of sampled object-property entity rows, capped at `limit`.
+- `data_properties`: array of sampled data-property entity rows, capped at `limit`.
+- `reasoner`: object `{selected_id, selected_name, status, results_available}` (plus `stale: true` when the reasoner is `OUT_OF_SYNC`).
+- `prefixes`: object mapping prefix name to prefix IRI.
+- `write_protection`: string, `"read-only"` or `"writable"`.
+- `note`: string guidance pointer.
+
+**Example**
+
+```json
+{ "limit": 25 }
+```
+
+---
 
 ## `summarize_ontology`
 
@@ -110,11 +151,47 @@ Produces a signature-and-axiom overview of the active ontology: counts of entiti
 { "include_imports": true, "limit": 40 }
 ```
 
+---
+
+## `get_model_revision`
+
+Returns the optimistic-concurrency envelope for this Protégé backend/window. The workspace UUID and
+monotonic session counter are combined with canonical semantic and live-document fingerprints. The
+document fingerprint is recomputed, so a prefix-only GUI edit is visible even when Protégé emits no
+ontology-change event. Use the returned `revision` unchanged with `commit_change_set`.
+
+*Read-only.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `policy_path` | string | no | discovered | Explicit project policy; otherwise discover upward from the active document. |
+
+**Returns**
+
+- `revision`: object `{workspace_id, session_revision, semantic_fingerprint, document_fingerprint}`.
+- `workspace_id`, `session_revision`, `semantic_fingerprint`, `document_fingerprint`: flattened copies of the revision coordinates.
+- `ontology`: object `{ontology_iri, version_iri, document_iri}`.
+- `dirty`: boolean; Protégé's saved-state flag, which remains true after Undo until the next save even
+  when `semantic_fingerprint` returns to the loaded content. `dirty_semantics` states this explicitly.
+  `reasoner`: selected-reasoner metadata.
+- `fingerprint_stability`, `release_stable`, `fingerprint_warnings`: canonicalization guarantees/caveats.
+- `policy_loaded`, `policy_valid`: booleans; optional `policy_path`, `policy_digest`, `policy_error`, and `import_lock_digest`.
+
+**Example**
+
+```json
+{ "policy_path": "/workspace/.protege-mcp/project.yaml" }
+```
+
+---
+
 ## `list_classes`
 
 Lists the named classes in the active ontology's signature, each with its display rendering and IRI. Use it for a quick enumeration of the classes actually declared in the active ontology.
 
-**Paginated (0.4.1).** Pass `offset` (0-based) alongside `limit` to page through a signature larger than one
+**Paginated.** Pass `offset` (0-based) alongside `limit` to page through a signature larger than one
 page. The result carries `count` (the total), `offset`, `returned`, `items`, and — when more remain —
 `next_offset`; pass a returned `next_offset` straight back as `offset` to page forward. The sort is
 **totally ordered** (display, then IRI), so paging never drops or repeats a class across a page boundary.
@@ -144,6 +221,8 @@ A totally-ordered (display, then IRI) page of the class list:
 { "limit": 100, "offset": 100 }
 ```
 
+---
+
 ## `search_entities`
 
 Searches entities by name or IRI fragment across the loaded ontologies. Filter by `type` (`class`, `object_property`, `data_property`, `annotation_property`, `individual`, `datatype`, or `all`). A plain fragment matches as a substring and `*` acts as a wildcard; an empty or wildcard-only `query` lists the active ontology's own signature (narrowed to `type`; loaded
@@ -165,7 +244,7 @@ If several IRIs share an exact preferred name, no winner is chosen, `mint_blocke
 `would_mint=false`. Full-IRI, Manchester-expression, multi-word, blank, wildcard-only, and normalization-empty
 queries are never mint candidates.
 
-**Paginated (0.4.1).** Pass `offset` (0-based) alongside `limit` to page through a large result set. The
+**Paginated.** Pass `offset` (0-based) alongside `limit` to page through a large result set. The
 result carries `count` (the total), `offset`, `returned`, `items`, and — when more remain — `next_offset`;
 pass a returned `next_offset` straight back as `offset` to page forward. The ranking (score, then display,
 then IRI — a stable tiebreak) is a **total order**, so paging never drops or repeats a hit across a page
@@ -216,6 +295,8 @@ fields and echoed query:
 { "query": "neuron", "type": "class", "limit": 25, "offset": 0 }
 ```
 
+---
+
 ## `get_entity`
 
 Looks up an entity by IRI or display name and returns its type(s), IRI, and rendering. Because an IRI can be "punned" across several entity types (e.g. a class and an individual sharing an IRI), the result can hold more than one match. Use it to resolve a reference to concrete entities and see how it renders.
@@ -243,11 +324,59 @@ If nothing matches, the tool returns an error object of the form `{ "error": "No
 { "entity": "Person" }
 ```
 
+---
+
+## `get_entity_context`
+
+An "entity card" for one term in a single call: its type(s), labels/annotations, whether it is deprecated, its number of referencing axioms, and its asserted neighbourhood. For a class that is super/sub/equivalent/disjoint classes and asserted instances; for an object property, domains, ranges, super/sub properties, inverses and characteristics; for a data property, domains/ranges/super/sub properties and whether it is functional; for an annotation property, super/sub properties plus domain/range IRIs; for a named individual, types, object/data property values, and same/different individuals. Resolves an IRI or display name; if the name is punned across several entity types, every match gets its own card.
+
+*Read-only.* Asserted structure only. Acts over the imports closure by default (`include_imports`).
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `entity` | string | no | — | Entity IRI or display name (provide `entity` or `entities`). |
+| `entities` | string array | no | — | Batch list of up to 64 entity IRIs or display names (at least one of `entity` or `entities`). |
+| `include_imports` | boolean | no | true | Include the imports closure. |
+| `limit` | integer | no | 50 | Max items per neighbourhood list (`>= 0`). |
+| `include_siblings` | boolean | no | false | Include sibling classes/properties sharing a direct parent. |
+| `depth` | integer | no | 1 | Multi-hop neighbourhood depth (`1` or `2`). |
+| `max_nodes` | integer | no | 64 | Maximum nodes in expanded neighbourhood (`1`–`200`). |
+| `max_edges` | integer | no | 128 | Maximum edges in expanded neighbourhood (`1`–`500`). |
+| `include_inferred` | boolean | no | false | Include inferred parents/subclasses from the active reasoner. |
+| `include_logical_renderings` | boolean | no | false | Include deterministic Manchester, semi-formal, and FOL renderings of defining axioms (full OWL 2 DL & SWRL coverage, with `referenced_entities[]`). |
+| `fol_style` | string | no | `quantified` | FOL rendering style when `include_logical_renderings=true`: `quantified` (default universally quantified formula) or `definition_body` (free-variable body form for formal-definition workflows). |
+| `include_visual_metadata` | boolean | no | false | Include deterministic visual metadata (`hierarchy_depth`, `child_count`, `outgoing_object_properties`, `incoming_object_properties`, `cluster_roots`) and neighborhood node/edge visual hints (`label`, `deprecated`, `is_primitive`, `category`, `relation_kind`). When `include_inferred=true`, also appends bounded inferred `sub_class_of`/`equivalent_to`/`type` edges tagged `relation_kind: "inferred"`. |
+
+**Returns**
+
+- `query`: string, the `entity` reference as passed (single-entity mode).
+- `count`: integer, number of cards (matches found).
+- `include_imports`: boolean, echoing the effective scope.
+- `not_found`: array of unresolved entity references (batch `entities` mode).
+- `entities`: array of entity-card objects. Each card has `iri`, `display`, `type`, `deprecated` (boolean), `annotations` (array), `referencing_axioms` (integer), optional `truncated`, `limit`, and `truncated_fields` (`{field: {shown, total}}`) when any neighbour list exceeds `limit`, plus type-specific neighbourhood keys — for a class: `super_classes`, `sub_classes`, `equivalent_classes`, `disjoint_classes`, `instances`; for an object property: `domains`, `ranges`, `super_properties`, `sub_properties`, `inverses`, `characteristics` (array of strings); for a data property: `domains`, `ranges`, `super_properties`, `sub_properties`, `functional` (boolean); for an annotation property: `super_properties`, `sub_properties`, `domains`, `ranges` (arrays of IRI strings); for a named individual: `types`, `object_property_values`, `data_property_values`, `same_as`, `different_from`. Neighbour entries are either `{iri, display, type}` or, for anonymous expressions, `{expression, anonymous: true}`; `object_property_values`/`data_property_values` are rows of `{property, values}`.
+- `note`: present only when more than one card is returned ("The IRI or name matches several entities/puns.").
+- `siblings`: array of `{iri, display, type, shared_parents}` on each class card when `include_siblings=true` (with `siblings_truncated` when bounded).
+- `neighborhood`: bounded `{depth, node_count, edge_count, max_nodes, max_edges, truncated, nodes, edges}` on each card when `depth=2` or `include_visual_metadata=true`.
+- `logical_renderings`: object `{manchester, semi_formal, fol, referenced_entities, caveats}` (plus `fol_style` when `definition_body` is used) on each card when `include_logical_renderings=true`.
+- `visual_metadata`: object `{hierarchy_depth, child_count, outgoing_object_properties, incoming_object_properties, cluster_roots}` on each card when `include_visual_metadata=true` (and `neighborhood.edges` includes `relation_kind: "inferred"` entries when `include_inferred=true`).
+
+If no entity resolves, returns an error object (see the shared error shape) suggesting `search_entities`.
+
+**Example**
+
+```json
+{ "entity": "Widget", "include_imports": true, "limit": 25 }
+```
+
+---
+
 ## `get_axioms_for_entity`
 
 Returns the axioms that reference a given entity. By default it searches only the active ontology; set `include_imports=true` to also pull in axioms from the imports closure — useful for seeing an imported term's declared domain/range and class restrictions. Reach for it to understand how an entity is actually used.
 
-**Paginated (0.4.1).** Pass `offset` (0-based) alongside `limit` to page through an entity's referencing
+**Paginated.** Pass `offset` (0-based) alongside `limit` to page through an entity's referencing
 axioms rather than getting a single truncated blob. The `axioms` block carries `count` (the total),
 `offset`, `returned`, `items`, and — when more remain — `next_offset`; pass a returned `next_offset` back as
 `offset` to page forward. The sort is **totally ordered** (by rendering, then the axiom's own natural order),
@@ -285,39 +414,3 @@ If the entity cannot be resolved, the tool returns an error object of the form `
 ```json
 { "entity": "hasOwner", "include_imports": true, "limit": 50, "offset": 0 }
 ```
-
----
-
-## `get_ui_context`
-
-Read the current Protégé Desktop UI workspace and panel context, including active/open tabs, visible panels (`showing`, `view_mode` Asserted/Inferred, `pinned`, `synchronizing`), current entity/axiom/object selections, per-entity-type last selections, recent selection history, breadcrumb trail, active entity renderer, hidden annotation IRIs, and workspace/reasoner summary.
-
-*Read-only (no ontology or GUI mutation; exposed to both Ontology Assistant and external MCP clients when connected to Protégé Desktop). Capability: `ontology:read`. Profiles: `read-only`, `authoring`, `full` (not `qc-only`).*
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `tab_id` | string | no | — | Optional Protégé workspace tab ID or label whose panels to inspect in `views`. When omitted, inspects the active tab (or `last_non_assistant_tab` when the Ontology Assistant tab is active). |
-| `include_all_tabs` | boolean | no | `false` | When `true`, include each open tab's panel list under `open_tabs[].views`. |
-| `history_limit` | integer | no | `10` | Maximum number of recent Protégé UI entity selections to return in `recent_selections` (`0`–`25`; `0` omits history entries). |
-
-**Returns**
-
-- `ui_available`: boolean — whether Protégé Desktop's `OWLWorkspace` is attached.
-- `active_tab`: object or null — `{id, label, assistant_tab}`.
-- `last_non_assistant_tab`: object or null — `{id, label}` of the most recently active non-assistant working tab.
-- `inspected_tab_id`: string or null — ID of the tab whose panels are returned in `views`.
-- `open_tabs`: array of objects — `{id, label, active, assistant_tab, view_count}` (plus `views` when `include_all_tabs=true`).
-- `views`: array of objects — `{id, name, showing, view_mode, pinned, synchronizing}` for each panel in `inspected_tab_id`.
-- `selected_entity`: object or null — `{iri, entity_type, label, rendered_name}`.
-- `selected_axiom`: object or null — `{axiom_type, manchester, ontology_iri}`.
-- `selected_object`: object or null — `{object_type, manchester}`.
-- `last_selected_by_type`: object — nullable `{iri, entity_type, label, rendered_name}` entries for `class`, `object_property`, `data_property`, `annotation_property`, `individual`, and `datatype`.
-- `recent_selections`: array of objects — most-recent-first `{iri, entity_type, label, rendered_name}` selection history.
-- `breadcrumb_trail`: array of objects — `{label, iri, entity_type, relationship}` from Protégé's breadcrumb bar.
-- `renderer`: object or null — `{renderer_name, display_mode}` describing how Protégé currently renders entity names.
-- `hidden_annotation_iris`: array of strings — annotation property IRIs currently hidden in Protégé's UI.
-- `workspace`: object — `{active_ontology_iri, active_ontology_dirty, loaded_ontology_count, dirty_ontology_iris, reasoner: {name, status, classified, in_progress}}`.
-- `message`: string — status summary.
-

@@ -1,7 +1,7 @@
 ---
 title: "Axiom types"
 parent: "Tools"
-nav_order: 12
+nav_order: 15
 ---
 
 # Axiom types

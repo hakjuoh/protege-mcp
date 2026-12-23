@@ -7,7 +7,7 @@ nav_order: 1
 # Commercial ontology platform interoperability
 {: .no_toc }
 
-Protégé MCP 0.8.0 can build and verify a release bundle for exchange with commercial ontology and
+Protégé MCP builds and verifies a release bundle for exchange with commercial ontology and
 knowledge-graph platforms, but it does **not** ship a vendor-specific connector. The supported boundary
 is a versioned RO-Crate project profile, deterministic offline project QC, import locking, governed SSSOM
 mapping sidecars, live-plugin external term evidence, release manifests/reports, verified file exchange, and
@@ -18,7 +18,7 @@ The Protégé MCP integration boundary was updated on **2026-07-24**; the extern
 reviewed against the official sources below on **2026-07-15**. Vendor capabilities, editions, APIs, and
 licensing can change; an entry here is neither a compatibility certification nor an endorsement.
 
-## Current 0.8.0 boundary
+## Current integration boundary
 
 | Capability | Portable today | Boundary or caveat |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ licensing can change; an entry here is neither a compatibility certification nor
 | Workspace revision and change sets | No | `get_model_revision` and preview/commit/discard bind to one live Protégé workspace. They do not map to a remote product's transaction, branch, or approval id. |
 | MCP federation | No | An AI client may connect to Protégé MCP and another product's MCP server separately. MCP alone supplies neither atomic cross-server commit nor automatic synchronization. |
 
-The absence of a vendor adapter was rechecked in the 0.8.0 source: no TopBraid, metaphactory,
+The absence of a vendor adapter was verified in the current source: no TopBraid, metaphactory,
 PoolParty, GraphDB, Stardog, or Semaphore client is present. The headless CLI supports policy/full-QC
 validation, reasoner/rule inspection, inference materialization, SSSOM mapping management, import-lock
 creation, release gate/preparation, asserted/manifest-backed diff, and thirty-six project tools over stdio;

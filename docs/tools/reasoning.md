@@ -1,294 +1,24 @@
 ---
-title: "Reasoning"
+title: "Reasoning, abduction & SWRL rules"
 parent: "Tools"
-nav_order: 9
+nav_order: 3
 ---
 
-# Reasoning
+
+# Reasoning, abduction & SWRL rules
 {: .no_toc }
 
-Select and run the reasoner Protégé has installed, then read what it inferred — unsatisfiable classes, inferred class/individual relations, DL-query answers, entailment checks, minimal justifications (explanations), and a minimal explanation of an inconsistent ontology. Every result is a structured JSON object.
+Select and run an installed OWL reasoner, inspect reviewed reasoner capabilities, classify root vs.
+derived unsatisfiable classes, answer DL queries, explain entailments and inconsistencies with causal
+derivation steps and repair candidates, diagnose missing inferences via isolated counter-model and
+what-if abduction, preview and commit bounded inference materialization, and read, edit, or validate
+SWRL rules (`swrl:Imp` axioms) in structured variable-preserving form.
 
 ## Table of contents
 {: .no_toc .text-delta }
 
 1. TOC
 {:toc}
-
----
-
-## `get_reasoner_capabilities`
-
-Reports capabilities for the reasoner currently selected in Protege without creating or running a
-reasoner. The identity includes the factory id/class and class-file SHA-256, a digest and explicit list
-of the reviewed runtime package scopes plus their class count, implementation version, configuration-class
-SHA-256, complete configuration digest,
-semantic configuration digest, configuration profile, buffering mode, and a stable profile key. Profile
-selection requires one explicitly reviewed tuple of id, code digest/scopes/count, version, semantic
-configuration, and effective buffering mode; matching independent allowlists, a name, or a version is
-insufficient. The complete digest still records operational timeout/monitor changes, while
-those changes do not falsely erase identical inference capabilities. Only the reviewed HermiT
-`1.3.8.431`, OWLAPI structural reasoner `4.5.29`, and ELK `0.5.0` identities receive a `reviewed` profile;
-all other versions or non-reviewed/uninspectable semantic configurations remain `unknown`.
-
-*Read-only.* Also available through headless stdio for its fixed bundled reasoner; headless execution additionally
-requires `filesystem:project:read` because the exact policy-governed configuration is loaded from the project.
-
-**Arguments**
-
-None.
-
-**Returns**
-
-- `identity`: exact non-secret reasoner and configuration identity.
-  It also exposes timeout, progress-monitor class, fresh-entity policy, and individual-node policy
-  separately from the digest. `timeout_ms: -1` is the OWLAPI/HermiT sentinel for no configured
-  timeout; `-2` means an unrecognized configuration was deliberately not invoked or reflected.
-- `reviewed_code_scopes`, `reviewed_code_class_count`, and `reviewed_code_digest` attest every class,
-  including inner classes, in the reviewed reasoner, OWLAPI, and compatibility package scopes. Raw plugin
-  and shaded CLI layouts are separate exact tuples. The pinned counts are below the 6,000-class cap
-  (HermiT raw 2,635/modular replacement 2,722/shaded 3,118; structural 1,533; ELK modular
-  4,848/official Protege bundle 4,871).
-  Every HermiT tuple covers the inference-critical Apache Axiom XML/datatype implementation; both
-  replacement layouts additionally cover their `net/automatalib/**` implementation.
-  Multi-release entries and matching classes in mixed nested OSGi JARs are included as a candidate union,
-  so changing either a base class, any versioned variant, or its active multi-release marker changes the
-  pinned digest. Only entries in a
-  container marked `Multi-Release: true` participate in JVM version selection, and the class-loader
-  selected bytes must match the exact active candidate for the running JVM. Each effective
-  class-loader resource must match one scanned class digest so split-package overrides fail closed.
-  Protege Felix `bundle:` resources are resolved through the framework's trusted local-URL bridge and
-  then subjected to the same regular-file, local-JAR, class-byte, and container-size checks; arbitrary
-  URL handlers and remote protocols are never opened. `jar:file:` fields are parsed directly and read
-  with `JarFile`, so a custom `jar:` handler is never invoked. File authorities and UNC paths are rejected
-  before any filesystem probe. The
-  scan allows at most 24 MiB of class bytes plus 24 MiB of effective-resource verification, 4 MiB per
-  class, 64 MiB of nested-JAR bytes, a 128 MiB outer container, 150,000 entries, and five seconds. Any
-  class, byte, entry, time, duplicate, override, or unsupported-location limit discards the entire scan
-  as `unknown`; evidence is never truncated and accepted. Successful scans are cached only while every local
-  code-source file retains its pinned file key, size, modification time, and bounded SHA-256 container digest.
-  Pins are captured before and after the evidence scan and must be identical. OSGi URLs expose no portable
-  immutable bundle-generation identity, so OSGi evidence is recomputed instead of cached. `unknown` is retried
-  rather than cached forever, and a changed pin evicts the cached entry and fails closed.
-- `configuration_digest` records the complete bounded configuration; `semantic_configuration_digest`
-  is the exact reviewed inference-semantics key. `configuration_binary_digest` separately attests the
-  selected configuration class. ELK worker-count and evictor-builder values are captured in the complete
-  digest but excluded from the semantic projection; unsupported-feature and incremental-mode settings
-  remain semantic. Both official ELK buffering recommendations are exact reviewed tuples. For
-  `configuration_profile: unrecognized`, both configuration digests
-  are class-bound failure markers rather than claims of complete object identity, and no reviewed profile
-  can match them.
-- `capability_digest`: binds the complete vocabulary, statuses, evidence, incompatibilities, and identity.
-- `profile_status`, `exact_profile_match`: whether the complete identity has a reviewed profile.
-- `owl_capabilities`, `rule_capabilities`, `swrl_atom_capabilities`: complete closed capability rows with
-  `supported`, `unsupported`, `unknown`, or `untested` status and evidence.
-- `swrl_builtin_capabilities`: every predicate in the closed side-effect-free SWRLB allowlist, with
-  exact-profile support evidence. A predicate absent from this allowlist is always unsupported, even if
-  it uses the standard `swrlb:` namespace.
-- `known_incompatibilities`: bounded reviewed caveats.
-- `absence_means_supported`: always `false`; omitted capability evidence never implies support.
-
-The report does not claim that an installed reasoner can execute a particular ontology or rule. Use
-`validate_rules` for the rules currently in the project and `run_reasoner` to classify.
-
----
-
-## `validate_rules`
-
-Validates the current SWRL rules against the exact selected reasoner profile without executing any rule or
-creating a reasoner. It parses every body/head atom, argument, variable, and built-in in an accepted,
-preflight-bounded corpus before producing a bounded page. Unknown built-ins, including
-filesystem/network/plugin-defined operations, are always `unsupported`. The report deliberately separates
-the necessary body-variable binding check from DL-safety: OWLAPI rules do not identify a non-DL predicate
-partition, so `dl_safety_status` is exact reasoner-profile engine evidence, not a syntactic proof that a
-rule is formally DL-safe.
-
-*Read-only.* Also available through headless stdio, where `filesystem:project:read` is additionally required for
-the captured policy and ontology files. The live default includes the imports closure.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `include_imports` | boolean | no | `true` | Validate the active ontology's imports closure; false limits capture to the active ontology. |
-| `offset` | integer | no | `0` | Zero-based deterministic rule offset, at most 2,000. |
-| `limit` | integer | no | `10` | Rule reports to return, from 1 through 10. |
-| `snapshot_fingerprint` | SHA-256 string | required when `offset > 0` | none | Fingerprint returned by the first page; later pages fail if the selected source set, full ontology/version IDs, rule corpus, or capability evidence changed. |
-
-**Returns**
-
-- `executed_rules`: always `false`; `parsed_every_atom`: always `true`.
-- `compatible`: true only when every rule and required exact-profile capability is supported and every
-  variable passes the separate non-built-in body binding check.
-- `coverage_complete`: false if any required capability remains `unknown` or `untested`, even when another
-  unsupported atom already determines the rule verdict.
-- `snapshot_fingerprint`, `fingerprint_stability`, and warnings bind pagination and disclose when anonymous
-  identifiers make the token session-only.
-- exact rule totals by support state plus `offset`, `returned`, and optional `next_offset`.
-- `incompatible_rule_summaries` identifies every incompatible rule in the accepted corpus, including
-  rules outside the current ten-row detail page.
-- each rule's digest, complete source count plus truncation, support state, engine DL-safety evidence,
-  body-variable safety, complete atom/finding counts, bounded samples, and truncation flags.
-
-Capture fails before returning a partial report above 128 source ontologies, 4,096 characters in any
-ontology/version identifier, 2,000 rule occurrences or
-unique rules, 512 combined body/head atoms in one rule, 256 rule annotations, 20,000 total atoms,
-100,000 total arguments, 262,144 characters/4,096 nodes/128 levels in one canonical object,
-2,000,000 canonical UTF-8 bytes, or 10 seconds. Rule occurrence count is checked before rule axioms are
-copied and checked again afterward. In the live adapter both checks and the copy share one uninterrupted
-model-thread hop; headless operates on its already isolated workspace snapshot. The live model-thread hop
-walks direct imports under the 128-source cap instead of first materializing an unbounded closure, then
-captures the selected plugin recipe, bounded source identities, and immutable
-OWLAPI rule axioms; runtime-code/configuration identity, canonicalization, and parsing run afterward, and
-the resulting corpus is a detached DTO with no OWLAPI fields. A page contains at most 10 rules, 32 atom samples per rule, and 8
-argument/variable samples per atom so headless output remains inside its 8 MiB transport ceiling.
-
-Budget failures use `rule_validation_budget_exceeded`; a missing continuation token uses
-`rule_validation_snapshot_required`; a changed token uses retryable `rule_validation_snapshot_changed`.
-
-HermiT `1.3.8.431` supports the reviewed DL-safe rule atom subset but not SWRL built-ins. OWLAPI structural
-and ELK `0.5.0` do not execute SWRL. An unknown reasoner remains unknown only for a predicate on the closed
-pure SWRLB allowlist; every other predicate fails closed as unsupported.
-
-Dependency or plugin updates deliberately change the attested tuple to `unknown`. Restoring `reviewed`
-requires rerunning the real reasoner fixtures and packaged smoke, reviewing every changed runtime scope and
-configuration class, then updating the pinned digest/count/version tuple together; a version-only bump is
-never sufficient.
-
----
-
-## `materialize_inferences`
-
-Creates a read-only preview with one disposable reasoner over an isolated ontology snapshot. The request
-must explicitly name one or more of the six closed categories, a destination, provenance text, and all four
-limits. Every category requires `supported` evidence from the exact capability profile. `unsupported`,
-`unknown`, and `untested` evidence fails before reasoner creation. An enumeration failure, timeout, or count
-or byte overflow discards the complete category and publishes no artifact.
-
-The six categories are `subclass_axioms`, `equivalent_class_axioms`, `class_assertions`,
-`property_hierarchy_axioms`, `object_property_assertions`, and `data_property_assertions`. The request limits
-cannot exceed project-policy materialization limits or the hard 50,000-axiom/64-MiB bounds.
-
-The result reports requested, supported, produced, and empty categories; complete per-category counts;
-asserted collisions; stable content and provenance digests; the complete model/import/mapping/policy/reasoner
-identity; and a private artifact id, fingerprint, digest, and expiry. Generated axioms carry a stable
-provenance IRI derived from source, closure, exact reasoner, category, and content identities. Preview never
-changes the active ontology, selected reasoner, or project files. It does populate the owner-private,
-bounded artifact store and may populate validated runtime-evidence caches. Artifacts expire after 30
-minutes and are private to the owning live window or stdio session.
-
-Only one private preview may compute or dispose its reasoner at a time per service. A timed-out or cancelled
-preview keeps returning `materialization_busy` for later previews until both its worker and bounded disposal
-finish; late results are fenced and never published. If the sole cleanup worker cannot accept disposal or
-the reasoner never returns from disposal, the service remains fail-closed busy instead of accumulating
-undisposed reasoners.
-
-The live adapter accepts `new_ontology`, an explicitly policy-enabled `active_source` destination, and `project_file` (standalone round-trip-verified OWL file export). The headless adapter accepts only a project-confined `project_file`; it rejects every ontology project input as a file destination. Both headless preview and live `project_file` preview support the common 50,000-axiom ceiling. Live `new_ontology` and `active_source` previews require both axiom limits to be at most 500 so their single-broadcast axiom commit remains inside the versioned 100 ms model-thread stall budget (`active_source` is one Undo unit; `new_ontology` ontology creation is not on the Undo stack, so undoing removes only the materialized axioms and leaves the empty ontology loaded, which can be reused on retry or unloaded with `close_ontology`).
-
-**Arguments**
-
-- `categories`: non-empty unique array of the six closed category ids.
-- `destination`: `{kind, identifier}`; `identifier` is an ontology IRI for live destinations and a
-  project-relative path for `project_file`.
-- `provenance`: `{generator, purpose}` bounded provenance text.
-- `limits`: `{max_axioms_per_category, max_axioms_total, max_bytes, timeout_ms}`.
-- `policy_path`: optional already-authorized live policy path; headless execution is fixed to its startup
-  policy.
-
-**Returns**
-
-- `status`, `preview_only`, `complete`, `live_state_changed`: successful private-preview status.
-- `requested_categories`, `supported_categories`, `produced_categories`, `skipped_categories`: complete
-  category accounting.
-- `categories`, `asserted_collision_count`: per-category counts, digests, provenance, and collisions.
-- `input_identity`, `provenance`, `destination_plan`, `limits`: immutable commit preconditions.
-- `artifact`: owner-local `{artifact_id, artifact_fingerprint, artifact_digest,
-  materialization_digest, created_at, expires_at, axiom_count, canonical_bytes}`.
-
-## `commit_materialization`
-
-Commits an owner-local preview only after `confirm=true`, artifact digest verification, and a final recheck of
-the complete source revision/closure, imports, mapping revision, project policy, exact reasoner configuration,
-destination, authorization, and live write preferences. Writing `active_source` additionally requires
-`allow_source=true` and policy `allow_source_write: true`.
-
-`collision_mode` is `reject` by default. `merge` retains an existing logical axiom and adds the stable
-provenance form; `replace` removes only different-provenance logical forms and preserves unrelated ontology
-axioms and metadata. The live adapter applies all axiom changes in one `applyChanges` broadcast. An
-`active_source` commit is one Undo unit; creating a new ontology uses Protégé's model-manager lifecycle and
-reports `single_undo: false` because ontology creation itself is not an Undo-stack operation. The headless
-adapter requires `overwrite=true` and `expected_target_digest` for an existing file, performs verified
-Functional Syntax serialization, stages a private sibling, then acquires the authoritative project-local
-lock for baseline recheck, backup, and publication. It preserves a verified backup
-and installs without replacement rename semantics. The final state machine moves an existing target into an
-owner-only private transaction directory, verifies the displaced inode, and publishes or restores only with
-an atomic hard-link CREATE_NEW operation. A concurrently recreated target is never overwritten; the private
-stage/displaced paths and observed target facts are retained in a
-`materialization_guarded_replacement_incomplete` receipt. Providers without same-filesystem hard links fail
-closed. Pathname hard-link use additionally requires a stable POSIX ancestor chain with no group/other write
-permission. A sticky shared ancestor such as `/tmp` is accepted only above an already protected project
-directory; direct shared-directory targets are rejected. It treats other processes/plugins under the same OS
-account as trusted; providers without the required POSIX attributes fail closed for project-file commit. Staged content
-must support a real file force, while directory-entry force is best effort where the platform exposes it.
-The move-to-link interval briefly removes an existing public name. Recovery is mutation, so it runs only under
-the same project lock at transaction begin or commit; opening a target never recovers it. Exact-owner `0700`
-directories, UUID names, and matching manifests bound trusted evidence. One unambiguous pre-publication orphan
-can be restored. Recovery writes its own uncertainty marker before linking and cleanup removes `displaced`
-before state markers. Publication-uncertain, recovery-uncertain, or multiple/mixed candidate states retain
-evidence and never restore an absent target automatically. Any recovery or cleanup side effect returns
-`materialization_workspace_recovery_applied`, reports observed target facts, and requires the caller to retry.
-The quota counts only trusted directories. Directory forcing is best effort, so the protocol does not claim
-portable power-loss durability.
-
-For `materialization_workspace_recovery_ambiguous`, stop every live and headless writer first. Preserve an
-offline copy of the current target and every reported evidence directory. Compare their SHA-256 digests with
-the preview, backup, and receipt digests; do not copy a `displaced` file over the target merely because it is
-older. After choosing the authoritative target from project history or a verified backup, move the resolved
-evidence directories out of the project root while writers remain stopped, then retry the operation. Keep the
-offline copy until the retry and project QC both pass.
-
-The canonical project root reserves the authenticated owner-only `.protege-mcp.lock` file (`0600`,
-single-link inode carrying the immutable project-root identity) as the single cross-process coordinate.
-The root itself must not be group/other writable. The lock file is deleted automatically on close while
-still held so idle workspaces remain clean; unknown pre-existing content is preserved byte-for-byte and
-refused. Only that authenticated root-level file is excluded from captured asset identities, while nested
-same-named user files remain governed. Alternative user homes or adapter state directories therefore
-cannot create independent locks for the same project; pathname/inode replacement fails recovery closed.
-Recommitting in `reject` or `replace` mode is a `noop` only when every exact axiom/provenance pair already
-exists and no alternate-provenance form remains. Explicit `merge` may also be a `noop` when all exact pairs
-exist because alternate forms are intentionally retained.
-Imported duplicates are not destination-document matches and may be materialized locally.
-
-If backup publication succeeds but destination publication fails, headless execution returns
-`materialization_backup_published` with separate `backup_location_current`, `backup_state_known`,
-`backup_verified`, `target_state_known`, and optional `target_preserved`/`backup_sha256` evidence. It never
-describes an unverified backup as recoverable. `outcome_known=true` means the reported partial side effect is
-fully observed; otherwise the adapter adds `outcome_unknown` and requires a state check. A replacement that
-applied but failed post-install verification similarly reports the intended target digest without claiming it
-is the current digest.
-
-Authorization requires `ontology:admin`, `ontology:curate`, and `filesystem:project:read` because the live
-adapter must reauthorize and fingerprint project policy assets. Headless project-file commits additionally
-require `filesystem:project:write`; all capabilities are rechecked at execution.
-
-**Arguments**
-
-- `artifact_id`, `artifact_fingerprint`: exact owner-local preview coordinates.
-- `confirm`: must be `true`.
-- `collision_mode`: `reject` (default), `merge`, or `replace`.
-- `allow_source`: live-only additional confirmation for `active_source`.
-- `overwrite`, `expected_target_digest`: CAS controls for an existing `project_file` (both live and headless).
-- `policy_path`: optional already-authorized live policy path matching the preview.
-
-**Returns**
-
-- `status`, `committed`: `committed` or idempotent `noop` outcome.
-- `artifact_id`, `artifact_fingerprint`, `artifact_digest`, `materialization_digest`, `destination`: committed
-  artifact identity.
-- `added_axioms`, `existing_axioms`, `asserted_collision_count`: destination accounting.
-- `single_undo`: true only when the live axiom change was one observable Undo unit.
-- `new_revision`: optional live model revision after a committed change.
-- `target_digest`: headless verified destination-file digest.
 
 ---
 
@@ -387,6 +117,82 @@ If classification could not be started (no reasoner selected, or one already run
 ```json
 { "timeout_ms": 120000 }
 ```
+
+---
+
+## `get_reasoner_capabilities`
+
+Reports capabilities for the reasoner currently selected in Protege without creating or running a
+reasoner. The identity includes the factory id/class and class-file SHA-256, a digest and explicit list
+of the reviewed runtime package scopes plus their class count, implementation version, configuration-class
+SHA-256, complete configuration digest,
+semantic configuration digest, configuration profile, buffering mode, and a stable profile key. Profile
+selection requires one explicitly reviewed tuple of id, code digest/scopes/count, version, semantic
+configuration, and effective buffering mode; matching independent allowlists, a name, or a version is
+insufficient. The complete digest still records operational timeout/monitor changes, while
+those changes do not falsely erase identical inference capabilities. Only the reviewed HermiT
+`1.3.8.431`, OWLAPI structural reasoner `4.5.29`, and ELK `0.5.0` identities receive a `reviewed` profile;
+all other versions or non-reviewed/uninspectable semantic configurations remain `unknown`.
+
+*Read-only.* Also available through headless stdio for its fixed bundled reasoner; headless execution additionally
+requires `filesystem:project:read` because the exact policy-governed configuration is loaded from the project.
+
+**Arguments**
+
+None.
+
+**Returns**
+
+- `identity`: exact non-secret reasoner and configuration identity.
+  It also exposes timeout, progress-monitor class, fresh-entity policy, and individual-node policy
+  separately from the digest. `timeout_ms: -1` is the OWLAPI/HermiT sentinel for no configured
+  timeout; `-2` means an unrecognized configuration was deliberately not invoked or reflected.
+- `reviewed_code_scopes`, `reviewed_code_class_count`, and `reviewed_code_digest` attest every class,
+  including inner classes, in the reviewed reasoner, OWLAPI, and compatibility package scopes. Raw plugin
+  and shaded CLI layouts are separate exact tuples. The pinned counts are below the 6,000-class cap
+  (HermiT raw 2,635/modular replacement 2,722/shaded 3,118; structural 1,533; ELK modular
+  4,848/official Protege bundle 4,871).
+  Every HermiT tuple covers the inference-critical Apache Axiom XML/datatype implementation; both
+  replacement layouts additionally cover their `net/automatalib/**` implementation.
+  Multi-release entries and matching classes in mixed nested OSGi JARs are included as a candidate union,
+  so changing either a base class, any versioned variant, or its active multi-release marker changes the
+  pinned digest. Only entries in a
+  container marked `Multi-Release: true` participate in JVM version selection, and the class-loader
+  selected bytes must match the exact active candidate for the running JVM. Each effective
+  class-loader resource must match one scanned class digest so split-package overrides fail closed.
+  Protege Felix `bundle:` resources are resolved through the framework's trusted local-URL bridge and
+  then subjected to the same regular-file, local-JAR, class-byte, and container-size checks; arbitrary
+  URL handlers and remote protocols are never opened. `jar:file:` fields are parsed directly and read
+  with `JarFile`, so a custom `jar:` handler is never invoked. File authorities and UNC paths are rejected
+  before any filesystem probe. The
+  scan allows at most 24 MiB of class bytes plus 24 MiB of effective-resource verification, 4 MiB per
+  class, 64 MiB of nested-JAR bytes, a 128 MiB outer container, 150,000 entries, and five seconds. Any
+  class, byte, entry, time, duplicate, override, or unsupported-location limit discards the entire scan
+  as `unknown`; evidence is never truncated and accepted. Successful scans are cached only while every local
+  code-source file retains its pinned file key, size, modification time, and bounded SHA-256 container digest.
+  Pins are captured before and after the evidence scan and must be identical. OSGi URLs expose no portable
+  immutable bundle-generation identity, so OSGi evidence is recomputed instead of cached. `unknown` is retried
+  rather than cached forever, and a changed pin evicts the cached entry and fails closed.
+- `configuration_digest` records the complete bounded configuration; `semantic_configuration_digest`
+  is the exact reviewed inference-semantics key. `configuration_binary_digest` separately attests the
+  selected configuration class. ELK worker-count and evictor-builder values are captured in the complete
+  digest but excluded from the semantic projection; unsupported-feature and incremental-mode settings
+  remain semantic. Both official ELK buffering recommendations are exact reviewed tuples. For
+  `configuration_profile: unrecognized`, both configuration digests
+  are class-bound failure markers rather than claims of complete object identity, and no reviewed profile
+  can match them.
+- `capability_digest`: binds the complete vocabulary, statuses, evidence, incompatibilities, and identity.
+- `profile_status`, `exact_profile_match`: whether the complete identity has a reviewed profile.
+- `owl_capabilities`, `rule_capabilities`, `swrl_atom_capabilities`: complete closed capability rows with
+  `supported`, `unsupported`, `unknown`, or `untested` status and evidence.
+- `swrl_builtin_capabilities`: every predicate in the closed side-effect-free SWRLB allowlist, with
+  exact-profile support evidence. A predicate absent from this allowlist is always unsupported, even if
+  it uses the standard `swrlb:` namespace.
+- `known_incompatibilities`: bounded reviewed caveats.
+- `absence_means_supported`: always `false`; omitted capability evidence never implies support.
+
+The report does not claim that an installed reasoner can execute a particular ontology or rule. Use
+`validate_rules` for the rules currently in the project and `run_reasoner` to classify.
 
 ---
 
@@ -539,6 +345,38 @@ If no reasoner is selected, or it has not produced results yet, the tool returns
 
 ---
 
+## `diagnose_missing_inference`
+
+Run isolated what-if abduction and counter-model checks against the configured reasoner when an expected axiom is not entailed.
+
+*Read-only (all probes run on isolated private ontology clones). Capability: `ontology:read`.
+Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `axiom_type` | string | yes | — | `subclass_of`, `equivalent_classes`, `class_assertion`, `object_property_assertion`, or `data_property_assertion`. |
+| `sub`, `super`, `classes`, `class`, `individual`, `property`, `subject`, `object`, `value`, `datatype`, `lang` | — | conditional | — | Target axiom arguments matching `add_axiom` / `explain_entailment`. |
+| `max_candidates` | integer | no | `6` | Maximum candidate repairs to test in isolated reasoners (1–15). |
+| `timeout_ms` | integer | no | `60000` | Abduction budget in milliseconds. |
+
+**Returns**
+
+- `target_axiom`: string — Manchester rendering of the target axiom.
+- `target_axiom_type`: string — OWL axiom type name.
+- `entailed`: boolean — whether the baseline closure already entails the axiom.
+- `baseline_consistent`: boolean — whether the baseline closure is consistent.
+- `counter_model_exists`: boolean — whether a counter-model witness is satisfiable.
+- `static_diagnosis`: object — structural missing-entailment diagnostics (`diagnosed`, `lacks_equivalent_definition`, `owa_blockers`, `missing_conjuncts`, `property_gaps`, etc.).
+- `abduction_candidates`: array — ranked candidate repairs `{kind, added_axioms, axiom_count, achieves_entailment, preserves_consistency, new_unsatisfiable_classes, additional_inferred_superclasses_count}`.
+- `tested_candidates`: integer — count of evaluated candidates.
+- `truncated`: boolean — whether candidate generation exceeded `max_candidates` or `timeout_ms`.
+- `timed_out`: boolean — whether abduction reached its internal timeout budget and returned partial results.
+- `review_required`: boolean.
+
+---
+
 ## `get_explanations`
 
 Explains WHY a structured axiom is entailed by returning one or more justifications — minimal sets of asserted axioms that together entail it. Minimal justifications are computed for the class/individual/property-assertion/domain-range axiom types listed below; for any other `axiom_type` (e.g. a property-hierarchy or property-characteristic entailment) it falls back to confirming entailment and returning asserted axioms that mention the same entities as structural context (not a minimal justification). To explain why a class `C` is unsatisfiable, use `axiom_type=class_assertion` with `class=C` and any individual, or `subclass_of` with `sub=C`, `super="owl:Nothing"`. The multi-justification search runs over a private copy of the active ontology's imports closure, so it never touches Protégé's undo stack or live model. Requires a reasoner (see `list_reasoners` / `set_reasoner`).
@@ -645,33 +483,346 @@ If no reasoner is selected, the tool returns an error object `{error}`. If the s
 
 ---
 
-## `diagnose_missing_inference`
+## `materialize_inferences`
 
-Run isolated what-if abduction and counter-model checks against the configured reasoner when an expected axiom is not entailed.
+Creates a read-only preview with one disposable reasoner over an isolated ontology snapshot. The request
+must explicitly name one or more of the six closed categories, a destination, provenance text, and all four
+limits. Every category requires `supported` evidence from the exact capability profile. `unsupported`,
+`unknown`, and `untested` evidence fails before reasoner creation. An enumeration failure, timeout, or count
+or byte overflow discards the complete category and publishes no artifact.
 
-*Read-only (all probes run on isolated private ontology clones). Capability: `ontology:read`.
-Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+The six categories are `subclass_axioms`, `equivalent_class_axioms`, `class_assertions`,
+`property_hierarchy_axioms`, `object_property_assertions`, and `data_property_assertions`. The request limits
+cannot exceed project-policy materialization limits or the hard 50,000-axiom/64-MiB bounds.
+
+The result reports requested, supported, produced, and empty categories; complete per-category counts;
+asserted collisions; stable content and provenance digests; the complete model/import/mapping/policy/reasoner
+identity; and a private artifact id, fingerprint, digest, and expiry. Generated axioms carry a stable
+provenance IRI derived from source, closure, exact reasoner, category, and content identities. Preview never
+changes the active ontology, selected reasoner, or project files. It does populate the owner-private,
+bounded artifact store and may populate validated runtime-evidence caches. Artifacts expire after 30
+minutes and are private to the owning live window or stdio session.
+
+Only one private preview may compute or dispose its reasoner at a time per service. A timed-out or cancelled
+preview keeps returning `materialization_busy` for later previews until both its worker and bounded disposal
+finish; late results are fenced and never published. If the sole cleanup worker cannot accept disposal or
+the reasoner never returns from disposal, the service remains fail-closed busy instead of accumulating
+undisposed reasoners.
+
+The live adapter accepts `new_ontology`, an explicitly policy-enabled `active_source` destination, and `project_file` (standalone round-trip-verified OWL file export). The headless adapter accepts only a project-confined `project_file`; it rejects every ontology project input as a file destination. Both headless preview and live `project_file` preview support the common 50,000-axiom ceiling. Live `new_ontology` and `active_source` previews require both axiom limits to be at most 500 so their single-broadcast axiom commit remains inside the versioned 100 ms model-thread stall budget (`active_source` is one Undo unit; `new_ontology` ontology creation is not on the Undo stack, so undoing removes only the materialized axioms and leaves the empty ontology loaded, which can be reused on retry or unloaded with `close_ontology`).
+
+**Arguments**
+
+- `categories`: non-empty unique array of the six closed category ids.
+- `destination`: `{kind, identifier}`; `identifier` is an ontology IRI for live destinations and a
+  project-relative path for `project_file`.
+- `provenance`: `{generator, purpose}` bounded provenance text.
+- `limits`: `{max_axioms_per_category, max_axioms_total, max_bytes, timeout_ms}`.
+- `policy_path`: optional already-authorized live policy path; headless execution is fixed to its startup
+  policy.
+
+**Returns**
+
+- `status`, `preview_only`, `complete`, `live_state_changed`: successful private-preview status.
+- `requested_categories`, `supported_categories`, `produced_categories`, `skipped_categories`: complete
+  category accounting.
+- `categories`, `asserted_collision_count`: per-category counts, digests, provenance, and collisions.
+- `input_identity`, `provenance`, `destination_plan`, `limits`: immutable commit preconditions.
+- `artifact`: owner-local `{artifact_id, artifact_fingerprint, artifact_digest,
+  materialization_digest, created_at, expires_at, axiom_count, canonical_bytes}`.
+
+---
+
+## `commit_materialization`
+
+Commits an owner-local preview only after `confirm=true`, artifact digest verification, and a final recheck of
+the complete source revision/closure, imports, mapping revision, project policy, exact reasoner configuration,
+destination, authorization, and live write preferences. Writing `active_source` additionally requires
+`allow_source=true` and policy `allow_source_write: true`.
+
+`collision_mode` is `reject` by default. `merge` retains an existing logical axiom and adds the stable
+provenance form; `replace` removes only different-provenance logical forms and preserves unrelated ontology
+axioms and metadata. The live adapter applies all axiom changes in one `applyChanges` broadcast. An
+`active_source` commit is one Undo unit; creating a new ontology uses Protégé's model-manager lifecycle and
+reports `single_undo: false` because ontology creation itself is not an Undo-stack operation. The headless
+adapter requires `overwrite=true` and `expected_target_digest` for an existing file, performs verified
+Functional Syntax serialization, stages a private sibling, then acquires the authoritative project-local
+lock for baseline recheck, backup, and publication. It preserves a verified backup
+and installs without replacement rename semantics. The final state machine moves an existing target into an
+owner-only private transaction directory, verifies the displaced inode, and publishes or restores only with
+an atomic hard-link CREATE_NEW operation. A concurrently recreated target is never overwritten; the private
+stage/displaced paths and observed target facts are retained in a
+`materialization_guarded_replacement_incomplete` receipt. Providers without same-filesystem hard links fail
+closed. Pathname hard-link use additionally requires a stable POSIX ancestor chain with no group/other write
+permission. A sticky shared ancestor such as `/tmp` is accepted only above an already protected project
+directory; direct shared-directory targets are rejected. It treats other processes/plugins under the same OS
+account as trusted; providers without the required POSIX attributes fail closed for project-file commit. Staged content
+must support a real file force, while directory-entry force is best effort where the platform exposes it.
+The move-to-link interval briefly removes an existing public name. Recovery is mutation, so it runs only under
+the same project lock at transaction begin or commit; opening a target never recovers it. Exact-owner `0700`
+directories, UUID names, and matching manifests bound trusted evidence. One unambiguous pre-publication orphan
+can be restored. Recovery writes its own uncertainty marker before linking and cleanup removes `displaced`
+before state markers. Publication-uncertain, recovery-uncertain, or multiple/mixed candidate states retain
+evidence and never restore an absent target automatically. Any recovery or cleanup side effect returns
+`materialization_workspace_recovery_applied`, reports observed target facts, and requires the caller to retry.
+The quota counts only trusted directories. Directory forcing is best effort, so the protocol does not claim
+portable power-loss durability.
+
+For `materialization_workspace_recovery_ambiguous`, stop every live and headless writer first. Preserve an
+offline copy of the current target and every reported evidence directory. Compare their SHA-256 digests with
+the preview, backup, and receipt digests; do not copy a `displaced` file over the target merely because it is
+older. After choosing the authoritative target from project history or a verified backup, move the resolved
+evidence directories out of the project root while writers remain stopped, then retry the operation. Keep the
+offline copy until the retry and project QC both pass.
+
+The canonical project root reserves the authenticated owner-only `.protege-mcp.lock` file (`0600`,
+single-link inode carrying the immutable project-root identity) as the single cross-process coordinate.
+The root itself must not be group/other writable. The lock file is deleted automatically on close while
+still held so idle workspaces remain clean; unknown pre-existing content is preserved byte-for-byte and
+refused. Only that authenticated root-level file is excluded from captured asset identities, while nested
+same-named user files remain governed. Alternative user homes or adapter state directories therefore
+cannot create independent locks for the same project; pathname/inode replacement fails recovery closed.
+Recommitting in `reject` or `replace` mode is a `noop` only when every exact axiom/provenance pair already
+exists and no alternate-provenance form remains. Explicit `merge` may also be a `noop` when all exact pairs
+exist because alternate forms are intentionally retained.
+Imported duplicates are not destination-document matches and may be materialized locally.
+
+If backup publication succeeds but destination publication fails, headless execution returns
+`materialization_backup_published` with separate `backup_location_current`, `backup_state_known`,
+`backup_verified`, `target_state_known`, and optional `target_preserved`/`backup_sha256` evidence. It never
+describes an unverified backup as recoverable. `outcome_known=true` means the reported partial side effect is
+fully observed; otherwise the adapter adds `outcome_unknown` and requires a state check. A replacement that
+applied but failed post-install verification similarly reports the intended target digest without claiming it
+is the current digest.
+
+Authorization requires `ontology:admin`, `ontology:curate`, and `filesystem:project:read` because the live
+adapter must reauthorize and fingerprint project policy assets. Headless project-file commits additionally
+require `filesystem:project:write`; all capabilities are rechecked at execution.
+
+**Arguments**
+
+- `artifact_id`, `artifact_fingerprint`: exact owner-local preview coordinates.
+- `confirm`: must be `true`.
+- `collision_mode`: `reject` (default), `merge`, or `replace`.
+- `allow_source`: live-only additional confirmation for `active_source`.
+- `overwrite`, `expected_target_digest`: CAS controls for an existing `project_file` (both live and headless).
+- `policy_path`: optional already-authorized live policy path matching the preview.
+
+**Returns**
+
+- `status`, `committed`: `committed` or idempotent `noop` outcome.
+- `artifact_id`, `artifact_fingerprint`, `artifact_digest`, `materialization_digest`, `destination`: committed
+  artifact identity.
+- `added_axioms`, `existing_axioms`, `asserted_collision_count`: destination accounting.
+- `single_undo`: true only when the live axiom change was one observable Undo unit.
+- `new_revision`: optional live model revision after a committed change.
+- `target_digest`: headless verified destination-file digest.
+
+---
+
+## `list_rules`
+
+Lists every SWRL rule (`swrl:Imp` axiom) in the active ontology as structured body/head atoms plus any rule annotations and a text rendering. Rules are returned in a deterministic order sorted by their rendered string, and variable arguments are emitted as `?<absolute IRI>` so a listed rule round-trips through `add_rule` unchanged (no namespace hint needed). Reach for this to survey the rules present, to grab a stable `index` for `remove_rule`, or to capture a rule's structured form for replay. Set `include_imports=true` to also pull in rules from the imports closure.
+
+*Read-only.* Can widen to the imports closure via `include_imports`.
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `axiom_type` | string | yes | — | `subclass_of`, `equivalent_classes`, `class_assertion`, `object_property_assertion`, or `data_property_assertion`. |
-| `sub`, `super`, `classes`, `class`, `individual`, `property`, `subject`, `object`, `value`, `datatype`, `lang` | — | conditional | — | Target axiom arguments matching `add_axiom` / `explain_entailment`. |
-| `max_candidates` | integer | no | `6` | Maximum candidate repairs to test in isolated reasoners (1–15). |
-| `timeout_ms` | integer | no | `60000` | Abduction budget in milliseconds. |
+| `include_imports` | boolean | no | `false` | Include rules from imported ontologies too. |
 
 **Returns**
 
-- `target_axiom`: string — Manchester rendering of the target axiom.
-- `target_axiom_type`: string — OWL axiom type name.
-- `entailed`: boolean — whether the baseline closure already entails the axiom.
-- `baseline_consistent`: boolean — whether the baseline closure is consistent.
-- `counter_model_exists`: boolean — whether a counter-model witness is satisfiable.
-- `static_diagnosis`: object — structural missing-entailment diagnostics (`diagnosed`, `lacks_equivalent_definition`, `owa_blockers`, `missing_conjuncts`, `property_gaps`, etc.).
-- `abduction_candidates`: array — ranked candidate repairs `{kind, added_axioms, axiom_count, achieves_entailment, preserves_consistency, new_unsatisfiable_classes, additional_inferred_superclasses_count}`.
-- `tested_candidates`: integer — count of evaluated candidates.
-- `truncated`: boolean — whether candidate generation exceeded `max_candidates` or `timeout_ms`.
-- `timed_out`: boolean — whether abduction reached its internal timeout budget and returned partial results.
-- `review_required`: boolean.
+- `count`: integer — number of rules returned.
+- `rules`: array of rule objects, each `{index, body, head, variables, annotations?, rendering}`, where:
+  - `index`: integer — 0-based position in the rendering-sorted order (usable as `remove_rule`'s `index` when called without `include_imports`).
+  - `body` / `head`: arrays of atom objects. Each atom is `{type, ...}`; e.g. a `class` atom carries `predicate`, `predicate_iri` (when not anonymous), and `arg1`; `object_property` adds `arg2`; `data_property` carries `arg1` plus `value`(+`lang`/`datatype`) or `arg2`; `same_as`/`different_from` carry `arg1`, `arg2`; `builtin` carries `builtin` and `args` (each a `?variable`/plain-literal string or a `{value, datatype|lang}` object).
+  - `variables`: array of strings — the rule's variable IRIs.
+  - `annotations`: array of annotation objects — present only when the rule has rule-level annotations.
+  - `rendering`: string — the axiom's text rendering under the active renderer.
 
+**Example**
+
+```json
+{ "include_imports": true }
+```
+
+Trimmed result:
+
+```json
+{
+  "count": 1,
+  "rules": [
+    {
+      "index": 0,
+      "body": [
+        { "type": "class", "predicate": "Person", "predicate_iri": "http://ex/Person", "arg1": "?http://ex#x" }
+      ],
+      "head": [
+        { "type": "class", "predicate": "Adult", "predicate_iri": "http://ex/Adult", "arg1": "?http://ex#x" }
+      ],
+      "variables": ["http://ex#x"],
+      "rendering": "Person(?x) -> Adult(?x)"
+    }
+  ]
+}
+```
+
+---
+
+## `add_rule`
+
+Adds a SWRL rule (`swrl:Imp`) to the active ontology, built from structured `body` and `head` atoms. Each atom is `{type, ...}`: `class` `{predicate, arg1}`; `object_property` `{predicate, arg1, arg2}`; `data_property` `{predicate, arg1, arg2 | value[+lang|datatype]}`; `same_as`/`different_from` `{arg1, arg2}`; `builtin` `{builtin, args[]}`. An argument starting with `?` is a variable (`?name` expands to `variable_namespace + name`; `?<IRI>` uses that IRI exactly); otherwise an i-argument is an individual and a d-argument is a literal. Optional `annotations` attach rule-level `rdfs:label`/`comment`/etc. The rule is the implication body → head: the body may be empty, but the head must have at least one atom. Reach for this to reconstruct a rule from a `list_rules` capture or to author a new one atom by atom.
+
+*Mutating (undoable)* — applies through `OWLModelManager`, so it joins the shared undo stack and obeys the read-only / confirm-each-write gates. Reports whether the rule was newly added versus already present. Acts on the active ontology only.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `body` | array of atom objects | no | — | Body atoms (the rule's premise; may be empty). |
+| `head` | array of atom objects | yes | — | Head atoms (the rule's conclusion; at least one). |
+| `variable_namespace` | string | no | `urn:swrl:var#` | Namespace for `?name` variables. `?<absolute IRI>` ignores this. |
+| `annotations` | array of annotation objects | no | — | Optional rule-level annotations (`rdfs:label`, `dcterms:description`, …). |
+
+Each atom object accepts `type`, `predicate`, `predicate_iri`, `arg1`, `arg2`, `value`, `lang`, `datatype`, `builtin`, and `args` (see `list_rules` return shape and the per-type combinations above). Each annotation object accepts `property` (default `rdfs:label`), `value`, `value_iri`, `lang`, `datatype`.
+
+**Returns**
+
+- `added`: boolean — true if the rule was newly added (false if it already existed).
+- `already_present`: boolean — true if the axiom was already in the ontology.
+- `rule`: object — the rule as structured JSON (`body`, `head`, `variables`, optional `annotations`, `rendering`); no `index` in this context.
+
+On invalid input the tool returns an error object (e.g. an empty `head` yields `A SWRL rule needs at least one head atom (body may be empty).`).
+
+**Example**
+
+```json
+{
+  "body": [
+    { "type": "class", "predicate": "Person", "arg1": "?x" },
+    { "type": "data_property", "predicate": "hasAge", "arg1": "?x", "arg2": "?age" },
+    { "type": "builtin", "builtin": "swrlb:greaterThanOrEqual", "args": ["?age", { "value": "18", "datatype": "xsd:int" }] }
+  ],
+  "head": [
+    { "type": "class", "predicate": "Adult", "arg1": "?x" }
+  ],
+  "annotations": [
+    { "property": "rdfs:label", "value": "adults are people 18 or older" }
+  ]
+}
+```
+
+---
+
+## `remove_rule`
+
+Removes a SWRL rule from the active ontology. Identify the target by `index` (into the same rendering-sorted order `list_rules` returns, called without `include_imports`), by `label` (its `rdfs:label`), by both (treated as an intersection — the indexed rule is removed only if it carries that `label`), or by passing the same structured `body`/`head`/`annotations` you would give `add_rule` to remove that exact rule. Returns an error when no identifier is given, when the exact rule is absent, when `index` is out of range, when `index` and `label` disagree, when `label` matches no rule, or when `label` alone matches multiple rules without `all=true`.
+
+*Mutating (undoable)* — applies through `OWLModelManager`, so it joins the shared undo stack and obeys the read-only / confirm-each-write gates. Acts on the active ontology only.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `body` | array of atom objects | no | — | Body atoms of the exact rule to remove (with `head`). |
+| `head` | array of atom objects | no | — | Head atoms of the exact rule to remove (with `body`). |
+| `variable_namespace` | string | no | `urn:swrl:var#` | Namespace for `?name` variables. `?<absolute IRI>` ignores this. |
+| `annotations` | array of annotation objects | no | — | Rule-level annotations, matched as part of the exact rule. |
+| `index` | integer | no | — | 0-based index into the active ontology's rules in the same rendering-sorted order `list_rules` returns (call `list_rules` without `include_imports`). |
+| `label` | string | no | — | Match rule(s) whose `rdfs:label` equals this; when paired with `index`, verifies the indexed rule has this label. |
+| `all` | boolean | no | `false` | Opt-in to remove all rules matching `label` when more than one rule carries that label. |
+
+**Returns**
+
+Exact-match path (when `head` is supplied):
+
+- `removed`: integer — number of rules removed (`1` on success).
+- `rule`: object — the removed rule as structured JSON.
+
+Index/label path:
+
+- `removed`: integer — number of rules removed.
+- `rules`: array of the removed rules as structured JSON objects.
+
+Returns an error object when no identifier is given, when the exact rule is not present, when `index` is out of range, or when no rule has the requested `label`.
+
+**Example**
+
+```json
+{ "index": 0 }
+```
+
+Or by exact structure:
+
+```json
+{
+  "body": [ { "type": "class", "predicate": "Person", "arg1": "?x" } ],
+  "head": [ { "type": "class", "predicate": "Adult", "arg1": "?x" } ]
+}
+```
+
+---
+
+## `validate_rules`
+
+Validates the current SWRL rules against the exact selected reasoner profile without executing any rule or
+creating a reasoner. It parses every body/head atom, argument, variable, and built-in in an accepted,
+preflight-bounded corpus before producing a bounded page. Unknown built-ins, including
+filesystem/network/plugin-defined operations, are always `unsupported`. The report deliberately separates
+the necessary body-variable binding check from DL-safety: OWLAPI rules do not identify a non-DL predicate
+partition, so `dl_safety_status` is exact reasoner-profile engine evidence, not a syntactic proof that a
+rule is formally DL-safe.
+
+*Read-only.* Also available through headless stdio, where `filesystem:project:read` is additionally required for
+the captured policy and ontology files. The live default includes the imports closure.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `include_imports` | boolean | no | `true` | Validate the active ontology's imports closure; false limits capture to the active ontology. |
+| `offset` | integer | no | `0` | Zero-based deterministic rule offset, at most 2,000. |
+| `limit` | integer | no | `10` | Rule reports to return, from 1 through 10. |
+| `snapshot_fingerprint` | SHA-256 string | required when `offset > 0` | none | Fingerprint returned by the first page; later pages fail if the selected source set, full ontology/version IDs, rule corpus, or capability evidence changed. |
+
+**Returns**
+
+- `executed_rules`: always `false`; `parsed_every_atom`: always `true`.
+- `compatible`: true only when every rule and required exact-profile capability is supported and every
+  variable passes the separate non-built-in body binding check.
+- `coverage_complete`: false if any required capability remains `unknown` or `untested`, even when another
+  unsupported atom already determines the rule verdict.
+- `snapshot_fingerprint`, `fingerprint_stability`, and warnings bind pagination and disclose when anonymous
+  identifiers make the token session-only.
+- exact rule totals by support state plus `offset`, `returned`, and optional `next_offset`.
+- `incompatible_rule_summaries` identifies every incompatible rule in the accepted corpus, including
+  rules outside the current ten-row detail page.
+- each rule's digest, complete source count plus truncation, support state, engine DL-safety evidence,
+  body-variable safety, complete atom/finding counts, bounded samples, and truncation flags.
+
+Capture fails before returning a partial report above 128 source ontologies, 4,096 characters in any
+ontology/version identifier, 2,000 rule occurrences or
+unique rules, 512 combined body/head atoms in one rule, 256 rule annotations, 20,000 total atoms,
+100,000 total arguments, 262,144 characters/4,096 nodes/128 levels in one canonical object,
+2,000,000 canonical UTF-8 bytes, or 10 seconds. Rule occurrence count is checked before rule axioms are
+copied and checked again afterward. In the live adapter both checks and the copy share one uninterrupted
+model-thread hop; headless operates on its already isolated workspace snapshot. The live model-thread hop
+walks direct imports under the 128-source cap instead of first materializing an unbounded closure, then
+captures the selected plugin recipe, bounded source identities, and immutable
+OWLAPI rule axioms; runtime-code/configuration identity, canonicalization, and parsing run afterward, and
+the resulting corpus is a detached DTO with no OWLAPI fields. A page contains at most 10 rules, 32 atom samples per rule, and 8
+argument/variable samples per atom so headless output remains inside its 8 MiB transport ceiling.
+
+Budget failures use `rule_validation_budget_exceeded`; a missing continuation token uses
+`rule_validation_snapshot_required`; a changed token uses retryable `rule_validation_snapshot_changed`.
+
+HermiT `1.3.8.431` supports the reviewed DL-safe rule atom subset but not SWRL built-ins. OWLAPI structural
+and ELK `0.5.0` do not execute SWRL. An unknown reasoner remains unknown only for a predicate on the closed
+pure SWRLB allowlist; every other predicate fails closed as unsupported.
+
+Dependency or plugin updates deliberately change the attested tuple to `unknown`. Restoring `reviewed`
+requires rerunning the real reasoner fixtures and packaged smoke, reviewing every changed runtime scope and
+configuration class, then updating the pinned digest/count/version tuple together; a version-only bump is
+never sufficient.

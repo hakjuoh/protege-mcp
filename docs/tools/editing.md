@@ -1,13 +1,17 @@
 ---
-title: "Editing — entities & axioms"
+title: "Editing, change sets & refactoring"
 parent: "Tools"
-nav_order: 5
+nav_order: 2
 ---
 
-# Editing — entities & axioms
+
+# Editing, change sets & refactoring
 {: .no_toc }
 
-Tools that mint entities and edit axioms in the **active** ontology. Every change is applied through `OWLModelManager.applyChanges`, so edits appear immediately in the Protégé GUI and join the shared undo stack; they are gated by the read-only and confirm-each-write preferences. Preview first with `preview_changes`, then apply single or batched edits.
+Tools that mint entities, edit axioms, preview and commit revision-pinned change sets, refactor classes
+and annotations in bulk, and step Protégé's shared Undo/Redo stack. Every model edit goes through
+`OWLModelManager.applyChanges`, so changes appear immediately in the Protégé GUI, obey read-only and
+confirm-each-write safety gates, and join the shared **Edit ▸ Undo / Redo** history.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -56,7 +60,7 @@ Applies a batch of axiom add/remove operations in ONE call — the same `operati
 
 *Mutating (undoable)* — honours `strict` (skips any add that would mint a brand-new entity from an unrecognized IRI/name) and reports `new_entities`. Edits the active ontology; new-entity detection is against the imports closure.
 
-**Change-set-verified apply (0.6.1).** Set `verify=report` or `verify=rollback` to run the same isolated
+**Change-set-verified apply.** Set `verify=report` or `verify=rollback` to run the same isolated
 policy/change-set gate used by `preview_change_set`. With a policy, its required interoperability,
 reasoner/profile/governance/structural/invariant/CQ/SHACL and import-lock checks apply and the gate
 verdict is absolute; without one, the normal change-set defaults apply and `regression` keeps its
@@ -181,6 +185,8 @@ pass runs).
 }
 ```
 
+---
+
 ## `commit_change_set`
 
 Commits a committable preview exactly once. Read-only state is checked before any confirmation prompt
@@ -242,6 +248,8 @@ commit succeeds while applying nothing and reports `single_broadcast=false` and
 }
 ```
 
+---
+
 ## `discard_change_set`
 
 Removes an uncommitted memory-only preview from this Protégé window. It never changes ontology state.
@@ -262,6 +270,8 @@ Removes an uncommitted memory-only preview from this Protégé window. It never 
 ```json
 { "change_set_id": "018f..." }
 ```
+
+---
 
 ## `rebase_change_set`
 
@@ -317,6 +327,99 @@ never run a weaker (or spuriously stricter) gate than the preview it replaces.
 ```json
 { "change_set_id": "018f...", "ttl_seconds": 900 }
 ```
+
+---
+
+## `undo_change`
+
+Undo the last change on Protégé's shared undo stack. Reports the net axiom-count change so the caller
+can see what the undo did. Fails if there is nothing to undo. Pass `peek=true` to instead REPORT what
+the next undo would revert — the transaction's change count and a sample of its axioms — without
+undoing anything.
+
+*Mutating (moves the shared history)* — except with `peek=true`, which is a read-only inspection and
+works even in read-only mode.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `peek` | boolean | no | `false` | Inspect the next-undo transaction without undoing it (works in read-only mode). |
+
+**Returns**
+
+- `undone`: boolean — always `true` on success.
+- `message`: string — human-readable summary.
+- `axioms_before`: integer — total axiom count before the undo.
+- `axioms_after`: integer — total axiom count after the undo.
+- `net_axiom_change`: integer — `axioms_after − axioms_before`.
+- `undo_depth`: integer — how many undoable transactions remain on the stack after the undo.
+- `can_undo`: boolean — whether more undo steps remain.
+- `can_redo`: boolean — whether a redo is now available.
+- `dirty`: boolean — Protégé's saved-state flag after the undo.
+- `dirty_note`: string — explains that Protégé keeps this flag true until the next save even when
+  the undo restored the loaded semantic fingerprint.
+
+With `peek=true` (nothing is undone):
+
+- `peek`: boolean — `true`.
+- `can_undo` / `can_redo`: booleans — as above.
+- `undo_depth`: integer — how many undoable transactions are on the stack.
+- `next_undo`: object — the transaction `undo_change` would revert: `{changes, sample, non_axiom_changes?}`,
+  where `changes` is the transaction's total change count, `sample` is up to 20 rows of `{op, axiom}`
+  (each listed `add` would be removed and each `remove` re-added), and `non_axiom_changes` counts
+  import / ontology-annotation / ontology-id changes (counted, not rendered; present only when non-zero).
+  Absent when the stack is empty (the `note` says so).
+- `note`: string — how to read the report.
+
+If the undo stack is empty, a plain undo returns an error object: `{ "error": "Nothing to undo." }`
+(a peek reports it in `note` instead).
+
+**Example**
+
+```json
+{}
+```
+
+Inspecting without undoing:
+
+```json
+{ "peek": true }
+```
+
+---
+
+## `redo_change`
+
+Redo the last undone change on Protégé's shared undo stack (also reports the net axiom-count change).
+Fails if there is nothing to redo.
+
+*Mutating (moves the shared history).*
+
+**Arguments**
+
+None.
+
+**Returns**
+
+- `redone`: boolean — always `true` on success.
+- `message`: string — human-readable summary.
+- `axioms_before`: integer — total axiom count before the redo.
+- `axioms_after`: integer — total axiom count after the redo.
+- `net_axiom_change`: integer — `axioms_after − axioms_before`.
+- `undo_depth`: integer — how many undoable transactions are on the stack after the redo.
+- `can_undo`: boolean — whether an undo is available.
+- `can_redo`: boolean — whether more redo steps remain.
+
+If there is nothing to redo, returns an error object: `{ "error": "Nothing to redo." }`.
+
+**Example**
+
+```json
+{}
+```
+
+---
 
 ## `create_class`
 
@@ -430,7 +533,7 @@ Creates a class WITH its curation suite in one undoable step (versus `create_cla
 
 The batch form of `create_term`: creates many classes, each with its full curation suite, in ONE undoable transaction (one `undo_change` reverts every term). Each item in `terms` takes the same fields as `create_term` (`name` or a full `iri`, plus `iri`/`namespace`/`label`/`label_lang`/`no_label`/`definition`/`definition_property`/`definition_lang`/`parents`/`equivalent_to`/`annotations`); the top-level `namespace` and `definition_property` act as **defaults** applied to any term that omits its own. Reach for it to intake a set of related terms in a single move. Because nothing lands in the ontology until the whole batch commits, a term that references another term from the same batch must refer to it **by full IRI**.
 
-*Mutating (undoable)* — the whole batch applies as one undoable transaction; honours `strict` (refuses to mint an unrecognised operand) and reports `new_entities`. New-entity detection is against the imports closure. **Atomic**: a malformed term (or a duplicate IRI within the batch) aborts the whole batch with an indexed error, applying nothing. Optionally set `verify=report|rollback` to run the **reasoner-verified apply**: the batch applies live, the selected reasoner re-classifies, and a regression (a newly unsatisfiable class or newly inconsistent ontology) is flagged; `rollback` then reverts the whole batch as one Undo entry — unlike `apply_changes`, whose 0.6.1 verify modes use the isolated change-set gate and prevent a failing batch *before* it applies. For the gated, apply-nothing-on-failure workflow here, use `preview=true` + `commit_change_set`.
+*Mutating (undoable)* — the whole batch applies as one undoable transaction; honours `strict` (refuses to mint an unrecognised operand) and reports `new_entities`. New-entity detection is against the imports closure. **Atomic**: a malformed term (or a duplicate IRI within the batch) aborts the whole batch with an indexed error, applying nothing. Optionally set `verify=report|rollback` to run the **reasoner-verified apply**: the batch applies live, the selected reasoner re-classifies, and a regression (a newly unsatisfiable class or newly inconsistent ontology) is flagged; `rollback` then reverts the whole batch as one Undo entry — unlike `apply_changes`, whose verify modes use the isolated change-set gate and prevent a failing batch *before* it applies. For the gated, apply-nothing-on-failure workflow here, use `preview=true` + `commit_change_set`.
 
 **Arguments**
 
@@ -459,7 +562,7 @@ The batch form of `create_term`: creates many classes, each with its full curati
 - `no_ops`: changes duplicated within the batch, already asserted, or cancelled — skipped, present
   only when non-zero.
 - `new_entities`: array of entities the operands introduced (present only when non-empty).
-- `verify` *(when `verify != none`)*: `{mode, regression, inconsistent, newly_unsatisfiable, rolled_back, applied, classification_started, classification_completed, reasoner, concurrent_change?, was_inconsistent?, note}` — the reasoner-verified-apply shape. Unlike `apply_changes`' 0.6.1 change-set gate, there is no `verification_path`/`gate`/`preflight`, and `rolled_back=true` is possible (the batch applied and was then undone as one entry).
+- `verify` *(when `verify != none`)*: `{mode, regression, inconsistent, newly_unsatisfiable, rolled_back, applied, classification_started, classification_completed, reasoner, concurrent_change?, was_inconsistent?, note}` — the reasoner-verified-apply shape. Unlike `apply_changes`' change-set gate, there is no `verification_path`/`gate`/`preflight`, and `rolled_back=true` is possible (the batch applied and was then undone as one entry).
 - With `preview=true`, returns the same shape as preview_change_set — `change_set_id`: preview id;
   `base_revision`: revision envelope; `expires_at`: expiry; `summary`: normalized counts (including
   `no_ops`); `preflight`: the gate; `committable`: the decision — and does not return live `created` rows.
@@ -532,7 +635,7 @@ Creates an object or data property WITH its axioms in one undoable step. It mint
 
 Creates MANY object/data properties in ONE undoable transaction — the array form of `create_property` (mirroring how `create_terms` is the array form of `create_term`). `properties` is an array; each item takes the same fields as `create_property` (only `name` is required). Top-level `namespace`, `definition_property` and `property_type` are **defaults** applied to any item that omits its own. Reach for it when intake hands you a batch of properties (e.g. a domain's relation vocabulary) so they land — and undo — as one unit.
 
-*Mutating (undoable)* — the whole batch is a SINGLE undoable change (one `undo_change` reverts every property) and is **atomic**: a malformed item (or a duplicate IRI within the batch) aborts the whole batch with an indexed error, applying nothing. `strict=true` refuses the batch if any operand would be minted as a new, empty entity. To reference another property in the SAME batch (e.g. as `inverse_of` / `super_properties`), give it an explicit `iri`/`namespace` and reference its full IRI (nothing is in the ontology until the batch commits). Optionally set `verify=report|rollback` to run the **reasoner-verified apply**: the batch applies live, the selected reasoner re-classifies, and a regression (a newly unsatisfiable class or newly inconsistent ontology) is flagged; `rollback` then reverts the whole batch as one Undo entry — unlike `apply_changes`, whose 0.6.1 verify modes use the isolated change-set gate and prevent a failing batch *before* it applies. For the gated, apply-nothing-on-failure workflow here, use `preview=true` + `commit_change_set`.
+*Mutating (undoable)* — the whole batch is a SINGLE undoable change (one `undo_change` reverts every property) and is **atomic**: a malformed item (or a duplicate IRI within the batch) aborts the whole batch with an indexed error, applying nothing. `strict=true` refuses the batch if any operand would be minted as a new, empty entity. To reference another property in the SAME batch (e.g. as `inverse_of` / `super_properties`), give it an explicit `iri`/`namespace` and reference its full IRI (nothing is in the ontology until the batch commits). Optionally set `verify=report|rollback` to run the **reasoner-verified apply**: the batch applies live, the selected reasoner re-classifies, and a regression (a newly unsatisfiable class or newly inconsistent ontology) is flagged; `rollback` then reverts the whole batch as one Undo entry — unlike `apply_changes`, whose verify modes use the isolated change-set gate and prevent a failing batch *before* it applies. For the gated, apply-nothing-on-failure workflow here, use `preview=true` + `commit_change_set`.
 
 **Arguments**
 
@@ -560,7 +663,7 @@ Creates MANY object/data properties in ONE undoable transaction — the array fo
 - `applied`: number of changes that actually landed.
 - `no_ops`: changes duplicated within the batch, already asserted, or cancelled — skipped, present
   only when non-zero.
-- `verify` *(when `verify != none`)*: `{mode, regression, inconsistent, newly_unsatisfiable, rolled_back, applied, classification_started, classification_completed, reasoner, concurrent_change?, was_inconsistent?, note}` — the reasoner-verified-apply shape. Unlike `apply_changes`' 0.6.1 change-set gate, there is no `verification_path`/`gate`/`preflight`, and `rolled_back=true` is possible (the batch applied and was then undone as one entry).
+- `verify` *(when `verify != none`)*: `{mode, regression, inconsistent, newly_unsatisfiable, rolled_back, applied, classification_started, classification_completed, reasoner, concurrent_change?, was_inconsistent?, note}` — the reasoner-verified-apply shape. Unlike `apply_changes`' change-set gate, there is no `verification_path`/`gate`/`preflight`, and `rolled_back=true` is possible (the batch applied and was then undone as one entry).
 - With `preview=true`, returns the same shape as preview_change_set — `change_set_id`: preview id;
   `base_revision`: revision envelope; `expires_at`: expiry; `summary`: normalized counts (including
   `no_ops`); `preflight`: the gate; `committable`: the decision — and applies nothing live.
@@ -821,78 +924,6 @@ Batch-renames multiple entities across the active ontology, its imports closure,
 
 ---
 
-## `refactor_axioms`
-
-Applies deterministic OWL axiom refactorings across the active ontology, its imports closure, or all loaded ontologies: `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, `convert_min1_to_some`, `convert_to_primitive`, `convert_to_defined`, `add_covering_axiom`, or `remove_disjoint_axioms`. Pass `preview=true` to inspect the exact delta and obtain a committable `change_set_id`.
-
-*Mutating (undoable)* — applies all axiom rewrites in one undoable transaction.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `operation` | string | yes | — | `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, `convert_min1_to_some`, `convert_to_primitive`, `convert_to_defined`, `add_covering_axiom`, or `remove_disjoint_axioms`. |
-| `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
-| `entities` | array | no | all | Target entity IRIs/names. Required for `convert_to_primitive`, `convert_to_defined`, and `add_covering_axiom`; for `remove_disjoint_axioms`, pass parent class(es) to remove local subclass disjoints or omit to remove all disjoint axioms; optional filter for all other operations. |
-| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
-| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
-
-**Returns**
-
-- `preview`: boolean.
-- `operation`: operation name.
-- `scope`: effective scope.
-- `changes`: total ontology changes.
-- `axioms_removed`: count of removed axioms.
-- `axioms_added`: count of added axioms.
-- `affected_ontologies`: array of affected ontology labels.
-- `warnings`: array of non-fatal warnings (e.g. retained property declarations still used elsewhere).
-- `removed_axioms_sample` / `added_axioms_sample`: arrays of up to 20 `{axiom_type, rendering}` summaries.
-- `note`: summary note.
-- When `preview=true`: also includes the standard `ChangeSetStore` preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).
-
----
-
-## `normalize_annotations`
-
-Deterministically normalizes annotation assertion axioms in bulk across the active ontology, its imports closure, or all loaded ontologies: trim or collapse literal whitespace, standardize or strip BCP-47 language tags, and migrate annotations from one property to another while preserving axiom annotations. Pass `preview=true` to inspect the exact delta and obtain a committable `change_set_id`.
-
-*Mutating (undoable)* — applies all annotation rewrites (and any needed target `Declaration(AnnotationProperty)` axioms) in one undoable transaction.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
-| `properties` | array | no | all | Annotation property IRIs/names to filter. |
-| `entities` | array | no | all | Subject entity IRIs/names to filter. |
-| `lang_filter` | string | no | — | Literal language filter: BCP-47 tag (e.g. `en`) or `none`/empty for untagged literals. |
-| `trim_whitespace` | boolean | no | `false` | Trim leading/trailing whitespace on text annotation literals. |
-| `collapse_whitespace` | boolean | no | `false` | Trim and collapse internal whitespace runs to single spaces on text literals. |
-| `set_lang` | string | no | — | Standardize text literals to this BCP-47 language tag. |
-| `overwrite_lang` | boolean | no | `false` | When `set_lang` is set, overwrite differing existing language tags instead of only tagging untagged literals. |
-| `strip_lang` | boolean | no | `false` | Remove language tags from text literals. |
-| `from_property` | string | no | — | Source annotation property IRI/name to migrate from (requires `to_property`). |
-| `to_property` | string | no | — | Target annotation property IRI/name to migrate to (requires `from_property`). |
-| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
-| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
-
-**Returns**
-
-- `preview`: boolean.
-- `scope`: effective scope.
-- `normalized_axioms`: count of annotation assertion axioms rewritten.
-- `changes`: total ontology changes.
-- `axioms_removed`: count of removed axioms.
-- `axioms_added`: count of added axioms.
-- `affected_ontologies`: array of affected ontology labels.
-- `warnings`: array of non-fatal warnings.
-- `removed_axioms_sample` / `added_axioms_sample`: arrays of up to 20 `{axiom_type, rendering}` summaries.
-- `note`: summary note.
-- When `preview=true`: also includes the standard `ChangeSetStore` preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).
-
----
-
 ## `delete_entity`
 
 Deletes an entity from the active ontology: removes its declaration and every axiom that references it. If the IRI is punned across several entity types, all are removed unless `entity_type` narrows it to one. Reach for it to fully retract a term; contrast with `deprecate_entity`, which keeps the term. Pass `preview=true` to only REPORT the blast radius — every axiom the delete would remove — without changing anything.
@@ -1006,3 +1037,75 @@ With `preview=true`: returns `preview: true`, `change_set_id`, `base_revision`, 
 ```json
 { "entity": "Terrier", "new_parent": "WorkingDog", "keep_other_parents": false }
 ```
+
+---
+
+## `refactor_axioms`
+
+Applies deterministic OWL axiom refactorings across the active ontology, its imports closure, or all loaded ontologies: `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, `convert_min1_to_some`, `convert_to_primitive`, `convert_to_defined`, `add_covering_axiom`, or `remove_disjoint_axioms`. Pass `preview=true` to inspect the exact delta and obtain a committable `change_set_id`.
+
+*Mutating (undoable)* — applies all axiom rewrites in one undoable transaction.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | string | yes | — | `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, `convert_min1_to_some`, `convert_to_primitive`, `convert_to_defined`, `add_covering_axiom`, or `remove_disjoint_axioms`. |
+| `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
+| `entities` | array | no | all | Target entity IRIs/names. Required for `convert_to_primitive`, `convert_to_defined`, and `add_covering_axiom`; for `remove_disjoint_axioms`, pass parent class(es) to remove local subclass disjoints or omit to remove all disjoint axioms; optional filter for all other operations. |
+| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
+| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
+
+**Returns**
+
+- `preview`: boolean.
+- `operation`: operation name.
+- `scope`: effective scope.
+- `changes`: total ontology changes.
+- `axioms_removed`: count of removed axioms.
+- `axioms_added`: count of added axioms.
+- `affected_ontologies`: array of affected ontology labels.
+- `warnings`: array of non-fatal warnings (e.g. retained property declarations still used elsewhere).
+- `removed_axioms_sample` / `added_axioms_sample`: arrays of up to 20 `{axiom_type, rendering}` summaries.
+- `note`: summary note.
+- When `preview=true`: also includes the standard `ChangeSetStore` preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).
+
+---
+
+## `normalize_annotations`
+
+Deterministically normalizes annotation assertion axioms in bulk across the active ontology, its imports closure, or all loaded ontologies: trim or collapse literal whitespace, standardize or strip BCP-47 language tags, and migrate annotations from one property to another while preserving axiom annotations. Pass `preview=true` to inspect the exact delta and obtain a committable `change_set_id`.
+
+*Mutating (undoable)* — applies all annotation rewrites (and any needed target `Declaration(AnnotationProperty)` axioms) in one undoable transaction.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
+| `properties` | array | no | all | Annotation property IRIs/names to filter. |
+| `entities` | array | no | all | Subject entity IRIs/names to filter. |
+| `lang_filter` | string | no | — | Literal language filter: BCP-47 tag (e.g. `en`) or `none`/empty for untagged literals. |
+| `trim_whitespace` | boolean | no | `false` | Trim leading/trailing whitespace on text annotation literals. |
+| `collapse_whitespace` | boolean | no | `false` | Trim and collapse internal whitespace runs to single spaces on text literals. |
+| `set_lang` | string | no | — | Standardize text literals to this BCP-47 language tag. |
+| `overwrite_lang` | boolean | no | `false` | When `set_lang` is set, overwrite differing existing language tags instead of only tagging untagged literals. |
+| `strip_lang` | boolean | no | `false` | Remove language tags from text literals. |
+| `from_property` | string | no | — | Source annotation property IRI/name to migrate from (requires `to_property`). |
+| `to_property` | string | no | — | Target annotation property IRI/name to migrate to (requires `from_property`). |
+| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
+| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
+
+**Returns**
+
+- `preview`: boolean.
+- `scope`: effective scope.
+- `normalized_axioms`: count of annotation assertion axioms rewritten.
+- `changes`: total ontology changes.
+- `axioms_removed`: count of removed axioms.
+- `axioms_added`: count of added axioms.
+- `affected_ontologies`: array of affected ontology labels.
+- `warnings`: array of non-fatal warnings.
+- `removed_axioms_sample` / `added_axioms_sample`: arrays of up to 20 `{axiom_type, rendering}` summaries.
+- `note`: summary note.
+- When `preview=true`: also includes the standard `ChangeSetStore` preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).

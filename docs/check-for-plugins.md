@@ -103,13 +103,13 @@ then set the Plugin-registry preference to `http://127.0.0.1:8000/protege-mcp.re
 ## Version rules (so it actually shows up)
 
 `version` is compared as an **OSGi version**. OSGi orders an *empty* qualifier **before** a non-empty
-one, so `0.1.0` **<** `0.1.0.SNAPSHOT`. Consequences:
+one, so `0.9.0` **<** `0.9.0.SNAPSHOT`. Consequences:
 
 - Installing into a Protégé that **doesn't have the plugin yet** → it appears regardless of `version`.
 - Updating over an **already-installed** build → `version` must be **strictly greater** than the
-  installed bundle version. Over a `0.1.0.SNAPSHOT` dev build, use e.g. `0.1.1`, not `0.1.0`; to ship
-  an update over the released `0.1.0`, bump `update.properties` `version` and the bundle version
-  together (e.g. `0.1.1`) and attach the new jar to a matching Release.
+  installed bundle version. Over a `0.9.0.SNAPSHOT` dev build, use e.g. `0.9.1`, not `0.9.0`; to ship
+  an update over the released `0.9.0`, bump `update.properties` `version` and the bundle version
+  together (e.g. `0.9.1`) and attach the new jar to a matching Release.
 
 ## Or get it into the official list
 

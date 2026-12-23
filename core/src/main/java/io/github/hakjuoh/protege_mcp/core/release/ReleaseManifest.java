@@ -19,7 +19,7 @@ import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
  * guarantees. When {@code releaseStable} is false (an anonymous-individual {@code session_only}
  * fingerprint), building a manifest is refused with {@link UnstableFingerprintException} rather than
  * stamping a stability the fingerprint cannot back. The public contract is documented under
- * {@code run_release_gate} and {@code prepare_release} in {@code docs/tools/quality.md}.
+ * {@code run_release_gate} and {@code prepare_release} in {@code docs/tools/policy-release.md}.
  */
 public final class ReleaseManifest {
 

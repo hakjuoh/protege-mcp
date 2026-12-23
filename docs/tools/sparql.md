@@ -1,8 +1,9 @@
 ---
 title: "SPARQL"
 parent: "Tools"
-nav_order: 10
+nav_order: 5
 ---
+
 
 # SPARQL
 {: .no_toc }
@@ -14,88 +15,6 @@ Query the live ontology with SPARQL 1.1 through an embedded Apache Jena ARQ engi
 
 1. TOC
 {:toc}
-
----
-
-## `sparql_query`
-
-Runs a SPARQL 1.1 read query over the active ontology and its imports closure using the embedded Jena ARQ engine. It supports SELECT, ASK, CONSTRUCT, and DESCRIBE (SPARQL UPDATE and SERVICE are rejected). Prefixes declared in the ontology — plus the standard `rdf`/`rdfs`/`owl`/`xsd` — are auto-prepended, so queries can use those CURIEs without their own PREFIX lines. By default the query sees the ASSERTED triples (like Protégé's SPARQL Query tab); set `include_inferred=true` to first materialise the active reasoner's inferences. Reach for it whenever you want ad-hoc, pattern-based analysis of the ontology graph that goes beyond the entity-oriented read tools.
-
-**Snapshot cache (0.4.1).** Building the queryable graph — copying the whole imports closure, serialising it,
-and re-parsing it into Jena — is now cached and keyed by an edit-versioned model-state counter. A repeated
-query at the **same** model state reuses the cached snapshot and skips that rebuild; any edit (or reload,
-reasoner classification, active-ontology switch, or a `set_prefix` change) transparently invalidates it, so a
-query after any change rebuilds. The asserted and `include_inferred` snapshots are cached separately, and each
-query still re-parses the cached immutable bytes into a fresh Jena model — nothing mutable is shared. There
-are no new arguments and the results are unchanged; this only makes repeated queries faster.
-
-*Read-only* — works even in read-only mode. Always acts over the imports closure of the active ontology. Does not honour `strict` or report `new_entities`.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `query` | string | no* | — | A single SPARQL 1.1 query (SELECT, ASK, CONSTRUCT, or DESCRIBE). Mutually exclusive with `queries`. |
-| `queries` | string array | no* | — | Batch of 1–64 SPARQL 1.1 queries evaluated against one shared parsed RDF snapshot. Mutually exclusive with `query`. (*Pass either `query` or `queries`.) |
-| `include_inferred` | boolean | no | `false` | Materialise the active reasoner's inferred axioms before querying (requires a classified reasoner; runs on the UI thread). |
-| `limit` | integer | no | `1000` | Max rows (SELECT) or triples (CONSTRUCT/DESCRIBE) to return per query. Values ≤ 0 fall back to 1000. |
-| `timeout_ms` | integer | no | `120000` | Overall time budget in ms, covering both the snapshot/inference step and all query evaluations. Values ≤ 0 fall back to 120000. |
-
-**Returns**
-
-When `queries` (batch mode) is passed, returns `{query_count, results, note?}` where `results` is an array of per-query objects each carrying `{index, query, ...}` with the same per-query fields below.
-
-For a single `query`, the shape depends on the query form. Common:
-
-- `query_type`: string — one of `SELECT`, `ASK`, `CONSTRUCT`, `DESCRIBE`.
-- `note`: string (only when inference work is omitted with `include_inferred=true`) — names every omitted
-  category. Class hierarchy, class assertions, property hierarchy, and property assertions are admitted by
-  independent query estimates and each has an actual-result budget during enumeration; a category is
-  dropped atomically when its result budget is exceeded, while an enumeration the active reasoner cannot
-  answer is contained per generator, keeping the answered axioms and naming the omission. Targeted reasoner
-  tools remain available.
-
-For **SELECT**:
-
-- `vars`: array of the projected variable names.
-- `count`: integer — number of rows returned (capped at `limit`).
-- `bindings`: array of rows, each an object mapping variable name → an RDF-node object. A node is `{type: "uri", value}`, `{type: "bnode", value}`, or `{type: "literal", value, lang?}` / `{type: "literal", value, datatype?}` (`datatype` omitted for plain `xsd:string`).
-- `truncated`: boolean `true` — present only when more rows exist beyond `limit`.
-
-For **ASK**:
-
-- `boolean`: boolean — the ASK result.
-
-For **CONSTRUCT** / **DESCRIBE**:
-
-- `count`: integer — total triples in the result graph.
-- `turtle`: string — the result graph serialised as Turtle (capped at `limit` triples, sorted deterministically before the cut when over `limit`).
-- `truncated`: boolean `true` and `shown`: integer — present only when the graph exceeded `limit`; `shown` equals `limit`.
-
-On a syntax error, an unsupported query form, a SERVICE clause, or a timeout, the call returns a tool error object with a `message` (e.g. the parser message, or "SPARQL query exceeded the … ms time budget").
-
-**Example**
-
-```json
-{
-  "query": "SELECT ?type (COUNT(?x) AS ?count) WHERE { ?x a ?type } GROUP BY ?type ORDER BY DESC(?count)",
-  "limit": 50
-}
-```
-
-Trimmed result:
-
-```json
-{
-  "query_type": "SELECT",
-  "vars": ["type", "count"],
-  "count": 2,
-  "bindings": [
-    { "type": { "type": "uri", "value": "https://example.org/ont/Widget" },
-      "count": { "type": "literal", "value": "12", "datatype": "http://www.w3.org/2001/XMLSchema#integer" } }
-  ]
-}
-```
 
 ---
 
@@ -210,5 +129,87 @@ Trimmed result (note the misspelled local name surfaced as an unknown term):
   ],
   "issues": ["1 referenced term(s) are not declared as a class/property/individual/datatype in the ontology (usually a typo or a term from another vocabulary) — see unknown_terms."],
   "sample": { "query_type": "SELECT", "vars": ["x"], "count": 0, "bindings": [] }
+}
+```
+
+---
+
+## `sparql_query`
+
+Runs a SPARQL 1.1 read query over the active ontology and its imports closure using the embedded Jena ARQ engine. It supports SELECT, ASK, CONSTRUCT, and DESCRIBE (SPARQL UPDATE and SERVICE are rejected). Prefixes declared in the ontology — plus the standard `rdf`/`rdfs`/`owl`/`xsd` — are auto-prepended, so queries can use those CURIEs without their own PREFIX lines. By default the query sees the ASSERTED triples (like Protégé's SPARQL Query tab); set `include_inferred=true` to first materialise the active reasoner's inferences. Reach for it whenever you want ad-hoc, pattern-based analysis of the ontology graph that goes beyond the entity-oriented read tools.
+
+**Snapshot cache.** Building the queryable graph — copying the whole imports closure, serialising it,
+and re-parsing it into Jena — is now cached and keyed by an edit-versioned model-state counter. A repeated
+query at the **same** model state reuses the cached snapshot and skips that rebuild; any edit (or reload,
+reasoner classification, active-ontology switch, or a `set_prefix` change) transparently invalidates it, so a
+query after any change rebuilds. The asserted and `include_inferred` snapshots are cached separately, and each
+query still re-parses the cached immutable bytes into a fresh Jena model — nothing mutable is shared. There
+are no new arguments and the results are unchanged; this only makes repeated queries faster.
+
+*Read-only* — works even in read-only mode. Always acts over the imports closure of the active ontology. Does not honour `strict` or report `new_entities`.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `query` | string | no* | — | A single SPARQL 1.1 query (SELECT, ASK, CONSTRUCT, or DESCRIBE). Mutually exclusive with `queries`. |
+| `queries` | string array | no* | — | Batch of 1–64 SPARQL 1.1 queries evaluated against one shared parsed RDF snapshot. Mutually exclusive with `query`. (*Pass either `query` or `queries`.) |
+| `include_inferred` | boolean | no | `false` | Materialise the active reasoner's inferred axioms before querying (requires a classified reasoner; runs on the UI thread). |
+| `limit` | integer | no | `1000` | Max rows (SELECT) or triples (CONSTRUCT/DESCRIBE) to return per query. Values ≤ 0 fall back to 1000. |
+| `timeout_ms` | integer | no | `120000` | Overall time budget in ms, covering both the snapshot/inference step and all query evaluations. Values ≤ 0 fall back to 120000. |
+
+**Returns**
+
+When `queries` (batch mode) is passed, returns `{query_count, results, note?}` where `results` is an array of per-query objects each carrying `{index, query, ...}` with the same per-query fields below.
+
+For a single `query`, the shape depends on the query form. Common:
+
+- `query_type`: string — one of `SELECT`, `ASK`, `CONSTRUCT`, `DESCRIBE`.
+- `note`: string (only when inference work is omitted with `include_inferred=true`) — names every omitted
+  category. Class hierarchy, class assertions, property hierarchy, and property assertions are admitted by
+  independent query estimates and each has an actual-result budget during enumeration; a category is
+  dropped atomically when its result budget is exceeded, while an enumeration the active reasoner cannot
+  answer is contained per generator, keeping the answered axioms and naming the omission. Targeted reasoner
+  tools remain available.
+
+For **SELECT**:
+
+- `vars`: array of the projected variable names.
+- `count`: integer — number of rows returned (capped at `limit`).
+- `bindings`: array of rows, each an object mapping variable name → an RDF-node object. A node is `{type: "uri", value}`, `{type: "bnode", value}`, or `{type: "literal", value, lang?}` / `{type: "literal", value, datatype?}` (`datatype` omitted for plain `xsd:string`).
+- `truncated`: boolean `true` — present only when more rows exist beyond `limit`.
+
+For **ASK**:
+
+- `boolean`: boolean — the ASK result.
+
+For **CONSTRUCT** / **DESCRIBE**:
+
+- `count`: integer — total triples in the result graph.
+- `turtle`: string — the result graph serialised as Turtle (capped at `limit` triples, sorted deterministically before the cut when over `limit`).
+- `truncated`: boolean `true` and `shown`: integer — present only when the graph exceeded `limit`; `shown` equals `limit`.
+
+On a syntax error, an unsupported query form, a SERVICE clause, or a timeout, the call returns a tool error object with a `message` (e.g. the parser message, or "SPARQL query exceeded the … ms time budget").
+
+**Example**
+
+```json
+{
+  "query": "SELECT ?type (COUNT(?x) AS ?count) WHERE { ?x a ?type } GROUP BY ?type ORDER BY DESC(?count)",
+  "limit": 50
+}
+```
+
+Trimmed result:
+
+```json
+{
+  "query_type": "SELECT",
+  "vars": ["type", "count"],
+  "count": 2,
+  "bindings": [
+    { "type": { "type": "uri", "value": "https://example.org/ont/Widget" },
+      "count": { "type": "literal", "value": "12", "datatype": "http://www.w3.org/2001/XMLSchema#integer" } }
+  ]
 }
 ```

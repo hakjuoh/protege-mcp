@@ -1,6 +1,6 @@
 # Testing & method-level coverage
 
-Tested source version: **`0.8.6`**.
+Tested source version: **`0.9.0`**.
 
 This document describes the headless unit-test suite added to make the codebase safe to refactor
 aggressively. Every pure/decision-making seam that can run without a live Protégé/OSGi/GUI runtime is
@@ -10,7 +10,7 @@ now pinned by method-level tests.
 
 ```bash
 mvn -o test          # runs the whole JUnit 5 suite (surefire), headless, offline-capable
-mvn -o test -Dtest=OAuthStoreTest      # a single class
+mvn -o test -Dtest=UiContextToolsTest      # a single class
 ```
 
 - Framework: **JUnit 5 (Jupiter)** only — no Mockito/AssertJ. Fakes are hand-rolled or built with
@@ -24,24 +24,22 @@ mvn -o test -Dtest=OAuthStoreTest      # a single class
   `Preferences` is isolated from the real user preference tree: a full `mvn verify` cannot read or write
   the settings a running Protégé owns. Tests take their node from `TestPreferences.cleared()`.
 
-At the time of writing: **4,901 JUnit tests** (4,025 plugin, 90 standalone-CLI,
-and 786 core tests), with zero failures/errors and four intentionally skipped tests (three opt-in performance
-tests in plugin and one environment-gated test in core), across `tools`, `prompts`, `contracts`, `oauth`,
+At the time of writing: **4,930 JUnit tests** (3,848 plugin, 97 standalone-CLI,
+and 985 core tests), with zero failures/errors and five intentionally skipped tests (three opt-in performance
+tests in plugin and two environment-gated tests in core), across `tools`, `prompts`, `contracts`, `template`,
 `server`, `chat`, `config`, the pure helpers of `ui`, the headless CLI, and the extractable `ro_crate`
 interoperability package. Coverage is measured by **JaCoCo** (`mvn verify`). The plugin's
-`tools`/`server`/`oauth` layers, the core contract and headless service/catalog boundary, and the CLI
+`tools`/`server` layers, the core contract and headless service/catalog boundary, and the CLI
 headless registry each have explicit regression floors; the EDT/subprocess-bound `ui`/`chat` surfaces are
-intentionally not gated. The current whole-module reports are core 81.20% line / 62.15% branch,
-plugin 77.39% / 64.54%, and CLI 78.00% / 62.30%.
+intentionally not gated.
 
-Historical correction: the `v0.5.0` tag's copy of this page still said 2,044, but that tag's verified
-release commit records the actual clean run as **2,488 tests**. The count above comes from the current
-Surefire XML reports after a clean build. Seven dependency-free Python contract tests additionally protect
-the live-integration MCP/SSE client; the weekly and release workflows run them before launching Protégé.
+The count above comes from the current Surefire XML reports after a clean build. Seven dependency-free
+Python contract tests additionally protect the live-integration MCP/SSE client; the weekly and release
+workflows run them before launching Protégé.
 
 ## Real-ontology CLI validation
 
-The final `0.6.1` shaded CLI was also exercised against immutable checkouts of two public ontology
+The shaded CLI is also exercised against immutable checkouts of two public ontology
 repositories. Temporary policy/RO-Crate fixtures referenced the repositories' real module documents;
 they were kept outside this worktree.
 
@@ -67,7 +65,8 @@ boundary rather than indicating an unnoticed partial load.
   stdio surface (`core/src/test/resources/contracts/v0.9.0-headless-tools.json`, regenerated with
   `-Dprotege.headless.contract.snapshot.update=true`). Snapshots are canonical LF files on every platform.
 - Every tool now advertises an output schema and the shared bounded error envelope (`error`, stable
-  `code`, sanitized `message`, bounded `details`, and `retryable`). X  may use the open success schema; every new registration must supply a typed output schema.
+  `code`, sanitized `message`, bounded `details`, and `retryable`). Legacy untyped tools in `UntypedOutputTools`
+  may use the open success schema; every new registration must supply a typed output schema.
   `ToolSchemaValidatorTest` attacks the closed recursive schema dialect, and the live/headless adapters
   validate actual structured results against their precompiled advertised schema. The adapters rebuild
   structured and text content from one immutable canonical snapshot before returning it. Error tests cover
@@ -82,8 +81,8 @@ boundary rather than indicating an unnoticed partial load.
   packaged JSON Schema, then attacks missing/skipped/error stages, severity thresholds, duplicate stages,
   unknown/duplicate JSON fields, malformed fingerprints/non-canonical UUIDs, forged gate status/findings/
   counts, optional-stage semantics, and caller collection mutation.
-- The 0.6.0 runtime slice adds `OntologyFingerprintsTest`, `ProjectPolicyLoaderTest`,
-  `InvariantFilesTest`, and `ProjectQcToolsTest`, plus strict-suite and multi-file SHACL cases. They cover
+- The project-QC runtime suite (`OntologyFingerprintsTest`, `ProjectPolicyLoaderTest`,
+  `InvariantFilesTest`, `ProjectQcToolsTest`, plus strict-suite and multi-file SHACL cases) covers
   canonical save/reload fingerprints, anonymous-individual stability, YAML/path/symlink attacks, persisted
   asset failures, required-inference degradation, reasoner/ontology snapshot races, and the three-way gate.
   `IsolatedValidationSnapshotTest` additionally mutates the live active ontology and an imported ontology after
@@ -101,10 +100,8 @@ flat classpath. This order prevents a split-version test JVM when the real JSON 
 
 ## Regression-fix evidence and release convergence
 
-Repeated review of the 0.7.1 materialization and audit-retention fixes exposed a process failure: a
-passing regression test sometimes exercised only the intended branch and did not distinguish the
-pre-fix behavior. The following rules are therefore part of release readiness, not optional review
-style:
+Every regression test must actually distinguish the pre-fix defect rather than only exercising the
+intended path. The following rules are therefore part of release readiness, not optional review style:
 
 1. A fix receives the same static, contract, and adversarial review as the code that introduced the
    defect.
@@ -120,9 +117,9 @@ The invariant suites added after that postmortem use differential reference beha
 operation decision tables. Representative historical defects are periodically reintroduced in a
 throwaway worktree to confirm that the suites turn red.
 
-### 0.6.0 evaluation follow-up matrix
+### Verification boundary matrix
 
-The later 0.6.0 evaluation backlog is closed by executable evidence rather than a review-only claim:
+Key runtime and contract boundaries are pinned by executable tests rather than review-only claims:
 
 | Boundary | Evidence |
 | --- | --- |
@@ -130,9 +127,9 @@ The later 0.6.0 evaluation backlog is closed by executable evidence rather than 
 | Broker-to-backend principal trust | `BrokerWiredTest` and `BackendPrincipalTrustWiredTest` over real HTTP |
 | Committed change-set to one-step Undo coupling | `ChangeSetCommitUndoCouplingTest` over Protégé's real `HistoryManager` |
 | Governance waiver focus/rule scope and inclusive expiry | `PolicyGovernanceServiceTest` and adapter-level `PolicyGovernanceTest` |
-| Legacy `run_qc_suite` request controls and fail-closed stages | `QcSuiteToolsTest`, including a field-for-field control matrix |
-| All 11 MCP prompt handlers | `PromptsTest` renders every registered handler with null, empty, and prompt-specific arguments |
-| Reactor-layout release workflow | The successful `v0.7.1` Release workflow plus the local no-publish CLI/bundle preview below |
+| `run_qc_suite` request controls and fail-closed stages | `QcSuiteToolsTest`, including a field-for-field control matrix |
+| All 15 MCP prompt handlers | `PromptsTest` renders every registered handler with null, empty, and prompt-specific arguments |
+| Reactor-layout release workflow | Release workflow plus the local no-publish CLI/bundle preview below |
 | Import cycles and version conflicts | `ImportToolsTest` uses synthetic resolved cycles and two loaded versions |
 | Import-lock tamper and workspace drift | `ImportLockToolsTest`, `ImportLockLoadedContentAttestationTest`, and `ProjectQcLockModeTest` |
 
@@ -151,25 +148,21 @@ java -jar "$CLI_JAR" release --project conformance/fixtures/v1/project.yaml \
 A pass reports `dry_run=true`, `created_at=PREVIEW`, `gate=pass`, and virtual release artifacts while
 leaving the configured output directory absent.
 
-## God-class decomposition (Phase 3, 2026-07-01)
+## Testable architecture & extracted helpers
 
-With the safety net in place, the three god-classes were decomposed **behavior-preservingly** using an
-*extract-class + keep-a-thin-delegating-facade* pattern (public entry points and call-sites unchanged, so
-the whole suite stays green after every step):
+Core tool and UI logic is factored into focused, headless-testable helpers behind thin facades so most
+behavior can be unit-tested without launching a Protégé GUI runtime:
 
-- **`Tools` (754 → 383 LOC)** → focused classes in `io.github.hakjuoh.protege_mcp.tools`: `ToolArgs`,
-  `ToolResults`, `EntityResolver`, `EntityRendering`, `EntityJson`, `AnnotationBuilder`. `Tools` keeps
-  one-line delegators plus the nested `Tools.Json` type. (The `ToolSchemas` / `Tools.SchemaBuilder`
-  schema helpers extracted here were later retired entirely when tool metadata — descriptions and input
-  schemas — moved into the shared `mcp-catalog.json` resource resolved by `McpCatalog`.)
-- **`ToolCatalog`** → the hardcoded 16-provider list became a single package-private `PROVIDERS` list
-  iterated by `buildAll`; `ToolCatalogTest`'s two duplicated lists now iterate that same source of truth.
-- **`ChatView`** → pure logic extracted to headless classes in `io.github.hakjuoh.protege_mcp.chat`:
-  `AttachmentFileManager` (scratch-dir lifecycle), `ChatComposer` (placeholder matching /
-  active-attachment filtering), `ChatModels` (provider→model-pref-key + model-label normalization). The
-  Swing class delegates. New direct tests: `AttachmentFileManagerTest`, `ChatComposerTest`, `ChatModelsTest`.
-  The `ChatSendController` turn/threading state machine (Phase 12) was **deferred** — it is EDT/threading
-  bound and not headless-coverable today.
+- **`Tools` helpers** (`io.github.hakjuoh.protege_mcp.tools`): `ToolArgs`, `ToolResults`,
+  `EntityResolver`, `EntityRendering`, `EntityJson`, and `AnnotationBuilder` keep argument parsing,
+  entity resolution, rendering, and JSON serialization modular; tool metadata (descriptions, standard
+  `ToolAnnotations`, and input schemas) lives in `mcp-catalog.json` resolved by `McpCatalog`.
+- **`ToolCatalog`**: registers all tool providers from a single package-private `PROVIDERS` list shared
+  with `ToolCatalogTest`.
+- **Chat helpers** (`io.github.hakjuoh.protege_mcp.chat`): `AttachmentFileManager` (scratch-dir
+  lifecycle), `ChatComposer` (placeholder matching and active-attachment filtering), `ChatModels`
+  (provider/model preference mapping and label normalization), and `ChatText` / `ServerViewText` hold
+  pure logic delegated to by the Swing views (`ChatView`, `McpServerView`).
 
 ## The `FakeModelManager` harness
 
@@ -190,12 +183,11 @@ OWLModelManager mm = FakeModelManager.over(ont);   // over a hand-built ontology
 
 It is package-private to `io.github.hakjuoh.protege_mcp.tools`, so only tests in that package can use it.
 
-## Seams extracted for testability
+## Headless test seams
 
-The following were previously gated behind a live Protégé/GUI runtime. Each got a **behavior-preserving
-seam** (a package-private overload / injected collaborator / extracted pure helper) so its decision
-logic is now exercised headless. Public entry points are unchanged; production wiring still uses the
-real collaborator.
+Components that normally interact with a live Protégé/GUI runtime expose package-private seams
+(overloads, injected collaborators, or pure helpers) so their decision logic is exercised headlessly
+while production wiring uses the real collaborators:
 
 | Class | Seam added | Test |
 | --- | --- | --- |
@@ -227,25 +219,8 @@ boundaries below are either covered only at that release level or remain visual/
 - `ui/*` component wiring (`ChatView`/`McpServerView`/panels) — Swing/AWT construction throws
   `HeadlessException`; only the extracted pure helpers are unit-tested.
 
-## Suspected production issues — resolved (2026-07-01)
+## Contract invariants verified by characterization tests
 
-The three latent issues the characterization tests surfaced were reviewed and resolved:
-
-1. **`OAuthStore.isValidAccessToken` honoured an orphaned token** (the `return true` sat *outside* the
-   `if (c != null)` guard). **Fixed — fail-closed:** a token is now valid only while its owning client
-   record exists (the `return true` moved inside the guard). This aligns with the revoke/evict design
-   (both drop a client together with its tokens) and, since a token never outlives its client in normal
-   operation, never affects legitimate flows — it only rejects tokens from corrupted persisted state.
-   Pinned by `isValidAccessTokenFalseWhenClientMissing`.
-2. **`OAuthStore.client(null)` / `consumeAuthCode(null)` / `refresh(null)` threw `NullPointerException`.**
-   **Fixed — null-guarded** to return `null`, matching each method's documented "unknown → null"
-   contract. Reachable via a malformed `POST /oauth/token` (omitting `code` / `refresh_token`), which
-   now yields a clean `invalid_grant` 400 instead of a 500.
-3. **`OAuthMetadataServlet` on a null request URI.** **Not a bug** — `HttpServletRequest.getRequestURI()`
-   is non-null by the servlet contract for any served request, so this is unreachable through Jetty;
-   production left unchanged.
-
-Non-bugs worth knowing (plan guesses that were wrong; tests assert the real behaviour): the MCP SDK
-builders throw `IllegalArgumentException` (not `NPE`) on null/empty name; `ToolCatalog.buildAll(null)`
-does **not** NPE (lambdas defer the dereference); `ChatView.enqueue` does **not** no-op on empty text
-(the guard lives in `append`).
+The MCP SDK builders throw `IllegalArgumentException` (not `NPE`) on null/empty name;
+`ToolCatalog.buildAll(null)` does **not** NPE (lambdas defer the dereference); `ChatView.enqueue` does
+**not** no-op on empty text (the guard lives in `append`).

@@ -1,8 +1,9 @@
 ---
 title: "External terms"
 parent: "Tools"
-nav_order: 14
+nav_order: 11
 ---
+
 
 # External terms
 {: .no_toc }
@@ -10,8 +11,8 @@ nav_order: 14
 Discover external terminology evidence, create immutable reuse proposals, and accept one proposal
 explicitly. Discovery and proposal calls require a valid project policy with an enabled provider
 declaration, the matching owner-controlled origin binding, and ontology read, project read, and network
-authority. The narrow capability is `external-terms:read`; the established general `network:access`
-capability implies it for backward compatibility, but the reverse is not true. Acceptance uses the captured
+authority. The narrow capability is `external-terms:read`; the broader `network:access` capability
+also satisfies it, while `external-terms:read` alone does not grant general network access. Acceptance uses the captured
 evidence without another network request and has its own curation and project-write gate. Runtime profiles
 are `ols4` and `ontoportal`. BioPortal, AgroPortal, IndustryPortal, and MatPortal are editable endpoint presets for the single
 `ontoportal` profile, not separate profiles. Endpoint URLs and credentials never come from project files or
@@ -26,7 +27,7 @@ BioPortal and AgroPortal preset endpoints are therefore evaluated independently 
 | Profile | Tested surface | Authentication | Status and limitations |
 | --- | --- | --- | --- |
 | `ols4` | EBI OLS4 `/api/search`, `/api/ontologies/{id}`, and `/api/ontologies/{id}/terms/{double-encoded-iri}`; snapshot 2026-08-18 | Anonymous | Production-supported. OLS localization is preserved when supplied; absent optional metadata remains absent. |
-| `ontoportal` | Common `/search`, `/ontologies/{acronym}`, `/classes/{single-encoded-iri}`, and `/latest_submission` surface. BioPortal preset: `https://data.bioontology.org`, evaluated at `ncbo/ontologies_api@1c59646038f6dd8b5acde2e11ae62dc7a990e801`. AgroPortal preset: `https://data.agroportal.eu`, independently evaluated at `agroportal/ontologies_api@e0dcb4f741d13bb476b754220d2c7051da867c06`. Additional UI presets (0.8.5+): IndustryPortal (`https://data.industryportal.enit.fr`) and MatPortal (`https://data.matportal.org`). | `Authorization: apikey token=<key>` | Experimental evaluation pending live-canary history. The URL remains editable for compatible deployments. Search labels/synonyms have no language tag and are reported as `und`; scores are deterministic positional scores, not vendor relevance equivalence. Inspection needs three successful bounded requests. |
+| `ontoportal` | Common `/search`, `/ontologies/{acronym}`, `/classes/{single-encoded-iri}`, and `/latest_submission` surface. BioPortal preset: `https://data.bioontology.org`, evaluated at `ncbo/ontologies_api@1c59646038f6dd8b5acde2e11ae62dc7a990e801`. AgroPortal preset: `https://data.agroportal.eu`, independently evaluated at `agroportal/ontologies_api@e0dcb4f741d13bb476b754220d2c7051da867c06`. Additional UI presets: IndustryPortal (`https://data.industryportal.enit.fr`) and MatPortal (`https://data.matportal.org`). | `Authorization: apikey token=<key>` | Experimental evaluation pending live-canary history. The URL remains editable for compatible deployments. Search labels/synonyms have no language tag and are reported as `und`; scores are deterministic positional scores, not vendor relevance equivalence. Inspection needs three successful bounded requests. |
 
 All conformance fixtures are sanitized representative documents derived from the pinned official source
 contracts, not live response captures. They are offline inputs under `core/src/test/resources/external`; ordinary
@@ -191,6 +192,8 @@ typical exact-label hit), the page is deliberately served without caching and `c
 { "provider_id": "ebi-ols", "query": "cell death", "ontologies": ["efo"], "language": "en" }
 ```
 
+---
+
 ## `inspect_external_term`
 
 Fetch direct provider evidence for one exact ontology and term IRI. Current policy, owner binding,
@@ -220,6 +223,8 @@ credential generation, and network authority are checked again on every cache hi
 ```json
 { "provider_id": "ebi-ols", "ontology": "efo", "iri": "https://example.org/EFO_0000001", "fresh": true }
 ```
+
+---
 
 ## `propose_term_reuse`
 
@@ -285,6 +290,8 @@ imports an ontology, performs MIREOT, mints an entity, or writes an SSSOM row.
   }
 }
 ```
+
+---
 
 ## `accept_reuse_proposal`
 

@@ -20,7 +20,7 @@ external client to configure.
 
 ## What it is
 
-The **Ontology Assistant** (introduced in `0.3.0`) is a chat tab and view built into the plugin.
+The **Ontology Assistant** is a chat tab and view built into the plugin.
 Instead of calling a model API directly, it **drives a coding-agent CLI you already have installed** —
 [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`),
 [OpenAI Codex](https://github.com/openai/codex) (`codex`),
@@ -42,11 +42,14 @@ So the assistant reads and edits through **exactly the same tools** an external 
   not load the user's global `opencode.json` during a privileged turn; environment-based equivalents
   should be used for custom provider endpoints so unrelated MCP/plugin definitions cannot inherit the
   short-lived Protégé token.
-- **Tool contracts and system instructions.** The Assistant injects global ontology development system
-  instructions (`system-instruction.md`) that frame the assistant's role across the formal 7-phase ontology
-  engineering lifecycle (Specification, Conceptualization, Reuse, Formalization, Quality Assurance, Release,
-  Maintenance), map all 117 catalog tools to lifecycle tasks, and prioritize live Protégé MCP tools over
-  raw shell commands. MCP 2025-11-25 `ToolAnnotations` are loaded from the shared `mcp-catalog.json` source of truth,
+- **Tool contracts, compact instructions, and on-demand guides.** The Assistant injects compact global
+  operating principles (`system-instruction.md`) and publishes four on-demand MCP guide resources
+  (`protege://guides/exploration`, `protege://guides/authoring`, `protege://guides/verification`,
+  `protege://guides/alignment-release`) covering all 134 catalog tools while prioritizing live Protégé MCP
+  tools over raw shell commands. Declared ontology entity mentions in assistant replies are automatically
+  linkified into clickable `protege://focus` links (while keeping copied Markdown unchanged), and inline
+  `ask_user_choice` cards render inside the transcript with wrapped long options. MCP 2025-11-25
+  `ToolAnnotations` are loaded from the shared `mcp-catalog.json` source of truth,
   while each tool description and relevant input-property description supplies the exact sequencing,
   argument mapping, safety, and recovery guidance needed by any MCP client. Server-side read-only,
   confirmation, authorization, isolated QC, and revision checks remain authoritative even if a client ignores a hint.
@@ -61,7 +64,7 @@ So the assistant reads and edits through **exactly the same tools** an external 
   - OpenCode — <https://opencode.ai/docs/> (configure at least one model provider or local model).
 - The **MCP server must be running.** The chat starts it automatically on your first message — unless
   you stopped the server yourself with **Stop** in the **MCP Server** view; an explicit Stop blocks
-  every automatic start (added in `0.5.0`) until you press **Start** again.
+  every automatic start until you press **Start** again.
 
 Only CLIs that are actually detected on your system are offered as providers.
 
@@ -83,7 +86,7 @@ file. An **Unavailable** group appears only when an unresolved import or binding
 Loaded ontology rows use the same icon provider as Protégé's active-ontology dropdown; ordinary
 files have no textual type marker, every file included in the policy `workspace.files` is bold, and only
 the current active ontology uses a theme-aware, contrast-checked color and an accessible active-state
-description. Double-click a loaded ontology or its project file to make it active — opening an unloaded local ontology from Project Explorer stays on the **Ontology Assistant** tab, resolves parent-relative `catalog-v001.xml` imports when no policy is loaded, and offers interactive local/remote `owl:imports` resolution when needed (added in `0.8.4`). Right-click a
+description. Double-click a loaded ontology or its project file to make it active — opening an unloaded local ontology from Project Explorer stays on the **Ontology Assistant** tab, resolves parent-relative `catalog-v001.xml` imports when no policy is loaded, and offers interactive local/remote `owl:imports` resolution when needed. Right-click a
 project file to add or remove `workspace` membership, or right-click an external ontology to save it
 under the project root. The tree follows recursive filesystem changes and ontology save/load events
 without reopening the view. Explorer selections and Protégé's top ontology dropdown both report the new
@@ -113,7 +116,7 @@ would invalidate a project-scoped credential.
 1. Open the **Ontology Assistant** tab (a top-level tab), or add the **Ontology Assistant** view to any
    tab via **Window ▸ Views**.
 2. **Pick a provider** (only installed CLIs appear) — and optionally a
-   **model** and a **reasoning effort** (added in `0.8.0`). `(default)` in either picker sends no flag,
+   **model** and a **reasoning effort**. `(default)` in either picker sends no flag,
    so the CLI's own configured default decides. The model list is the catalog you maintain under
    **Settings ▸ Ontology Assistant ▸ Available models**; the effort list is that CLI's accepted levels,
    narrowed for Codex to the levels the selected model advertises when your local Codex metadata
@@ -151,18 +154,18 @@ would invalidate a project-scoped credential.
    edit:
    - *"What classes are in this ontology?"*
    - *"Create a class FooBar under Thing with label 'Foo Bar'."*
-4. Watch the reply **stream** in. Replies render incrementally as **Markdown** while they stream (added
-   in `0.5.0`, incremental streaming in `0.8.2`) — headings, bold/italic, lists, quotes, inline code and
-   code blocks, rich Swing **tables** (`0.8.2`), and links (`http(s)` links are clickable). Tool calls
-   render as clickable, selectable disclosure rows (`▸/▾ ⚙ tool(target) ✓/✗`, added in `0.8.4`) that
+4. Watch the reply **stream** in. Replies render incrementally as **Markdown** while they stream —
+   headings, bold/italic, lists, quotes, inline code and code blocks, rich Swing **tables**, and links
+   (both `http(s)` URLs and automatically linkified `protege://focus` ontology entity mentions are
+   clickable). Tool calls render as clickable, selectable disclosure rows (`▸/▾ ⚙ tool(target) ✓/✗`) that
    expand inline to show a status/duration summary bar and redacted, bounded monospace Input and
-   Result/Error details. Colors derive
-   from a theme-aware light/dark palette matching Protégé's active Look & Feel, and streaming updates
-   preserve your caret selection and scrolled-up viewport. **Stop** cancels mid-turn. **Edit ▸ Undo** reverts any edit it made.
-   Styled rendering is lossy to plain select-and-copy, so each reply keeps its **original Markdown**
-   (also `0.5.0`): a small **copy button** under the turn's closing reply puts that markup on the
-   clipboard, and a **right-click menu** on the transcript offers **Copy** (the selection, as displayed)
-   and **Copy message as Markdown** for any assistant message under the pointer.
+   Result/Error details. Colors derive from a theme-aware light/dark palette matching Protégé's active
+   Look & Feel, and streaming updates preserve your caret selection and scrolled-up viewport. **Stop**
+   cancels mid-turn. **Edit ▸ Undo** reverts any edit it made. Styled rendering is lossy to plain
+   select-and-copy, so each reply keeps its **original Markdown**: a small **copy button** under the
+   turn's closing reply puts that markup on the clipboard, and a **right-click menu** on the transcript
+   offers **Copy** (the selection, as displayed) and **Copy message as Markdown** for any assistant
+   message under the pointer.
 5. Two checkboxes sit next to **New chat** in the panel:
    - **Confirm each edit** — require a confirmation dialog before any edit applies (this is the MCP
      server's confirm-writes setting, toggled live).
@@ -194,7 +197,7 @@ keeps the newest missing turns if an unusually large exchange must be compacted.
 ### Interactive approvals, scoped grants, and choices
 
 An inline, non-modal docked prompt bar above the chat composer handles interactive prompts during an
-Ontology Assistant turn (added in `0.8.2`), queuing multiple requests when needed and cancelling pending
+Ontology Assistant turn, queuing multiple requests when needed and cancelling pending
 prompts on **Stop**, **New chat**, or view close:
 
 - **Confirm Ontology Write** — when **Confirm each edit** is active, write operations present an inline
@@ -211,7 +214,7 @@ prompts on **Stop**, **New chat**, or view close:
 
 ### Attachments and long pastes
 
-The chat input accepts more than plain text (added in `0.3.1`):
+The chat input accepts more than plain text:
 
 - **Long pasted text** is compacted in the input as `[Pasted content #N: … chars]`, while the full body
   still reaches the assistant. Large bodies are buffered to a temp file and referenced by path, so a
@@ -260,7 +263,7 @@ server and may then be included in the model conversation.
   macOS **Dock/Finder**, it may not inherit your shell `PATH`, so a CLI can fail to resolve. Set an
   explicit path to the `claude`, `codex`, `agy`, or `opencode` executable in that client's tab. Detection updates while the
   field is edited.
-- **Available models** (added in `0.8.0`) — the ordered model catalog the chat's picker offers, kept
+- **Available models** — the ordered model catalog the chat's picker offers, kept
   separately in each client tab. The plugin hard-codes no model ids: until you first save a
   catalog it starts from the model you already had selected, followed by whatever that CLI's own local
   metadata names (Claude Code's `settings.json` / `settings.local.json`, Codex's `config.toml` and

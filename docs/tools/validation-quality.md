@@ -1,13 +1,18 @@
 ---
-title: "Context & validation"
+title: "Validation, quality, FOL & diff"
 parent: "Tools"
-nav_order: 2
+nav_order: 4
 ---
 
-# Context & validation
+
+# Validation, quality, FOL & diff
 {: .no_toc }
 
-Tools that orient an assistant in the active ontology, surface a single term's neighbourhood, audit modelling quality and project governance, and diff two ontologies at the axiom level. All are read-only.
+Read-only verification and comparison tools: run the 11 built-in structural checks and 28 modeling
+quality smells (see [QC checks & smells](qc-checks.html)), check naming/annotation/import-layering
+governance, validate closed-world SHACL shapes, verify infix FOL and Common Logic (CLIF) alignment
+against OWL axioms, evaluate SPARQL invariant queries, diff ontologies at the asserted and inferred
+levels, and analyze downstream blast radius before committing a change set.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -16,114 +21,6 @@ Tools that orient an assistant in the active ontology, surface a single term's n
 {:toc}
 
 ---
-
-## `get_ontology_context`
-
-A one-call orientation overview of the active ontology: its id, signature counts, imports, ontology-level annotations, the asserted root classes (direct children of `owl:Thing`), sampled object/data properties, the reasoner state, and the prefix map. Reach for it first when you drop into an unfamiliar ontology, then use `get_entity_context` to drill into a specific term.
-
-*Read-only.* Reports asserted structure only (use `run_reasoner` / `get_inferred_superclasses` for inferences).
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `limit` | integer | no | 50 | Max items per sampled list — roots, properties. |
-
-**Returns**
-
-- `active_ontology`: object `{ontology_iri, version_iri, anonymous}` (`ontology_iri`/`version_iri` may be null).
-- `counts`: object of signature counts — `axioms`, `logical_axioms`, `classes`, `object_properties`, `data_properties`, `annotation_properties`, `individuals`, `datatypes`.
-- `imports`: array of imported ontology IRI strings.
-- `ontology_annotations`: array of annotation objects.
-- `root_classes`: array of entity rows (asserted children of `owl:Thing`), capped at `limit`.
-- `object_properties`: array of sampled object-property entity rows, capped at `limit`.
-- `data_properties`: array of sampled data-property entity rows, capped at `limit`.
-- `reasoner`: object `{selected_id, selected_name, status, results_available}` (plus `stale: true` when the reasoner is `OUT_OF_SYNC`).
-- `prefixes`: object mapping prefix name to prefix IRI.
-- `write_protection`: string, `"read-only"` or `"writable"`.
-- `note`: string guidance pointer.
-
-**Example**
-
-```json
-{ "limit": 25 }
-```
-
-## `get_entity_context`
-
-An "entity card" for one term in a single call: its type(s), labels/annotations, whether it is deprecated, its number of referencing axioms, and its asserted neighbourhood. For a class that is super/sub/equivalent/disjoint classes and asserted instances; for an object property, domains, ranges, super/sub properties, inverses and characteristics; for a data property, domains/ranges/super/sub properties and whether it is functional; for an annotation property, super/sub properties plus domain/range IRIs; for a named individual, types, object/data property values, and same/different individuals. Resolves an IRI or display name; if the name is punned across several entity types, every match gets its own card.
-
-*Read-only.* Asserted structure only. Acts over the imports closure by default (`include_imports`).
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `entity` | string | no | — | Entity IRI or display name (provide `entity` or `entities`). |
-| `entities` | string array | no | — | Batch list of up to 64 entity IRIs or display names (at least one of `entity` or `entities`). |
-| `include_imports` | boolean | no | true | Include the imports closure. |
-| `limit` | integer | no | 50 | Max items per neighbourhood list (`>= 0`). |
-| `include_siblings` | boolean | no | false | Include sibling classes/properties sharing a direct parent. |
-| `depth` | integer | no | 1 | Multi-hop neighbourhood depth (`1` or `2`). |
-| `max_nodes` | integer | no | 64 | Maximum nodes in expanded neighbourhood (`1`–`200`). |
-| `max_edges` | integer | no | 128 | Maximum edges in expanded neighbourhood (`1`–`500`). |
-| `include_inferred` | boolean | no | false | Include inferred parents/subclasses from the active reasoner. |
-| `include_logical_renderings` | boolean | no | false | Include deterministic Manchester, semi-formal, and FOL renderings of defining axioms (full OWL 2 DL & SWRL coverage, with `referenced_entities[]`). |
-| `fol_style` | string | no | `quantified` | FOL rendering style when `include_logical_renderings=true`: `quantified` (default universally quantified formula) or `definition_body` (free-variable body form for formal-definition workflows). |
-| `include_visual_metadata` | boolean | no | false | Include deterministic visual metadata (`hierarchy_depth`, `child_count`, `outgoing_object_properties`, `incoming_object_properties`, `cluster_roots`) and neighborhood node/edge visual hints (`label`, `deprecated`, `is_primitive`, `category`, `relation_kind`). When `include_inferred=true`, also appends bounded inferred `sub_class_of`/`equivalent_to`/`type` edges tagged `relation_kind: "inferred"`. |
-
-**Returns**
-
-- `query`: string, the `entity` reference as passed (single-entity mode).
-- `count`: integer, number of cards (matches found).
-- `include_imports`: boolean, echoing the effective scope.
-- `not_found`: array of unresolved entity references (batch `entities` mode).
-- `entities`: array of entity-card objects. Each card has `iri`, `display`, `type`, `deprecated` (boolean), `annotations` (array), `referencing_axioms` (integer), optional `truncated`, `limit`, and `truncated_fields` (`{field: {shown, total}}`) when any neighbour list exceeds `limit`, plus type-specific neighbourhood keys — for a class: `super_classes`, `sub_classes`, `equivalent_classes`, `disjoint_classes`, `instances`; for an object property: `domains`, `ranges`, `super_properties`, `sub_properties`, `inverses`, `characteristics` (array of strings); for a data property: `domains`, `ranges`, `super_properties`, `sub_properties`, `functional` (boolean); for an annotation property: `super_properties`, `sub_properties`, `domains`, `ranges` (arrays of IRI strings); for a named individual: `types`, `object_property_values`, `data_property_values`, `same_as`, `different_from`. Neighbour entries are either `{iri, display, type}` or, for anonymous expressions, `{expression, anonymous: true}`; `object_property_values`/`data_property_values` are rows of `{property, values}`.
-- `note`: present only when more than one card is returned ("The IRI or name matches several entities/puns.").
-- `siblings`: array of `{iri, display, type, shared_parents}` on each class card when `include_siblings=true` (with `siblings_truncated` when bounded).
-- `neighborhood`: bounded `{depth, node_count, edge_count, max_nodes, max_edges, truncated, nodes, edges}` on each card when `depth=2` or `include_visual_metadata=true`.
-- `logical_renderings`: object `{manchester, semi_formal, fol, referenced_entities, caveats}` (plus `fol_style` when `definition_body` is used) on each card when `include_logical_renderings=true`.
-- `visual_metadata`: object `{hierarchy_depth, child_count, outgoing_object_properties, incoming_object_properties, cluster_roots}` on each card when `include_visual_metadata=true` (and `neighborhood.edges` includes `relation_kind: "inferred"` entries when `include_inferred=true`).
-
-If no entity resolves, returns an error object (see the shared error shape) suggesting `search_entities`.
-
-**Example**
-
-```json
-{ "entity": "Widget", "include_imports": true, "limit": 25 }
-```
-
-## `get_model_revision`
-
-Returns the optimistic-concurrency envelope for this Protégé backend/window. The workspace UUID and
-monotonic session counter are combined with canonical semantic and live-document fingerprints. The
-document fingerprint is recomputed, so a prefix-only GUI edit is visible even when Protégé emits no
-ontology-change event. Use the returned `revision` unchanged with `commit_change_set`.
-
-*Read-only.*
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `policy_path` | string | no | discovered | Explicit project policy; otherwise discover upward from the active document. |
-
-**Returns**
-
-- `revision`: object `{workspace_id, session_revision, semantic_fingerprint, document_fingerprint}`.
-- `workspace_id`, `session_revision`, `semantic_fingerprint`, `document_fingerprint`: flattened copies of the revision coordinates.
-- `ontology`: object `{ontology_iri, version_iri, document_iri}`.
-- `dirty`: boolean; Protégé's saved-state flag, which remains true after Undo until the next save even
-  when `semantic_fingerprint` returns to the loaded content. `dirty_semantics` states this explicitly.
-  `reasoner`: selected-reasoner metadata.
-- `fingerprint_stability`, `release_stable`, `fingerprint_warnings`: canonicalization guarantees/caveats.
-- `policy_loaded`, `policy_valid`: booleans; optional `policy_path`, `policy_digest`, `policy_error`, and `import_lock_digest`.
-
-**Example**
-
-```json
-{ "policy_path": "/workspace/.protege-mcp/project.yaml" }
-```
 
 ## `validate_ontology`
 
@@ -161,6 +58,8 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 { "include_imports": false, "checks": ["missing_label", "subclass_cycle"], "with_reasoner": true, "limit": 10 }
 ```
 
+---
+
 ## `audit_modeling_quality`
 
 Audits the active ontology for 28 ontology-agnostic modeling quality smells — including definition-vs-OWL gaps (`unformalized_definition_mention`), `circular_definition`, `near_duplicate_concepts`, `redundant_subclass_axiom`, `redundant_restriction_or_equivalence`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`, `asymmetric_inverse_property`, `universal_without_existential`, `vacuous_axiom`, `unused_property`, `top_property_attachment`, and annotation/metadata consistency checks. See [QC checks & smells](qc-checks.html) for the full smell catalog.
@@ -191,6 +90,8 @@ Audits the active ontology for 28 ontology-agnostic modeling quality smells — 
 ```json
 { "checks": ["unformalized_definition_mention", "circular_definition"], "limit": 25 }
 ```
+
+---
 
 ## `validate_governance`
 
@@ -236,6 +137,110 @@ If `iri_pattern` is not a valid regular expression, `owl_profile` is unknown, or
   "limit": 15
 }
 ```
+
+---
+
+## `shacl_validate`
+
+Validate the active ontology's imports-closure RDF against a **SHACL shapes graph** using the embedded Apache Jena SHACL engine — the constraint-validation counterpart to `verify_ontology`'s SPARQL invariants. Provide the shapes **inline** as Turtle in `shapes`, or a **local file** path in `shapes_path` (a URL scheme is refused — remote SHACL fetch is disabled for offline safety, matching `sparql_query`). By default it runs over the **asserted** triples; set `include_inferred=true` to first materialise the active reasoner's inferences (`run_reasoner` first). Read-only.
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `shapes` | string | one of | — | SHACL shapes graph as Turtle text (inline). |
+| `shapes_path` | string | one of | — | Path to a **local** SHACL shapes document (format from the extension). |
+| `include_inferred` | boolean | no | `false` | Validate over the reasoner's inferred triples (requires a classified reasoner). |
+| `limit` | integer | no | `1000` | Max validation results to return. |
+| `timeout_ms` | integer | no | `120000` | Time budget for **both** the data snapshot and the validation. |
+
+**Returns** `conforms` (boolean), `total_results`, the `violations` / `warnings` / `infos` counts, `worst_severity`, and `identity_digest` (SHA-256 over all violation/warning identities), plus `results[]` — each `{focus_node, result_path, value, severity, constraint_component, source_shape, message}` (capped at `limit`, with `truncated` when more remain).
+
+---
+
+## `validate_fol_alignment`
+
+Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against OWL axioms.
+
+*Read-only. Capability: `ontology:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `entity` | string | no | — | Target entity IRI, CURIE, or label. Omit (along with `items`) to scan FOL-annotated entities. |
+| `fol_text` | string | no | — | Explicit FOL or CLIF formula to validate against `entity` instead of reading an annotation. |
+| `items` | array | no | — | Explicit batch of 1–64 `{entity, fol_text?, annotation_property?}` entries to validate in one call (mutually exclusive with `entity`/`fol_text`). |
+| `annotation_property` | string | no | auto | Optional annotation property IRI/name storing the FOL definition. |
+| `include_imports` | boolean | no | `false` | Scan-batch mode: include imported ontologies. |
+| `limit` | integer | no | `50` | Scan-batch mode: maximum entities to validate (1–500). |
+
+**Returns**
+
+- `mode`: string — `"single"` or `"batch"`.
+- Single mode: summary fields first (`entity_iri`, `entity_label`, `annotation_property`, `status`, `review_required`, `syntax_valid`, `connective_alignment`, `owl_is_primitive`, `incoming_referencing_axiom_count`, `dialect`, `top_level_connective`, `syntax_errors`), followed by parsed details (`quantifiers`, `free_variables`, `uses_equality`, `fol_text`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`), and when multiple FOL annotations are present on the entity: `annotation_count`, `additional_fol_annotations`. Alignment compares against all defining logical axioms of the entity without truncation, while `incoming_referencing_axiom_count` reports references from other axioms or GCIs separately.
+- Batch mode (`items` or ontology scan): `checked_count`, `aligned_count`, `mismatch_count`, `syntax_error_count`, `needs_review_count`, `truncated`, `coverage_summary` (scan mode), `items`.
+
+---
+
+## `verify_ontology`
+
+Run project-defined SPARQL **invariants** over the active ontology — patterns that must *never* appear
+(the ROBOT `verify` model). Each `queries[]` item is a SPARQL `SELECT` or `ASK` whose **results are
+violations**: any returned row (or `ASK` true) flags it, at the item's severity. A graph-producing
+`CONSTRUCT`/`DESCRIBE` is *not* a detector and is **rejected** (use [`sparql_query`](sparql.html) for those).
+The overall `gate` fails when a violation reaches `fail_on`. Queries run over a shared snapshot (asserted,
+or the reasoner's inferences for items with `include_inferred=true`); `UPDATE`/`SERVICE` are rejected, and
+violation rows are reported as raw SPARQL bindings (never rendered through the UI thread). A check that
+**cannot run** — a malformed/timed-out query, an `include_inferred` invariant with no usable reasoner,
+or a rejected non-`SELECT`/`ASK` form — fails **fail-closed**: it never silently degrades to the asserted
+triples and reports a false pass.
+
+*Read-only.* Inline `queries[]` remain supported. A project policy can additionally reference persisted,
+ROBOT-compatible `.rq` files for [`run_project_qc`](policy-release.html#run_project_qc); their leading metadata comments are
+`# id:`, `# message:`, `# severity:`, and `# include_inferred:`.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `queries` | array | yes | — | The invariants. Each: `{ sparql (required), id?, message?, severity?, include_inferred? }`. |
+| `queries[].sparql` | string | yes | — | A SPARQL `SELECT`/`ASK` whose results are violations (`CONSTRUCT`/`DESCRIBE` are rejected). |
+| `queries[].id` | string | no | `invariant-N` | Stable id. |
+| `queries[].message` | string | no | `Invariant '<id>' violated.` | Human message describing the violation. |
+| `queries[].severity` | string | no | `error` | `error` \| `warn` \| `info`. |
+| `queries[].include_inferred` | boolean | no | false | Run over the reasoner's inferred triples. |
+| `fail_on` | string | no | `error` | Gate severity: `none` \| `info` \| `warn` \| `error`. |
+| `limit` | integer | no | 1000 | Max violation rows per invariant. |
+| `timeout_ms` | integer | no | 120000 | Per-invariant time budget. |
+
+**Returns**
+
+- `checked`: integer, total number of invariants supplied (= those that ran + `errors`).
+- `violations`: integer, number of invariants that matched (a forbidden pattern present).
+- `errors`: integer, number of invariants that could not run (each also fails the gate fail-closed).
+- `fail_on`: string, the effective gate severity.
+- `gate`: string, `"pass"` or `"fail"` (fails when the worst violation/error reaches `fail_on`).
+- `invariants`: array, per-invariant `{id, severity, message, violated}`; for a **`SELECT`** violation
+  also `violation_count`, `violations` (the raw `{type,value,lang?,datatype?}` bindings), and
+  `truncated: true` when those rows were capped at `limit`; an **`ASK`**-true violation reports just
+  `violation_count: 1` (no `violations`); or `error` when it could not run (a query error, an
+  `include_inferred` invariant with no usable reasoner, or a rejected non-`SELECT`/`ASK` form).
+  A `caveats` entry flags a *soft* qualifier such as truncated inferences.
+
+**Example**
+
+```json
+{
+  "queries": [
+    { "id": "no-orphan-class",
+      "message": "Every class must have a parent or be owl:Thing.",
+      "severity": "error",
+      "sparql": "SELECT ?c WHERE { ?c a owl:Class . FILTER NOT EXISTS { ?c rdfs:subClassOf ?p } FILTER(?c != owl:Thing) }" }
+  ],
+  "fail_on": "error"
+}
+```
+
+---
 
 ## `diff_ontologies`
 
@@ -286,6 +291,8 @@ If neither `right` nor `right_document` is provided, if `left`/`right` names no 
   "include_imports": false
 }
 ```
+
+---
 
 ## `semantic_diff`
 
@@ -353,6 +360,8 @@ touched.
 { "right_document": "/workspace/releases/next.ttl", "mode": "both", "reasoner": "HermiT", "policy_path": ".protege-mcp/project.yaml", "limit": 100 }
 ```
 
+---
+
 ## `analyze_change_impact`
 
 Read-only **syntactic** impact analysis of a change. Analyzes exactly one
@@ -416,27 +425,3 @@ that reference scan to the corresponding imports closures.
 ```json
 { "change_set_id": "0b1c2d3e-…", "policy_path": ".protege-mcp/project.yaml", "limit": 100 }
 ```
-
----
-
-## `ask_user_choice`
-
-Present a structured multi-option question to the user in the Ontology Assistant and return the selected option or cancellation. Available only during an active interactive Ontology Assistant session; non-interactive MCP clients receive a structured error.
-
-*Read-only.*
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `question` | string | yes | — | Clear question to present to the user. |
-| `options` | array | yes | — | 2 to 10 option objects (`{id, label, description?}`). |
-| `allow_custom` | boolean | no | false | Whether the user may enter a custom free-text response. |
-| `default_option` | string | no | — | Optional option `id` to highlight as default. |
-
-**Returns**
-
-- `answered`: boolean indicating whether the user selected an option (`true`) or cancelled/timed out (`false`).
-- `selected_id`, `selected_label`: selected option id and label (or `null` when not answered).
-- `custom_text`: optional custom text when `allow_custom` was used.
-- `reason`: optional status reason (`"cancelled"`, `"timeout"`, etc.) when `answered` is `false`.

@@ -36,7 +36,7 @@ The untrusted pull-request job produces five kinds of evidence:
 - An asserted semantic diff between the base and candidate ontology. It is report-only by default;
   `diff_check: true` turns any difference into a failure.
 
-This workflow requires `protege-mcp-cli` 0.7.1 or newer. A policy used by the standalone runner must name
+A policy used by the standalone runner must name
 the bundled `HermiT` baseline. It may still require an OWL 2 EL, QL, RL, or DL profile independently.
 
 Only the configured root ontology is overlaid onto the trusted base workspace. Changes to modules,
@@ -60,8 +60,8 @@ Put two workflows in your ontology repository. Ready-to-copy versions live under
 | [`annotate.yml`](https://github.com/hakjuoh/protege-mcp/blob/main/docs/examples/ci/annotate.yml) | Trusted `workflow_run` companion that verifies and annotates. |
 | [`validate-ontology.sh`](https://github.com/hakjuoh/protege-mcp/blob/main/docs/examples/ci/validate-ontology.sh) | CI-agnostic shell runner for GitLab, Jenkins, or local use. |
 
-When upgrading a 0.7.0 caller, add the required `ontology` input to the PR workflow and
-`expected_release_check` to the annotator at the same time. The latter must match `release_check`.
+Pass both the `ontology` input to the PR workflow and matching `expected_release_check` / `expected_ontology`
+inputs to the annotator.
 
 The PR workflow has read-only repository access:
 
@@ -73,11 +73,11 @@ jobs:
   ontology-ci:
     permissions:
       contents: read
-    uses: hakjuoh/protege-mcp/.github/workflows/ontology-ci.yml@v0.8.6
+    uses: hakjuoh/protege-mcp/.github/workflows/ontology-ci.yml@v0.9.0
     with:
       project: .protege-mcp/project.yaml
       ontology: ontology.ttl
-      cli_version: '0.8.6'
+      cli_version: '0.9.0'
       release_check: true
       diff_check: false
 ```
@@ -97,7 +97,7 @@ jobs:
       actions: read
       checks: write
       pull-requests: write
-    uses: hakjuoh/protege-mcp/.github/workflows/ontology-annotate.yml@v0.8.6
+    uses: hakjuoh/protege-mcp/.github/workflows/ontology-annotate.yml@v0.9.0
     with:
       run_id: ${{ github.event.workflow_run.id }}
       producer_event: ${{ github.event.workflow_run.event }}
@@ -108,7 +108,7 @@ jobs:
       expected_project: .protege-mcp/project.yaml
       expected_ontology: ontology.ttl
       expected_diff_check: false
-      expected_cli_version: '0.8.6'
+      expected_cli_version: '0.9.0'
       expected_release_check: true
 ```
 
@@ -166,7 +166,7 @@ supplies bounded PR-head check annotations without broadening token permissions.
 The reusable workflow and generic shell example verify the published executable before use:
 
 ```bash
-CLI_VERSION=0.8.6
+CLI_VERSION=0.9.0
 base="https://github.com/hakjuoh/protege-mcp/releases/download/v${CLI_VERSION}"
 jar="protege-mcp-cli-${CLI_VERSION}-all.jar"
 curl --fail --location --retry 3 --retry-all-errors -o "$jar" "${base}/${jar}"
@@ -187,7 +187,7 @@ untrusted merge requests, prepare a base-reviewed workspace first and point `TRU
 policy; do not let the candidate policy or validation assets judge themselves.
 
 ```bash
-CLI_VERSION=0.8.6 \
+CLI_VERSION=0.9.0 \
 PROJECT=.protege-mcp/project.yaml \
 TRUSTED_PROJECT=/tmp/trusted-project/.protege-mcp/project.yaml \
 ONTOLOGY=ontology.ttl \

@@ -75,7 +75,7 @@ live in the core module under `core/src/main/java/`:
 
 | Package | Responsibility |
 | --- | --- |
-| `server` | The embedded HTTP MCP server: lifecycle (`McpServerManager`, `McpServerController`), Jetty host (`EmbeddedHttpServer`), Host/Origin and token auth (`HostAndOriginFilter`, `AccessTokenFilter`, `LocalTokenStore`), and `OntologyAccess` (marshals tool work onto the EDT). |
+| `server` | The embedded HTTP MCP server: lifecycle (`McpServerManager`, `McpServerController`), Jetty host (`EmbeddedHttpServer`), auth/Host/Origin and profile filters (`AccessTokenFilter`, `SessionToolProfileFilter`), and `OntologyAccess` (marshals tool work onto the EDT). |
 | `tools` | The tool implementations. Each `*Tools.java` registers its handlers into the shared `ToolRegistry`; `ToolCatalog` aggregates all providers. |
 | `catalog` | `McpCatalog` — loads and fail-fast-validates the `mcp-catalog.json` resource holding every built-in tool/prompt's name, standard annotations, description, input schema, and prompt arguments. |
 | `prompts` | The guided MCP prompts. `Prompts.java` registers the templates; `PromptCatalog` aggregates the providers (mirrors the `tools` registry pattern). |
@@ -83,7 +83,7 @@ live in the core module under `core/src/main/java/`:
 | `core` module | Compiles Protégé-free contracts, policy loading, fingerprints, and semantic diff for reuse by adapters; sources under `core/src/main/java/`. |
 | `cli` module | Headless executable adapter and shaded-JAR smoke tests. |
 | `chat` | The Ontology Assistant back end: the `ChatProvider` SPI, system instructions, and the Claude / Codex / Antigravity / OpenCode CLI providers + event parsers. |
-| `ui` | Swing views/panels: `McpServerView`, `McpPreferencesPanel`, `ChatView`, `ChatTab`, `ChatPreferencesPanel`. |
+| `ui` | Swing views/panels: `McpServerView`, `McpPreferencesPanel`, `ChatView`, `ChatTab`, `ChatPreferencesPanel`, `ProjectPolicyEditorDialog`, and `UiContextTracker`. |
 | `config` | `McpConfig` — the settings snapshot backed by Protégé's preferences store. |
 
 The plugin's extension points (views, tabs, preference panels, the editor-kit hook) are declared in

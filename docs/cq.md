@@ -25,7 +25,7 @@ the ontology artifact.
 ## Why a tool namespace
 
 Competency questions managed by the
-[`add_competency_question` / `run_competency_questions` tools](tools/quality.html#add_competency_question)
+[`add_competency_question` / `run_competency_questions` tools](tools/testing-suites.html#add_competency_question)
 are stored in one of three conventions. Two are files next to the ontology document
 (`robot-sparql-dir`, the default writer, and `sidecar-manifest`); the third —
 `ontology-annotations` — stores each CQ **inside the ontology itself** as an ontology-level
@@ -74,7 +74,7 @@ a `sidecar-manifest` entry uses:
 An annotation whose literal does not parse as a JSON object describing a valid CQ — a non-empty
 `id`, a `query`, a supported `query_lang`, a well-formed `expected` — is **skipped on load**
 (reported under `skipped`, never fatal) — see
-[`list_competency_questions`](tools/quality.html#list_competency_questions).
+[`list_competency_questions`](tools/testing-suites.html#list_competency_questions).
 
 ### Example
 

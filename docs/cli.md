@@ -23,8 +23,9 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege
 java -jar protege-mcp-cli-{{ site.version }}-all.jar imports lock --project .protege-mcp/project.yaml [--dry-run] [--output FILE] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--include-grounding-signals] [--limit N] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--output FILE] [--limit N] [--dry-run] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr|pattern_ir] [--library FILE] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr|pattern_ir] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template export --project FILE --format robot|ottr|pattern_ir [--source FILE] [--output FILE] [--dry-run] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar export-grounding-signals --project .protege-mcp/project.yaml [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--since-sequence N] [--since-export-digest SHA] [--signal-type TYPE] [--reconcile-active] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
 ```
@@ -90,13 +91,17 @@ paths, sizes, and hashes are verified before comparison.
 
 Under `--format json`, `validate` and `release` emit structured JSON diagnostics on stdout (for example `imports_lock_verification_failed` / `imports_lock_missing` / `imports_lock_stale`) even when import-lock verification fails before normal stage completion.
 
-`template inspect` parses a tabular ROBOT (1.9) TSV/CSV or OTTR (1.0) template file, resolves prefixes
-against the project policy or declared template directives, and reports source columns, row/entity counts,
-and source-located diagnostic findings.
+`template inspect` parses an OTTR (stOTTR or tabular instance sheet, using the Lutra-conformant expander
+and bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard library), ROBOT TSV/CSV, or Pattern IR template,
+resolves prefixes and optional external `--library` definitions, and reports template structure, row/entity
+counts, and source-located diagnostic findings.
 
-`template compile` deterministically compiles a ROBOT or OTTR template into normalized ontology change
-operations (`add`, `declaration`, `subclass_of`, `annotation_assertion`, etc.). When `--output` is provided
-and `--dry-run` is not set, writes the operations artifact to disk with atomic safety.
+`template compile` deterministically compiles an OTTR, ROBOT, or Pattern IR template into normalized
+ontology change operations (`add`, `declaration`, `subclass_of`, `annotation_assertion`, etc.). When
+`--output` is provided and `--dry-run` is not set, writes the operations artifact to disk with atomic safety.
+
+`template export` deterministically serializes a Pattern IR bundle or ontology pattern extraction into
+OTTR, ROBOT, or Pattern IR output (supporting cross-format conversion `ROBOT <-> Pattern IR <-> OTTR`).
 
 `export-grounding-signals` exports deterministic, redacted, revision-bound JSON Lines training signals
 recorded from mapping triage, reuse proposals, and class minting (`--dry-run` by default, or atomic write
@@ -105,7 +110,7 @@ to a project-confined `--output` path with optional `--overwrite` and `--expecte
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**48 tools** under the default
+only the project-confined headless operations that share completed core services (**49 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -126,8 +131,9 @@ only the project-confined headless operations that share completed core services
 - `stage_mapping_candidates`
 - `preview_mapping_triage`
 - `commit_mapping_triage`
+- `export_ontology_template`
 - `inspect_ontology_template`
-- `compile_ontology_template`
+- `preview_ontology_template`
 - `run_project_qc`
 - `verify_import_lock`
 - `write_import_lock`
@@ -179,7 +185,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the forty-five supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the forty-nine supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,
@@ -248,15 +254,10 @@ not rewritten. The reusable PR workflow always supplies the flag.
   release stage that could not execute, source drift, unavailable verified release bytes, or a release
   manifest that failed integrity (path escape, missing artifact, or sha256 mismatch).
 
-**Behavior change:** in `0.6.1` an invalid-but-loaded policy exited `2`. From this release
-`validate-policy`/`validate` map that gate-style failure to exit `1`; a policy that could not be loaded
-or parsed still exits `2`. Scripts that treated any non-zero code as failure are unaffected; scripts
-that branched specifically on `2` for a failed policy should now branch on `1`. Also from this release:
-`--help` prints usage to stdout and exits `0` (previously usage went to stderr with exit `2`);
-`policy_loaded` in the `validate-policy`/`validate` JSON is `true` only for a policy that actually
-reached evaluation (a canonical `policy_digest` was computed) and `false` for the never-evaluated
-exit-`2` states (`policy_not_found`, `yaml_invalid`); stderr is now free of the earlier
-`No SLF4J providers` warning on every command; and every JSON document ends with a trailing newline.
+In `validate-policy` and `validate`, an invalid-but-loaded policy maps to exit `1` (with `policy_loaded: true`
+and a canonical `policy_digest`), whereas a policy that could not be loaded or parsed exits `2` (with
+`policy_loaded: false`, e.g., `policy_not_found`, `yaml_invalid`). `--help` prints usage to stdout and
+exits `0`, and every JSON document ends with a trailing newline.
 
 Release assets include SHA-256 sidecars, the project license, third-party notices, and a headless-compliance
 bundle containing the GPL/LGPL texts, HermiT corresponding source JAR, and relinking instructions required

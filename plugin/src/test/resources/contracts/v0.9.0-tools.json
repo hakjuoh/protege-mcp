@@ -42855,7 +42855,7 @@
       "title" : "Preview Bridge Module"
     },
     "description" : "Dry-run compilation of 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone OWL bridge module without writing files or mutating source ontologies. Reports generated axioms, skipped/review-flagged mappings, import layering status, and optional isolated reasoner validation.",
-    "documented_result_fields" : [ "bridge_ontology_iri", "bridge_version_iri", "imports", "import_layering_ok", "axiom_count", "compiled_axioms", "skipped_mappings", "review_flagged_mappings", "validation", "review_required" ],
+    "documented_result_fields" : [ "bridge_ontology_iri", "bridge_version_iri", "imports", "import_layering_ok", "import_layering_issues", "axiom_count", "compiled_axioms", "compiled_axioms_truncated", "skipped_mappings", "skipped_mappings_truncated", "review_flagged_mappings", "review_flagged_mappings_truncated", "validation", "review_required" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
