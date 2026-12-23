@@ -89,7 +89,10 @@ final class ReleaseGate {
         final Object license;                          // reviewed project RO-Crate value (nullable)
         final String policySha256;                     // nullable
         final String semanticFingerprint;
+        final Object rdfDatasetFingerprint;
+        final String reasoner;
         final boolean releaseStable;
+        final boolean emitCrate;
         final boolean releaseInputsAligned;
         final String qcGate;
         // Serialized artifact material (null when the ontology could not be serialized cleanly).
@@ -98,6 +101,8 @@ final class ReleaseGate {
         final String ontologyMediaType;
         final Map<String, Object> baselineDiff;        // nullable, becomes reports/diff.json
         final List<ReleaseBundleService.Artifact> extraArtifacts;
+        // Snapshot for release-crate generation (null when the ontology was not captured).
+        final io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot crateSnapshot;
         // Authorization carried for prepare_release's output-dir write.
         final DirectAccessPolicy.Rules rules;
         final ProjectPolicy policy;
@@ -117,7 +122,10 @@ final class ReleaseGate {
             this.license = b.license;
             this.policySha256 = b.policySha256;
             this.semanticFingerprint = b.semanticFingerprint;
+            this.rdfDatasetFingerprint = b.rdfDatasetFingerprint;
+            this.reasoner = b.reasoner;
             this.releaseStable = b.releaseStable;
+            this.emitCrate = b.emitCrate;
             this.releaseInputsAligned = b.releaseInputsAligned;
             this.qcGate = b.qcGate;
             this.ontologyBytes = b.ontologyBytes;
@@ -125,6 +133,7 @@ final class ReleaseGate {
             this.ontologyMediaType = b.ontologyMediaType;
             this.baselineDiff = b.baselineDiff;
             this.extraArtifacts = b.extraArtifacts;
+            this.crateSnapshot = b.crateSnapshot;
             this.rules = b.rules;
             this.policy = b.policy;
         }
@@ -152,7 +161,10 @@ final class ReleaseGate {
             Object license;
             String policySha256;
             String semanticFingerprint;
+            Object rdfDatasetFingerprint;
+            String reasoner;
             boolean releaseStable;
+            boolean emitCrate;
             boolean releaseInputsAligned;
             String qcGate;
             byte[] ontologyBytes;
@@ -160,6 +172,7 @@ final class ReleaseGate {
             String ontologyMediaType;
             Map<String, Object> baselineDiff;
             List<ReleaseBundleService.Artifact> extraArtifacts = List.of();
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot crateSnapshot;
             DirectAccessPolicy.Rules rules;
             ProjectPolicy policy;
 
@@ -244,7 +257,12 @@ final class ReleaseGate {
                             + "was running; QC evidence and serialization were not combined. Retry the "
                             + "gate on a stable workspace.", null, details));
         }
-        if (hasInteroperability && releaseLicense == null) {
+        // License is SHOULD-level: a missing license no longer blocks the release when the
+        // crate opt-in is on; the crate simply omits the property. The hard error survives
+        // only when interoperability is declared but crate emission is not opted in and a
+        // license was required by governance.
+        if (hasInteroperability && releaseLicense == null && !crateOptIn(policy)
+                && Boolean.TRUE.equals(governanceRequireLicense(policy))) {
             releaseFindings.add(finding("release.license_unavailable", "release",
                     FindingSeverity.ERROR,
                     "The validated project RO-Crate license could not be carried into the release "
@@ -393,8 +411,11 @@ final class ReleaseGate {
         b.projectId = str(policy.effective().get("project_id"));
         b.ontologyIri = cap.ontologyIri;
         b.license = releaseLicense;
+        b.emitCrate = crateOptIn(policy);
         b.policySha256 = policy.digest();
         b.semanticFingerprint = str(qc.get("semantic_fingerprint"));
+        b.rdfDatasetFingerprint = qc.get("rdf_dataset_fingerprint");
+        b.reasoner = str(qc.get("reasoner"));
         b.releaseStable = releaseStable && releaseInputsAligned;
         b.releaseInputsAligned = releaseInputsAligned;
         b.qcGate = qcGate;
@@ -402,6 +423,13 @@ final class ReleaseGate {
         b.ontologyArtifactPath = "ontology" + formatSpec.extension();
         b.ontologyMediaType = formatSpec.mediaType();
         b.baselineDiff = baselineDiff;
+        // Real snapshot for crate counts/QC evidence from the captured ontology.
+        try {
+            b.crateSnapshot = io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory
+                    .snapshot(cap.snapshot.ontology());
+        } catch (RuntimeException unavailable) {
+            b.crateSnapshot = null;
+        }
         if (releaseStable && ontologyBytes != null && policy != null) {
             try {
                 b.extraArtifacts = ReleaseBundleService.collectOptInArtifacts(policy);
@@ -749,13 +777,48 @@ final class ReleaseGate {
                 outcome.semanticFingerprint, outcome.releaseStable, outcome.gate,
                 outcome.ontologyBytes, outcome.ontologyArtifactPath, outcome.ontologyMediaType,
                 outcome.baselineDiff, str(outcome.baseline.get("version_iri")), outcome.limit,
-                outcome.extraArtifacts));
+                outcome.extraArtifacts, outcome.emitCrate,
+                outcome.rdfDatasetFingerprint, outcome.reasoner, List.of(),
+                outcome.crateSnapshot));
     }
 
-    /** Copy the reviewed root Dataset license from the validated project RO-Crate. */
+    /** Explicit {@code interoperability.ro_crate} opt-in: true only when set to {@code true}. */
+    static boolean crateOptIn(ProjectPolicy policy) {
+        if (policy == null || !policy.loaded()) {
+            return false;
+        }
+        Object interop = policy.effective().get("interoperability");
+        return interop instanceof Map<?, ?> map && Boolean.TRUE.equals(map.get("ro_crate"));
+    }
+
+    // require_license lives under mappings in the policy schema; the legacy
+    // top-level governance section is still honored for forward compatibility.
+    private static Object governanceRequireLicense(ProjectPolicy policy) {
+        if (policy == null) {
+            return null;
+        }
+        Object mappings = policy.effective().get("mappings");
+        if (mappings instanceof Map<?, ?> map && map.get("require_license") != null) {
+            return map.get("require_license");
+        }
+        Object governance = policy.effective().get("governance");
+        if (governance instanceof Map<?, ?> map) {
+            return map.get("require_license");
+        }
+        return null;
+    }
+
+    /**
+     * Release license: policy {@code interoperability.metadata.license} first, then the
+     * reviewed root Dataset license from the validated project RO-Crate (see
+     * {@code ReleaseFormatSpec.policyLicense} for the full precedence).
+     */
     private static Object releaseLicense(ProjectPolicy policy) {
-        return io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec
-                .extractRoCrateLicense(policy.assets().getOrDefault("interoperability_manifest", List.of()));
+        Object policyLicense = io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec
+                .policyLicense(policy.effective());
+        return policyLicense != null ? policyLicense
+                : io.github.hakjuoh.protege_mcp.core.release.ReleaseFormatSpec
+                        .extractRoCrateLicense(policy.assets().getOrDefault("interoperability_manifest", List.of()));
     }
 
     // ================================================================== formats + helpers

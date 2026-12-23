@@ -24,8 +24,8 @@ mvn -o test -Dtest=UiContextToolsTest      # a single class
   `Preferences` is isolated from the real user preference tree: a full `mvn verify` cannot read or write
   the settings a running Protégé owns. Tests take their node from `TestPreferences.cleared()`.
 
-At the time of writing: **4,930 JUnit tests** (3,848 plugin, 97 standalone-CLI,
-and 985 core tests), with zero failures/errors and five intentionally skipped tests (three opt-in performance
+At the time of writing: **4,952 JUnit tests** (3,839 plugin, 99 standalone-CLI,
+and 1,014 core tests), with zero failures/errors and five intentionally skipped tests (three opt-in performance
 tests in plugin and two environment-gated tests in core), across `tools`, `prompts`, `contracts`, `template`,
 `server`, `chat`, `config`, the pure helpers of `ui`, the headless CLI, and the extractable `ro_crate`
 interoperability package. Coverage is measured by **JaCoCo** (`mvn verify`). The plugin's

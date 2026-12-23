@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -34,7 +35,7 @@ class ReleaseBundleServiceTest {
 
         assertEquals(List.of("ontology.ttl", "reports/qc.json", "reports/qc.md",
                 "reports/qc.xml", "reports/qc.sarif", "reports/diff.json",
-                "ro-crate-metadata.json", "manifest.json"),
+                "ro-crate-preview.html", "ro-crate-metadata.json", "manifest.json"),
                 bundle.artifacts().stream().map(ReleaseBundleService.Artifact::path).toList());
         Map<String, ReleaseBundleService.Artifact> byPath = bundle.artifacts().stream()
                 .collect(Collectors.toMap(ReleaseBundleService.Artifact::path, value -> value,
@@ -58,13 +59,79 @@ class ReleaseBundleServiceTest {
     }
 
     @Test
+    void crateCarriesOntologyIdentityAndQcEvidence() throws Exception {
+        ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(request(null, null));
+        byte[] crateBytes = bundle.artifacts().stream()
+                .filter(a -> "ro-crate-metadata.json".equals(a.path()))
+                .findFirst().orElseThrow().content();
+        String crateJson = new String(crateBytes, java.nio.charset.StandardCharsets.UTF_8);
+        com.fasterxml.jackson.databind.JsonNode document =
+                io.github.hakjuoh.protege_mcp.contracts.ContractJson.mapper().readTree(crateJson);
+        boolean descriptorOnlyBase = false;
+        boolean ontologyEntity = false;
+        boolean previewEntity = false;
+        boolean detachedImport = false;
+        for (com.fasterxml.jackson.databind.JsonNode entity : document.get("@graph")) {
+            if ("ro-crate-metadata.json".equals(entity.path("@id").asText())) {
+                descriptorOnlyBase = entity.path("conformsTo").path("@id").asText()
+                        .equals("https://w3id.org/ro/crate/1.1");
+            }
+            if ("https://example.org/ontology".equals(entity.path("@id").asText())) {
+                ontologyEntity = entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#qcGate")
+                        .asText().equals("pass")
+                        && entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#semanticFingerprint")
+                                .asText().equals(FP)
+                        && entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#axiomCount")
+                                .isIntegralNumber();
+            }
+            if ("ro-crate-preview.html".equals(entity.path("@id").asText())
+                    && "File".equals(entity.path("@type").asText())) {
+                previewEntity = entity.has("https://w3id.org/ro/terms/workflow-run#sha256");
+            }
+            if (entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#detached")
+                    .asBoolean(false)) {
+                detachedImport = true;
+            }
+        }
+        assertTrue(descriptorOnlyBase && ontologyEntity && previewEntity, crateJson);
+        // The identity-only fallback (no snapshot supplied) emits no detached imports.
+        assertFalse(detachedImport, crateJson);
+    }
+
+    @Test
+    void crateEmissionRequiresOptInAndLicenseIsOptional() {
+        byte[] ontology = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(StandardCharsets.UTF_8);
+        ReleaseBundleService.Request optedOut = new ReleaseBundleService.Request(
+                "project", "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                CREATED, "https://www.apache.org/licenses/LICENSE-2.0", FP, FP, true,
+                gate(), ontology, "ontology.ttl", "text/turtle", null, null, 50,
+                List.of(), false, null, null);
+        assertFalse(ReleaseBundleService.build(optedOut).artifacts().stream()
+                .anyMatch(a -> "ro-crate-metadata.json".equals(a.path())));
+
+        ReleaseBundleService.Request noLicense = new ReleaseBundleService.Request(
+                "project", "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                CREATED, null, FP, FP, true,
+                gate(), ontology, "ontology.ttl", "text/turtle", null, null, 50,
+                List.of(), true, null, null);
+        ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(noLicense);
+        byte[] crateBytes = bundle.artifacts().stream()
+                .filter(a -> "ro-crate-metadata.json".equals(a.path()))
+                .findFirst().orElseThrow().content();
+        String crateJson = new String(crateBytes, java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(crateJson.contains("\"license\""));
+        assertFalse(crateJson.contains("License not specified"));
+    }
+
+    @Test
     void omitsDiffAndBaselineTogether() {
         ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(request(null, null));
 
         assertFalse(bundle.artifacts().stream()
                 .anyMatch(artifact -> "reports/diff.json".equals(artifact.path())));
         assertFalse(bundle.manifest().containsKey("baseline"));
-        assertEquals(7, bundle.artifacts().size());
+        assertEquals(8, bundle.artifacts().size());
     }
 
     @Test
@@ -168,7 +235,116 @@ class ReleaseBundleServiceTest {
                 "https://example.org/ontology/1.0.0", CREATED,
                 "https://www.apache.org/licenses/LICENSE-2.0", FP, FP, true,
                 gate(), ontology, artifactPath, "text/turtle", baseline,
-                baselineVersion, 50);
+                baselineVersion, 50, List.of(), true, null, null);
+    }
+
+    @Test
+    void releaseCrateWithRealSnapshotCarriesCountsQcDetachedImportsAndPreview() throws Exception {
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot =
+                new io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot(
+                        "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                        false, 12, 10, Map.of("Class", 2), 2, 1,
+                        List.of("https://example.org/imported"),
+                        List.of(new io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow(
+                                        "https://example.org/ontology",
+                                        "https://example.org/ontology/1.0.0", null, "root", 0, true),
+                                new io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow(
+                                        "https://example.org/imported", null, null, "direct", 1, true)),
+                        List.of(), new io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot.QcEvidence(
+                                "pass", List.of(), 1, 0, 0, FP, null, FP, null, true));
+        byte[] ontology = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(StandardCharsets.UTF_8);
+        ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(new ReleaseBundleService.Request(
+                "project", "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                CREATED, null, FP, FP, true, gate(), ontology, "ontology.ttl", "text/turtle",
+                null, null, 50, List.of(), true, null, null, List.of(), snapshot));
+        String crateJson = new String(bundle.artifacts().stream()
+                .filter(a -> "ro-crate-metadata.json".equals(a.path())).findFirst().orElseThrow()
+                .content(), StandardCharsets.UTF_8);
+        com.fasterxml.jackson.databind.JsonNode document =
+                io.github.hakjuoh.protege_mcp.contracts.ContractJson.mapper().readTree(crateJson);
+        String ext = "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#";
+        boolean counts = false;
+        boolean detached = false;
+        boolean previewEntity = false;
+        for (com.fasterxml.jackson.databind.JsonNode entity : document.get("@graph")) {
+            if ("https://example.org/ontology".equals(entity.path("@id").asText())) {
+                counts = entity.path(ext + "axiomCount").intValue() == 12
+                        && "pass".equals(entity.path(ext + "qcGate").asText())
+                        && FP.equals(entity.path(ext + "semanticFingerprint").asText());
+            }
+            if ("https://example.org/imported".equals(entity.path("@id").asText())) {
+                detached = entity.path(ext + "detached").asBoolean(false)
+                        && "direct".equals(entity.path(ext + "importRole").asText());
+            }
+            if ("ro-crate-preview.html".equals(entity.path("@id").asText())) {
+                previewEntity = "File".equals(entity.path("@type").asText())
+                        && entity.has("https://w3id.org/ro/terms/workflow-run#sha256");
+            }
+        }
+        assertTrue(counts, crateJson);
+        assertTrue(detached, crateJson);
+        assertTrue(previewEntity, crateJson);
+        String preview = new String(bundle.artifacts().stream()
+                .filter(a -> "ro-crate-preview.html".equals(a.path())).findFirst().orElseThrow()
+                .content(), StandardCharsets.UTF_8);
+        assertTrue(preview.contains("https://example.org/ontology"));
+    }
+
+    @Test
+    void releaseCrateWithNullOntologyIriStillValidates() {
+        byte[] ontology = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(StandardCharsets.UTF_8);
+        ReleaseBundleService.Request anonymous = new ReleaseBundleService.Request(
+                "project", null, null, CREATED, null, FP, FP, true, gate(), ontology,
+                "ontology.ttl", "text/turtle", null, null, 50, List.of(), true, null, null);
+        ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(anonymous);
+        assertTrue(bundle.artifacts().stream()
+                .anyMatch(a -> "ro-crate-metadata.json".equals(a.path())));
+    }
+
+    @Test
+    void suppliedSnapshotWithoutQcStillCarriesAggregatedGateEvidence() throws Exception {
+        // Plugin-style: snapshot built with no QC evidence, but the aggregated gate
+        // carries a reasoner, policy digest, and a synthetic release stage.
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot =
+                new io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot(
+                        "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                        false, 12, 10, Map.of("Class", 2), 2, 1,
+                        List.of(), List.of(), List.of(), null);
+        byte[] ontology = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(StandardCharsets.UTF_8);
+        StageResult qcStage = new StageResult("interoperability", StageStatus.PASS, null,
+                List.of(), Map.of());
+        StageResult releaseStage = new StageResult("release", StageStatus.PASS, null,
+                List.of(), Map.of());
+        GateResult aggregated = GateResult.aggregate(">=0.9.0", FP,
+                List.of("interoperability", "release"), List.of(qcStage, releaseStage),
+                FindingSeverity.ERROR);
+        ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(
+                new ReleaseBundleService.Request("project", "https://example.org/ontology",
+                        "https://example.org/ontology/1.0.0", CREATED, null, FP, FP, true,
+                        aggregated, ontology, "ontology.ttl", "text/turtle", null, null, 50,
+                        List.of(), true, "rdf-dataset-fingerprint-value", "ELK",
+                        List.of(), snapshot));
+        String crateJson = new String(bundle.artifacts().stream()
+                .filter(a -> "ro-crate-metadata.json".equals(a.path())).findFirst().orElseThrow()
+                .content(), StandardCharsets.UTF_8);
+        com.fasterxml.jackson.databind.JsonNode document =
+                io.github.hakjuoh.protege_mcp.contracts.ContractJson.mapper().readTree(crateJson);
+        String ext = "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#";
+        boolean evidence = false;
+        for (com.fasterxml.jackson.databind.JsonNode entity : document.get("@graph")) {
+            if ("https://example.org/ontology".equals(entity.path("@id").asText())) {
+                evidence = "pass".equals(entity.path(ext + "qcGate").asText())
+                        && FP.equals(entity.path(ext + "semanticFingerprint").asText())
+                        && FP.equals(entity.path(ext + "policySha256").asText())
+                        && "ELK".equals(entity.path(ext + "reasoner").asText())
+                        && entity.path(ext + "qcStages").size() == 2
+                        && entity.path(ext + "qcStagesRan").size() == 2;
+            }
+        }
+        assertTrue(evidence, crateJson);
     }
 
     private static GateResult gate() {

@@ -35,6 +35,7 @@ final class ProjectPolicyDefaults {
         boolean hasInteroperability = out.get("interoperability") instanceof Map;
         if (hasInteroperability) {
             Map<String, Object> interoperability = ensureObject(out, "interoperability");
+            interoperability.putIfAbsent("ro_crate", false);
             interoperability.putIfAbsent("additional_profiles", new ArrayList<>());
             Map<String, Object> metadata = ensureObject(interoperability, "metadata");
             metadata.putIfAbsent("format", ProjectInteroperability.DEFAULT_RO_CRATE_FORMAT);

@@ -112,11 +112,24 @@ public final class ProjectPolicyEditorService {
             List<String> installedReasoners,
             String selectedReasoner,
             String projectId) throws IOException {
+        return previewStarter(targetPath, activeDocument, activeOntologyIri, installedReasoners,
+                selectedReasoner, projectId, null);
+    }
+
+    public static StarterPreview previewStarter(
+            Path targetPath,
+            Path activeDocument,
+            String activeOntologyIri,
+            List<String> installedReasoners,
+            String selectedReasoner,
+            String projectId,
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot)
+            throws IOException {
         Objects.requireNonNull(targetPath, "targetPath");
         List<String> reasoners = installedReasoners == null ? List.of() : List.copyOf(installedReasoners);
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(
                 targetPath, activeDocument, activeOntologyIri, reasoners,
-                selectedReasoner, projectId);
+                selectedReasoner, projectId, snapshot);
         ValidationReport report = validateDraftInternal(
                 targetPath, scaffold.template().yaml(), activeDocument, activeOntologyIri, reasoners,
                 true);
@@ -223,6 +236,20 @@ public final class ProjectPolicyEditorService {
             Path activeDocument,
             String activeOntologyIri,
             List<String> installedReasoners) throws IOException {
+        return save(targetPath, draftYaml, expectedSourceHash, createMetadataIfMissing,
+                activeDocument, activeOntologyIri, installedReasoners, null);
+    }
+
+    public static SaveResult save(
+            Path targetPath,
+            String draftYaml,
+            String expectedSourceHash,
+            boolean createMetadataIfMissing,
+            Path activeDocument,
+            String activeOntologyIri,
+            List<String> installedReasoners,
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot)
+            throws IOException {
         Objects.requireNonNull(targetPath, "targetPath");
         Path initialCanonical = validateAndCanonicalizeTarget(targetPath);
         List<String> reasoners = installedReasoners == null ? List.of() : List.copyOf(installedReasoners);
@@ -272,7 +299,7 @@ public final class ProjectPolicyEditorService {
                 String draftProjectId = extractDraftProjectId(draftYaml);
                 ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(
                         canonicalTarget, activeDocument, activeOntologyIri, reasoners,
-                        null, draftProjectId);
+                        null, draftProjectId, snapshot);
                 metadataBytes = scaffold.metadataBytes();
                 createdMetadata = ProjectPolicyTools.createMetadata(metadataPath, metadataBytes);
             }

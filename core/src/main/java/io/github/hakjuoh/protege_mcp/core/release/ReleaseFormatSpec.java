@@ -67,6 +67,45 @@ public record ReleaseFormatSpec(OWLDocumentFormat format, String extension, Stri
         return null;
     }
 
+    /**
+     * Policy-declared license from {@code interoperability.metadata.license} (string or
+     * {@code {@code @id}} map), normalized like {@code CrateMetadataMapping.license}:
+     * absolute-IRI strings become {@code {@code @id}} references. Returns null when the
+     * policy declares no usable license.
+     *
+     * <p>License precedence across the release pipeline is: ontology {@code dcterms:license}
+     * (via {@code CrateMetadataMapping} at crate-generation time) &gt; policy
+     * {@code interoperability.metadata.license} (this helper, consulted by both release
+     * gates) &gt; the pre-existing crate root license ({@link #extractRoCrateLicense}).
+     * Gates therefore try the policy value first and fall back to the on-disk crate.
+     */
+    public static Object policyLicense(Map<String, Object> effective) {
+        if (effective == null) {
+            return null;
+        }
+        Object interop = effective.get("interoperability");
+        if (!(interop instanceof Map<?, ?> interopMap)
+                || !(interopMap.get("metadata") instanceof Map<?, ?> metadata)) {
+            return null;
+        }
+        Object license = metadata.get("license");
+        if (license instanceof String text && !text.isBlank()) {
+            if (text.matches("^[A-Za-z][A-Za-z0-9+.-]*:\\S+$")) {
+                Map<String, Object> ref = new LinkedHashMap<>();
+                ref.put("@id", text);
+                return ref;
+            }
+            return text;
+        }
+        if (license instanceof Map<?, ?> map && map.get("@id") instanceof String id
+                && !id.isBlank()) {
+            Map<String, Object> ref = new LinkedHashMap<>();
+            ref.put("@id", id);
+            return ref;
+        }
+        return null;
+    }
+
     public static List<Map<String, Object>> provenance(List<Map<String, Object>> ontologies,
             Function<String, Object> documentNormalizer) {
         List<Map<String, Object>> members = new ArrayList<>();

@@ -47,7 +47,7 @@ class ReleaseCommandTest {
         assertEquals("pass", result.get("gate"));
         assertEquals("PREVIEW", result.get("created_at"));
         assertEquals("dist", result.get("output_dir"));
-        assertEquals(7, list(result.get("artifacts")).size());
+        assertEquals(8, list(result.get("artifacts")).size());
         assertTrue(map(result.get("reports")).keySet().containsAll(List.of(
                 "reports/qc.json", "reports/qc.md", "reports/qc.xml",
                 "reports/qc.sarif")));
@@ -175,6 +175,7 @@ class ReleaseCommandTest {
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"
                 + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
                 + "  additional_profiles: []\n"
                 + "  root_artifact: root.ttl\n"
                 + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"

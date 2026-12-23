@@ -90,6 +90,11 @@
           "description": "Fixed URI identifying the project interoperability profile version.",
           "const": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"
         },
+        "ro_crate": {
+          "type": "boolean",
+          "description": "Explicit opt-in for RO-Crate emission. When true, a content-describing ro-crate-metadata.json (and ro-crate-preview.html) is generated from live ontology state — on demand via generate_project_crate / crate generate and inside release bundles — regardless of whether a license is known. When absent or false, no crate is written. License is SHOULD-level: a crate is emitted without a license property when no license source exists.",
+          "default": false
+        },
         "additional_profiles": {
           "type": "array",
           "description": "Optional additional interoperability profile IRIs declared by the project.",
@@ -125,6 +130,52 @@
                 "ro-crate-1.3"
               ],
               "default": "ro-crate-1.1"
+            },
+            "title": {
+              "description": "Fallback crate title when the ontology has no title annotation.",
+              "type": "string"
+            },
+            "description": {
+              "description": "Fallback crate description when the ontology has no description annotation.",
+              "type": "string"
+            },
+            "license": {
+              "description": "Fallback crate license: a string (IRI strings become {@id} references) or an {@id} map.",
+              "anyOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "required": ["@id"],
+                  "additionalProperties": true,
+                  "properties": { "@id": { "type": "string" } }
+                }
+              ]
+            },
+            "creator": {
+              "description": "Fallback crate creator: a string, an {@id} map, or a list of those.",
+              "anyOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "required": ["@id"],
+                  "additionalProperties": true,
+                  "properties": { "@id": { "type": "string" } }
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      { "type": "string" },
+                      {
+                        "type": "object",
+                        "required": ["@id"],
+                        "additionalProperties": true,
+                        "properties": { "@id": { "type": "string" } }
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           }
         },

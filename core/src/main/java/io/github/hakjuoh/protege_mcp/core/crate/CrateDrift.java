@@ -1,0 +1,213 @@
+package io.github.hakjuoh.protege_mcp.core.crate;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension;
+
+/**
+ * Compares an on-disk crate against a freshly built snapshot and reports drift:
+ * ontology IRI, version IRI, counts, and the embedded snapshot hash. A missing crate
+ * reports {@code missing} rather than drift; a present-but-unparseable crate reports
+ * {@code unreadable}.
+ */
+public final class CrateDrift {
+
+    private CrateDrift() {
+    }
+
+    public record DriftReport(
+            String status,
+            String storedSnapshotHash,
+            String currentSnapshotHash,
+            List<String> differences) {
+
+        public boolean drifted() {
+            return "drifted".equals(status);
+        }
+
+        public Map<String, Object> toMap() {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("status", status);
+            out.put("drifted", drifted());
+            out.put("stored_snapshot_hash", storedSnapshotHash);
+            out.put("current_snapshot_hash", currentSnapshotHash);
+            out.put("differences", new ArrayList<>(differences));
+            return out;
+        }
+    }
+
+    public static DriftReport check(Path metadata, OntologySnapshot snapshot) {
+        return check(metadata, snapshot, Map.of());
+    }
+
+    /**
+     * Drift check with artifact bytes for digest comparison. When {@code artifactBytesByPath}
+     * contains bytes for a {@code File} entity's {@code @id} path, the stored {@code sha256}
+     * is recomputed and compared; without bytes for a path, only the presence/blankness of
+     * the stored digest is checked. The ontology entity (a Dataset keyed by IRI) stays
+     * presence-only. A {@code null} map is treated as empty.
+     */
+    public static DriftReport check(Path metadata, OntologySnapshot snapshot,
+            Map<String, byte[]> artifactBytesByPath) {
+        if (metadata == null || snapshot == null) {
+            throw new IllegalArgumentException("metadata path and snapshot are required");
+        }
+        Map<String, byte[]> bytesByPath = artifactBytesByPath == null
+                ? Map.of() : artifactBytesByPath;
+        String currentHash = ProjectCrateGenerator.snapshotHash(snapshot);
+        if (!Files.isRegularFile(metadata)) {
+            return new DriftReport("missing", null, currentHash, List.of("no crate at " + metadata));
+        }
+        JsonNode document;
+        try {
+            document = ContractJson.mapper().readTree(Files.newInputStream(metadata));
+        } catch (IOException | RuntimeException e) {
+            return new DriftReport("unreadable", null, currentHash,
+                    List.of("crate is not parseable JSON-LD"));
+        }
+        JsonNode graph = document == null ? null : document.get("@graph");
+        if (graph == null || !graph.isArray()) {
+            return new DriftReport("unreadable", null, currentHash, List.of("crate has no @graph"));
+        }
+        String storedHash = null;
+        boolean ontologyFound = false;
+        List<String> differences = new ArrayList<>();
+        for (JsonNode entity : graph) {
+            if ("./".equals(entity.path("@id").asText())) {
+                storedHash = text(entity.get(RoCrateOntologyExtension.SNAPSHOT_HASH));
+            }
+            if (snapshot.ontologyIri() != null && snapshot.ontologyIri().equals(entity.path("@id").asText())) {
+                ontologyFound = true;
+                compareCount(entity, RoCrateOntologyExtension.AXIOM_COUNT, snapshot.axiomCount(),
+                        "axiomCount", differences);
+                compareCount(entity, RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT,
+                        snapshot.logicalAxiomCount(), "logicalAxiomCount", differences);
+                compareCount(entity, RoCrateOntologyExtension.SIGNATURE_ENTITY_COUNT,
+                        snapshot.signatureEntityCount(), "signatureEntityCount", differences);
+                compareCount(entity, RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT,
+                        snapshot.ontologyAnnotationCount(), "ontologyAnnotationCount", differences);
+                String storedVersion = text(entity.get(RoCrateOntologyExtension.VERSION_IRI));
+                if (!java.util.Objects.equals(storedVersion, snapshot.versionIri())) {
+                    differences.add("versionIri stored=" + storedVersion
+                            + " current=" + snapshot.versionIri());
+                }
+                // The ontology entity is a Dataset keyed by IRI, not a file: presence-only.
+                compareDigestPresence(entity, differences);
+            }
+            if (isFileEntity(entity)) {
+                compareFileDigest(entity, bytesByPath, differences);
+            }
+        }
+        if (snapshot.ontologyIri() != null && !ontologyFound) {
+            differences.add("ontology entity not found: " + snapshot.ontologyIri());
+        }
+        if (storedHash == null) {
+            differences.add("stored crate has no snapshotHash (unverifiable)");
+        } else if (!storedHash.equals(currentHash)) {
+            differences.add("snapshotHash stored=" + storedHash + " current=" + currentHash);
+        }
+        return new DriftReport(differences.isEmpty() ? "clean" : "drifted",
+                storedHash, currentHash, List.copyOf(differences));
+    }
+
+    /** Presence/blankness check for a digest that cannot be recomputed (no bytes available). */
+    private static void compareDigestPresence(JsonNode entity, List<String> differences) {
+        String digest = storedDigest(entity);
+        if (digest != null && digest.isBlank()) {
+            differences.add("stored digest is blank");
+        }
+    }
+
+    /**
+     * Recompute the digest of a {@code File} entity when its {@code @id} path has bytes in
+     * {@code bytesByPath}; a stored digest that is missing, blank, or different from the
+     * recomputed value is drift. Without bytes for the path, fall back to presence-only.
+     */
+    private static void compareFileDigest(JsonNode entity, Map<String, byte[]> bytesByPath,
+            List<String> differences) {
+        String id = entity.path("@id").asText();
+        byte[] bytes = bytesByPath.get(id);
+        if (bytes == null) {
+            compareDigestPresence(entity, differences);
+            return;
+        }
+        String stored = storedDigest(entity);
+        String current = sha256Hex(bytes);
+        if (stored == null || stored.isBlank()) {
+            differences.add("digest stored=(missing) current=" + current + " for " + id);
+        } else if (!stripPrefix(stored).equalsIgnoreCase(stripPrefix(current))) {
+            differences.add("digest stored=" + stored + " current=" + current + " for " + id);
+        }
+    }
+
+    private static boolean isFileEntity(JsonNode entity) {
+        JsonNode type = entity.get("@type");
+        if (type == null) {
+            return false;
+        }
+        if (type.isTextual()) {
+            return "File".equals(type.textValue());
+        }
+        if (type.isArray()) {
+            for (JsonNode entry : type) {
+                if ("File".equals(entry.textValue())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String storedDigest(JsonNode entity) {
+        JsonNode value = entity.get("https://w3id.org/ro/terms/workflow-run#sha256");
+        if (value == null) {
+            value = entity.get("sha256");
+        }
+        return value != null && value.isTextual() ? value.textValue() : null;
+    }
+
+    private static String stripPrefix(String digest) {
+        return digest != null && digest.startsWith("sha256:") ? digest.substring(7) : digest;
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    private static void compareCount(JsonNode entity, String property, int current,
+            String label, List<String> differences) {
+        JsonNode value = entity.get(property);
+        if (value != null && value.isIntegralNumber() && value.numberValue().intValue() != current) {
+            differences.add(label + " stored=" + value.numberValue().intValue()
+                    + " current=" + current);
+        }
+    }
+
+    private static String text(JsonNode value) {
+        return value != null && value.isTextual() && !value.textValue().isBlank()
+                ? value.textValue() : null;
+    }
+
+}

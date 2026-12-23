@@ -8,11 +8,11 @@ permalink: /tools/
 # Tools
 {: .no_toc }
 
-All **110 tools** the MCP server exposes, ordered by everyday ontology-engineering priority. Each
+All **111 tools** the MCP server exposes, ordered by everyday ontology-engineering priority. Each
 category page documents every tool with its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version {{ site.version }} exposes **110 live tools, 15 prompts, 4 on-demand guide resources, and 54
+Version {{ site.version }} exposes **111 live tools, 15 prompts, 4 on-demand guide resources, and 55
 headless `stdio` tools** using MCP Java SDK 2.0.1 and the MCP 2025-11-25 tool contract: standard boolean
 `ToolAnnotations` classify read-only, destructive, idempotent, and open-world behavior, while each tool and
 input-property description carries its exact workflow, argument mapping, and recovery guidance.
@@ -48,7 +48,7 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 
 | Profile | Scope & mutability | Intended use |
 | --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (110 live tools; 54 headless stdio tools). | General interactive authoring and administration. |
+| `full` *(default)* | Complete registered tool surface (111 live tools; 55 headless stdio tools). | General interactive authoring and administration. |
 | `authoring` | Navigation, grounding, safe editing, templates, reasoning, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/SWRL/policy-authoring/release tools. | Day-to-day ontology curation with smaller schema overhead. |
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
 | `read-only` | All `qc-only` tools plus `get_ui_context`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice` (Ontology Assistant sessions only). | Read-only exploration and review sessions. |
@@ -60,7 +60,7 @@ much `outputSchema` JSON is advertised in `tools/list` without affecting server-
 
 | Value | Wire behavior in `tools/list` | Effect |
 | --- | --- | --- |
-| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility across the 110-tool catalog. |
+| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility across the 111-tool catalog. |
 | `compact` | Caps each tool's advertised `outputSchema` at 4 KiB (preserving top-level shape when compact, replacing larger nested schemas with a compact object schema). | Reduces `tools/list` wire size by >50% while keeping tool names, descriptions, and input schemas intact. |
 | `off` | Omits `outputSchema` from `tools/list` advertisements. | Smallest `tools/list` payload (>70% reduction) for context-constrained clients. |
 

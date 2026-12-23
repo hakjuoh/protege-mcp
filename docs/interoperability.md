@@ -27,7 +27,7 @@ RO-Crate can omit the `interoperability` block completely.
 
 | Part | Role | Where you see it |
 | --- | --- | --- |
-| RO-Crate | Portable JSON-LD metadata for the ontology project, its root file, profile, title, publication date, and license. | `ro-crate-metadata.json` (or `.jsonld` for RO-Crate 1.0) |
+| RO-Crate | Unified view over the project's ontology data: ontology identity, counts, imports, annotation-derived metadata, QC evidence, and provenance — plus a `ro-crate-preview.html` entry point. | `ro-crate-metadata.json` (or `.jsonld` for RO-Crate 1.0), generated on demand or in release bundles when `interoperability.ro_crate: true` |
 | RDFC-1.0 + SHA-256 | Canonicalizes the root RDF dataset and hashes the canonical N-Quads, so insignificant ordering and blank-node labels do not change its identity. | `rdf_dataset_fingerprint` from `run_project_qc` |
 | Protégé MCP project policy | Tells Protégé MCP which crate, root artifact, canonicalization, reasoner, and QC stages the project requires. It is an execution overlay, not an exchange standard. | `.protege-mcp/project.yaml` |
 
@@ -57,6 +57,7 @@ project_root: .
 
 interoperability:
   profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+  ro_crate: true  # explicit opt-in: generate ro-crate-metadata.json + ro-crate-preview.html
   additional_profiles: []
   root_artifact: ontology.ttl
   metadata:
@@ -180,6 +181,26 @@ A successful project-QC result includes:
 
 An invalid/missing crate, a canonicalization timeout, or a dataset that cannot be rendered losslessly
 makes the required stage an execution `error`; it cannot become a false pass.
+
+## Generating a crate on demand
+
+With `interoperability.ro_crate: true`, a content-describing crate is generated from live
+ontology state — no release gate required:
+
+```bash
+protege-mcp-cli crate generate --project .protege-mcp/project.yaml --ontology ontology.ttl --write
+```
+
+The MCP equivalent is `generate_project_crate` (preview by default; `write=true` persists).
+Generation builds a typed snapshot (identity, counts, imports closure, annotations), maps
+`dcterms:`/`rdfs:`/`owl:versionInfo` annotations to crate metadata, embeds QC evidence when a
+QC report is available, self-validates, and reports drift against any on-disk crate
+(`missing`, `clean`, `drifted`, or `unreadable`). License is SHOULD-level: when no license is
+known, the crate omits the property. Release bundles embed the same evidence under the
+separate release-crate profile.
+
+See the [project-v1 profile](profiles/project-v1.md) for the additive ontology-content
+extension terms and the detached-vs-attached payload model.
 
 ## What the RDFC digest covers
 

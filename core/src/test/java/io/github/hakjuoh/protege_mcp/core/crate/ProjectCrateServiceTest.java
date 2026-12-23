@@ -1,0 +1,280 @@
+package io.github.hakjuoh.protege_mcp.core.crate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologyAnnotation;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateProjectProfileValidator;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion;
+
+/** Generate -> validate -> write round trip through the shared service (catches B1/B2). */
+class ProjectCrateServiceTest {
+
+    @Test
+    void generateValidateWriteRoundTrip(@TempDir Path temp) throws Exception {
+        OntologySnapshot snapshot = new OntologySnapshot(
+                "https://example.org/ont/root", "https://example.org/ont/root/1.0.0", false,
+                42, 30, Map.of("Class", 3), 3, 1,
+                List.of("https://example.org/ont/imported"),
+                List.of(new ImportedOntologyRow("https://example.org/ont/root",
+                                "https://example.org/ont/root/1.0.0", null, "root", 0, true),
+                        new ImportedOntologyRow("https://example.org/ont/imported", null, null,
+                                "direct", 1, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                        "Root Ontology", "en", null)),
+                null);
+        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                "root-project", "ontology.ttl", null, "2026-12-23", null, null, null,
+                List.of(), null, null, RoCrateVersion.V1_1);
+        ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generate(
+                snapshot, options, CrateMetadataMapping.PolicyFallback.none(), List.of());
+
+        // Self-validation through the service (uses the canonical metadata filename).
+        var validation = ProjectCrateService.validate(generated);
+        assertTrue(validation.valid(), () -> validation.issues().toString());
+
+        // Root artifact must carry a default media type derived from the extension.
+        boolean hasFormat = generated.metadataJson().contains("\"encodingFormat\" : \"text/turtle\"");
+        assertTrue(hasFormat, "root artifact must default encodingFormat from extension");
+
+        // Write persists both files under the temp root.
+        Path target = temp.resolve("ro-crate-metadata.json");
+        var generation = new ProjectCrateService.Generation(generated, validation,
+                new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of()),
+                true);
+        List<Path> written = ProjectCrateService.write(generation, target);
+        assertEquals(2, written.size());
+        assertTrue(Files.isRegularFile(target));
+        assertTrue(Files.isRegularFile(temp.resolve(ProjectCrateGenerator.PREVIEW_FILE)));
+
+        // The written crate validates standalone.
+        var revalidated = RoCrateProjectProfileValidator.validate(target, RoCrateVersion.V1_1,
+                generated.profile());
+        assertTrue(revalidated.valid(), () -> revalidated.issues().toString());
+        assertEquals("clean", CrateDrift.check(target, snapshot).status());
+    }
+
+    @Test
+    void snapshotGenerateStoresRootDigestSoRecheckAfterWriteIsClean(@TempDir Path temp)
+            throws Exception {
+        Path src = Files.createDirectories(temp.resolve("src"));
+        byte[] artifact = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(src.resolve("ontology.ttl"), artifact);
+        Path policyPath = writePolicy(temp, "src/ontology.ttl");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(policyPath,
+                        src.resolve("ontology.ttl"));
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+        OntologySnapshot snapshot = snapshot();
+
+        var generation = ProjectCrateService.generate(snapshot, policy, null,
+                "src/ontology.ttl", null, "2026-12-23", null, Map.of());
+        assertTrue(generation.validation().valid(),
+                () -> generation.validation().issues().toString());
+        String json = generation.crate().metadataJson();
+        assertTrue(json.contains("\"contentSize\" : \"" + artifact.length + "\""), json);
+        assertTrue(json.contains("https://w3id.org/ro/terms/workflow-run#sha256"), json);
+
+        Path target = temp.resolve("ro-crate-metadata.json");
+        ProjectCrateService.write(generation, target);
+        // A re-check with the artifact bytes must report clean, not "digest stored=(missing)".
+        assertEquals("clean", CrateDrift.check(target, snapshot,
+                Map.of("src/ontology.ttl", artifact)).status());
+    }
+
+    @Test
+    void callerBytesForNonRootFilesSurviveDiskReadOfRootArtifact(@TempDir Path temp)
+            throws Exception {
+        Path src = Files.createDirectories(temp.resolve("src"));
+        byte[] artifact = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(src.resolve("ontology.ttl"), artifact);
+        Path policyPath = writePolicy(temp, "src/ontology.ttl");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(policyPath,
+                        src.resolve("ontology.ttl"));
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+        OntologySnapshot snapshot = snapshot();
+        // Stored crate carries an attached File entity whose digest does not match
+        // the caller-supplied bytes, so drift flags it only when the caller entry
+        // reaches the drift check alongside the disk-read root artifact.
+        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                "nested-root", "src/ontology.ttl", null, "2026-12-23", null, null, null,
+                List.of(), null, null, RoCrateVersion.V1_1, (long) artifact.length,
+                ProjectCrateGenerator.sha256(new String(artifact,
+                        java.nio.charset.StandardCharsets.UTF_8)));
+        ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generate(
+                snapshot, options, CrateMetadataMapping.PolicyFallback.none(),
+                List.of(new ProjectCrateGenerator.AttachedFile("reports/qc.json",
+                        "application/json", "sha256:" + "d".repeat(64), 12)));
+        ProjectCrateService.write(new ProjectCrateService.Generation(generated,
+                ProjectCrateService.validate(generated),
+                new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of()),
+                true), temp.resolve("ro-crate-metadata.json"));
+
+        byte[] reportBytes = "report-bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var generation = ProjectCrateService.generate(snapshot, policy, null,
+                "src/ontology.ttl", null, "2026-12-23", null,
+                Map.of("reports/qc.json", reportBytes));
+        assertTrue(generation.drift().differences().stream()
+                        .anyMatch(d -> d.startsWith("digest stored=") && d.endsWith("reports/qc.json")),
+                "caller bytes for non-root files must survive the root-artifact disk read: "
+                        + generation.drift().differences());
+    }
+
+    @Test
+    void policyFallbackCopiesObjectAndArrayLicenseAndCreator(@TempDir Path temp)
+            throws Exception {
+        Files.writeString(temp.resolve("ontology.ttl"), "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n");
+        Path policyPath = temp.resolve("project.yaml");
+        Files.writeString(policyPath, "plugin_version: '>=0.9.0'\n"
+                + "project_id: fallback-shapes\n"
+                + "root_ontology: https://example.org/ont/root\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: ontology.ttl\n"
+                + "  metadata:\n"
+                + "    path: ro-crate-metadata.json\n"
+                + "    format: ro-crate-1.1\n"
+                + "    license: { '@id': 'https://example.org/license' }\n"
+                + "    creator:\n"
+                + "      - Plain Creator\n"
+                + "      - { '@id': 'https://example.org/agent', name: Agent Name, '@type': Organization }\n"
+                + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"
+                + "validation:\n"
+                + "  required_stages: [interoperability]\n");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(policyPath,
+                        temp.resolve("ontology.ttl"));
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+        var generation = ProjectCrateService.generate(snapshot(), policy, null,
+                "ontology.ttl", null, "2026-12-23", null, Map.of());
+        String json = generation.crate().metadataJson();
+        assertTrue(json.contains("https://example.org/license"), json);
+        assertTrue(json.contains("Plain Creator"), json);
+        assertTrue(json.contains("https://example.org/agent"), json);
+        assertTrue(json.contains("Agent Name"), json);
+    }
+
+    @Test
+    void boundOntologiesBecomeExtraEntities(@TempDir Path temp) throws Exception {
+        Files.writeString(temp.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont/root> a owl:Ontology .\n");
+        Files.writeString(temp.resolve("module.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont/module> a owl:Ontology .\n");
+        Path policyPath = temp.resolve("project.yaml");
+        Files.writeString(policyPath, "plugin_version: '>=0.9.0'\n"
+                + "project_id: multi-ontology\n"
+                + "root_ontology: https://example.org/ont/root\n"
+                + "workspace:\n"
+                + "  files: [ontology.ttl, module.ttl]\n"
+                + "  ontologies:\n"
+                + "    - iri: https://example.org/ont/root\n"
+                + "      documents: [ontology.ttl]\n"
+                + "    - iri: https://example.org/ont/module\n"
+                + "      documents: [module.ttl]\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: ontology.ttl\n"
+                + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"
+                + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"
+                + "validation:\n"
+                + "  required_stages: [interoperability]\n");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
+                        .loadForCrateBootstrap(policyPath, temp.resolve("ontology.ttl"),
+                                null, null, true);
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+
+        var generation = ProjectCrateService.generate(snapshot(), policy, null,
+                "ontology.ttl", null, "2026-12-23", null, Map.of());
+        assertTrue(generation.validation().valid(),
+                () -> generation.validation().issues().toString());
+        String json = generation.crate().metadataJson();
+        assertTrue(json.contains("\"@id\" : \"https://example.org/ont/module\""), json);
+        assertTrue(json.contains("https://example.org/ont/module"), json);
+    }
+
+    @Test
+    void missingBoundDocumentFailsGeneration(@TempDir Path temp) throws Exception {
+        Files.writeString(temp.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont/root> a owl:Ontology .\n");
+        Path policyPath = temp.resolve("project.yaml");
+        Files.writeString(policyPath, "plugin_version: '>=0.9.0'\n"
+                + "project_id: multi-ontology-missing\n"
+                + "root_ontology: https://example.org/ont/root\n"
+                + "workspace:\n"
+                + "  files: [ontology.ttl, absent-module.ttl]\n"
+                + "  ontologies:\n"
+                + "    - iri: https://example.org/ont/module\n"
+                + "      documents: [absent-module.ttl]\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: ontology.ttl\n"
+                + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"
+                + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"
+                + "validation:\n"
+                + "  required_stages: [interoperability]\n");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
+                        .loadForCrateBootstrap(policyPath, temp.resolve("ontology.ttl"),
+                                null, null, true);
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+        java.io.IOException failure = org.junit.jupiter.api.Assertions.assertThrows(
+                java.io.IOException.class,
+                () -> ProjectCrateService.generate(snapshot(), policy, null,
+                        "ontology.ttl", null, "2026-12-23", null, Map.of()));
+        assertTrue(failure.getMessage().contains("absent-module.ttl"), failure.getMessage());
+    }
+
+    private static Path writePolicy(Path temp, String rootArtifact) throws Exception {
+        Path policy = temp.resolve("project.yaml");
+        Files.writeString(policy, "plugin_version: '>=0.9.0'\n"
+                + "project_id: nested-root\n"
+                + "root_ontology: https://example.org/ont/root\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: " + rootArtifact + "\n"
+                + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"
+                + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"
+                + "validation:\n"
+                + "  required_stages: [interoperability]\n");
+        return policy;
+    }
+
+    private static OntologySnapshot snapshot() {
+        return new OntologySnapshot("https://example.org/ont/root",
+                "https://example.org/ont/root/1.0.0", false, 42, 30, Map.of("Class", 3), 3, 1,
+                List.of("https://example.org/ont/imported"),
+                List.of(new ImportedOntologyRow("https://example.org/ont/root",
+                                "https://example.org/ont/root/1.0.0", null, "root", 0, true),
+                        new ImportedOntologyRow("https://example.org/ont/imported", null, null,
+                                "direct", 1, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                        "Root Ontology", "en", null)),
+                null);
+    }
+}

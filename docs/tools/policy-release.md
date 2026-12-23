@@ -295,6 +295,35 @@ performed.**
 
 ---
 
+## `generate_project_crate`
+
+Generate a content-describing project-v1 RO-Crate from the live active ontology — no release gate
+required. The crate is built from a typed ontology snapshot (identity, axiom/entity counts,
+imports closure, annotation-derived title/description/license/creator) and self-validated before
+return. Preview by default; `write=true` persists `ro-crate-metadata.json` and
+`ro-crate-preview.html` into the project root. Requires `interoperability.ro_crate: true` in the
+project policy. The response reports drift against any on-disk crate (`missing`, `clean`,
+`drifted`, or `unreadable`). The CLI equivalent is `crate generate --project FILE --ontology FILE [--write]`.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `policy_path` | string | no | discovered | Explicit local policy path. |
+| `root_artifact` | string | no | policy `interoperability.root_artifact` | Root artifact path override. |
+| `created_at` | string | no | today (UTC) | ISO-8601 date stamped as `datePublished`. |
+| `write` | boolean | no | `false` | When `true`, persist the crate and preview after self-validation. |
+
+**Returns**
+
+- `valid`: self-validation result; `validation_issues` when invalid.
+- `opt_in`: whether `interoperability.ro_crate` is enabled.
+- `metadata`: the generated `ro-crate-metadata.json` graph.
+- `drift`: `{status, drifted, stored_snapshot_hash, current_snapshot_hash, differences}`.
+- `wrote`, `written`: write outcome and persisted paths.
+
+---
+
 ## `export_audit_log`
 
 Explicitly export the active project's local audit history. Runtime events remain in separate owner-only

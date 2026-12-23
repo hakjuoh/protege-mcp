@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
 import org.semanticweb.owlapi.model.IRI;
@@ -122,9 +123,16 @@ public final class HeadlessReleaseGateService {
         String versionIri = root.getOntologyID().getVersionIRI().isPresent()
                 ? root.getOntologyID().getVersionIRI().get().toString() : null;
         boolean hasInteroperability = policy.effective().get("interoperability") instanceof Map<?, ?>;
+        boolean crateOptIn = policy.effective().get("interoperability") instanceof Map<?, ?> interop
+                && Boolean.TRUE.equals(interop.get("ro_crate"));
         Object license = hasInteroperability ? releaseLicense(snapshot) : null;
         List<Finding> releaseFindings = new ArrayList<>();
-        if (hasInteroperability && license == null) {
+        // License is SHOULD-level when the crate opt-in is on: emit without it.
+        // require_license lives under mappings in the policy schema; the legacy
+        // top-level governance section is still honored for forward compatibility.
+        if (hasInteroperability && license == null && !crateOptIn
+                && (requireLicense(policy.effective().get("mappings"))
+                        || requireLicense(policy.effective().get("governance")))) {
             releaseFindings.add(finding("release.license_unavailable",
                     "The validated project metadata has no reusable release license.", Map.of()));
         }
@@ -211,12 +219,17 @@ public final class HeadlessReleaseGateService {
         ReleaseBundleService.Bundle bundle = null;
         if (gate.gate() == GateStatus.PASS && serialized != null) {
             List<ReleaseBundleService.Artifact> extras = ReleaseBundleService.collectOptInArtifacts(policy);
+            // Real snapshot for crate counts/QC evidence; the loaded root ontology is in scope.
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot crateSnapshot =
+                    OntologySnapshotFactory.snapshot(root, qc.report());
             bundle = ReleaseBundleService.build(new ReleaseBundleService.Request(
                     string(policy.effective().get("project_id")), ontologyIri, versionIri,
                     request.createdAt(), license, policy.digest(),
                     snapshot.fingerprint().semanticFingerprint(), true, gate, serialized.content(),
                     "ontology" + format.extension(), format.mediaType(), baseline.diff(),
-                    string(baseline.summary().get("version_iri")), request.limit(), extras));
+                    string(baseline.summary().get("version_iri")), request.limit(), extras,
+                    crateOptIn, qc.report().rdfDatasetFingerprint(),
+                    qc.report().request().selectedReasoner(), List.of(), crateSnapshot));
         }
 
         Map<String, Object> details = new LinkedHashMap<>();
@@ -429,8 +442,15 @@ public final class HeadlessReleaseGateService {
                 doc -> portableDocument(policy, doc));
     }
 
+    private static boolean requireLicense(Object section) {
+        return section instanceof Map<?, ?> map && Boolean.TRUE.equals(map.get("require_license"));
+    }
+
     private static Object releaseLicense(WorkspaceSnapshot snapshot) {
-        return ReleaseFormatSpec.extractRoCrateLicense(
+        // Policy interoperability.metadata.license outranks the pre-existing crate's
+        // root license; see ReleaseFormatSpec.policyLicense for the full precedence.
+        Object policy = ReleaseFormatSpec.policyLicense(snapshot.policy().effective());
+        return policy != null ? policy : ReleaseFormatSpec.extractRoCrateLicense(
                 snapshot.capturedAssets().getOrDefault("interoperability_manifest", List.of()));
     }
 

@@ -5,6 +5,7 @@ project_root: .
 
 interoperability:
   profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+  ro_crate: true
   additional_profiles: []
   root_artifact: ontology.ttl
   metadata:

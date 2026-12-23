@@ -16,7 +16,8 @@ class HeadlessToolCatalogTest {
 
     @Test
     void supportedAndUnavailableNamesPartitionTheLiveCatalogExactly() {
-        assertEquals(54, HeadlessToolCatalog.definitions().size());
+        assertEquals(55, HeadlessToolCatalog.definitions().size());
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("generate_project_crate"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("analyze_cq_coverage"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("scaffold_abox_fixture"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("add_test_suite"));

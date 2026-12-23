@@ -50,6 +50,7 @@ public final class ToolCatalog {
             ExternalTermTools::register,
             JobTools::register,
             ReleaseTools::register,
+            CrateTools::register,
             AuditTools::register,
             AskUserChoiceTools::register,
             UiContextTools::register,

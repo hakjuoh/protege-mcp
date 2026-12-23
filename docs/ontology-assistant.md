@@ -45,7 +45,7 @@ So the assistant reads and edits through **exactly the same tools** an external 
 - **Tool contracts, compact instructions, and on-demand guides.** The Assistant injects compact global
   operating principles (`system-instruction.md`) and publishes four on-demand MCP guide resources
   (`protege://guides/exploration`, `protege://guides/authoring`, `protege://guides/verification`,
-  `protege://guides/alignment-release`) covering all 110 catalog tools while prioritizing live Protégé MCP
+  `protege://guides/alignment-release`) covering all 111 catalog tools while prioritizing live Protégé MCP
   tools over raw shell commands. Declared ontology entity mentions in assistant replies are automatically
   linkified into clickable `protege://focus` links (while keeping copied Markdown unchanged), and inline
   `ask_user_choice` cards render inside the transcript with wrapped long options. MCP 2025-11-25

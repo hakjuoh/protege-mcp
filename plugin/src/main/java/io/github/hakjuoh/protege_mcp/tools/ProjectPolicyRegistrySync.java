@@ -143,7 +143,8 @@ public final class ProjectPolicyRegistrySync {
         ProjectPolicyScaffold.Scaffold scaffold;
         try {
             scaffold = ProjectPolicyScaffold.prepare(target, live.documentPath(),
-                    live.activeOntologyIri(), live.installedReasoners(), null, null);
+                    live.activeOntologyIri(), live.installedReasoners(), null, null,
+                    live.snapshot());
         } catch (ToolArgException invalid) {
             throw new IOException(invalid.getMessage(), invalid);
         }
@@ -154,31 +155,17 @@ public final class ProjectPolicyRegistrySync {
                 patch(synthesis.providers(), initialWorkspace(scaffold.projectRoot(),
                         loadedDocuments)));
         byte[] candidateBytes = yaml.getBytes(StandardCharsets.UTF_8);
-        boolean metadataCreated = false;
+        // Registry sync writes only the policy file. RO-Crate files are opt-in
+        // artifacts (interoperability.ro_crate) created by the explicit crate
+        // write paths, never as a side effect of a registry sync.
+        ProjectPolicy candidate = ProjectPolicyTools.validateCandidate(target, candidateBytes, live);
+        requireValid(candidate);
+        requireScopedCredentialsRemainBound(candidate, owner);
+        if (governingPolicy(live).loaded()) throw changed();
         try {
-            if (scaffold.metadataPath() != null && scaffold.metadataBytes() != null
-                    && !Files.exists(scaffold.metadataPath())) {
-                metadataCreated = ProjectPolicyTools.createMetadata(
-                        scaffold.metadataPath(), scaffold.metadataBytes());
-            }
-            ProjectPolicy candidate = ProjectPolicyTools.validateCandidate(
-                    target, candidateBytes, live);
-            requireValid(candidate);
-            requireScopedCredentialsRemainBound(candidate, owner);
-            if (governingPolicy(live).loaded()) throw changed();
             ProjectPolicyTools.atomicWrite(target, candidateBytes, false);
         } catch (FileAlreadyExistsException concurrent) {
-            if (scaffold.metadataPath() != null) {
-                ProjectPolicyTools.rollbackCreatedMetadata(scaffold.metadataPath(), metadataCreated,
-                        scaffold.metadataBytes());
-            }
             throw changed();
-        } catch (IOException | RuntimeException failure) {
-            if (scaffold.metadataPath() != null) {
-                ProjectPolicyTools.rollbackCreatedMetadata(scaffold.metadataPath(), metadataCreated,
-                        scaffold.metadataBytes());
-            }
-            throw failure;
         }
         ProjectPolicy applied = ProjectPolicyLoader.load(target, live.documentPath(),
                 live.activeOntologyIri(), live.installedReasoners());

@@ -122,6 +122,8 @@ public final class Main {
                     return diff(args, out);
                 case "release":
                     return release(args, out);
+                case "crate":
+                    return crate(args, out);
                 case "template":
                     return template(args, out);
                 case "serve":
@@ -381,6 +383,98 @@ public final class Main {
             case FAIL -> 1;
             case ERROR -> 3;
         };
+    }
+
+    /**
+     * {@code crate generate --project FILE --ontology FILE [--created-at UTC] [--write]
+     * [--no-network] [--no-external]} — on-demand project RO-Crate generation from a loaded
+     * ontology, preview by default with drift detection; {@code --write} persists
+     * {@code ro-crate-metadata.json} and {@code ro-crate-preview.html} after self-validation.
+     * Honors the explicit {@code interoperability.ro_crate} opt-in.
+     */
+    private static int crate(String[] args, PrintStream out) throws Exception {
+        if (args.length < 2 || !"generate".equals(args[1])) {
+            throw new IllegalArgumentException("usage: crate generate --project FILE --ontology FILE [--created-at UTC] [--write]");
+        }
+        Options opts = parse(java.util.Arrays.copyOfRange(args, 1, args.length),
+                Set.of("--project", "--ontology", "--created-at"),
+                Set.of("--write", "--no-network", "--no-external"));
+        Path policyPath = Path.of(required(opts, "--project"));
+        Path ontologyPath = Path.of(required(opts, "--ontology"));
+        // Bootstrap-tolerant: the manifest this command creates may not exist yet.
+        ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
+                policyPath, null, null, null, true);
+        if (!policy.valid()) {
+            Map<String, Object> invalid = CliReportFormatter.policyResult(policy);
+            invalid.put("scope", "crate");
+            JSON.writeValue(out, invalid);
+            out.println();
+            return CliReportFormatter.exitFor(policy);
+        }
+        if (!io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.crateOptIn(policy)) {
+            Map<String, Object> refused = new LinkedHashMap<>();
+            refused.put("scope", "crate");
+            refused.put("opt_in", false);
+            refused.put("error", "interoperability.ro_crate is not true in the project policy");
+            JSON.writeValue(out, refused);
+            out.println();
+            return 2;
+        }
+        boolean noNetwork = opts.flags.contains("--no-network");
+        boolean noExternal = opts.flags.contains("--no-external");
+        List<String> unresolved = new ArrayList<>();
+        // Honor --no-network/--no-external: crate generation loads only the local
+        // ontology document, so network access is never used; refuse remote
+        // operands when either flag is set rather than silently ignoring them.
+        if ((noNetwork || noExternal) && !Files.isRegularFile(ontologyPath)) {
+            throw new IllegalArgumentException("--no-network/--no-external requires a local "
+                    + "ontology file: " + ontologyPath);
+        }
+        OWLOntology ontology = loadDocument(new ResolvedOperand(ontologyPath, null, null),
+                unresolved, true);
+        // The ontology file was just loaded from disk; pass its bytes so drift can
+        // verify real digests. The crate-relative key comes from the policy root when
+        // the file sits under it, else the bare file name.
+        java.util.Map<String, byte[]> artifactBytes = java.util.Map.of();
+        if (Files.isRegularFile(ontologyPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                byte[] bytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
+                        ontologyPath, io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip
+                                .MAX_ARTIFACT_BYTES, false, "Ontology document");
+                String key = ontologyPath.getFileName().toString();
+                if (policy.projectRoot() != null
+                        && ontologyPath.toAbsolutePath().normalize()
+                                .startsWith(policy.projectRoot().toAbsolutePath().normalize())) {
+                    key = policy.projectRoot().toAbsolutePath().normalize()
+                            .relativize(ontologyPath.toAbsolutePath().normalize())
+                            .toString().replace('\\', '/');
+                }
+                artifactBytes = java.util.Map.of(key, bytes);
+            } catch (java.io.IOException unreadable) {
+                // Drift falls back to presence-only when the bytes cannot be read.
+            }
+        }
+        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.Generation generation =
+                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.generate(
+                        ontology, null, policy, null, null, null,
+                        opts.values.get("--created-at"), null, artifactBytes);
+        Map<String, Object> result = generation.toMap();
+        result.put("scope", "crate");
+        result.put("wrote", false);
+        if (opts.flags.contains("--write")) {
+            if (policy.projectRoot() == null) {
+                throw new IllegalStateException("cannot write crate: policy has no project root");
+            }
+            Path target = policy.projectRoot().resolve(generation.crate().version().metadataFile());
+            java.util.List<Path> written =
+                    io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.write(
+                            generation, target);
+            result.put("wrote", true);
+            result.put("written", written.stream().map(Path::toString).toList());
+        }
+        JSON.writeValue(out, result);
+        out.println();
+        return generation.validation().valid() ? 0 : 1;
     }
 
     static String boundedPreview(byte[] content) {
@@ -1013,6 +1107,7 @@ public final class Main {
                 "  protege-mcp-cli validate-policy --project FILE [--no-network] [--no-external]",
                 "  protege-mcp-cli validate --project FILE [--format json|markdown|junit|sarif] [--no-network] [--no-external]",
                 "  protege-mcp-cli release --project FILE [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]",
+                "  protege-mcp-cli crate generate --project FILE --ontology FILE [--created-at UTC] [--write] [--no-network] [--no-external]",
                 "  protege-mcp-cli diff --left LEFT --right RIGHT [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]",
                 "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]",
                 "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]",

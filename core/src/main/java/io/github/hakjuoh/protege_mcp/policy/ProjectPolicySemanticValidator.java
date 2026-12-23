@@ -46,6 +46,22 @@ final class ProjectPolicySemanticValidator {
             boolean inferRoCrateVersion, boolean forbidExternalPaths,
             Map<String, List<Path>> assets,
             List<PolicyIssue> issues) {
+        semanticValidation(policy, policyPath, projectRoot, installedReasoners, inferRoCrateVersion,
+                forbidExternalPaths, false, assets, issues);
+    }
+
+    /**
+     * Bootstrap-tolerant variant: {@code deferInteropManifest} skips ONLY the
+     * interoperability-manifest existence/content checks, so a first-run crate
+     * generation can proceed before any manifest exists. QC and other callers use
+     * the strict form.
+     */
+    static void semanticValidation(Map<String, Object> policy, Path policyPath, Path projectRoot,
+            Collection<String> installedReasoners,
+            boolean inferRoCrateVersion, boolean forbidExternalPaths,
+            boolean deferInteropManifest,
+            Map<String, List<Path>> assets,
+            List<PolicyIssue> issues) {
         if (projectRoot == null) {
             return;
         }
@@ -64,7 +80,8 @@ final class ProjectPolicySemanticValidator {
 
         validateRegex(policy, issues);
         validateTermReferences(policy, issues);
-        Path interopManifest = validateInteroperabilityAssets(policy, projectRoot, assets, issues);
+        Path interopManifest = validateInteroperabilityAssets(policy, projectRoot, assets, issues,
+                deferInteropManifest);
         validateModules(policy, projectRoot, allowExternal, assets, issues);
         validateWorkspace(policy, projectRoot, assets, issues);
         resolveFallbackRootArtifact(policy, projectRoot, allowExternal, assets);
@@ -72,7 +89,7 @@ final class ProjectPolicySemanticValidator {
         validateValidationAssets(policy, projectRoot, allowExternal, assets, issues, assetBudget);
         validateReleasePath(policy, projectRoot, allowExternal, assets, issues);
         validateGovernanceBlocks(policy, policyPath, projectRoot, assets, issues);
-        if (interopManifest != null) {
+        if (interopManifest != null && !deferInteropManifest) {
             RoCrateProjectManifest.inspect(interopManifest, policy, issues,
                     inferRoCrateVersion);
         }
@@ -119,6 +136,12 @@ final class ProjectPolicySemanticValidator {
 
     private static Path validateInteroperabilityAssets(Map<String, Object> policy, Path projectRoot,
             Map<String, List<Path>> assets, List<PolicyIssue> issues) {
+        return validateInteroperabilityAssets(policy, projectRoot, assets, issues, false);
+    }
+
+    private static Path validateInteroperabilityAssets(Map<String, Object> policy, Path projectRoot,
+            Map<String, List<Path>> assets, List<PolicyIssue> issues,
+            boolean deferInteropManifest) {
         if (!(policy.get("interoperability") instanceof Map<?, ?>)) {
             List<String> stages = JsonMaps.rawStrings(
                     JsonMaps.object(policy, "validation").get("required_stages"));
@@ -138,12 +161,20 @@ final class ProjectPolicySemanticValidator {
         }
 
         Map<String, Object> metadata = JsonMaps.object(interoperability, "metadata");
+        // Bootstrap: a not-yet-created manifest is a pending asset, not an error,
+        // so resolve without the existence requirement and skip requireRegularFile.
         Path manifest = resolveAsset(rawString(metadata, "path"), projectRoot,
-                false, true, "interoperability.metadata.path", issues);
-        if (manifest != null && requireRegularFile(manifest,
-                "interoperability.metadata.path", issues)) {
-            assets.put("interoperability_manifest", List.of(manifest));
-            return manifest;
+                false, !deferInteropManifest, "interoperability.metadata.path", issues);
+        if (manifest != null) {
+            if (deferInteropManifest) {
+                // Bootstrap: the manifest may not exist yet; generation creates it.
+                assets.put("interoperability_manifest", List.of(manifest));
+                return manifest;
+            }
+            if (requireRegularFile(manifest, "interoperability.metadata.path", issues)) {
+                assets.put("interoperability_manifest", List.of(manifest));
+                return manifest;
+            }
         }
         return null;
     }

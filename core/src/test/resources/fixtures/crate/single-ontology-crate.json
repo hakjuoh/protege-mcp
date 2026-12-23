@@ -1,0 +1,110 @@
+{
+  "@context" : "https://w3id.org/ro/crate/1.1/context",
+  "@graph" : [ {
+    "@id" : "ro-crate-metadata.json",
+    "@type" : "CreativeWork",
+    "about" : {
+      "@id" : "./"
+    },
+    "conformsTo" : {
+      "@id" : "https://w3id.org/ro/crate/1.1"
+    }
+  }, {
+    "@id" : "./",
+    "@type" : "Dataset",
+    "name" : "Root Ontology",
+    "description" : "Ontology project rooted at https://example.org/ont/root.",
+    "datePublished" : "2026-12-23",
+    "identifier" : "root-project",
+    "conformsTo" : {
+      "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"
+    },
+    "hasPart" : [ {
+      "@id" : "ontology.ttl"
+    }, {
+      "@id" : "https://example.org/ont/root"
+    }, {
+      "@id" : "https://example.org/ont/imported"
+    }, {
+      "@id" : "ro-crate-preview.html"
+    } ],
+    "mainEntity" : {
+      "@id" : "ontology.ttl"
+    },
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d"
+  }, {
+    "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+    "@type" : "CreativeWork",
+    "name" : "Protégé MCP ontology project profile"
+  }, {
+    "@id" : "https://example.org/ont/root",
+    "@type" : "Dataset",
+    "name" : "Root Ontology",
+    "version" : "https://example.org/ont/root/1.0.0",
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#versionIri" : "https://example.org/ont/root/1.0.0",
+    "conformsTo" : {
+      "@id" : "https://www.w3.org/TR/owl2-overview/"
+    },
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#axiomCount" : 42,
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#logicalAxiomCount" : 30,
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#signatureEntityCount" : 4,
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#ontologyAnnotationCount" : 2,
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#entityTypeCounts" : {
+      "Class" : 3,
+      "ObjectProperty" : 1
+    },
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#directImportCount" : 1,
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d",
+    "creator" : {
+      "@id" : "#creator-3416080523"
+    }
+  }, {
+    "@id" : "https://example.org/ont/imported",
+    "@type" : "Dataset",
+    "name" : "https://example.org/ont/imported",
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#importRole" : "direct",
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#importDepth" : 1,
+    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#detached" : true
+  }, {
+    "@id" : "ontology.ttl",
+    "@type" : "File",
+    "name" : "ontology.ttl",
+    "encodingFormat" : "text/turtle",
+    "about" : {
+      "@id" : "https://example.org/ont/root"
+    }
+  }, {
+    "@id" : "ro-crate-preview.html",
+    "@type" : "File",
+    "name" : "ro-crate-preview.html",
+    "encodingFormat" : "text/html",
+    "contentSize" : "1265",
+    "https://w3id.org/ro/terms/workflow-run#sha256" : "97e04aaa08c55c3a8b1b3c97ba6b469d7d3a92ca3595d39e7bb0f9186a421c77"
+  }, {
+    "@id" : "#creator-3416080523",
+    "@type" : "Person",
+    "name" : "Ada Lovelace"
+  }, {
+    "@id" : "#crate-action",
+    "@type" : "CreateAction",
+    "name" : "protege-mcp crate generation",
+    "endTime" : "2026-12-23",
+    "instrument" : {
+      "@id" : "https://github.com/hakjuoh/protege-mcp"
+    },
+    "agent" : {
+      "@id" : "#creator-3416080523"
+    },
+    "result" : [ {
+      "@id" : "ontology.ttl"
+    }, {
+      "@id" : "ro-crate-preview.html"
+    }, {
+      "@id" : "https://example.org/ont/root"
+    } ]
+  }, {
+    "@id" : "https://github.com/hakjuoh/protege-mcp",
+    "@type" : "SoftwareApplication",
+    "name" : "protege-mcp"
+  } ]
+}

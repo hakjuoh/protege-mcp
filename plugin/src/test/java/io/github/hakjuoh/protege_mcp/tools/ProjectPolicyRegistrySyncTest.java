@@ -70,6 +70,24 @@ class ProjectPolicyRegistrySyncTest {
     }
 
     @Test
+    void createWritesNoCrateFilesWithoutRoCrateOptIn(@TempDir Path directory) throws Exception {
+        Path ontology = Files.writeString(directory.resolve("ontology.ttl"), "");
+        ProjectPolicyRegistrySync.Preview preview = ProjectPolicyRegistrySync.preview(
+                ontology, "https://example.org/root", List.of(), null, ProviderOwnerConfig.empty(),
+                List.of(new ProjectPolicyRegistrySync.WorkspaceDocument(
+                        "https://example.org/root", ontology)));
+        ProjectPolicyRegistrySync.Result result = ProjectPolicyRegistrySync.apply(
+                ontology, "https://example.org/root", List.of(), preview, ProviderOwnerConfig.empty());
+        assertTrue(result.created());
+        // Registry sync must never write crate files: emission requires the
+        // explicit interoperability.ro_crate opt-in, which a plain sync lacks.
+        assertFalse(Files.exists(directory.resolve("ro-crate-metadata.json")),
+                "RegistrySync.create must not write ro-crate-metadata.json without opt-in");
+        assertFalse(Files.exists(directory.resolve("ro-crate-preview.html")),
+                "RegistrySync.create must not write ro-crate-preview.html without opt-in");
+    }
+
+    @Test
     void initializesAMissingWorkspaceDirectly(@TempDir Path directory) throws Exception {
         Path ontology = Files.writeString(directory.resolve("ontology.ttl"), "");
         Path module = Files.writeString(directory.resolve("module.rdf"), "");
@@ -200,7 +218,11 @@ class ProjectPolicyRegistrySyncTest {
         assertTrue(created.policy().valid());
         assertEquals(PolicyVersionRange.currentRange(), created.policy().pluginVersion());
         assertEquals("ebi", provider(created.policy()).get("origin_alias"));
-        assertFalse(Files.exists(directory.resolve("ro-crate-metadata.json")));
+        // Registry sync writes only the policy: crate files stay opt-in.
+        assertFalse(Files.exists(directory.resolve("ro-crate-metadata.json")),
+                "create() must not write ro-crate-metadata.json without opt-in");
+        assertFalse(Files.exists(directory.resolve("ro-crate-preview.html")),
+                "create() must not write ro-crate-preview.html without opt-in");
         String authored = Files.readString(created.path());
         assertTrue(authored.contains("# Protégé MCP project policy"));
         assertFalse(authored.contains("https://www.ebi.ac.uk/ols4"));

@@ -25,7 +25,7 @@
   "release": {
     "gate": "pass",
     "version_iri": "https://example.org/conformance/1.0.0",
-    "artifact_count": 7,
+    "artifact_count": 8,
     "artifact_paths": [
       "manifest.json",
       "ontology.ttl",
@@ -33,7 +33,8 @@
       "reports/qc.md",
       "reports/qc.sarif",
       "reports/qc.xml",
-      "ro-crate-metadata.json"
+      "ro-crate-metadata.json",
+      "ro-crate-preview.html"
     ],
     "artifacts": {
       "ontology.ttl": "sha256:7bd77992762393ba9697683bfdc47c1ce8b08e81a8caceae5b95ad6ddc8314a3",

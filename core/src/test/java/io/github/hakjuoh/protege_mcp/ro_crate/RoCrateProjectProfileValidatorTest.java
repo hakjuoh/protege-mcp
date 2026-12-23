@@ -165,9 +165,22 @@ class RoCrateProjectProfileValidatorTest {
         RoCrateValidationResult result = RoCrateProjectProfileValidator.validate(
                 manifest, RoCrateVersion.V1_1, profile());
 
+        // License is SHOULD-level: its absence is not an issue; only a malformed present
+        // license is rejected (covered by licensePresentButMalformedIsRejected).
         assertCode(result, "root_description");
         assertCode(result, "root_date_published");
-        assertCode(result, "root_license");
+        assertEquals(2, result.issues().size());
+    }
+
+    @Test
+    void licensePresentButMalformedIsRejected(@TempDir Path temp) throws Exception {
+        Map<String, Object> crate = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        rootEntity(crate).put("license", "");
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), crate);
+
+        assertCode(RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile()), "root_license");
     }
 
     @Test
@@ -259,6 +272,47 @@ class RoCrateProjectProfileValidatorTest {
                         ONTOLOGY, "profiles/project-v1", List.of(), OWL2));
 
         assertCode(result, "profile_iri_relative");
+    }
+
+    @Test
+    void descriptorConformanceMustBeExactlyTheVersionSpecification(@TempDir Path temp)
+            throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        // Mix a profile IRI into the descriptor conformsTo.
+        for (Object entity : (List<?>) doc.get("@graph")) {
+            if (entity instanceof Map<?, ?> map && "ro-crate-metadata.json".equals(map.get("@id"))) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mutable = (Map<String, Object>) map;
+                mutable.put("conformsTo", List.of(ref(RoCrateVersion.V1_1.specification()),
+                        ref(PROJECT_PROFILE)));
+            }
+        }
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        assertCode(RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile()), "descriptor_conformance_exact");
+    }
+
+    @Test
+    void extensionFieldsAreShapeCheckedOnEveryEntity(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        String ext = io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension.NAMESPACE;
+        for (Object entity : (List<?>) doc.get("@graph")) {
+            if (entity instanceof Map<?, ?> map && "ontology.ttl".equals(map.get("@id"))) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mutable = (Map<String, Object>) map;
+                mutable.put(ext + "qcStagesRan", "one");
+                mutable.put(ext + "qcFindingCount", -1);
+                mutable.put(ext + "reasoner", "");
+            }
+        }
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        RoCrateValidationResult result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertCode(result, "extension_string_array");
+        assertCode(result, "extension_qc_finding_count");
+        assertCode(result, "extension_reasoner");
     }
 
     @Test

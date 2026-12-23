@@ -1,5 +1,6 @@
 package io.github.hakjuoh.protege_mcp.core.release;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -13,6 +14,11 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 
 import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
 import io.github.hakjuoh.protege_mcp.contracts.GateResult;
+import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
+import io.github.hakjuoh.protege_mcp.policy.ProjectInteroperability;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion;
 
 /** Deterministic construction of the complete verified release artifact graph. */
 public final class ReleaseBundleService {
@@ -25,7 +31,10 @@ public final class ReleaseBundleService {
             String semanticFingerprint, boolean releaseStable, GateResult gate,
             byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
             Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
-            List<Artifact> extraArtifacts) {
+            List<Artifact> extraArtifacts, boolean emitCrate, Object rdfDatasetFingerprint,
+            String reasoner,
+            List<io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow> importsClosure,
+            OntologySnapshot snapshot) {
 
         public Request(String projectId, String ontologyIri, String versionIri,
                 String createdAt, Object license, String policySha256,
@@ -35,7 +44,53 @@ public final class ReleaseBundleService {
             this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
                     semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
-                    findingLimit, List.of());
+                    findingLimit, List.of(), false, null, null, List.of(), null);
+        }
+
+        public Request(String projectId, String ontologyIri, String versionIri,
+                String createdAt, Object license, String policySha256,
+                String semanticFingerprint, boolean releaseStable, GateResult gate,
+                byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
+                Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
+                List<Artifact> extraArtifacts) {
+            this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
+                    semanticFingerprint, releaseStable, gate, ontologyBytes,
+                    ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
+                    findingLimit, extraArtifacts, false, null, null, List.of(), null);
+        }
+
+        public Request(String projectId, String ontologyIri, String versionIri,
+                String createdAt, Object license, String policySha256,
+                String semanticFingerprint, boolean releaseStable, GateResult gate,
+                byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
+                Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
+                List<Artifact> extraArtifacts, boolean emitCrate, Object rdfDatasetFingerprint,
+                String reasoner) {
+            this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
+                    semanticFingerprint, releaseStable, gate, ontologyBytes,
+                    ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
+                    findingLimit, extraArtifacts, emitCrate, rdfDatasetFingerprint, reasoner,
+                    List.of(), null);
+        }
+
+        /**
+         * Full convenience constructor without a snapshot. Crate emission synthesizes an
+         * identity-only snapshot when {@code snapshot} is null; gate callers should pass a
+         * real snapshot (see {@code releaseSnapshot} in {@code build}).
+         */
+        public Request(String projectId, String ontologyIri, String versionIri,
+                String createdAt, Object license, String policySha256,
+                String semanticFingerprint, boolean releaseStable, GateResult gate,
+                byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
+                Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
+                List<Artifact> extraArtifacts, boolean emitCrate, Object rdfDatasetFingerprint,
+                String reasoner,
+                List<io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow> importsClosure) {
+            this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
+                    semanticFingerprint, releaseStable, gate, ontologyBytes,
+                    ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
+                    findingLimit, extraArtifacts, emitCrate, rdfDatasetFingerprint, reasoner,
+                    importsClosure, null);
         }
 
         public Request {
@@ -56,6 +111,7 @@ public final class ReleaseBundleService {
             baselineDiff = baselineDiff == null ? null
                     : immutableMap(baselineDiff);
             extraArtifacts = extraArtifacts == null ? List.of() : List.copyOf(extraArtifacts);
+            importsClosure = importsClosure == null ? List.of() : List.copyOf(importsClosure);
         }
 
         @Override
@@ -113,16 +169,31 @@ public final class ReleaseBundleService {
             files.addAll(request.extraArtifacts());
         }
 
-        if (request.license() != null) {
-            List<ReleaseCrate.CrateFile> crateFiles = new ArrayList<>();
+        // Crate emission is gated by the explicit interoperability.ro_crate opt-in, never by
+        // license presence. The crate is generated by the unified ProjectCrateGenerator from a
+        // real snapshot, so it carries counts, QC evidence, detached imports, and a preview
+        // whose digest matches the shipped ro-crate-preview.html bytes.
+        if (request.emitCrate()) {
+            OntologySnapshot snapshot = releaseSnapshot(request);
+            List<ProjectCrateGenerator.AttachedFile> attached = new ArrayList<>();
             for (Artifact file : files) {
-                crateFiles.add(new ReleaseCrate.CrateFile(file.path(), file.mediaType(),
-                        file.sha256(), file.bytes()));
+                if (!file.path().equals(request.ontologyArtifactPath())) {
+                    attached.add(new ProjectCrateGenerator.AttachedFile(file.path(),
+                            file.mediaType(), file.sha256(), file.bytes()));
+                }
             }
-            String crate = ReleaseCrate.toJson(ReleaseCrate.build(request.projectId(), null,
-                    request.versionIri(), request.createdAt(), request.license(),
-                    request.ontologyArtifactPath(), crateFiles));
-            files.add(text("ro-crate-metadata.json", "application/ld+json", crate));
+            ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                    request.projectId(), request.ontologyArtifactPath(), request.ontologyMediaType(),
+                    request.createdAt(), "#release-action", "protege-mcp release preparation",
+                    request.createdAt(), List.of(), ProjectInteroperability.RELEASE_PROFILE,
+                    ProjectInteroperability.OWL2_SPEC, RoCrateVersion.V1_1,
+                    (long) request.ontologyBytes().length,
+                    ArtifactStore.sha256(request.ontologyBytes()));
+            ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generate(
+                    snapshot, options, releaseFallback(request.license()), attached);
+            validateCrateOrThrow(generated, request);
+            files.add(text(ProjectCrateGenerator.PREVIEW_FILE, "text/html", generated.previewHtml()));
+            files.add(text("ro-crate-metadata.json", "application/ld+json", generated.metadataJson()));
         }
 
         List<ReleaseManifest.Artifact> manifestArtifacts = new ArrayList<>();
@@ -139,6 +210,83 @@ public final class ReleaseBundleService {
                 "reports/qc.json", baseline);
         files.add(text("manifest.json", "application/json", ReleaseManifest.toJson(manifest)));
         return new Bundle(files, manifest);
+    }
+
+    /**
+     * Self-validate a generated release crate with the shared project-crate validator and
+     * abort the bundle on any issue. Dry-run previews stamp the deterministic PREVIEW
+     * marker instead of a date; that single placeholder is not a crate defect. Real
+     * timestamps are validated strictly.
+     */
+    static void validateCrateOrThrow(ProjectCrateGenerator.GeneratedCrate generated,
+            Request request) {
+        try {
+            io.github.hakjuoh.protege_mcp.ro_crate.RoCrateValidationResult result =
+                    io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.validate(generated);
+            if (!result.valid()) {
+                boolean previewOnly = "PREVIEW".equals(request.createdAt())
+                        && result.issues().stream()
+                                .allMatch(issue -> "root_date_published_invalid".equals(issue.code())
+                                        || "root_date_published".equals(issue.code()));
+                if (!previewOnly) {
+                    throw new IllegalStateException(
+                            "generated release crate failed self-validation: " + result.issues());
+                }
+            }
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("generated release crate failed self-validation", e);
+        }
+    }
+
+    /**
+     * The snapshot for release-crate generation. Gate callers supply a real snapshot built
+     * via {@code OntologySnapshotFactory}; when none is supplied, synthesize an identity-only
+     * snapshot from the request (counts explicitly 0, empty annotations) so the crate still
+     * validates, with QC evidence attached from the gate. A null ontology IRI yields an
+     * anonymous snapshot, which the generator keys by the root artifact.
+     */
+    private static OntologySnapshot releaseSnapshot(Request request) {
+        OntologySnapshot.QcEvidence qc = qcEvidence(request);
+        if (request.snapshot() != null) {
+            // Always re-attach evidence derived from the aggregated request.gate(), even
+            // when the caller supplied a snapshot: a caller-built snapshot may carry no
+            // QC or QC from a pre-aggregation report, and the crate must reflect the gate.
+            OntologySnapshot supplied = request.snapshot();
+            return new OntologySnapshot(supplied.ontologyIri(), supplied.versionIri(),
+                    supplied.anonymous(), supplied.axiomCount(), supplied.logicalAxiomCount(),
+                    supplied.entityTypeCounts(), supplied.signatureEntityCount(),
+                    supplied.ontologyAnnotationCount(), supplied.directImports(),
+                    supplied.importsClosure(), supplied.annotations(), qc);
+        }
+        if (request.ontologyIri() == null) {
+            return new OntologySnapshot(null, null, true, 0, 0, Map.of(), 0, 0, List.of(),
+                    request.importsClosure(), List.of(), qc);
+        }
+        return new OntologySnapshot(request.ontologyIri(), request.versionIri(), false, 0, 0,
+                Map.of(), 0, 0, List.of(), request.importsClosure(), List.of(), qc);
+    }
+
+    private static OntologySnapshot.QcEvidence qcEvidence(Request request) {
+        GateResult gate = request.gate();
+        List<OntologySnapshot.QcEvidence.StageEvidence> stages = new ArrayList<>();
+        for (io.github.hakjuoh.protege_mcp.contracts.StageResult stage : gate.stages()) {
+            stages.add(new OntologySnapshot.QcEvidence.StageEvidence(stage.stage(),
+                    stage.status().json(), stage.findings().size()));
+        }
+        return new OntologySnapshot.QcEvidence(gate.gate().json(), stages, gate.stagesRan(),
+                gate.stagesSkipped(), gate.findings().size(), request.semanticFingerprint(),
+                request.rdfDatasetFingerprint(), request.policySha256(), request.reasoner(),
+                request.releaseStable());
+    }
+
+    /** License fallback for the generator: the reviewed release license, if any. */
+    private static CrateMetadataMapping.PolicyFallback releaseFallback(Object license) {
+        if (license == null) {
+            return CrateMetadataMapping.PolicyFallback.none();
+        }
+        return new CrateMetadataMapping.PolicyFallback(Map.of("license", license));
     }
 
     /** Collect opt-in release artifacts gated by {@code release.include_mappings}. */

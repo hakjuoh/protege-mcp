@@ -50,7 +50,7 @@ class HeadlessReleaseGateServiceTest {
 
         assertEquals(GateStatus.PASS, result.gate().gate(), result.details()::toString);
         assertNotNull(result.bundle());
-        assertEquals(7, result.bundle().artifacts().size());
+        assertEquals(8, result.bundle().artifacts().size());
         assertEquals(VERSION_IRI, result.details().get("version_iri"));
         assertEquals("deny", result.details().get("network"));
         assertEquals(Boolean.TRUE, result.details().get("snapshot_consistent"));
@@ -89,7 +89,7 @@ class HeadlessReleaseGateServiceTest {
                 request(baseline.resolve("manifest.json")));
 
         assertEquals(GateStatus.PASS, compared.gate().gate(), compared.details()::toString);
-        assertEquals(8, compared.bundle().artifacts().size());
+        assertEquals(9, compared.bundle().artifacts().size());
         @SuppressWarnings("unchecked")
         Map<String, Object> summary = (Map<String, Object>) compared.details().get("baseline");
         assertEquals("compared", summary.get("status"));
@@ -203,6 +203,77 @@ class HeadlessReleaseGateServiceTest {
                         && "warning".equals(finding.severity().json())));
     }
 
+    @Test
+    void policyLicenseOutranksPreExistingCrateLicense() throws Exception {
+        Path policy = fixture(true);
+        String yaml = Files.readString(policy);
+        yaml = yaml.replace("metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}",
+                "metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1,"
+                        + " license: https://example.org/policy-license}");
+        yaml = yaml.replace("validation:\n",
+                "mappings:\n  require_license: true\nvalidation:\n");
+        Files.writeString(policy, yaml);
+        HeadlessReleaseGateService.Result result = evaluate(policy, request(null));
+        assertEquals(GateStatus.PASS, result.gate().gate(), result.details()::toString);
+        String crateJson = new String(result.bundle().artifacts().stream()
+                .filter(a -> "ro-crate-metadata.json".equals(a.path())).findFirst().orElseThrow()
+                .content(), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(crateJson.contains("https://example.org/policy-license"),
+                "policy license must win over the pre-existing crate license");
+    }
+
+    @Test
+    void policyLicenseSatisfiesGovernanceWithoutACrate() throws Exception {
+        Files.writeString(temp.resolve("root.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<" + ROOT_IRI + "> a owl:Ontology ; owl:versionIRI <" + VERSION_IRI + "> .\n");
+        // Minimal valid crate with NO root license: the policy license must satisfy
+        // require_license even though the on-disk crate carries none.
+        writeCrate();
+        String crateJson = Files.readString(temp.resolve("ro-crate-metadata.json"));
+        crateJson = crateJson.replace(
+                "\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",", "");
+        crateJson = crateJson.replace("\"identifier\":\"headless-release-test\"",
+                "\"identifier\":\"license-only\"");
+        Files.writeString(temp.resolve("ro-crate-metadata.json"), crateJson);
+        Path policy = temp.resolve("project.yaml");
+        Files.writeString(policy, "plugin_version: '>=0.9.0'\n"
+                + "project_id: license-only\n"
+                + "root_ontology: " + ROOT_IRI + "\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: false\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: root.ttl\n"
+                + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1,"
+                + " license: { '@id': 'https://example.org/policy-license' }}\n"
+                + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"
+                + "mappings:\n"
+                + "  require_license: true\n"
+                + "validation:\n"
+                + "  required_stages: [interoperability]\n"
+                + "  fail_on: error\n"
+                + "release:\n"
+                + "  format: turtle\n"
+                + "  output_dir: dist\n"
+                + "  require_version_iri: true\n"
+                + "  require_clean_round_trip: true\n");
+        HeadlessReleaseGateService.Result result = evaluate(policy, request(null));
+        assertFalse(result.gate().findings().stream()
+                .anyMatch(f -> "release.license_unavailable".equals(f.id())),
+                () -> result.gate().findings().toString());
+
+        // Without the policy license (and no on-disk crate) the same policy fails the
+        // license check, proving the assertion above is not vacuous.
+        String noLicense = Files.readString(policy).replace(
+                ", license: { '@id': 'https://example.org/policy-license' }", "");
+        Files.writeString(policy, noLicense);
+        HeadlessReleaseGateService.Result denied = evaluate(policy, request(null));
+        assertTrue(denied.gate().findings().stream()
+                .anyMatch(f -> "release.license_unavailable".equals(f.id())),
+                () -> denied.gate().findings().toString());
+    }
+
     private HeadlessReleaseGateService.Result evaluate(Path policy,
             HeadlessReleaseGateService.Request request) throws Exception {
         FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(policy);
@@ -231,7 +302,7 @@ class HeadlessReleaseGateServiceTest {
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"
                 + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
-                + "  additional_profiles: []\n"
+                + "  ro_crate: true\n" + "  additional_profiles: []\n"
                 + "  root_artifact: root.ttl\n"
                 + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"
                 + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"
