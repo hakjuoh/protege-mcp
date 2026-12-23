@@ -1,14 +1,19 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.semanticweb.owlapi.model.OWLOntology;
 
 import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService;
+import io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import org.protege.editor.owl.model.OWLModelManager;
 
@@ -18,38 +23,88 @@ import org.protege.editor.owl.model.OWLModelManager;
  * crate; {@code write=true} persists {@code ro-crate-metadata.json} and
  * {@code ro-crate-preview.html} after self-validation. Emission honors the explicit
  * {@code interoperability.ro_crate} opt-in; when it is off, generation is refused.
+ *
+ * <p>Only the OWL model read runs on the EDT; policy loading, generation, drift, and
+ * writes run on the calling thread. Writes require the read-only/confirmation gate and
+ * the PROJECT_WRITE capability, and always target the loaded policy's project root.
  */
 public final class CrateTools {
 
     private CrateTools() {
     }
 
-    private static CallToolResult generate(OWLModelManager mm, String policyPathArg,
-            String rootArtifactArg, String createdArg, boolean write) {
+    /** Immutable coordinates captured on the EDT; everything else runs off-thread. */
+    private record Live(OWLOntology active, Path document, OntologySnapshot snapshot) {
+    }
+
+    private static Live capture(OWLModelManager mm) {
+        OWLOntology active = mm.getActiveOntology();
+        File documentFile = SidecarPaths.toFile(
+                mm.getOWLOntologyManager().getOntologyDocumentIRI(active));
+        OntologySnapshot snapshot = null;
         try {
-            OWLOntology active = mm.getActiveOntology();
-            java.io.File documentFile = SidecarPaths.toFile(
-                    mm.getOWLOntologyManager().getOntologyDocumentIRI(active));
-            Path document = documentFile == null ? null : documentFile.toPath();
-            ProjectPolicy policy = policyPathArg != null
-                    ? ProjectPolicyLoader.load(Path.of(policyPathArg), document)
-                    : ProjectPolicyLoader.load(null, document);
-            if (policy.loaded() && !ProjectCrateService.crateOptIn(policy)) {
+            snapshot = OntologySnapshotFactory.snapshot(active);
+        } catch (RuntimeException unavailable) {
+            // Generation below re-derives the snapshot from the ontology reference.
+        }
+        return new Live(active, documentFile == null ? null : documentFile.toPath(), snapshot);
+    }
+
+    private static CallToolResult generate(ToolContext ctx, McpSyncServerExchange ex,
+            String policyPathArg, String rootArtifactArg, String createdArg, boolean write) {
+        try {
+            DirectAccessPolicy.Rules rules = policyPathArg != null
+                    ? DirectAccessPolicy.resolve(ctx, ex, policyPathArg)
+                    : DirectAccessPolicy.resolve(ctx, ex);
+            if (write) {
+                // Headless/test contexts have no controller; only gate when one exists.
+                if (ctx.controller() != null) {
+                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex,
+                            "write project RO-Crate metadata");
+                    if (denied != null) {
+                        return denied;
+                    }
+                }
+                DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_WRITE);
+            }
+            Live live = ctx.access().compute(CrateTools::capture);
+            // Use the path authorized by DirectAccessPolicy.resolve (containment-checked)
+            // and a bootstrap-tolerant load: first-run generation creates the manifest,
+            // so its absence must not invalidate the policy here.
+            Path policyPath = null;
+            if (policyPathArg != null) {
+                Object authorized = rules.authorizedPolicyArguments(
+                        Map.of("policy_path", policyPathArg)).get("policy_path");
+                policyPath = authorized instanceof String text ? Path.of(text)
+                        : rules.readPath(policyPathArg);
+            }
+            ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
+                    policyPath, live.document(), null, null, true);
+            if (!policy.loaded() || policy.projectRoot() == null) {
+                return Tools.error("RO-Crate generation requires a loaded project policy "
+                        + "with a project root; load a project policy first.");
+            }
+            if (!ProjectCrateService.crateOptIn(policy)) {
                 return Tools.error("RO-Crate generation is not opted in: set "
                         + "interoperability.ro_crate: true in the project policy first.");
             }
-            String projectId = policy.loaded()
-                    ? String.valueOf(policy.effective().get("project_id")) : "my-project";
+            if (write) {
+                // Re-check after the EDT capture: read-only can flip mid-call.
+                if (ctx.controller() != null && ctx.controller().isReadOnly()) {
+                    return WriteTools.readOnlyDenied();
+                }
+                DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_WRITE);
+            }
+            String projectId = String.valueOf(policy.effective().get("project_id"));
             ProjectCrateService.Generation generation = ProjectCrateService.generate(
-                    active, null, policy.loaded() ? policy : null, projectId,
+                    live.active(), null, policy, projectId,
                     rootArtifactArg, null, createdArg, null);
             Map<String, Object> out = generation.toMap();
             out.put("wrote", false);
             if (write) {
-                Path target = policy.loaded() && policy.projectRoot() != null
-                        ? policy.projectRoot().resolve(generation.crate().version().metadataFile())
-                        : Path.of(generation.crate().version().metadataFile());
-                java.util.List<Path> written = ProjectCrateService.write(generation, target);
+                Path target = policy.projectRoot().resolve(
+                        generation.crate().version().metadataFile());
+                List<Path> written = ProjectCrateService.write(generation, target);
                 out.put("wrote", true);
                 out.put("written", written.stream().map(Path::toString).toList());
             }
@@ -66,12 +121,7 @@ public final class CrateTools {
             String policyPathArg = Tools.optString(a, "policy_path");
             String rootArtifactArg = Tools.optString(a, "root_artifact");
             String createdArg = Tools.optString(a, "created_at");
-            try {
-                return ctx.access().compute(mm -> generate(mm, policyPathArg, rootArtifactArg,
-                        createdArg, write));
-            } catch (RuntimeException e) {
-                return Tools.error("crate generation failed: " + e.getMessage());
-            }
+            return generate(ctx, ex, policyPathArg, rootArtifactArg, createdArg, write);
         });
     }
 }

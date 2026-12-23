@@ -128,13 +128,17 @@ public final class ProjectCrateService {
     /** Self-validate the generated crate in memory. */
     public static RoCrateValidationResult validate(ProjectCrateGenerator.GeneratedCrate generated)
             throws IOException {
-        Path temp = Files.createTempFile("protege-mcp-crate-", ".json");
+        // The validator requires the exact version metadata filename, so validate from a
+        // temporary directory using that name rather than a random temp file.
+        Path dir = Files.createTempDirectory("protege-mcp-crate-");
         try {
-            Files.writeString(temp, generated.metadataJson(), StandardCharsets.UTF_8);
-            return RoCrateProjectProfileValidator.validate(temp, generated.version(),
+            Path manifest = dir.resolve(generated.version().metadataFile());
+            Files.writeString(manifest, generated.metadataJson(), StandardCharsets.UTF_8);
+            return RoCrateProjectProfileValidator.validate(manifest, generated.version(),
                     generated.profile());
         } finally {
-            Files.deleteIfExists(temp);
+            Files.deleteIfExists(dir.resolve(generated.version().metadataFile()));
+            Files.deleteIfExists(dir);
         }
     }
 

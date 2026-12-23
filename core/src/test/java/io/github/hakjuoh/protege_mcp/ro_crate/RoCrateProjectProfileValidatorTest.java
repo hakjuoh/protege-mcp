@@ -275,6 +275,47 @@ class RoCrateProjectProfileValidatorTest {
     }
 
     @Test
+    void descriptorConformanceMustBeExactlyTheVersionSpecification(@TempDir Path temp)
+            throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        // Mix a profile IRI into the descriptor conformsTo.
+        for (Object entity : (List<?>) doc.get("@graph")) {
+            if (entity instanceof Map<?, ?> map && "ro-crate-metadata.json".equals(map.get("@id"))) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mutable = (Map<String, Object>) map;
+                mutable.put("conformsTo", List.of(ref(RoCrateVersion.V1_1.specification()),
+                        ref(PROJECT_PROFILE)));
+            }
+        }
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        assertCode(RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile()), "descriptor_conformance_exact");
+    }
+
+    @Test
+    void extensionFieldsAreShapeCheckedOnEveryEntity(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        String ext = io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension.NAMESPACE;
+        for (Object entity : (List<?>) doc.get("@graph")) {
+            if (entity instanceof Map<?, ?> map && "ontology.ttl".equals(map.get("@id"))) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mutable = (Map<String, Object>) map;
+                mutable.put(ext + "qcStagesRan", "one");
+                mutable.put(ext + "qcFindingCount", -1);
+                mutable.put(ext + "reasoner", "");
+            }
+        }
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        RoCrateValidationResult result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertCode(result, "extension_string_array");
+        assertCode(result, "extension_qc_finding_count");
+        assertCode(result, "extension_reasoner");
+    }
+
+    @Test
     void formatLookupIsExplicitAndDefaultsAreOwnedByTheConsumer() {
         assertEquals(RoCrateVersion.V1_3, RoCrateVersion.fromFormat("ro-crate-1.3"));
         try {

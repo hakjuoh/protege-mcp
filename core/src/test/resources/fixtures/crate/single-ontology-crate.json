@@ -69,6 +69,7 @@
     "@id" : "ontology.ttl",
     "@type" : "File",
     "name" : "ontology.ttl",
+    "encodingFormat" : "text/turtle",
     "about" : {
       "@id" : "https://example.org/ont/root"
     }

@@ -134,6 +134,14 @@ final class ProjectPolicyDiscovery {
     static ProjectPolicy read(Discovery discovery, String activeOntologyIri,
             Collection<String> installedReasoners, boolean forbidExternalPaths,
             ReadInterlock beforeParse, ReadInterlock afterSemanticValidation) {
+        return read(discovery, activeOntologyIri, installedReasoners, forbidExternalPaths,
+                false, beforeParse, afterSemanticValidation);
+    }
+
+    static ProjectPolicy read(Discovery discovery, String activeOntologyIri,
+            Collection<String> installedReasoners, boolean forbidExternalPaths,
+            boolean deferInteropManifest,
+            ReadInterlock beforeParse, ReadInterlock afterSemanticValidation) {
         List<PolicyIssue> issues = new PolicyIssues();
         Path path;
         BasicFileAttributes capturedAttributes;
@@ -223,12 +231,20 @@ final class ProjectPolicyDiscovery {
                     Collections.emptyMap(), Collections.emptyMap(), issues);
         }
         return parse(discovery, path, bytes, activeOntologyIri, installedReasoners,
-                forbidExternalPaths, afterSemanticValidation);
+                forbidExternalPaths, deferInteropManifest, afterSemanticValidation);
     }
 
     static ProjectPolicy parse(Discovery discovery, Path path, byte[] bytes,
             String activeOntologyIri, Collection<String> installedReasoners,
             boolean forbidExternalPaths, ReadInterlock afterSemanticValidation) {
+        return parse(discovery, path, bytes, activeOntologyIri, installedReasoners,
+                forbidExternalPaths, false, afterSemanticValidation);
+    }
+
+    static ProjectPolicy parse(Discovery discovery, Path path, byte[] bytes,
+            String activeOntologyIri, Collection<String> installedReasoners,
+            boolean forbidExternalPaths, boolean deferInteropManifest,
+            ReadInterlock afterSemanticValidation) {
         List<PolicyIssue> issues = new PolicyIssues();
         if (bytes.length > ProjectPolicyLoader.MAX_POLICY_BYTES) {
             issues.add(error("policy_too_large", "policy_path", "Policy is " + bytes.length
@@ -329,7 +345,8 @@ final class ProjectPolicyDiscovery {
         }
         Map<String, List<Path>> assets = new LinkedHashMap<>();
         ProjectPolicySemanticValidator.semanticValidation(effective, path, projectRoot,
-                installedReasoners, !authoredRoCrateFormat, forbidExternalPaths, assets, issues);
+                installedReasoners, !authoredRoCrateFormat, forbidExternalPaths,
+                deferInteropManifest, assets, issues);
         try {
             afterSemanticValidation.run();
         } catch (IOException | RuntimeException changed) {

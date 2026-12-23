@@ -74,13 +74,20 @@ final class ProjectPolicyScaffold {
         ProjectPolicyTemplate.Template template = ProjectPolicyTemplate.render(projectId,
                 ontologyIri, rootArtifact, reasoner);
         byte[] policyBytes = template.yaml().getBytes(StandardCharsets.UTF_8);
-        byte[] metadataBytes = snapshot != null
-                ? metadata(snapshot, projectId, rootArtifact)
-                : metadata(projectId, rootArtifact, ontologyIri);
+        byte[] metadataBytes;
+        byte[] previewHtmlBytes = null;
+        if (snapshot != null) {
+            io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.GeneratedCrate generated =
+                    snapshotCrate(snapshot, projectId, rootArtifact);
+            metadataBytes = generated.metadataJson().getBytes(StandardCharsets.UTF_8);
+            previewHtmlBytes = generated.previewHtml().getBytes(StandardCharsets.UTF_8);
+        } else {
+            metadataBytes = metadata(projectId, rootArtifact, ontologyIri);
+        }
         CatalogBoundaryHint catalogBoundary = inspectCatalogBoundary(document.getParent(), projectRoot);
         return new Scaffold(projectRoot, projectId, ProjectPolicyTemplate.GENERAL, template.pluginVersion(),
                 rootArtifact, template, policyBytes, null,
-                metadataBytes, catalogBoundary);
+                metadataBytes, catalogBoundary, previewHtmlBytes);
     }
 
     private static String reasoner(List<String> installed, String selected) {
@@ -140,17 +147,22 @@ final class ProjectPolicyScaffold {
     /** Content-describing scaffold metadata built from a live snapshot via the shared generator. */
     static byte[] metadata(io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot,
             String projectId, String rootArtifact) {
+        return snapshotCrate(snapshot, projectId, rootArtifact).metadataJson()
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.GeneratedCrate
+            snapshotCrate(io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot,
+                    String projectId, String rootArtifact) {
         io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.Options options =
                 new io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.Options(
                         projectId, rootArtifact, mediaType(rootArtifact),
                         LocalDate.now(ZoneOffset.UTC).toString(), null, null, null,
                         List.of(), null, null, io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1);
-        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.GeneratedCrate generated =
-                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.generate(
-                        snapshot, options,
-                        io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback.none(),
-                        List.of());
-        return generated.metadataJson().getBytes(StandardCharsets.UTF_8);
+        return io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.generate(
+                snapshot, options,
+                io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback.none(),
+                List.of());
     }
 
     private static Map<String, Object> entity(String id, Object type) {
@@ -285,6 +297,14 @@ final class ProjectPolicyScaffold {
 
     record Scaffold(Path projectRoot, String projectId, String profile, String pluginVersion,
             String rootArtifact, ProjectPolicyTemplate.Template template, byte[] policyBytes,
-            Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary) {
+            Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary,
+            byte[] previewHtmlBytes) {
+
+        Scaffold(Path projectRoot, String projectId, String profile, String pluginVersion,
+                String rootArtifact, ProjectPolicyTemplate.Template template, byte[] policyBytes,
+                Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary) {
+            this(projectRoot, projectId, profile, pluginVersion, rootArtifact, template,
+                    policyBytes, metadataPath, metadataBytes, catalogBoundary, null);
+        }
     }
 }

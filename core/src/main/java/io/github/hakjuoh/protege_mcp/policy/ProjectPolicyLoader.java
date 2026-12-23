@@ -52,6 +52,25 @@ public final class ProjectPolicyLoader {
                 forbidExternalPaths, () -> { }, () -> { });
     }
 
+    /**
+     * Bootstrap-tolerant load for first-run crate generation: skips only the
+     * interoperability-manifest existence check so generation can create the
+     * manifest. All other validation is unchanged.
+     */
+    public static ProjectPolicy loadForCrateBootstrap(Path explicitPolicy, Path ontologyDocument,
+            String activeOntologyIri, Collection<String> installedReasoners,
+            boolean forbidExternalPaths) {
+        Discovery discovery = ProjectPolicyDiscovery.discover(explicitPolicy, ontologyDocument);
+        if (discovery.path() == null) {
+            if (discovery.issue() == null) {
+                return ProjectPolicy.notFound();
+            }
+            return ProjectPolicyDiscovery.invalidDiscovery(discovery);
+        }
+        return ProjectPolicyDiscovery.read(discovery, activeOntologyIri, installedReasoners,
+                forbidExternalPaths, true, () -> { }, () -> { });
+    }
+
     /** Test seam for a deterministic directory-swap immediately after the stable source read. */
     static ProjectPolicy load(Path explicitPolicy, Path ontologyDocument,
             String activeOntologyIri, Collection<String> installedReasoners,

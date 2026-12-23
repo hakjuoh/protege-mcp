@@ -396,11 +396,14 @@ public final class Main {
         if (args.length < 2 || !"generate".equals(args[1])) {
             throw new IllegalArgumentException("usage: crate generate --project FILE --ontology FILE [--created-at UTC] [--write]");
         }
-        Options opts = parse(args, Set.of("--project", "--ontology", "--created-at"),
+        Options opts = parse(java.util.Arrays.copyOfRange(args, 1, args.length),
+                Set.of("--project", "--ontology", "--created-at"),
                 Set.of("--write", "--no-network", "--no-external"));
         Path policyPath = Path.of(required(opts, "--project"));
         Path ontologyPath = Path.of(required(opts, "--ontology"));
-        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
+        // Bootstrap-tolerant: the manifest this command creates may not exist yet.
+        ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
+                policyPath, null, null, null, true);
         if (!policy.valid()) {
             Map<String, Object> invalid = CliReportFormatter.policyResult(policy);
             invalid.put("scope", "crate");
@@ -417,7 +420,16 @@ public final class Main {
             out.println();
             return 2;
         }
+        boolean noNetwork = opts.flags.contains("--no-network");
+        boolean noExternal = opts.flags.contains("--no-external");
         List<String> unresolved = new ArrayList<>();
+        // Honor --no-network/--no-external: crate generation loads only the local
+        // ontology document, so network access is never used; refuse remote
+        // operands when either flag is set rather than silently ignoring them.
+        if ((noNetwork || noExternal) && !Files.isRegularFile(ontologyPath)) {
+            throw new IllegalArgumentException("--no-network/--no-external requires a local "
+                    + "ontology file: " + ontologyPath);
+        }
         OWLOntology ontology = loadDocument(new ResolvedOperand(ontologyPath, null, null),
                 unresolved, true);
         io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.Generation generation =
@@ -428,9 +440,10 @@ public final class Main {
         result.put("scope", "crate");
         result.put("wrote", false);
         if (opts.flags.contains("--write")) {
-            Path target = policy.projectRoot() != null
-                    ? policy.projectRoot().resolve(generation.crate().version().metadataFile())
-                    : Path.of(generation.crate().version().metadataFile());
+            if (policy.projectRoot() == null) {
+                throw new IllegalStateException("cannot write crate: policy has no project root");
+            }
+            Path target = policy.projectRoot().resolve(generation.crate().version().metadataFile());
             java.util.List<Path> written =
                     io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.write(
                             generation, target);

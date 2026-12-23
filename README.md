@@ -17,7 +17,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
 | [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) + recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
-| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 110 tools by category. |
+| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 111 tools by category. |
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 15 guided workflows available to MCP clients. |
 | [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, diffs, and the 54-tool stdio MCP server without Protégé. |
 | [Ontology CI](https://hakjuoh.github.io/protege-mcp/ci.html) | Gate ontology PRs with the reusable, fork-safe workflow: full project QC, parallel suites, JSON/JUnit/SARIF/Markdown evidence, and diff annotations. |
@@ -31,7 +31,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 
 ## Highlights
 
-- **110 structured tools, 15 guided prompts, and 4 on-demand workflow guides** over the live, active
+- **111 structured tools, 15 guided prompts, and 4 on-demand workflow guides** over the live, active
   ontology (plus **54 headless `stdio` tools**, 5 headless prompts, and 4 guide resources) — explore, inspect Protégé UI panels and selections,
   edit, bulk-refactor, audit modeling quality and FOL alignment, diagnose missing inferences, compile
   cross-framework bridges, author ABox fixtures and verification suites, run SWRL rules, SPARQL 1.1, and
@@ -62,7 +62,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   ROBOT-compatible `.rq` SPARQL/DL competency questions, multi-SHACL shapes, parallel CLI validation with
   single-run JSON/JUnit/SARIF/Markdown output, `--graph-mode` and `--obfuscate` reporting, and opt-in
   RO-Crate metadata & W3C RDFC-1.0 dataset identity.
-- **Enforced project boundaries & capability gating** — all 110 tools declare capabilities in
+- **Enforced project boundaries & capability gating** — all 111 tools declare capabilities in
   `BuiltInTool`, confine direct paths below the canonical project root, block unapproved remote fetches,
   resolve local imports via OASIS `catalog-v001.xml`, support dynamic per-session `tool-profile` negotiation
   (`full`, `authoring`, `qc-only`, `read-only`) and `OutputSchemaProfile` wire scaling (`full`,

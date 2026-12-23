@@ -89,6 +89,8 @@ final class ReleaseGate {
         final Object license;                          // reviewed project RO-Crate value (nullable)
         final String policySha256;                     // nullable
         final String semanticFingerprint;
+        final Object rdfDatasetFingerprint;
+        final String reasoner;
         final boolean releaseStable;
         final boolean emitCrate;
         final boolean releaseInputsAligned;
@@ -118,6 +120,8 @@ final class ReleaseGate {
             this.license = b.license;
             this.policySha256 = b.policySha256;
             this.semanticFingerprint = b.semanticFingerprint;
+            this.rdfDatasetFingerprint = b.rdfDatasetFingerprint;
+            this.reasoner = b.reasoner;
             this.releaseStable = b.releaseStable;
             this.emitCrate = b.emitCrate;
             this.releaseInputsAligned = b.releaseInputsAligned;
@@ -154,6 +158,8 @@ final class ReleaseGate {
             Object license;
             String policySha256;
             String semanticFingerprint;
+            Object rdfDatasetFingerprint;
+            String reasoner;
             boolean releaseStable;
             boolean emitCrate;
             boolean releaseInputsAligned;
@@ -404,6 +410,8 @@ final class ReleaseGate {
         b.emitCrate = crateOptIn(policy);
         b.policySha256 = policy.digest();
         b.semanticFingerprint = str(qc.get("semantic_fingerprint"));
+        b.rdfDatasetFingerprint = qc.get("rdf_dataset_fingerprint");
+        b.reasoner = str(qc.get("reasoner"));
         b.releaseStable = releaseStable && releaseInputsAligned;
         b.releaseInputsAligned = releaseInputsAligned;
         b.qcGate = qcGate;
@@ -758,7 +766,8 @@ final class ReleaseGate {
                 outcome.semanticFingerprint, outcome.releaseStable, outcome.gate,
                 outcome.ontologyBytes, outcome.ontologyArtifactPath, outcome.ontologyMediaType,
                 outcome.baselineDiff, str(outcome.baseline.get("version_iri")), outcome.limit,
-                outcome.extraArtifacts, outcome.emitCrate, null, null));
+                outcome.extraArtifacts, outcome.emitCrate,
+                outcome.rdfDatasetFingerprint, outcome.reasoner));
     }
 
     /** Explicit {@code interoperability.ro_crate} opt-in: true only when set to {@code true}. */

@@ -57,6 +57,15 @@ public final class ReleaseCrate {
     public static Map<String, Object> build(String projectId, String description, String versionIri,
             String createdAt, Object license, String rootArtifactPath, List<CrateFile> files,
             Evidence evidence) {
+        return build(projectId, description, versionIri, createdAt, license, rootArtifactPath,
+                files, evidence, List.of());
+    }
+
+    /** Full build with detached import-closure entities from the imports closure. */
+    public static Map<String, Object> build(String projectId, String description, String versionIri,
+            String createdAt, Object license, String rootArtifactPath, List<CrateFile> files,
+            Evidence evidence,
+            List<io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow> importsClosure) {
         List<Map<String, Object>> graph = new ArrayList<>();
 
         // Metadata descriptor: base RO-Crate spec only. Profile conformance lives on the root.
@@ -75,6 +84,7 @@ public final class ReleaseCrate {
         root.put("description", description == null
                 ? "protege-mcp verified ontology release" : description);
         root.put("datePublished", createdAt);
+        root.put("identifier", projectId);
         if (license != null) {
             // Preserve reviewed project metadata. Inventing a default license would create a
             // syntactically valid crate containing a false legal assertion.
@@ -90,6 +100,12 @@ public final class ReleaseCrate {
         }
         if (evidence != null && evidence.ontologyIri() != null) {
             hasPart.add(idRef(evidence.ontologyIri()));
+        }
+        for (io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow row : importsClosure) {
+            if ("root".equals(row.role())) continue;
+            String key = row.ontologyIri() != null ? row.ontologyIri()
+                    : row.versionIri() != null ? row.versionIri() : row.documentIri();
+            if (key != null) hasPart.add(idRef(key));
         }
         root.put("hasPart", hasPart);
         if (rootArtifactPath != null) {
@@ -139,6 +155,29 @@ public final class ReleaseCrate {
             graph.add(ontology);
         }
 
+        // Detached import-closure entities.
+        for (io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow row : importsClosure) {
+            if ("root".equals(row.role())) continue;
+            String id = row.ontologyIri() != null ? row.ontologyIri()
+                    : row.versionIri() != null ? row.versionIri() : row.documentIri();
+            if (id == null) continue;
+            Map<String, Object> detached = new LinkedHashMap<>();
+            detached.put("@id", id);
+            detached.put("@type", "Dataset");
+            detached.put("name", id);
+            if (row.versionIri() != null) {
+                detached.put("version", row.versionIri());
+                detached.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#versionIri",
+                        row.versionIri());
+            }
+            detached.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#importRole",
+                    row.role());
+            detached.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#importDepth",
+                    row.depth());
+            detached.put("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#detached", true);
+            graph.add(detached);
+        }
+
         // File entities with contentSize + wfrun#sha256.
         for (CrateFile file : files) {
             Map<String, Object> entity = new LinkedHashMap<>();
@@ -149,7 +188,11 @@ public final class ReleaseCrate {
                 entity.put("encodingFormat", file.encodingFormat());
             }
             entity.put("contentSize", Long.toString(file.bytes()));
-            entity.put("sha256", stripPrefix(file.sha256()));
+            entity.put(SHA256_TERM, stripPrefix(file.sha256()));
+            if (rootArtifactPath != null && rootArtifactPath.equals(file.path())
+                    && evidence != null && evidence.ontologyIri() != null) {
+                entity.put("about", idRef(evidence.ontologyIri()));
+            }
             graph.add(entity);
         }
 
@@ -185,9 +228,9 @@ public final class ReleaseCrate {
         profile.put("version", "1.0");
         graph.add(profile);
 
-        // String base context plus a local term map for the checksum property.
+        // String-only @context: the checksum term is written as its full IRI on entities.
         Map<String, Object> crate = new LinkedHashMap<>();
-        crate.put("@context", List.of(RO_CRATE_CONTEXT, Map.of("sha256", SHA256_TERM)));
+        crate.put("@context", RO_CRATE_CONTEXT);
         crate.put("@graph", graph);
         return crate;
     }

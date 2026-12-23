@@ -222,7 +222,8 @@ public final class HeadlessReleaseGateService {
                     snapshot.fingerprint().semanticFingerprint(), true, gate, serialized.content(),
                     "ontology" + format.extension(), format.mediaType(), baseline.diff(),
                     string(baseline.summary().get("version_iri")), request.limit(), extras,
-                    crateOptIn, null, null));
+                    crateOptIn, qc.report().rdfDatasetFingerprint(),
+                    qc.report().request().selectedReasoner()));
         }
 
         Map<String, Object> details = new LinkedHashMap<>();

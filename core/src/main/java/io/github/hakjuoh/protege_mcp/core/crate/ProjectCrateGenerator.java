@@ -54,12 +54,17 @@ public final class ProjectCrateGenerator {
             List<String> additionalProfiles,
             String profileIri,
             String ontologySpecificationIri,
-            RoCrateVersion version) {
+            RoCrateVersion version,
+            Long rootArtifactBytes,
+            String rootArtifactSha256) {
 
         public Options {
             if (projectId == null || projectId.isBlank() || rootArtifact == null
                     || rootArtifact.isBlank() || datePublished == null || datePublished.isBlank()) {
                 throw new IllegalArgumentException("crate options need projectId, rootArtifact, datePublished");
+            }
+            if (rootArtifactMediaType == null || rootArtifactMediaType.isBlank()) {
+                rootArtifactMediaType = defaultMediaType(rootArtifact);
             }
             if (actionId == null || actionId.isBlank()) actionId = "#crate-action";
             if (actionName == null || actionName.isBlank()) actionName = "protege-mcp crate generation";
@@ -74,12 +79,34 @@ public final class ProjectCrateGenerator {
 
         public static Options project(String projectId, String rootArtifact, String datePublished) {
             return new Options(projectId, rootArtifact, null, datePublished, null, null, null,
-                    List.of(), null, null, RoCrateVersion.V1_1);
+                    List.of(), null, null, RoCrateVersion.V1_1, null, null);
+        }
+
+        /** Convenience constructor without root-artifact size/digest evidence. */
+        public Options(String projectId, String rootArtifact, String rootArtifactMediaType,
+                String datePublished, String actionId, String actionName, String actionEndTime,
+                List<String> additionalProfiles, String profileIri,
+                String ontologySpecificationIri, RoCrateVersion version) {
+            this(projectId, rootArtifact, rootArtifactMediaType, datePublished, actionId,
+                    actionName, actionEndTime, additionalProfiles, profileIri,
+                    ontologySpecificationIri, version, null, null);
         }
     }
 
     /** One attached (bundled) file: crate-relative path, media type, digest, size. */
     public record AttachedFile(String path, String encodingFormat, String sha256, long bytes) { }
+
+    /** Default media type for a root artifact by file extension; null when unknown. */
+    public static String defaultMediaType(String artifact) {
+        if (artifact == null) return null;
+        String lower = artifact.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".ttl")) return "text/turtle";
+        if (lower.endsWith(".owl") || lower.endsWith(".rdf")) return "application/rdf+xml";
+        if (lower.endsWith(".jsonld")) return "application/ld+json";
+        if (lower.endsWith(".nt")) return "application/n-triples";
+        if (lower.endsWith(".nq")) return "application/n-quads";
+        return null;
+    }
 
     /** The generated crate: metadata graph, preview HTML, and the validation profile it satisfies. */
     public record GeneratedCrate(Map<String, Object> metadata, String previewHtml,
@@ -95,9 +122,11 @@ public final class ProjectCrateGenerator {
                 if (entity instanceof Map<?, ?> map && "File".equals(map.get("@type"))
                         && map.get("@id") instanceof String id && !id.startsWith("#")) {
                     Object size = map.get("contentSize");
+                    String digest = map.get("https://w3id.org/ro/terms/workflow-run#sha256")
+                            instanceof String s ? s : map.get("sha256") instanceof String s2 ? s2 : null;
                     files.add(new AttachedFile(id,
                             map.get("encodingFormat") instanceof String f ? f : null,
-                            map.get("sha256") instanceof String s ? s : null,
+                            digest,
                             size instanceof String t ? Long.parseLong(t) : 0L));
                 }
             }
@@ -107,9 +136,17 @@ public final class ProjectCrateGenerator {
 
     public static GeneratedCrate generate(OntologySnapshot snapshot, Options options,
             CrateMetadataMapping.PolicyFallback policy, List<AttachedFile> attached) {
+        return generate(snapshot, options, policy, attached, List.of());
+    }
+
+    /** Generate over a root snapshot plus additional bound-ontology snapshots (multi-ontology). */
+    public static GeneratedCrate generate(OntologySnapshot snapshot, Options options,
+            CrateMetadataMapping.PolicyFallback policy, List<AttachedFile> attached,
+            List<OntologySnapshot> extraSnapshots) {
         if (snapshot == null || options == null) {
             throw new IllegalArgumentException("snapshot and options are required");
         }
+        List<OntologySnapshot> extras = extraSnapshots == null ? List.of() : extraSnapshots;
         CrateMetadataMapping.PolicyFallback fallback = policy == null
                 ? CrateMetadataMapping.PolicyFallback.none() : policy;
         CrateMetadataMapping.MappedMetadata mapped = CrateMetadataMapping.map(snapshot, fallback);
@@ -152,8 +189,17 @@ public final class ProjectCrateGenerator {
             hasPart.add(ref(snapshot.ontologyIri()));
         }
         for (ImportedOntologyRow row : snapshot.importsClosure()) {
-            if (!"root".equals(row.role()) && row.ontologyIri() != null) {
-                hasPart.add(ref(row.ontologyIri()));
+            if (!"root".equals(row.role())) {
+                String key = row.ontologyIri() != null ? row.ontologyIri()
+                        : row.versionIri() != null ? row.versionIri() : row.documentIri();
+                if (key != null) {
+                    hasPart.add(ref(key));
+                }
+            }
+        }
+        for (OntologySnapshot extra : extras) {
+            if (extra.ontologyIri() != null) {
+                hasPart.add(ref(extra.ontologyIri()));
             }
         }
         for (AttachedFile file : attached == null ? List.<AttachedFile>of() : attached) {
@@ -183,6 +229,12 @@ public final class ProjectCrateGenerator {
         if (snapshot.ontologyIri() != null) {
             graph.add(ontologyEntity(snapshot, mapped, options, hash));
         }
+        for (OntologySnapshot extra : extras) {
+            if (extra.ontologyIri() != null) {
+                graph.add(ontologyEntity(extra, CrateMetadataMapping.map(extra, fallback),
+                        options, snapshotHash(extra)));
+            }
+        }
         for (ImportedOntologyRow row : snapshot.importsClosure()) {
             if (!"root".equals(row.role())) {
                 graph.add(importEntity(row));
@@ -195,6 +247,15 @@ public final class ProjectCrateGenerator {
         artifact.put("name", options.rootArtifact());
         if (options.rootArtifactMediaType() != null) {
             artifact.put("encodingFormat", options.rootArtifactMediaType());
+        }
+        if (options.rootArtifactBytes() != null) {
+            artifact.put("contentSize", Long.toString(options.rootArtifactBytes()));
+        }
+        if (options.rootArtifactSha256() != null) {
+            artifact.put("https://w3id.org/ro/terms/workflow-run#sha256",
+                    options.rootArtifactSha256().startsWith("sha256:")
+                            ? options.rootArtifactSha256().substring(7)
+                            : options.rootArtifactSha256());
         }
         if (snapshot.ontologyIri() != null) {
             artifact.put("about", ref(snapshot.ontologyIri()));

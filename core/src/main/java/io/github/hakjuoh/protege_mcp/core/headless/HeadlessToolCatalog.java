@@ -180,6 +180,17 @@ public final class HeadlessToolCatalog {
                 objectSchema(Map.of(
                         "dry_run", bool("When true (default), report the target without writing."),
                         "output", path("Optional project-relative output file.")), List.of())));
+        definitions.add(definition("generate_project_crate",
+                "Generate a project RO-Crate preview from the active ontology and fixed policy. "
+                        + "Preview by default; write=true persists the crate under the project root "
+                        + "after self-validation. Requires interoperability.ro_crate opt-in.",
+                objectSchema(Map.of(
+                        "write", bool("When true, write ro-crate-metadata.json and preview HTML "
+                                + "under the project root (default false)."),
+                        "root_artifact", path("Optional root artifact override."),
+                        "created_at", Map.of("type", "string", "maxLength", 128,
+                                "description", "Optional ISO-8601 UTC creation timestamp.")),
+                        List.of())));
         for (String parityTool : HeadlessParityToolSchemas.toolNames()) {
             definitions.add(parityDefinition(parityTool));
         }

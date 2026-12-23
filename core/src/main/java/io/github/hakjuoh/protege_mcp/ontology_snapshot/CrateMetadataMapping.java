@@ -133,6 +133,11 @@ public final class CrateMetadataMapping {
         }
         Object policyLicense = fallback.values().get("license");
         if (policyLicense instanceof String text && !text.isBlank()) {
+            if (isAbsoluteIri(text)) {
+                Map<String, Object> ref = new LinkedHashMap<>();
+                ref.put("@id", text);
+                return ref;
+            }
             return text;
         }
         if (policyLicense instanceof Map<?, ?> map && map.get("@id") instanceof String id
@@ -181,6 +186,10 @@ public final class CrateMetadataMapping {
         return creators;
     }
 
+    private static boolean isAbsoluteIri(String value) {
+        return value.matches("^[A-Za-z][A-Za-z0-9+.-]*:\\S+$");
+    }
+
     private static Map<String, Object> licenseEntity(String id) {
         Map<String, Object> entity = new LinkedHashMap<>();
         entity.put("@id", id);
@@ -195,29 +204,29 @@ public final class CrateMetadataMapping {
      */
     public static java.util.Optional<String> firstLiteral(OntologySnapshot snapshot,
             String... properties) {
-        List<OntologyAnnotation> candidates = new ArrayList<>();
-        for (OntologyAnnotation annotation : snapshot.annotations()) {
-            boolean wanted = false;
-            for (String property : properties) {
-                if (property.equals(annotation.propertyIri())) {
-                    wanted = true;
-                    break;
+        // Property priority is outer: a higher-priority property wins over any language
+        // preference for a lower-priority property (e.g. dcterms:title over rdfs:label).
+        for (String property : properties) {
+            List<OntologyAnnotation> candidates = new ArrayList<>();
+            for (OntologyAnnotation annotation : snapshot.annotations()) {
+                if (property.equals(annotation.propertyIri()) && annotation.isLiteral()
+                        && annotation.literalValue() != null
+                        && !annotation.literalValue().isBlank()) {
+                    candidates.add(annotation);
                 }
             }
-            if (wanted && annotation.isLiteral() && annotation.literalValue() != null
-                    && !annotation.literalValue().isBlank()) {
-                candidates.add(annotation);
-            }
-        }
-        for (String language : new String[] { "en", "x-default", null }) {
-            for (OntologyAnnotation candidate : candidates) {
-                if (language == null ? candidate.language() == null
-                        : language.equalsIgnoreCase(candidate.language() == null ? "" : candidate.language())) {
-                    return java.util.Optional.of(candidate.literalValue());
+            for (String language : new String[] { "en", "x-default", null }) {
+                for (OntologyAnnotation candidate : candidates) {
+                    if (language == null ? candidate.language() == null
+                            : language.equalsIgnoreCase(candidate.language() == null ? "" : candidate.language())) {
+                        return java.util.Optional.of(candidate.literalValue());
+                    }
                 }
             }
+            if (!candidates.isEmpty()) {
+                return java.util.Optional.of(candidates.get(0).literalValue());
+            }
         }
-        return candidates.isEmpty() ? java.util.Optional.empty()
-                : java.util.Optional.of(candidates.get(0).literalValue());
+        return java.util.Optional.empty();
     }
 }

@@ -185,6 +185,7 @@ public final class HeadlessToolService {
                 case "run_release_gate" -> release(args, true);
                 case "prepare_release" -> release(args, bool(args, "dry_run", true));
                 case "export_audit_log" -> exportAudit(args);
+                case "generate_project_crate" -> generateProjectCrate(args);
                 case "summarize_ontology", "get_ontology_context",
                         "search_entities", "get_entity", "get_entity_context",
                         "get_axioms_for_entity", "sparql_schema", "sparql_validate",
@@ -1192,6 +1193,41 @@ public final class HeadlessToolService {
 
     private ProjectPolicy loadPolicy() {
         return ProjectPolicyLoader.load(policyPath, null, null, null, true);
+    }
+
+    private Map<String, Object> generateProjectCrate(Map<String, Object> args) throws IOException {
+        // Bootstrap-tolerant: first-run generation creates the manifest.
+        ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
+                policyPath, null, null, null, true);
+        if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
+            throw new IllegalArgumentException("generate_project_crate requires a valid loaded "
+                    + "project policy with a project root.");
+        }
+        if (!io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.crateOptIn(policy)) {
+            throw new IllegalArgumentException(
+                    "interoperability.ro_crate is not true in the project policy");
+        }
+        org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
+        if (active == null) {
+            throw new IllegalArgumentException("generate_project_crate requires an active ontology");
+        }
+        boolean write = bool(args, "write", false);
+        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.Generation generation =
+                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.generate(
+                        active, null, policy, null, string(args, "root_artifact"),
+                        null, string(args, "created_at"), null);
+        Map<String, Object> result = generation.toMap();
+        result.put("wrote", false);
+        if (write) {
+            java.nio.file.Path target = policy.projectRoot().resolve(
+                    generation.crate().version().metadataFile());
+            java.util.List<java.nio.file.Path> written =
+                    io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.write(
+                            generation, target);
+            result.put("wrote", true);
+            result.put("written", written.stream().map(java.nio.file.Path::toString).toList());
+        }
+        return result;
     }
 
     private static Map<String, Object> policyResult(ProjectPolicy policy) {

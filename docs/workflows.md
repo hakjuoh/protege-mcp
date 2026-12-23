@@ -6,7 +6,7 @@ nav_order: 5
 # End-to-end workflows
 {: .no_toc }
 
-Protégé MCP exposes 110 focused tools so every step stays deterministic, previewable, and auditable.
+Protégé MCP exposes 111 focused tools so every step stays deterministic, previewable, and auditable.
 This guide shows how those tools compose into five common ontology-engineering workflows — whether
 you drive them from an external MCP client, the in-app [Ontology Assistant](ontology-assistant.html),
 or the built-in [Prompts](prompts/).

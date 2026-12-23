@@ -23,7 +23,7 @@ an assistant that edits it for you, without ever leaving Protégé.
 **Protégé MCP** is a plugin for [Protégé Desktop](https://protege.stanford.edu/) that runs a local
 **MCP ([Model Context Protocol](https://modelcontextprotocol.io/)) server** inside Protégé. It exposes
 the **live, active ontology** — the one you have open in the editor — to any MCP-compatible AI client,
-so the client can *explore it and make edits for you* through **110 structured tools**, **15 guided
+so the client can *explore it and make edits for you* through **111 structured tools**, **15 guided
 prompts**, and **4 on-demand workflow guide resources**.
 
 Two ways to use it:

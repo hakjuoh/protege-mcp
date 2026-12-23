@@ -104,6 +104,37 @@ class OntologySnapshotFactoryTest {
                 row -> "https://example.org/ont/a".equals(row.ontologyIri()) && !row.resolved()));
     }
 
+    @Test
+    void snapshotEmbedsQcEvidenceWhenSupplied() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology ontology = manager.createOntology(IRI.create(ROOT));
+        var fingerprint = new io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprint(
+                1, "sha256:" + "a".repeat(64), "sha256:" + "b".repeat(64),
+                "cross_restart", true, List.of());
+        var request = new io.github.hakjuoh.protege_mcp.core.qc.ProjectQcRequest(
+                true, ">=0.9.0", "policy-sha", List.of("structural"), "error", fingerprint,
+                "HermiT", true, null, "isolated", List.of(), true, null);
+        var stage = new io.github.hakjuoh.protege_mcp.core.qc.ProjectQcStageReport(
+                new io.github.hakjuoh.protege_mcp.core.qc.QcStageExecution(
+                        "structural", io.github.hakjuoh.protege_mcp.core.qc.QcStageVerdict.PASS,
+                        "ok", Map.of()),
+                true, true, io.github.hakjuoh.protege_mcp.contracts.StageStatus.PASS,
+                "ok", List.of());
+        var report = new io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport(
+                io.github.hakjuoh.protege_mcp.contracts.GateStatus.PASS, request, List.of(stage),
+                List.of(), 1, 0, "rdf-fp", Map.of(), List.of());
+
+        OntologySnapshot snapshot = OntologySnapshotFactory.snapshot(ontology, report);
+
+        assertTrue(snapshot.qc() != null);
+        assertEquals("pass", snapshot.qc().gate());
+        assertEquals(1, snapshot.qc().stagesRan());
+        assertEquals("HermiT", snapshot.qc().reasoner());
+        assertEquals("policy-sha", snapshot.qc().policySha256());
+        assertEquals("rdf-fp", snapshot.qc().rdfDatasetFingerprint());
+        assertEquals(1, snapshot.qc().stages().size());
+    }
+
     private static void addAnnotation(OWLOntologyManager manager, OWLOntology ontology,
             String propertyIri, String literal, String language) {
         OWLDataFactory df = manager.getOWLDataFactory();

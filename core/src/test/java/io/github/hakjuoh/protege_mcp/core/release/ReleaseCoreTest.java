@@ -116,9 +116,15 @@ class ReleaseCoreTest {
                 List.of(new ReleaseCrate.CrateFile("ontology.ttl", "text/turtle", FP, 12),
                         new ReleaseCrate.CrateFile("manifest.json", "application/json", FP, 34)));
         JsonNode root = ContractJson.mapper().readTree(ReleaseCrate.toJson(crate));
-        JsonNode context = root.get("@context");
-        assertEquals(ReleaseCrate.RO_CRATE_CONTEXT, context.get(0).asText());
-        assertEquals(ReleaseCrate.SHA256_TERM, context.get(1).get("sha256").asText());
+        // String-only @context: the checksum term is written as its full IRI on entities.
+        assertEquals(ReleaseCrate.RO_CRATE_CONTEXT, root.get("@context").asText());
+        boolean usesChecksumTerm = false;
+        for (JsonNode node : root.get("@graph")) {
+            if (node.has(ReleaseCrate.SHA256_TERM)) {
+                usesChecksumTerm = true;
+            }
+        }
+        assertTrue(usesChecksumTerm, "file entities must carry the full wfrun#sha256 IRI");
         boolean conformsToProfile = false;
         boolean descriptorOnlyBase = false;
         boolean hasCreateAction = false;
@@ -144,7 +150,7 @@ class ReleaseCoreTest {
             }
             if ("ontology.ttl".equals(node.path("@id").asText())) {
                 assertEquals("12", node.get("contentSize").asText());
-                assertEquals("a".repeat(64), node.get("sha256").asText());
+                assertEquals("a".repeat(64), node.get(ReleaseCrate.SHA256_TERM).asText());
                 fileHasSha = true;
             }
         }

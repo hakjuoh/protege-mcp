@@ -374,18 +374,34 @@ public final class ProjectPolicyTools {
         byte[] bytes = yaml.getBytes(StandardCharsets.UTF_8);
         boolean patchCreatesInterop = rawPatch instanceof Map<?, ?> m
                 && m.get("interoperability") instanceof Map<?, ?>;
-        Path metadata = patchCreatesInterop
+        // Crate files are created only when the patched policy opts in to RO-Crate.
+        boolean crateOptIn = patchCreatesInterop
+                && Boolean.TRUE.equals(((Map<?, ?>) ((Map<?, ?>) rawPatch).get("interoperability"))
+                        .get("ro_crate"));
+        Path metadata = crateOptIn
                 ? authorizeDerivedTarget(rules, ex,
                         scaffold.projectRoot().resolve(ProjectPolicyScaffold.RO_CRATE_METADATA))
                 : null;
+        Path preview = crateOptIn && scaffold.previewHtmlBytes() != null
+                ? authorizeDerivedTarget(rules, ex,
+                        scaffold.projectRoot().resolve(
+                                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.PREVIEW_FILE))
+                : null;
         boolean createdMetadata = false;
+        boolean createdPreview = false;
         ProjectPolicy candidate;
         try {
             if (metadata != null && !Files.exists(metadata)) {
                 createdMetadata = createMetadata(metadata, scaffold.metadataBytes());
             }
+            if (preview != null && !Files.exists(preview)) {
+                createdPreview = createMetadata(preview, scaffold.previewHtmlBytes());
+            }
             candidate = validateCandidate(target, bytes, live);
         } catch (IOException e) {
+            if (preview != null) {
+                rollbackCreatedMetadata(preview, createdPreview, scaffold.previewHtmlBytes());
+            }
             if (metadata != null) {
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
             }

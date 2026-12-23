@@ -1,5 +1,6 @@
 package io.github.hakjuoh.protege_mcp.core.release;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -26,7 +27,8 @@ public final class ReleaseBundleService {
             byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
             Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
             List<Artifact> extraArtifacts, boolean emitCrate, Object rdfDatasetFingerprint,
-            String reasoner) {
+            String reasoner, String previewHtml,
+            List<io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow> importsClosure) {
 
         public Request(String projectId, String ontologyIri, String versionIri,
                 String createdAt, Object license, String policySha256,
@@ -36,7 +38,7 @@ public final class ReleaseBundleService {
             this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
                     semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
-                    findingLimit, List.of(), false, null, null);
+                    findingLimit, List.of(), false, null, null, null, List.of());
         }
 
         public Request(String projectId, String ontologyIri, String versionIri,
@@ -48,7 +50,21 @@ public final class ReleaseBundleService {
             this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
                     semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
-                    findingLimit, extraArtifacts, false, null, null);
+                    findingLimit, extraArtifacts, false, null, null, null, List.of());
+        }
+
+        public Request(String projectId, String ontologyIri, String versionIri,
+                String createdAt, Object license, String policySha256,
+                String semanticFingerprint, boolean releaseStable, GateResult gate,
+                byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
+                Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
+                List<Artifact> extraArtifacts, boolean emitCrate, Object rdfDatasetFingerprint,
+                String reasoner) {
+            this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
+                    semanticFingerprint, releaseStable, gate, ontologyBytes,
+                    ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
+                    findingLimit, extraArtifacts, emitCrate, rdfDatasetFingerprint, reasoner,
+                    null, List.of());
         }
 
         public Request {
@@ -69,6 +85,7 @@ public final class ReleaseBundleService {
             baselineDiff = baselineDiff == null ? null
                     : immutableMap(baselineDiff);
             extraArtifacts = extraArtifacts == null ? List.of() : List.copyOf(extraArtifacts);
+            importsClosure = importsClosure == null ? List.of() : List.copyOf(importsClosure);
         }
 
         @Override
@@ -138,10 +155,20 @@ public final class ReleaseBundleService {
                     request.ontologyIri(), request.gate().gate().json(),
                     request.semanticFingerprint(), request.rdfDatasetFingerprint(),
                     request.policySha256(), request.releaseStable(), request.reasoner());
-            String crate = ReleaseCrate.toJson(ReleaseCrate.build(request.projectId(), null,
+            if (request.previewHtml() != null) {
+                byte[] previewBytes = request.previewHtml().getBytes(StandardCharsets.UTF_8);
+                crateFiles.add(new ReleaseCrate.CrateFile("ro-crate-preview.html", "text/html",
+                        ArtifactStore.sha256(previewBytes), previewBytes.length));
+            }
+            Map<String, Object> crateMap = ReleaseCrate.build(request.projectId(), null,
                     request.versionIri(), request.createdAt(), request.license(),
-                    request.ontologyArtifactPath(), crateFiles, evidence));
-            validateCrateOrThrow(crate, request);
+                    request.ontologyArtifactPath(), crateFiles, evidence,
+                    request.importsClosure());
+            if (request.previewHtml() != null) {
+                files.add(text("ro-crate-preview.html", "text/html", request.previewHtml()));
+            }
+            String crate = ReleaseCrate.toJson(crateMap);
+            validateCrateOrThrow(crateMap, request);
             files.add(text("ro-crate-metadata.json", "application/ld+json", crate));
         }
 
@@ -162,65 +189,56 @@ public final class ReleaseBundleService {
     }
 
     /**
-     * Self-validate a generated release crate against the RO-Crate 1.1 base requirements
-     * (descriptor, root, and extension well-formedness) and abort the bundle on errors.
-     * License is SHOULD-level here, so the check is structural, not profile-strict.
+     * Self-validate a generated release crate with the full project profile validator and
+     * abort the bundle on any issue. The release crate is written to a temporary directory
+     * under its canonical metadata filename so the filename check applies.
      */
-    static void validateCrateOrThrow(String crateJson, Request request) {
+    static void validateCrateOrThrow(Map<String, Object> crate, Request request) {
+        java.nio.file.Path dir = null;
         try {
-            com.fasterxml.jackson.databind.JsonNode document = ContractJson.mapper()
-                    .readTree(crateJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            com.fasterxml.jackson.databind.JsonNode graph = document.get("@graph");
-            if (graph == null || !graph.isArray()) {
-                throw new IllegalStateException("generated release crate has no @graph");
-            }
-            boolean descriptorOk = false;
-            boolean rootOk = false;
-            boolean ontologyOk = false;
-            for (com.fasterxml.jackson.databind.JsonNode entity : graph) {
-                String id = entity.path("@id").asText();
-                if ("ro-crate-metadata.json".equals(id)) {
-                    descriptorOk = entity.path("about").path("@id").asText().equals("./")
-                            && referenceIds(entity.get("conformsTo"))
-                                    .contains(ReleaseCrate.RO_CRATE_SPEC);
+            dir = java.nio.file.Files.createTempDirectory("protege-mcp-release-crate-");
+            java.nio.file.Path manifest = dir.resolve("ro-crate-metadata.json");
+            java.nio.file.Files.writeString(manifest, ReleaseCrate.toJson(crate),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            io.github.hakjuoh.protege_mcp.ro_crate.RoCrateProjectProfile profile =
+                    new io.github.hakjuoh.protege_mcp.ro_crate.RoCrateProjectProfile(
+                            request.projectId(), request.ontologyArtifactPath(),
+                            request.ontologyIri() == null ? request.ontologyArtifactPath()
+                                    : request.ontologyIri(),
+                            ReleaseCrate.RELEASE_PROFILE, List.of(),
+                            "https://www.w3.org/TR/owl2-overview/");
+            io.github.hakjuoh.protege_mcp.ro_crate.RoCrateValidationResult result =
+                    io.github.hakjuoh.protege_mcp.ro_crate.RoCrateProjectProfileValidator
+                            .validate(manifest,
+                                    io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1,
+                                    profile);
+            if (!result.valid()) {
+                // Dry-run previews stamp the deterministic PREVIEW marker instead of a
+                // date; that single placeholder is not a crate defect. Real timestamps
+                // are validated strictly.
+                boolean previewOnly = "PREVIEW".equals(request.createdAt())
+                        && result.issues().stream()
+                                .allMatch(issue -> "root_date_published_invalid".equals(issue.code())
+                                        || "root_date_published".equals(issue.code()));
+                if (!previewOnly) {
+                    throw new IllegalStateException(
+                            "generated release crate failed self-validation: " + result.issues());
                 }
-                if ("./".equals(id)) {
-                    rootOk = entity.path("mainEntity").path("@id").asText()
-                            .equals(request.ontologyArtifactPath());
-                }
-                if (request.ontologyIri() != null && request.ontologyIri().equals(id)) {
-                    ontologyOk = true;
-                }
-            }
-            if (!descriptorOk || !rootOk || !ontologyOk) {
-                throw new IllegalStateException("generated release crate failed self-validation");
             }
         } catch (IllegalStateException e) {
             throw e;
         } catch (Exception e) {
             throw new IllegalStateException("generated release crate failed self-validation", e);
-        }
-    }
-
-    private static java.util.Set<String> referenceIds(com.fasterxml.jackson.databind.JsonNode value) {
-        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
-        if (value == null || value.isNull()) {
-            return ids;
-        }
-        if (value.isArray()) {
-            value.forEach(item -> {
-                String id = item.path("@id").asText();
-                if (!id.isEmpty()) {
-                    ids.add(id);
+        } finally {
+            if (dir != null) {
+                try {
+                    java.nio.file.Files.deleteIfExists(dir.resolve("ro-crate-metadata.json"));
+                    java.nio.file.Files.deleteIfExists(dir);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of the self-validation temp directory.
                 }
-            });
-        } else {
-            String id = value.path("@id").asText();
-            if (!id.isEmpty()) {
-                ids.add(id);
             }
         }
-        return ids;
     }
 
     /** Collect opt-in release artifacts gated by {@code release.include_mappings}. */

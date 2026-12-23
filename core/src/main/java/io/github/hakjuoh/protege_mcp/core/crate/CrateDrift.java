@@ -66,12 +66,14 @@ public final class CrateDrift {
             return new DriftReport("unreadable", null, currentHash, List.of("crate has no @graph"));
         }
         String storedHash = null;
+        boolean ontologyFound = false;
         List<String> differences = new ArrayList<>();
         for (JsonNode entity : graph) {
             if ("./".equals(entity.path("@id").asText())) {
                 storedHash = text(entity.get(RoCrateOntologyExtension.SNAPSHOT_HASH));
             }
             if (snapshot.ontologyIri() != null && snapshot.ontologyIri().equals(entity.path("@id").asText())) {
+                ontologyFound = true;
                 compareCount(entity, RoCrateOntologyExtension.AXIOM_COUNT, snapshot.axiomCount(),
                         "axiomCount", differences);
                 compareCount(entity, RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT,
@@ -81,17 +83,37 @@ public final class CrateDrift {
                 compareCount(entity, RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT,
                         snapshot.ontologyAnnotationCount(), "ontologyAnnotationCount", differences);
                 String storedVersion = text(entity.get(RoCrateOntologyExtension.VERSION_IRI));
-                if (storedVersion != null && !storedVersion.equals(snapshot.versionIri())) {
+                if (!java.util.Objects.equals(storedVersion, snapshot.versionIri())) {
                     differences.add("versionIri stored=" + storedVersion
                             + " current=" + snapshot.versionIri());
                 }
+                // Compare stored digests on the ontology entity when present.
+                compareDigest(entity, differences);
             }
         }
-        if (storedHash != null && !storedHash.equals(currentHash)) {
+        if (snapshot.ontologyIri() != null && !ontologyFound) {
+            differences.add("ontology entity not found: " + snapshot.ontologyIri());
+        }
+        if (storedHash == null) {
+            differences.add("stored crate has no snapshotHash (unverifiable)");
+        } else if (!storedHash.equals(currentHash)) {
             differences.add("snapshotHash stored=" + storedHash + " current=" + currentHash);
         }
         return new DriftReport(differences.isEmpty() ? "clean" : "drifted",
                 storedHash, currentHash, List.copyOf(differences));
+    }
+
+    private static void compareDigest(JsonNode entity, List<String> differences) {
+        // Surface stored wfrun#sha256 / sha256 presence; a mismatch can only be
+        // detected when artifact bytes are available, which drift checking lacks,
+        // so record presence only and let the snapshot hash carry drift detection.
+        String digest = text(entity.get("https://w3id.org/ro/terms/workflow-run#sha256"));
+        if (digest == null) {
+            digest = text(entity.get("sha256"));
+        }
+        if (digest != null && digest.isBlank()) {
+            differences.add("stored digest is blank");
+        }
     }
 
     private static void compareCount(JsonNode entity, String property, int current,

@@ -87,10 +87,12 @@ ontology change operations (`add`, `declaration`, `subclass_of`, `annotation_ass
 `template export` deterministically serializes a parsed template or ontology pattern extraction into
 stOTTR (`ottr`) or ROBOT (`robot`) output (supporting cross-format conversion `ROBOT <-> stOTTR`).
 
+`crate generate --project FILE --ontology FILE [--created-at UTC] [--write] [--no-network] [--no-external]` generates an RO-Crate 1.1 preview from the loaded ontology and the fixed project policy (preview by default; `--write` persists `ro-crate-metadata.json` and `ro-crate-preview.html` under the project root after self-validation, and reports drift against any existing crate). Generation requires `interoperability.ro_crate: true`; first-run generation works before any manifest exists. `--no-network` and `--no-external` require a local ontology file.
+
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**54 tools** under the default
+only the project-confined headless operations that share completed core services (**55 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -118,6 +120,7 @@ only the project-confined headless operations that share completed core services
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
+- `generate_project_crate` (project-confined; requires `interoperability.ro_crate` opt-in; `write=true` persists under the project root)
 - `load_ontology` (project-confined session workspace; offline only; supports `reload`, `force`, `missing_imports`)
 - `summarize_ontology`
 - `get_ontology_context`
