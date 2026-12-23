@@ -726,11 +726,6 @@ public final class TemplateToolSchemas {
         properties.put("ran", Map.of("type", "boolean"));
         properties.put("verdict", string(0, 64));
         properties.put("error", Map.of("type", "boolean"));
-        properties.put("findings_summary", Map.of("anyOf", List.of(
-                stageDetailsSchema(),
-                rdfDatasetIdentitySchema(),
-                Map.of("type", "null")
-        )));
         properties.put("status", string(0, 64));
         properties.put("required", Map.of("type", "boolean"));
         properties.put("reason", Map.of("anyOf", List.of(string(0, 1024), Map.of("type", "null"))));

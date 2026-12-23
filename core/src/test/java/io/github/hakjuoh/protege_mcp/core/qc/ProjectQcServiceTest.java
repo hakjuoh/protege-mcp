@@ -42,9 +42,48 @@ class ProjectQcServiceTest {
         assertEquals(true, stage.get("required"));
         assertEquals("pass", stage.get("status"));
         assertNull(stage.get("message"));
-        assertEquals(Map.of("warnings", 2), stage.get("findings_summary"));
+        assertEquals(Map.of("warnings", 2), stage.get("details"));
+        assertNull(stage.get("findings_summary"),
+                "findings_summary duplicate must not be emitted alongside details");
         assertEquals(1, ((List<?>) json.get("findings")).size(),
                 "a below-threshold warning remains visible");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findingDetailsKeepCompactCountsWithoutDuplicatingStageCheckSamples() {
+        Map<String, Object> richCheck = new LinkedHashMap<>();
+        richCheck.put("id", "required_annotations");
+        richCheck.put("severity", "warn");
+        richCheck.put("count", 40);
+        richCheck.put("examples", List.of("http://example.org/A", "http://example.org/B"));
+        richCheck.put("details", List.of("http://example.org/A: missing label"));
+        Map<String, Object> zeroCheck = Map.of("id", "import_layering", "severity", "warn", "count", 0);
+        Map<String, Object> stageDetails = Map.of(
+                "violations", 40,
+                "warnings", 40,
+                "errors", 0,
+                "checks", List.of(richCheck, zeroCheck));
+
+        ProjectQcReport report = ProjectQcService.aggregate(request(List.of("governance"), "error"),
+                List.of(new QcStageExecution("governance", QcStageVerdict.WARNING, null, stageDetails)));
+        Map<String, Object> json = report.toMap();
+
+        // Canonical full details stay once under stages[].details.
+        Map<String, Object> stage = stage(json, 0);
+        assertNull(stage.get("findings_summary"));
+        assertEquals(stageDetails, stage.get("details"));
+
+        // Finding.details carries compact counts only, without duplicating examples/details blobs or zero checks.
+        List<Map<String, Object>> findings = (List<Map<String, Object>>) json.get("findings");
+        assertEquals(1, findings.size());
+        Map<String, Object> findingDetails = (Map<String, Object>) findings.get(0).get("details");
+        assertEquals(40, findingDetails.get("warnings"));
+        List<Map<String, Object>> findingChecks = (List<Map<String, Object>>) findingDetails.get("checks");
+        assertEquals(1, findingChecks.size());
+        assertEquals("required_annotations", findingChecks.get(0).get("id"));
+        assertNull(findingChecks.get(0).get("examples"));
+        assertNull(findingChecks.get(0).get("details"));
     }
 
     @Test

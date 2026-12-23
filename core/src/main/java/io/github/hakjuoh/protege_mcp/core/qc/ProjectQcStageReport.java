@@ -52,9 +52,6 @@ public record ProjectQcStageReport(
             if (execution.verdict().executionError()) {
                 row.put("error", true);
             }
-            if (execution.details() != null) {
-                row.put("findings_summary", projectedDetails);
-            }
         } else {
             row.put("reason", execution.message());
         }

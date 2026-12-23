@@ -164,19 +164,21 @@ public final class ProjectQcService {
     }
 
     private static List<Finding> executionFindings(QcStageExecution execution) {
+        Map<String, Object> summary = compactFindingDetails(execution.details());
         if ("rules".equals(execution.stage())) {
             return List.of(commonFinding("swrl.rules.validation_error", "rule_validation",
-                    FindingSeverity.ERROR, execution.message(), execution.details()));
+                    FindingSeverity.ERROR, execution.message(), summary));
         }
         return List.of(commonFinding(execution.stage() + ".execution", execution.stage(),
-                FindingSeverity.ERROR, execution.message(), execution.details()));
+                FindingSeverity.ERROR, execution.message(), summary));
     }
 
     private static List<Finding> reportedFindings(QcStageExecution execution) {
         if (!"rules".equals(execution.stage())) {
             return List.of(commonFinding(execution.stage() + ".finding", execution.stage(),
                     execution.verdict().severity(), execution.stage() + " reported "
-                            + execution.verdict().legacyVerdict(), execution.details()));
+                            + execution.verdict().legacyVerdict(),
+                    compactFindingDetails(execution.details())));
         }
         List<Finding> ruleFindings = new ArrayList<>();
         Object raw = execution.details() == null ? null
@@ -201,6 +203,51 @@ public final class ProjectQcService {
         return List.of(commonFinding("swrl.rules.incompatible", "rule_validation",
                 FindingSeverity.ERROR,
                 "SWRL validation found unsupported, unknown, or untested rule coverage.",
-                execution.details()));
+                compactFindingDetails(execution.details())));
+    }
+
+    /**
+     * Compact stage-level summary attached to Finding.details so full stage payloads live once
+     * under stages[].details instead of being duplicated across stage.findings and report.findings.
+     */
+    private static Map<String, Object> compactFindingDetails(Map<String, Object> details) {
+        if (details == null || details.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String key : List.of("error", "error_code", "violations", "warnings", "errors", "total_issues",
+                "checked", "failed", "passed", "total", "consistent", "unsatisfiable_count",
+                "profile", "in_profile", "owned_in_profile", "imported_violations",
+                "stability", "tier", "identity_digest")) {
+            if (details.containsKey(key) && details.get(key) != null) {
+                out.put(key, details.get(key));
+            }
+        }
+        if (details.get("checks") instanceof List<?> checks) {
+            List<Map<String, Object>> compactChecks = new ArrayList<>();
+            for (Object item : checks) {
+                if (!(item instanceof Map<?, ?> check)) {
+                    continue;
+                }
+                int count = check.get("count") instanceof Number n ? n.intValue() : 0;
+                int waived = check.get("waived_count") instanceof Number n ? n.intValue() : 0;
+                if (count == 0 && waived == 0) {
+                    continue;
+                }
+                Map<String, Object> row = new LinkedHashMap<>();
+                for (String k : List.of("id", "severity", "count", "waived_count")) {
+                    if (check.get(k) != null) {
+                        row.put(k, check.get(k));
+                    }
+                }
+                if (!row.isEmpty()) {
+                    compactChecks.add(row);
+                }
+            }
+            if (!compactChecks.isEmpty()) {
+                out.put("checks", compactChecks);
+            }
+        }
+        return out.isEmpty() ? new LinkedHashMap<>(details) : out;
     }
 }

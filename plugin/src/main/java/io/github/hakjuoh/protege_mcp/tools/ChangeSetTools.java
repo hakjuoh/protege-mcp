@@ -282,6 +282,7 @@ public final class ChangeSetTools {
                         }
                     }
                 }
+                ChangeSetPreflightView.compactForPreview(preflight);
             } catch (RuntimeException e) {
                 // An abort mid-block (e.g. a lock_mode lockfile-resolution refusal) may fire AFTER
                 // strictResult assigned a gate=pass map; a half-built preflight must never be

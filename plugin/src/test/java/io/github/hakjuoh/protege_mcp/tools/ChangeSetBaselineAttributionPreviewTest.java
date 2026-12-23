@@ -112,6 +112,24 @@ class ChangeSetBaselineAttributionPreviewTest {
         assertTrue(preexisting.contains("profile"), () -> "expected profile in " + preflight);
         assertTrue(preexisting.contains("interoperability"), () -> "expected interoperability in " + preflight);
 
+        // Verify compact preview projection: no duplicate findings_summary, and passing governance
+        // stage strips bulky examples/details sample lists while keeping counts.
+        List<Map<String, Object>> previewStages = (List<Map<String, Object>>) preflight.get("stages");
+        for (Map<String, Object> stage : previewStages) {
+            assertNull(stage.get("findings_summary"), () -> "duplicate findings_summary on " + stage);
+            if ("governance".equals(stage.get("stage"))) {
+                assertEquals("pass", stage.get("status"));
+                Map<String, Object> govDetails = (Map<String, Object>) stage.get("details");
+                List<Map<String, Object>> govChecks = (List<Map<String, Object>>) govDetails.get("checks");
+                assertNotNull(govChecks);
+                assertFalse(govChecks.isEmpty());
+                for (Map<String, Object> check : govChecks) {
+                    assertNull(check.get("examples"), () -> "passing check should drop examples: " + check);
+                    assertNull(check.get("details"), () -> "passing check should drop details: " + check);
+                }
+            }
+        }
+
         Map<String, Object> commit = structured(call(ctx, "commit_change_set", Map.of(
                 "change_set_id", preview.get("change_set_id"),
                 "expected_revision", preview.get("base_revision"))));

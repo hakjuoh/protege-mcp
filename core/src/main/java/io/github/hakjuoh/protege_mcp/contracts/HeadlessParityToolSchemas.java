@@ -883,7 +883,6 @@ public final class HeadlessParityToolSchemas {
                 Map.entry("ran", boolType()),
                 Map.entry("verdict", strType()),
                 Map.entry("error", boolType()),
-                Map.entry("findings_summary", openJsonObject()),
                 Map.entry("reason", nullableStr()),
                 Map.entry("required", boolType()),
                 Map.entry("status", strType()),

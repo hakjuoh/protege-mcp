@@ -61,15 +61,15 @@ class TemplateToolSchemasTest {
                         "stage", "reasoner",
                         "ran", true,
                         "verdict", "fail",
-                        "findings_summary", reasonerSummary,
                         "required", true,
                         "status", "fail",
+                        "details", reasonerSummary,
                         "findings", List.of(Map.of(
                                 "id", "reasoner.finding",
                                 "source", "reasoner",
                                 "severity", "error",
                                 "message", "reasoner reported fail",
-                                "details", reasonerSummary)));
+                                "details", Map.of("consistent", true, "unsatisfiable_count", 1))));
                 Map<String, Object> payload = Map.of(
                         "preview", true,
                         "preflight", Map.of(
@@ -156,7 +156,6 @@ class TemplateToolSchemasTest {
                 "stage", "governance",
                 "ran", true,
                 "verdict", "warn",
-                "findings_summary", governanceSummary,
                 "required", true,
                 "status", "warning",
                 "findings", List.of(),
