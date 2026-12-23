@@ -479,6 +479,10 @@ class EmbeddedHttpServerTest {
     void isWildcardRecognisesBothFamilies() {
         assertTrue(EmbeddedHttpServer.isWildcard("0.0.0.0"));
         assertTrue(EmbeddedHttpServer.isWildcard("::"));
+        assertTrue(EmbeddedHttpServer.isWildcard("0::"));
+        assertTrue(EmbeddedHttpServer.isWildcard("0:0:0:0:0:0:0:0"));
+        assertTrue(EmbeddedHttpServer.isWildcard("0000:0000:0000:0000:0000:0000:0000:0000"));
+        assertTrue(EmbeddedHttpServer.isWildcard("[0:0:0:0:0:0:0:0]"));
         assertFalse(EmbeddedHttpServer.isWildcard("127.0.0.1"));
         assertFalse(EmbeddedHttpServer.isWildcard("::1"));
         assertFalse(EmbeddedHttpServer.isWildcard("192.168.0.7"));
@@ -489,6 +493,8 @@ class EmbeddedHttpServerTest {
         // A URL can't say "every interface"; loopback is the one host a wildcard bind always serves.
         assertEquals("127.0.0.1", EmbeddedHttpServer.connectHost("0.0.0.0"));
         assertEquals("127.0.0.1", EmbeddedHttpServer.connectHost("::"));
+        assertEquals("127.0.0.1", EmbeddedHttpServer.connectHost("0:0:0:0:0:0:0:0"));
+        assertEquals("127.0.0.1", EmbeddedHttpServer.connectHost("0000:0000:0000:0000:0000:0000:0000:0000"));
     }
 
     @Test
@@ -510,6 +516,8 @@ class EmbeddedHttpServerTest {
         assertTrue(EmbeddedHttpServer.isLoopback("127.0.0.53"), "the whole 127/8 block is loopback");
         assertTrue(EmbeddedHttpServer.isLoopback("::1"));
         assertTrue(EmbeddedHttpServer.isLoopback("localhost"));
+        assertTrue(EmbeddedHttpServer.isLoopback("localhost."));
+        assertTrue(EmbeddedHttpServer.isLoopback("127.0.0.1."));
         assertFalse(EmbeddedHttpServer.isLoopback("0.0.0.0"), "a wildcard bind exposes the network");
         assertFalse(EmbeddedHttpServer.isLoopback("::"));
         assertFalse(EmbeddedHttpServer.isLoopback("192.168.0.7"));
@@ -556,6 +564,22 @@ class EmbeddedHttpServerTest {
             Exception thrown = assertThrows(Exception.class, () -> wildcard.start(port));
             assertTrue(EmbeddedHttpServer.isBindConflict(thrown),
                     "coexistence must be reported as a bind conflict: " + thrown);
+        } finally {
+            loopbackHolder.stop();
+        }
+    }
+
+    @Test
+    void expandedIpv6WildcardBindOverALoopbackHolderIsABindConflict() throws Exception {
+        EmbeddedHttpServer loopbackHolder = new EmbeddedHttpServer();
+        int port = loopbackHolder.start(0);
+        try {
+            host = new EmbeddedHttpServer();
+            host.bindTo("0:0:0:0:0:0:0:0");
+            EmbeddedHttpServer wildcard = host;
+            Exception thrown = assertThrows(Exception.class, () -> wildcard.start(port));
+            assertTrue(EmbeddedHttpServer.isBindConflict(thrown),
+                    "expanded IPv6 wildcard coexistence must be reported as a bind conflict: " + thrown);
         } finally {
             loopbackHolder.stop();
         }

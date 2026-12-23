@@ -12,49 +12,108 @@ public final class LoopbackHosts {
     }
 
     /**
-     * True when {@code host} is a literal loopback host: {@code localhost}, any textual spelling of
-     * the IPv6 loopback address {@code ::1} (compressed, expanded, zero-padded, optionally
-     * bracketed), or a strict 4-octet IPv4 address in {@code 127.0.0.0/8} with no leading zeros.
+     * True when {@code host} is a literal loopback host: {@code localhost} (with optional FQDN
+     * trailing root dot), any textual spelling of the IPv6 loopback address {@code ::1}
+     * (compressed, expanded, zero-padded, optionally bracketed), or a strict 4-octet IPv4 address
+     * in {@code 127.0.0.0/8} with no leading zeros (with optional trailing root dot).
      */
     public static boolean isLiteralLoopback(String host) {
         if (host == null || host.isEmpty()) {
             return false;
         }
         String normalized = host.toLowerCase(Locale.ROOT);
-        if ("localhost".equals(normalized)) {
-            return true;
-        }
         if (normalized.indexOf(':') >= 0) {
             return isIpv6Loopback(normalized);
         }
+        if (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+            if (normalized.isEmpty()) {
+                return false;
+            }
+        }
+        if ("localhost".equals(normalized)) {
+            return true;
+        }
         return isStrictLoopbackIpv4(normalized);
+    }
+
+    /**
+     * True when {@code host} is a wildcard bind address meaning "every interface": {@code 0.0.0.0}
+     * or any textual spelling of the IPv6 unspecified address {@code ::} (compressed, expanded,
+     * zero-padded, optionally bracketed). Purely literal with no DNS lookup.
+     */
+    public static boolean isWildcard(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        String normalized = host.toLowerCase(Locale.ROOT);
+        if ("0.0.0.0".equals(normalized)) {
+            return true;
+        }
+        return normalized.indexOf(':') >= 0 && isIpv6Unspecified(normalized);
+    }
+
+    /**
+     * True when {@code host} is a textual IPv6 spelling of the unspecified address (eight zero
+     * groups in any RFC 4291 form, optionally enclosed in square brackets).
+     */
+    public static boolean isIpv6Unspecified(String host) {
+        int[] groups = parseIpv6Groups(host);
+        if (groups == null) {
+            return false;
+        }
+        for (int group : groups) {
+            if (group != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
      * True when {@code host} is a textual IPv6 spelling of the loopback address: seven zero groups
      * followed by a final group of {@code 1}, in any RFC 4291 form (including {@code ::}
      * compression and zero-padded groups), optionally enclosed in a single pair of square brackets.
-     * Purely literal: no DNS lookup and no {@link java.net.InetAddress} parsing, so zone IDs,
-     * embedded-IPv4 forms, and malformed literals are rejected rather than resolved.
      */
     private static boolean isIpv6Loopback(String host) {
-        String literal = host;
+        int[] groups = parseIpv6Groups(host);
+        if (groups == null) {
+            return false;
+        }
+        for (int i = 0; i < 7; i++) {
+            if (groups[i] != 0) {
+                return false;
+            }
+        }
+        return groups[7] == 1;
+    }
+
+    /**
+     * Parses a purely literal RFC 4291 IPv6 address (optionally enclosed in a single pair of square
+     * brackets) into eight 16-bit group values. No DNS lookup and no {@link java.net.InetAddress}
+     * parsing: zone IDs, embedded-IPv4 forms, and malformed literals return {@code null}.
+     */
+    private static int[] parseIpv6Groups(String host) {
+        if (host == null || host.isEmpty()) {
+            return null;
+        }
+        String literal = host.toLowerCase(Locale.ROOT);
         if (literal.startsWith("[") || literal.endsWith("]")) {
             if (literal.length() < 3 || !literal.startsWith("[") || !literal.endsWith("]")
                     || literal.indexOf(']') != literal.length() - 1) {
-                return false;
+                return null;
             }
             literal = literal.substring(1, literal.length() - 1);
         }
         if (literal.isEmpty() || literal.indexOf('%') >= 0 || literal.indexOf('.') >= 0) {
-            return false;
+            return null;
         }
         int compression = literal.indexOf("::");
         String head;
         String tail;
         if (compression >= 0) {
             if (literal.indexOf("::", compression + 2) >= 0) {
-                return false;
+                return null;
             }
             head = literal.substring(0, compression);
             tail = literal.substring(compression + 2);
@@ -65,26 +124,21 @@ public final class LoopbackHosts {
         int[] headGroups = parseGroups(head);
         int[] tailGroups = tail == null ? new int[0] : parseGroups(tail);
         if (headGroups == null || tailGroups == null) {
-            return false;
+            return null;
         }
         int explicit = headGroups.length + tailGroups.length;
         if (tail == null) {
             if (explicit != 8) {
-                return false;
+                return null;
             }
         } else if (explicit > 7) {
             // "::" must stand for at least one omitted zero group.
-            return false;
+            return null;
         }
         int[] groups = new int[8];
         System.arraycopy(headGroups, 0, groups, 0, headGroups.length);
         System.arraycopy(tailGroups, 0, groups, 8 - tailGroups.length, tailGroups.length);
-        for (int i = 0; i < 7; i++) {
-            if (groups[i] != 0) {
-                return false;
-            }
-        }
-        return groups[7] == 1;
+        return groups;
     }
 
     /** Parses colon-separated hex groups (1-4 digits each); empty string yields zero groups. */

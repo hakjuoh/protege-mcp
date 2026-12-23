@@ -37,9 +37,12 @@ public final class EmbeddedHttpServer {
         this.bindAddress = address;
     }
 
-    /** True for the wildcard addresses that mean "every interface" ({@code 0.0.0.0} / {@code ::}). */
+    /**
+     * True for the wildcard addresses that mean "every interface" ({@code 0.0.0.0} or any textual
+     * spelling of the IPv6 unspecified address {@code ::}).
+     */
     public static boolean isWildcard(String address) {
-        return "0.0.0.0".equals(address) || "::".equals(address);
+        return io.github.hakjuoh.protege_mcp.core.net.LoopbackHosts.isWildcard(address);
     }
 
     /**

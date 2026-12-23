@@ -78,12 +78,36 @@ final class HostAndOriginFilterTest {
     void loopbackAllowsLoopbackHostsWithoutOrigin() throws Exception {
         HostAndOriginFilter filter = new HostAndOriginFilter("127.0.0.1");
         for (String host : new String[] {
-                "127.0.0.1:8123", "localhost:8123", "LOCALHOST", "[::1]:8123", "127.0.1.5:9000" }) {
+                "127.0.0.1:8123", "127.0.0.1.:8123", "localhost:8123", "localhost.:8123",
+                "LOCALHOST", "[::1]:8123", "127.0.1.5:9000" }) {
             boolean[] invoked = {false};
             ResponseCapture rc = new ResponseCapture();
             filter.doFilter(request(headers("Host", host)), response(rc), chain(invoked));
             assertTrue(invoked[0], "expected allowed Host: " + host);
             assertNull(rc.status);
+        }
+    }
+
+    @Test
+    void trailingDotLoopbackBindEnforcesLoopbackHostAndOriginChecks() throws Exception {
+        for (String bind : new String[] { "localhost.", "127.0.0.1." }) {
+            HostAndOriginFilter filter = new HostAndOriginFilter(bind);
+            boolean[] invoked = {false};
+            ResponseCapture rc = new ResponseCapture();
+            filter.doFilter(request(headers("Host", "evil.example:8123")), response(rc), chain(invoked));
+            assertFalse(invoked[0], "trailing-dot loopback bind must reject non-loopback Host: " + bind);
+            assertEquals(403, rc.status);
+            assertEquals("{\"error\":\"forbidden_host\"}", rc.bodyString());
+
+            boolean[] badOriginInvoked = {false};
+            ResponseCapture originRc = new ResponseCapture();
+            filter.doFilter(
+                    request(headers("Host", "localhost.:8123", "Origin", "https://evil.example")),
+                    response(originRc),
+                    chain(badOriginInvoked));
+            assertFalse(badOriginInvoked[0]);
+            assertEquals(403, originRc.status);
+            assertEquals("{\"error\":\"forbidden_origin\"}", originRc.bodyString());
         }
     }
 

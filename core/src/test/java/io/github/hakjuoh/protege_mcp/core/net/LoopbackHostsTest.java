@@ -43,4 +43,38 @@ class LoopbackHostsTest {
         assertFalse(LoopbackHosts.isLiteralLoopback(""));
         assertFalse(LoopbackHosts.isLiteralLoopback("example.com"));
     }
+
+    @Test
+    void recognizesTrailingRootDotLoopbackSpellingsAndRejectsMalformedDots() {
+        assertTrue(LoopbackHosts.isLiteralLoopback("localhost."));
+        assertTrue(LoopbackHosts.isLiteralLoopback("LOCALHOST."));
+        assertTrue(LoopbackHosts.isLiteralLoopback("127.0.0.1."));
+        assertTrue(LoopbackHosts.isLiteralLoopback("127.255.255.255."));
+
+        assertFalse(LoopbackHosts.isLiteralLoopback("localhost.."));
+        assertFalse(LoopbackHosts.isLiteralLoopback("127.0.0.1.."));
+        assertFalse(LoopbackHosts.isLiteralLoopback("127.0.0."));
+        assertFalse(LoopbackHosts.isLiteralLoopback("127.00.0.1."));
+        assertFalse(LoopbackHosts.isLiteralLoopback("."));
+        assertFalse(LoopbackHosts.isLiteralLoopback(".."));
+        assertFalse(LoopbackHosts.isLiteralLoopback("::1."));
+        assertFalse(LoopbackHosts.isLiteralLoopback("example.com."));
+    }
+
+    @Test
+    void recognizesAllTextualSpellingsOfWildcardAddresses() {
+        for (String host : new String[] {
+                "0.0.0.0", "::", "[::]", "0::", "[0::]", "::0", "0::0",
+                "0:0:0:0:0:0:0:0", "[0:0:0:0:0:0:0:0]",
+                "0000:0000:0000:0000:0000:0000:0000:0000",
+                "[0000:0000:0000:0000:0000:0000:0000:0000]",
+                "0:0::0:0" }) {
+            assertTrue(LoopbackHosts.isWildcard(host), "expected wildcard: " + host);
+        }
+        for (String host : new String[] {
+                null, "", "127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1",
+                "0:0:0:0:0:0:0", "0:0:0:0:0:0:0:0:0", ":::0", "::%lo0", "[::", "::]" }) {
+            assertFalse(LoopbackHosts.isWildcard(host), "expected non-wildcard: " + host);
+        }
+    }
 }
