@@ -143,32 +143,6 @@ class FilesystemProjectWorkspaceTest {
     }
 
     @Test
-    void verifiesLockedClosureChecksumMembershipAndDirectness() throws Exception {
-        writeRoot(IMPORT_IRI);
-        Path imported = writeImport("Imported");
-        writeLock(imported, true);
-        Path policy = writePolicy("imports:\n"
-                + "  mode: locked\n"
-                + "  lockfile: imports.lock.json\n");
-
-        try (WorkspaceSnapshot snapshot = new FilesystemProjectWorkspace(policy).capture()) {
-            assertEquals(2, snapshot.closure().size());
-            assertTrue(snapshot.revision().documentFingerprint().startsWith("sha256:"));
-        }
-
-        Files.writeString(imported, importTurtle("Tampered"));
-        IOException mismatch = assertThrows(IOException.class,
-                () -> new FilesystemProjectWorkspace(policy).capture());
-        assertTrue(mismatch.getMessage().contains("checksum mismatch"), mismatch::getMessage);
-
-        writeImport("Imported");
-        writeLock(imported, false);
-        IOException direct = assertThrows(IOException.class,
-                () -> new FilesystemProjectWorkspace(policy).capture());
-        assertTrue(direct.getMessage().contains("lock mismatch"), direct::getMessage);
-    }
-
-    @Test
     void rejectsCatalogSymlinkEscapesBeforeReadingTheTarget() throws Exception {
         writeRoot(IMPORT_IRI);
         Path outside = Files.createTempFile("protege-mcp-outside-", ".ttl");

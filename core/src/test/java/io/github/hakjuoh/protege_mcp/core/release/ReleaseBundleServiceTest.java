@@ -166,7 +166,7 @@ class ReleaseBundleServiceTest {
                 .getBytes(StandardCharsets.UTF_8);
         return new ReleaseBundleService.Request("project", "https://example.org/ontology",
                 "https://example.org/ontology/1.0.0", CREATED,
-                "https://www.apache.org/licenses/LICENSE-2.0", FP, null, FP, true,
+                "https://www.apache.org/licenses/LICENSE-2.0", FP, FP, true,
                 gate(), ontology, artifactPath, "text/turtle", baseline,
                 baselineVersion, 50);
     }

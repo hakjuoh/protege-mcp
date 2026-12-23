@@ -153,14 +153,14 @@ class WriteProjectPolicyTest {
         assertEquals("patch", result.get("update_mode"));
         assertEquals(true, result.get("created_from_template"));
         assertEquals(false, result.get("preserved_existing_content"));
-        assertEquals(true, result.get("metadata_created"));
+        assertEquals(false, result.get("metadata_created"));
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         String yaml = Files.readString(policyPath);
         assertTrue(yaml.startsWith("# Protégé MCP project policy (plugin >=0.9.0)"), yaml);
         assertTrue(yaml.contains("id: \"bioportal\""), yaml);
         assertTrue(yaml.contains("id: \"argoportal\""), yaml);
         assertTrue(yaml.contains("id: \"embl-ebi\""), yaml);
-        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")));
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")));
 
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, temp.resolve("ontology.ttl"),
                 ONTOLOGY_IRI, List.of());

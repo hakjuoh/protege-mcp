@@ -20,8 +20,8 @@ public final class UntypedOutputTools {
             "add_import", "set_prefix", "remove_prefix", "remove_import",
             "add_ontology_annotation", "remove_ontology_annotation", "load_ontology",
             "merge_ontology_document", "set_active_ontology", "create_ontology", "extract_module",
-            "list_rules", "add_rule", "remove_rule", "inspect_imports", "write_import_lock",
-            "verify_import_lock", "validate_catalog", "write_catalog",
+            "list_rules", "add_rule", "remove_rule", "inspect_imports",
+            "validate_catalog", "write_catalog",
             "semantic_diff", "analyze_change_impact", "run_reasoner",
             "get_unsatisfiable_classes", "get_inferred_relations",
             "get_explanations", "explain_inconsistency", "execute_dl_query", "list_reasoners",
@@ -34,7 +34,7 @@ public final class UntypedOutputTools {
 
     private static final Set<String> HEADLESS = Set.of(
             "get_headless_capabilities", "get_project_policy", "run_project_qc",
-            "verify_import_lock", "write_import_lock", "run_release_gate", "prepare_release",
+            "run_release_gate", "prepare_release",
             "export_audit_log");
 
     private UntypedOutputTools() {

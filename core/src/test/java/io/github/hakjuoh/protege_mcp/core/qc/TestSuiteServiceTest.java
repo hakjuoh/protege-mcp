@@ -106,7 +106,6 @@ class TestSuiteServiceTest {
                   default: deny
                   allowed_hosts: []
                 imports:
-                  mode: unlocked
                   fail_on_missing: true
                   network: deny
                 workspace:

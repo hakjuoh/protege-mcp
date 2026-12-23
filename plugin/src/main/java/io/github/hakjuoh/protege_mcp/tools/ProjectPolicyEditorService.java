@@ -262,7 +262,12 @@ public final class ProjectPolicyEditorService {
             Path metadataPath = projectRoot.resolve(ProjectPolicyScaffold.RO_CRATE_METADATA);
             byte[] metadataBytes = null;
             boolean createdMetadata = false;
-            if (createMetadataIfMissing && !Files.exists(metadataPath)
+            boolean declaresInterop = draftYaml != null
+                    && draftYaml.lines().anyMatch(line -> {
+                        String trimmed = line.trim();
+                        return !trimmed.startsWith("#") && trimmed.startsWith("interoperability:");
+                    });
+            if (createMetadataIfMissing && declaresInterop && !Files.exists(metadataPath)
                     && activeDocument != null && activeOntologyIri != null) {
                 String draftProjectId = extractDraftProjectId(draftYaml);
                 ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(

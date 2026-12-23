@@ -79,13 +79,6 @@ public final class QcReportObfuscator {
                 out.put("details", safeDetails);
             }
         }
-        if (raw.get("import_lock_verification") instanceof Map<?, ?> rawLock) {
-            Map<String, Object> safeLock = new LinkedHashMap<>();
-            copyIfPresent(rawLock, safeLock, "verified", "skipped", "mode", "mismatch_count");
-            if (!safeLock.isEmpty()) {
-                out.put("import_lock_verification", safeLock);
-            }
-        }
         if (raw.get("rule_validation") instanceof Map<?, ?> rawRules) {
             Map<String, Object> safeRules = new LinkedHashMap<>();
             copyIfPresent(rawRules, safeRules, "executed_rules", "parsed_every_atom",

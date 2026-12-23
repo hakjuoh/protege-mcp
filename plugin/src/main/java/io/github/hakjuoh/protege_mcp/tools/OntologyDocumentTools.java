@@ -87,7 +87,6 @@ public final class OntologyDocumentTools {
                     int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
                     MissingImportsMode missingImports =
                             MissingImportsMode.parse(Tools.optString(a, "missing_imports"));
-                    LockMode lockMode = LockMode.parse(Tools.optString(a, "lock_mode"));
                     DirectAccessPolicy.Rules accessRules =
                             DirectAccessPolicy.resolve(ctx, ex)
                                     .withRequestNetwork(Tools.optString(a, "network"));
@@ -100,7 +99,6 @@ public final class OntologyDocumentTools {
                             keepActive,
                             missingImports,
                             accessRules.importNetworkRule(),
-                            lockMode,
                             accessRules,
                             reload,
                             force);
@@ -125,7 +123,6 @@ public final class OntologyDocumentTools {
                     int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
                     MissingImportsMode missingImports =
                             MissingImportsMode.parse(Tools.optString(a, "missing_imports"));
-                    LockMode lockMode = LockMode.parse(Tools.optString(a, "lock_mode"));
                     DirectAccessPolicy.Rules accessRules =
                             DirectAccessPolicy.resolve(ctx, ex)
                                     .withRequestNetwork(Tools.optString(a, "network"));
@@ -160,17 +157,6 @@ public final class OntologyDocumentTools {
                                     missingImports,
                                     preparation.workspaceMappings(),
                                     accessRules.importNetworkRule());
-                    // Verify the parsed closure BEFORE the workspace-mutating hop. A lock_mode
-                    // mismatch (or required with no lockfile) refuses the merge before anything is
-                    // applied (ADR 0005 decision 4).
-                    Map<String, Object> lockVerification =
-                            lockMode.requested()
-                                    ? ImportLockTools.verifyClosureBeforeLoad(
-                                            accessRules,
-                                            loaded.importReport,
-                                            localFile(source),
-                                            lockMode)
-                                    : null;
                     // A whole-document merge applies thousands of changes in one EDT batch, so give
                     // it a longer bound than the default. Otherwise a slow but successful apply is
                     // reported as a timeout while the model keeps mutating.
@@ -184,7 +170,6 @@ public final class OntologyDocumentTools {
                                                     replaceActive,
                                                     copyOntologyId,
                                                     preview,
-                                                    lockVerification,
                                                     preparation.coordinates()),
                                     MERGE_TIMEOUT_MS);
                 });
@@ -436,7 +421,6 @@ public final class OntologyDocumentTools {
             boolean keepActive,
             MissingImportsMode missingImports,
             DirectAccessPolicy.NetworkRule networkRule,
-            LockMode lockMode,
             DirectAccessPolicy.Rules accessRules) {
         return OntologyDocumentLoader.doLoad(
                 ctx,
@@ -445,7 +429,6 @@ public final class OntologyDocumentTools {
                 keepActive,
                 missingImports,
                 networkRule,
-                lockMode,
                 accessRules);
     }
 
@@ -585,22 +568,12 @@ public final class OntologyDocumentTools {
     }
 
     private static CallToolResult apply(
-            OWLModelManager mm,
-            LoadedOntology loaded,
-            boolean replaceActive,
-            boolean copyOntologyId,
-            boolean preview) {
-        return apply(mm, loaded, replaceActive, copyOntologyId, preview, null);
-    }
-
-    private static CallToolResult apply(
             ToolContext ctx,
             OWLModelManager mm,
             LoadedOntology loaded,
             boolean replaceActive,
             boolean copyOntologyId,
             boolean preview,
-            Map<String, Object> lockVerification,
             MergeCoordinates coordinates) {
         if (!preview) {
             CallToolResult refused = validateMergeCoordinates(ctx, mm, coordinates);
@@ -608,12 +581,12 @@ public final class OntologyDocumentTools {
                 return refused;
             }
         }
-        return apply(mm, loaded, replaceActive, copyOntologyId, preview, lockVerification);
+        return apply(mm, loaded, replaceActive, copyOntologyId, preview);
     }
 
     static MergeCoordinates captureMergeCoordinates(ToolContext ctx, OWLModelManager mm) {
         return new MergeCoordinates(
-                mm.getActiveOntology(), ctx.revisions().current(mm, null, null).revision());
+                mm.getActiveOntology(), ctx.revisions().current(mm, null).revision());
     }
 
     /** Revalidate the mutable workspace immediately before a previously prepared merge applies. */
@@ -622,7 +595,7 @@ public final class OntologyDocumentTools {
         if (ctx.controller().isReadOnly()) {
             return WriteTools.readOnlyDenied();
         }
-        ModelRevision current = ctx.revisions().current(mm, null, null).revision();
+        ModelRevision current = ctx.revisions().current(mm, null).revision();
         if (expected == null
                 || mm.getActiveOntology() != expected.activeIdentity()
                 || !expected.revision().equals(current)) {
@@ -645,8 +618,7 @@ public final class OntologyDocumentTools {
             LoadedOntology loaded,
             boolean replaceActive,
             boolean copyOntologyId,
-            boolean preview,
-            Map<String, Object> lockVerification) {
+            boolean preview) {
         OWLOntology active = mm.getActiveOntology();
         List<OWLOntologyChange> changes = new ArrayList<>();
         int removedAxioms = 0;
@@ -728,8 +700,7 @@ public final class OntologyDocumentTools {
                 .putIfNotNull("skipped_ontology_id", idCollisionSkip)
                 .put("missing_imports_mode", loaded.missingImports.value())
                 .put("resolved_imports", loaded.resolvedImports)
-                .put("unresolved_imports", loaded.missingImports.reported(loaded.unresolvedImports))
-                .putIfNotNull("import_lock_verification", lockVerification);
+                .put("unresolved_imports", loaded.missingImports.reported(loaded.unresolvedImports));
         List<Map<String, Object>> importDetails = OntologyNetworkSupport.importFailureDetails(
                 loaded.unresolvedImports, loaded.blockedImports, loaded.missingImports);
         if (!importDetails.isEmpty()) {

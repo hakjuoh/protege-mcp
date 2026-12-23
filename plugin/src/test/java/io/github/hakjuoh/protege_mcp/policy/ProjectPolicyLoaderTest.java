@@ -78,7 +78,7 @@ class ProjectPolicyLoaderTest {
         // The .protege-mcp directory holds the policy; the project it governs is the parent.
         assertEquals(root.toRealPath(), policy.projectRoot());
         assertEquals("sha256:", policy.digest().substring(0, 7));
-        assertEquals("unlocked", object(policy.effective(), "imports").get("mode"));
+        assertEquals(Boolean.FALSE, object(policy.effective(), "imports").get("fail_on_missing"));
         assertEquals("ro-crate-1.1",
                 object(object(policy.effective(), "interoperability"), "metadata").get("format"));
         assertEquals(List.of("interoperability", "reasoner", "profile", "governance", "structural"),
@@ -663,21 +663,49 @@ class ProjectPolicyLoaderTest {
     }
 
     @Test
-    void lockedImportPolicyRejectsDirectoryAsLockfile(@TempDir Path temp) throws Exception {
-        Files.createDirectory(temp.resolve("lockdir"));
-        Path policyPath = temp.resolve("policy.yaml");
-        write(policyPath, minimal("example")
-                + "imports:\n"
-                + "  mode: locked\n"
-                + "  lockfile: lockdir\n"
-                + "validation:\n"
-                + "  required_stages: [profile, governance, structural]\n");
+    void policyWithoutInteroperabilityIsValidAndOmitsInteroperabilityStage(@TempDir Path temp)
+            throws Exception {
+        Path root = temp.resolve("no-interop");
+        Path policyPath = root.resolve(".protege-mcp/project.yaml");
+        Path ontology = root.resolve("ontology.ttl");
+        write(ontology, "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                + "<https://example.org/ontology> a owl:Ontology .\n");
+        write(policyPath, """
+                plugin_version: ">=0.9.0"
+                project_id: opt-in-project
+                root_ontology: https://example.org/ontology
+                reasoning:
+                  reasoner: HermiT
+                workspace:
+                  files: [ontology.ttl]
+                  ontologies:
+                    - iri: https://example.org/ontology
+                      documents: [ontology.ttl]
+                """);
+
+        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, ontology);
+        assertTrue(policy.valid(), () -> policy.issues().toString());
+        assertFalse(policy.effective().containsKey("interoperability"));
+        assertEquals(List.of("reasoner", "profile", "governance", "structural"),
+                object(policy.effective(), "validation").get("required_stages"));
+        assertEquals(List.of(ontology.toRealPath()), policy.assets().get("root_artifact"));
+    }
+
+    @Test
+    void policyRequiringInteroperabilityStageWithoutInteroperabilityBlockFailsClosed(
+            @TempDir Path temp) throws Exception {
+        Path policyPath = temp.resolve("project.yaml");
+        write(policyPath, """
+                plugin_version: ">=0.9.0"
+                project_id: missing-interop
+                root_ontology: https://example.org/ontology
+                validation:
+                  required_stages: [interoperability, structural]
+                """);
 
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
-
         assertFalse(policy.valid());
-        assertCode(policy, "asset_not_file");
-        assertNull(policy.assets().get("import_lock"));
+        assertCode(policy, "interoperability_required_for_stage");
     }
 
     @Test

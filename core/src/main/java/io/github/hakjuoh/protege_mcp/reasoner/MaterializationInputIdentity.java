@@ -10,7 +10,6 @@ import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
 public record MaterializationInputIdentity(
         ModelRevision modelRevision,
         String closureFingerprint,
-        String importLockDigest,
         String mappingRevision,
         String policyDigest,
         String policyAssetDigest,
@@ -20,7 +19,6 @@ public record MaterializationInputIdentity(
     public MaterializationInputIdentity {
         Objects.requireNonNull(modelRevision, "modelRevision");
         closureFingerprint = digest(closureFingerprint, "closureFingerprint");
-        importLockDigest = optionalDigest(importLockDigest, "importLockDigest");
         mappingRevision = optionalDigest(mappingRevision, "mappingRevision");
         policyDigest = digest(policyDigest, "policyDigest");
         policyAssetDigest = digest(policyAssetDigest, "policyAssetDigest");
@@ -39,7 +37,6 @@ public record MaterializationInputIdentity(
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("model_revision", revision);
         out.put("closure_fingerprint", closureFingerprint);
-        out.put("import_lock_digest", importLockDigest);
         out.put("mapping_revision", mappingRevision);
         out.put("policy_digest", policyDigest);
         out.put("policy_asset_digest", policyAssetDigest);

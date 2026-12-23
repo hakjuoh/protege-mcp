@@ -121,9 +121,10 @@ public final class HeadlessReleaseGateService {
                 ? root.getOntologyID().getOntologyIRI().get().toString() : null;
         String versionIri = root.getOntologyID().getVersionIRI().isPresent()
                 ? root.getOntologyID().getVersionIRI().get().toString() : null;
-        Object license = releaseLicense(snapshot);
+        boolean hasInteroperability = policy.effective().get("interoperability") instanceof Map<?, ?>;
+        Object license = hasInteroperability ? releaseLicense(snapshot) : null;
         List<Finding> releaseFindings = new ArrayList<>();
-        if (license == null) {
+        if (hasInteroperability && license == null) {
             releaseFindings.add(finding("release.license_unavailable",
                     "The validated project metadata has no reusable release license.", Map.of()));
         }
@@ -212,7 +213,7 @@ public final class HeadlessReleaseGateService {
             List<ReleaseBundleService.Artifact> extras = ReleaseBundleService.collectOptInArtifacts(policy);
             bundle = ReleaseBundleService.build(new ReleaseBundleService.Request(
                     string(policy.effective().get("project_id")), ontologyIri, versionIri,
-                    request.createdAt(), license, policy.digest(), snapshot.importLockDigest(),
+                    request.createdAt(), license, policy.digest(),
                     snapshot.fingerprint().semanticFingerprint(), true, gate, serialized.content(),
                     "ontology" + format.extension(), format.mediaType(), baseline.diff(),
                     string(baseline.summary().get("version_iri")), request.limit(), extras));

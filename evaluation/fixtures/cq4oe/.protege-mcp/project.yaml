@@ -44,7 +44,6 @@ iri_policy:
     - https://example.org/eval/cq4oe#
 
 imports:
-  mode: unlocked
   fail_on_missing: true
   network: deny
 

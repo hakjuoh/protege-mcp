@@ -126,14 +126,14 @@ class HeadlessToolServiceContractTest {
     void nonCanonicalResultsFailBeforeTheyCanReachSuccessAudit() {
         for (Object value : java.util.List.of(Double.NaN, Double.POSITIVE_INFINITY)) {
             HeadlessExecutionException failure = assertThrows(HeadlessExecutionException.class,
-                    () -> HeadlessToolService.canonicalResult("write_import_lock",
+                    () -> HeadlessToolService.canonicalResult("prepare_release",
                             Map.of("value", value), true));
             assertEquals("result_contract_violation", failure.code());
             assertEquals(true, failure.details().get("outcome_unknown"));
             assertFalse(failure.retryable());
         }
         Map<String, Object> normalized = HeadlessToolService.canonicalResult(
-                "write_import_lock", Map.of("value", new AtomicInteger(7)), true);
+                "prepare_release", Map.of("value", new AtomicInteger(7)), true);
         assertEquals(7, normalized.get("value"));
         assertThrows(UnsupportedOperationException.class,
                 () -> normalized.put("late", true));
@@ -144,7 +144,7 @@ class HeadlessToolServiceContractTest {
             throws Exception {
         withHome(temp, () -> {
             HeadlessExecutionException failure = assertThrows(HeadlessExecutionException.class,
-                    () -> service(temp).execute("write_import_lock", Map.of(),
+                    () -> service(temp).execute("prepare_release", Map.of(),
                             HeadlessToolService.DEFAULT_CAPABILITIES, 123, 456));
             assertEquals("mutation_outcome_unknown", failure.code());
             assertEquals(true, failure.details().get("outcome_unknown"));

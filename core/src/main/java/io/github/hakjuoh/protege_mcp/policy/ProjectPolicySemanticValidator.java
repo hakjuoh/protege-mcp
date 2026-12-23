@@ -67,8 +67,8 @@ final class ProjectPolicySemanticValidator {
         Path interopManifest = validateInteroperabilityAssets(policy, projectRoot, assets, issues);
         validateModules(policy, projectRoot, allowExternal, assets, issues);
         validateWorkspace(policy, projectRoot, assets, issues);
+        resolveFallbackRootArtifact(policy, projectRoot, allowExternal, assets);
         validateReasoner(policy, installedReasoners, issues);
-        validateImports(policy, projectRoot, allowExternal, assets, issues);
         validateValidationAssets(policy, projectRoot, allowExternal, assets, issues, assetBudget);
         validateReleasePath(policy, projectRoot, allowExternal, assets, issues);
         validateGovernanceBlocks(policy, policyPath, projectRoot, assets, issues);
@@ -119,6 +119,16 @@ final class ProjectPolicySemanticValidator {
 
     private static Path validateInteroperabilityAssets(Map<String, Object> policy, Path projectRoot,
             Map<String, List<Path>> assets, List<PolicyIssue> issues) {
+        if (!(policy.get("interoperability") instanceof Map<?, ?>)) {
+            List<String> stages = JsonMaps.rawStrings(
+                    JsonMaps.object(policy, "validation").get("required_stages"));
+            if (stages.contains("interoperability")) {
+                issues.add(error("interoperability_required_for_stage",
+                        "validation.required_stages",
+                        "Stage 'interoperability' requires an 'interoperability' block in project.yaml."));
+            }
+            return null;
+        }
         Map<String, Object> interoperability = JsonMaps.object(policy, "interoperability");
         Path rootArtifact = resolveAsset(rawString(interoperability, "root_artifact"), projectRoot,
                 false, true, "interoperability.root_artifact", issues);
@@ -136,6 +146,54 @@ final class ProjectPolicySemanticValidator {
             return manifest;
         }
         return null;
+    }
+
+    /**
+     * When {@code interoperability} is omitted, still resolve {@code root_artifact} from the
+     * matching {@code workspace.ontologies} binding, matching {@code modules[]} declaration, or a
+     * singleton {@code workspace.files} entry so headless workspaces can load the root ontology
+     * without requiring RO-Crate metadata.
+     */
+    private static void resolveFallbackRootArtifact(Map<String, Object> policy, Path projectRoot,
+            boolean allowExternal, Map<String, List<Path>> assets) {
+        if (assets.containsKey("root_artifact")) {
+            return;
+        }
+        String rootIri = rawString(policy, "root_ontology");
+        if (rootIri != null && policy.get("workspace") instanceof Map<?, ?>) {
+            Map<String, Object> workspace = JsonMaps.object(policy, "workspace");
+            for (Map<String, Object> ontology : JsonMaps.objects(workspace.get("ontologies"))) {
+                if (rootIri.equals(rawString(ontology, "iri"))) {
+                    List<String> docs = JsonMaps.rawStrings(ontology.get("documents"));
+                    if (docs.size() == 1) {
+                        List<PolicyIssue> scratch = new ArrayList<>();
+                        Path resolved = resolveAsset(docs.get(0), projectRoot, false, true,
+                                "workspace.ontologies", scratch);
+                        if (resolved != null && Files.isRegularFile(resolved)) {
+                            assets.put("root_artifact", List.of(resolved));
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        if (rootIri != null) {
+            for (Map<String, Object> module : JsonMaps.objects(policy.get("modules"))) {
+                if (rootIri.equals(rawString(module, "ontology_iri"))) {
+                    List<PolicyIssue> scratch = new ArrayList<>();
+                    Path resolved = resolveAsset(rawString(module, "path"), projectRoot,
+                            allowExternal, true, "modules", scratch);
+                    if (resolved != null && Files.isRegularFile(resolved)) {
+                        assets.put("root_artifact", List.of(resolved));
+                        return;
+                    }
+                }
+            }
+        }
+        List<Path> workspaceFiles = assets.getOrDefault("workspace_files", List.of());
+        if (workspaceFiles.size() == 1) {
+            assets.put("root_artifact", List.of(workspaceFiles.get(0)));
+        }
     }
 
     private static void validateRegex(Map<String, Object> policy, List<PolicyIssue> issues) {
@@ -365,19 +423,6 @@ final class ProjectPolicySemanticValidator {
             issues.add(error("reasoner_unavailable", "reasoning.reasoner", "Required reasoner '"
                     + selected + "' is not installed. Installed reasoners: "
                     + (installed.isEmpty() ? "none" : String.join(", ", installed)) + "."));
-        }
-    }
-
-    private static void validateImports(Map<String, Object> policy, Path projectRoot,
-            boolean allowExternal, Map<String, List<Path>> assets, List<PolicyIssue> issues) {
-        Map<String, Object> imports = JsonMaps.object(policy, "imports");
-        String lock = rawString(imports, "lockfile");
-        if (lock != null) {
-            Path resolved = resolveAsset(lock, projectRoot, allowExternal, true,
-                    "imports.lockfile", issues);
-            if (resolved != null && requireRegularFile(resolved, "imports.lockfile", issues)) {
-                assets.put("import_lock", List.of(resolved));
-            }
         }
     }
 

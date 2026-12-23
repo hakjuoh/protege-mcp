@@ -34,7 +34,9 @@ class ProjectPolicyRegistrySyncTest {
                 ontology, "https://example.org/root", List.of(), null, null);
         Files.createDirectories(policyPath.getParent());
         Files.write(policyPath, scaffold.policyBytes());
-        Files.write(scaffold.metadataPath(), scaffold.metadataBytes());
+        if (scaffold.metadataPath() != null && scaffold.metadataBytes() != null) {
+            Files.write(scaffold.metadataPath(), scaffold.metadataBytes());
+        }
         Map<String, Object> removeWorkspace = new java.util.LinkedHashMap<>();
         removeWorkspace.put("workspace", null);
         Files.writeString(policyPath, ProjectPolicyPatcher.apply(
@@ -198,7 +200,7 @@ class ProjectPolicyRegistrySyncTest {
         assertTrue(created.policy().valid());
         assertEquals(PolicyVersionRange.currentRange(), created.policy().pluginVersion());
         assertEquals("ebi", provider(created.policy()).get("origin_alias"));
-        assertTrue(Files.exists(directory.resolve("ro-crate-metadata.json")));
+        assertFalse(Files.exists(directory.resolve("ro-crate-metadata.json")));
         String authored = Files.readString(created.path());
         assertTrue(authored.contains("# Protégé MCP project policy"));
         assertFalse(authored.contains("https://www.ebi.ac.uk/ols4"));
@@ -404,8 +406,6 @@ class ProjectPolicyRegistrySyncTest {
         Files.createDirectories(nearerDirectory);
         Path nearerPolicy = nearerDirectory.resolve("project.yaml");
         Files.copy(ancestor.path(), nearerPolicy);
-        Files.copy(directory.resolve("ro-crate-metadata.json"),
-                nested.resolve("ro-crate-metadata.json"));
         assertThrows(java.io.IOException.class, () -> ProjectPolicyRegistrySync.preview(
                 nestedOntology, "https://example.org/test", List.of(), inherited, owner));
 
@@ -449,7 +449,9 @@ class ProjectPolicyRegistrySyncTest {
                 ontology, ontologyIri, List.of(), null, null);
         Files.createDirectories(policyPath.getParent());
         Files.write(policyPath, scaffold.policyBytes());
-        Files.write(scaffold.metadataPath(), scaffold.metadataBytes());
+        if (scaffold.metadataPath() != null && scaffold.metadataBytes() != null) {
+            Files.write(scaffold.metadataPath(), scaffold.metadataBytes());
+        }
         ProjectPolicy policy = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
                 policyPath, ontology);
         assertTrue(policy.valid(), policy.issues().toString());

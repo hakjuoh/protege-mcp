@@ -104,15 +104,6 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
 
     @Override
     public synchronized WorkspaceSnapshot capture() throws IOException {
-        return capture(false);
-    }
-
-    /** Capture for deterministic import-lock generation without trusting the lock being replaced. */
-    public synchronized WorkspaceSnapshot captureForImportLock() throws IOException {
-        return capture(true);
-    }
-
-    private WorkspaceSnapshot capture(boolean importLockBootstrap) throws IOException {
         Path temporaryRoot = createPrivateTempDirectory();
         CaptureContext context = new CaptureContext(temporaryRoot);
         OWLOntologyManager manager = null;
@@ -161,8 +152,7 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
             }
             ProjectPolicy policy = ProjectPolicyLoader.loadCaptured(capturedPolicy,
                     null, null, true);
-            if (importLockBootstrap) requireImportLockBootstrapPolicy(policy);
-            else requireValidPolicy(policy);
+            requireValidPolicy(policy);
             if (!canonicalPolicy.equals(policy.path())) {
                 throw new IOException("project policy path changed during discovery");
             }
@@ -184,13 +174,6 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                     rootCapture.original.toUri(), "project root artifact");
             installModuleMappings(policy, projectRoot, context, mappings);
             installCatalogMappings(rootCapture.original, projectRoot, context, mappings);
-            ImportLockFile.Document lock;
-            if (importLockBootstrap) {
-                installBootstrapLockMappings(policy, projectRoot, context, mappings);
-                lock = null;
-            } else {
-                lock = installLockMappings(policy, projectRoot, context, mappings);
-            }
             Map<String, List<Path>> capturedAssets = capturePolicyAssets(policy, projectRoot, context);
 
             manager = OwlManagers.create();
@@ -208,12 +191,8 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                     configuration);
             requireRootIdentity(root, string(policy.effective().get("root_ontology")));
             requireResolvedImports(root);
-            if (lock != null) {
-                verifyLockClosure(lock, root, context);
-            }
 
-            String lockDigest = lock == null ? null : lock.sha256();
-            OntologyFingerprint fingerprint = OntologyFingerprints.compute(root, lockDigest);
+            OntologyFingerprint fingerprint = OntologyFingerprints.compute(root);
             String closureFingerprint = WorkspaceFingerprints.closure(root.getImportsClosure());
             beforeFinalVerification.run();
             context.verifyAll();
@@ -230,7 +209,7 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                     fingerprint.documentFingerprint());
             WorkspaceSnapshot snapshot = new WorkspaceSnapshot(policy, manager, root,
                     context.sources(), capturedAssets, modelRevision, closureFingerprint,
-                    lockDigest, temporaryRoot, sourcePin, projectRootIdentity);
+                    temporaryRoot, sourcePin, projectRootIdentity);
             success = true;
             return snapshot;
         } finally {
@@ -251,8 +230,7 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
             return false;
         }
         try {
-            OntologyFingerprint current = OntologyFingerprints.compute(snapshot.root(),
-                    snapshot.importLockDigest());
+            OntologyFingerprint current = OntologyFingerprints.compute(snapshot.root());
             if (!current.semanticFingerprint().equals(snapshot.revision().semanticFingerprint())
                     || !current.documentFingerprint().equals(
                             snapshot.revision().documentFingerprint())
@@ -412,98 +390,6 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
         }
     }
 
-    private static ImportLockFile.Document installLockMappings(ProjectPolicy policy,
-            Path projectRoot, CaptureContext context, Map<String, Mapping> mappings) throws IOException {
-        try {
-            return readLockMappings(policy, projectRoot, context, mappings);
-        } catch (ImportLockException lockError) {
-            throw lockError;
-        } catch (IOException failure) {
-            // Everything this method reads is the lock or a locked import, so a failure here is a lock
-            // failure, not an unrelated capture failure.
-            throw new ImportLockException(failure.getMessage(), failure);
-        }
-    }
-
-    private static ImportLockFile.Document readLockMappings(ProjectPolicy policy,
-            Path projectRoot, CaptureContext context, Map<String, Mapping> mappings) throws IOException {
-        Map<String, Object> imports = object(policy.effective().get("imports"));
-        if (!"locked".equals(string(imports.get("mode")))) {
-            return null;
-        }
-        List<Path> locks = policy.assets().getOrDefault("import_lock", List.of());
-        if (locks.size() != 1) {
-            throw new IOException("locked project did not resolve exactly one import lock");
-        }
-        Path path = requireRegularFile(locks.get(0), projectRoot, "import lock");
-        CapturedFile lockCapture = context.capture(path, "import_lock", ImportLockFile.MAX_BYTES);
-        ImportLockFile.Document lock = ImportLockFile.parse(
-                Files.readAllBytes(lockCapture.captured), path);
-        for (ImportLockFile.Entry entry : lock.entries()) {
-            Path document = requireRegularFile(entry.absolute(), projectRoot, "locked import");
-            CapturedFile captured = context.capture(document, "locked_import", MAX_CAPTURE_BYTES);
-            if (!captured.sha256.substring("sha256:".length()).equals(entry.sha256())) {
-                throw new IOException("locked import checksum mismatch: " + entry.key());
-            }
-            putMapping(mappings, entry.ontologyIri(), captured.original.toUri(), "import lock");
-            if (entry.versionIri() != null) {
-                putMapping(mappings, entry.versionIri(), captured.original.toUri(), "import lock");
-            }
-        }
-        return new ImportLockFile.Document(path, lockCapture.sha256, lock.entries());
-    }
-
-    /**
-     * Use an existing lock only as a local discovery hint while replacing it. Its stored checksums
-     * are deliberately not accepted as evidence: the generated candidate hashes captured bytes.
-     * Policy modules and catalogs take precedence, and an invalid old lock can still be replaced
-     * when those authoritative mappings are sufficient.
-     */
-    private static void installBootstrapLockMappings(ProjectPolicy policy, Path projectRoot,
-            CaptureContext context, Map<String, Mapping> mappings) throws IOException {
-        Map<String, Object> imports = object(policy.effective().get("imports"));
-        if (!"locked".equals(string(imports.get("mode")))) {
-            return;
-        }
-        List<Path> locks = policy.assets().getOrDefault("import_lock", List.of());
-        if (locks.size() != 1 || !Files.isRegularFile(locks.get(0))) {
-            return;
-        }
-        Path path = requireRegularFile(locks.get(0), projectRoot, "import lock");
-        CapturedFile lockCapture = context.capture(path, "import_lock", ImportLockFile.MAX_BYTES);
-        final ImportLockFile.Document lock;
-        try {
-            lock = ImportLockFile.parse(Files.readAllBytes(lockCapture.captured), path);
-        } catch (IOException invalidOldLock) {
-            return;
-        }
-        for (ImportLockFile.Entry entry : lock.entries()) {
-            Mapping preferred = mappings.get(entry.ontologyIri());
-            if (preferred == null && entry.versionIri() != null) {
-                preferred = mappings.get(entry.versionIri());
-            }
-            URI document;
-            if (preferred != null) {
-                document = preferred.document;
-            } else {
-                try {
-                    Path local = requireRegularFile(entry.absolute(), projectRoot,
-                            "import-lock bootstrap hint");
-                    document = context.capture(local, "import_lock_hint", MAX_CAPTURE_BYTES)
-                            .original.toUri();
-                } catch (IOException staleHint) {
-                    // A removed import may leave a stale entry in the lock being regenerated. If the
-                    // ontology still needs this coordinate, closure resolution below fails closed.
-                    continue;
-                }
-            }
-            putMapping(mappings, entry.ontologyIri(), document, "import-lock bootstrap hint");
-            if (entry.versionIri() != null) {
-                putMapping(mappings, entry.versionIri(), document, "import-lock bootstrap hint");
-            }
-        }
-    }
-
     private static Map<String, List<Path>> capturePolicyAssets(ProjectPolicy policy,
             Path projectRoot, CaptureContext context) throws IOException {
         Map<String, List<Path>> result = new LinkedHashMap<>();
@@ -606,49 +492,6 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
         }
     }
 
-    private static void verifyLockClosure(ImportLockFile.Document lock, OWLOntology root,
-            CaptureContext context) throws IOException {
-        Map<String, ImportLockFile.Entry> expected = lock.entriesByKey();
-        Set<String> actual = new LinkedHashSet<>();
-        Set<OWLOntology> direct = root.getImports();
-        for (OWLOntology member : root.getImportsClosure()) {
-            if (member.equals(root)) {
-                continue;
-            }
-            OWLOntologyID id = member.getOntologyID();
-            String ontology = id.getOntologyIRI().isPresent() ? id.getOntologyIRI().get().toString() : "";
-            String version = id.getVersionIRI().isPresent() ? id.getVersionIRI().get().toString() : null;
-            String key = version == null || version.isBlank() ? ontology : ontology + " @ " + version;
-            actual.add(key);
-            ImportLockFile.Entry entry = expected.get(key);
-            if (entry == null) {
-                continue;
-            }
-            IRI documentIri = member.getOWLOntologyManager().getOntologyDocumentIRI(member);
-            Path document;
-            try {
-                document = Path.of(documentIri.toURI()).toRealPath();
-            } catch (Exception invalid) {
-                throw new ImportLockException("loaded import is not backed by a local file: " + key, invalid);
-            }
-            Path locked = entry.absolute().toRealPath();
-            CapturedFile captured = context.byOriginal.get(document);
-            if (!document.equals(locked) || captured == null
-                    || !captured.sha256.substring("sha256:".length()).equals(entry.sha256())
-                    || direct.contains(member) != entry.direct()) {
-                throw new ImportLockException("import lock mismatch: " + key);
-            }
-        }
-        Set<String> unlocked = new LinkedHashSet<>(actual);
-        unlocked.removeAll(expected.keySet());
-        Set<String> unloaded = new LinkedHashSet<>(expected.keySet());
-        unloaded.removeAll(actual);
-        if (!unlocked.isEmpty() || !unloaded.isEmpty()) {
-            throw new ImportLockException("import lock closure mismatch; loaded_without_lock=" + unlocked
-                    + ", locked_but_not_loaded=" + unloaded);
-        }
-    }
-
     private static Path catalogFile(URI uri, Path projectRoot, String label) throws IOException {
         try {
             return requireRegularFile(Path.of(uri), projectRoot, label);
@@ -691,25 +534,6 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                 .map(PolicyIssue::code).distinct().toList();
         throw new IOException("project policy is not valid: "
                 + (errors.isEmpty() ? "not loaded" : String.join(", ", errors)));
-    }
-
-    private static void requireImportLockBootstrapPolicy(ProjectPolicy policy) throws IOException {
-        if (isImportLockBootstrapEligible(policy)) return;
-        List<PolicyIssue> errors = policy == null ? List.of() : policy.issues().stream()
-                .filter(issue -> "error".equals(issue.severity())).toList();
-        throw new IOException("project policy is not valid for import-lock generation: "
-                + (errors.isEmpty() ? "not evaluable" : errors.stream().map(PolicyIssue::code)
-                        .distinct().collect(java.util.stream.Collectors.joining(", "))));
-    }
-
-    /** True only for a valid policy or the single missing-lock state this command can repair. */
-    public static boolean isImportLockBootstrapEligible(ProjectPolicy policy) {
-        if (policy == null || !policy.loaded()) return false;
-        if (policy.valid()) return true;
-        List<PolicyIssue> errors = policy.issues().stream()
-                .filter(issue -> "error".equals(issue.severity())).toList();
-        return !errors.isEmpty() && errors.stream().allMatch(issue ->
-                "asset_missing".equals(issue.code()) && "imports.lockfile".equals(issue.path()));
     }
 
     private static List<Map<String, Object>> objects(Object value) {

@@ -336,7 +336,7 @@ class JobServiceTest {
         JobException error = assertThrows(JobException.class, () -> jobs.start(unproven));
         assertEquals("job_reasoner_not_cancellable", error.error().code());
         JobInputIdentity missingReasoner = new JobInputIdentity(
-                identity(owner).modelRevision(), digest("closure"), null, null, digest("policy"),
+                identity(owner).modelRevision(), digest("closure"), null, digest("policy"),
                 digest("assets"), null, digest("request-no-reasoner"), List.of());
         JobException missing = assertThrows(JobException.class,
                 () -> jobs.start(new JobSubmission(owner, JobType.CLASSIFICATION,
@@ -351,7 +351,7 @@ class JobServiceTest {
         JobService jobs = service(new MutableClock(NOW), inlineScheduler(),
                 JobRuntimeConfig.defaults());
         JobInputIdentity withoutReasoner = new JobInputIdentity(
-                identity(owner).modelRevision(), digest("closure"), null, null, digest("policy"),
+                identity(owner).modelRevision(), digest("closure"), null, digest("policy"),
                 digest("assets"), null, digest("request-no-reasoner"), List.of());
         JobSubmission submission = new JobSubmission(owner,
                 JobType.SEMANTIC_DIFF, "non-reasoning-key", withoutReasoner,
@@ -388,7 +388,7 @@ class JobServiceTest {
     void jobTypeAndWorkerResultCannotContradictEachOther() {
         JobOwner owner = owner("result-type-mismatch");
         JobInputIdentity withoutReasoner = new JobInputIdentity(
-                identity(owner).modelRevision(), digest("closure"), null, null, digest("policy"),
+                identity(owner).modelRevision(), digest("closure"), null, digest("policy"),
                 digest("assets"), null, digest("request-result-mismatch"), List.of());
         JobService jobs = service(new MutableClock(NOW), inlineScheduler(),
                 JobRuntimeConfig.defaults());
@@ -1868,7 +1868,7 @@ class JobServiceTest {
 
     private static JobInputIdentity identity(JobOwner owner, String request) {
         return new JobInputIdentity(new ModelRevision(owner.workspaceId(), 1,
-                digest("semantic"), digest("document")), digest("closure"), null, null,
+                digest("semantic"), digest("document")), digest("closure"), null,
                 digest("policy"), digest("assets"), digest("reasoner"), digest(request), List.of());
     }
 

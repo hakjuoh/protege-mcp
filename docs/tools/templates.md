@@ -112,7 +112,6 @@ Compile and preflight a ROBOT or stOTTR template (file `source` or inline `conte
 | `policy_path` | string | no | discovered policy | Live Protégé only: explicitly select an authorized project policy. |
 | `strict` | boolean | no | `false` | When true, rejects undeclared entity references during change-set planning. |
 | `include_impact` | string | no | `"asserted"` | `"asserted"` or `"none"`. |
-| `lock_mode` | string | no | `"ignore"` | `"ignore"`, `"verify"`, or `"required"`. |
 | `gates` | array of strings | no | configured | Optional preflight gate stages to execute. |
 | `timeout_ms` | integer | no | default | Preflight execution timeout in milliseconds. |
 | `ttl_seconds` | integer | no | `900` | Change set cache TTL in seconds. |

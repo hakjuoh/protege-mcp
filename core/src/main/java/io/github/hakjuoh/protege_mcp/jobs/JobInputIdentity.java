@@ -12,7 +12,6 @@ import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
 public record JobInputIdentity(
         @JsonProperty("model_revision") ModelRevision modelRevision,
         @JsonProperty("closure_fingerprint") String closureFingerprint,
-        @JsonProperty("import_lock_digest") String importLockDigest,
         @JsonProperty("mapping_revision") String mappingRevision,
         @JsonProperty("policy_digest") String policyDigest,
         @JsonProperty("preflight_asset_digest") String preflightAssetDigest,
@@ -22,12 +21,12 @@ public record JobInputIdentity(
         @JsonProperty("identity_digest") String identityDigest) {
 
     public JobInputIdentity(ModelRevision modelRevision, String closureFingerprint,
-            String importLockDigest, String mappingRevision, String policyDigest,
+            String mappingRevision, String policyDigest,
             String preflightAssetDigest, String reasonerDigest, String normalizedRequestDigest,
             List<SecondaryInput> secondaryInputs) {
-        this(modelRevision, closureFingerprint, importLockDigest, mappingRevision, policyDigest,
+        this(modelRevision, closureFingerprint, mappingRevision, policyDigest,
                 preflightAssetDigest, reasonerDigest, normalizedRequestDigest, secondaryInputs,
-                compute(modelRevision, closureFingerprint, importLockDigest, mappingRevision,
+                compute(modelRevision, closureFingerprint, mappingRevision,
                         policyDigest, preflightAssetDigest, reasonerDigest,
                         normalizedRequestDigest, secondaryInputs));
     }
@@ -35,7 +34,6 @@ public record JobInputIdentity(
     public JobInputIdentity {
         if (modelRevision == null) throw new IllegalArgumentException("model revision is required");
         closureFingerprint = JobHashes.requireDigest(closureFingerprint, "closure fingerprint");
-        importLockDigest = optionalDigest(importLockDigest, "import lock digest");
         mappingRevision = optionalDigest(mappingRevision, "mapping revision");
         policyDigest = JobHashes.requireDigest(policyDigest, "policy digest");
         preflightAssetDigest = optionalDigest(preflightAssetDigest, "preflight asset digest");
@@ -55,7 +53,7 @@ public record JobInputIdentity(
         }
         secondaryInputs = List.copyOf(copy);
         identityDigest = JobHashes.requireDigest(identityDigest, "identity digest");
-        String expected = compute(modelRevision, closureFingerprint, importLockDigest,
+        String expected = compute(modelRevision, closureFingerprint,
                 mappingRevision, policyDigest, preflightAssetDigest, reasonerDigest,
                 normalizedRequestDigest, secondaryInputs);
         if (!expected.equals(identityDigest)) {
@@ -63,7 +61,7 @@ public record JobInputIdentity(
         }
     }
 
-    private static String compute(ModelRevision revision, String closure, String importLock,
+    private static String compute(ModelRevision revision, String closure,
             String mapping, String policy, String assets, String reasoner, String request,
             List<SecondaryInput> inputs) {
         if (revision == null) throw new IllegalArgumentException("model revision is required");
@@ -78,7 +76,6 @@ public record JobInputIdentity(
         values.add(revision.semanticFingerprint());
         values.add(revision.documentFingerprint());
         values.add(closure);
-        values.add(importLock);
         values.add(mapping);
         values.add(policy);
         values.add(assets);

@@ -32,14 +32,17 @@ final class ProjectPolicyDefaults {
         out.putIfAbsent("prefixes", new LinkedHashMap<>());
         out.putIfAbsent("modules", new ArrayList<>());
 
-        Map<String, Object> interoperability = ensureObject(out, "interoperability");
-        interoperability.putIfAbsent("additional_profiles", new ArrayList<>());
-        Map<String, Object> metadata = ensureObject(interoperability, "metadata");
-        metadata.putIfAbsent("format", ProjectInteroperability.DEFAULT_RO_CRATE_FORMAT);
-        metadata.putIfAbsent("path", "ro-crate-1.0".equals(metadata.get("format"))
-                ? "ro-crate-metadata.jsonld" : "ro-crate-metadata.json");
-        Map<String, Object> canonicalization = ensureObject(interoperability, "canonicalization");
-        canonicalization.putIfAbsent("timeout_ms", 120_000);
+        boolean hasInteroperability = out.get("interoperability") instanceof Map;
+        if (hasInteroperability) {
+            Map<String, Object> interoperability = ensureObject(out, "interoperability");
+            interoperability.putIfAbsent("additional_profiles", new ArrayList<>());
+            Map<String, Object> metadata = ensureObject(interoperability, "metadata");
+            metadata.putIfAbsent("format", ProjectInteroperability.DEFAULT_RO_CRATE_FORMAT);
+            metadata.putIfAbsent("path", "ro-crate-1.0".equals(metadata.get("format"))
+                    ? "ro-crate-metadata.jsonld" : "ro-crate-metadata.json");
+            Map<String, Object> canonicalization = ensureObject(interoperability, "canonicalization");
+            canonicalization.putIfAbsent("timeout_ms", 120_000);
+        }
 
         Map<String, Object> filesystem = ensureObject(out, "filesystem");
         filesystem.putIfAbsent("allow_external_paths", false);
@@ -47,7 +50,6 @@ final class ProjectPolicyDefaults {
         network.putIfAbsent("default", "deny");
         network.putIfAbsent("allowed_hosts", new ArrayList<>());
         Map<String, Object> imports = ensureObject(out, "imports");
-        imports.putIfAbsent("mode", "unlocked");
         imports.putIfAbsent("fail_on_missing", false);
         imports.putIfAbsent("network", network.get("default"));
         Map<String, Object> reasoning = ensureObject(out, "reasoning");
@@ -81,10 +83,11 @@ final class ProjectPolicyDefaults {
                     !JsonMaps.rawStrings(lifecycle.get("deprecated_values")).isEmpty());
         }
         Map<String, Object> validation = ensureObject(out, "validation");
-        validation.putIfAbsent("required_stages", new ArrayList<>(
-                List.of("interoperability", "reasoner", "profile", "governance", "structural")));
+        validation.putIfAbsent("required_stages", new ArrayList<>(hasInteroperability
+                ? List.of("interoperability", "reasoner", "profile", "governance", "structural")
+                : List.of("reasoner", "profile", "governance", "structural")));
         List<String> configuredStages = JsonMaps.rawStrings(validation.get("required_stages"));
-        if (!configuredStages.contains("interoperability")) {
+        if (hasInteroperability && !configuredStages.contains("interoperability")) {
             List<String> required = new ArrayList<>();
             required.add("interoperability");
             required.addAll(configuredStages);

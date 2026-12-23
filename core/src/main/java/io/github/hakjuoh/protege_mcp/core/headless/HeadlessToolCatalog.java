@@ -156,17 +156,6 @@ public final class HeadlessToolCatalog {
                                 "description", "Graph evaluation mode for CQs and SHACL (default auto)."),
                         "obfuscate", bool("Strip private ABox IRIs, literal values, and paths from the report.")),
                         List.of())));
-        definitions.add(definition("verify_import_lock",
-                "Verify the policy-declared locked import closure offline against captured local files "
-                        + "and checksums. Non-locked policies report verified=false and write nothing.",
-                objectSchema(Map.of(), List.of())));
-        definitions.add(definition("write_import_lock",
-                // Current writes use guarded hard-link publication.
-                "Generate the deterministic project import lock from captured local imports. Dry-run is "
-                        + "the default; a write uses checksum-guarded atomic replacement with backup.",
-                objectSchema(Map.of(
-                        "dry_run", bool("When true (default), return the candidate without writing."),
-                        "output", path("Optional project-relative output file.")), List.of())));
         definitions.add(definition("run_release_gate",
                 "Run the complete offline release gate and build a bounded preview without writing. "
                         + "Any baseline manifest must resolve inside the fixed project root.",

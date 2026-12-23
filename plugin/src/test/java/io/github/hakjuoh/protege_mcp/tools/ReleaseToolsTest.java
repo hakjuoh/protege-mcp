@@ -251,20 +251,6 @@ class ReleaseToolsTest {
     }
 
     @Test
-    void releaseRequiredLockModeFailsWhenUnlockedProjectHasNoLock(@TempDir Path temp)
-            throws Exception {
-        Path policy = writeReleasePolicy(temp, "turtle", "[structural]", "");
-        ToolContext ctx = ctx(temp, VERSION_IRI, null, null);
-
-        Map<String, Object> result = structured(callGate(ctx, Map.of(
-                "policy_path", policy.toString(), "lock_mode", "required")));
-
-        assertEquals("error", result.get("gate"), () -> result.toString());
-        assertTrue(String.valueOf(result.get("findings")).contains("imports.lock_missing"),
-                () -> result.toString());
-    }
-
-    @Test
     void roundTripFailureIsAReleaseGateError(@TempDir Path temp) throws Exception {
         // OBO cannot faithfully round-trip a generic https-IRI ontology, so the verified serialization
         // is not exact and require_clean_round_trip (default true) turns that into a gate error.
@@ -910,5 +896,49 @@ class ReleaseToolsTest {
                 "failed bundle publish must not corrupt the existing release");
         org.junit.jupiter.api.Assertions.assertNotEquals("NEW",
                 Files.readString(outDir.resolve("ontology.owl")));
+    }
+
+    @Test
+    void prepareReleaseWithoutInteroperabilityBlockPassesAndOmitsRoCrate(@TempDir Path temp)
+            throws Exception {
+        Path policyDir = temp.resolve(".protege-mcp");
+        Files.createDirectories(policyDir);
+        Path policy = policyDir.resolve("project.yaml");
+        Path ontologyFile = temp.resolve("ontology.ttl");
+        Files.writeString(ontologyFile,
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<" + ONTOLOGY_IRI + "> a owl:Ontology ;\n"
+                        + "  owl:versionIRI <" + VERSION_IRI + "> .\n");
+        Files.writeString(policy, """
+                plugin_version: ">=0.9.0"
+                project_id: live-opt-in-release
+                root_ontology: %s
+                workspace:
+                  files: [ontology.ttl]
+                  ontologies:
+                    - iri: %s
+                      documents: [ontology.ttl]
+                validation:
+                  required_stages: [structural]
+                  fail_on: error
+                release:
+                  format: turtle
+                  output_dir: out
+                  require_version_iri: true
+                  require_clean_round_trip: true
+                """.formatted(ONTOLOGY_IRI, ONTOLOGY_IRI));
+        var access = HeadlessAccess.over(FakeModelManager.over(activeOntology(temp, VERSION_IRI, null)));
+        ToolContext ctx = new ToolContext(access, new McpServerController(access));
+
+        Map<String, Object> prepared = structured(callPrepare(ctx, Map.of(
+                "policy_path", policy.toString(),
+                "dry_run", false)));
+
+        assertEquals(true, prepared.get("prepared"), prepared::toString);
+        assertEquals("pass", prepared.get("gate"), prepared::toString);
+        assertTrue(Files.isRegularFile(temp.resolve("out/ontology.ttl")));
+        assertTrue(Files.isRegularFile(temp.resolve("out/manifest.json")));
+        assertFalse(Files.exists(temp.resolve("out/ro-crate-metadata.json")),
+                "opt-in RO-Crate must be omitted when policy has no interoperability block");
     }
 }

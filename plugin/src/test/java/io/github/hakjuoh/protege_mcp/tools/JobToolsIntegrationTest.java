@@ -184,7 +184,6 @@ class JobToolsIntegrationTest {
                 "type", "project_qc",
                 "idempotency_key", "qc-one",
                 "request", Map.of(
-                        "lock_mode", "ignore",
                         "policy_path", policy.toString()))));
         Map<String, Object> completed = await(
                 tools, owner, string(map(accepted.get("job")), "job_id"));
@@ -217,7 +216,6 @@ class JobToolsIntegrationTest {
                 "type", "project_qc",
                 "idempotency_key", "qc-hermit",
                 "request", Map.of(
-                        "lock_mode", "ignore",
                         "policy_path", policy.toString()))));
         Map<String, Object> completed = await(
                 tools, owner, string(map(accepted.get("job")), "job_id"));

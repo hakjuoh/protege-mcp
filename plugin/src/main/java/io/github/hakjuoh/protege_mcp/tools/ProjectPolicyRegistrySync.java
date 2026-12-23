@@ -156,7 +156,8 @@ public final class ProjectPolicyRegistrySync {
         byte[] candidateBytes = yaml.getBytes(StandardCharsets.UTF_8);
         boolean metadataCreated = false;
         try {
-            if (!Files.exists(scaffold.metadataPath())) {
+            if (scaffold.metadataPath() != null && scaffold.metadataBytes() != null
+                    && !Files.exists(scaffold.metadataPath())) {
                 metadataCreated = ProjectPolicyTools.createMetadata(
                         scaffold.metadataPath(), scaffold.metadataBytes());
             }
@@ -167,12 +168,16 @@ public final class ProjectPolicyRegistrySync {
             if (governingPolicy(live).loaded()) throw changed();
             ProjectPolicyTools.atomicWrite(target, candidateBytes, false);
         } catch (FileAlreadyExistsException concurrent) {
-            ProjectPolicyTools.rollbackCreatedMetadata(scaffold.metadataPath(), metadataCreated,
-                    scaffold.metadataBytes());
+            if (scaffold.metadataPath() != null) {
+                ProjectPolicyTools.rollbackCreatedMetadata(scaffold.metadataPath(), metadataCreated,
+                        scaffold.metadataBytes());
+            }
             throw changed();
         } catch (IOException | RuntimeException failure) {
-            ProjectPolicyTools.rollbackCreatedMetadata(scaffold.metadataPath(), metadataCreated,
-                    scaffold.metadataBytes());
+            if (scaffold.metadataPath() != null) {
+                ProjectPolicyTools.rollbackCreatedMetadata(scaffold.metadataPath(), metadataCreated,
+                        scaffold.metadataBytes());
+            }
             throw failure;
         }
         ProjectPolicy applied = ProjectPolicyLoader.load(target, live.documentPath(),

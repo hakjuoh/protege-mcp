@@ -32,23 +32,13 @@ class HeadlessToolServiceTest {
             new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
 
     @Test
-    void fixedProjectSupportsPolicyQcLockAndReleasePreviews() throws Exception {
+    void fixedProjectSupportsPolicyQcAndReleasePreviews() throws Exception {
         Map<String, Object> validated = execute("get_project_policy", Map.of());
         assertEquals(true, validated.get("valid"));
         assertEquals("deny", validated.get("network"));
 
         Map<String, Object> qc = execute("run_project_qc", Map.of("limit", 5));
         assertEquals("pass", qc.get("gate"), qc::toString);
-
-        Map<String, Object> lock = execute("verify_import_lock", Map.of());
-        assertEquals(true, lock.get("valid"));
-        assertEquals(false, lock.get("verified"));
-
-        Map<String, Object> candidate = execute("write_import_lock", Map.of());
-        assertEquals(false, candidate.get("written"));
-        assertEquals(true, candidate.get("dry_run"));
-        assertFalse(java.nio.file.Files.exists(policy.getParent().resolve("imports.lock.json")),
-                "the default MCP lock operation must remain a preview");
 
         Map<String, Object> release = execute("run_release_gate", Map.of("limit", 5));
         assertEquals(true, release.get("dry_run"));
@@ -144,11 +134,6 @@ class HeadlessToolServiceTest {
 
     @Test
     void callerPathsRemainProjectConfinedEvenWithTheFullHeadlessProfile() {
-        HeadlessExecutionException lockEscape = assertThrows(HeadlessExecutionException.class,
-                () -> execute("write_import_lock",
-                        Map.of("dry_run", false, "output", "../escaped-lock.json")));
-        assertUnknownMutation(lockEscape, "project root");
-
         HeadlessExecutionException releaseEscape = assertThrows(HeadlessExecutionException.class,
                 () -> execute("prepare_release",
                         Map.of("output_dir", "../escaped-release")));

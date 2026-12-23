@@ -169,7 +169,7 @@ public final class OntologyDocumentLoader {
 
     /** Attach a previously fetched document into Protégé on the EDT and make it active. */
     public static OWLOntology attachForUi(OWLModelManager mm, LoadedDocument doc) {
-        attach(mm, doc, false, null);
+        attach(mm, doc, false);
         OWLOntology primary = managedById(mm, doc.primary.getOntologyID());
         return primary != null ? primary : mm.getActiveOntology();
     }
@@ -215,7 +215,6 @@ public final class OntologyDocumentLoader {
                 keepActive,
                 missingImports,
                 networkRule,
-                LockMode.IGNORE,
                 null);
     }
 
@@ -226,10 +225,9 @@ public final class OntologyDocumentLoader {
             boolean keepActive,
             MissingImportsMode missingImports,
             DirectAccessPolicy.NetworkRule networkRule,
-            LockMode lockMode,
             DirectAccessPolicy.Rules accessRules) {
         return doLoad(ctx, null, source, timeoutMs, keepActive, missingImports, networkRule,
-                lockMode, accessRules);
+                accessRules);
     }
 
     static CallToolResult doLoad(
@@ -240,10 +238,9 @@ public final class OntologyDocumentLoader {
             boolean keepActive,
             MissingImportsMode missingImports,
             DirectAccessPolicy.NetworkRule networkRule,
-            LockMode lockMode,
             DirectAccessPolicy.Rules accessRules) {
         return doLoad(ctx, exchange, source, timeoutMs, keepActive, missingImports, networkRule,
-                lockMode, accessRules, false, false);
+                accessRules, false, false);
     }
 
     static CallToolResult doLoad(
@@ -254,7 +251,6 @@ public final class OntologyDocumentLoader {
             boolean keepActive,
             MissingImportsMode missingImports,
             DirectAccessPolicy.NetworkRule networkRule,
-            LockMode lockMode,
             DirectAccessPolicy.Rules accessRules,
             boolean reload,
             boolean force) {
@@ -276,21 +272,10 @@ public final class OntologyDocumentLoader {
         List<OntologyImportMapping> workspaceMappings =
                 ctx.access().compute(OntologyDocumentTools::workspaceImportMappings);
         LoadedDocument doc = fetch(normalized, timeoutMs, missingImports, workspaceMappings,
-                networkRule, lockMode == LockMode.REQUIRED, true);
-        // Verify the TO-BE-LOADED closure BEFORE the workspace-mutating attach hop: a lock_mode
-        // mismatch (or required with no lockfile) refuses the load while the parsed closure still
-        // lives only in the throwaway manager (ADR 0005 decision 4).
-        Map<String, Object> lockVerification =
-                lockMode != null && lockMode.requested()
-                        ? ImportLockTools.verifyClosureBeforeLoad(
-                                accessRules,
-                                ImportTools.analyze(doc.primary),
-                                OntologyImportResolver.localFile(normalized),
-                                lockMode)
-                        : null;
+                networkRule, false, true);
         // Only cheap model wiring (move the parsed closure in, switch active, refresh) runs on EDT.
         return ctx.access()
-                .compute(mm -> attach(ctx, mm, doc, keepActive, reload, force, lockVerification),
+                .compute(mm -> attach(ctx, mm, doc, keepActive, reload, force),
                         LOAD_TIMEOUT_MS);
     }
 
@@ -508,15 +493,7 @@ public final class OntologyDocumentLoader {
      */
     private static CallToolResult attach(
             OWLModelManager mm, LoadedDocument doc, boolean keepActive) {
-        return attach(mm, doc, keepActive, null);
-    }
-
-    private static CallToolResult attach(
-            OWLModelManager mm,
-            LoadedDocument doc,
-            boolean keepActive,
-            Map<String, Object> lockVerification) {
-        return attach(null, mm, doc, keepActive, false, false, lockVerification);
+        return attach(null, mm, doc, keepActive, false, false);
     }
 
     private static CallToolResult attach(
@@ -525,8 +502,7 @@ public final class OntologyDocumentLoader {
             LoadedDocument doc,
             boolean keepActive,
             boolean reload,
-            boolean force,
-            Map<String, Object> lockVerification) {
+            boolean force) {
         OWLOntology prevActive = mm.getActiveOntology();
         OWLOntologyManager target = mm.getOWLOntologyManager();
         OWLOntologyID primaryId = doc.primary.getOntologyID();
@@ -733,8 +709,7 @@ public final class OntologyDocumentLoader {
                 .put("workspace_ontologies", mm.getOntologies().size())
                 .put("missing_imports_mode", doc.missingImports.value())
                 .put("resolved_imports", workspaceImports.resolvedImports)
-                .put("unresolved_imports", doc.missingImports.reported(doc.unresolvedImports))
-                .putIfNotNull("import_lock_verification", lockVerification);
+                .put("unresolved_imports", doc.missingImports.reported(doc.unresolvedImports));
         if (!importDetails.isEmpty()) {
             result.put("unresolved_import_details", importDetails);
         }

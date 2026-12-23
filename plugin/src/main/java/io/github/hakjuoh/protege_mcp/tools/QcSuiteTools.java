@@ -132,8 +132,8 @@ public final class QcSuiteTools {
     }
 
     static CapturedExecution capture(ToolContext ctx, QcRunConfig config,
-            List<NormalizedChange> changes, String importLockDigest, String policyDigest) {
-        return QcSuiteOrchestrator.capture(ctx, config, changes, importLockDigest, policyDigest);
+            List<NormalizedChange> changes, String policyDigest) {
+        return QcSuiteOrchestrator.capture(ctx, config, changes, policyDigest);
     }
 
     static QcSuiteExecution execute(CapturedExecution captured) {

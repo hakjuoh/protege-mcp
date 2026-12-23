@@ -91,14 +91,14 @@ final class ProjectPolicyTemplate {
         boolean placeholder = rootOntologyIri == null;
         String rootOntology = placeholder ? PLACEHOLDER_IRI : rootOntologyIri;
         String yaml = header(version)
-                + required(version, yamlScalar(projectId), yamlScalar(rootOntology), rootArtifact,
+                + required(version, yamlScalar(projectId), yamlScalar(rootOntology),
                         reasoner, "DL")
                 + workspaceBlock(yamlScalar(rootOntology), rootArtifact, placeholder)
                 + validationBlock(reasoner != null)
                 + governanceBlocks()
-                + optionalBlocks(rootOntology);
+                + optionalBlocks(rootOntology, rootArtifact);
         return new Template(yaml, projectId, rootOntology, rootArtifact,
-                "ro-crate-metadata.json", reasoner, placeholder, GENERAL, version, List.of());
+                null, reasoner, placeholder, GENERAL, version, List.of());
     }
 
     /** Review guidance for optional capabilities after the generated policy validates. */
@@ -120,7 +120,7 @@ final class ProjectPolicyTemplate {
         }
         hint.add("Uncomment and edit any optional blocks you need (prefixes, modules, entity_search, "
                 + "annotations, iri_policy, lifecycle, validation invariants/shacl/competency_questions, "
-                + "the imports lockfile, release) and create the files they reference.");
+                + "interoperability/RO-Crate, release) and create the files they reference.");
         hint.add("Review the external_terms, mappings, jobs, and materialization bounds. "
                 + "Provider origin aliases and credential bindings must be configured owner-locally; "
                 + "never put endpoint URLs or secret values in this policy.");
@@ -144,7 +144,7 @@ final class ProjectPolicyTemplate {
                 .replace("%VERSION%", version);
     }
 
-    private static String required(String version, String projectId, String rootOntology, String rootArtifact,
+    private static String required(String version, String projectId, String rootOntology,
             String reasoner, String owlProfile) {
         return ("""
                 plugin_version: "%VERSION%"
@@ -161,23 +161,6 @@ final class ProjectPolicyTemplate {
                 # so your ontology and sources sit beside that directory rather than inside it.
                 project_root: .
 
-                # Standard interoperability contract (required). root_artifact is the active ontology
-                # document and the policy writer creates RO-Crate metadata for it when missing.
-                # RO-Crate 1.1 is the broad-compatibility default.
-                interoperability:
-                  profile: %PROFILE_IRI%
-                  additional_profiles: []
-                  # Serialize your ontology to this project-relative file.
-                  root_artifact: %ROOT_ARTIFACT%
-                  metadata:
-                    path: ro-crate-metadata.json
-                    format: ro-crate-1.1
-                  canonicalization:
-                    algorithm: RDFC-1.0
-                    hash: SHA-256
-                    scope: root-ontology
-                    timeout_ms: 120000
-
                 # Security defaults are explicit so a reviewed policy never depends on the process
                 # working directory or ambient network state.
                 filesystem:
@@ -192,20 +175,15 @@ final class ProjectPolicyTemplate {
                   default: deny
                   allowed_hosts: []
 
-                # Import handling. Switch mode to 'locked' and set a lockfile to pin every import by
-                # checksum (create the lockfile with write_import_lock first).
+                # Import handling (local catalog-v001.xml mappings are resolved offline).
                 imports:
-                  mode: unlocked
                   fail_on_missing: true
                   network: deny
-                  # lockfile: imports.lock.json
 
                 """)
                 .replace("%VERSION%", version)
                 .replace("%PROJECT_ID%", projectId)
                 .replace("%ROOT_ONTOLOGY%", rootOntology)
-                .replace("%PROFILE_IRI%", ProjectInteroperability.PROFILE_IRI)
-                .replace("%ROOT_ARTIFACT%", yamlScalar(rootArtifact))
                 + reasonerBlock(reasoner, owlProfile);
     }
 
@@ -303,8 +281,8 @@ final class ProjectPolicyTemplate {
 
     private static String validationBlock(boolean includeReasoner) {
         String stages = includeReasoner
-                ? "interoperability, reasoner, profile, governance, structural"
-                : "interoperability, profile, governance, structural";
+                ? "reasoner, profile, governance, structural"
+                : "profile, governance, structural";
         return ("""
                 # QC stages that must run and the severity that fails the gate. Add invariants, cqs, or
                 # shacl to required_stages only after you configure (and create files for) the matching
@@ -330,20 +308,35 @@ final class ProjectPolicyTemplate {
                 """).replace("%REQUIRED_STAGES%", stages);
     }
 
-    private static String optionalBlocks(String rootOntology) {
+    private static String optionalBlocks(String rootOntology, String rootArtifact) {
         String banner = """
                 # ---------------------------------------------------------------------------------------
                 # OPTIONAL blocks — uncomment and edit the ones you need, create any files they name, and
                 # add their stage to validation.required_stages where noted. They are commented so the
-                # starter validates as soon as the root_artifact and RO-Crate metadata exist.
+                # starter validates immediately without extra sidecar files.
                 # ---------------------------------------------------------------------------------------
 
                 """;
-        return banner + generalOptional(rootOntology);
+        return banner + generalOptional(rootOntology, rootArtifact);
     }
 
-    private static String generalOptional(String rootOntology) {
+    private static String generalOptional(String rootOntology, String rootArtifact) {
         return """
+                # Optional RO-Crate + W3C RDFC-1.0 interoperability contract (enable when publishing
+                # portable RO-Crate metadata and canonical RDF dataset fingerprints).
+                # interoperability:
+                #   profile: %PROFILE_IRI%
+                #   additional_profiles: []
+                #   root_artifact: %ROOT_ARTIFACT%
+                #   metadata:
+                #     path: ro-crate-metadata.json
+                #     format: ro-crate-1.1
+                #   canonicalization:
+                #     algorithm: RDFC-1.0
+                #     hash: SHA-256
+                #     scope: root-ontology
+                #     timeout_ms: 120000
+
                 # CURIE prefixes used by the annotation/lifecycle rules below.
                 # prefixes:
                 #   ex: https://example.org/ontology/
@@ -398,7 +391,9 @@ final class ProjectPolicyTemplate {
                 #   require_version_iri: true
                 #   require_clean_round_trip: true
                 """
-                .replace("%ROOT_ONTOLOGY%", rootOntology);
+                .replace("%ROOT_ONTOLOGY%", rootOntology)
+                .replace("%PROFILE_IRI%", ProjectInteroperability.PROFILE_IRI)
+                .replace("%ROOT_ARTIFACT%", yamlScalar(rootArtifact));
     }
 
     // ------------------------------------------------------------------ YAML scalar safety

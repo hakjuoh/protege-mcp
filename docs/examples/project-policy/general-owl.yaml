@@ -80,9 +80,7 @@ lifecycle:
   require_replacement: true
 
 imports:
-  mode: locked
   fail_on_missing: true
-  lockfile: imports.lock.json
   network: deny
 
 validation:

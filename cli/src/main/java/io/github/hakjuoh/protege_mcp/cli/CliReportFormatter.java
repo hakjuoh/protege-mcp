@@ -12,7 +12,6 @@ import java.util.Set;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
-import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockException;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
 import io.github.hakjuoh.protege_mcp.core.release.ReleaseReports;
 import io.github.hakjuoh.protege_mcp.core.workspace.PortablePaths;
@@ -66,10 +65,8 @@ final class CliReportFormatter {
     static Map<String, Object> captureErrorEnvelope(ProjectPolicy policy,
             IOException failure, String scope, boolean noExternal) {
         String errorMessage = OwlParsingErrors.conciseMessage(failure);
-        boolean lockError = isImportLockError(failure);
-        String source = lockError ? "imports" : "workspace";
-        String findingId = lockError ? "imports.lock" : "workspace.capture";
-        String lockRel = lockRelativePath(policy);
+        String source = "workspace";
+        String findingId = "workspace.capture";
         Map<String, Object> finding = new LinkedHashMap<>();
         finding.put("id", findingId);
         finding.put("source", source);
@@ -77,7 +74,7 @@ final class CliReportFormatter {
         finding.put("message", errorMessage);
         finding.put("focus_iri", null);
         finding.put("axiom", null);
-        finding.put("path", lockError ? lockRel : rootArtifact(policy));
+        finding.put("path", rootArtifact(policy));
         finding.put("rule_id", findingId);
         finding.put("waiver", null);
         finding.put("details", Map.of("error", errorMessage));
@@ -105,14 +102,7 @@ final class CliReportFormatter {
         result.put("stages", List.of(stage));
         result.put("findings", List.of(finding));
         result.put("error", errorMessage);
-        result.put("error_code", lockError ? "import_lock_invalid" : "workspace_capture_failed");
-        if (lockError) {
-            Map<String, Object> verification = new LinkedHashMap<>();
-            verification.put("valid", false);
-            verification.put("errors", List.of(errorMessage));
-            if (lockRel != null) verification.put("lockfile", lockRel);
-            result.put("import_lock_verification", verification);
-        }
+        result.put("error_code", "workspace_capture_failed");
         if (noExternal) result.put("no_external_paths", true);
         return result;
     }
@@ -147,27 +137,6 @@ final class CliReportFormatter {
         return policy.digest() != null ? 1 : 2;
     }
 
-    /**
-     * Classifies by the actual failure: only a typed lock failure from the capture layer is reported as
-     * an import-lock problem. A parse or I/O error in the root ontology stays a workspace capture
-     * failure even when the project uses {@code imports.mode: locked}.
-     */
-    private static boolean isImportLockError(IOException failure) {
-        return ImportLockException.isCausedByLock(failure);
-    }
-
-    private static String lockRelativePath(ProjectPolicy policy) {
-        if (policy == null) return null;
-        List<Path> locks = policy.assets().getOrDefault("import_lock", List.of());
-        if (locks.size() == 1 && policy.projectRoot() != null) {
-            String rel = PortablePaths.relativize(policy.projectRoot(), locks.get(0));
-            if (rel != null) {
-                return rel;
-            }
-        }
-        return "imports.lock.json";
-    }
-
     private static String portablePolicyPath(ProjectPolicy policy) {
         if (policy == null || policy.path() == null) return null;
         if (policy.projectRoot() != null) {
@@ -192,11 +161,10 @@ final class CliReportFormatter {
 
     private static String captureErrorJunit(ProjectPolicy policy, IOException failure) {
         String msg = OwlParsingErrors.conciseMessage(failure);
-        boolean lockError = isImportLockError(failure);
-        String id = lockError ? "imports.lock" : "workspace.capture";
+        String id = "workspace.capture";
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<testsuites name=\"protege-mcp-project-qc\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\">\n"
-                + "  <testsuite name=\"" + (lockError ? "imports" : "workspace")
+                + "  <testsuite name=\"workspace"
                 + "\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\" time=\"0\">\n"
                 + "    <testcase name=\"" + id + "\" classname=\"error\" time=\"0\">\n"
                 + "      <error message=\"" + xmlText(msg).replace("\"", "&quot;") + "\">"
@@ -208,8 +176,8 @@ final class CliReportFormatter {
 
     private static Map<String, Object> captureErrorSarif(ProjectPolicy policy, IOException failure) {
         String msg = OwlParsingErrors.conciseMessage(failure);
-        String id = isImportLockError(failure) ? "imports.lock" : "workspace.capture";
-        String uri = isImportLockError(failure) ? lockRelativePath(policy) : rootArtifact(policy);
+        String id = "workspace.capture";
+        String uri = rootArtifact(policy);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("ruleId", id);
         result.put("level", "error");
@@ -273,6 +241,11 @@ final class CliReportFormatter {
         if (value instanceof Map<?, ?> interoperability) {
             Object artifact = interoperability.get("root_artifact");
             if (artifact instanceof String string && !string.isBlank()) return string;
+        }
+        List<Path> roots = policy.assets().getOrDefault("root_artifact", List.of());
+        if (roots.size() == 1 && policy.projectRoot() != null) {
+            String rel = PortablePaths.relativize(policy.projectRoot(), roots.get(0));
+            if (rel != null && !rel.isBlank()) return rel;
         }
         return "ontology";
     }

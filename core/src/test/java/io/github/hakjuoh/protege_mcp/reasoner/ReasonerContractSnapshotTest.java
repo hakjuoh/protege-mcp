@@ -26,7 +26,7 @@ class ReasonerContractSnapshotTest {
      * regenerated from the 0.8.0 value.
      */
     private static final String SNAPSHOT =
-            "sha256:9e755721fcc684f2f0a8cfc23be4e30e96fc7d01c81dcee5e2618eee7720bfa6";
+            "sha256:55968a407cd7a98b77f520e3ec9978f7d4b3540f204112c034c37ee957c8ba64";
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);

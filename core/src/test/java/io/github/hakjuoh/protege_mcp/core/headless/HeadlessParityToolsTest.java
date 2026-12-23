@@ -20,7 +20,6 @@ import org.semanticweb.HermiT.ReasonerFactory;
 
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
-import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
 class HeadlessParityToolsTest {
@@ -208,20 +207,6 @@ class HeadlessParityToolsTest {
                     "source", "module.ttl", "missing_imports", "silent", "reload", true));
             assertEquals(true, reloaded.get("reloaded"));
             assertTrue(((List<?>) reloaded.get("unresolved_imports")).isEmpty());
-
-            // lock_mode=required refuses without lockfile
-            HeadlessExecutionException missingLock = assertThrows(HeadlessExecutionException.class,
-                    () -> exec(service, "load_ontology", Map.of(
-                            "source", "ontology.ttl", "lock_mode", "required")));
-            assertEquals("import_lock_failed", missingLock.code());
-
-            // Generate valid lockfile, then lock_mode=required succeeds
-            ImportLockService.generate(
-                    new FilesystemProjectWorkspace(project.resolve("project.yaml")), null, false);
-            Map<String, Object> lockVerified = exec(service, "load_ontology", Map.of(
-                    "source", "ontology.ttl", "lock_mode", "required", "reload", true));
-            assertEquals(true, ((Map<String, Object>) lockVerified.get("import_lock_verification"))
-                    .get("valid"));
             return null;
         });
     }

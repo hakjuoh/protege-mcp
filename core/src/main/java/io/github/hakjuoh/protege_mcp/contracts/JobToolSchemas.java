@@ -104,8 +104,7 @@ public final class JobToolSchemas {
                 "policy_path", string(1, 4096)), List.of());
         Map<String, Object> projectQc = object(Map.of(
                 "limit", integer(0, 10_000),
-                "policy_path", string(1, 4096),
-                "lock_mode", enumString(List.of("ignore", "verify", "required"))), List.of());
+                "policy_path", string(1, 4096)), List.of());
         Map<String, Object> semanticDiff = object(Map.of(
                 "right_document", string(1, 4096),
                 "limit", integer(0, 10_000),
@@ -210,7 +209,6 @@ public final class JobToolSchemas {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("model_revision", revision());
         properties.put("closure_fingerprint", digest());
-        properties.put("import_lock_digest", nullable(digest()));
         properties.put("mapping_revision", nullable(digest()));
         properties.put("policy_digest", digest());
         properties.put("preflight_asset_digest", nullable(digest()));

@@ -176,12 +176,13 @@ class ImportToolsTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void registersOneReadOnlyToolWithOptionalFrameworkConflictCheck() {
+    void registersTwoReadOnlyImportAndCatalogTools() {
         ToolRegistry registry = new ToolRegistry();
         ImportTools.register(registry, null);
         List<SyncToolSpecification> specs = registry.build();
-        assertEquals(1, specs.size());
+        assertEquals(2, specs.size());
         assertEquals("inspect_imports", specs.get(0).tool().name());
+        assertEquals("validate_catalog", specs.get(1).tool().name());
         Map<String, Object> schema = specs.get(0).tool().inputSchema();
         assertEquals("object", schema.get("type"));
         assertEquals(false, schema.get("additionalProperties"));

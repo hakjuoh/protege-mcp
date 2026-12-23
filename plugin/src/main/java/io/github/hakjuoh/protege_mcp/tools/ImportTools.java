@@ -22,6 +22,9 @@ public final class ImportTools {
                             Tools.args(req), "check_framework_conflicts", false);
                     return ctx.access().compute(mm -> inspect(mm, checkFrameworkConflicts));
                 });
+        tools.tool("validate_catalog",
+                (ex, req) -> ImportCatalogValidator.validateCatalog(
+                        ctx, Tools.args(req), DirectAccessPolicy.resolve(ctx, ex)));
     }
 
     static CallToolResult inspect(OWLModelManager mm) {

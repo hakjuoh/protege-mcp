@@ -100,7 +100,7 @@ final class TemplateCompilerSupport {
                             + aboxAxioms + " instance axiom(s) across " + rowCount + " row(s)). "
                             + "Keep templates for TBox modules and small fixtures; generate large ABox graphs "
                             + "with an external ETL tool (e.g. RMLMapper, Morph-KGC, or ROBOT) and verify "
-                            + "via load_ontology + write_import_lock + run_project_qc.",
+                            + "via load_ontology + run_project_qc.",
                     1, 1, null, null, null));
         }
     }

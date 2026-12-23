@@ -21,19 +21,19 @@ public final class ReleaseBundleService {
     }
 
     public record Request(String projectId, String ontologyIri, String versionIri,
-            String createdAt, Object license, String policySha256, String importLockSha256,
+            String createdAt, Object license, String policySha256,
             String semanticFingerprint, boolean releaseStable, GateResult gate,
             byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
             Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
             List<Artifact> extraArtifacts) {
 
         public Request(String projectId, String ontologyIri, String versionIri,
-                String createdAt, Object license, String policySha256, String importLockSha256,
+                String createdAt, Object license, String policySha256,
                 String semanticFingerprint, boolean releaseStable, GateResult gate,
                 byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
                 Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit) {
             this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
-                    importLockSha256, semanticFingerprint, releaseStable, gate, ontologyBytes,
+                    semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
                     findingLimit, List.of());
         }
@@ -113,15 +113,17 @@ public final class ReleaseBundleService {
             files.addAll(request.extraArtifacts());
         }
 
-        List<ReleaseCrate.CrateFile> crateFiles = new ArrayList<>();
-        for (Artifact file : files) {
-            crateFiles.add(new ReleaseCrate.CrateFile(file.path(), file.mediaType(),
-                    file.sha256(), file.bytes()));
+        if (request.license() != null) {
+            List<ReleaseCrate.CrateFile> crateFiles = new ArrayList<>();
+            for (Artifact file : files) {
+                crateFiles.add(new ReleaseCrate.CrateFile(file.path(), file.mediaType(),
+                        file.sha256(), file.bytes()));
+            }
+            String crate = ReleaseCrate.toJson(ReleaseCrate.build(request.projectId(), null,
+                    request.versionIri(), request.createdAt(), request.license(),
+                    request.ontologyArtifactPath(), crateFiles));
+            files.add(text("ro-crate-metadata.json", "application/ld+json", crate));
         }
-        String crate = ReleaseCrate.toJson(ReleaseCrate.build(request.projectId(), null,
-                request.versionIri(), request.createdAt(), request.license(),
-                request.ontologyArtifactPath(), crateFiles));
-        files.add(text("ro-crate-metadata.json", "application/ld+json", crate));
 
         List<ReleaseManifest.Artifact> manifestArtifacts = new ArrayList<>();
         for (Artifact file : files) {
@@ -132,7 +134,7 @@ public final class ReleaseBundleService {
                 : new ReleaseManifest.Baseline(request.baselineVersionIri(), "reports/diff.json");
         Map<String, Object> manifest = ReleaseManifest.build(request.projectId(),
                 request.ontologyIri(), request.versionIri(), request.createdAt(),
-                request.policySha256(), request.importLockSha256(), request.semanticFingerprint(),
+                request.policySha256(), request.semanticFingerprint(),
                 request.releaseStable(), manifestArtifacts, request.gate().gate().json(),
                 "reports/qc.json", baseline);
         files.add(text("manifest.json", "application/json", ReleaseManifest.toJson(manifest)));

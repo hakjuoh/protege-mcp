@@ -20,8 +20,8 @@ fingerprints, see [RO-Crate and RDFC interoperability](interoperability/).
 
 The authoring file is `.protege-mcp/project.yaml`. Its canonical JSON Schema is
 [`project-policy.schema.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/schema/project-policy.schema.json).
-The schema requires `plugin_version`, a project id, an absolute root-ontology IRI, and an `interoperability`
-contract. It rejects unknown fields rather than silently assigning them a future meaning.
+The schema requires `plugin_version`, a project id, and an absolute root-ontology IRI (`interoperability`
+is opt-in for projects that publish RO-Crate / RDFC metadata). It rejects unknown fields rather than silently assigning them a future meaning.
 
 `plugin_version` is a **plugin version range**, not a schema counter: a space-separated conjunction of semver
 comparators (`>=`, `>`, `<=`, `<`, `=`) such as `">=0.9.0"` or `">=0.9.0 <1.0.0"`. A policy loads only when
@@ -63,9 +63,9 @@ For focused edits, `write_project_policy` accepts a general `patch` object for e
 Nested objects merge recursively, arrays and scalars replace, and `null` removes a field. Only affected
 top-level sections are rendered again; unrelated comments, ordering, and bytes are retained. The merged
 candidate must validate before it can replace the existing file, so a rejected patch is non-destructive.
-On a fresh saved project, the same patch call first renders the valid starter and matching RO-Crate
-metadata in memory. This lets a caller add `external_terms.providers` in one operation without a separate
-template call; a rejected combined candidate leaves neither generated file behind.
+On a fresh saved project, the same patch call first renders the valid starter in memory.
+This lets a caller add `external_terms.providers` in one operation without a separate
+template call; a rejected combined candidate leaves no generated file behind.
 
 In Protégé Desktop, clicking the Project Explorer's Policy badge or double-clicking
 `.protege-mcp/project.yaml` opens the **Project Policy Editor** dialog (`Settings` and `YAML Source`
@@ -78,7 +78,7 @@ Start from the example closest to the project:
 - [Minimal policy](examples/project-policy/minimal.yaml) — identity, fail-closed import handling,
   explicit filesystem/network defaults, and the core QC stages.
 - [General OWL policy](examples/project-policy/general-owl.yaml) — modules, labels/definitions, IRI
-  policy, locked imports, persisted invariants/CQs/SHACL, waivers, and release output.
+  policy, offline import resolution, persisted invariants/CQs/SHACL, waivers, and release output.
 - [OBO-oriented policy](examples/project-policy/obo.yaml) — OBO IRIs and definition properties, HermiT
   with an EL profile, ROBOT-compatible query directories, and OBO release format.
 - [Fully governed policy](examples/project-policy/governed.yaml) — the portable provider identity, SSSOM governance,
@@ -153,8 +153,7 @@ materializes `ro-crate-1.1` and `ro-crate-metadata.json`. An explicitly selected
 and never silently upgrades.
 
 Schema validation checks data shape, enumerated values, duplicate stages, positive timeouts, explicit
-IRI/date syntax patterns, and
-cross-field requirements such as a lockfile for `imports.mode: locked`. Network allowlist entries are
+IRI/date syntax patterns, and cross-field requirements such as asset paths for required stages. Network allowlist entries are
 RFC 1123 hostnames containing at least one letter (digits, dots, and hyphens allowed — underscore names
 are intentionally rejected), strict IPv4 addresses (all-numeric dotted entries are validated as IPv4),
 or textual IPv6 addresses including the IPv4-mapped forms.
@@ -183,14 +182,14 @@ A policy stored in a directory named `.protege-mcp` anchors the project at that 
 the directory that contains `.protege-mcp` — so the canonical layout keeps ontology sources beside the
 `.protege-mcp` directory. A policy stored anywhere else (including one named by an explicit
 `policy_path`) anchors at its own directory. `project_root` (default `.`) resolves against that anchor
-and may not escape it. Every relative asset path — module paths, the import lockfile, invariant/SHACL
+and may not escape it. Every relative asset path — module paths, invariant/SHACL
 paths and glob bases, competency-question paths, and the release output directory — resolves against
 the effective project root, never against the process working directory. Effective defaults
 are materialized before a canonical `policy_digest` is computed, so YAML comments and key order do not
 change the digest.
 
 The same containment rule now governs caller-selected and implicit paths used by ontology load/create/
-merge/save, SHACL shapes, locality-module output, catalogs, import locks, and CQ sidecars. Reads/writes
+merge/save, SHACL shapes, locality-module output, catalogs, and CQ sidecars. Reads/writes
 require `filesystem:project:read` / `filesystem:project:write`; an outside path additionally requires
 both `filesystem.allow_external_paths: true` and `filesystem:external`. Canonical existing ancestors are
 resolved before the decision, so an in-project symlink cannot escape the root. With no policy loaded,
@@ -269,8 +268,10 @@ while ontology lexical indexes are cached by live workspace revision.
 Use `get_project_policy` to inspect discovery/defaults and `get_project_policy(require_policy=true)` to require a valid
 policy without running ontology checks. `run_project_qc` executes every `validation.required_stages` entry;
 `reasoning.required: true` also forces `reasoner` into the effective required-stage set even if the authored
-list omitted it. The `interoperability` stage is always required, even when an authored stage
-list omits it.
+list omitted it. When a policy declares an `interoperability` block, the `interoperability` stage is
+automatically included; when `interoperability` is omitted, that stage is skipped by default (listing
+`interoperability` in `required_stages` without an `interoperability` block fails validation with
+`interoperability_required_for_stage`).
 
 `reasoning.reasoner` is a NAME reference resolved against the display names of the reasoners installed
 in Protégé (factory ids are accepted by `set_reasoner` and `semantic_diff`, but the policy validator
@@ -351,16 +352,10 @@ Namespaces may have explicit co-owners; a project that deliberately augments ano
 should declare co-ownership or leave that namespace unowned. A module document that cannot be inspected
 fails the stage closed with `module_inspection_failed`. Loaded import cycles are warnings — note that a
 policy with `fail_on: warning` therefore fails its gate on a cycle; ontology/version/document identity
-conflicts are errors. Active waivers remain visible with `waived_count`; expired waivers become
-findings.
-`write_import_lock`, `verify_import_lock`, and `validate_catalog` provide deterministic no-network dependency
-checks. `run_project_qc` now fails closed on an unresolved import closure when the policy sets
-`imports.fail_on_missing: true` or `imports.mode: locked`. Locked mode also compares the complete loaded
-coordinate set and every local artifact SHA-256 automatically in `run_project_qc` and change-set preflight,
-and then attests that those disk bytes are the content the isolated snapshot actually consumed — an
-unsaved in-memory edit of a locked import (or a document swapped around the load) turns the gate to
-`error` with `imports.loaded_content_divergence`. Relative lockfile/catalog arguments resolve against the
-canonical `project_root`; `verify_import_lock` remains available for an explicit standalone check.
+conflicts are errors. Active waivers remain visible with `waived_count`; expired waivers become findings.
+`validate_catalog` and `write_catalog` manage deterministic no-network OASIS `catalog-v001.xml` mappings.
+`run_project_qc` fails closed on an unresolved import closure when the policy sets
+`imports.fail_on_missing: true`. Relative catalog arguments resolve against the canonical `project_root`.
 
 `network.default`, `network.allowed_hosts`, and the `imports.network` override govern direct document URLs
 and remote import dereference and require `network:access`. A local workspace/catalog mapping may still
@@ -389,24 +384,6 @@ policy, or the compatibility preference), a non-empty host allowlist still disab
 regardless of the request, and a request-level `deny` engages the same strict folder-catalog presence
 gate a confining policy does — with the refusal naming the request when only the request confines the
 posture (a policy whose host allowlist already engaged the gate keeps the policy attribution).
-
-The project/release gates (`run_project_qc`, `preview_change_set`)
-and the loading operations (`load_ontology`, `merge_ontology_document`) also accept
-`lock_mode=ignore|verify|required` (default `ignore`). It never weakens policy: with
-`imports.mode: locked` the gate verification always runs, whatever the request says. Otherwise a gate
-`verify` resolves the lockfile with the released `verify_import_lock` rules (the policy-declared
-`imports.lockfile` when exactly one resolves; the beside-active-document `imports.lock.json` only when
-none is declared or no policy is loaded; the released refusal states abort the request), runs the same
-coordinate/SHA-256 comparison the locked gate uses — including the loaded-content attestation — and
-skips cleanly with a reported note when the resolved default file does not exist; `required` turns
-exactly that file-absent state into the `imports.lock_missing` error finding. Every request-triggered
-verification labels its `lockfile_source` (`policy_declared` or `beside_document`); a beside-document
-lockfile is co-located with — and writable by — whoever supplied the ontology folder, so its
-verification attests accident-safety, not tamper-evidence, and the result says so. On the loading
-operations, `lock_mode=verify|required` verifies the to-be-loaded closure before the workspace is
-mutated, resolving the lockfile against the loaded document (beside-document default; the
-policy-declared lockfile when the loaded document is the project's resolved root artifact); a mismatch,
-or `required` with no lockfile, refuses the load with a structured error and mutates nothing.
 
 The `release.format` (default `turtle`), `release.require_version_iri` (default true),
 `release.require_clean_round_trip` (default true), and `release.output_dir` fields are consumed by the
@@ -459,18 +436,17 @@ JSON keys are rejected.
 | `rdf_dataset_fingerprint` | W3C RDFC-1.0 canonical N-Quads + SHA-256; asserted root ontology, ontology header/annotations, and direct import coordinates | Cross-application RDF dataset comparison; blank-node labels and statement order do not change it. |
 | `semantic_fingerprint` (fingerprint v2) | Protégé MCP/OWLAPI canonical OWL contract | Same-session/cross-restart workspace revision, optimistic concurrency, preflight, and editor-aware semantics. |
 
-Imported ontology content is excluded from the RDFC root digest; dependency content belongs in verified
-import locks and release manifests. The `interoperability` stage computes RDFC from the same isolated
-snapshot used by the other QC stages and fails closed on a timeout or canonicalization error.
+Imported ontology content is excluded from the RDFC root digest; dependency provenance belongs in
+OASIS catalogs and release manifests. The opt-in `interoperability` stage computes RDFC from the same
+isolated snapshot used by the other QC stages and fails closed on a timeout or canonicalization error.
 
 ### Fingerprint v2
 
 Fingerprint v2 covers ontology/version IRIs, direct import declarations, ontology annotations, and active
 ontology axioms including axiom annotations. It normalizes serializer-added unannotated declarations and
 sorts fixed-prefix Functional Syntax object encodings before SHA-256. The document fingerprint additionally
-covers document IRI, format, sorted live prefixes, and an optional import-lock digest. Imported content is
-not silently folded in; direct import coordinates are, and later locked-import manifests carry dependency
-content checksums. Version 2 includes built-in properties/datatypes and RDF 1.1 plain-string equivalence, so
+covers document IRI, format, and sorted live prefixes. Imported content is
+not silently folded in; direct import coordinates are. Version 2 includes built-in properties/datatypes and RDF 1.1 plain-string equivalence, so
 Manchester and Turtle/RDF/XML round trips do not change the semantic digest. Version 1 digests are not
 cross-version comparable.
 
@@ -480,7 +456,7 @@ not exposed, and a strict release manifest must reject that token.
 
 ## Compatibility baseline
 
-The `0.9.0` public surface (**112 live tools, 15 prompts, 4 on-demand guide resources, and 56 headless
+The `0.9.0` public surface (**110 live tools, 15 prompts, 4 on-demand guide resources, and 54 headless
 stdio tools**) is pinned by deterministic test goldens (`v0.9.0-tools.json`, `v0.9.0-prompts.json`, and
 `v0.9.0-headless-tools.json`). Tool snapshots combine all MCP registration metadata and input schemas with
 the result fields documented in the manual; prompt snapshots include argument contracts and deterministic

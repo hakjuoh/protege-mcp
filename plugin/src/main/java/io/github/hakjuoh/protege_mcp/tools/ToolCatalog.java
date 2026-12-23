@@ -32,7 +32,6 @@ public final class ToolCatalog {
             RuleTools::register,
             ImportTools::register,
             BridgeTools::register,
-            ImportLockTools::register,
             CatalogTools::register,
             DiffTools::register,
             ImpactTools::register,

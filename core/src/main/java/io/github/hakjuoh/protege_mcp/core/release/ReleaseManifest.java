@@ -43,10 +43,10 @@ public final class ReleaseManifest {
 
     /**
      * Build the manifest map (ready for {@link #toJson}). {@code createdAt} is an ISO-8601 UTC
-     * timestamp string; {@code versionIri}/{@code importLockSha256}/{@code baseline} may be null.
+     * timestamp string; {@code versionIri}/{@code baseline} may be null.
      */
     public static Map<String, Object> build(String projectId, String ontologyIri, String versionIri,
-            String createdAt, String policySha256, String importLockSha256, String semanticFingerprint,
+            String createdAt, String policySha256, String semanticFingerprint,
             boolean releaseStable, List<Artifact> artifacts, String qcGate, String qcReport,
             Baseline baseline) {
         if (!releaseStable) {
@@ -60,7 +60,6 @@ public final class ReleaseManifest {
         manifest.put("version_iri", versionIri);
         manifest.put("created_at", createdAt);
         manifest.put("policy_sha256", policySha256);
-        manifest.put("import_lock_sha256", importLockSha256);
         manifest.put("semantic_fingerprint", semanticFingerprint);
         List<Map<String, Object>> artifactList = new ArrayList<>();
         for (Artifact artifact : artifacts) {

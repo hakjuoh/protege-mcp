@@ -90,16 +90,15 @@ class WriteProjectPolicyTemplateTest {
         Path policyPath = Path.of((String) result.get("path"));
         assertTrue(policyPath.endsWith(POLICY_RELATIVE), () -> "path: " + policyPath);
         String yaml = Files.readString(policyPath);
-        assertTrue(yaml.contains("root_artifact: ontology.ttl"), yaml);
         assertFalse(yaml.contains("reasoning:"), yaml);
-        assertTrue(yaml.contains("required_stages: [interoperability, profile"), yaml);
+        assertTrue(yaml.contains("required_stages: [profile, governance, structural]"), yaml);
         assertTrue(yaml.contains("audit:\n  retention_days: 90"), yaml);
         assertTrue(yaml.contains("workspace:"), yaml);
         assertTrue(yaml.contains("documents: [ontology.ttl]"), yaml);
         assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.currentRange(), result.get("plugin_version"));
         assertEquals(true, result.get("valid"), result::toString);
-        assertEquals(true, result.get("metadata_created"), result::toString);
-        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")));
+        assertEquals(false, result.get("metadata_created"), result::toString);
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")));
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
         assertTrue(policy.valid(), () -> "general: " + policy.issues());
         assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.currentRange(), policy.pluginVersion());
@@ -129,14 +128,14 @@ class WriteProjectPolicyTemplateTest {
         assertEquals(true, result.get("written"), result::toString);
         assertEquals(true, result.get("valid"), result::toString);
         assertTrue(Files.isRegularFile(temp.resolve(POLICY_RELATIVE)));
-        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")));
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")));
         String yaml = Files.readString(temp.resolve(POLICY_RELATIVE));
         assertTrue(yaml.contains("workspace:"), yaml);
         assertTrue(yaml.contains("documents: [ontology.ttl]"), yaml);
     }
 
     @Test
-    void incompatibleExistingMetadataRejectsTemplateWithoutWritingPolicy(@TempDir Path temp)
+    void unrelatedExistingMetadataIsLeftUntouchedWhenScaffoldingOptInPolicy(@TempDir Path temp)
             throws Exception {
         Path metadata = temp.resolve("ro-crate-metadata.json");
         Files.writeString(metadata, "{}\n");
@@ -144,12 +143,9 @@ class WriteProjectPolicyTemplateTest {
 
         Map<String, Object> result = structured(call(ctx, Map.of()));
 
-        assertEquals(false, result.get("written"), result::toString);
-        assertEquals(false, result.get("valid"), result::toString);
-        assertEquals("policy_invalid", result.get("error_code"));
+        assertEquals(true, result.get("written"), result::toString);
+        assertEquals(true, result.get("valid"), result::toString);
         assertEquals(false, result.get("metadata_created"));
-        assertFalse(Files.exists(temp.resolve(POLICY_RELATIVE)),
-                "an invalid combined scaffold must not leave a policy behind");
         assertEquals("{}\n", Files.readString(metadata),
                 "pre-existing metadata must never be replaced or rewritten");
     }

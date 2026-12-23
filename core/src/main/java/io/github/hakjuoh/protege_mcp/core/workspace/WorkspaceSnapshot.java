@@ -34,7 +34,6 @@ public final class WorkspaceSnapshot implements AutoCloseable {
     private final Map<String, List<Path>> capturedAssets;
     private final ModelRevision revision;
     private final String closureFingerprint;
-    private final String importLockDigest;
     private final Path temporaryRoot;
     private final ProjectPolicyLoader.PolicySourcePin policySourcePin;
     private final ProjectRootIdentity projectRootIdentity;
@@ -42,7 +41,7 @@ public final class WorkspaceSnapshot implements AutoCloseable {
 
     WorkspaceSnapshot(ProjectPolicy policy, OWLOntologyManager manager, OWLOntology root,
             List<WorkspaceSource> sources, Map<String, List<Path>> capturedAssets,
-            ModelRevision revision, String closureFingerprint, String importLockDigest,
+            ModelRevision revision, String closureFingerprint,
             Path temporaryRoot, ProjectPolicyLoader.PolicySourcePin policySourcePin,
             ProjectRootIdentity projectRootIdentity) {
         this.policy = java.util.Objects.requireNonNull(policy, "policy");
@@ -57,7 +56,6 @@ public final class WorkspaceSnapshot implements AutoCloseable {
         this.revision = java.util.Objects.requireNonNull(revision, "revision");
         this.closureFingerprint = java.util.Objects.requireNonNull(
                 closureFingerprint, "closureFingerprint");
-        this.importLockDigest = importLockDigest;
         this.temporaryRoot = temporaryRoot.toAbsolutePath().normalize();
         this.policySourcePin = java.util.Objects.requireNonNull(
                 policySourcePin, "policySourcePin");
@@ -100,11 +98,7 @@ public final class WorkspaceSnapshot implements AutoCloseable {
     /** Reconstruct the complete ontology/document fingerprint pinned by this captured snapshot. */
     public OntologyFingerprint fingerprint() {
         ensureOpen();
-        return OntologyFingerprints.compute(root, importLockDigest);
-    }
-
-    public String importLockDigest() {
-        return importLockDigest;
+        return OntologyFingerprints.compute(root);
     }
 
     public boolean closed() {

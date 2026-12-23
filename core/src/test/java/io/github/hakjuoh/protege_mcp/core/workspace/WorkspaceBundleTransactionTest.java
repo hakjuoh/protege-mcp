@@ -447,7 +447,7 @@ class WorkspaceBundleTransactionTest {
                 FindingSeverity.ERROR);
         return ReleaseBundleService.build(new ReleaseBundleService.Request("bundle-test", ROOT_IRI,
                 ROOT_IRI + "/1.0.0", "2026-07-19T12:00:00Z",
-                "https://www.apache.org/licenses/LICENSE-2.0", snapshot.policy().digest(), null,
+                "https://www.apache.org/licenses/LICENSE-2.0", snapshot.policy().digest(),
                 fingerprint, true, gate, "ontology".getBytes(), "ontology.ttl", "text/turtle",
                 null, null, 50));
     }

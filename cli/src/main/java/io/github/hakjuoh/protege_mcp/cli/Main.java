@@ -46,7 +46,6 @@ import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
 import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseService;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
-import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
@@ -121,8 +120,6 @@ public final class Main {
                     return validate(args, out);
                 case "diff":
                     return diff(args, out);
-                case "imports":
-                    return imports(args, out);
                 case "release":
                     return release(args, out);
                 case "template":
@@ -314,47 +311,6 @@ public final class Main {
                     JSON, format, policy, failure, result, noNetwork, noExternal));
         }
         return 3;
-    }
-
-    // ===================================================================== imports lock
-
-    private static int imports(String[] args, PrintStream out) throws Exception {
-        if (args.length < 2 || !"lock".equals(args[1])) {
-            throw new IllegalArgumentException("imports requires the 'lock' subcommand");
-        }
-        String[] shifted = new String[args.length - 1];
-        shifted[0] = "imports lock";
-        if (args.length > 2) System.arraycopy(args, 2, shifted, 1, args.length - 2);
-        Options opts = parse(shifted, Set.of("--project", "--output"),
-                Set.of("--dry-run", "--no-network"));
-        Path policyPath = Path.of(required(opts, "--project"));
-        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
-        if (!FilesystemProjectWorkspace.isImportLockBootstrapEligible(policy)) {
-            throw new IllegalArgumentException("project policy is invalid for import-lock generation: "
-                    + policy.issues().stream().filter(issue -> "error".equals(issue.severity()))
-                            .map(io.github.hakjuoh.protege_mcp.policy.PolicyIssue::code)
-                            .distinct().reduce((left, right) -> left + ", " + right)
-                            .orElse("not loaded"));
-        }
-        Path output = opts.values.containsKey("--output")
-                ? Path.of(opts.values.get("--output")) : null;
-        ImportLockService.Result generated = ImportLockService.generate(
-                new FilesystemProjectWorkspace(policyPath), output,
-                opts.flags.contains("--dry-run"));
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("written", generated.written());
-        result.put("dry_run", generated.dryRun());
-        result.put("path", generated.path());
-        result.put("sha256", generated.sha256());
-        result.put("entry_count", generated.entryCount());
-        result.put("bytes", generated.bytes());
-        result.put("backup_path", generated.backupPath());
-        result.put("candidate", JSON.readValue(generated.content(),
-                new TypeReference<LinkedHashMap<String, Object>>() { }));
-        recordNoNetwork(opts, result);
-        JSON.writeValue(out, result);
-        out.println();
-        return 0;
     }
 
     // ===================================================================== release
@@ -1056,7 +1012,6 @@ public final class Main {
                 "  protege-mcp-cli --help",
                 "  protege-mcp-cli validate-policy --project FILE [--no-network] [--no-external]",
                 "  protege-mcp-cli validate --project FILE [--format json|markdown|junit|sarif] [--no-network] [--no-external]",
-                "  protege-mcp-cli imports lock --project FILE [--dry-run] [--output FILE] [--no-network]",
                 "  protege-mcp-cli release --project FILE [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]",
                 "  protege-mcp-cli diff --left LEFT --right RIGHT [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]",
                 "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]",

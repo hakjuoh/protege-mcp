@@ -23,11 +23,11 @@ class WorkspaceRevisionTrackerTest {
         WorkspaceRevisionTracker tracker = new WorkspaceRevisionTracker(
                 "00000000-0000-4000-8000-000000000001");
 
-        var before = tracker.current(model, null, null).revision();
+        var before = tracker.current(model, null).revision();
         OWLDataFactory df = manager.getOWLDataFactory();
         manager.addAxiom(ontology, df.getOWLDeclarationAxiom(
                 df.getOWLClass(IRI.create("http://example.org/revision#A"))));
-        var after = tracker.current(model, null, null).revision();
+        var after = tracker.current(model, null).revision();
 
         assertTrue(after.sessionRevision() > before.sessionRevision());
         assertNotEquals(before.semanticFingerprint(), after.semanticFingerprint());
@@ -45,9 +45,9 @@ class WorkspaceRevisionTrackerTest {
         WorkspaceRevisionTracker tracker = new WorkspaceRevisionTracker(
                 "00000000-0000-4000-8000-000000000002");
 
-        var before = tracker.current(model, null, null).revision();
+        var before = tracker.current(model, null).revision();
         format.setPrefix("ex:", "http://example.org/two#");
-        var after = tracker.current(model, null, null).revision();
+        var after = tracker.current(model, null).revision();
 
         assertEquals(before.semanticFingerprint(), after.semanticFingerprint());
         assertNotEquals(before.documentFingerprint(), after.documentFingerprint());
@@ -68,20 +68,12 @@ class WorkspaceRevisionTrackerTest {
         WorkspaceRevisionTracker tracker = new WorkspaceRevisionTracker(
                 "00000000-0000-4000-8000-000000000003");
 
-        var first = tracker.current(model, "sha256:" + "1".repeat(64),
-                "sha256:" + "a".repeat(64)).revision();
-        var policyChanged = tracker.current(model, "sha256:" + "1".repeat(64),
-                "sha256:" + "b".repeat(64)).revision();
-        var lockChanged = tracker.current(model, "sha256:" + "2".repeat(64),
-                "sha256:" + "b".repeat(64)).revision();
+        var first = tracker.current(model, "sha256:" + "a".repeat(64)).revision();
+        var policyChanged = tracker.current(model, "sha256:" + "b".repeat(64)).revision();
 
         // A different policy digest alone changes neither the document fingerprint nor the counter.
         assertEquals(first.documentFingerprint(), policyChanged.documentFingerprint());
         assertEquals(first.sessionRevision(), policyChanged.sessionRevision());
-        // A different import-lock digest changes the returned document fingerprint (it is folded in) but
-        // still does not spuriously bump the session counter.
-        assertNotEquals(policyChanged.documentFingerprint(), lockChanged.documentFingerprint());
-        assertEquals(policyChanged.sessionRevision(), lockChanged.sessionRevision());
     }
 
     @Test
@@ -93,7 +85,7 @@ class WorkspaceRevisionTrackerTest {
         WorkspaceRevisionTracker second = new WorkspaceRevisionTracker();
         assertNotEquals(first.workspaceId(), second.workspaceId());
 
-        first.current(model, null, null);
+        first.current(model, null);
         first.dispose();
         long disposedAt = first.version();
         manager.addAxiom(ontology, manager.getOWLDataFactory().getOWLDeclarationAxiom(

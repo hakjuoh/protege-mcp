@@ -637,7 +637,7 @@
           },
           "policy_bootstrap": {
             "type": "boolean",
-            "description": "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by the same containment-only rule as the documented import-lock bootstrap — capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored — so the policy-referenced artifact (e.g. the root_artifact) can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied)."
+            "description": "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by containment-only rules — capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored — so the policy-referenced artifact can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied)."
           }
         },
         "additionalProperties": false
@@ -1022,15 +1022,6 @@
             "minimum": 1,
             "maximum": 3600,
             "description": "Preview lifetime in seconds (default 900, max 3600)."
-          },
-          "lock_mode": {
-            "type": "string",
-            "description": "Optional import-lock verification for the preflight gate: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding, making the preview uncommittable). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source. Retained for rebase_change_set replays.",
-            "enum": [
-              "ignore",
-              "verify",
-              "required"
-            ]
           }
         },
         "required": [
@@ -2174,15 +2165,6 @@
               "allow"
             ]
           },
-          "lock_mode": {
-            "type": "string",
-            "description": "Optional import-lock verification of the to-be-loaded closure BEFORE any workspace change: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document — beside-document imports.lock.json, or the policy-declared lockfile when loading the project's root artifact — skipping cleanly with a note when it does not exist), or required (additionally refuse the load when no lockfile exists). A mismatch refuses the load and changes nothing; the result labels the lockfile_source.",
-            "enum": [
-              "ignore",
-              "verify",
-              "required"
-            ]
-          },
           "reload": {
             "type": "boolean",
             "description": "When true and an ontology matching the loaded OWLOntologyID is already open, unload the stale in-memory copy and replace it cleanly from the source document (default false)."
@@ -2331,15 +2313,6 @@
             "enum": [
               "deny",
               "allow"
-            ]
-          },
-          "lock_mode": {
-            "type": "string",
-            "description": "Optional import-lock verification of the parsed document's closure BEFORE anything is merged: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document — beside-document imports.lock.json, or the policy-declared lockfile when merging the project's root artifact — skipping cleanly with a note when it does not exist), or required (additionally refuse the merge when no lockfile exists). A mismatch refuses the merge and changes nothing; the result labels the lockfile_source.",
-            "enum": [
-              "ignore",
-              "verify",
-              "required"
             ]
           }
         },
@@ -2880,56 +2853,6 @@
           "check_framework_conflicts": {
             "type": "boolean",
             "description": "Detect competing upper-ontology hierarchies, ontology version divergence, inline cross-module re-axiomatization, and cross-namespace label collisions (default false)."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "write_import_lock",
-      "description": "Write deterministic imports.lock.json for every currently resolved local import in the active ontology's closure. Each sorted entry records ontology/version IRI, project-relative document, SHA-256 and whether it is direct. Missing or remote imports fail closed. The file is replaced atomically and is not undoable.",
-      "annotations": {
-        "title": "Write Import Lock",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "description": "Explicit lock path. Default: the policy-declared imports.lockfile; a policy that fails to load/validate, or whose declared lockfile does not resolve, refuses instead of falling back. Only a policy without a lockfile (or no policy) defaults beside the active document."
-          },
-          "policy_path": {
-            "type": "string",
-            "description": "Optional explicit project policy. A path that fails to load refuses lock-path defaulting rather than falling back."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "verify_import_lock",
-      "description": "Verify the effective imports.lock.json without network access. Recomputes every local artifact SHA-256 and compares deterministic loaded import coordinates, reporting missing/extra entries, changed documents and checksum mismatches. Invalid JSON, duplicate entries, unresolved imports or non-local documents return valid=false.",
-      "annotations": {
-        "title": "Verify Import Lock",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "description": "Explicit lock path. Default: the policy-declared imports.lockfile; a policy that fails to load/validate, or whose declared lockfile does not resolve, refuses instead of verifying a fallback file. Only a policy without a lockfile (or no policy) defaults beside the active document."
-          },
-          "policy_path": {
-            "type": "string",
-            "description": "Optional explicit project policy. A path that fails to load refuses lock-path defaulting rather than falling back."
           }
         },
         "additionalProperties": false
@@ -4351,15 +4274,6 @@
             "type": "integer",
             "description": "Maximum samples per stage (default 25)."
           },
-          "lock_mode": {
-            "type": "string",
-            "description": "Optional import-lock verification request: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source (policy_declared or beside_document).",
-            "enum": [
-              "ignore",
-              "verify",
-              "required"
-            ]
-          },
           "graph_mode": {
             "type": "string",
             "enum": [
@@ -4473,7 +4387,7 @@
     },
     {
       "name": "write_project_policy",
-      "description": "Write, patch, or scaffold a project policy file (.protege-mcp/project.yaml). Pass exactly one of yaml (replace full authored document), patch (recursive partial update), or scaffold=true (generate a commented, schema-valid neutral starter policy and matching RO-Crate metadata when absent). If patch is used and no policy exists, a valid starter and matching RO-Crate metadata are generated in memory, the patch is applied, and both are published only after validation. Patch objects merge recursively, arrays and scalars replace, and null removes a field. Only affected top-level sections are rendered again, preserving comments, ordering, and bytes elsewhere. For external terms, each provider row uses id, profile, enabled, origin_alias, and credential_id for ontoportal. Invalid input leaves existing content unchanged and leaves no generated policy behind. The write honors read-only mode, confirmation, filesystem:project:write, and project-root containment.",
+      "description": "Write, patch, or scaffold a project policy file (.protege-mcp/project.yaml). Pass exactly one of yaml (replace full authored document), patch (recursive partial update), or scaffold=true (generate a commented, schema-valid neutral starter policy with opt-in RO-Crate interoperability commented out). If patch is used and no policy exists, a valid starter is generated in memory, the patch is applied, and the policy is published only after validation. Patch objects merge recursively, arrays and scalars replace, and null removes a field. Only affected top-level sections are rendered again, preserving comments, ordering, and bytes elsewhere. For external terms, each provider row uses id, profile, enabled, origin_alias, and credential_id for ontoportal. Invalid input leaves existing content unchanged and leaves no generated policy behind. The write honors read-only mode, confirmation, filesystem:project:write, and project-root containment.",
       "annotations": {
         "title": "Write Project Policy",
         "readOnlyHint": false,
@@ -4490,7 +4404,7 @@
           },
           "scaffold": {
             "type": "boolean",
-            "description": "When true, generate a commented, schema-valid neutral starter .protege-mcp/project.yaml (and matching RO-Crate metadata when absent). Mutually exclusive with yaml and patch."
+            "description": "When true, generate a commented, schema-valid neutral starter .protege-mcp/project.yaml (RO-Crate interoperability is opt-in and commented out by default). Mutually exclusive with yaml and patch."
           },
           "project_id": {
             "type": "string",
@@ -4813,15 +4727,6 @@
               "allow"
             ]
           },
-          "lock_mode": {
-            "type": "string",
-            "description": "Import-lock verification: ignore (default), verify when a lock exists, or required (missing lock is an error). A locked policy always verifies.",
-            "enum": [
-              "ignore",
-              "verify",
-              "required"
-            ]
-          },
           "baseline_manifest": {
             "type": "string",
             "description": "Optional path to a prior release manifest.json to compare against (asserted-axiom diff only; inferred baseline diff is deferred). Read with project containment."
@@ -4857,15 +4762,6 @@
             "enum": [
               "deny",
               "allow"
-            ]
-          },
-          "lock_mode": {
-            "type": "string",
-            "description": "Import-lock verification: ignore (default), verify when a lock exists, or required (missing lock is an error). A locked policy always verifies.",
-            "enum": [
-              "ignore",
-              "verify",
-              "required"
             ]
           },
           "baseline_manifest": {

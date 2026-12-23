@@ -36,7 +36,6 @@ annotations:
     one_preferred_per_language: true
 
 imports:
-  mode: unlocked
   fail_on_missing: true
   network: deny
 

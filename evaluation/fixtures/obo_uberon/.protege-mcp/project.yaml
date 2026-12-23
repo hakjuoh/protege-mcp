@@ -51,7 +51,6 @@ mappings:
   candidates_path: .protege-mcp/mapping-candidates.sssom.tsv
 
 imports:
-  mode: unlocked
   fail_on_missing: true
   network: deny
 

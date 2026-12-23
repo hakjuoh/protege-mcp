@@ -115,7 +115,7 @@ class UiOntologyImportResolverTest {
                         "HermiT");
         assertTrue(created.createdNewPolicy());
         assertTrue(Files.isRegularFile(created.policyPath()));
-        assertTrue(Files.isRegularFile(dir.resolve("ro-crate-metadata.json")));
+        assertFalse(Files.exists(dir.resolve("ro-crate-metadata.json")));
         assertTrue(created.policy().valid());
         assertEquals("allow",
                 ((Map<?, ?>) created.policy().effective().get("imports")).get("network"));

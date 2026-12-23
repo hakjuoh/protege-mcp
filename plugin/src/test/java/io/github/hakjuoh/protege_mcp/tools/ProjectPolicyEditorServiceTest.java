@@ -66,7 +66,7 @@ class ProjectPolicyEditorServiceTest {
         assertTrue(saved.saved(), saved::message);
         assertFalse(saved.conflict());
         assertTrue(Files.exists(policyPath));
-        assertTrue(Files.exists(dir.resolve("ro-crate-metadata.json")));
+        assertFalse(Files.exists(dir.resolve("ro-crate-metadata.json")));
         assertNotEquals("", saved.reloaded().sourceHash());
 
         // Concurrent modification on disk triggers CAS conflict.
@@ -117,11 +117,17 @@ class ProjectPolicyEditorServiceTest {
         assertFalse(tooBig.conflict());
 
         // 4. save() with createMetadataIfMissing=false and missing ro-crate-metadata.json refuses
-        // and does NOT write an invalid policy to disk.
+        // when the draft opts into interoperability, and does NOT write an invalid policy to disk.
         StarterPreview starter = ProjectPolicyEditorService.previewStarter(
                 policyPath, ontology, iri, reasoners, "HermiT", "proj-1");
+        String interopDraft = starter.yaml() + "\ninteroperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  root_artifact: ontology.ttl\n"
+                + "  metadata:\n"
+                + "    path: ro-crate-metadata.json\n"
+                + "    format: ro-crate-1.1\n";
         SaveResult missingMeta = ProjectPolicyEditorService.save(
-                policyPath, starter.yaml(), "", false, ontology, iri, reasoners);
+                policyPath, interopDraft, "", false, ontology, iri, reasoners);
         assertFalse(missingMeta.saved());
         assertFalse(Files.exists(policyPath));
 

@@ -25,15 +25,8 @@ final class QcSuiteOrchestrator {
 
     static CallToolResult runSuite(ToolContext ctx, Map<String, Object> a,
             DirectAccessPolicy.Rules rules) {
-        LockMode lockMode = LockMode.parse(Tools.optString(a, "lock_mode"));
         if (Tools.optString(a, "policy_path") != null) {
             return ProjectQcTools.run(ctx, a, false, rules);
-        }
-        if (lockMode.requested()) {
-            return Tools.error("lock_mode=" + lockMode.value() + " requires the strict policy "
-                    + "branch: pass policy_path (or call run_project_qc). The legacy inline gate "
-                    + "performs no lock verification, so the request is refused rather than "
-                    + "silently ignored.");
         }
         QcRunConfig config = QcRunConfig.legacy(a);
         QcSuiteExecution execution = QcSuiteTools.execute(ctx, config);
@@ -59,13 +52,13 @@ final class QcSuiteOrchestrator {
     }
 
     static QcSuiteTools.CapturedExecution capture(ToolContext ctx, QcRunConfig config,
-            List<NormalizedChange> changes, String importLockDigest, String policyDigest) {
+            List<NormalizedChange> changes, String policyDigest) {
         QcSuiteStageExecutor.Phase1 p1 = ctx.access().compute(mm -> {
             QcSuiteStageExecutor.Phase1 captured =
                     QcSuiteStageExecutor.capturePhase1(mm, config, changes);
             OntologyFingerprint liveBaseline = OntologyFingerprints.compute(mm.getActiveOntology());
             captured.modelRevision = ctx.revisions().current(
-                    mm, importLockDigest, policyDigest).revision();
+                    mm, policyDigest).revision();
             if (!captured.fingerprint.semanticFingerprint().equals(
                             liveBaseline.semanticFingerprint())
                     || !captured.fingerprint.documentFingerprint().equals(

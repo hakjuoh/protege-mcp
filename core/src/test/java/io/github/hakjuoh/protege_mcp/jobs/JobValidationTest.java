@@ -229,13 +229,13 @@ class JobValidationTest {
     void inputIdentityAndSecondaryInputsRejectMalformedValues() {
         JobInputIdentity valid = identity(WORKSPACE);
         assertThrows(IllegalArgumentException.class, () -> new JobInputIdentity(
-                null, valid.closureFingerprint(), null, null, valid.policyDigest(), null,
+                null, valid.closureFingerprint(), null, valid.policyDigest(), null,
                 null, valid.normalizedRequestDigest(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new JobInputIdentity(
-                valid.modelRevision(), "bad", null, null, valid.policyDigest(), null,
+                valid.modelRevision(), "bad", null, valid.policyDigest(), null,
                 null, valid.normalizedRequestDigest(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new JobInputIdentity(
-                valid.modelRevision(), valid.closureFingerprint(), "bad", null,
+                valid.modelRevision(), valid.closureFingerprint(), "bad",
                 valid.policyDigest(), null, null, valid.normalizedRequestDigest(), List.of()));
         List<JobInputIdentity.SecondaryInput> tooMany = new ArrayList<>();
         for (int index = 0; index < 33; index++) {
@@ -243,10 +243,10 @@ class JobValidationTest {
                     "input" + index, digest("bytes" + index), digest("source" + index)));
         }
         assertThrows(IllegalArgumentException.class, () -> new JobInputIdentity(
-                valid.modelRevision(), valid.closureFingerprint(), null, null,
+                valid.modelRevision(), valid.closureFingerprint(), null,
                 valid.policyDigest(), null, null, valid.normalizedRequestDigest(), tooMany));
         assertThrows(IllegalArgumentException.class, () -> new JobInputIdentity(
-                valid.modelRevision(), valid.closureFingerprint(), null, null,
+                valid.modelRevision(), valid.closureFingerprint(), null,
                 valid.policyDigest(), null, null, valid.normalizedRequestDigest(),
                 java.util.Arrays.asList((JobInputIdentity.SecondaryInput) null)));
         assertThrows(IllegalArgumentException.class,
@@ -328,7 +328,7 @@ class JobValidationTest {
     private static JobInputIdentity identity(String workspace) {
         return new JobInputIdentity(new ModelRevision(
                 workspace, 1, digest("semantic"), digest("document")),
-                digest("closure"), null, null, digest("policy"), null,
+                digest("closure"), null, digest("policy"), null,
                 digest("reasoner"), digest("request"), List.of());
     }
 

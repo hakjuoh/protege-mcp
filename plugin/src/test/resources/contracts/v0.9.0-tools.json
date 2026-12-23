@@ -1563,7 +1563,7 @@
           "type" : "string"
         },
         "policy_bootstrap" : {
-          "description" : "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by the same containment-only rule as the documented import-lock bootstrap — capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored — so the policy-referenced artifact (e.g. the root_artifact) can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied).",
+          "description" : "Explicitly requested invalid-policy bootstrap for THIS save (default false). When the DISCOVERED project policy is loaded but still invalid (e.g. its declared root_artifact does not exist yet), a normal explicit-path save is refused fail-closed; with policy_bootstrap=true the save is instead authorized by containment-only rules — capability-checked and confined to the invalid policy's canonical project_root, with filesystem.allow_external_paths deliberately NOT honored — so the policy-referenced artifact can be created at all. Requires an explicit 'path'. The result records what happened under 'policy_bootstrap' (used=true with the invalid policy's path and error codes, or used=false when the policy was valid/absent and normal authorization applied).",
           "type" : "boolean"
         },
         "verify_round_trip" : {
@@ -2010,11 +2010,6 @@
         },
         "include_impact" : {
           "description" : "asserted (default) or none. Inferred impact is provided by semantic_diff rather than this bounded preview slice.",
-          "type" : "string"
-        },
-        "lock_mode" : {
-          "description" : "Optional import-lock verification for the preflight gate: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding, making the preview uncommittable). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source. Retained for rebase_change_set replays.",
-          "enum" : [ "ignore", "verify", "required" ],
           "type" : "string"
         },
         "ontology" : {
@@ -4534,87 +4529,6 @@
                     "type" : "null"
                   } ]
                 },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
                 "inconsistency_explanation" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -7065,87 +6979,6 @@
                     "maxLength" : 64,
                     "minLength" : 0,
                     "type" : "string"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
                   }, {
                     "type" : "null"
                   } ]
@@ -9854,87 +9687,6 @@
                     "type" : "null"
                   } ]
                 },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
                 "inconsistency_explanation" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -12396,87 +12148,6 @@
                     "maxLength" : 64,
                     "minLength" : 0,
                     "type" : "string"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
                   }, {
                     "type" : "null"
                   } ]
@@ -15131,87 +14802,6 @@
                     "type" : "null"
                   } ]
                 },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
                 "inconsistency_explanation" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -17673,87 +17263,6 @@
                     "maxLength" : 64,
                     "minLength" : 0,
                     "type" : "string"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
                   }, {
                     "type" : "null"
                   } ]
@@ -20421,87 +19930,6 @@
                     "type" : "null"
                   } ]
                 },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
                 "inconsistency_explanation" : {
                   "anyOf" : [ {
                     "additionalProperties" : false,
@@ -22946,87 +22374,6 @@
                     "maxLength" : 64,
                     "minLength" : 0,
                     "type" : "string"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
                   }, {
                     "type" : "null"
                   } ]
@@ -25741,7 +25088,7 @@
       "title" : "Load Ontology"
     },
     "description" : "Load an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and make the loaded ontology active (or omit 'source' with reload=true to reload the active ontology from its current document). Unlike merge_ontology_document, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. The document is fetched off the UI thread (so a slow remote fetch does not freeze Protégé). Missing imports default to warn (load succeeds and reports them), can fail closed with missing_imports=error, or can be explicitly silenced. A sibling catalog-v001.xml next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open. Note: a load is not an applyChange edit, so it does NOT join the shared undo stack — undo_change cannot revert it. Pass keep_active=true to load the document (e.g. to resolve an import) WITHOUT changing your current active edit target.",
-    "documented_result_fields" : [ "loaded_document", "loaded_ontology", "loaded_axioms", "active_ontology", "kept_active", "reloaded", "forced", "dirty_discarded", "document_iri", "active", "added_ontologies", "already_loaded", "workspace_ontologies", "missing_imports_mode", "resolved_imports", "unresolved_imports", "unresolved_import_details", "catalog_stub", "import_lock_verification", "note" ],
+    "documented_result_fields" : [ "loaded_document", "loaded_ontology", "loaded_axioms", "active_ontology", "kept_active", "reloaded", "forced", "dirty_discarded", "document_iri", "active", "added_ontologies", "already_loaded", "workspace_ontologies", "missing_imports_mode", "resolved_imports", "unresolved_imports", "unresolved_import_details", "catalog_stub", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -25757,11 +25104,6 @@
         "keep_active" : {
           "description" : "Keep the current active ontology instead of switching to the loaded document (default false). Use this to resolve an unresolved import without losing your edit target.",
           "type" : "boolean"
-        },
-        "lock_mode" : {
-          "description" : "Optional import-lock verification of the to-be-loaded closure BEFORE any workspace change: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document — beside-document imports.lock.json, or the policy-declared lockfile when loading the project's root artifact — skipping cleanly with a note when it does not exist), or required (additionally refuse the load when no lockfile exists). A mismatch refuses the load and changes nothing; the result labels the lockfile_source.",
-          "enum" : [ "ignore", "verify", "required" ],
-          "type" : "string"
         },
         "missing_imports" : {
           "description" : "Missing-import policy: warn (default; report and continue), error (fail without changing the workspace), or silent (continue without reporting missing IRIs).",
@@ -26072,7 +25414,7 @@
       "title" : "Merge Ontology Document"
     },
     "description" : "Load an OWL ontology document from a local path or document IRI/URL and copy its axioms, direct import declarations, and ontology annotations into the active ontology. This preserves axiom annotations and axiom types that are not exposed by the structured preview_change_set tool. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. Pass preview=true to fetch and parse the document but only REPORT what the merge would do, without changing anything.",
-    "documented_result_fields" : [ "merged_document", "source_ontology", "replace_active", "removed", "copied", "skipped_ontology_id", "missing_imports_mode", "resolved_imports", "unresolved_imports", "import_lock_verification", "active", "preview", "would_copy", "would_remove", "already_present_axioms", "total_changes", "note" ],
+    "documented_result_fields" : [ "merged_document", "source_ontology", "replace_active", "removed", "copied", "skipped_ontology_id", "missing_imports_mode", "resolved_imports", "unresolved_imports", "active", "preview", "would_copy", "would_remove", "already_present_axioms", "total_changes", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -26084,11 +25426,6 @@
         "copy_ontology_id" : {
           "description" : "Copy source ontology IRI/version to the active ontology. Defaults to replace_active.",
           "type" : "boolean"
-        },
-        "lock_mode" : {
-          "description" : "Optional import-lock verification of the parsed document's closure BEFORE anything is merged: ignore (default), verify (compare coordinates and SHA-256 hashes against the lockfile resolved for the loaded document — beside-document imports.lock.json, or the policy-declared lockfile when merging the project's root artifact — skipping cleanly with a note when it does not exist), or required (additionally refuse the merge when no lockfile exists). A mismatch refuses the merge and changes nothing; the result labels the lockfile_source.",
-          "enum" : [ "ignore", "verify", "required" ],
-          "type" : "string"
         },
         "missing_imports" : {
           "description" : "Missing-import policy: warn (default; report and continue), error (fail without changing the active ontology), or silent (continue without reporting missing IRIs).",
@@ -27229,6 +26566,111 @@
       "type" : "object"
     },
     "required_capabilities" : [ "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : true,
+      "title" : "Validate Catalog"
+    },
+    "description" : "Parse an OASIS catalog-v001.xml with hardened no-network XML settings and report malformed, duplicate, remote, or missing local URI mappings. uri targets are resolved honoring xml:base, matching Protege's own catalog loading; nextCatalog delegations are reported in next_catalogs but never followed. Optionally compare catalog names with the active import declarations — an import only reachable through a delegation is reported as delegated_imports (unverified), not as a missing mapping. Read-only.",
+    "documented_result_fields" : [ "valid", "catalog", "entries", "next_catalogs", "errors", "unmapped_imports", "delegated_imports" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "compare_imports" : {
+          "description" : "Require every active import declaration to have a mapping.",
+          "type" : "boolean"
+        },
+        "path" : {
+          "description" : "Catalog file (default catalog-v001.xml beside active ontology).",
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : true,
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
+        "type" : "object"
+      }
+    },
+    "name" : "validate_catalog",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : true,
+        "description" : "Open structured result; individual tool contracts may narrow this schema.",
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "ontology:read" ],
     "title" : null
   }, {
     "annotations" : {
@@ -29134,321 +28576,6 @@
       "type" : "object"
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:admin" ],
-    "title" : null
-  }, {
-    "annotations" : {
-      "destructiveHint" : true,
-      "idempotentHint" : false,
-      "openWorldHint" : true,
-      "readOnlyHint" : false,
-      "title" : "Write Import Lock"
-    },
-    "description" : "Write deterministic imports.lock.json for every currently resolved local import in the active ontology's closure. Each sorted entry records ontology/version IRI, project-relative document, SHA-256 and whether it is direct. Missing or remote imports fail closed. The file is replaced atomically and is not undoable.",
-    "documented_result_fields" : [ "written", "valid", "path", "entry_count", "sha256", "lock", "errors", "error_code", "base_revision", "current_revision", "message" ],
-    "icons" : null,
-    "input_schema" : {
-      "additionalProperties" : false,
-      "properties" : {
-        "path" : {
-          "description" : "Explicit lock path. Default: the policy-declared imports.lockfile; a policy that fails to load/validate, or whose declared lockfile does not resolve, refuses instead of falling back. Only a policy without a lockfile (or no policy) defaults beside the active document.",
-          "type" : "string"
-        },
-        "policy_path" : {
-          "description" : "Optional explicit project policy. A path that fails to load refuses lock-path defaulting rather than falling back.",
-          "type" : "string"
-        }
-      },
-      "type" : "object"
-    },
-    "meta" : {
-      "io.github.hakjuoh.protege-mcp/errorSchema" : {
-        "additionalProperties" : false,
-        "properties" : {
-          "code" : {
-            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
-            "type" : "string"
-          },
-          "details" : {
-            "additionalProperties" : true,
-            "maxProperties" : 32,
-            "type" : "object"
-          },
-          "error" : {
-            "description" : "Backward-compatible alias of message.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "message" : {
-            "description" : "Bounded sanitized human-readable failure.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "retryable" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "error", "code", "message", "retryable" ],
-        "type" : "object"
-      },
-      "io.github.hakjuoh.protege-mcp/successSchema" : {
-        "additionalProperties" : true,
-        "description" : "Open structured result; individual tool contracts may narrow this schema.",
-        "type" : "object"
-      }
-    },
-    "name" : "write_import_lock",
-    "output_schema" : {
-      "additionalProperties" : true,
-      "anyOf" : [ {
-        "additionalProperties" : true,
-        "description" : "Open structured result; individual tool contracts may narrow this schema.",
-        "type" : "object"
-      }, {
-        "additionalProperties" : false,
-        "properties" : {
-          "code" : {
-            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
-            "type" : "string"
-          },
-          "details" : {
-            "additionalProperties" : true,
-            "maxProperties" : 32,
-            "type" : "object"
-          },
-          "error" : {
-            "description" : "Backward-compatible alias of message.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "message" : {
-            "description" : "Bounded sanitized human-readable failure.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "retryable" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "error", "code", "message", "retryable" ],
-        "type" : "object"
-      } ],
-      "type" : "object"
-    },
-    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:admin" ],
-    "title" : null
-  }, {
-    "annotations" : {
-      "destructiveHint" : false,
-      "idempotentHint" : true,
-      "openWorldHint" : true,
-      "readOnlyHint" : true,
-      "title" : "Verify Import Lock"
-    },
-    "description" : "Verify the effective imports.lock.json without network access. Recomputes every local artifact SHA-256 and compares deterministic loaded import coordinates, reporting missing/extra entries, changed documents and checksum mismatches. Invalid JSON, duplicate entries, unresolved imports or non-local documents return valid=false.",
-    "documented_result_fields" : [ "valid", "path", "entry_count", "sha256", "errors", "missing_entries", "extra_entries", "mismatched_entries" ],
-    "icons" : null,
-    "input_schema" : {
-      "additionalProperties" : false,
-      "properties" : {
-        "path" : {
-          "description" : "Explicit lock path. Default: the policy-declared imports.lockfile; a policy that fails to load/validate, or whose declared lockfile does not resolve, refuses instead of verifying a fallback file. Only a policy without a lockfile (or no policy) defaults beside the active document.",
-          "type" : "string"
-        },
-        "policy_path" : {
-          "description" : "Optional explicit project policy. A path that fails to load refuses lock-path defaulting rather than falling back.",
-          "type" : "string"
-        }
-      },
-      "type" : "object"
-    },
-    "meta" : {
-      "io.github.hakjuoh.protege-mcp/errorSchema" : {
-        "additionalProperties" : false,
-        "properties" : {
-          "code" : {
-            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
-            "type" : "string"
-          },
-          "details" : {
-            "additionalProperties" : true,
-            "maxProperties" : 32,
-            "type" : "object"
-          },
-          "error" : {
-            "description" : "Backward-compatible alias of message.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "message" : {
-            "description" : "Bounded sanitized human-readable failure.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "retryable" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "error", "code", "message", "retryable" ],
-        "type" : "object"
-      },
-      "io.github.hakjuoh.protege-mcp/successSchema" : {
-        "additionalProperties" : true,
-        "description" : "Open structured result; individual tool contracts may narrow this schema.",
-        "type" : "object"
-      }
-    },
-    "name" : "verify_import_lock",
-    "output_schema" : {
-      "additionalProperties" : true,
-      "anyOf" : [ {
-        "additionalProperties" : true,
-        "description" : "Open structured result; individual tool contracts may narrow this schema.",
-        "type" : "object"
-      }, {
-        "additionalProperties" : false,
-        "properties" : {
-          "code" : {
-            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
-            "type" : "string"
-          },
-          "details" : {
-            "additionalProperties" : true,
-            "maxProperties" : 32,
-            "type" : "object"
-          },
-          "error" : {
-            "description" : "Backward-compatible alias of message.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "message" : {
-            "description" : "Bounded sanitized human-readable failure.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "retryable" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "error", "code", "message", "retryable" ],
-        "type" : "object"
-      } ],
-      "type" : "object"
-    },
-    "required_capabilities" : [ "filesystem:project:read", "ontology:read" ],
-    "title" : null
-  }, {
-    "annotations" : {
-      "destructiveHint" : false,
-      "idempotentHint" : true,
-      "openWorldHint" : true,
-      "readOnlyHint" : true,
-      "title" : "Validate Catalog"
-    },
-    "description" : "Parse an OASIS catalog-v001.xml with hardened no-network XML settings and report malformed, duplicate, remote, or missing local URI mappings. uri targets are resolved honoring xml:base, matching Protege's own catalog loading; nextCatalog delegations are reported in next_catalogs but never followed. Optionally compare catalog names with the active import declarations — an import only reachable through a delegation is reported as delegated_imports (unverified), not as a missing mapping. Read-only.",
-    "documented_result_fields" : [ "valid", "catalog", "entries", "next_catalogs", "errors", "unmapped_imports", "delegated_imports" ],
-    "icons" : null,
-    "input_schema" : {
-      "additionalProperties" : false,
-      "properties" : {
-        "compare_imports" : {
-          "description" : "Require every active import declaration to have a mapping.",
-          "type" : "boolean"
-        },
-        "path" : {
-          "description" : "Catalog file (default catalog-v001.xml beside active ontology).",
-          "type" : "string"
-        }
-      },
-      "type" : "object"
-    },
-    "meta" : {
-      "io.github.hakjuoh.protege-mcp/errorSchema" : {
-        "additionalProperties" : false,
-        "properties" : {
-          "code" : {
-            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
-            "type" : "string"
-          },
-          "details" : {
-            "additionalProperties" : true,
-            "maxProperties" : 32,
-            "type" : "object"
-          },
-          "error" : {
-            "description" : "Backward-compatible alias of message.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "message" : {
-            "description" : "Bounded sanitized human-readable failure.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "retryable" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "error", "code", "message", "retryable" ],
-        "type" : "object"
-      },
-      "io.github.hakjuoh.protege-mcp/successSchema" : {
-        "additionalProperties" : true,
-        "description" : "Open structured result; individual tool contracts may narrow this schema.",
-        "type" : "object"
-      }
-    },
-    "name" : "validate_catalog",
-    "output_schema" : {
-      "additionalProperties" : true,
-      "anyOf" : [ {
-        "additionalProperties" : true,
-        "description" : "Open structured result; individual tool contracts may narrow this schema.",
-        "type" : "object"
-      }, {
-        "additionalProperties" : false,
-        "properties" : {
-          "code" : {
-            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
-            "type" : "string"
-          },
-          "details" : {
-            "additionalProperties" : true,
-            "maxProperties" : 32,
-            "type" : "object"
-          },
-          "error" : {
-            "description" : "Backward-compatible alias of message.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "message" : {
-            "description" : "Bounded sanitized human-readable failure.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "retryable" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "error", "code", "message", "retryable" ],
-        "type" : "object"
-      } ],
-      "type" : "object"
-    },
-    "required_capabilities" : [ "filesystem:project:read", "ontology:read" ],
     "title" : null
   }, {
     "annotations" : {
@@ -33765,14 +32892,6 @@
                 "pattern" : "^sha256:[0-9a-f]{64}$",
                 "type" : "string"
               },
-              "import_lock_digest" : {
-                "anyOf" : [ {
-                  "pattern" : "^sha256:[0-9a-f]{64}$",
-                  "type" : "string"
-                }, {
-                  "type" : "null"
-                } ]
-              },
               "mapping_revision" : {
                 "anyOf" : [ {
                   "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -33943,7 +33062,7 @@
                 "type" : "object"
               }
             },
-            "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "policy_asset_digest", "policy_path", "reasoner" ],
+            "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "policy_asset_digest", "policy_path", "reasoner" ],
             "type" : "object"
           },
           "limits" : {
@@ -34186,14 +33305,6 @@
                 "pattern" : "^sha256:[0-9a-f]{64}$",
                 "type" : "string"
               },
-              "import_lock_digest" : {
-                "anyOf" : [ {
-                  "pattern" : "^sha256:[0-9a-f]{64}$",
-                  "type" : "string"
-                }, {
-                  "type" : "null"
-                } ]
-              },
               "mapping_revision" : {
                 "anyOf" : [ {
                   "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -34364,7 +33475,7 @@
                 "type" : "object"
               }
             },
-            "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "policy_asset_digest", "policy_path", "reasoner" ],
+            "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "policy_asset_digest", "policy_path", "reasoner" ],
             "type" : "object"
           },
           "limits" : {
@@ -39880,7 +38991,7 @@
       "title" : "Run Project Qc"
     },
     "description" : "Run the strict project-policy QC gate when a project policy is loaded or policy_path is supplied, or run an ad-hoc QC suite (reasoner, profile, structural, governance, invariants, cqs, shacl) when ad-hoc stages/checks are passed without a policy. Every stage executes against one isolated shared snapshot and collapses to a single gate verdict.",
-    "documented_result_fields" : [ "gate", "policy_loaded", "plugin_version", "policy_digest", "project_id", "policy_path", "project_root", "semantic_fingerprint", "rdf_dataset_fingerprint", "rdf_dataset_identity", "fingerprint_stability", "release_stable", "fingerprint_warnings", "reasoner", "required_stages", "stages_ran", "stages_skipped", "fail_on", "stages", "required", "details", "findings", "artifacts", "snapshot_consistent", "validation_snapshot", "resolved_assets", "import_lock_verification", "surface", "errors" ],
+    "documented_result_fields" : [ "gate", "policy_loaded", "plugin_version", "policy_digest", "project_id", "policy_path", "project_root", "semantic_fingerprint", "rdf_dataset_fingerprint", "rdf_dataset_identity", "fingerprint_stability", "release_stable", "fingerprint_warnings", "reasoner", "required_stages", "stages_ran", "stages_skipped", "fail_on", "stages", "required", "details", "findings", "artifacts", "snapshot_consistent", "validation_snapshot", "resolved_assets", "surface", "errors" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -39940,11 +39051,6 @@
         "limit" : {
           "description" : "Maximum samples per stage (default 25).",
           "type" : "integer"
-        },
-        "lock_mode" : {
-          "description" : "Optional import-lock verification request: ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source (policy_declared or beside_document).",
-          "enum" : [ "ignore", "verify", "required" ],
-          "type" : "string"
         },
         "obfuscate" : {
           "description" : "Strip private ABox IRIs, literal values, and paths from the report.",
@@ -40089,7 +39195,7 @@
       "readOnlyHint" : false,
       "title" : "Write Project Policy"
     },
-    "description" : "Write, patch, or scaffold a project policy file (.protege-mcp/project.yaml). Pass exactly one of yaml (replace full authored document), patch (recursive partial update), or scaffold=true (generate a commented, schema-valid neutral starter policy and matching RO-Crate metadata when absent). If patch is used and no policy exists, a valid starter and matching RO-Crate metadata are generated in memory, the patch is applied, and both are published only after validation. Patch objects merge recursively, arrays and scalars replace, and null removes a field. Only affected top-level sections are rendered again, preserving comments, ordering, and bytes elsewhere. For external terms, each provider row uses id, profile, enabled, origin_alias, and credential_id for ontoportal. Invalid input leaves existing content unchanged and leaves no generated policy behind. The write honors read-only mode, confirmation, filesystem:project:write, and project-root containment.",
+    "description" : "Write, patch, or scaffold a project policy file (.protege-mcp/project.yaml). Pass exactly one of yaml (replace full authored document), patch (recursive partial update), or scaffold=true (generate a commented, schema-valid neutral starter policy with opt-in RO-Crate interoperability commented out). If patch is used and no policy exists, a valid starter is generated in memory, the patch is applied, and the policy is published only after validation. Patch objects merge recursively, arrays and scalars replace, and null removes a field. Only affected top-level sections are rendered again, preserving comments, ordering, and bytes elsewhere. For external terms, each provider row uses id, profile, enabled, origin_alias, and credential_id for ontoportal. Invalid input leaves existing content unchanged and leaves no generated policy behind. The write honors read-only mode, confirmation, filesystem:project:write, and project-root containment.",
     "documented_result_fields" : [ "written", "path", "project_id", "bytes", "sha256", "policy_loaded", "valid", "policy_digest", "plugin_version", "errors", "warnings", "update_mode", "preserved_existing_content", "created_from_template", "root_artifact", "metadata_path", "metadata_created", "external_catalog_imports", "recommended_project_root", "validation_hint", "error_code", "note" ],
     "icons" : null,
     "input_schema" : {
@@ -40225,7 +39331,7 @@
           "type" : "string"
         },
         "scaffold" : {
-          "description" : "When true, generate a commented, schema-valid neutral starter .protege-mcp/project.yaml (and matching RO-Crate metadata when absent). Mutually exclusive with yaml and patch.",
+          "description" : "When true, generate a commented, schema-valid neutral starter .protege-mcp/project.yaml (RO-Crate interoperability is opt-in and commented out by default). Mutually exclusive with yaml and patch.",
           "type" : "boolean"
         },
         "yaml" : {
@@ -47645,13 +46751,6 @@
           "maxItems" : 64,
           "type" : "array"
         },
-        "lock_mode" : {
-          "description" : "Lock mode for import lock verification.",
-          "enum" : [ "ignore", "verify", "required" ],
-          "maxLength" : 32,
-          "minLength" : 1,
-          "type" : "string"
-        },
         "ontology" : {
           "description" : "Optional target loaded ontology IRI or label to receive generated axioms.",
           "maxLength" : 2048,
@@ -48734,87 +47833,6 @@
                     "maxLength" : 64,
                     "minLength" : 0,
                     "type" : "string"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
                   }, {
                     "type" : "null"
                   } ]
@@ -51381,87 +50399,6 @@
                     "maxLength" : 64,
                     "minLength" : 0,
                     "type" : "string"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
-                "import_lock_verification" : {
-                  "anyOf" : [ {
-                    "additionalProperties" : {
-                      "anyOf" : [ {
-                        "maxLength" : 65536,
-                        "minLength" : 0,
-                        "type" : "string"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "items" : {
-                          "maxLength" : 4096,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "items" : {
-                          "additionalProperties" : {
-                            "anyOf" : [ {
-                              "maxLength" : 65536,
-                              "minLength" : 0,
-                              "type" : "string"
-                            }, {
-                              "type" : "number"
-                            }, {
-                              "type" : "boolean"
-                            }, {
-                              "items" : {
-                                "maxLength" : 4096,
-                                "minLength" : 0,
-                                "type" : "string"
-                              },
-                              "maxItems" : 1000,
-                              "type" : "array"
-                            }, {
-                              "type" : "null"
-                            } ]
-                          },
-                          "maxProperties" : 128,
-                          "type" : "object"
-                        },
-                        "maxItems" : 1000,
-                        "type" : "array"
-                      }, {
-                        "additionalProperties" : {
-                          "anyOf" : [ {
-                            "maxLength" : 65536,
-                            "minLength" : 0,
-                            "type" : "string"
-                          }, {
-                            "type" : "number"
-                          }, {
-                            "type" : "boolean"
-                          }, {
-                            "items" : {
-                              "maxLength" : 4096,
-                              "minLength" : 0,
-                              "type" : "string"
-                            },
-                            "maxItems" : 1000,
-                            "type" : "array"
-                          }, {
-                            "type" : "null"
-                          } ]
-                        },
-                        "maxProperties" : 128,
-                        "type" : "object"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
-                    "maxProperties" : 128,
-                    "type" : "object"
                   }, {
                     "type" : "null"
                   } ]
@@ -54103,10 +53040,6 @@
                 "minimum" : 0,
                 "type" : "integer"
               },
-              "lock_mode" : {
-                "enum" : [ "ignore", "verify", "required" ],
-                "type" : "string"
-              },
               "policy_path" : {
                 "maxLength" : 4096,
                 "minLength" : 1,
@@ -54279,10 +53212,6 @@
                 "maximum" : 10000,
                 "minimum" : 0,
                 "type" : "integer"
-              },
-              "lock_mode" : {
-                "enum" : [ "ignore", "verify", "required" ],
-                "type" : "string"
               },
               "policy_path" : {
                 "maxLength" : 4096,
@@ -54997,14 +53926,6 @@
                     "pattern" : "^sha256:[0-9a-f]{64}$",
                     "type" : "string"
                   },
-                  "import_lock_digest" : {
-                    "anyOf" : [ {
-                      "pattern" : "^sha256:[0-9a-f]{64}$",
-                      "type" : "string"
-                    }, {
-                      "type" : "null"
-                    } ]
-                  },
                   "mapping_revision" : {
                     "anyOf" : [ {
                       "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -55087,7 +54008,7 @@
                     "uniqueItems" : true
                   }
                 },
-                "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
+                "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
                 "type" : "object"
               },
               "job_id" : {
@@ -56086,14 +55007,6 @@
                     "pattern" : "^sha256:[0-9a-f]{64}$",
                     "type" : "string"
                   },
-                  "import_lock_digest" : {
-                    "anyOf" : [ {
-                      "pattern" : "^sha256:[0-9a-f]{64}$",
-                      "type" : "string"
-                    }, {
-                      "type" : "null"
-                    } ]
-                  },
                   "mapping_revision" : {
                     "anyOf" : [ {
                       "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -56176,7 +55089,7 @@
                     "uniqueItems" : true
                   }
                 },
-                "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
+                "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
                 "type" : "object"
               },
               "job_id" : {
@@ -57260,14 +56173,6 @@
                     "pattern" : "^sha256:[0-9a-f]{64}$",
                     "type" : "string"
                   },
-                  "import_lock_digest" : {
-                    "anyOf" : [ {
-                      "pattern" : "^sha256:[0-9a-f]{64}$",
-                      "type" : "string"
-                    }, {
-                      "type" : "null"
-                    } ]
-                  },
                   "mapping_revision" : {
                     "anyOf" : [ {
                       "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -57350,7 +56255,7 @@
                     "uniqueItems" : true
                   }
                 },
-                "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
+                "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
                 "type" : "object"
               },
               "job_id" : {
@@ -58346,14 +57251,6 @@
                     "pattern" : "^sha256:[0-9a-f]{64}$",
                     "type" : "string"
                   },
-                  "import_lock_digest" : {
-                    "anyOf" : [ {
-                      "pattern" : "^sha256:[0-9a-f]{64}$",
-                      "type" : "string"
-                    }, {
-                      "type" : "null"
-                    } ]
-                  },
                   "mapping_revision" : {
                     "anyOf" : [ {
                       "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -58436,7 +57333,7 @@
                     "uniqueItems" : true
                   }
                 },
-                "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
+                "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
                 "type" : "object"
               },
               "job_id" : {
@@ -59517,14 +58414,6 @@
                     "pattern" : "^sha256:[0-9a-f]{64}$",
                     "type" : "string"
                   },
-                  "import_lock_digest" : {
-                    "anyOf" : [ {
-                      "pattern" : "^sha256:[0-9a-f]{64}$",
-                      "type" : "string"
-                    }, {
-                      "type" : "null"
-                    } ]
-                  },
                   "mapping_revision" : {
                     "anyOf" : [ {
                       "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -59607,7 +58496,7 @@
                     "uniqueItems" : true
                   }
                 },
-                "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
+                "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
                 "type" : "object"
               },
               "job_id" : {
@@ -60607,14 +59496,6 @@
                     "pattern" : "^sha256:[0-9a-f]{64}$",
                     "type" : "string"
                   },
-                  "import_lock_digest" : {
-                    "anyOf" : [ {
-                      "pattern" : "^sha256:[0-9a-f]{64}$",
-                      "type" : "string"
-                    }, {
-                      "type" : "null"
-                    } ]
-                  },
                   "mapping_revision" : {
                     "anyOf" : [ {
                       "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -60697,7 +59578,7 @@
                     "uniqueItems" : true
                   }
                 },
-                "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
+                "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
                 "type" : "object"
               },
               "job_id" : {
@@ -61789,14 +60670,6 @@
                       "pattern" : "^sha256:[0-9a-f]{64}$",
                       "type" : "string"
                     },
-                    "import_lock_digest" : {
-                      "anyOf" : [ {
-                        "pattern" : "^sha256:[0-9a-f]{64}$",
-                        "type" : "string"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
                     "mapping_revision" : {
                       "anyOf" : [ {
                         "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -61879,7 +60752,7 @@
                       "uniqueItems" : true
                     }
                   },
-                  "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
+                  "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
                   "type" : "object"
                 },
                 "job_id" : {
@@ -62886,14 +61759,6 @@
                       "pattern" : "^sha256:[0-9a-f]{64}$",
                       "type" : "string"
                     },
-                    "import_lock_digest" : {
-                      "anyOf" : [ {
-                        "pattern" : "^sha256:[0-9a-f]{64}$",
-                        "type" : "string"
-                      }, {
-                        "type" : "null"
-                      } ]
-                    },
                     "mapping_revision" : {
                       "anyOf" : [ {
                         "pattern" : "^sha256:[0-9a-f]{64}$",
@@ -62976,7 +61841,7 @@
                       "uniqueItems" : true
                     }
                   },
-                  "required" : [ "model_revision", "closure_fingerprint", "import_lock_digest", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
+                  "required" : [ "model_revision", "closure_fingerprint", "mapping_revision", "policy_digest", "preflight_asset_digest", "reasoner_digest", "normalized_request_digest", "secondary_inputs", "identity_digest" ],
                   "type" : "object"
                 },
                 "job_id" : {
@@ -63689,7 +62554,7 @@
       "title" : "Run Release Gate"
     },
     "description" : "Read-only release gate over the active ontology: runs the strict project-policy QC gate, then the release-only checks and reports what prepare_release WOULD produce, writing nothing. On top of QC it verifies import provenance (under network=deny — the default — every closure member must be backed by an authorized local file, else an imports.remote_backed error; network=allow keeps them as a recorded network_caveat), the version IRI (release.require_version_iri), a verified serialization round trip in release.format (release.require_clean_round_trip), fingerprint stability (a session_only fingerprint blocks a stable manifest), and an optional ASSERTED baseline_manifest comparison. The overall gate is error > fail > pass. Returns gate, findings, resolved_imports, round_trip, baseline, a manifest_preview (or manifest_available:false with a reason) and a bounded reports_preview; timestamps read PREVIEW because prepare_release stamps the real created_at.",
-    "documented_result_fields" : [ "gate", "semantic_fingerprint", "required_stages", "stages", "findings", "network", "lock_mode", "resolved_imports", "network_caveat", "version_iri", "round_trip", "baseline", "manifest_preview", "reports_preview" ],
+    "documented_result_fields" : [ "gate", "semantic_fingerprint", "required_stages", "stages", "findings", "network", "resolved_imports", "network_caveat", "version_iri", "round_trip", "baseline", "manifest_preview", "reports_preview" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -63701,11 +62566,6 @@
         "limit" : {
           "description" : "Maximum samples/findings per stage and in the report excerpt (default 50).",
           "type" : "integer"
-        },
-        "lock_mode" : {
-          "description" : "Import-lock verification: ignore (default), verify when a lock exists, or required (missing lock is an error). A locked policy always verifies.",
-          "enum" : [ "ignore", "verify", "required" ],
-          "type" : "string"
         },
         "network" : {
           "description" : "Provenance posture for remote-backed closure members: deny (default — a non-local member is an imports.remote_backed error) or allow (kept as a recorded network_caveat). allow never overrides a policy network deny.",
@@ -63808,7 +62668,7 @@
       "title" : "Prepare Release"
     },
     "description" : "Produce the release bundle after run_release_gate passes. Dry-run by default: it re-runs the full release gate and, only when the gate passes, computes the verified ontology serialization, the manifest.json, the four reports (reports/qc.json, reports/qc.md, reports/qc.xml, reports/qc.sarif), the RO-Crate metadata, and reports/diff.json when a baseline is given. A gate that does not pass is refused with structured findings and NO writes. dry_run=true (the default) returns the manifest, reports and crate content inline (bounded) and writes nothing. dry_run=false honors Protégé read-only mode and the confirm-writes gate, then writes every artifact atomically into the release output directory (policy release.output_dir, or output_dir) via the containment-enforcing artifact store, each with its sha256 recorded in the manifest. No network access is ever performed.",
-    "documented_result_fields" : [ "prepared", "dry_run", "gate", "network", "lock_mode", "output_dir", "created_at", "artifacts", "manifest", "reports", "ro_crate", "findings", "stages" ],
+    "documented_result_fields" : [ "prepared", "dry_run", "gate", "network", "output_dir", "created_at", "artifacts", "manifest", "reports", "ro_crate", "findings", "stages" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -63828,11 +62688,6 @@
         "limit" : {
           "description" : "Maximum samples/findings per stage and in the report excerpt (default 50).",
           "type" : "integer"
-        },
-        "lock_mode" : {
-          "description" : "Import-lock verification: ignore (default), verify when a lock exists, or required (missing lock is an error). A locked policy always verifies.",
-          "enum" : [ "ignore", "verify", "required" ],
-          "type" : "string"
         },
         "network" : {
           "description" : "Provenance posture for remote-backed closure members: deny (default) or allow (recorded as a caveat). allow never overrides a policy network deny.",

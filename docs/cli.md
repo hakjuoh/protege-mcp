@@ -20,7 +20,6 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar --version
 java -jar protege-mcp-cli-{{ site.version }}-all.jar --help
 java -jar protege-mcp-cli-{{ site.version }}-all.jar validate-policy --project .protege-mcp/project.yaml [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege-mcp/project.yaml [--format json|markdown|junit|sarif] [--output-json FILE] [--output-junit FILE] [--output-sarif FILE] [--output-markdown FILE] [--parallel N] [--graph-mode auto|asserted|entailed|both] [--obfuscate] [--no-network] [--no-external]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar imports lock --project .protege-mcp/project.yaml [--dry-run] [--output FILE] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]
@@ -50,27 +49,16 @@ across JSON, JUnit, and SARIF while preserving question IDs, verdicts, and aggre
 
 The repository continuously executes one versioned ontology project through the plugin and headless
 adapters and compares a committed machine-evidence record. It pins stage verdicts, finding identity,
-semantic and closure fingerprints, HermiT identity, deterministic full-IRI/CURIE grounding, import-lock
-bytes, release identity, and common portable artifact checksums. Surface-specific diagnostics may render
-differently, but they cannot change the gate or portable identities.
-
-`imports lock` captures the same offline closure and emits a deterministic version-1 lock candidate for
-every resolved local import. `--dry-run` returns the complete candidate without writing. A write uses a
-checksum-guarded sibling stage and guarded no-overwrite hard-link publication; replacing a lock preserves a
-verified backup.
-`--output` must remain within an existing directory under the project root. A policy-declared lock that
-does not exist may be bootstrapped from local module/catalog mappings. When updating an existing lock,
-its paths may be used only to discover local documents; its old checksums are not trusted and are replaced
-with hashes of captured bytes. Imports must be beneath the output file's parent because lock entries cannot
-contain absolute paths or `..`; moving `--output` into a child directory may therefore be invalid. An
-alternate output does not change `imports.lockfile` in the policy, so later `validate` runs continue to use
-the declared path. The command never fetches an import.
+semantic and closure fingerprints, HermiT identity, deterministic full-IRI/CURIE grounding, release
+identity, and common portable artifact checksums. Surface-specific diagnostics may render differently,
+but they cannot change the gate or portable identities.
 
 `release` captures one offline snapshot and runs the complete project-QC and release-only gates through
 the shared headless core. It verifies the version IRI, local import provenance, fingerprint stability,
 release-format round trip, optional baseline manifest and every artifact referenced by that baseline.
 The resulting bundle contains the verified ontology, JSON/Markdown/JUnit/SARIF reports, optional asserted
-baseline diff, RO-Crate metadata, and terminal `manifest.json` with checksums for every preceding artifact.
+baseline diff, opt-in RO-Crate metadata (when the policy declares `interoperability`), and terminal
+`manifest.json` with checksums for every preceding artifact.
 
 `--dry-run` computes the complete bundle with the deterministic `PREVIEW` timestamp, returns artifact
 checksums plus bounded report/crate previews, and writes nothing. A committing run reads the UTC clock once
@@ -87,8 +75,6 @@ paths, sizes, and hashes are verified before comparison.
 
 `--check` turns `diff` into a CI gate: it exits `1` when the compared ontologies differ under the active `--mode` and `0` otherwise. Without `--check`, `diff` always exits `0` regardless of differences.
 
-Under `--format json`, `validate` and `release` emit structured JSON diagnostics on stdout (for example `imports_lock_verification_failed` / `imports_lock_missing` / `imports_lock_stale`) even when import-lock verification fails before normal stage completion.
-
 `template inspect` parses an stOTTR (using the Lutra-conformant expander
 and bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard library) or ROBOT TSV/CSV template,
 resolves prefixes and optional external `--library` definitions, and reports template structure, row/entity
@@ -104,7 +90,7 @@ stOTTR (`ottr`) or ROBOT (`robot`) output (supporting cross-format conversion `R
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**56 tools** under the default
+only the project-confined headless operations that share completed core services (**54 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -129,12 +115,10 @@ only the project-confined headless operations that share completed core services
 - `inspect_ontology_template`
 - `preview_ontology_template`
 - `run_project_qc`
-- `verify_import_lock`
-- `write_import_lock`
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
-- `load_ontology` (project-confined session workspace; offline only; supports `reload`, `force`, `missing_imports`, `lock_mode`)
+- `load_ontology` (project-confined session workspace; offline only; supports `reload`, `force`, `missing_imports`)
 - `summarize_ontology`
 - `get_ontology_context`
 - `search_entities`
@@ -184,7 +168,7 @@ The stdio server also advertises the MCP **prompts** and **resources** capabilit
   `commit_change_set`) that are absent from headless `tools/list`.
 
 The process is always offline (`network="allow"` fails closed) and confines every caller-supplied document, baseline, and output
-path beneath the fixed project root. `write_import_lock`, `prepare_release`, and `export_audit_log` default to `dry_run=true`;
+path beneath the fixed project root. `prepare_release` and `export_audit_log` default to `dry_run=true`;
 an explicit false value uses the same checksum/drift/atomic-replacement safeguards as their CLI commands. `load_ontology` and
 `preview_change_set` operate solely on the in-memory headless session workspace or isolated private snapshots without mutating
 on-disk ontology files. The server serializes workspace operations within one session, rejects inbound JSON-RPC lines over
@@ -200,7 +184,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the fifty-six supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the fifty-four supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,
@@ -214,7 +198,7 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio \
 ```
 
 Capabilities never expand the fixed offline/project confinement. A read profile can validate policy, run QC,
-verify a lock, and inspect the surface; lock writes and release operations are rejected before their handlers
+and inspect the surface; release and materialization writes are rejected before their handlers
 run when their declared capabilities are absent.
 
 ### Diffing against a release manifest
@@ -241,8 +225,8 @@ plain ontology-file operand is unchanged.
 ### `--no-network`
 
 The headless CLI performs no network access — project imports resolve only through project-confined local
-module, catalog, and lock mappings, while asserted `diff` never dereferences imports. `--no-network` is
-accepted on `validate`, `imports lock`, `release`, `diff`, `template inspect`, `template compile`, and
+module and catalog mappings, while asserted `diff` never dereferences imports. `--no-network` is
+accepted on `validate`, `release`, `diff`, `template inspect`, `template compile`, and
 `template export` as a redundant affirmation of `network=deny` and is recorded in the output.
 
 ### `--no-external`

@@ -61,7 +61,7 @@ final class ReleaseGate {
     }
 
     /** Parsed request arguments shared by both tools. */
-    record Args(String policyPath, String network, String lockMode, String baselineManifest,
+    record Args(String policyPath, String network, String baselineManifest,
             int limit) {
     }
 
@@ -77,7 +77,6 @@ final class ReleaseGate {
         final GateStatus status;
         final int limit;
         final String network;
-        final String lockMode;
         // Envelope pieces (all already JSON-shaped maps/lists).
         final List<Map<String, Object>> resolvedImports;
         final Map<String, Object> networkCaveat;      // nullable
@@ -87,9 +86,8 @@ final class ReleaseGate {
         // Manifest inputs.
         final String projectId;
         final String ontologyIri;                      // nullable
-        final Object license;                          // reviewed project RO-Crate value
+        final Object license;                          // reviewed project RO-Crate value (nullable)
         final String policySha256;                     // nullable
-        final String importLockSha256;                 // nullable
         final String semanticFingerprint;
         final boolean releaseStable;
         final boolean releaseInputsAligned;
@@ -109,7 +107,6 @@ final class ReleaseGate {
             this.status = b.gate.gate();
             this.limit = b.limit;
             this.network = b.network;
-            this.lockMode = b.lockMode;
             this.resolvedImports = b.resolvedImports;
             this.networkCaveat = b.networkCaveat;
             this.versionIri = b.versionIri;
@@ -119,7 +116,6 @@ final class ReleaseGate {
             this.ontologyIri = b.ontologyIri;
             this.license = b.license;
             this.policySha256 = b.policySha256;
-            this.importLockSha256 = b.importLockSha256;
             this.semanticFingerprint = b.semanticFingerprint;
             this.releaseStable = b.releaseStable;
             this.releaseInputsAligned = b.releaseInputsAligned;
@@ -146,7 +142,6 @@ final class ReleaseGate {
             GateResult gate;
             int limit;
             String network;
-            String lockMode;
             List<Map<String, Object>> resolvedImports = List.of();
             Map<String, Object> networkCaveat;
             String versionIri;
@@ -156,7 +151,6 @@ final class ReleaseGate {
             String ontologyIri;
             Object license;
             String policySha256;
-            String importLockSha256;
             String semanticFingerprint;
             boolean releaseStable;
             boolean releaseInputsAligned;
@@ -191,7 +185,6 @@ final class ReleaseGate {
                 .withRequestNetwork(releaseNetwork);
         ProjectPolicy policy = rules.policy();
         String preflightBefore = policy.loaded() ? RevisionTools.preflightDigest(policy) : null;
-        String importLockBefore = RevisionTools.digestImportLock(policy);
 
         // Strict project QC (reuses the full policy validation + fail-closed import integrity path).
         Map<String, Object> qcArgs = new LinkedHashMap<>();
@@ -199,9 +192,6 @@ final class ReleaseGate {
             qcArgs.put("policy_path", args.policyPath());
         }
         qcArgs.put("limit", args.limit());
-        if (args.lockMode() != null) {
-            qcArgs.put("lock_mode", args.lockMode());
-        }
         qcArgs = rules.authorizedPolicyArguments(qcArgs);
         Map<String, Object> qc = structured(ProjectQcTools.run(ctx, qcArgs, true, rules));
 
@@ -229,13 +219,12 @@ final class ReleaseGate {
         String capturedFingerprint = OntologyFingerprints.compute(cap.snapshot.ontology())
                 .semanticFingerprint();
         String qcFingerprint = str(qc.get("semantic_fingerprint"));
-        Object releaseLicense = releaseLicense(policy);
+        boolean hasInteroperability = policy.effective().get("interoperability") instanceof Map<?, ?>;
+        Object releaseLicense = hasInteroperability ? releaseLicense(policy) : null;
         String preflightAfter = policy.loaded() ? RevisionTools.preflightDigest(policy) : null;
-        String importLockAfter = RevisionTools.digestImportLock(policy);
         boolean releaseInputsAligned = Objects.equals(qcFingerprint, capturedFingerprint)
                 && Objects.equals(policy.digest(), str(qc.get("policy_digest")))
-                && Objects.equals(preflightBefore, preflightAfter)
-                && Objects.equals(importLockBefore, importLockAfter);
+                && Objects.equals(preflightBefore, preflightAfter);
 
         // Provenance (ADR 0005 decision 2): list every closure member with its document source.
         List<Map<String, Object>> resolvedImports = provenance(cap.importReport);
@@ -249,14 +238,13 @@ final class ReleaseGate {
             details.put("qc_policy_digest", qc.get("policy_digest"));
             details.put("captured_policy_digest", policy.digest());
             details.put("policy_assets_stable", Objects.equals(preflightBefore, preflightAfter));
-            details.put("import_lock_stable", Objects.equals(importLockBefore, importLockAfter));
             releaseFindings.add(finding("release.snapshot_changed", "release",
                     FindingSeverity.ERROR,
                     "The ontology, project policy, or validation assets changed while the release gate "
                             + "was running; QC evidence and serialization were not combined. Retry the "
                             + "gate on a stable workspace.", null, details));
         }
-        if (releaseLicense == null) {
+        if (hasInteroperability && releaseLicense == null) {
             releaseFindings.add(finding("release.license_unavailable", "release",
                     FindingSeverity.ERROR,
                     "The validated project RO-Crate license could not be carried into the release "
@@ -397,7 +385,6 @@ final class ReleaseGate {
         b.gate = gate;
         b.limit = args.limit();
         b.network = releaseNetwork;
-        b.lockMode = args.lockMode() == null ? LockMode.IGNORE.value() : args.lockMode();
         b.resolvedImports = resolvedImports;
         b.networkCaveat = networkCaveat;
         b.versionIri = cap.versionIri;
@@ -407,7 +394,6 @@ final class ReleaseGate {
         b.ontologyIri = cap.ontologyIri;
         b.license = releaseLicense;
         b.policySha256 = policy.digest();
-        b.importLockSha256 = importLockAfter;
         b.semanticFingerprint = str(qc.get("semantic_fingerprint"));
         b.releaseStable = releaseStable && releaseInputsAligned;
         b.releaseInputsAligned = releaseInputsAligned;
@@ -759,7 +745,7 @@ final class ReleaseGate {
     private static ReleaseBundleService.Bundle bundle(Outcome outcome, String createdAt) {
         return ReleaseBundleService.build(new ReleaseBundleService.Request(
                 outcome.projectId, outcome.ontologyIri, outcome.versionIri, createdAt,
-                outcome.license, outcome.policySha256, outcome.importLockSha256,
+                outcome.license, outcome.policySha256,
                 outcome.semanticFingerprint, outcome.releaseStable, outcome.gate,
                 outcome.ontologyBytes, outcome.ontologyArtifactPath, outcome.ontologyMediaType,
                 outcome.baselineDiff, str(outcome.baseline.get("version_iri")), outcome.limit,

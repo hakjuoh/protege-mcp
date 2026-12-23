@@ -48,7 +48,7 @@ public final class HeadlessParityToolSchemas {
             case "load_ontology" -> "Load an OWL ontology document from a project-confined local path "
                     + "into the headless stdio session workspace (or omit 'source' with reload=true "
                     + "to reload the active ontology; always offline; supports reload, force "
-                    + "dirty-state protection, missing_imports, and lock_mode).";
+                    + "dirty-state protection, and missing_imports).";
             case "summarize_ontology" ->
                     "Summarize the active ontology: signature counts, ontology annotations, imports "
                             + "and axiom-type counts, plus relational density, documentation "
@@ -134,8 +134,6 @@ public final class HeadlessParityToolSchemas {
                             List.of("warn", "error", "silent"))),
                     Map.entry("network", enumStr("Network control (always deny in stdio).",
                             List.of("deny", "allow"))),
-                    Map.entry("lock_mode", enumStr("Optional pre-load import-lock check.",
-                            List.of("ignore", "verify", "required"))),
                     Map.entry("reload", bool("Reload if already open (default false).")),
                     Map.entry("force", bool("Discard unsaved dirty edits when reloading (default false)."))),
                     List.of());
@@ -281,9 +279,7 @@ public final class HeadlessParityToolSchemas {
                             "description", "Preflight time budget in ms.")),
                     Map.entry("include_impact", str("asserted (default) or none.")),
                     Map.entry("ttl_seconds", Map.of("type", "integer", "minimum", 1, "maximum", 3_600,
-                            "description", "Preview lifetime in seconds (default 900).")),
-                    Map.entry("lock_mode", enumStr("Optional import-lock check.",
-                            List.of("ignore", "verify", "required")))),
+                            "description", "Preview lifetime in seconds (default 900)."))),
                     List.of("operations"));
             case "list_competency_questions" -> object(Map.of(
                     "tags", Map.of("type", "array", "items", Map.of("type", "string"),
@@ -379,7 +375,6 @@ public final class HeadlessParityToolSchemas {
                     Map.entry("missing_imports_mode", strType()),
                     Map.entry("resolved_imports", arr(strType())),
                     Map.entry("unresolved_imports", arr(strType())),
-                    Map.entry("import_lock_verification", openJsonObject()),
                     Map.entry("unresolved_import_details", arr(object(Map.of(
                             "iri", strType(),
                             "reason", strType(),

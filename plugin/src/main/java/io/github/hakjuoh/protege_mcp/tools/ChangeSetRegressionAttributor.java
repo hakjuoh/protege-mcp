@@ -106,7 +106,7 @@ final class ChangeSetRegressionAttributor {
     static Attribution attributeAgainstBaseline(ToolContext ctx,
             QcRunConfig config, Map<String, Object> preflight,
             QcSuiteExecution changedExecution, ModelRevision changedRevision,
-            String lockDigest, ProjectPolicy policy) {
+            ProjectPolicy policy) {
         Map<String, Object> baseline;
         QcSuiteExecution baselineExecution;
         ModelRevision preBaseline;
@@ -117,13 +117,13 @@ final class ChangeSetRegressionAttributor {
             // baseline run) cannot silently flip attribution and name innocent pre-existing findings as
             // this batch's: a moved revision drops to a fail-closed, unnamed, concurrent-flagged verdict.
             preBaseline = ctx.access().compute(mm ->
-                    ctx.revisions().current(mm, lockDigest, policy.digest()).revision());
+                    ctx.revisions().current(mm, policy.digest()).revision());
             baselineExecution = QcSuiteTools.execute(ctx, config);
             String version = policy.loaded() ? policy.pluginVersion() : null;
             baseline = QcGate.strictResult(baselineExecution, config.requiredStages, config.failOn,
                     version, policy.digest(), policy.loaded());
             postBaseline = ctx.access().compute(mm ->
-                    ctx.revisions().current(mm, lockDigest, policy.digest()).revision());
+                    ctx.revisions().current(mm, policy.digest()).revision());
         } catch (RuntimeException e) {
             // The pre-existing state cannot be proven — keep the fail-closed gate verdict.
             return Attribution.failClosedError(null, false);

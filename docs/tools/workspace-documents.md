@@ -10,8 +10,8 @@ nav_order: 6
 
 Tools for managing loaded ontology documents, saving and gathering workspace files, editing ontology
 headers (IRI/version, prefixes, ontology annotations, `owl:imports`), transferring or merging axioms
-across modules, extracting locality modules, inspecting import graphs and framework conflicts, writing
-OASIS catalogs, and pinning offline import locks.
+across modules, extracting locality modules, inspecting import graphs and framework conflicts, and
+validating or writing OASIS catalogs.
 
 Every caller-selected or implicit local path on these tools is authorized against the request-scoped
 filesystem capabilities and effective project root. Remote sources require `network:access` plus
@@ -32,7 +32,7 @@ canonicalized; nested `jar:` document/import sources are refused.
 
 Loads an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and makes the loaded ontology active. Unlike `merge_ontology_document`, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to `raw.githubusercontent.com` URLs automatically, and the document is fetched off the UI thread so a slow remote fetch does not freeze Protégé. A sibling `catalog-v001.xml` next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open.
 
-Missing imports use the backward-compatible `warn` mode by default: parsing succeeds and the missing IRIs are returned. Set `missing_imports=error` for a strict project/release load; any missing import aborts before the parsed ontology is attached to the workspace. File/http documents already loaded in the workspace are reused as resolution hints, while a sibling catalog remains the reproducible project source of truth; untitled in-memory ontologies cannot satisfy a strict document load. `silent` is available only as an explicit interactive choice and continues without returning the missing IRIs. When `network=deny` (or policy denies network) coincides with `missing_imports=warn` or `silent`, remote or redirect-blocked imports from a local document are recorded in `unresolved_import_details` with `reason` (`network_denied` or `redirect_blocked`) alongside `catalog_stub` guidance for `write_catalog` instead of aborting the local load; `missing_imports=error` and `lock_mode=required` stay strictly fail-closed. Pass `reload=true` to refresh an already-open ontology cleanly from disk (with unsaved dirty edits rejected by `dirty_ontology` unless `force=true`), or pass `keep_active=true` to bring an imported document into the workspace without changing your current edit target.
+Missing imports use the backward-compatible `warn` mode by default: parsing succeeds and the missing IRIs are returned. Set `missing_imports=error` for a strict project/release load; any missing import aborts before the parsed ontology is attached to the workspace. File/http documents already loaded in the workspace are reused as resolution hints, while a sibling catalog remains the reproducible project source of truth; untitled in-memory ontologies cannot satisfy a strict document load. `silent` is available only as an explicit interactive choice and continues without returning the missing IRIs. When `network=deny` (or policy denies network) coincides with `missing_imports=warn` or `silent`, remote or redirect-blocked imports from a local document are recorded in `unresolved_import_details` with `reason` (`network_denied` or `redirect_blocked`) alongside `catalog_stub` guidance for `write_catalog` instead of aborting the local load; `missing_imports=error` stays strictly fail-closed. Pass `reload=true` to refresh an already-open ontology cleanly from disk (with unsaved dirty edits rejected by `dirty_ontology` unless `force=true`), or pass `keep_active=true` to bring an imported document into the workspace without changing your current edit target.
 
 *Mutating (not undoable)* — a load is not an `applyChange` edit, so it does NOT join the shared undo stack and `undo_change` cannot revert it. It is still gated by the read-only / confirm-each-write preference switch.
 
@@ -45,7 +45,6 @@ Missing imports use the backward-compatible `warn` mode by default: parsing succ
 | `connection_timeout_ms` | integer | no | `15000` | Remote document connection timeout. |
 | `missing_imports` | string | no | `warn` | `warn` reports and continues; `error` fails before changing the workspace; `silent` continues without reporting missing IRIs. |
 | `network` | string | no | — | Request-level network control, composed most-restrictive-wins with the project policy: `deny` refuses every remote fetch this load would need (the root document and each import) with an explicit error attributed to `request network=deny`; `allow` abstains and never overrides a policy deny, an invalid policy, a missing `network:access` capability, or a restricted no-policy state. |
-| `lock_mode` | string | no | `ignore` | Verify the TO-BE-LOADED closure's coordinates and SHA-256 hashes BEFORE the workspace is mutated. The lockfile resolves against the loaded document (beside-document `imports.lock.json`; the policy-declared lockfile when the loaded document is the project's resolved root artifact). `verify` skips cleanly with a note when no lockfile exists; `required` refuses the load in that state. A mismatch refuses the load and changes nothing. |
 | `reload` | boolean | no | `false` | When `true` and an ontology matching the loaded `OWLOntologyID` (or document IRI when anonymous) is already open, unload the stale in-memory copy and replace it cleanly from the source document. |
 | `force` | boolean | no | `false` | When `true` with `reload=true`, discard unsaved in-memory edits on the reloaded ontology without saving; dirty ontologies fail with `dirty_ontology` otherwise. |
 
@@ -69,10 +68,9 @@ Missing imports use the backward-compatible `warn` mode by default: parsing succ
 - `unresolved_imports`: array of strings — import IRIs that could not load; empty in explicit `silent` mode.
 - `unresolved_import_details`: array of objects (optional) — per-import records `{iri, reason, ...}` for missing (`"missing"`) or blocked (`"network_denied"` / `"redirect_blocked"`) imports when network blocking occurs under `warn`/`silent`.
 - `catalog_stub`: object (optional) — generated when remote/redirected imports were blocked under `warn`/`silent`, containing `{tool: "write_catalog", mappings, catalog_xml}` to help create offline local mappings.
-- `import_lock_verification`: object (only with `lock_mode=verify|required`) — the pre-load lock comparison: on a match `{valid, path, sha256, entry_count, errors, missing_entries, extra_entries, mismatched_entries, lockfile_source}` (plus `lockfile_note` when `lockfile_source` is `beside_document`, stating that a non-policy-pinned lockfile attests accident-safety, not tamper-evidence); when `verify` found no lockfile, `{verified: false, skipped: true, path?, lockfile_source, note}`.
 - `note`: string — reminder that loading is not on the undo stack.
 
-On invalid input (unreadable source, parse failure) the call fails with an error object of the form `{error: "..."}`. A `lock_mode` mismatch — or `lock_mode=required` with no lockfile — refuses the load the same way, before anything is attached to the workspace.
+On invalid input (unreadable source, parse failure) the call fails with an error object of the form `{error: "..."}`.
 
 **Example**
 
@@ -210,11 +208,10 @@ ontology with unsaved changes to its own existing document (`list_ontologies` sh
 A discovered project policy that is loaded but **invalid** normally refuses every explicit-path write
 until it validates — a fail-closed state that would otherwise make it impossible to create the very
 `root_artifact` the policy declares. Passing `policy_bootstrap=true` (with an explicit `path`) authorizes
-exactly that save the same way as the documented `write_import_lock` lockfile bootstrap: the write stays
-capability-checked, is confined to the invalid policy's canonical `project_root`, and
-`filesystem.allow_external_paths` is deliberately NOT honored while the policy is invalid. Without the
-flag, the fail-closed refusal names `policy_bootstrap=true` as the way to create a policy-referenced
-artifact at an explicit path inside the project root.
+exactly that save while remaining capability-checked and confined to the invalid policy's canonical
+`project_root`; `filesystem.allow_external_paths` is deliberately NOT honored while the policy is
+invalid. Without the flag, the fail-closed refusal names `policy_bootstrap=true` as the way to create a
+policy-referenced artifact at an explicit path inside the project root.
 
 *Persistence (writes a file; not an undoable model change).*
 
@@ -229,7 +226,7 @@ artifact at an explicit path inside the project root.
 | `atomic` | boolean | no | `false` | Require atomic replacement; implies `verify_round_trip`. |
 | `backup` | boolean | no | `false` | Preserve an existing target as `<path>.bak`; implies `verify_round_trip`. |
 | `on_lossy` | string (`warn` \| `fail`) | no | `warn` | How to handle a target format that cannot represent the ontology without loss. `warn` still saves and adds `lossy_format_warning` (and, for OBO, `obo_compatibility`) to the result; `fail` refuses before writing with `error_code=lossy_format_refused` and leaves the target unchanged. Applies to a single-ontology save (ignored with `all=true`). |
-| `policy_bootstrap` | boolean | no | `false` | Requires an explicit `path`. While the DISCOVERED project policy is loaded but invalid (e.g. its declared `root_artifact` does not exist yet), authorizes this explicit-path save like the documented import-lock bootstrap: capability-checked and confined to the invalid policy's canonical `project_root`, with `filesystem.allow_external_paths` deliberately not honored. With a valid or absent policy, normal authorization applies unchanged (the result then reports `policy_bootstrap.used=false` with a `reason`). |
+| `policy_bootstrap` | boolean | no | `false` | Requires an explicit `path`. While the DISCOVERED project policy is loaded but invalid (e.g. its declared `root_artifact` does not exist yet), authorizes this explicit-path save under capability checks and confinement to the invalid policy's canonical `project_root`, with `filesystem.allow_external_paths` deliberately not honored. With a valid or absent policy, normal authorization applies unchanged (the result then reports `policy_bootstrap.used=false` with a `reason`). |
 
 **Returns**
 
@@ -343,7 +340,6 @@ Loads an OWL ontology document from a local path or document IRI/URL and copies 
 | `connection_timeout_ms` | integer | no | `15000` | Remote document connection timeout. |
 | `missing_imports` | string | no | `warn` | `warn` reports and continues; `error` fails before changing the active ontology; `silent` continues without reporting missing IRIs. |
 | `network` | string | no | — | Request-level network control, composed most-restrictive-wins with the project policy: `deny` refuses every remote fetch this merge would need (the source document and each import) with an explicit error attributed to `request network=deny`; `allow` abstains and never overrides a policy deny, an invalid policy, a missing `network:access` capability, or a restricted no-policy state. |
-| `lock_mode` | string | no | `ignore` | Verify the parsed document's closure coordinates and SHA-256 hashes BEFORE anything is merged. The lockfile resolves against the loaded document (beside-document `imports.lock.json`; the policy-declared lockfile when the document is the project's resolved root artifact). `verify` skips cleanly with a note when no lockfile exists; `required` refuses the merge in that state. A mismatch refuses the merge and changes nothing. |
 
 **Returns**
 
@@ -356,7 +352,6 @@ Loads an OWL ontology document from a local path or document IRI/URL and copies 
 - `missing_imports_mode`: string — effective `warn`, `error`, or `silent` policy.
 - `resolved_imports`: array of import-edge objects identifying the imports actually resolved while parsing the source document.
 - `unresolved_imports`: array of strings — import IRIs that could not load; empty in explicit `silent` mode.
-- `import_lock_verification`: object (only with `lock_mode=verify|required`) — the pre-merge lock comparison with its `lockfile_source` label (`policy_declared` or `beside_document`, the latter with a `lockfile_note` stating the verification attests accident-safety, not tamper-evidence); when `verify` found no lockfile, a `{verified: false, skipped: true, ...}` note. A mismatch, or `required` with no lockfile, refuses the merge with an error before anything is applied.
 - `active`: object — counts for the active ontology after the merge: `{axioms, logical_axioms, direct_imports, ontology_annotations}`.
 
 With `preview=true` (nothing is applied):
@@ -766,92 +761,6 @@ Inspects the active ontology's complete, currently loaded import graph without f
 
 ```json
 {}
-```
-
----
-
-## `write_import_lock`
-
-Writes a deterministic `imports.lock.json` for every currently resolved local import in the active
-ontology's loaded closure. Entries are sorted and record logical/version IRI, a lock-relative document
-path, SHA-256, and direct/transitive status. Missing, remote, or conflicted imports fail closed. The
-lock file is replaced atomically.
-
-Without `path` the policy decides the target — and it must decide cleanly: a policy that fails to load
-or validate (including a bad explicit `policy_path`), or one whose declared `imports.lockfile` does not
-resolve to a file (e.g. it does not exist yet), is refused with an error instead of silently writing
-beside the active document. To bootstrap a declared lockfile, pass `path` pointing at the declared
-location (or create an empty placeholder file there). Only a policy that declares no lockfile — or no
-policy at all — defaults to `imports.lock.json` beside the active document.
-
-*Filesystem mutation, not undoable.* Subject to read-only and confirm-each-write gates.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `path` | string | no | policy `imports.lockfile`; beside active document only when the policy declares none | Target lock path. Without it, an unloadable/invalid policy or an unresolved declared lockfile refuses (fail closed). |
-| `policy_path` | string | no | discovered | Explicit project policy. A path that fails to load refuses lock-path defaulting rather than falling back. |
-
-**Returns**
-
-- `written`: whether the lock was installed.
-- `valid`: integrity outcome (present on a refused capture).
-- `path`: the target lock path.
-- `entry_count`: locked import count.
-- `sha256`: digest of the written lock.
-- `lock`: the lock content (`{version: 1, imports: [...]}`).
-- `errors`: capture failures; the target is not replaced.
-- `error_code`: on a refused installation — `revision_conflict` (a concurrent workspace edit
-  between capture and install) or `policy_conflict` (the effective policy or lock target changed).
-  Nothing is written.
-- `base_revision`, `current_revision`: the conflicting envelopes on a `revision_conflict`.
-- `message`: the explanation on a `policy_conflict`.
-
-**Example**
-
-```json
-{ "path": "/workspace/imports.lock.json" }
-```
-
----
-
-## `verify_import_lock`
-
-Verifies a version-1 import lock without fetching anything. It strictly parses duplicate/unknown fields,
-confines documents below the lock directory, recomputes every loaded local artifact checksum, and compares
-the complete deterministic import coordinate set.
-
-The default lock path follows the same fail-closed rule as `write_import_lock`: without `path`, a policy
-that fails to load or validate, or whose declared `imports.lockfile` does not resolve to a file, is
-refused with an error — verification never silently targets a different file than the one the policy
-declares. Only a policy that declares no lockfile (or no policy at all) verifies `imports.lock.json`
-beside the active document.
-
-*Read-only and no-network.*
-
-When the effective policy uses `imports.mode: locked`, this same content comparison runs automatically
-inside `run_project_qc` and `preview_change_set`/verified `apply_changes`; an explicit call remains useful
-for diagnostics and CI-style standalone inspection.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `path` | string | no | policy `imports.lockfile`; beside active document only when the policy declares none | Lock to verify. Without it, an unloadable/invalid policy or an unresolved declared lockfile refuses (fail closed). |
-| `policy_path` | string | no | discovered | Explicit project policy. A path that fails to load refuses lock-path defaulting rather than falling back. |
-
-**Returns**
-
-- `valid`, `path`, `entry_count`: aggregate result and lock identity.
-- `sha256`: digest of the lock file when readable.
-- `errors`: parse, resolution, or hashing errors.
-- `missing_entries`, `extra_entries`, `mismatched_entries`: deterministic coordinate-key lists.
-
-**Example**
-
-```json
-{ "policy_path": "/workspace/.protege-mcp/project.yaml" }
 ```
 
 ---

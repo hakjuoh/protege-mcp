@@ -116,12 +116,11 @@ public final class MaterializationTools {
         RevisionTools.PolicyState policyState = RevisionTools.resolvePolicy(
                 context, configuredPolicy);
         ProjectPolicy policy = policyState.policy();
-        String importLockDigest = RevisionTools.digestImportLock(policy);
         String mappingRevision = mappingRevision(policy);
         CapturedSnapshot captured;
         try {
             captured = context.access().compute(manager -> capture(
-                    context, manager, policy, importLockDigest, request.destination(),
+                    context, manager, policy, request.destination(),
                     resolvedProjectFile));
             try {
                 ReasonerIdentity reasonerIdentity = captured.spec().capabilityIdentity();
@@ -129,7 +128,7 @@ public final class MaterializationTools {
                 MaterializationPolicy.requireAllowed(policy, request, reasonerIdentity);
                 String path = policy.path() == null ? null : policy.path().toString();
                 MaterializationInputIdentity inputIdentity = new MaterializationInputIdentity(
-                        captured.revision(), captured.closureFingerprint(), importLockDigest,
+                        captured.revision(), captured.closureFingerprint(),
                         mappingRevision, policy.digest(), RevisionTools.preflightDigest(policy),
                         path, reasonerIdentity);
                 return new CapturedJob(request, policy, captured, capabilities,
@@ -162,7 +161,7 @@ public final class MaterializationTools {
     }
 
     private static CapturedSnapshot capture(ToolContext context, OWLModelManager manager,
-            ProjectPolicy policy, String importLockDigest,
+            ProjectPolicy policy,
             MaterializationRequest.Destination destination,
             Path authorizedProjectFile) {
         IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(
@@ -180,7 +179,7 @@ public final class MaterializationTools {
                     "The imports closure exceeds the live snapshot axiom bound.", false);
         }
         WorkspaceRevisionTracker.RevisionSnapshot revision = context.revisions().current(
-                manager, importLockDigest, policy.digest());
+                manager, policy.digest());
         String closureFingerprint = WorkspaceFingerprints.closure(active.getImportsClosure());
         OWLOntologyManager isolatedManager = OwlManagers.create();
         OWLOntology isolated = RdfQueryService.buildSnapshotOntology(
@@ -322,8 +321,6 @@ public final class MaterializationTools {
         if (!Objects.equals(expected.policyDigest(), policy.digest())
                 || !Objects.equals(expected.policyPath(),
                         policy.path() == null ? null : policy.path().toString())
-                || !Objects.equals(expected.importLockDigest(),
-                        RevisionTools.digestImportLock(policy))
                 || !Objects.equals(expected.mappingRevision(), mappingRevision(policy))) {
             throw prevented("materialization_input_changed",
                     "Project policy, imports, or mappings changed after preview.", true);
@@ -494,7 +491,7 @@ public final class MaterializationTools {
 
     private static ModelRevision currentRevision(ToolContext context,
             OWLModelManager manager, ProjectPolicy policy) {
-        return context.revisions().current(manager, RevisionTools.digestImportLock(policy),
+        return context.revisions().current(manager,
                 policy.digest()).revision();
     }
 
@@ -540,8 +537,6 @@ public final class MaterializationTools {
         if (!Objects.equals(expected.policyDigest(), policy.digest())
                 || !Objects.equals(expected.policyPath(),
                         policy.path() == null ? null : policy.path().toString())
-                || !Objects.equals(expected.importLockDigest(),
-                        RevisionTools.digestImportLock(policy))
                 || !Objects.equals(expected.mappingRevision(), mappingRevision(policy))) {
             throw prevented("materialization_input_changed",
                     "Project policy, imports, or mappings changed after preview.", true);

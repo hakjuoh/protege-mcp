@@ -76,7 +76,6 @@ materialization:
   timeout_ms: 120000
 
 imports:
-  mode: unlocked
   fail_on_missing: true
   network: deny
 

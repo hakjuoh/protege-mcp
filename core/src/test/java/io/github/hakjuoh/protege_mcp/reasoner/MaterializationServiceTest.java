@@ -97,7 +97,7 @@ class MaterializationServiceTest {
                 new ReasonerCapabilityRegistry().report(reasonerIdentity);
         MaterializationInputIdentity identity = new MaterializationInputIdentity(
                 fixture.identity.modelRevision(), fixture.identity.closureFingerprint(),
-                fixture.identity.importLockDigest(), fixture.identity.mappingRevision(),
+                fixture.identity.mappingRevision(),
                 fixture.identity.policyDigest(), fixture.identity.policyAssetDigest(),
                 fixture.identity.policyPath(), reasonerIdentity);
         AtomicInteger creations = new AtomicInteger();
@@ -125,7 +125,7 @@ class MaterializationServiceTest {
         assertEquals("unknown", unknownCapabilities.profileStatus());
         MaterializationInputIdentity inputIdentity = new MaterializationInputIdentity(
                 fixture.identity.modelRevision(), fixture.identity.closureFingerprint(),
-                fixture.identity.importLockDigest(), fixture.identity.mappingRevision(),
+                fixture.identity.mappingRevision(),
                 fixture.identity.policyDigest(), fixture.identity.policyAssetDigest(),
                 fixture.identity.policyPath(), unknownIdentity);
         AtomicInteger creations = new AtomicInteger();
@@ -156,7 +156,7 @@ class MaterializationServiceTest {
                 new ReasonerCapabilityRegistry().report(reasonerIdentity);
         MaterializationInputIdentity identity = new MaterializationInputIdentity(
                 fixture.identity.modelRevision(), fixture.identity.closureFingerprint(),
-                fixture.identity.importLockDigest(), fixture.identity.mappingRevision(),
+                fixture.identity.mappingRevision(),
                 fixture.identity.policyDigest(), fixture.identity.policyAssetDigest(),
                 fixture.identity.policyPath(), reasonerIdentity);
 
@@ -581,7 +581,7 @@ class MaterializationServiceTest {
         ModelRevision revision = new ModelRevision(
                 "00000000-0000-4000-8000-000000000001", 1, HASH_A, HASH_B);
         MaterializationInputIdentity identity = new MaterializationInputIdentity(
-                revision, HASH_C, null, null, HASH_A, HASH_B, null, reasonerIdentity);
+                revision, HASH_C, null, HASH_A, HASH_B, null, reasonerIdentity);
         return new Fixture(ontology, factory, capabilities, identity);
     }
 

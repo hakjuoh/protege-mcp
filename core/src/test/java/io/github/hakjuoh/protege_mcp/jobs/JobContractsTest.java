@@ -36,7 +36,7 @@ class JobContractsTest {
     void inputIdentityRejectsDigestMismatchAndDuplicateSecondaryNames() {
         JobInputIdentity valid = identity(List.of());
         assertThrows(IllegalArgumentException.class, () -> new JobInputIdentity(
-                valid.modelRevision(), valid.closureFingerprint(), valid.importLockDigest(),
+                valid.modelRevision(), valid.closureFingerprint(),
                 valid.mappingRevision(), valid.policyDigest(), valid.preflightAssetDigest(),
                 valid.reasonerDigest(), valid.normalizedRequestDigest(), List.of(), digest("wrong")));
         assertThrows(IllegalArgumentException.class, () -> identity(List.of(
@@ -100,7 +100,7 @@ class JobContractsTest {
         return new JobInputIdentity(new ModelRevision(
                 "00000000-0000-4000-8000-000000000001", 7,
                 digest("semantic"), digest("document")), digest("closure"),
-                digest("lock"), digest("mapping"), digest("policy"), digest("assets"),
+                digest("mapping"), digest("policy"), digest("assets"),
                 digest("reasoner"), digest("request"), inputs);
     }
 

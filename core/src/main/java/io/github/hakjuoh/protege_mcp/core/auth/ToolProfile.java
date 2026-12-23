@@ -87,7 +87,6 @@ public enum ToolProfile {
                         BuiltInTool.RUN_PROJECT_QC,
                         BuiltInTool.RUN_RELEASE_GATE,
                         BuiltInTool.INSPECT_IMPORTS,
-                        BuiltInTool.VERIFY_IMPORT_LOCK,
                         BuiltInTool.VALIDATE_CATALOG,
                         BuiltInTool.SIMULATE_FRAMEWORK_MERGE,
                         BuiltInTool.LIST_MAPPINGS,

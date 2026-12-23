@@ -57,7 +57,7 @@ class HeadlessToolRegistryTest {
         assertEquals(123, ((Map<?, ?>) surface.structuredContent())
                 .get("max_inbound_message_bytes"));
 
-        for (String denied : new String[] {"write_import_lock", "run_release_gate",
+        for (String denied : new String[] {"run_release_gate",
                 "prepare_release", "export_audit_log", "commit_materialization"}) {
             var result = specifications.stream().filter(specification ->
                     specification.tool().name().equals(denied)).findFirst().orElseThrow()
@@ -196,10 +196,10 @@ class HeadlessToolRegistryTest {
                     new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
             var handler = HeadlessToolRegistry.build(service,
                     HeadlessToolService.DEFAULT_CAPABILITIES, 123, 1_048_576).stream()
-                    .filter(specification -> specification.tool().name().equals("write_import_lock"))
+                    .filter(specification -> specification.tool().name().equals("prepare_release"))
                     .findFirst().orElseThrow().callHandler();
 
-            var result = handler.apply(null, new CallToolRequest("write_import_lock", Map.of()));
+            var result = handler.apply(null, new CallToolRequest("prepare_release", Map.of()));
             Map<?, ?> body = (Map<?, ?>) result.structuredContent();
             Map<?, ?> details = (Map<?, ?>) body.get("details");
             assertEquals("mutation_outcome_unknown", body.get("code"));

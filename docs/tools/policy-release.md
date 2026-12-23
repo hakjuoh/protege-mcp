@@ -10,12 +10,12 @@ nav_order: 7
 
 Discover, scaffold, validate, and update `.protege-mcp/project.yaml` policies, run strict reproducible
 multi-stage or ad-hoc QC gates (`run_project_qc`), verify release
-readiness (`run_release_gate`), assemble RO-Crate/RDFC release bundles (`prepare_release`), and export
-redacted audit trails (`export_audit_log`).
+readiness (`run_release_gate`), assemble verified release bundles (`prepare_release`, with opt-in
+RO-Crate/RDFC interoperability when configured), and export redacted audit trails (`export_audit_log`).
 
 Caller-selected filesystem paths require request-scoped project read/write capabilities and are confined
-by the effective policy; project and release gates automatically verify locked import content, module
-namespace ownership, import cycles, and loaded import identity conflicts.
+by the effective policy; project and release gates automatically verify module namespace ownership,
+import cycles, and loaded import identity conflicts.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -58,8 +58,9 @@ policy loads (saves and sidecars derived from the already-open document still wo
 - `policy_digest`: SHA-256 over canonical effective policy data (comments/key order do not change it).
 - `plugin_version`: the policy's authored plugin version range.
 - `policy`: effective policy object with deterministic defaults.
-- `resolved_assets`: paths grouped as modules/import lock/invariants/SHACL/CQs/release output and an existing
-  SSSOM `mapping_store` (an absent sidecar is omitted until a mapping mutation creates it).
+- `resolved_assets`: paths grouped as modules/invariants/SHACL/CQs/release output, optional RO-Crate
+  interoperability metadata, and an existing SSSOM `mapping_store` (an absent sidecar is omitted until a
+  mapping mutation creates it).
 - `errors` / `warnings`: structured `{severity, code, path?, message}` validation issues.
 
 ---
@@ -68,12 +69,12 @@ policy loads (saves and sidecars derived from the already-open document still wo
 
 Write, patch, or scaffold a `.protege-mcp/project.yaml` file. Pass exactly one of `yaml` (replace the
 complete authored document), `patch` (recursive partial update), or `scaffold=true` (generate a commented,
-schema-valid neutral starter policy and matching RO-Crate metadata when absent). Patch objects merge
+schema-valid neutral starter policy without requiring RO-Crate metadata). Patch objects merge
 recursively, arrays and scalars replace, and `null` removes a field. Only affected top-level sections are
 rendered again, so comments, ordering, and bytes everywhere else are preserved. When patch mode finds no
-policy, it builds the same neutral starter and matching minimal RO-Crate metadata in memory, applies the
-patch, and publishes only after the combined candidate validates. An invalid candidate leaves an existing
-policy unchanged, or leaves no generated policy/metadata behind on a fresh project. The write is authorized
+policy, it builds the same neutral starter in memory, applies the patch, and publishes only after the
+combined candidate validates. An invalid candidate leaves an existing policy unchanged, or leaves no
+generated policy behind on a fresh project. The write is authorized
 like every other file-writing tool (read-only mode, the confirm-write gate, the
 `filesystem:project:write` capability, and canonical containment under `project_root`). The written
 policy is validated immediately and the parsed outcome is returned.
@@ -87,7 +88,7 @@ policy is validated immediately and the parsed outcome is returned.
 | --- | --- | --- | --- | --- |
 | `yaml` | string | conditional | — | Complete authored policy YAML. Mutually exclusive with `patch` and `scaffold`. |
 | `patch` | object | conditional | — | Recursive partial update for any policy field. Mutually exclusive with `yaml` and `scaffold`; scaffolds a starter internally when no policy exists. |
-| `scaffold` | boolean | conditional | `false` | When `true`, generate a commented, schema-valid neutral starter `.protege-mcp/project.yaml` (and matching RO-Crate metadata when absent). Mutually exclusive with `yaml` and `patch`. |
+| `scaffold` | boolean | conditional | `false` | When `true`, generate a commented, schema-valid neutral starter `.protege-mcp/project.yaml` (with opt-in `interoperability` commented out). Mutually exclusive with `yaml` and `patch`. |
 | `project_id` | string | no | derived | Optional project identifier used when `scaffold=true`. |
 | `path` | string | no | `.protege-mcp/project.yaml` beside the document | Explicit project-relative or absolute policy path to write. |
 | `overwrite` | boolean | no | `true` (`false` when `scaffold=true`) | Replace an existing file; otherwise an existing target is refused with `policy_exists`. |
@@ -167,7 +168,6 @@ executes the same isolated multi-stage QC pipeline without requiring a checked-i
 | `limit` | integer | no | 25 | Samples per stage (0–10000). |
 | `graph_mode` | string | no | `auto` | CQ/SHACL graph mode: `auto` \| `asserted` \| `entailed` \| `both`. |
 | `obfuscate` | boolean | no | false | Strip private ABox/instance values, literals, and local paths from reports while preserving CQ IDs, texts, counts, and verdicts. |
-| `lock_mode` | string | no | `ignore` | Request-level import-lock verification. With `imports.mode: locked` the gate verification always runs, whatever this says (it can never weaken the policy). Otherwise `verify` compares the loaded closure against the lockfile resolved with the `verify_import_lock` rules — the policy-declared `imports.lockfile` when exactly one resolves, else the beside-active-document `imports.lock.json` — and skips cleanly with a reported note when that default file does not exist; `required` turns exactly that file-absent state into the `imports.lock_missing` error finding. The released refusal states (declared-but-unresolved lockfile, invalid policy, no local document folder) abort as a configuration error. |
 
 **Returns**
 
@@ -195,14 +195,6 @@ executes the same isolated multi-stage QC pipeline without requiring a checked-i
   error detected before capture reports `mode=none`, `same_snapshot=false`, and
   `closure_fingerprint=null`.
 - `resolved_assets`: exact policy assets used.
-- `import_lock_verification`: automatic full coordinate/checksum comparison when `imports.mode` is
-  `locked`; any mismatch forces `gate=error` and an `imports.lock_mismatch` finding. Also present on
-  explicit request (`lock_mode=verify|required`), where it additionally carries `lockfile_source`
-  (`policy_declared` or `beside_document`) and — for a `beside_document` lockfile — a `lockfile_note`
-  stating that the verification attests accident-safety, not tamper-evidence; a `verify` request whose
-  resolved default lockfile does not exist reports `{verified: false, skipped: true, path,
-  lockfile_source, note}` without gating, while `required` makes exactly that state an
-  `imports.lock_missing` error finding.
 - `surface`: `run_project_qc`.
 - `errors`: structured policy/configuration errors when validation cannot start.
 
@@ -228,7 +220,6 @@ clock; `prepare_release` stamps the real `created_at`. *Read-only.*
 | --- | --- | --- | --- | --- |
 | `policy_path` | string | no | discovered | Explicit local policy path. |
 | `network` | string | no | `deny` | Provenance posture: `deny` (a non-local closure member is an `imports.remote_backed` error) or `allow` (kept as a recorded `network_caveat`). |
-| `lock_mode` | string | no | `ignore` | Import-lock verification with the same `ignore\|verify\|required` semantics as `run_project_qc`; a locked policy always verifies regardless. |
 | `baseline_manifest` | string | no | none | Path to a prior release `manifest.json` to compare against (asserted diff only). Read with project containment. |
 | `limit` | integer | no | 50 | Samples/findings per stage and in the report excerpt (0–10000). |
 
@@ -241,8 +232,7 @@ clock; `prepare_release` stamps the real `created_at`. *Read-only.*
   `release.version_iri_missing`, `release.round_trip_failed`, `release.fingerprint_unstable`,
   `release.lossy_format`, `release.snapshot_changed`, `release.baseline_invalid`,
   `release.license_unavailable`).
-- `network`, `lock_mode`: the canonical effective request controls (`deny|allow` and
-  `ignore|verify|required`).
+- `network`: the canonical effective request control (`deny|allow`).
 - `resolved_imports`: always present — every closure member as `{ontology_iri, version_iri, document,
   source_type, backed_by}`, where `backed_by` is `local_file` for a `file:` document and otherwise the
   source type (`remote`, `memory`, …).
@@ -266,11 +256,12 @@ clock; `prepare_release` stamps the real `created_at`. *Read-only.*
 
 Produce the release bundle once `run_release_gate` passes. It re-runs the full release gate and, only on
 `gate=pass`, computes the verified ontology serialization, the `manifest.json`, the four reports
-(`reports/qc.json`, `reports/qc.md`, `reports/qc.xml`, `reports/qc.sarif`), the RO-Crate
-`ro-crate-metadata.json`, `reports/diff.json` when a baseline is given, and the opt-in policy artifact
-`release.include_mappings` (copies the canonical SSSOM store) when enabled in `.protege-mcp/project.yaml`. A gate that does not pass is
+(`reports/qc.json`, `reports/qc.md`, `reports/qc.xml`, `reports/qc.sarif`), the opt-in RO-Crate
+`ro-crate-metadata.json` when the policy declares `interoperability`, `reports/diff.json` when a baseline
+is given, and the opt-in policy artifact `release.include_mappings` (copies the canonical SSSOM store)
+when enabled in `.protege-mcp/project.yaml`. A gate that does not pass is
 refused with structured findings and **no writes**. **Dry run by default:** `dry_run=true` returns the
-manifest, reports, and crate content inline (bounded) and writes nothing. `dry_run=false` honors
+manifest, reports, and optional crate content inline (bounded) and writes nothing. `dry_run=false` honors
 Protégé's **read-only** mode and the **confirm-writes** gate, then writes every artifact atomically into
 the output directory via the containment-enforcing artifact store, each with its `sha256` recorded in the
 manifest. Output is deterministic except for the declared `created_at`. **No network access is ever
@@ -282,7 +273,6 @@ performed.**
 | --- | --- | --- | --- | --- |
 | `policy_path` | string | no | discovered | Explicit local policy path. |
 | `network` | string | no | `deny` | Provenance posture (see `run_release_gate`). |
-| `lock_mode` | string | no | `ignore` | Import-lock verification with the same `ignore\|verify\|required` semantics as `run_project_qc`; a locked policy always verifies regardless. |
 | `baseline_manifest` | string | no | none | Prior release `manifest.json` to diff against; written as `reports/diff.json`. |
 | `dry_run` | boolean | no | `true` | When `true`, compute and return every artifact inline but write nothing. |
 | `created_at` | string | no | — | ISO-8601 UTC timestamp stamped into the manifest and crate. When omitted and `dry_run=false`, the system clock is read once; a dry run uses a `PREVIEW` placeholder. |
@@ -294,7 +284,7 @@ performed.**
 - `prepared`: `true` on a committed write, `false` on a dry run or a refused gate.
 - `dry_run`: echoes the requested mode.
 - `gate`: `pass`, `fail`, or `error`; a non-`pass` gate is refused with no writes.
-- `network`, `lock_mode`: the canonical effective request controls.
+- `network`: the canonical effective request control.
 - `output_dir`: the resolved release output directory (committed writes only).
 - `created_at`: the timestamp stamped into the manifest and crate (committed writes and dry runs).
 - `artifacts`: each artifact as `{path, sha256, bytes}` — the would-be set on a dry run, the written set

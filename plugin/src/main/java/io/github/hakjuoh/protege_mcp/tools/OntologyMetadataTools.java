@@ -106,7 +106,7 @@ public final class OntologyMetadataTools {
                         try {
                             loadResult = OntologyDocumentLoader.doLoad(ctx, ex, document,
                                     timeoutMs, true, MissingImportsMode.WARN,
-                                    accessRules.importNetworkRule(), LockMode.IGNORE, accessRules);
+                                    accessRules.importNetworkRule(), accessRules);
                         } catch (RuntimeException loadFailure) {
                             rollbackImport(ctx, decl, alreadyPresent[0]);
                             throw loadFailure;

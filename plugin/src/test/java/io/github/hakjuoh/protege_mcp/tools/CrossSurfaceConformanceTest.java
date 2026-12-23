@@ -66,10 +66,8 @@ class CrossSurfaceConformanceTest {
                 Map.of("policy_path", policy.toString()), true));
         Map<String, Object> release = structured(callRelease(context, Map.of(
                 "policy_path", policy.toString(), "dry_run", true)));
-        Map<String, Object> lock = structured(ImportLockTools.write(context,
-                Map.of("path", temp.resolve("imports.lock.json").toString())));
 
-        Map<String, Object> actual = evidence(qc, release, lock);
+        Map<String, Object> actual = evidence(qc, release);
         OWLModelManager model = context.access().compute(value -> value);
         actual.put("grounding", Map.of(
                 "curie", EntityResolver.iriFor(model, "ex:Term").toString(),
@@ -86,11 +84,10 @@ class CrossSurfaceConformanceTest {
     }
 
     private static Map<String, Object> evidence(Map<String, Object> qc,
-            Map<String, Object> release, Map<String, Object> lock) {
+            Map<String, Object> release) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("qc", qcEvidence(qc));
         result.put("release", releaseEvidence(release));
-        result.put("lock", lockEvidence(lock, "lock"));
         return result;
     }
 

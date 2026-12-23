@@ -73,7 +73,7 @@ class MaterializationScaleTest {
         assertEquals("reviewed", capabilities.profileStatus());
         MaterializationInputIdentity identity = new MaterializationInputIdentity(
                 new ModelRevision("00000000-0000-0000-0000-000000000008", 1, HASH, HASH), HASH,
-                null, null, HASH, HASH, null, reasonerIdentity);
+                null, HASH, HASH, null, reasonerIdentity);
         MaterializationRequest request = new MaterializationRequest(
                 List.of(MaterializationCategory.SUBCLASS_AXIOMS),
                 new MaterializationRequest.Destination(
@@ -149,7 +149,7 @@ class MaterializationScaleTest {
                 new MaterializationRequest.Limits(10, 10, 1_048_576, 25));
         MaterializationInputIdentity input = new MaterializationInputIdentity(
                 new ModelRevision("00000000-0000-0000-0000-000000000009", 1,
-                        HASH, HASH), HASH, null, null, HASH, HASH, null, identity);
+                        HASH, HASH), HASH, null, HASH, HASH, null, identity);
         long started = System.nanoTime();
         MaterializationException timeout = org.junit.jupiter.api.Assertions.assertThrows(
                 MaterializationException.class,

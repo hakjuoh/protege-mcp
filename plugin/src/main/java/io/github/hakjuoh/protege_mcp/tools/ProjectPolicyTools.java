@@ -134,20 +134,14 @@ public final class ProjectPolicyTools {
                 live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
                 live.selectedReasoner(), configuredProjectId);
         byte[] bytes = scaffold.policyBytes();
-        Path metadata = authorizeDerivedTarget(rules, ex, scaffold.metadataPath());
         synchronized (policyWriteLock(target)) {
             if (!overwrite && Files.exists(target)) {
                 return policyExists(target);
             }
-            boolean createdMetadata = false;
             ProjectPolicy candidate;
             try {
-                if (!Files.exists(metadata)) {
-                    createdMetadata = createMetadata(metadata, scaffold.metadataBytes());
-                }
                 candidate = validateCandidate(target, bytes, live);
             } catch (IOException e) {
-                rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return Tools.error("Could not validate project policy starter: " + e.getMessage());
             }
 
@@ -155,9 +149,8 @@ public final class ProjectPolicyTools {
             List<Map<String, Object>> warnings = new ArrayList<>();
             collectIssues(candidate, errors, warnings);
             if (!candidate.valid()) {
-                rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return templateWriteResult(false, target, scaffold, bytes,
-                        candidate, errors, warnings, metadata, false)
+                        candidate, errors, warnings)
                         .put("error_code", "policy_invalid")
                         .put("note", "The generated candidate was rejected without modifying the "
                                 + "existing policy.")
@@ -166,10 +159,8 @@ public final class ProjectPolicyTools {
             try {
                 atomicWrite(target, bytes, overwrite);
             } catch (FileAlreadyExistsException exists) {
-                rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return policyExists(target);
             } catch (IOException e) {
-                rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return Tools.error("Could not write project policy starter: " + e.getMessage());
             }
 
@@ -179,7 +170,7 @@ public final class ProjectPolicyTools {
             warnings.clear();
             collectIssues(policy, errors, warnings);
             return templateWriteResult(true, target, scaffold, bytes, policy,
-                    errors, warnings, metadata, createdMetadata)
+                    errors, warnings)
                     .put("note", "The generated policy is valid. Review and commit it like source code.")
                     .result();
         }
@@ -187,8 +178,7 @@ public final class ProjectPolicyTools {
 
     private static Tools.Json templateWriteResult(boolean written, Path target,
             ProjectPolicyScaffold.Scaffold scaffold, byte[] bytes, ProjectPolicy policy,
-            List<Map<String, Object>> errors, List<Map<String, Object>> warnings,
-            Path metadata, boolean metadataCreated) {
+            List<Map<String, Object>> errors, List<Map<String, Object>> warnings) {
         List<String> hints = new ArrayList<>(ProjectPolicyTemplate.validationHint(scaffold.template()));
         ProjectPolicyScaffold.CatalogBoundaryHint catalogBoundary = scaffold.catalogBoundary();
         if (catalogBoundary != null && catalogBoundary.hasExternalImports()) {
@@ -209,8 +199,7 @@ public final class ProjectPolicyTools {
                 .put("preserved_existing_content", false)
                 .put("created_from_template", true)
                 .put("root_artifact", scaffold.rootArtifact())
-                .put("metadata_path", metadata.toString())
-                .put("metadata_created", metadataCreated)
+                .put("metadata_created", false)
                 .put("validation_hint", hints);
         if (catalogBoundary != null && catalogBoundary.hasExternalImports()) {
             result.put("external_catalog_imports", catalogBoundary.externalCatalogImports());
@@ -383,38 +372,54 @@ public final class ProjectPolicyTools {
             return Tools.error(e.getMessage());
         }
         byte[] bytes = yaml.getBytes(StandardCharsets.UTF_8);
-        Path metadata = authorizeDerivedTarget(rules, ex, scaffold.metadataPath());
+        boolean patchCreatesInterop = rawPatch instanceof Map<?, ?> m
+                && m.get("interoperability") instanceof Map<?, ?>;
+        Path metadata = patchCreatesInterop
+                ? authorizeDerivedTarget(rules, ex,
+                        scaffold.projectRoot().resolve(ProjectPolicyScaffold.RO_CRATE_METADATA))
+                : null;
         boolean createdMetadata = false;
         ProjectPolicy candidate;
         try {
-            if (!Files.exists(metadata)) {
+            if (metadata != null && !Files.exists(metadata)) {
                 createdMetadata = createMetadata(metadata, scaffold.metadataBytes());
             }
             candidate = validateCandidate(target, bytes, live);
         } catch (IOException e) {
-            rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
+            if (metadata != null) {
+                rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
+            }
             return Tools.error("Could not validate project policy candidate: " + e.getMessage());
         }
         List<Map<String, Object>> errors = new ArrayList<>();
         List<Map<String, Object>> warnings = new ArrayList<>();
         collectIssues(candidate, errors, warnings);
         if (!candidate.valid()) {
-            rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
-            return policyWriteResult(false, target, bytes, candidate, errors, warnings, "patch", true)
-                    .put("metadata_path", metadata.toString())
+            if (metadata != null) {
+                rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
+            }
+            Tools.Json rejected = policyWriteResult(false, target, bytes, candidate, errors,
+                    warnings, "patch", true)
                     .put("metadata_created", false)
                     .put("error_code", "policy_invalid")
-                    .put("note", "The scaffolded candidate was rejected without creating a policy.")
-                    .result();
+                    .put("note", "The scaffolded candidate was rejected without creating a policy.");
+            if (metadata != null) {
+                rejected.put("metadata_path", metadata.toString());
+            }
+            return rejected.result();
         }
         try {
             // A fresh scaffold never replaces a policy that appeared after the initial absence check.
             atomicWrite(target, bytes, false);
         } catch (FileAlreadyExistsException exists) {
-            rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
+            if (metadata != null) {
+                rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
+            }
             return policyChanged(target);
         } catch (IOException e) {
-            rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
+            if (metadata != null) {
+                rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
+            }
             return Tools.error("Could not write project policy: " + e.getMessage());
         }
 
@@ -423,11 +428,13 @@ public final class ProjectPolicyTools {
         errors.clear();
         warnings.clear();
         collectIssues(policy, errors, warnings);
-        return policyWriteResult(true, target, bytes, policy, errors, warnings, "patch", true)
-                .put("metadata_path", metadata.toString())
+        Tools.Json ok = policyWriteResult(true, target, bytes, policy, errors, warnings, "patch", true)
                 .put("metadata_created", createdMetadata)
-                .put("note", "A valid policy was scaffolded and patched in one operation.")
-                .result();
+                .put("note", "A valid policy was scaffolded and patched in one operation.");
+        if (metadata != null) {
+            ok.put("metadata_path", metadata.toString());
+        }
+        return ok.result();
     }
 
     private static Tools.Json policyWriteResult(boolean written, Path target,

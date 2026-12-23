@@ -37,7 +37,6 @@ import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
 import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseGateService;
 import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseService;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
-import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
@@ -183,8 +182,6 @@ public final class HeadlessToolService {
                 case "inspect_ontology_template" -> inspectTemplate(args, capabilities);
                 case "preview_ontology_template" -> previewTemplate(args, capabilities);
                 case "run_project_qc" -> runProjectQc(args);
-                case "verify_import_lock" -> verifyImportLock();
-                case "write_import_lock" -> writeImportLock(args);
                 case "run_release_gate" -> release(args, true);
                 case "prepare_release" -> release(args, bool(args, "dry_run", true));
                 case "export_audit_log" -> exportAudit(args);
@@ -754,60 +751,6 @@ public final class HeadlessToolService {
                 io.github.hakjuoh.protege_mcp.sssom.SssomErrorDetails.from(failure);
         return new HeadlessExecutionException(mapped.code(), mapped.message(),
                 mapped.details(), mapped.retryable(), failure);
-    }
-
-    private Map<String, Object> verifyImportLock() {
-        Map<String, Object> result = new LinkedHashMap<>();
-        ProjectPolicy policy = loadPolicy();
-        result.put("policy_loaded", policy.loaded());
-        result.put("policy_valid", policy.valid());
-        if (!policy.valid()) {
-            result.put("valid", false);
-            result.put("verified", false);
-            result.put("errors", policyResult(policy).get("errors"));
-            return result;
-        }
-        Map<String, Object> imports = object(policy.effective().get("imports"));
-        if (!"locked".equals(imports.get("mode"))) {
-            result.put("valid", true);
-            result.put("verified", false);
-            result.put("reason", "imports.mode is not locked");
-            return result;
-        }
-        try (WorkspaceSnapshot snapshot = workspace().capture()) {
-            result.put("valid", true);
-            result.put("verified", true);
-            result.put("import_lock_digest", snapshot.importLockDigest());
-            result.put("closure_fingerprint", snapshot.closureFingerprint());
-            result.put("semantic_fingerprint", snapshot.fingerprint().semanticFingerprint());
-        } catch (IOException | RuntimeException invalid) {
-            result.put("valid", false);
-            result.put("verified", true);
-            result.put("error", message(invalid));
-        }
-        return result;
-    }
-
-    private Map<String, Object> writeImportLock(Map<String, Object> args) throws IOException {
-        ProjectPolicy policy = loadPolicy();
-        if (!FilesystemProjectWorkspace.isImportLockBootstrapEligible(policy)) {
-            throw new IllegalArgumentException("project policy is invalid for import-lock generation");
-        }
-        Path output = path(args, "output");
-        boolean dryRun = bool(args, "dry_run", true);
-        ImportLockService.Result generated = ImportLockService.generate(workspace(), output, dryRun);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("written", generated.written());
-        result.put("dry_run", generated.dryRun());
-        result.put("path", generated.path());
-        result.put("sha256", generated.sha256());
-        result.put("entry_count", generated.entryCount());
-        result.put("bytes", generated.bytes());
-        result.put("backup_path", generated.backupPath());
-        result.put("candidate", ContractJson.mapper().readValue(generated.content(),
-                new TypeReference<LinkedHashMap<String, Object>>() { }));
-        result.put("network", "deny");
-        return result;
     }
 
     private Map<String, Object> release(Map<String, Object> args, boolean dryRun) throws IOException {

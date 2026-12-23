@@ -39,10 +39,8 @@ class CrossSurfaceConformanceTest {
                 "--format", "json", "--no-network", "--no-external");
         Map<String, Object> release = invoke("release", "--project", policy.toString(),
                 "--dry-run", "--no-network", "--no-external");
-        Map<String, Object> lock = invoke("imports", "lock", "--project", policy.toString(),
-                "--dry-run", "--no-network");
 
-        Map<String, Object> actual = evidence(qc, release, lock);
+        Map<String, Object> actual = evidence(qc, release);
         actual.put("grounding", Map.of(
                 "curie", EntityGrounding.iri("ex:Term",
                         Map.of("ex", "https://example.org/conformance#")).toString(),
@@ -52,11 +50,10 @@ class CrossSurfaceConformanceTest {
     }
 
     private static Map<String, Object> evidence(Map<String, Object> qc,
-            Map<String, Object> release, Map<String, Object> lock) {
+            Map<String, Object> release) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("qc", qcEvidence(qc));
         result.put("release", releaseEvidence(release));
-        result.put("lock", lockEvidence(lock, "candidate"));
         return result;
     }
 

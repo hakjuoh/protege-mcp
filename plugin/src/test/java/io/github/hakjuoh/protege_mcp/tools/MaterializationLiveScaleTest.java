@@ -81,10 +81,10 @@ class MaterializationLiveScaleTest {
                     manager.getOWLReasonerManager());
             ReasonerIdentity identity = spec.capabilityIdentity();
             ModelRevision revision = context.revisions().current(
-                    manager, RevisionTools.digestImportLock(policy), policy.digest()).revision();
+                    manager, policy.digest()).revision();
             MaterializationInputIdentity input = new MaterializationInputIdentity(
                     revision, WorkspaceFingerprints.closure(source.getImportsClosure()),
-                    RevisionTools.digestImportLock(policy), null, policy.digest(),
+                    null, policy.digest(),
                     RevisionTools.preflightDigest(policy), policy.path().toString(), identity);
             MaterializationRequest request = new MaterializationRequest(
                     List.of(MaterializationCategory.SUBCLASS_AXIOMS),

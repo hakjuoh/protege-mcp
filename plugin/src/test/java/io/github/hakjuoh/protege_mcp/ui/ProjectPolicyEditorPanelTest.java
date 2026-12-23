@@ -157,7 +157,7 @@ class ProjectPolicyEditorPanelTest {
                         "filesystem", java.util.Map.of("allow_external_paths", true),
                         "network", java.util.Map.of("default", "allow",
                                 "allowed_hosts", List.of("purl.obolibrary.org")),
-                        "imports", java.util.Map.of("mode", "unlocked", "network", "allow"),
+                        "imports", java.util.Map.of("network", "allow"),
                         "reasoning", java.util.Map.of("reasoner", "ELK", "owl_profile", "EL")));
         var saved = ProjectPolicyEditorService.save(
                 policyPath, validYaml, "", true, ontology, iri, reasoners);

@@ -37,7 +37,7 @@ class JobToolSchemasTest {
         assertTrue(schema.violations(Map.of(
                 "type", "project_qc",
                 "idempotency_key", "qc-1",
-                "request", Map.of("lock_mode", "required"))).isEmpty());
+                "request", Map.of("limit", 25))).isEmpty());
         assertTrue(schema.violations(Map.of(
                 "type", "semantic_diff",
                 "idempotency_key", "diff-1",
@@ -234,7 +234,6 @@ class JobToolSchemasTest {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("model_revision", revision());
         value.put("closure_fingerprint", digest("7"));
-        value.put("import_lock_digest", null);
         value.put("mapping_revision", null);
         value.put("policy_digest", digest("5"));
         value.put("preflight_asset_digest", null);

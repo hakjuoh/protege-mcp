@@ -12,7 +12,7 @@ in-Protégé Ontology Assistant and a headless CLI for reproducible project vali
 
 The design has three execution surfaces:
 
-- The **live plugin** serves 112 MCP tools, 15 prompts, and 4 on-demand guide resources over loopback-first
+- The **live plugin** serves 110 MCP tools, 15 prompts, and 4 on-demand guide resources over loopback-first
   Streamable HTTP. Reads and writes operate on the active `OWLModelManager`; ontology changes are visible
   immediately and join Protégé's Undo stack, except for the explicit document-format prefix-map operations
   described in section 7.3.
@@ -318,7 +318,7 @@ one identity as interchangeable with another.
 
 ## 9. Tool and prompt surface
 
-The plugin catalog contains **112 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
+The plugin catalog contains **110 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
 The authoritative metadata is the validated resource:
 
 `core/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
@@ -327,7 +327,7 @@ It supplies every name, description, `ToolAnnotations`, JSON input schema, and p
 schemas for newer domain families supplied by shared `core/contracts` builders and configurable wire profiles
 via `OutputSchemaProfile`: `full`, `compact`, `off`). `ToolCatalog` registers handlers from focused providers;
 `PromptCatalog` registers the prompt templates; `GuideResourceCatalog` publishes the workflow guide resources.
-Tests pin the `0.9.0` live and headless drift goldens. External MCP clients receive 111 live tools (including
+Tests pin the `0.9.0` live and headless drift goldens. External MCP clients receive 109 live tools (including
 read-only `get_ui_context`), while `ask_user_choice` is scoped strictly to Ontology Assistant sessions.
 
 Every tool returns a structured JSON object as MCP `structuredContent` and mirrors it as a serialized text
@@ -387,7 +387,6 @@ The executable CLI supports:
 
 - `validate-policy`
 - Full project `validate` with JSON, Markdown, JUnit, or SARIF output (supporting `--graph-mode auto|asserted|entailed|both`, negative `conflict_suites`, and `--obfuscate`).
-- Deterministic `imports lock` generation.
 - Verified `release` gate/preparation.
 - Asserted or inferred (`--mode asserted|inferred|both`) ontology or verified release-manifest `diff`.
 - Deterministic `template inspect`, `template compile`, and `template export` (with `--library` support and static ROBOT/stOTTR and ABox ETL boundary diagnostics).
@@ -396,7 +395,7 @@ The executable CLI supports:
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains fifty-six tools (including full 3-tool template parity with the live
+The stdio surface contains fifty-four tools (including full 3-tool template parity with the live
 server — `export_ontology_template`, `inspect_ontology_template`, and `preview_ontology_template` —
 plus suite/coverage authoring, FOL alignment, missing-inference abduction, cross-framework bridge,
 project, release, SSSOM triage, CQ CRUD, SPARQL, reasoner, validation, `semantic_diff`,
@@ -422,8 +421,6 @@ configured server `tool-profile` ceiling):
 - `preview_mapping_triage`
 - `commit_mapping_triage`
 - `run_project_qc`
-- `verify_import_lock`
-- `write_import_lock`
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
@@ -465,7 +462,7 @@ offline and project-confined, `load_ontology` and `preview_change_set` operate s
 isolated snapshots without mutating disk files, writes default to dry-run where applicable, and the transport
 bounds newline-delimited inbound messages to 1 MiB and outbound messages to 8 MiB.
 
-`FilesystemProjectWorkspace` captures policy, root ontology, modules, catalogs, imports, locks, and validation
+`FilesystemProjectWorkspace` captures policy, root ontology, modules, catalogs, imports, and validation
 assets into a private temporary workspace. It verifies source identity before and after capture and before
 publication. File writes use checksum-guarded no-overwrite hard-link publication with optional backup;
 release publication
@@ -539,8 +536,8 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the fifty-six project, release, template, suite/coverage, FOL/abduction/bridge, triage, CQ, and core parity
-  tools above, not the live 112-tool Swing/editor/Undo/UI surface or its ephemeral job ids.
+- The headless stdio server intentionally exposes only the fifty-four project, release, template, suite/coverage, FOL/abduction/bridge, triage, CQ, and core parity
+  tools above, not the live 110-tool Swing/editor/Undo/UI surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 
 Future work on these boundaries belongs in [`PLAN.md`](PLAN.md); completed behavior should update this design

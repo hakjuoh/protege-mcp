@@ -75,8 +75,6 @@ final class ProjectPolicyEditorPanel extends JPanel {
     private final JCheckBox allowExternalCheck = new JCheckBox("Allow external filesystem paths");
     private final JComboBox<String> networkDefaultCombo = new JComboBox<>(new String[] {"deny", "allow"});
     private final JTextField allowedHostsField = new JTextField(28);
-    private final JComboBox<String> importsModeCombo =
-            new JComboBox<>(new String[] {"unlocked", "locked"});
     private final JComboBox<String> importsNetworkCombo = new JComboBox<>(new String[] {"deny", "allow"});
     private final JTextField reasonerField = new JTextField(20);
     private final JComboBox<String> owlProfileCombo =
@@ -300,7 +298,6 @@ final class ProjectPolicyEditorPanel extends JPanel {
         g.gridwidth = 1;
         addFieldRow(panel, g, row++, "Network Default:", networkDefaultCombo);
         addFieldRow(panel, g, row++, "Allowed Hosts (comma-separated):", allowedHostsField);
-        addFieldRow(panel, g, row++, "Imports Mode:", importsModeCombo);
         addFieldRow(panel, g, row++, "Imports Network:", importsNetworkCombo);
         addFieldRow(panel, g, row++, "Reasoner:", reasonerField);
         addFieldRow(panel, g, row++, "OWL Profile:", owlProfileCombo);
@@ -328,7 +325,6 @@ final class ProjectPolicyEditorPanel extends JPanel {
         reasonerField.getDocument().addDocumentListener(settingsTextListener);
         allowExternalCheck.addActionListener(e -> onSettingsEdited());
         networkDefaultCombo.addActionListener(e -> onSettingsEdited());
-        importsModeCombo.addActionListener(e -> onSettingsEdited());
         importsNetworkCombo.addActionListener(e -> onSettingsEdited());
         owlProfileCombo.addActionListener(e -> onSettingsEdited());
 
@@ -759,7 +755,6 @@ final class ProjectPolicyEditorPanel extends JPanel {
                 allowExternalCheck.setSelected(false);
                 networkDefaultCombo.setSelectedItem("deny");
                 allowedHostsField.setText("");
-                importsModeCombo.setSelectedItem("unlocked");
                 importsNetworkCombo.setSelectedItem("deny");
                 reasonerField.setText("");
                 owlProfileCombo.setSelectedItem("DL");
@@ -792,8 +787,6 @@ final class ProjectPolicyEditorPanel extends JPanel {
             }
 
             Map<String, Object> imp = mapOf(eff.get("imports"));
-            importsModeCombo.setSelectedItem(
-                    imp.get("mode") instanceof String s ? s : "unlocked");
             importsNetworkCombo.setSelectedItem(
                     imp.get("network") instanceof String s ? s : "deny");
 
@@ -848,7 +841,6 @@ final class ProjectPolicyEditorPanel extends JPanel {
         patch.put("network", net);
 
         Map<String, Object> imp = new LinkedHashMap<>();
-        imp.put("mode", String.valueOf(importsModeCombo.getSelectedItem()));
         imp.put("network", String.valueOf(importsNetworkCombo.getSelectedItem()));
         patch.put("imports", imp);
 
@@ -908,7 +900,6 @@ final class ProjectPolicyEditorPanel extends JPanel {
         allowExternalCheck.setEnabled(settingsReady);
         networkDefaultCombo.setEnabled(settingsReady);
         allowedHostsField.setEnabled(settingsReady);
-        importsModeCombo.setEnabled(settingsReady);
         importsNetworkCombo.setEnabled(settingsReady);
         reasonerField.setEnabled(settingsReady);
         owlProfileCombo.setEnabled(settingsReady);

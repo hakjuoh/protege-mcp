@@ -8,9 +8,11 @@ permalink: /interoperability/
 # RO-Crate and RDFC interoperability
 {: .no_toc }
 
-Protégé MCP gives an ontology project a portable metadata record and a reproducible RDF dataset
-identity. **RO-Crate** describes the project and its root ontology artifact; **RDFC-1.0 + SHA-256**
-identifies the asserted root RDF dataset independently of statement order and blank-node labels.
+Protégé MCP supports **opt-in** portable metadata and reproducible RDF dataset identity for ontology
+projects that configure an `interoperability` block in `.protege-mcp/project.yaml`. **RO-Crate**
+describes the project and its root ontology artifact; **RDFC-1.0 + SHA-256** identifies the asserted
+root RDF dataset independently of statement order and blank-node labels. Projects that do not need
+RO-Crate can omit the `interoperability` block completely.
 {: .fs-6 .fw-300 }
 
 ## Table of contents
@@ -31,7 +33,7 @@ identifies the asserted root RDF dataset independently of statement order and bl
 
 RO-Crate metadata can be read by another RO-Crate-aware application without understanding
 `project.yaml`. Conversely, the RDFC digest identifies RDF content; it does not replace project
-metadata, a file checksum, or an import lock.
+metadata or a file checksum.
 
 ## Project layout
 
@@ -79,7 +81,6 @@ reasoning:
   timeout_ms: 120000
 
 imports:
-  mode: unlocked
   fail_on_missing: true
   network: deny
 
@@ -189,10 +190,8 @@ The `root-ontology` scope includes:
 - asserted axioms, including axiom annotations;
 - direct `owl:imports` coordinates.
 
-It excludes the contents of imported ontologies. Use
-[`write_import_lock`](../tools/workspace-documents.html#write_import_lock) and
-[`verify_import_lock`](../tools/workspace-documents.html#verify_import_lock) to checksum local dependency
-artifacts.
+It excludes the contents of imported ontologies; use OASIS `catalog-v001.xml` mappings
+(`validate_catalog` / `write_catalog`) and release manifests to track local dependency files.
 
 RDFC-1.0 canonicalizes the RDF dataset before hashing, so triple/quad order and parser-assigned
 blank-node identifiers do not affect the result. Protégé MCP verifies the serialized dataset before

@@ -163,7 +163,7 @@ public final class JobTools {
                         "Select a reasoner before starting classification.", false);
             }
             ModelRevision revision = context.revisions().current(
-                    manager, project.importLockDigest(), project.policy().digest()).revision();
+                    manager, project.policy().digest()).revision();
             String closure = WorkspaceFingerprints.closure(active.getImportsClosure());
             OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
                     OwlManagers.create(), active.getOntologyID(),
@@ -266,7 +266,7 @@ public final class JobTools {
     private static CapturedOperation captureProjectQc(ToolContext context,
             AuthenticatedPrincipal principal, Map<String, Object> request,
             DirectAccessPolicy.Rules access) {
-        requireKeys(request, Set.of("limit", "policy_path", "lock_mode"));
+        requireKeys(request, Set.of("limit", "policy_path"));
         String policyPath = Tools.optString(request, "policy_path");
         Map<String, Object> authorized = access.authorizedPolicyArguments(request);
         ProjectQcTools.CapturedJob captured =
@@ -276,14 +276,12 @@ public final class JobTools {
             ProjectPolicy policy = captured.policy();
             ProjectCoordinates currentProject = project(policy);
             if (!captured.preflightAssetDigest().equals(
-                    currentProject.preflightAssetDigest())
-                    || !Objects.equals(captured.importLockDigest(),
-                            currentProject.importLockDigest())) {
+                    currentProject.preflightAssetDigest())) {
                 throw prevented("job_input_changed",
                         "Project policy assets changed after project-QC capture.", true);
             }
             ProjectCoordinates project = new ProjectCoordinates(
-                    policy, captured.importLockDigest(),
+                    policy,
                     currentProject.mappingRevision(),
                     captured.preflightAssetDigest());
             QcSuiteTools.CapturedExecution qc = captured.captured();
@@ -379,7 +377,7 @@ public final class JobTools {
                 OWLOntology active = manager.getActiveOntology();
                 requireSnapshotBound(active);
                 ModelRevision revision = context.revisions().current(
-                        manager, project.importLockDigest(), project.policy().digest()).revision();
+                        manager, project.policy().digest()).revision();
                 String closure = WorkspaceFingerprints.closure(active.getImportsClosure());
                 OWLOntology left = RdfQueryService.buildSnapshotOntology(
                         OwlManagers.create(), active.getOntologyID(),
@@ -441,7 +439,6 @@ public final class JobTools {
             JobInputIdentity identity = new JobInputIdentity(
                     materialization.modelRevision(),
                     materialization.closureFingerprint(),
-                    materialization.importLockDigest(),
                     materialization.mappingRevision(),
                     materialization.policyDigest(),
                     materialization.policyAssetDigest(),
@@ -512,7 +509,7 @@ public final class JobTools {
                                 ? null : project.policy().path().toString());
                 VerificationCapture live = context.access().compute(manager -> {
                     ModelRevision revision = context.revisions().current(
-                            manager, current.importLockDigest(),
+                            manager,
                             current.policy().digest()).revision();
                     String closure = WorkspaceFingerprints.closure(
                             manager.getActiveOntology().getImportsClosure());
@@ -567,7 +564,7 @@ public final class JobTools {
                     "A valid discovered project policy is required for asynchronous jobs.",
                     false);
         }
-        return new ProjectCoordinates(policy, RevisionTools.digestImportLock(policy),
+        return new ProjectCoordinates(policy,
                 MaterializationTools.mappingRevision(policy),
                 RevisionTools.preflightDigest(policy));
     }
@@ -585,7 +582,7 @@ public final class JobTools {
             List<JobInputIdentity.SecondaryInput> secondaryInputs,
             String normalizedRequestDigest) {
         return new JobInputIdentity(revision, closure,
-                project.importLockDigest(), project.mappingRevision(),
+                project.mappingRevision(),
                 project.policy().digest(), project.preflightAssetDigest(),
                 reasonerDigest, normalizedRequestDigest, secondaryInputs);
     }
@@ -821,7 +818,7 @@ public final class JobTools {
         }
     }
 
-    private record ProjectCoordinates(ProjectPolicy policy, String importLockDigest,
+    private record ProjectCoordinates(ProjectPolicy policy,
             String mappingRevision, String preflightAssetDigest) { }
 
     private record ClassificationCapture(ModelRevision revision,

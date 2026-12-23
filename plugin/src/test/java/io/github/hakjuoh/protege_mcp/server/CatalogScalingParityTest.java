@@ -49,7 +49,7 @@ class CatalogScalingParityTest {
         List<Tool> liveTools = ToolCatalog.buildAll(null, ToolProfile.FULL).stream()
                 .map(SyncToolSpecification::tool)
                 .toList();
-        assertEquals(112, liveTools.size());
+        assertEquals(110, liveTools.size());
 
         List<Tool> full = liveTools.stream().map(OutputSchemaProfile.FULL::project).toList();
         List<Tool> compact = liveTools.stream().map(OutputSchemaProfile.COMPACT::project).toList();
@@ -148,7 +148,7 @@ class CatalogScalingParityTest {
             advertisedNames.add(t.name());
             assertNull(t.outputSchema());
         }
-        assertEquals(112, advertisedNames.size());
+        assertEquals(110, advertisedNames.size());
         assertTrue(advertisedNames.contains("get_ontology_context"));
         assertTrue(advertisedNames.contains("gather_ontologies"));
         assertFalse(advertisedNames.contains("discover_tools"));

@@ -42,7 +42,7 @@ class ReleaseCoreTest {
     void manifestRefusesASessionOnlyFingerprint() {
         assertThrows(ReleaseManifest.UnstableFingerprintException.class,
                 () -> ReleaseManifest.build("p", "https://example.org/ont", null,
-                        "2026-07-18T00:00:00Z", FP, null, FP, false,
+                        "2026-07-18T00:00:00Z", FP, FP, false,
                         List.of(new ReleaseManifest.Artifact("ontology.ttl", FP, 10)), "pass",
                         "reports/qc.json", null));
     }
@@ -216,7 +216,7 @@ class ReleaseCoreTest {
 
     private static Map<String, Object> manifest(String createdAt) {
         return ReleaseManifest.build("example-product-ontology", "https://example.org/ont",
-                "https://example.org/ont/1.0.0", createdAt, FP, FP, FP, true,
+                "https://example.org/ont/1.0.0", createdAt, FP, FP, true,
                 List.of(new ReleaseManifest.Artifact("ontology.ttl", FP, 12345)), "pass",
                 "reports/qc.json", new ReleaseManifest.Baseline("https://example.org/ont/0.9.0",
                         "reports/diff.json"));

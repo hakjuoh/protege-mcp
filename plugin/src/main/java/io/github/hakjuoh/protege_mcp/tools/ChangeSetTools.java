@@ -123,11 +123,6 @@ public final class ChangeSetTools {
                 null);
     }
 
-    /**
-     * {@code accessRules} carries the request-scoped filesystem authorization for a request-level
-     * {@code lock_mode} beside-document lockfile resolution; a caller that supplies none (the
-     * curation planners, whose public schemas carry no lock_mode) fails that resolution closed.
-     */
     static CallToolResult previewPrepared(ToolContext ctx, Map<String, Object> arguments,
             PreparedPlanner planner, ChangeSetRecipe recipe, Map<String, Object> replayArguments,
             ChangeSetStore.Entry rebaseSource, Map<String, Object> extraResultFields,
@@ -137,9 +132,7 @@ public final class ChangeSetTools {
             return Tools.error("include_impact must be none or asserted for preview_change_set.");
         }
         boolean assertedImpact = impact == null || "asserted".equalsIgnoreCase(impact);
-        final LockMode lockMode;
         try {
-            lockMode = LockMode.parse(Tools.optString(arguments, "lock_mode"));
             requestedTimeout(arguments);
         } catch (ToolArgException invalid) {
             return Tools.error(invalid.getMessage());
@@ -168,7 +161,6 @@ public final class ChangeSetTools {
         ChangeSetStore.validateEntryBounds(0, estimate(configuredPolicyPath));
         RevisionTools.PolicyState policyState = RevisionTools.resolvePolicy(ctx, configuredPolicyPath);
         ProjectPolicy policy = policyState.policy();
-        String importLockDigest = RevisionTools.digestImportLock(policy);
         String preflightDigest;
         try {
             preflightDigest = RevisionTools.preflightDigest(policy);
@@ -183,15 +175,14 @@ public final class ChangeSetTools {
         // it claims to reproduce. Copied here, once, so every producer — present and future —
         // retains them without remembering to.
         Map<String, Object> retainedReplay = new LinkedHashMap<>(replayArguments);
-        for (String preflightShaping : List.of("gates", "timeout_ms", "include_impact",
-                "lock_mode")) {
+        for (String preflightShaping : List.of("gates", "timeout_ms", "include_impact")) {
             if (arguments.containsKey(preflightShaping)) {
                 retainedReplay.put(preflightShaping, arguments.get(preflightShaping));
             }
         }
 
         Captured captured = ctx.access().compute(mm -> {
-            var revision = ctx.revisions().current(mm, importLockDigest, policy.digest()).revision();
+            var revision = ctx.revisions().current(mm, policy.digest()).revision();
             OWLOntology active = mm.getActiveOntology();
             String activeIri = active.getOntologyID().getOntologyIRI().orNull() == null
                     ? null : active.getOntologyID().getOntologyIRI().orNull().toString();
@@ -235,11 +226,6 @@ public final class ChangeSetTools {
             try {
                 QcRunConfig config = preflightConfig(policyState, arguments,
                         captured.reasonerSelection);
-                if (lockMode.requested()) {
-                    // A no-policy preview still needs the SAME-hop import graph for the requested
-                    // lock verification; project mode captures it anyway.
-                    config = config.withImportReportCapture();
-                }
                 QcSuiteExecution execution = QcSuiteTools.execute(ctx, config,
                         captured.plan.changes());
                 String version = policy.loaded() ? policy.pluginVersion() : null;
@@ -247,8 +233,7 @@ public final class ChangeSetTools {
                         version, policy.digest(), policy.loaded());
                 // Preview must fail closed on an incomplete import closure exactly like run_project_qc,
                 // so a change set cannot become committable over a truncated closure.
-                ProjectQcTools.enforceImportIntegrity(policy, execution, preflight, lockMode,
-                        accessRules);
+                ProjectQcTools.enforceImportIntegrity(policy, execution, preflight);
                 if (policy.loaded()) {
                     io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structural =
                             io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.structuralSettings(policy);
@@ -270,7 +255,7 @@ public final class ChangeSetTools {
                         ChangeSetRegressionAttributor.Attribution attribution =
                                 ChangeSetRegressionAttributor.attributeAgainstBaseline(
                                         ctx, config, preflight, execution, captured.revision,
-                                        importLockDigest, policy);
+                                        policy);
                         ChangeSetRegressionAttributor.applyToPreflight(preflight, attribution);
                         if (attribution.gateError() || attribution.concurrentBaseline()
                                 || attribution.regression()) {
@@ -282,9 +267,6 @@ public final class ChangeSetTools {
                 }
                 ChangeSetPreflightView.compactForPreview(preflight);
             } catch (RuntimeException e) {
-                // An abort mid-block (e.g. a lock_mode lockfile-resolution refusal) may fire AFTER
-                // strictResult assigned a gate=pass map; a half-built preflight must never be
-                // attached or cached next to the preflight_error reason it contradicts.
                 preflight = null;
                 reasons.add("preflight_error: " + (e.getMessage() == null
                         ? e.getClass().getSimpleName() : e.getMessage()));
@@ -296,25 +278,22 @@ public final class ChangeSetTools {
         // policy here (not just re-hash the cached one) so a project.yaml edited, created, or deleted
         // mid-QC — which changes the policy digest and/or the resolved asset set — also invalidates.
         String finalPreflightDigest = null;
-        String finalImportLockDigest = null;
         String finalPolicyDigest = null;
         boolean finalResolveFailed = false;
         try {
             ProjectPolicy finalPolicy = RevisionTools.resolvePolicy(ctx, configuredPolicyPath).policy();
             finalPreflightDigest = RevisionTools.preflightDigest(finalPolicy);
-            finalImportLockDigest = RevisionTools.digestImportLock(finalPolicy);
             finalPolicyDigest = finalPolicy.digest();
         } catch (RuntimeException e) {
             // Could not re-read the policy/assets to prove they were unchanged — fail closed. (A null
-            // triple here would otherwise collide with the legitimate no-policy null case.)
+            // pair here would otherwise collide with the legitimate no-policy null case.)
             finalResolveFailed = true;
         }
         ModelRevision finalRevision = ctx.access().compute(mm -> ctx.revisions().current(
-                mm, importLockDigest, policy.digest()).revision());
+                mm, policy.digest()).revision());
         if (finalResolveFailed
                 || !captured.revision.equals(finalRevision)
                 || !java.util.Objects.equals(preflightDigest, finalPreflightDigest)
-                || !java.util.Objects.equals(importLockDigest, finalImportLockDigest)
                 || !java.util.Objects.equals(policy.digest(), finalPolicyDigest)) {
             // Do not return a partial success payload here.  The preview output contract requires
             // a cached change_set_id, expiry, and the final committability fields, none of which
@@ -339,7 +318,7 @@ public final class ChangeSetTools {
         // giant policy_path echoed into the reasons) can dwarf its delta.
         ChangeSetStore.Draft draft = new ChangeSetStore.Draft(captured.revision, configuredPolicyPath,
                 retainedPolicyPath, policy.digest(), preflightDigest,
-                importLockDigest, captured.plan.changes(), captured.plan.operations(),
+                captured.plan.changes(), captured.plan.operations(),
                 captured.plan.summary(), preflight, committable,
                 committable && requiresInconsistencyConfirmation, reasons,
                 recipe, retainedReplay, captured.plan.resolved(),
@@ -745,7 +724,7 @@ public final class ChangeSetTools {
         // Compare revisions with the PINNED policy coordinates: they reproduce exactly the
         // fingerprint inputs the preview's base_revision was built with, and the policy verification
         // below proves the live policy still matches them before anything applies.
-        ModelRevision live = ctx.revisions().current(mm, entry.importLockDigest,
+        ModelRevision live = ctx.revisions().current(mm,
                 entry.policyDigest).revision();
         if (!entry.baseRevision.equals(live)) {
             Map<String, Object> details = new LinkedHashMap<>();
@@ -784,9 +763,7 @@ public final class ChangeSetTools {
         }
         if (!java.util.Objects.equals(entry.policyDigest, currentPolicy.digest())
                 || !java.util.Objects.equals(entry.preflightDigest,
-                        RevisionTools.preflightDigest(currentPolicy))
-                || !java.util.Objects.equals(entry.importLockDigest,
-                        RevisionTools.digestImportLock(currentPolicy))) {
+                        RevisionTools.preflightDigest(currentPolicy))) {
             return CommitResult.error("policy_digest_conflict", null);
         }
         if (entry.recipe != null) {
@@ -801,7 +778,7 @@ public final class ChangeSetTools {
             mm.applyChanges(bound);
         }
         int after = historyDepth(mm);
-        ModelRevision newRevision = ctx.revisions().current(mm, entry.importLockDigest,
+        ModelRevision newRevision = ctx.revisions().current(mm,
                 entry.policyDigest).revision();
         if (entry.recipe != null) {
             entry.recipe.afterCommit(mm, entry);

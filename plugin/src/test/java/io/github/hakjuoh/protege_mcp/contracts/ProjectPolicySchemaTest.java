@@ -256,12 +256,8 @@ class ProjectPolicySchemaTest {
     }
 
     @Test
-    void lockedImportsAndRequiredAssetStagesFailClosedStructurally() throws IOException {
+    void requiredAssetStagesFailClosedStructurally() throws IOException {
         Map<String, Object> base = readYaml(EXAMPLES.resolve("general-owl.yaml"));
-
-        Map<String, Object> missingLock = copy(base);
-        object(missingLock, "imports").remove("lockfile");
-        assertInvalid(missingLock, "locked imports without lockfile");
 
         Map<String, Object> missingInvariants = copy(base);
         object(missingInvariants, "validation").remove("invariants");

@@ -198,13 +198,12 @@ public final class ReasonerToolSchemas {
         return object(Map.of(
                 "model_revision", revision,
                 "closure_fingerprint", digest(),
-                "import_lock_digest", optionalDigest,
                 "mapping_revision", optionalDigest,
                 "policy_digest", digest(),
                 "policy_asset_digest", digest(),
                 "policy_path", optionalPath,
                 "reasoner", identity()), List.of(
-                        "model_revision", "closure_fingerprint", "import_lock_digest",
+                        "model_revision", "closure_fingerprint",
                         "mapping_revision", "policy_digest", "policy_asset_digest",
                         "policy_path", "reasoner"));
     }

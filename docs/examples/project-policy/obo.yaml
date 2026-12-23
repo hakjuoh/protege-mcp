@@ -70,9 +70,7 @@ iri_policy:
   pattern: '^http://purl[.]obolibrary[.]org/obo/EXAMPLE_[0-9]{7}$'
 
 imports:
-  mode: locked
   fail_on_missing: true
-  lockfile: imports.lock.json
   network: deny
 
 validation:

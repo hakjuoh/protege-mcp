@@ -88,7 +88,6 @@ public final class ReleaseTools {
                     .put("dry_run", false)
                     .put("gate", outcome.status.json())
                     .put("network", outcome.network)
-                    .put("lock_mode", outcome.lockMode)
                     .put("output_dir", outputDir.toString())
                     .put("created_at", createdAt)
                     .put("version_iri", outcome.versionIri)
@@ -110,7 +109,6 @@ public final class ReleaseTools {
                 .put("stages", stageMaps(outcome))
                 .put("findings", findingMaps(outcome.gate.findings()))
                 .put("network", outcome.network)
-                .put("lock_mode", outcome.lockMode)
                 .put("resolved_imports", outcome.resolvedImports)
                 .putIfNotNull("network_caveat", outcome.networkCaveat)
                 .put("version_iri", outcome.versionIri)
@@ -161,7 +159,6 @@ public final class ReleaseTools {
                 .put("stages", stageMaps(outcome))
                 .put("findings", findingMaps(outcome.gate.findings()))
                 .put("network", outcome.network)
-                .put("lock_mode", outcome.lockMode)
                 .put("resolved_imports", outcome.resolvedImports)
                 .putIfNotNull("network_caveat", outcome.networkCaveat)
                 .put("version_iri", outcome.versionIri)
@@ -191,19 +188,20 @@ public final class ReleaseTools {
                 reports.put(path, bounded(new String(artifact.content(), StandardCharsets.UTF_8)));
             }
         }
-        return Tools.json()
+        Tools.Json dry = Tools.json()
                 .put("prepared", false)
                 .put("dry_run", true)
                 .put("gate", outcome.status.json())
                 .put("created_at", createdAt)
                 .put("version_iri", outcome.versionIri)
                 .put("network", outcome.network)
-                .put("lock_mode", outcome.lockMode)
                 .put("artifacts", artifactList)
                 .put("manifest", ReleaseGate.manifestPreview(outcome, createdAt))
-                .put("reports", reports)
-                .put("ro_crate", bounded(content(byPath, "ro-crate-metadata.json")))
-                .put("note", "dry_run=true computed every artifact but wrote nothing; pass "
+                .put("reports", reports);
+        if (byPath.containsKey("ro-crate-metadata.json")) {
+            dry.put("ro_crate", bounded(content(byPath, "ro-crate-metadata.json")));
+        }
+        return dry.put("note", "dry_run=true computed every artifact but wrote nothing; pass "
                         + "dry_run=false (with confirm-writes/read-only honored) to commit them.")
                 .map();
     }
@@ -285,10 +283,8 @@ public final class ReleaseTools {
 
     private static ReleaseGate.Args args(Map<String, Object> a) {
         int limit = Tools.boundedInt(a, "limit", 50, 0, 10_000);
-        String lockMode = Tools.optString(a, "lock_mode");
-        lockMode = LockMode.parse(lockMode).value(); // strict + canonical runtime value.
         return new ReleaseGate.Args(Tools.optString(a, "policy_path"), Tools.optString(a, "network"),
-                lockMode, Tools.optString(a, "baseline_manifest"), limit);
+                Tools.optString(a, "baseline_manifest"), limit);
     }
 
     /** Validate an explicitly declared reproducibility timestamp before running the expensive gate. */

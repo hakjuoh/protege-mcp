@@ -69,7 +69,7 @@ final class ProjectPolicyScaffold {
         byte[] metadataBytes = metadata(projectId, rootArtifact, ontologyIri);
         CatalogBoundaryHint catalogBoundary = inspectCatalogBoundary(document.getParent(), projectRoot);
         return new Scaffold(projectRoot, projectId, ProjectPolicyTemplate.GENERAL, template.pluginVersion(),
-                rootArtifact, template, policyBytes, projectRoot.resolve(RO_CRATE_METADATA),
+                rootArtifact, template, policyBytes, null,
                 metadataBytes, catalogBoundary);
     }
 

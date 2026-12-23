@@ -84,7 +84,6 @@ import io.github.hakjuoh.protege_mcp.core.qc.StructuralQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.ValidationSupport;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
-import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockFile;
 import io.github.hakjuoh.protege_mcp.core.workspace.OfflineCatalog;
 import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
@@ -496,8 +495,6 @@ final class HeadlessSessionWorkspace {
                     "Headless stdio runs strictly offline (--no-network); network='allow' is prohibited.",
                     false);
         }
-        String lockMode = optEnum(args, "lock_mode", "ignore",
-                Set.of("ignore", "verify", "required"));
         boolean reload = bool(args, "reload", false);
         boolean force = bool(args, "force", false);
         if (sourceRaw == null) {
@@ -540,12 +537,6 @@ final class HeadlessSessionWorkspace {
         List<String> unresolvedImports = loaded.unresolvedImports();
         List<Map<String, Object>> unresolvedDetails = loaded.unresolvedDetails();
         List<String> blockedIris = loaded.blockedIris();
-
-        Map<String, Object> lockVerification = null;
-        if (!"ignore".equals(lockMode)) {
-            lockVerification = verifyLockForLoad(targetFile, scratch, parsedRoot, unresolvedImports,
-                    "required".equals(lockMode));
-        }
 
         OWLOntologyID primaryId = parsedRoot.getOntologyID();
         OWLOntology stale = findLoadedByIdOrDoc(primaryId, targetFile);
@@ -630,9 +621,6 @@ final class HeadlessSessionWorkspace {
         out.put("missing_imports_mode", missingMode);
         out.put("resolved_imports", resolvedImports);
         out.put("unresolved_imports", reportedUnresolved);
-        if (lockVerification != null) {
-            out.put("import_lock_verification", lockVerification);
-        }
         List<Map<String, Object>> reportedDetails = "silent".equals(missingMode)
                 ? unresolvedDetails.stream()
                         .filter(d -> "network_denied".equals(d.get("reason")))
@@ -1373,7 +1361,6 @@ final class HeadlessSessionWorkspace {
                 : integer(args, "timeout_ms", 120_000, 1, 3_600_000);
         String includeImpact = optEnum(args, "include_impact", "asserted", Set.of("asserted", "none"));
         int ttlSeconds = integer(args, "ttl_seconds", 900, 1, 3_600);
-        String lockMode = optEnum(args, "lock_mode", "ignore", Set.of("ignore", "verify", "required"));
 
         Set<OWLOntology> baseClosure = activeOntology.getImportsClosure();
         List<OWLOntologyChange> plannedChanges = new ArrayList<>();
@@ -1466,7 +1453,7 @@ final class HeadlessSessionWorkspace {
                 activeOntology, isolatedRoot, addedAxioms, removedAxioms, false);
 
         Map<String, Object> preflight = runPreflightGates(
-                isolatedRoot, requestedGates, requestedTimeout, lockMode);
+                isolatedRoot, requestedGates, requestedTimeout);
         List<String> reasons = new ArrayList<>();
         String gateStatus = String.valueOf(preflight.get("gate"));
         if (!"pass".equals(gateStatus)) {
@@ -1526,7 +1513,7 @@ final class HeadlessSessionWorkspace {
     }
 
     private Map<String, Object> runPreflightGates(OWLOntology isolatedRoot,
-            List<String> requestedGates, Integer requestedTimeout, String lockMode) {
+            List<String> requestedGates, Integer requestedTimeout) {
         Set<OWLOntology> closure = isolatedRoot.getImportsClosure();
         boolean usePolicy = loadedPolicy != null && loadedPolicy.loaded() && loadedPolicy.valid()
                 && requestedGates.isEmpty();
@@ -1607,20 +1594,9 @@ final class HeadlessSessionWorkspace {
                     io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.policyHints(loadedPolicy))
                     .execution());
         }
-        if (stages.contains("interoperability") && loadedPolicy != null && loadedPolicy.valid()) {
+        if (stages.contains("interoperability") && loadedPolicy != null && loadedPolicy.valid()
+                && loadedPolicy.effective().get("interoperability") instanceof Map<?, ?>) {
             executions.add(HeadlessQcStageService.interoperability(isolatedRoot, loadedPolicy));
-        }
-        if ("required".equals(lockMode) && loadedPolicy != null) {
-            Path lock = null;
-            List<Path> locks = loadedPolicy.assets().getOrDefault("import_lock", List.of());
-            if (!locks.isEmpty()) {
-                lock = locks.get(0);
-            }
-            if (lock == null || !Files.isRegularFile(lock, LinkOption.NOFOLLOW_LINKS)) {
-                executions.add(QcStageExecution.error("imports",
-                        "lock_mode=required, and no import lockfile exists.",
-                        Map.of("error_code", "imports.lock_missing")));
-            }
         }
 
         OntologyFingerprint fp = OntologyFingerprints.compute(isolatedRoot);
@@ -1804,110 +1780,6 @@ final class HeadlessSessionWorkspace {
             }
         }
         return mappings;
-    }
-
-    private Map<String, Object> verifyLockForLoad(Path targetFile, OWLOntologyManager scratch,
-            OWLOntology parsedRoot, List<String> unresolved, boolean required) throws IOException {
-        Path lockFile = null;
-        if (loadedPolicy != null) {
-            List<Path> policyLocks = loadedPolicy.assets().getOrDefault("import_lock", List.of());
-            if (!policyLocks.isEmpty()) {
-                lockFile = policyLocks.get(0);
-            }
-        }
-        if (lockFile == null) {
-            lockFile = targetFile.getParent().resolve("imports.lock.json");
-        }
-        Path normLock = lockFile.toAbsolutePath().normalize();
-        if (!normLock.startsWith(projectRoot) || Files.isSymbolicLink(normLock)) {
-            throw failure("import_lock_failed",
-                    "Import lockfile must stay inside project_root without symlinks: " + lockFile, false);
-        }
-        Map<String, Object> verification = new LinkedHashMap<>();
-        verification.put("path", normLock.toString());
-        if (!Files.isRegularFile(normLock, LinkOption.NOFOLLOW_LINKS)) {
-            if (required) {
-                throw failure("import_lock_failed",
-                        "lock_mode=required, and no lockfile exists at " + normLock + ".", false);
-            }
-            verification.put("verified", false);
-            verification.put("skipped", true);
-            return verification;
-        }
-        Path realLock = normLock.toRealPath();
-        if (!realLock.startsWith(projectRoot)) {
-            throw failure("import_lock_failed",
-                    "Import lockfile escapes project_root: " + lockFile, false);
-        }
-        if (!unresolved.isEmpty()) {
-            throw failure("import_lock_failed",
-                    "Import lock verification failed because closure has unresolved imports: "
-                            + String.join(", ", unresolved),
-                    false);
-        }
-        final ImportLockFile.Document lockDoc;
-        try {
-            lockDoc = ImportLockFile.read(realLock);
-        } catch (IOException e) {
-            throw failure("import_lock_failed",
-                    "Invalid import lockfile '" + realLock + "': " + e.getMessage(), false);
-        }
-        Map<String, ImportLockFile.Entry> lockedByKey = lockDoc.entriesByKey();
-        for (OWLOntology imp : parsedRoot.getImportsClosure()) {
-            if (imp.equals(parsedRoot)) {
-                continue;
-            }
-            OWLOntologyID impId = imp.getOntologyID();
-            String ontIri = impId.getOntologyIRI().isPresent()
-                    ? impId.getOntologyIRI().get().toString() : null;
-            String verIri = impId.getVersionIRI().isPresent()
-                    ? impId.getVersionIRI().get().toString() : null;
-            String key = ontIri == null ? null : (verIri != null ? ontIri + " @ " + verIri : ontIri);
-            ImportLockFile.Entry entry = key == null ? null : lockedByKey.get(key);
-            if (entry == null) {
-                throw failure("import_lock_failed",
-                        "Imported ontology '" + (key == null ? "<anonymous>" : key)
-                                + "' is not present in imports.lock.json.", false);
-            }
-            Path lockedDoc = entry.absolute();
-            if (!lockedDoc.startsWith(projectRoot) || Files.isSymbolicLink(lockedDoc)
-                    || !Files.isRegularFile(lockedDoc, LinkOption.NOFOLLOW_LINKS)) {
-                throw failure("import_lock_failed",
-                        "Locked import document is missing or escapes project_root: "
-                                + entry.document(), false);
-            }
-            Path realLockedDoc = lockedDoc.toRealPath();
-            if (!realLockedDoc.startsWith(projectRoot)) {
-                throw failure("import_lock_failed",
-                        "Locked import document escapes project_root: " + entry.document(), false);
-            }
-            byte[] lockedBytes = SecureProjectFileReader.capture(
-                    projectRoot, realLockedDoc, MAX_DOCUMENT_BYTES).bytes();
-            String actualSha = stripShaPrefix(ArtifactStore.sha256(lockedBytes));
-            if (!entry.sha256().equals(actualSha)) {
-                throw failure("import_lock_failed",
-                        "SHA-256 mismatch for locked import '" + entry.document() + "'.", false);
-            }
-            IRI docIri = scratch.getOntologyDocumentIRI(imp);
-            if (docIri != null && "file".equalsIgnoreCase(docIri.getScheme())) {
-                Path loadedDoc = Path.of(docIri.toURI()).toRealPath();
-                if (!loadedDoc.equals(realLockedDoc)) {
-                    throw failure("import_lock_failed",
-                            "Imported ontology '" + key + "' loaded from '" + loadedDoc
-                                    + "' instead of locked '" + realLockedDoc + "'.", false);
-                }
-            }
-        }
-        verification.put("verified", true);
-        verification.put("valid", true);
-        verification.put("lock_sha256", lockDoc.sha256());
-        verification.put("entry_count", lockDoc.entries().size());
-        return verification;
-    }
-
-    private static String stripShaPrefix(String sha) {
-        return sha != null && sha.startsWith("sha256:")
-                ? sha.substring("sha256:".length()) : sha;
     }
 
     private OWLOntology findLoadedByIdOrDoc(OWLOntologyID id, Path docFile) {

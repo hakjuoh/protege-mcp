@@ -41,8 +41,8 @@ the key with different inputs returns `idempotency_conflict`.
 | `idempotency_key` | string | yes | Caller-chosen key, 1–128 characters. |
 | `request` | object | yes | Closed type-specific request described below. |
 
-Classification accepts `limit` (0–10,000) and `policy_path`. Project QC accepts `limit`,
-`lock_mode` (`ignore`, `verify`, or `required`), and `policy_path`. Semantic diff requires a
+Classification accepts `limit` (0–10,000) and `policy_path`. Project QC accepts `limit`
+and `policy_path`. Semantic diff requires a
 project-confined `right_document`; it also accepts `limit`, `network`, `include_imports`, and
 `policy_path`. The asynchronous adapter requires `network=deny` and
 `include_imports=false`, because it captures exactly one local secondary root.

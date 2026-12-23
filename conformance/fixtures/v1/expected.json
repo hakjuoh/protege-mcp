@@ -44,22 +44,6 @@
     "manifest_semantic_fingerprint": "sha256:f1a4ce446cc385f6d460a3242225586e4640b713974749cc1906189bff21de97",
     "manifest_version_iri": "https://example.org/conformance/1.0.0"
   },
-  "lock": {
-    "sha256": "sha256:6fca83e41c23361dff7d78303897ecee02d066375d99b6f1c55baee09a090322",
-    "entry_count": 1,
-    "content": {
-      "version": 1,
-      "imports": [
-        {
-          "ontology_iri": "https://example.org/conformance/module",
-          "version_iri": null,
-          "document": "module.ttl",
-          "sha256": "879acedad83451a002b65849bdbe077b66ba395be97e07c3c6316650faec3d55",
-          "direct": true
-        }
-      ]
-    }
-  },
   "grounding": {
     "curie": "https://example.org/conformance#Term",
     "iri": "https://example.org/conformance#Term"

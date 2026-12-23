@@ -88,7 +88,7 @@ final class HeadlessMaterializationService {
             rejectSourceDestination(snapshot, target);
             MaterializationInputIdentity identity = new MaterializationInputIdentity(
                     snapshot.revision(), snapshot.closureFingerprint(),
-                    snapshot.importLockDigest(), mappingRevision(policy), policy.digest(),
+                    mappingRevision(policy), policy.digest(),
                     snapshotAssetDigest(snapshot),
                     policy.path() == null ? null : policy.path().toString(), profile.identity());
             long timeout = HeadlessReasonerProfiles.timeoutMillis(policy);
@@ -305,8 +305,6 @@ final class HeadlessMaterializationService {
                         .equals(snapshot.revision().documentFingerprint());
         boolean matches = revisionMatches
                 && expected.closureFingerprint().equals(snapshot.closureFingerprint())
-                && java.util.Objects.equals(expected.importLockDigest(),
-                        snapshot.importLockDigest())
                 && java.util.Objects.equals(expected.mappingRevision(), mappingRevision(policy))
                 && expected.policyDigest().equals(policy.digest())
                 && expected.policyAssetDigest().equals(snapshotAssetDigest(snapshot))

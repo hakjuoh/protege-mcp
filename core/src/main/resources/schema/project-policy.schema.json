@@ -7,8 +7,7 @@
   "required": [
     "plugin_version",
     "project_id",
-    "root_ontology",
-    "interoperability"
+    "root_ontology"
   ],
   "additionalProperties": false,
   "properties": {
@@ -524,25 +523,13 @@
     },
     "imports": {
       "type": "object",
-      "description": "Import resolution, lockfile, and offline enforcement rules.",
+      "description": "Import resolution and offline enforcement rules.",
       "additionalProperties": false,
       "properties": {
-        "mode": {
-          "description": "Import resolution mode ('locked' requires a lockfile pinning every import; 'unlocked' allows unpinned local/catalog imports).",
-          "enum": [
-            "locked",
-            "unlocked"
-          ],
-          "default": "unlocked"
-        },
         "fail_on_missing": {
           "type": "boolean",
           "description": "When true, unresolved owl:imports fail QC instead of warning.",
           "default": false
-        },
-        "lockfile": {
-          "description": "Project-relative path to the import lockfile (required when imports.mode is 'locked').",
-          "$ref": "#/$defs/projectPath"
         },
         "network": {
           "description": "Per-imports override for outbound network access ('deny' or 'allow').",
@@ -551,26 +538,7 @@
             "allow"
           ]
         }
-      },
-      "allOf": [
-        {
-          "if": {
-            "required": [
-              "mode"
-            ],
-            "properties": {
-              "mode": {
-                "const": "locked"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "lockfile"
-            ]
-          }
-        }
-      ]
+      }
     },
     "validation": {
       "type": "object",
@@ -597,7 +565,6 @@
           },
           "uniqueItems": true,
           "default": [
-            "interoperability",
             "reasoner",
             "profile",
             "governance",

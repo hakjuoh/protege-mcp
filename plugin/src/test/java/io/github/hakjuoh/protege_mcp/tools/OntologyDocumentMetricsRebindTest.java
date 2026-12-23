@@ -71,7 +71,6 @@ class OntologyDocumentMetricsRebindTest {
                 false,
                 MissingImportsMode.WARN,
                 rules.importNetworkRule(),
-                null,
                 rules,
                 true,
                 true);
@@ -112,7 +111,6 @@ class OntologyDocumentMetricsRebindTest {
                 true,
                 MissingImportsMode.WARN,
                 rules.importNetworkRule(),
-                null,
                 rules,
                 true,
                 true);

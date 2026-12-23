@@ -77,8 +77,6 @@ public final class TemplateToolSchemas {
                         "description", "When true, fail if referenced entities are not declared."));
                 properties.put("include_impact", boundedEnum(List.of("none", "asserted"),
                         "Include syntactic change impact summary (default asserted)."));
-                properties.put("lock_mode", boundedEnum(List.of("ignore", "verify", "required"),
-                        "Lock mode for import lock verification."));
                 properties.put("gates", Map.of("type", "array", "maxItems", 64,
                         "items", string(1, 64),
                         "description", "Optional preflight gates to run (e.g. qc, reasoner)."));
@@ -602,10 +600,6 @@ public final class TemplateToolSchemas {
         properties.put("surface", Map.of("anyOf", List.of(string(0, 128), Map.of("type", "null"))));
         properties.put("graph_mode", Map.of("anyOf", List.of(string(0, 64), Map.of("type", "null"))));
         properties.put("rule_validation", Map.of("anyOf", List.of(
-                nestedDetailObjectSchema(),
-                Map.of("type", "null")
-        )));
-        properties.put("import_lock_verification", Map.of("anyOf", List.of(
                 nestedDetailObjectSchema(),
                 Map.of("type", "null")
         )));

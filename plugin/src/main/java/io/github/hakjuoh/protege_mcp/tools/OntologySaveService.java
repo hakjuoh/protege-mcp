@@ -318,7 +318,6 @@ final class OntologySaveService {
             return denied;
         }
         RevisionTools.PolicyState policy = RevisionTools.resolvePolicy(ctx, null);
-        String lockDigest = RevisionTools.digestImportLock(policy.policy());
         // The capture hop copies every axiom into a snapshot and computes two canonical-
         // serialization fingerprints. SAVE_TIMEOUT_MS exists for this big-ontology work, so the
         // default EDT bound must not cut it short like the install hop below.
@@ -330,7 +329,6 @@ final class OntologySaveService {
                                                 ctx,
                                                 mm,
                                                 path,
-                                                lockDigest,
                                                 policy.policy().digest(),
                                                 requestedFormat,
                                                 authorizedImplicit),
@@ -368,7 +366,6 @@ final class OntologySaveService {
                                             ctx.revisions()
                                                     .current(
                                                             mm,
-                                                            lockDigest,
                                                             policy.policy().digest())
                                                     .revision();
                                     if (!captured.revision.equals(live)
@@ -416,7 +413,6 @@ final class OntologySaveService {
                                             ctx.revisions()
                                                     .current(
                                                             mm,
-                                                            lockDigest,
                                                             policy.policy().digest())
                                                     .revision();
                                     Tools.Json result =
@@ -460,7 +456,6 @@ final class OntologySaveService {
             ToolContext ctx,
             OWLModelManager mm,
             String configuredPath,
-            String lockDigest,
             String policyDigest,
             OntologySerializationFormat requestedFormat,
             java.util.List<String> authorizedImplicit) {
@@ -505,7 +500,7 @@ final class OntologySaveService {
         if (mm instanceof IOListenerManager) {
             ((IOListenerManager) mm).fireBeforeSaveEvent(active.getOntologyID(), target.toURI());
         }
-        var revision = ctx.revisions().current(mm, lockDigest, policyDigest).revision();
+        var revision = ctx.revisions().current(mm, policyDigest).revision();
         return new VerifiedSaveCapture(
                 active,
                 target.toPath(),

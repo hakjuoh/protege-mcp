@@ -14,13 +14,13 @@ public final class AuditFacts {
     private static final Set<String> SCALARS = Set.of(
             "applied", "bytes", "change_count", "change_set_id", "closure_fingerprint",
             "committed", "created", "deleted", "discarded", "dry_run", "entry_count",
-            "error_code", "event_count", "exported", "gate", "import_lock_digest", "output_dir", "path",
+            "error_code", "event_count", "exported", "gate", "output_dir", "path",
             "policy_digest", "prepared", "previous_mapping_revision", "mapping_revision",
             "record_count", "removed", "saved", "semantic_fingerprint", "sha256",
             "source_count", "source_records", "spreadsheet_safe", "lossless", "valid",
             "verified", "written", "interactive_confirmation");
     private static final Set<String> REVISION_FIELDS = Set.of(
-            "closure_fingerprint", "document_fingerprint", "import_lock_digest",
+            "closure_fingerprint", "document_fingerprint",
             "policy_digest", "semantic_fingerprint", "session_revision", "workspace_fingerprint");
     private static final Set<String> COMMIT_INDICATORS = Set.of(
             "committed", "written", "prepared", "applied", "saved", "created", "deleted",

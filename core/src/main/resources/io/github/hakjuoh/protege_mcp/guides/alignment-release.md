@@ -62,23 +62,15 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 
 #### `inspect_imports`
 - **When to Use:** Use when diagnosing unresolved imports, inspecting modular dependencies, or verifying import closures.
-- **Related Tools:** `add_import`, `remove_import`, `write_import_lock`, `verify_import_lock`.
+- **Related Tools:** `add_import`, `remove_import`, `validate_catalog`, `write_catalog`.
 
 #### `add_import`
 - **When to Use:** Use when modularizing ontologies or importing foundational/domain ontologies.
-- **Related Tools:** `inspect_imports`, `remove_import`, `write_catalog`, `write_import_lock`.
+- **Related Tools:** `inspect_imports`, `remove_import`, `write_catalog`.
 
 #### `remove_import`
 - **When to Use:** Use when detaching an unnecessary or deprecated imported ontology module.
-- **Related Tools:** `inspect_imports`, `add_import`, `write_import_lock`.
-
-#### `write_import_lock`
-- **When to Use:** Use to freeze and guarantee reproducible offline ontology builds and CI/CD validation.
-- **Related Tools:** `verify_import_lock`, `inspect_imports`, `run_release_gate`.
-
-#### `verify_import_lock`
-- **When to Use:** Use in CI/CD pipelines or release gates to detect unauthorized or drifted upstream dependencies.
-- **Related Tools:** `write_import_lock`, `inspect_imports`, `run_project_qc`.
+- **Related Tools:** `inspect_imports`, `add_import`, `write_catalog`.
 
 #### `validate_catalog`
 - **When to Use:** Use to verify that offline Protégé redirect mappings in `catalog-v001.xml` are consistent and free of dangling paths.
@@ -145,7 +137,7 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 - **Related Tools:** `prepare_release`, `run_project_qc`, `set_ontology_id`.
 
 #### `prepare_release`
-- **When to Use:** Use when finalizing and publishing a verified release bundle (manifests, reports, RO-Crate metadata with W3C RDFC-1.0 checksums) to the release folder.
+- **When to Use:** Use when finalizing and publishing a verified release bundle (manifests, reports, and optional RO-Crate metadata when `interoperability` is configured) to the release folder.
 - **Related Tools:** `run_release_gate`, `run_project_qc`, `save_ontology`.
 
 ---

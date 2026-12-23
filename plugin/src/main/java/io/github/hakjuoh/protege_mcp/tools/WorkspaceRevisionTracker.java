@@ -60,15 +60,8 @@ final class WorkspaceRevisionTracker {
         return sessionRevision.get();
     }
 
-    RevisionSnapshot current(OWLModelManager mm, String importLockDigest, String policyDigest) {
+    RevisionSnapshot current(OWLModelManager mm, String policyDigest) {
         installIfNeeded(mm);
-        // Change detection must not depend on the caller's digests. Callers legitimately differ
-        // (explicit vs discovered vs no policy → different importLockDigest/policyDigest), and folding
-        // those into the comparison would flip a workspace edit signal on every interleaved call from a
-        // differently-configured session, spuriously bumping the shared counter and manufacturing
-        // revision_conflict. Detect only true unannounced workspace edits (e.g. a prefix change with no
-        // Protégé event) via the digest-independent fingerprint; a changed import-lock/policy is already
-        // reflected in the RETURNED revision below (and re-checked explicitly at commit time).
         OntologyFingerprint baseline = OntologyFingerprints.compute(mm.getActiveOntology());
         long observed = sessionRevision.get();
         boolean unannouncedChange = lastObservedCounter == observed
@@ -80,10 +73,8 @@ final class WorkspaceRevisionTracker {
         lastObservedCounter = observed;
         lastSemanticFingerprint = baseline.semanticFingerprint();
         lastDocumentFingerprint = baseline.documentFingerprint();
-        OntologyFingerprint fingerprint = OntologyFingerprints.compute(
-                mm.getActiveOntology(), importLockDigest);
         return new RevisionSnapshot(new ModelRevision(workspaceId, observed,
-                fingerprint.semanticFingerprint(), fingerprint.documentFingerprint()), fingerprint);
+                baseline.semanticFingerprint(), baseline.documentFingerprint()), baseline);
     }
 
     private static boolean different(String left, String right) {

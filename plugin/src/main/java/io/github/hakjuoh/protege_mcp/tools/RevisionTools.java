@@ -19,7 +19,7 @@ import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
-/** Public model-revision envelope and shared policy/import-lock capture helpers. */
+/** Public model-revision envelope and shared policy capture helpers. */
 public final class RevisionTools {
 
     private RevisionTools() {
@@ -38,10 +38,9 @@ public final class RevisionTools {
     static io.modelcontextprotocol.spec.McpSchema.CallToolResult get(ToolContext ctx,
             Map<String, Object> arguments) {
         PolicyState policy = resolvePolicy(ctx, Tools.optString(arguments, "policy_path"));
-        String importLockDigest = digestImportLock(policy.policy);
         return ctx.access().compute(mm -> {
             WorkspaceRevisionTracker.RevisionSnapshot snapshot = ctx.revisions().current(
-                    mm, importLockDigest, policy.policy.digest());
+                    mm, policy.policy.digest());
             OWLOntology active = mm.getActiveOntology();
             OWLOntologyID id = active.getOntologyID();
             IRI document = mm.getOWLOntologyManager().getOntologyDocumentIRI(active);
@@ -77,9 +76,6 @@ public final class RevisionTools {
             if (policy.error != null) {
                 result.put("policy_error", policy.error);
             }
-            if (importLockDigest != null) {
-                result.put("import_lock_digest", importLockDigest);
-            }
             return Tools.ok(result);
         });
     }
@@ -109,18 +105,6 @@ public final class RevisionTools {
                         live.installedReasoners())
                 : ProjectPolicy.notFound();
         return new PolicyState(policy, live, error);
-    }
-
-    static String digestImportLock(ProjectPolicy policy) {
-        List<Path> paths = policy.assets().getOrDefault("import_lock", Collections.emptyList());
-        if (paths.size() != 1 || !Files.isRegularFile(paths.get(0))) {
-            return null;
-        }
-        try {
-            return sha256File(paths.get(0)); // bounded streaming hash — no unbounded readAllBytes
-        } catch (IOException e) {
-            return null;
-        }
     }
 
     /**

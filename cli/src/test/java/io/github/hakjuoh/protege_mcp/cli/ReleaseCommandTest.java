@@ -100,67 +100,6 @@ class ReleaseCommandTest {
     }
 
     @Test
-    void lockedImportChecksumFailureEmitsStructuredReleaseJsonOnStdout() throws Exception {
-        Path policy = fixture(true);
-        Files.writeString(temp.resolve("root.ttl"),
-                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
-                        + "<" + ROOT_IRI + "> a owl:Ontology ;\n"
-                        + "  owl:versionIRI <" + VERSION_IRI + "> ;\n"
-                        + "  owl:imports <https://example.org/locked-import> .\n");
-        Files.writeString(temp.resolve("import.ttl"),
-                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
-                        + "<https://example.org/locked-import> a owl:Ontology .\n");
-        Files.writeString(policy, """
-                plugin_version: '>=0.9.0'
-                project_id: cli-release-test
-                root_ontology: %s
-                interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
-                  additional_profiles: []
-                  root_artifact: root.ttl
-                  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}
-                  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
-                imports:
-                  mode: locked
-                  fail_on_missing: true
-                  lockfile: imports.lock.json
-                reasoning:
-                  owl_profile: DL
-                  required: false
-                validation:
-                  required_stages: [profile, governance, structural]
-                  fail_on: error
-                release:
-                  require_version_iri: true
-                  output_dir: dist
-                """.formatted(ROOT_IRI));
-        Files.writeString(temp.resolve("imports.lock.json"), """
-                {
-                  "entries": [
-                    {
-                      "ontology_iri": "https://example.org/locked-import",
-                      "document": "import.ttl",
-                      "sha256": "%s",
-                      "direct": true
-                    }
-                  ]
-                }
-                """.formatted("0".repeat(64)));
-
-        Invocation invocation = run("release", "--project", policy.toString(), "--dry-run");
-
-        assertEquals(3, invocation.exit(), invocation::err);
-        Map<String, Object> result = json(invocation.out());
-        assertEquals(false, result.get("prepared"));
-        assertEquals("error", result.get("gate"));
-        assertEquals(List.of(), result.get("artifacts"));
-        assertTrue(list(result.get("findings")).stream().map(ReleaseCommandTest::map)
-                .anyMatch(finding -> String.valueOf(finding.get("id")).startsWith("imports.")),
-                invocation.out());
-        assertEquals("", invocation.err());
-    }
-
-    @Test
     void outputEscapeAndInvalidTimestampAreConfigurationErrors() throws Exception {
         Path policy = fixture(true);
         Path outside = temp.getParent().resolve("escaped-cli-release");
@@ -288,6 +227,48 @@ class ReleaseCommandTest {
     }
 
     @SuppressWarnings("unchecked")
+    @Test
+    void releaseWithoutInteroperabilityBlockSucceedsAndOmitsRoCrate() throws Exception {
+        Files.writeString(temp.resolve("root.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<" + ROOT_IRI + "> a owl:Ontology ;\n"
+                        + "  owl:versionIRI <" + VERSION_IRI + "> .\n");
+        Path policy = temp.resolve(".protege-mcp/project.yaml");
+        Files.createDirectories(policy.getParent());
+        Files.writeString(policy, """
+                plugin_version: '>=0.9.0'
+                project_id: opt-in-release-test
+                root_ontology: %s
+                workspace:
+                  files: [root.ttl]
+                  ontologies:
+                    - iri: %s
+                      documents: [root.ttl]
+                reasoning:
+                  owl_profile: DL
+                  required: false
+                validation:
+                  required_stages: [profile, governance, structural]
+                  fail_on: error
+                release:
+                  require_version_iri: true
+                  output_dir: dist
+                """.formatted(ROOT_IRI, ROOT_IRI));
+
+        Invocation validate = run("validate", "--project", policy.toString(), "--format", "json");
+        assertEquals(0, validate.exit(), () -> validate.err() + " / " + validate.out());
+
+        Invocation release = run("release", "--project", policy.toString());
+        assertEquals(0, release.exit(), () -> release.err() + " / " + release.out());
+        Map<String, Object> result = json(release.out());
+        assertEquals(true, result.get("prepared"));
+        assertEquals("pass", result.get("gate"));
+        assertTrue(Files.isRegularFile(temp.resolve("dist/ontology.ttl")));
+        assertTrue(Files.isRegularFile(temp.resolve("dist/manifest.json")));
+        assertFalse(Files.exists(temp.resolve("dist/ro-crate-metadata.json")),
+                "opt-in RO-Crate must be omitted when policy has no interoperability block");
+    }
+
     private static List<Object> list(Object value) {
         return (List<Object>) value;
     }

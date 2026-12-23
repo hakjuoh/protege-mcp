@@ -42,7 +42,6 @@ final class ChangeSetApplyVerify {
 
         RevisionTools.PolicyState state = RevisionTools.resolvePolicy(ctx, null);
         ProjectPolicy policy = state.policy();
-        String lockDigest = RevisionTools.digestImportLock(policy);
         String preflightDigest = null;
         List<String> setupErrors = new ArrayList<>();
         if (state.error() != null) setupErrors.add(state.error());
@@ -63,7 +62,7 @@ final class ChangeSetApplyVerify {
         final String pinnedPreflightDigest = preflightDigest;
 
         Captured captured = ctx.access().compute(mm -> {
-            ModelRevision revision = ctx.revisions().current(mm, lockDigest, policy.digest()).revision();
+            ModelRevision revision = ctx.revisions().current(mm, policy.digest()).revision();
             ChangePlanner.Plan plan = ChangePlanner.planForApply(
                     mm, operations, strict, defaultOntologyRef);
             // Preserve the released apply_changes payload even when rollback-mode preflight prevents a
@@ -120,7 +119,7 @@ final class ChangeSetApplyVerify {
                     : ChangeSetRegressionAttributor.Attribution.gateBased(true);
         } else {
             attribution = ChangeSetRegressionAttributor.attributeAgainstBaseline(ctx, config,
-                    preflight, changedExecution, captured.revision, lockDigest, policy);
+                    preflight, changedExecution, captured.revision, policy);
         }
 
         if (ApplyVerify.MODE_ROLLBACK.equals(mode)
@@ -138,7 +137,7 @@ final class ChangeSetApplyVerify {
                 // 30 s wait on a large ontology — same workload class and bound as commit_change_set.
                 applied = ctx.access().compute(mm -> applyOnModelThread(ctx, mm, captured,
                         operations, strict, defaultOntologyRef,
-                        policy, lockDigest, pinnedPreflightDigest, digestPinned),
+                        policy, pinnedPreflightDigest, digestPinned),
                         ChangeSetTools.COMMIT_TIMEOUT_MS);
             } catch (McpAccessException e) {
                 // The bounded wait can expire after the body started, and a running body cannot be
@@ -161,18 +160,17 @@ final class ChangeSetApplyVerify {
 
     private static ApplyResult applyOnModelThread(ToolContext ctx, OWLModelManager mm,
             Captured captured, List<Map<String, Object>> operations, boolean strict,
-            String defaultOntologyRef, ProjectPolicy pinnedPolicy, String lockDigest,
+            String defaultOntologyRef, ProjectPolicy pinnedPolicy,
             String preflightDigest, boolean digestPinned) {
         if (ctx.controller().isReadOnly()) return ApplyResult.error("read_only");
-        ModelRevision current = ctx.revisions().current(mm, lockDigest, pinnedPolicy.digest()).revision();
+        ModelRevision current = ctx.revisions().current(mm, pinnedPolicy.digest()).revision();
         if (!captured.revision.equals(current)) return ApplyResult.error("revision_conflict");
 
         ProjectPolicy effective = ChangeSetTools.effectivePolicy(mm, null);
         String pinnedPath = pinnedPolicy.path() == null ? null : pinnedPolicy.path().toString();
         String effectivePath = effective.path() == null ? null : effective.path().toString();
         if (!Objects.equals(pinnedPath, effectivePath)
-                || !Objects.equals(pinnedPolicy.digest(), effective.digest())
-                || !Objects.equals(lockDigest, RevisionTools.digestImportLock(effective))) {
+                || !Objects.equals(pinnedPolicy.digest(), effective.digest())) {
             return ApplyResult.error("policy_conflict");
         }
         if (digestPinned) {

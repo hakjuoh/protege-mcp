@@ -6,7 +6,7 @@ nav_order: 5
 # End-to-end workflows
 {: .no_toc }
 
-Protégé MCP exposes 112 focused tools so every step stays deterministic, previewable, and auditable.
+Protégé MCP exposes 110 focused tools so every step stays deterministic, previewable, and auditable.
 This guide shows how those tools compose into five common ontology-engineering workflows — whether
 you drive them from an external MCP client, the in-app [Ontology Assistant](ontology-assistant.html),
 or the built-in [Prompts](prompts/).
@@ -140,13 +140,11 @@ Use this pipeline to move from ad-hoc checks to a version-controlled, CI-enforce
 2. **Tune structural & smell gates**: configure `validation.structural.disabled` and opt into any of
    the 28 modeling quality smells under `validation.structural.severity_overrides` (see
    [QC checks & smells](tools/qc-checks.html#configuring-checks-in-projectyaml)).
-3. **Lock local imports**: run [`write_import_lock`](tools/workspace-documents.html#write_import_lock) so
-   `imports.lock.json` pins every local dependency by SHA-256.
-4. **Run the strict project gate**: call [`run_project_qc`](tools/policy-release.html#run_project_qc) (or
+3. **Run the strict project gate**: call [`run_project_qc`](tools/policy-release.html#run_project_qc) (or
    `protege-mcp-cli validate --project .protege-mcp/project.yaml --output-json qc.json --output-junit qc.junit.xml --output-sarif qc.sarif --no-network --no-external`
    in [Ontology CI](ci.html)). Treat `gate=error` as an incomplete audit, never as a policy pass or fail.
-5. **Preview & write the release bundle**: run [`run_release_gate`](tools/policy-release.html#run_release_gate)
+4. **Preview & write the release bundle**: run [`run_release_gate`](tools/policy-release.html#run_release_gate)
    (optionally with `baseline_manifest` for an asserted diff), then call
    [`prepare_release`](tools/policy-release.html#prepare_release) with `dry_run=true` first and `dry_run=false`
    after approval to write the verified ontology serialization, `manifest.json`, multi-format QC
-   reports (`json`, `md`, `xml`, `sarif`), and `ro-crate-metadata.json`.
+   reports (`json`, `md`, `xml`, `sarif`), and opt-in `ro-crate-metadata.json` (when configured).
